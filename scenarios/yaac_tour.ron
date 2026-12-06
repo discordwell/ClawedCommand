@@ -1,6 +1,7 @@
 // You Are a Cat: a short visual tour of the generated San Francisco (pass 2, when the vets and
-// the animals are out). The flat, the stoop and Valencia, Dolores Park and its steps, the top of
-// the park, the shops, the lab block and inside the lab, the vet on the lab block, Pier 14.
+// the animals are out). The flat, the stoop and Valencia, Dolores Park and the flights of steps
+// between its terraces, the top of the park, the shops, the lab block and inside the lab, the vet
+// on the lab block, Pier 14.
 Scenario(
     args: ["--mission", "you_are_a_cat_2"],
     fixed_dt: Some(0.0333333),
@@ -22,6 +23,10 @@ Scenario(
         Shot("03_dolores_park"),
         Click(Grid(24, 33)),
         WaitUntil(HeroNear(Lorraine, 24, 33, 1.0), 25),
+        // Up the east flight to the top terrace.
+        Click(Grid(29, 37)),
+        WaitUntil(HeroNear(Lorraine, 29, 37, 1.0), 25),
+        Shot("03b_steps_up_the_park"),
         Click(Grid(24, 42)),
         WaitUntil(HeroNear(Lorraine, 24, 42, 1.0), 25),
         Shot("04_top_of_the_park"),

@@ -71,10 +71,14 @@ Scenario(
         WaitUntil(TextVisible("[F]  Knock It Off"), 15),
         Shot("14_the_mug"),
         Key(KeyF),
+        // It lands on the Enter key: a close-up, then Felix.
+        Wait(0.8),
+        Shot("14b_mug_on_enter"),
         WaitUntil(DialogueContains("That was my mug."), 10),
         Shot("15_that_was_my_mug"),
         PressUntil(Space, Flag("mug_down"), 30),
         PressUntil(Space, Not(DialogueActive), 30),
+        Shot("15b_the_mug_on_the_keys"),
         // She walks out and finds the one planter with sun on it.
         Click(Grid(71, 5)),
         WaitUntil(HeroNear(Lorraine, 71, 5, 1.0), 20),
