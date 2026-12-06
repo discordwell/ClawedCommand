@@ -28,8 +28,11 @@
 - [ ] Implement Lua `ctx.strait:` bindings in `lua_runtime.rs` (data types in `strait_bindings.rs`)
 - [ ] Wire StraitCommand outputs from Lua back into Bevy ECS (patrol updates, satellite scans, zero-day builds)
 - [ ] Add "scan", "exploit", "deploy" to voice keyword vocabulary
-- [ ] Player click-to-interact: click drone to select, click map to set satellite scan target
+- [x] Player click-to-interact: click drone to select, click map to set satellite scan target
 - [ ] Strait mission sound design: radar ping, missile warning, intercept beep, ops center ambient
+- [ ] Strait compute dial and the "pulse exploit": the sim keeps the allocation (Lua `allocate_compute`), but it only feeds zero-day build speed, so the player HUD and keys hide it. Give vision/satellite a cost again once zero-days do something.
+- [ ] Strait zero-days (Spoof, Blind, Hijack, Brick): build progress works from Lua, deploy has no effect, no player UI. Its bonus objective `deploy_all_zero_days` was taken out of dream_strait.ron (the briefing listed it); put it back when deploy does something.
+- [ ] Strait in-game Lua: the client has no way to load a script, so the briefing lines about a coverage script were taken out of dream_strait.ron. Seam: push `StraitCommand`s into `cc_sim::strait_sim::StraitCommands`, read state with `cc_agent::strait_bindings::snapshot_from_world`.
 
 ## From Unit Ability Design Review
 

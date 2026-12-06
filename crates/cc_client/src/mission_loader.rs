@@ -29,7 +29,7 @@ use cc_sim::resources::{
 
 use crate::cutscene::CutsceneCamera;
 use crate::dream::{DreamEntity, DreamOfficeState};
-use crate::dream_strait::{PreludeFlags, StraitInputState, StraitState};
+use crate::dream_strait::StraitInput;
 use crate::input::InputMode;
 use crate::renderer::{fog, minimap, props, projectiles, rally_flag, tilemap, vfx, voice_ping};
 use crate::ui::act_title_card::ActTitleTimer;
@@ -455,9 +455,8 @@ fn reset_session_resources(world: &mut World, ai_player: Option<u8>) {
     reset_if_present::<BriefingTypewriter>(world);
     reset_if_present::<ActTitleTimer>(world);
     reset_if_present::<DreamOfficeState>(world);
-    reset_if_present::<StraitState>(world);
-    reset_if_present::<StraitInputState>(world);
-    reset_if_present::<PreludeFlags>(world);
+    // The Strait resets its own sim per attempt (dream_strait::strait_lifecycle).
+    reset_if_present::<StraitInput>(world);
     reset_if_present::<InputMode>(world);
     reset_if_present::<crate::ui::pause_menu::PauseMenuOpen>(world);
 }

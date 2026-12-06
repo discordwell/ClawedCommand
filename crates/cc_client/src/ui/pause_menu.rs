@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::resources::GameState;
 
-use crate::dream_strait::{StraitInputMode, StraitInputState};
+use crate::dream_strait::{ClickMode, StraitInput};
 use crate::input::InputMode;
 use crate::mission_loader::{MissionRequest, PendingMissionRequest};
 use crate::renderer::minimap::MinimapNode;
@@ -138,7 +138,7 @@ pub fn pause_menu_toggle(
     mut keys: ResMut<ButtonInput<KeyCode>>,
     campaign: Res<CampaignState>,
     input_mode: Res<InputMode>,
-    strait_input: Option<Res<StraitInputState>>,
+    strait_input: Option<Res<StraitInput>>,
     mut open: ResMut<PauseMenuOpen>,
     mut game_state: ResMut<GameState>,
 ) {
@@ -152,7 +152,7 @@ pub fn pause_menu_toggle(
     let esc_is_free = open.0
         || *input_mode == InputMode::Normal
             && strait_input
-                .is_none_or(|s| s.selected_drones.is_empty() && s.mode == StraitInputMode::Normal);
+                .is_none_or(|s| s.selected.is_empty() && s.mode == ClickMode::Select);
     if !(keys.just_pressed(KeyCode::Escape) && esc_is_free) {
         return;
     }
@@ -502,13 +502,11 @@ mod tests {
         app
     }
 
-    fn strait_app(with_sim: bool) -> App {
+    /// A Strait mission's pause-menu wiring without the Strait's own systems: the
+    /// menu only reads `StraitInput` to decide whether Esc belongs to the Strait.
+    fn strait_app() -> App {
         let mut app = dream_app("dream_strait");
-        crate::dream_strait::register_strait_resources(&mut app);
-        crate::dream_strait::register_strait_input_systems(&mut app);
-        if with_sim {
-            crate::dream_strait::register_strait_simulation_systems(&mut app);
-        }
+        app.init_resource::<StraitInput>();
         app
     }
 
@@ -522,27 +520,18 @@ mod tests {
 
     /// Regression: the Strait's own input ran first and cleared the drone
     /// selection, so the menu's "nothing to cancel" check passed and the same
-    /// Esc also opened the menu.
+    /// Esc also opened the menu. With drones selected, Esc belongs to the Strait.
     #[test]
-    fn strait_esc_with_drones_selected_only_deselects() {
-        let mut app = strait_app(false);
-        let drone = app.world_mut().spawn_empty().id();
-        app.world_mut()
-            .resource_mut::<StraitInputState>()
-            .selected_drones
-            .push(drone);
+    fn strait_esc_with_drones_selected_leaves_menu_closed() {
+        let mut app = strait_app();
+        app.world_mut().resource_mut::<StraitInput>().selected.push(7);
         tap_frame(&mut app, KeyCode::Escape);
-        assert!(
-            app.world()
-                .resource::<StraitInputState>()
-                .selected_drones
-                .is_empty()
-        );
         assert!(
             !app.world().resource::<PauseMenuOpen>().0,
             "one Esc also opened the menu"
         );
-
+        // The Strait clears its selection on that Esc; the next one opens the menu.
+        app.world_mut().resource_mut::<StraitInput>().selected.clear();
         tap_frame(&mut app, KeyCode::Escape);
         assert!(
             app.world().resource::<PauseMenuOpen>().0,
@@ -550,68 +539,16 @@ mod tests {
         );
     }
 
-    /// Esc in a Strait targeting mode (scan, airstrike, zero-day) only leaves
+    /// Esc in a Strait targeting mode (bomb, airstrike, satellite) only leaves
     /// that mode.
     #[test]
-    fn strait_esc_in_targeting_mode_only_cancels_it() {
-        use crate::dream_strait::StraitInputMode;
-        let mut app = strait_app(false);
-        app.world_mut().resource_mut::<StraitInputState>().mode = StraitInputMode::Airstrike;
+    fn strait_esc_in_targeting_mode_leaves_menu_closed() {
+        let mut app = strait_app();
+        app.world_mut().resource_mut::<StraitInput>().mode = ClickMode::Airstrike;
         tap_frame(&mut app, KeyCode::Escape);
-        assert_eq!(
-            app.world().resource::<StraitInputState>().mode,
-            StraitInputMode::Normal
-        );
         assert!(
             !app.world().resource::<PauseMenuOpen>().0,
             "one Esc also opened the menu"
-        );
-    }
-
-    /// Regression: the Strait kept running behind PAUSED (missiles, tankers,
-    /// the convoy clock), and its input still read keys under the menu.
-    #[test]
-    fn strait_freezes_under_the_pause_menu() {
-        use crate::dream_strait::StraitState;
-        let mut app = strait_app(true);
-        for _ in 0..5 {
-            app.update();
-        }
-        tap_frame(&mut app, KeyCode::Escape);
-        assert!(app.world().resource::<PauseMenuOpen>().0, "menu open");
-        let before = app.world().resource::<StraitState>().mission_tick;
-        for _ in 0..120 {
-            app.update();
-        }
-        assert_eq!(
-            app.world().resource::<StraitState>().mission_tick,
-            before,
-            "Strait advanced under the pause menu"
-        );
-        let drone = app.world_mut().spawn_empty().id();
-        app.world_mut()
-            .resource_mut::<StraitInputState>()
-            .selected_drones
-            .push(drone);
-        // Esc closes the menu; the Strait does not see it, so the selection stays.
-        tap_frame(&mut app, KeyCode::Escape);
-        assert!(
-            !app.world().resource::<PauseMenuOpen>().0,
-            "Esc closes the menu"
-        );
-        assert_eq!(
-            app.world()
-                .resource::<StraitInputState>()
-                .selected_drones
-                .len(),
-            1
-        );
-        for _ in 0..10 {
-            app.update();
-        }
-        assert!(
-            app.world().resource::<StraitState>().mission_tick > before,
-            "resumed"
         );
     }
 

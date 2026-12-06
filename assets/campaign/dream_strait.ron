@@ -37,12 +37,6 @@
             primary: true,
             condition: Manual,
         ),
-        (
-            id: "deploy_all_zero_days",
-            description: "Deploy all 4 zero-day exploit types",
-            primary: false,
-            condition: Manual,
-        ),
     ],
     triggers: [
         // Opening: Kell wakes up at the C2 console
@@ -80,13 +74,6 @@
             actions: [ShowDialogue([9, 10])],
             once: true,
         ),
-        // Zero-day hint
-        (
-            id: "zero_day_hint",
-            condition: AtTick(1200),
-            actions: [ShowDialogue([11, 12])],
-            once: true,
-        ),
     ],
     dialogue: [
         // 0: Kell wakes at the C2 console
@@ -106,28 +93,28 @@
         // 2: Kell takes charge
         (
             speaker: "Cmdr. Kell Fisher",
-            text: "Compute allocation: sixty percent drone vision, twenty satellite reserve, twenty to the zero-day pipeline. Deploy drones from Dubai station.",
+            text: "Twenty drones, fourteen Patriots, one station. Eight of twelve tankers make the gulf or this was for nothing.",
             voice_style: Normal,
             portrait: "portrait_kell_fisher",
         ),
         // 3: Rex confirms
         (
             speaker: "Lt. Rex Harmon",
-            text: "Sixteen drones standing by at Dubai. Deploy them to patrol positions, then give the all-clear to launch the convoy. Press Enter when ready.",
+            text: "Twenty drones standing by at Dubai. Deploy them to patrol positions, then give the all-clear to launch the convoy. Press Enter when ready.",
             voice_style: Normal,
             portrait: "portrait_rex_human",
         ),
         // 4: Deployment tutorial
         (
             speaker: "Lt. Rex Harmon",
-            text: "Click drones to select, right-click to deploy. Or activate the coverage script from the terminal. When your screen is covered, press Enter to launch the convoy.",
+            text: "Click or drag to select drones, right-click to move them. P sets a patrol, B drops a bomb. Press Enter to launch the convoy.",
             voice_style: Normal,
             portrait: "portrait_rex_human",
         ),
         // 5: Script hint
         (
             speaker: "Cmdr. Kell Fisher",
-            text: "Three hundred klicks is too much to micro by hand. Load the coverage script — let the code do the watching.",
+            text: "Three hundred klicks is too much to watch by hand. Split the fleet. Give every group a stretch of coast.",
             voice_style: Normal,
             portrait: "portrait_kell_fisher",
         ),
@@ -141,14 +128,14 @@
         // 7: Kell adapts
         (
             speaker: "Cmdr. Kell Fisher",
-            text: "They\'re adapting. Good. So are we. If they knock out a drone in the narrows, switch to satellite. V key, click the gap.",
+            text: "They\'re adapting. Good. So are we. If they knock out a drone in the narrows, switch to satellite. O key, click the gap.",
             voice_style: Normal,
             portrait: "portrait_kell_fisher",
         ),
         // 8: Rex check-in
         (
             speaker: "Lt. Rex Harmon",
-            text: "Halfway through. Interceptor count is thin, Kell. Blind spots opening up east of Qeshm.",
+            text: "Halfway through. Patriot count is thin, Kell. Blind spots opening up east of Qeshm.",
             voice_style: Normal,
             portrait: "portrait_rex_human",
         ),
@@ -166,21 +153,8 @@
             voice_style: Whisper,
             portrait: "portrait_rex_human",
         ),
-        // 11: Zero-day hint
-        (
-            speaker: "Cmdr. Kell Fisher",
-            text: "Zero-day pipeline should be cooking. When it\'s ready, brick their launchers on Qeshm. That\'s where the real threat is.",
-            voice_style: Normal,
-            portrait: "portrait_kell_fisher",
-        ),
-        // 12: Rex on zero-days
-        (
-            speaker: "Lt. Rex Harmon",
-            text: "Build exploits during lulls. Deploy when you\'ve got a confirmed launcher. Don\'t waste them on decoys.",
-            voice_style: Normal,
-            portrait: "portrait_rex_human",
-        ),
     ],
+    // human-requested text (2026-05-02): "I am assuming direct control."
     briefing_text: "You wake at the C2 console, the dream of the code-sword still cooling in your fingers. The floor is full — operators on every shift, headsets, glowing boards, the hum of a hundred screens.\n\nYou don\'t need them.\n\n\"All other stations, off your consoles. Lt. Harmon stays. The rest of you — clear the floor.\"\n\nBoots. Doors. Then quiet.\n\n\"I am assuming direct control.\"",
     debrief_text: "",
     next_mission: Fixed("act4_m14_junkyard_fort"),

@@ -22,14 +22,6 @@ serde_json = "1"
 name = "poc_3d"
 required-features = []
 
-# Headless validator for the Strait Prelude — runs the actual `dream_strait`
-# simulation systems against `dream_strait_prelude.ron` without a window or
-# input, dumps drone counts at intervals, and asserts the mission failure
-# trigger fires within a tick budget. See `src/bin/prelude_harness.rs`.
-[[bin]]
-name = "prelude_harness"
-path = "src/bin/prelude_harness.rs"
-required-features = ["native"]
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
