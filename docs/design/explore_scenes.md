@@ -30,7 +30,8 @@ fails with a readable list when:
 
 - an id is wrong;
 - a prop or person cannot be reached from the hero spawn;
-- two props are too close and have the same priority;
+- two props, two people, or a prop and a person are too close and have the
+  same priority;
 - a portrait or sprite file is missing.
 
 ## Scene
@@ -96,9 +97,14 @@ that would run. For example, the desk turns grey (`Disabled`) when Kell must
 drink first. A response with no effects shows its prompt, and F does nothing.
 
 F picks the nearest prop or person in range. On a tie, the higher `priority`
-wins, then the one listed first. A ring marks the target. When two props are
+wins, then the one listed first. A ring marks the target. When two targets are
 within the sum of their radii of each other, the validation test asks you to
-move one or to give them different priorities.
+move one or to give them different priorities. This covers people you can
+talk to as well as props. A person who walks is checked at every place they
+stop: home widened by the `Wander` radius, and each `Route` point. Two targets
+whose `present` hours never meet are fine together, like day and night guards.
+The office gives its people `priority: -1`, so a prop beside someone wins the
+tie and the player steps closer to talk.
 
 ## NPCs
 

@@ -1227,6 +1227,29 @@ impl ExploreRuntime {
     }
 }
 
+/// Whether `cond` could hold at `hour`, judging only its clock parts:
+/// anything that is not about the hour might hold.
+fn may_hold_at_hour(cond: &TriggerCondition, hour: f32) -> bool {
+    match cond {
+        TriggerCondition::HourBetween { from, to } => hour_in_range(hour, *from, *to),
+        TriggerCondition::All(cs) => cs.iter().all(|c| may_hold_at_hour(c, hour)),
+        TriggerCondition::Any(cs) => cs.iter().any(|c| may_hold_at_hour(c, hour)),
+        TriggerCondition::Not(c) => match c.as_ref() {
+            TriggerCondition::HourBetween { from, to } => !hour_in_range(hour, *from, *to),
+            _ => true,
+        },
+        _ => true,
+    }
+}
+
+/// Whether two `present` conditions might both hold at some minute of the day.
+fn may_share_an_hour(a: Option<&TriggerCondition>, b: Option<&TriggerCondition>) -> bool {
+    (0..24 * 60).any(|m| {
+        let hour = m as f32 / 60.0;
+        a.is_none_or(|c| may_hold_at_hour(c, hour)) && b.is_none_or(|c| may_hold_at_hour(c, hour))
+    })
+}
+
 fn chebyshev(a: GridPos, b: GridPos) -> i32 {
     (a.x - b.x).abs().max((a.y - b.y).abs())
 }
@@ -1426,15 +1449,60 @@ pub fn validate_scene(
         }
     }
 
-    // Overlapping interact radii need distinct priorities.
-    for (i, a) in scene.interactables.iter().enumerate() {
-        for b in &scene.interactables[i + 1..] {
-            let dist = chebyshev(a.pos, b.pos);
-            if dist <= a.radius(scene) + b.radius(scene) && a.priority == b.priority {
+    // Overlapping interact radii need distinct priorities: props and the
+    // people you can talk to alike. A person who moves is checked at every
+    // place they stop (home widened by the wander radius, and each route
+    // point). Two targets that are never present at the same hour are fine.
+    struct Target<'a> {
+        what: String,
+        stops: Vec<GridPos>,
+        reach: i32,
+        priority: i32,
+        present: Option<&'a TriggerCondition>,
+    }
+    let mut targets: Vec<Target> = scene
+        .interactables
+        .iter()
+        .map(|it| Target {
+            what: format!("interactable '{}'", it.id),
+            stops: vec![it.pos],
+            reach: it.radius(scene),
+            priority: it.priority,
+            present: it.present.as_ref(),
+        })
+        .collect();
+    for npc in scene.npcs.iter().filter(|n| !n.talk.is_empty()) {
+        let (stops, roam) = match &npc.movement {
+            NpcMovement::Idle => (vec![npc.home], 0),
+            NpcMovement::Wander { radius, .. } => (vec![npc.home], *radius),
+            NpcMovement::Route { points, .. } => {
+                (std::iter::once(npc.home).chain(points.iter().copied()).collect(), 0)
+            }
+        };
+        targets.push(Target {
+            what: format!("npc '{}'", npc.id),
+            stops,
+            reach: npc.radius(scene) + roam,
+            priority: npc.priority,
+            present: npc.present.as_ref(),
+        });
+    }
+    for (i, a) in targets.iter().enumerate() {
+        for b in &targets[i + 1..] {
+            if a.priority != b.priority || !may_share_an_hour(a.present, b.present) {
+                continue;
+            }
+            let closest = a
+                .stops
+                .iter()
+                .flat_map(|pa| b.stops.iter().map(move |pb| chebyshev(*pa, *pb)))
+                .min()
+                .unwrap_or(i32::MAX);
+            if closest <= a.reach + b.reach {
                 errors.push(format!(
-                    "interactables '{}' and '{}' are {dist} tiles apart and their radii overlap; \
+                    "{} and {} are {closest} tiles apart and their radii overlap; \
                      move one or give them different priorities",
-                    a.id, b.id
+                    a.what, b.what
                 ));
             }
         }

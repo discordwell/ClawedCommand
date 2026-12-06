@@ -464,7 +464,7 @@ fn validation_reports_unreachable_unknown_ids_overlaps_and_portraits() {
     assert!(has("unknown id 'ghost'"), "{errors:#?}");
     assert!(has("'far' at (5, 1) cannot be reached"), "{errors:#?}");
     assert!(has("npc 'n' home (4, 0) cannot be reached"), "{errors:#?}");
-    assert!(has("'near' and 'close'"), "{errors:#?}");
+    assert!(has("interactable 'near' and interactable 'close'"), "{errors:#?}");
     assert!(has("portrait 'portrait_missing'"), "{errors:#?}");
     assert!(has("does not work in explore scenes"), "{errors:#?}");
     assert!(!has("unknown objective"), "{errors:#?}");
@@ -475,4 +475,59 @@ fn validation_reports_unreachable_unknown_ids_overlaps_and_portraits() {
         ], npcs: [(id: "n", name: "N", portrait: "portrait_missing", home: (x: 2, y: 0))])"#,
     );
     assert_eq!(validate_scene(&ok, &mission, &map, &|_| false), Vec::<String>::new());
+}
+
+#[test]
+fn validation_checks_people_against_props_and_each_other() {
+    let mission = tiny_mission((0, 1));
+    let map = inline_map(&mission).unwrap();
+    let errors_for = |body: &str| {
+        let s = scene(&format!("(hero: KellFisher, interact_radius: 1, {body})"));
+        validate_scene(&s, &mission, &map, &|_| true)
+    };
+    let talk = r#"talk: [(effects: [Say("hi")])]"#;
+
+    // A person you can talk to beside a prop at the same priority.
+    let errors = errors_for(&format!(
+        r#"interactables: [(id: "desk", pos: (x: 0, y: 0), prompt: "x", responses: [(effects: [Say("x")])])],
+           npcs: [(id: "clerk", name: "Clerk", home: (x: 1, y: 1), {talk})]"#
+    ));
+    assert!(errors.iter().any(|e| e.contains("interactable 'desk' and npc 'clerk'")), "{errors:#?}");
+
+    // A wanderer reaches a prop that its home alone would not.
+    let errors = errors_for(&format!(
+        r#"interactables: [(id: "desk", pos: (x: 0, y: 0), radius: Some(0), prompt: "x", responses: [(effects: [Say("x")])])],
+           npcs: [(id: "walker", name: "W", home: (x: 2, y: 2), movement: Wander(radius: 1), {talk})]"#
+    ));
+    assert!(errors.iter().any(|e| e.contains("npc 'walker'")), "{errors:#?}");
+
+    // Two people at the same priority side by side.
+    let errors = errors_for(&format!(
+        r#"npcs: [(id: "a", name: "A", home: (x: 0, y: 0), {talk}), (id: "b", name: "B", home: (x: 1, y: 0), {talk})]"#
+    ));
+    assert!(errors.iter().any(|e| e.contains("npc 'a' and npc 'b'")), "{errors:#?}");
+
+    // Fine: a priority apart; a person with nothing to say; shifts that never meet.
+    let ok = [
+        format!(
+            r#"interactables: [(id: "desk", pos: (x: 0, y: 0), prompt: "x", priority: 1, responses: [(effects: [Say("x")])])],
+               npcs: [(id: "clerk", name: "Clerk", home: (x: 1, y: 1), {talk})]"#
+        ),
+        r#"interactables: [(id: "desk", pos: (x: 0, y: 0), prompt: "x", responses: [(effects: [Say("x")])])],
+           npcs: [(id: "extra", name: "", home: (x: 1, y: 1))]"#
+            .to_string(),
+        format!(
+            r#"npcs: [(id: "day", name: "D", home: (x: 0, y: 0), present: Some(HourBetween(from: 6.0, to: 22.0)), {talk}),
+                     (id: "night", name: "N", home: (x: 1, y: 0), present: Some(HourBetween(from: 22.0, to: 6.0)), {talk})]"#
+        ),
+    ];
+    for body in ok {
+        assert_eq!(errors_for(&body), Vec::<String>::new(), "{body}");
+    }
+    // Shifts that overlap by a quarter hour still clash.
+    let errors = errors_for(&format!(
+        r#"npcs: [(id: "day", name: "D", home: (x: 0, y: 0), present: Some(HourBetween(from: 6.0, to: 22.25)), {talk}),
+                 (id: "night", name: "N", home: (x: 1, y: 0), present: Some(HourBetween(from: 22.0, to: 6.0)), {talk})]"#
+    ));
+    assert!(errors.iter().any(|e| e.contains("npc 'day' and npc 'night'")), "{errors:#?}");
 }

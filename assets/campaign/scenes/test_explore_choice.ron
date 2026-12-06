@@ -33,7 +33,7 @@
     ],
     npcs: [
         (id: "marguerite", name: "Marguerite", portrait: "portrait_marguerite", color: Some((0.6, 0.3, 0.5)),
-         home: (x: 10, y: 9), movement: Wander(radius: 2),
+         home: (x: 10, y: 9), movement: Wander(radius: 2), priority: -1,
          talk: [
             (when: Some(FlagSet("boat.daly")), effects: [Dialogue([
                 (speaker: "Marguerite", text: "I brought a sandwich in case it's not a scam."),
