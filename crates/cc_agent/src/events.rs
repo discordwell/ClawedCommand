@@ -61,6 +61,15 @@ pub struct ScriptRegistration {
     pub when_condition: Option<String>,
     /// How this script is activated.
     pub activation_mode: ActivationMode,
+    /// Behavior tier for this script; `None` follows the player's ServerRack
+    /// tier. A commander's lieutenants run at `Advanced`.
+    pub tier: Option<crate::tool_tier::ToolTier>,
+    /// Query budget per run; `None` is the default 500.
+    pub budget: Option<u32>,
+    /// Lua instructions per run; `None` is the default 10,000.
+    pub instruction_limit: Option<u32>,
+    /// Phrases that run this script when the player says them.
+    pub intents: Vec<String>,
 }
 
 impl ScriptRegistration {
@@ -77,6 +86,10 @@ impl ScriptRegistration {
             squad_filter: None,
             when_condition: None,
             activation_mode: ActivationMode::Auto,
+            tier: None,
+            budget: None,
+            instruction_limit: None,
+            intents: Vec::new(),
         }
     }
 

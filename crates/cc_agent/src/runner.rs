@@ -63,6 +63,7 @@ pub fn script_runner_system(
     mut script_state: ResMut<PlayerScriptState>,
     mut manual_triggers: ResMut<ManualScriptTriggers>,
     tool_states: Res<FactionToolStates>,
+    mut commander_events: Option<ResMut<crate::commander::events::CommanderEvents>>,
     #[cfg(feature = "harness")] mut arena_stats: Option<ResMut<crate::arena::ArenaStats>>,
     units: Query<
         (
@@ -168,12 +169,12 @@ pub fn script_runner_system(
                 continue;
             }
 
-            // --- Filter 2: Manual mode ---
-            if script.activation_mode == ActivationMode::Manual {
-                if !manual_names.iter().any(|n| n == &script.name) {
-                    continue;
-                }
-                // Manual scripts bypass tick/event checks — run immediately
+            // --- Filter 2: a manual trigger (a button, a spoken intent) runs
+            // any script now; a manual-only script runs on nothing else ---
+            if manual_names.iter().any(|n| n == &script.name) {
+                // Triggered: bypass tick/event checks — run immediately
+            } else if script.activation_mode == ActivationMode::Manual {
+                continue;
             } else {
                 // --- Normal tick/event scheduling ---
                 // Check tick interval for on_tick events
@@ -276,9 +277,14 @@ pub fn script_runner_system(
 
             // Update enemy memory from current snapshot visibility
             ctx.update_enemy_memory();
+            if let Some(budget) = script.budget {
+                ctx.budget = crate::script_context::ComputeBudget::new(budget);
+            }
 
-            let tier = tool_states.tier_for(player_id);
-            match lua_runtime::execute_script_with_context_tiered(&script.source, &mut ctx, tier) {
+            let tier = script.tier.unwrap_or_else(|| tool_states.tier_for(player_id));
+            match lua_runtime::run_script(&script.source, &mut ctx, tier, script.instruction_limit.unwrap_or(lua_runtime::INSTRUCTION_LIMIT))
+                .map(|(commands, _)| commands)
+            {
                 Ok(commands) => {
                     for cmd in commands {
                         cmd_queue.push_sourced(
@@ -290,6 +296,13 @@ pub fn script_runner_system(
                 }
                 Err(e) => {
                     log::warn!("Script '{}' error: {}", script.name, e);
+                    if let Some(log) = commander_events.as_deref_mut() {
+                        log.push(
+                            sim_clock.tick,
+                            "script_error",
+                            serde_json::json!({"script": script.name, "error": e.to_string()}),
+                        );
+                    }
                     // Capture error for arena reporting if ArenaStats resource exists
                     #[cfg(feature = "harness")]
                     if let Some(ref mut stats) = arena_stats {

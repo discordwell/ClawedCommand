@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 
 use cc_core::building_stats::building_stats;
-use cc_core::commands::{EntityId, GameCommand};
+use cc_core::commands::GameCommand;
 use cc_core::components::*;
 use cc_core::coords::{GridPos, WorldPos};
 use cc_core::map::GameMap;
@@ -56,6 +56,13 @@ impl HeadlessSim {
         world.insert_resource(player_res);
         world.insert_resource(MapResource { map });
         world.init_resource::<bevy::prelude::Messages<cc_sim::systems::projectile_system::ProjectileHit>>();
+        // Lieutenants (installed Lua scripts) and the commander's event log.
+        world.init_resource::<cc_agent::runner::ScriptRegistry>();
+        world.init_resource::<cc_agent::runner::PreviousSnapshots>();
+        world.init_resource::<cc_agent::runner::PlayerScriptState>();
+        world.init_resource::<cc_agent::runner::ManualScriptTriggers>();
+        world.init_resource::<cc_agent::tool_tier::FactionToolStates>();
+        cc_agent::commander::session::ensure_resources(&mut world);
 
         let mut schedule = Schedule::new(FixedUpdate);
         schedule.add_systems(
@@ -82,6 +89,14 @@ impl HeadlessSim {
                 .chain(),
         );
         schedule.add_systems(victory_system::victory_system.after(headless_despawn_system));
+        schedule.add_systems(
+            (
+                cc_agent::runner::script_runner_system,
+                cc_agent::commander::events::commander_watch_system,
+            )
+                .chain()
+                .after(victory_system::victory_system),
+        );
 
         (world, schedule)
     }
@@ -195,241 +210,7 @@ impl HeadlessSim {
 
     /// Build a game state snapshot for a given player.
     pub fn snapshot(&mut self, player_id: u8) -> GameStateSnapshot {
-        use cc_agent::snapshot::{
-            AbilitySnapshot, BuildingSnapshot, ResourceSnapshot, StatusEffectSnapshot, UnitSnapshot,
-        };
-        use cc_core::abilities::unit_abilities;
-        use cc_core::math::Fixed;
-        use cc_core::status_effects::StatusEffects;
-
-        // Clone resources upfront to release borrows before queries
-        let (width, height) = {
-            let map_res = self.world.resource::<MapResource>();
-            (map_res.map.width, map_res.map.height)
-        };
-        let tick = self.world.resource::<SimClock>().tick;
-        let player_resources_clone = self.world.resource::<PlayerResources>().players.clone();
-
-        // Query units — build snapshots inline so references don't outlive the query
-        let mut my_units = Vec::new();
-        let mut enemy_units = Vec::new();
-        {
-            let mut query = self.world.query::<(
-                Entity,
-                &Position,
-                &Owner,
-                &UnitType,
-                &Health,
-                &MovementSpeed,
-                Option<&AttackStats>,
-                Option<&AttackTypeMarker>,
-                Option<&MoveTarget>,
-                Option<&AttackTarget>,
-                Option<&Path>,
-                Option<&Gathering>,
-                (
-                    Option<&ChasingTarget>,
-                    Option<&AttackMoveTarget>,
-                    Option<&Dead>,
-                    Option<&StatusEffects>,
-                    Option<&AbilitySlots>,
-                ),
-            )>();
-            for (
-                entity,
-                pos,
-                owner,
-                unit_type,
-                health,
-                speed,
-                attack_stats,
-                attack_type_marker,
-                move_target,
-                attack_target,
-                path,
-                gathering,
-                (chasing, attack_move, dead, status_effects, ability_slots),
-            ) in query.iter(&self.world)
-            {
-                let is_moving = move_target.is_some() || path.is_some() || chasing.is_some();
-                let is_attacking = attack_target.is_some() || attack_move.is_some();
-                let is_dead = dead.is_some();
-                let is_idle = !is_moving && !is_attacking && !is_dead && gathering.is_none();
-
-                let (atk_damage, atk_range, atk_speed) = attack_stats
-                    .map(|s| (s.damage, s.range, s.attack_speed))
-                    .unwrap_or((Fixed::ZERO, Fixed::ZERO, 0));
-
-                let atk_type = attack_type_marker
-                    .map(|m| m.attack_type)
-                    .unwrap_or(AttackType::Melee);
-
-                let se_snaps: Vec<StatusEffectSnapshot> = status_effects
-                    .map(|se| {
-                        se.effects
-                            .iter()
-                            .filter(|e| e.remaining_ticks > 0)
-                            .map(|e| StatusEffectSnapshot {
-                                effect_type: format!("{:?}", e.effect),
-                                remaining_ticks: e.remaining_ticks,
-                                stacks: e.stacks,
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default();
-
-                let ability_snaps: Vec<AbilitySnapshot> = ability_slots
-                    .map(|slots| {
-                        slots
-                            .slots
-                            .iter()
-                            .enumerate()
-                            .map(|(i, state)| AbilitySnapshot {
-                                slot: i as u8,
-                                id: format!("{:?}", state.id),
-                                cooldown_remaining: state.cooldown_remaining,
-                                ready: state.cooldown_remaining == 0,
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_else(|| {
-                        let ids = unit_abilities(unit_type.kind);
-                        ids.iter()
-                            .enumerate()
-                            .map(|(i, id)| AbilitySnapshot {
-                                slot: i as u8,
-                                id: format!("{:?}", id),
-                                cooldown_remaining: 0,
-                                ready: true,
-                            })
-                            .collect()
-                    });
-
-                let snap = UnitSnapshot {
-                    id: EntityId::from_entity(entity),
-                    kind: unit_type.kind,
-                    pos: pos.world.to_grid(),
-                    world_pos: pos.world,
-                    owner: owner.player_id,
-                    health_current: health.current,
-                    health_max: health.max,
-                    speed: speed.speed,
-                    attack_damage: atk_damage,
-                    attack_range: atk_range,
-                    attack_speed: atk_speed,
-                    attack_type: atk_type,
-                    is_moving,
-                    is_attacking,
-                    in_combat: attack_target.is_some(),
-                    is_idle,
-                    is_dead,
-                    is_gathering: gathering.is_some(),
-                    status_effects: se_snaps,
-                    abilities: ability_snaps,
-                };
-
-                if owner.player_id == player_id {
-                    my_units.push(snap);
-                } else {
-                    enemy_units.push(snap);
-                }
-            }
-        }
-
-        // Query buildings
-        let mut my_buildings = Vec::new();
-        let mut enemy_buildings = Vec::new();
-        {
-            let mut query = self.world.query::<(
-                Entity,
-                &Position,
-                &Owner,
-                &Building,
-                &Health,
-                Option<&UnderConstruction>,
-                Option<&ProductionQueue>,
-                Option<&ResearchQueue>,
-            )>();
-            for (
-                entity,
-                pos,
-                owner,
-                building,
-                health,
-                under_construction,
-                production_queue,
-                research_queue,
-            ) in query.iter(&self.world)
-            {
-                let (is_constructing, progress) = under_construction
-                    .map(|uc| (true, uc.progress_f32()))
-                    .unwrap_or((false, 1.0));
-
-                let queue = production_queue
-                    .map(|pq| pq.queue.iter().map(|(kind, _)| *kind).collect())
-                    .unwrap_or_default();
-
-                let rq: Vec<String> = research_queue
-                    .map(|rq| {
-                        rq.queue
-                            .iter()
-                            .map(|(upgrade, _)| format!("{}", upgrade))
-                            .collect()
-                    })
-                    .unwrap_or_default();
-
-                let snap = BuildingSnapshot {
-                    id: EntityId::from_entity(entity),
-                    kind: building.kind,
-                    pos: pos.world.to_grid(),
-                    owner: owner.player_id,
-                    health_current: health.current,
-                    health_max: health.max,
-                    under_construction: is_constructing,
-                    construction_progress: progress,
-                    production_queue: queue,
-                    research_queue: rq,
-                };
-
-                if owner.player_id == player_id {
-                    my_buildings.push(snap);
-                } else {
-                    enemy_buildings.push(snap);
-                }
-            }
-        }
-
-        // Query deposits
-        let resource_deposits: Vec<ResourceSnapshot> = {
-            let mut query = self.world.query::<(Entity, &Position, &ResourceDeposit)>();
-            query
-                .iter(&self.world)
-                .map(|(entity, pos, deposit)| ResourceSnapshot {
-                    id: EntityId::from_entity(entity),
-                    resource_type: deposit.resource_type,
-                    pos: pos.world.to_grid(),
-                    remaining: deposit.remaining,
-                })
-                .collect()
-        };
-
-        let my_resources = player_resources_clone
-            .get(player_id as usize)
-            .cloned()
-            .unwrap_or_default();
-
-        GameStateSnapshot {
-            tick,
-            map_width: width,
-            map_height: height,
-            player_id,
-            my_units,
-            enemy_units,
-            my_buildings,
-            enemy_buildings,
-            resource_deposits,
-            my_resources,
-        }
+        cc_agent::snapshot::snapshot_from_world(&mut self.world, player_id)
     }
 
     /// Execute a Lua script against the current state for a given player.
@@ -487,6 +268,11 @@ impl HeadlessSim {
             .unwrap_or_default()
     }
 
+    /// The whole world, for the commander tool core.
+    pub fn world_mut(&mut self) -> &mut World {
+        &mut self.world
+    }
+
     /// Borrow the simulation's actual GameMap.
     pub fn map(&self) -> &GameMap {
         &self.world.resource::<MapResource>().map
@@ -504,6 +290,7 @@ fn headless_despawn_system(mut commands: Commands, dead: Query<Entity, With<Dead
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cc_core::commands::EntityId;
 
     #[test]
     fn spawn_unit_appears_in_snapshot() {

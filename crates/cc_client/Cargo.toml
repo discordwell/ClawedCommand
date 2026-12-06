@@ -5,7 +5,7 @@ edition = "2024"
 
 [features]
 default = ["native"]
-native = ["dep:cc_agent", "dep:cc_voice"]
+native = ["dep:cc_agent", "dep:cc_voice", "dep:image"]
 wasm-agent = ["dep:cc_agent"]
 
 [dependencies]
@@ -17,6 +17,8 @@ bevy = { workspace = true }
 ron = { workspace = true }
 serde = { workspace = true }
 serde_json = "1"
+# Encodes the commander's screenshots as PNG.
+image = { version = "0.25", default-features = false, features = ["png"], optional = true }
 
 [dev-dependencies]
 # Reads glyph coverage of the bundled UI font in tests.

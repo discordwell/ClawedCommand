@@ -1,0 +1,305 @@
+//! The commander tool core against the headless sim: both MCP profiles, the
+//! JSON-RPC layer and the HTTP transport.
+
+use serde_json::{Value, json};
+
+use cc_agent::commander::{Commander, Content, Profile, ToolOutput, mcp};
+use cc_harness::headless::HeadlessSim;
+use cc_harness::host::{HeadlessHost, skirmish};
+
+fn skirmish_host() -> HeadlessHost {
+    let host = HeadlessHost::new(HeadlessSim::new(48, 48));
+    host.with_sim(skirmish);
+    host
+}
+
+fn ok(out: ToolOutput) -> Value {
+    assert!(!out.is_error, "tool failed: {:?}", out.content);
+    out.first_json().unwrap_or_else(|| match &out.content[0] {
+        Content::Text(t) => Value::String(t.clone()),
+        Content::Png(_) => Value::Null,
+    })
+}
+
+fn err(out: ToolOutput) -> String {
+    assert!(out.is_error, "expected an error, got {:?}", out.content);
+    match &out.content[0] {
+        Content::Text(t) => t.clone(),
+        Content::Png(_) => String::new(),
+    }
+}
+
+fn rows<'a>(obs: &'a Value, table: &str) -> &'a Vec<Value> {
+    obs[table]["rows"].as_array().unwrap()
+}
+
+#[test]
+fn frontier_profile_is_about_a_dozen_tools() {
+    let c = skirmish_host().commander(Profile::Frontier);
+    let names: Vec<String> = c.tools().into_iter().map(|t| t.name).collect();
+    for want in [
+        "observe", "query", "command", "install_script", "remove_script", "list_scripts", "events",
+        "screenshot", "story", "explore", "time",
+    ] {
+        assert!(names.iter().any(|n| n == want), "missing {want}");
+    }
+    assert!(names.len() <= 13, "frontier grew to {} tools", names.len());
+    let local = skirmish_host().commander(Profile::Local).tools();
+    assert!(local.len() > 30, "local keeps the narrow tools");
+    assert!(local.iter().all(|t| t.name != "query"), "local has no raw Lua");
+}
+
+#[test]
+fn observe_is_fog_honest() {
+    let c = skirmish_host().commander(Profile::Frontier);
+    let obs = ok(c.call("observe", &json!({})));
+    assert_eq!(rows(&obs, "units").len(), 7, "2 workers + 5 soldiers");
+    assert_eq!(rows(&obs, "buildings").len(), 2);
+    assert!(rows(&obs, "enemies").is_empty(), "the enemy army is 20+ tiles away, in fog");
+    assert!(rows(&obs, "enemy_buildings").is_empty());
+    assert_eq!(obs["time"]["mode"], "paused", "a headless commander starts paused");
+
+    // Walk a soldier next to the enemy base: now its army shows.
+    let id = rows(&obs, "units")[2][0].as_u64().unwrap();
+    ok(c.call("command", &json!({"orders": [{"do": "move", "units": [id], "x": 33, "y": 33}]})));
+    ok(c.call("time", &json!({"action": "advance", "ticks": 400})));
+    let obs = ok(c.call("observe", &json!({"map": true})));
+    assert!(!rows(&obs, "enemies").is_empty(), "enemies near the scout are visible");
+    let map_rows = obs["terrain"]["rows"].as_array().unwrap();
+    assert_eq!(map_rows.len(), 48);
+    assert!(map_rows.iter().any(|r| r.as_str().unwrap().contains('B')));
+}
+
+#[test]
+fn command_validates_ownership_and_explains_mistakes() {
+    let host = skirmish_host();
+    let c = host.commander(Profile::Frontier);
+    let enemy_id = host.with_sim(|s| s.snapshot(1).my_units[0].id.0);
+    let out = ok(c.call("command", &json!({"orders": [
+        {"do": "move", "units": [enemy_id], "x": 1, "y": 1},
+        {"do": "attack_move", "units": "army", "x": 30, "y": 30},
+        {"do": "fly", "units": "all"}
+    ]})));
+    assert_eq!(out["issued"], 1, "only the army order is valid: {out}");
+    let errors = out["errors"].as_array().unwrap();
+    assert_eq!(errors.len(), 2);
+    assert!(errors[0]["error"].as_str().unwrap().contains("not one of your living units"));
+    assert!(err(c.call("command", &json!({}))).contains("Example"));
+}
+
+#[test]
+fn query_returns_lua_values_as_json_and_drops_orders() {
+    let c = skirmish_host().commander(Profile::Frontier);
+    let out = ok(c.call(
+        "query",
+        &json!({"lua": "local u = ctx:my_units('Hisser'); ctx:stop({u[1].id}); return {count = #u, first = u[1].kind}"}),
+    ));
+    assert_eq!(out["result"]["count"], 3);
+    assert_eq!(out["result"]["first"], "Hisser");
+    assert!(out["note"].as_str().unwrap().contains("read-only"));
+    assert!(out["budget_left"].as_u64().unwrap() < 5000);
+    let e = err(c.call("query", &json!({"lua": "return ctx:nope("})));
+    assert!(e.contains("cc://lua-api"), "{e}");
+}
+
+#[test]
+fn lieutenants_install_run_list_and_remove() {
+    let c = skirmish_host().commander(Profile::Frontier);
+    let e = err(c.call("install_script", &json!({"name": "bad", "lua": "this is not lua"})));
+    assert!(e.starts_with("not installed"), "{e}");
+
+    // A lieutenant that walks every Chonk to (20, 20).
+    ok(c.call("install_script", &json!({
+        "name": "rally", "every": 2, "intents": ["Rally Up"],
+        "lua": "local ids = {} for _, u in ipairs(ctx:my_units('Chonk')) do ids[#ids+1] = u.id end ctx:move_units(ids, 20, 20)"
+    })));
+    let listed = ok(c.call("list_scripts", &json!({})));
+    assert_eq!(listed["scripts"][0]["name"], "rally");
+    assert_eq!(listed["scripts"][0]["every"], 2);
+    assert_eq!(listed["scripts"][0]["intents"][0], "rally up");
+
+    ok(c.call("time", &json!({"action": "advance", "ticks": 300})));
+    let obs = ok(c.call("observe", &json!({})));
+    let chonks: Vec<&Value> = rows(&obs, "units").iter().filter(|r| r[1] == "Chonk").collect();
+    for r in &chonks {
+        let (x, y) = (r[2].as_i64().unwrap(), r[3].as_i64().unwrap());
+        assert!((x - 20).abs() <= 2 && (y - 20).abs() <= 2, "chonk at {x},{y}");
+    }
+    ok(c.call("remove_script", &json!({"name": "rally"})));
+    assert!(err(c.call("remove_script", &json!({"name": "rally"}))).contains("Installed: []"));
+}
+
+#[test]
+fn lieutenant_errors_reach_the_event_log() {
+    let c = skirmish_host().commander(Profile::Frontier);
+    // Fine against the first state, fails once tick passes 20.
+    ok(c.call("install_script", &json!({
+        "name": "flaky", "every": 1,
+        "lua": "if ctx:tick() > 20 then error('boom') end"
+    })));
+    ok(c.call("time", &json!({"action": "advance", "ticks": 30})));
+    let ev = ok(c.call("events", &json!({"since": 0})));
+    let errs: Vec<&Value> = ev["events"].as_array().unwrap().iter().filter(|e| e["kind"] == "script_error").collect();
+    assert!(!errs.is_empty(), "{ev}");
+    assert_eq!(errs[0]["script"], "flaky");
+}
+
+/// A scripted commander wins the skirmish through the frontier tools alone:
+/// one direct order, one lieutenant, time and events.
+#[test]
+fn scripted_commander_wins_the_skirmish() {
+    let host = skirmish_host();
+    let c = host.commander(Profile::Frontier);
+    ok(c.call("install_script", &json!({
+        "name": "focus", "every": 3,
+        "lua": r#"
+            local army = {}
+            local sx, sy = 0, 0
+            for _, u in ipairs(ctx:my_units()) do
+              if u.kind ~= 'Pawdler' then army[#army+1] = u.id; sx = sx + u.x; sy = sy + u.y end
+            end
+            if #army == 0 then return end
+            local cx, cy = sx / #army, sy / #army
+            local target = ctx:nearest_enemy(math.floor(cx), math.floor(cy))
+            if target then
+              ctx:attack_units(army, target.id)
+            else
+              local b = ctx:enemy_buildings()[1]
+              if b then ctx:attack_units(army, b.id) else ctx:attack_move(army, 40, 40) end
+            end
+        "#
+    })));
+    let mut over = None;
+    let mut kinds = std::collections::BTreeSet::new();
+    for _ in 0..40 {
+        ok(c.call("time", &json!({"action": "advance", "ticks": 100})));
+        let ev = ok(c.call("events", &json!({})));
+        for e in ev["events"].as_array().unwrap() {
+            kinds.insert(e["kind"].as_str().unwrap().to_string());
+            if e["kind"] == "mission_over" {
+                over = Some(e["result"].as_str().unwrap().to_string());
+            }
+        }
+        if over.is_some() {
+            break;
+        }
+    }
+    assert_eq!(over.as_deref(), Some("victory"), "events seen: {kinds:?}");
+    for k in ["enemy_spotted", "under_attack", "enemies_killed"] {
+        assert!(kinds.contains(k), "no {k} event; saw {kinds:?}");
+    }
+}
+
+#[test]
+fn events_long_poll_waits_and_continues_from_the_last_call() {
+    let host = skirmish_host();
+    let c = host.commander(Profile::Frontier);
+    let first = ok(c.call("events", &json!({})));
+    assert!(first["events"].as_array().unwrap().is_empty());
+    // Real time: the clock thread steps the sim; a soldier walks into view.
+    host.start_clock();
+    ok(c.call("command", &json!({"orders": [{"do": "attack_move", "units": "army", "x": 34, "y": 34}]})));
+    ok(c.call("time", &json!({"action": "speed", "speed": 8})));
+    ok(c.call("time", &json!({"action": "realtime"})));
+    let started = std::time::Instant::now();
+    let ev = ok(c.call("events", &json!({"wait_ms": 20000})));
+    assert!(!ev["events"].as_array().unwrap().is_empty(), "nothing in 20 s");
+    assert!(started.elapsed().as_millis() > 50, "it waited for the first event");
+    let next = ev["next"].as_u64().unwrap();
+    ok(c.call("time", &json!({"action": "pause"})));
+    let again = ok(c.call("events", &json!({})));
+    for e in again["events"].as_array().unwrap() {
+        assert!(e["seq"].as_u64().unwrap() >= next);
+    }
+}
+
+#[test]
+fn story_and_explore_explain_themselves_in_a_bare_sim() {
+    let c = skirmish_host().commander(Profile::Frontier);
+    assert!(err(c.call("story", &json!({"action": "advance"}))).contains("live game"));
+    assert!(err(c.call("explore", &json!({"action": "look"}))).contains("explore scene"));
+    assert!(err(c.call("screenshot", &json!({}))).contains("headless"));
+    assert!(err(c.call("story", &json!({"action": "choose"}))).contains("option"));
+}
+
+#[test]
+fn resources_hold_the_api_units_and_briefing() {
+    let c = skirmish_host().commander(Profile::Frontier);
+    let api = c.read_resource("cc://lua-api").unwrap();
+    assert!(api.contains("ctx:squad_create"), "every binding is listed");
+    assert!(api.contains("ctx:enemies_in_range"));
+    let units = c.read_resource("cc://units").unwrap();
+    assert!(units.contains("| Hisser |"));
+    assert!(units.contains("| CatTree |"));
+    assert!(c.read_resource("cc://briefing").unwrap().contains("skirmish"));
+    assert!(c.read_resource("cc://nope").is_err());
+}
+
+#[test]
+fn local_profile_hand_holds() {
+    let host = skirmish_host();
+    let c = host.commander(Profile::Local);
+    let text = ok(c.call("get_situation", &json!({})));
+    assert!(text.as_str().unwrap().contains("Hisser"));
+    let e = err(c.call("move_units", &json!({"x": 3})));
+    assert!(e.contains("unit_ids") && e.contains("Call it like this"), "{e}");
+    let enemy_id = host.with_sim(|s| s.snapshot(1).my_units[0].id.0);
+    let e = err(c.call("move_units", &json!({"unit_ids": [enemy_id], "x": 3, "y": 3})));
+    assert!(e.contains("not one of your units"), "{e}");
+    let mine = host.with_sim(|s| s.snapshot(0).my_units[2].id.0);
+    let out = ok(c.call("move_units", &json!({"unit_ids": [mine], "x": 20, "y": 20})));
+    assert_eq!(out["orders_given"], 1);
+    let waited = ok(c.call("wait", &json!({"ticks": 30})));
+    assert!(waited.as_str().unwrap().starts_with("Time passed"));
+    assert!(err(c.call("fly", &json!({}))).contains("get_situation"));
+}
+
+fn rpc(c: &Commander, msg: Value) -> Value {
+    mcp::handle(c, &msg).expect("a request gets an answer")
+}
+
+#[test]
+fn json_rpc_speaks_mcp() {
+    let c = skirmish_host().commander(Profile::Frontier);
+    let init = rpc(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}}));
+    assert_eq!(init["result"]["protocolVersion"], "2025-03-26");
+    assert!(init["result"]["capabilities"]["tools"].is_object());
+    assert!(mcp::handle(&c, &json!({"jsonrpc": "2.0", "method": "notifications/initialized"})).is_none());
+    let list = rpc(&c, json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}));
+    assert!(list["result"]["tools"].as_array().unwrap().iter().any(|t| t["name"] == "observe" && t["inputSchema"]["type"] == "object"));
+    let call = rpc(&c, json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "time", "arguments": {"action": "status"}}}));
+    assert_eq!(call["result"]["isError"], false);
+    let text = call["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains("\"mode\":\"paused\""));
+    let res = rpc(&c, json!({"jsonrpc": "2.0", "id": 4, "method": "resources/read", "params": {"uri": "cc://units"}}));
+    assert!(res["result"]["contents"][0]["text"].as_str().unwrap().contains("Chonk"));
+    let bad = rpc(&c, json!({"jsonrpc": "2.0", "id": 5, "method": "nope"}));
+    assert_eq!(bad["error"]["code"], -32601);
+}
+
+#[test]
+fn http_transport_requires_the_token() {
+    use std::io::{Read, Write};
+    let c = skirmish_host().commander(Profile::Frontier);
+    let ep = mcp::serve_http(c, 0, "s3cret".into()).unwrap();
+    let post = |auth: &str, body: &str| {
+        let mut s = std::net::TcpStream::connect(("127.0.0.1", ep.port)).unwrap();
+        write!(
+            s,
+            "POST /mcp HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n{auth}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
+        let mut out = String::new();
+        s.read_to_string(&mut out).unwrap();
+        out
+    };
+    let body = r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#;
+    assert!(post("", body).starts_with("HTTP/1.1 401"));
+    assert!(post("Authorization: Bearer wrong\r\n", body).starts_with("HTTP/1.1 401"));
+    let good = post("Authorization: Bearer s3cret\r\n", body);
+    assert!(good.starts_with("HTTP/1.1 200"), "{good}");
+    assert!(good.contains("\"observe\""));
+    let note = post("Authorization: Bearer s3cret\r\n", r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#);
+    assert!(note.starts_with("HTTP/1.1 202"));
+}

@@ -13,7 +13,7 @@ use crate::snapshot::{BuildingSnapshot, ResourceSnapshot, UnitSnapshot};
 use crate::tool_tier::ToolTier;
 
 /// Maximum Lua instructions before termination (prevents infinite loops).
-const INSTRUCTION_LIMIT: u32 = 10_000;
+pub const INSTRUCTION_LIMIT: u32 = 10_000;
 
 /// Execute a Lua script with full game state access via ScriptContext.
 /// Returns the list of GameCommands the script produced.
@@ -31,7 +31,21 @@ pub fn execute_script_with_context_tiered(
     ctx: &mut ScriptContext,
     tier: ToolTier,
 ) -> Result<Vec<GameCommand>, LuaScriptError> {
+    run_script(source, ctx, tier, INSTRUCTION_LIMIT).map(|(commands, _)| commands)
+}
+
+/// Execute a Lua script with an explicit instruction limit. Returns the
+/// commands it issued and what the chunk returned, as JSON (`null` when it
+/// returned nothing). A value JSON cannot hold (a function) comes back as its
+/// `tostring`.
+pub fn run_script(
+    source: &str,
+    ctx: &mut ScriptContext,
+    tier: ToolTier,
+    instruction_limit: u32,
+) -> Result<(Vec<GameCommand>, serde_json::Value), LuaScriptError> {
     let lua = Lua::new();
+    let mut returned = serde_json::Value::Null;
 
     // Wrap ctx in RefCell for interior mutability in scope closures
     let ctx_cell = RefCell::new(ctx);
@@ -2239,7 +2253,7 @@ pub fn execute_script_with_context_tiered(
         let count = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
         lua.set_interrupt(move |_| {
             let c = count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            if c >= INSTRUCTION_LIMIT {
+            if c >= instruction_limit {
                 Err(mlua::Error::RuntimeError(
                     "Script exceeded instruction limit".into(),
                 ))
@@ -2249,7 +2263,8 @@ pub fn execute_script_with_context_tiered(
         });
 
         // Execute script
-        lua.load(source).exec()?;
+        let value: LuaValue = lua.load(source).eval()?;
+        returned = lua_to_json(&lua, value);
 
         Ok(())
     });
@@ -2258,7 +2273,21 @@ pub fn execute_script_with_context_tiered(
 
     // Extract accumulated commands from the context
     let ctx = ctx_cell.into_inner();
-    Ok(ctx.take_commands())
+    Ok((ctx.take_commands(), returned))
+}
+
+/// A Lua value as JSON. Empty tables become `[]`; values JSON cannot hold
+/// become their `tostring`.
+fn lua_to_json(lua: &Lua, value: LuaValue) -> serde_json::Value {
+    match &value {
+        LuaValue::Nil => serde_json::Value::Null,
+        LuaValue::Table(t) if t.is_empty() => serde_json::Value::Array(vec![]),
+        _ => lua
+            .from_value::<serde_json::Value>(value.clone())
+            .unwrap_or_else(|_| {
+                serde_json::Value::String(value.to_string().unwrap_or_else(|_| "<value>".into()))
+            }),
+    }
 }
 
 /// Execute a Lua script in a sandboxed environment (command-only, no queries).

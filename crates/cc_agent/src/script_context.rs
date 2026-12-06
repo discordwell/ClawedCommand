@@ -94,10 +94,7 @@ pub struct EngagementPrediction {
     pub enemy_survivors: u32,
 }
 
-/// Default sight range for units (in Chebyshev tiles).
-const SIGHT_RANGE_UNIT: i32 = 8;
-/// Default sight range for buildings (in Chebyshev tiles).
-const SIGHT_RANGE_BUILDING: i32 = 6;
+use crate::snapshot::{SIGHT_RANGE_BUILDING, SIGHT_RANGE_UNIT};
 
 /// Gather rate per worker per tick (simplified estimate).
 const FOOD_GATHER_RATE: f64 = 0.5;

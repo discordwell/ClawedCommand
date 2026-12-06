@@ -198,6 +198,18 @@ fn main() {
     #[cfg(any(feature = "native", feature = "wasm-agent"))]
     app.add_plugins(AgentPlugin);
 
+    // `--mcp`: serve the game to an outside commander (Claude) over MCP.
+    #[cfg(feature = "native")]
+    match cc_client::commander::parse_mcp_args(&launch.args) {
+        Ok(mcp) => {
+            app.add_plugins(cc_client::commander::CommanderPlugin { mcp });
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(2);
+        }
+    }
+
     #[cfg(feature = "native")]
     app.add_plugins((VoicePlugin, ui::voice_hud::VoiceHudPlugin));
 

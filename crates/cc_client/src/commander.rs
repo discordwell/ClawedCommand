@@ -1,0 +1,581 @@
+//! The live game as a commander host: `--mcp [--mcp-port N] [--mcp-profile
+//! frontier|local]` serves the tool core over Streamable HTTP on 127.0.0.1.
+//!
+//! Tool calls arrive on server threads and reach the ECS world as jobs over
+//! a channel ([`cc_agent::commander::host::run_host_jobs`]); the frame never
+//! waits for a model. This module also keeps the commander's view of what
+//! the screen shows (scene, dialogue, choices, the explore scene), carries
+//! out its story and explore requests, takes screenshots, runs time, and
+//! hands free speech to the commander.
+
+use std::sync::Arc;
+
+use bevy::prelude::*;
+use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
+
+use cc_agent::commander::events::{CommanderEvents, reset_watch};
+use cc_agent::commander::host::{ChannelHost, ScreenshotRequests, run_host_jobs};
+use cc_agent::commander::mcp;
+use cc_agent::commander::session::{
+    ChoiceView, CommanderInbox, CommanderSession, CommanderView, DialogueView, ExploreAction,
+    ExploreThing, ExploreView, StoryAction, TimeMode,
+};
+use cc_agent::commander::{Commander, Profile};
+use cc_agent::runner::{ManualScriptTriggers, ScriptRegistry};
+use cc_core::components::Position;
+use cc_core::coords::GridPos;
+use cc_sim::campaign::state::{CampaignPhase, CampaignState};
+use cc_sim::resources::{MapResource, SimClock};
+use serde_json::json;
+
+use crate::LOCAL_PLAYER;
+use crate::explore::{ExploreNpc, ExploreState};
+use crate::mission_loader::{MissionEntry, MissionRequest, MissionSource, PendingMissionRequest};
+use crate::ui::dialogue::DialogueState;
+
+/// `--mcp` and its options.
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpArgs {
+    pub port: u16,
+    pub profile: Profile,
+}
+
+/// Parse `--mcp [--mcp-port N] [--mcp-profile frontier|local]`.
+pub fn parse_mcp_args(args: &[String]) -> Result<Option<McpArgs>, String> {
+    if !args.iter().any(|a| a == "--mcp") {
+        return Ok(None);
+    }
+    let value = |flag: &str| {
+        args.iter()
+            .position(|a| a == flag)
+            .map(|i| args.get(i + 1).cloned().ok_or(format!("{flag} needs a value")))
+            .transpose()
+    };
+    let port = match value("--mcp-port")? {
+        Some(p) => p.parse().map_err(|_| format!("--mcp-port {p}: not a port"))?,
+        None => 0,
+    };
+    let profile = match value("--mcp-profile")? {
+        Some(p) => p.parse()?,
+        None => Profile::Frontier,
+    };
+    Ok(Some(McpArgs { port, profile }))
+}
+
+/// The game's own handle to its tool core (for the in-game assistant).
+#[derive(Resource, Clone)]
+pub struct CommanderHost(pub Arc<ChannelHost>);
+
+/// Set while an MCP server is up: free speech goes to the commander.
+#[derive(Resource, Default)]
+pub struct CommanderLink {
+    pub serving: bool,
+}
+
+/// An interact the commander asked for, being walked to.
+#[derive(Resource, Default)]
+struct PendingInteract {
+    id: Option<String>,
+    started: f32,
+}
+
+pub struct CommanderPlugin {
+    pub mcp: Option<McpArgs>,
+}
+
+impl Plugin for CommanderPlugin {
+    fn build(&self, app: &mut App) {
+        let (host, jobs) = ChannelHost::new();
+        let host = Arc::new(host);
+        app.insert_resource(jobs)
+            .insert_resource(CommanderHost(host.clone()))
+            .insert_resource(CommanderSession {
+                player_id: LOCAL_PLAYER,
+                ..default()
+            })
+            .init_resource::<CommanderView>()
+            .init_resource::<CommanderInbox>()
+            .init_resource::<CommanderEvents>()
+            .init_resource::<ScreenshotRequests>()
+            .init_resource::<CommanderLink>()
+            .init_resource::<PendingInteract>()
+            .add_systems(First, run_host_jobs)
+            .add_systems(
+                Update,
+                (
+                    apply_time_control,
+                    mirror_view,
+                    apply_story_requests,
+                    apply_explore_requests,
+                    take_screenshots,
+                )
+                    .chain(),
+            )
+            .add_systems(
+                FixedPostUpdate,
+                cc_agent::commander::events::commander_watch_system,
+            );
+        #[cfg(feature = "native")]
+        app.add_systems(
+            Update,
+            voice_to_commander.after(cc_voice::pipeline::record_outcomes),
+        );
+
+        if let Some(args) = &self.mcp {
+            let commander = Commander::new(host, args.profile);
+            match mcp::serve_http(commander, args.port, mcp::new_token()) {
+                Ok(ep) => {
+                    app.insert_resource(CommanderLink { serving: true });
+                    let file = mcp::write_endpoint_file(&ep, args.profile.as_str());
+                    println!(
+                        "MCP ({} profile): {}  token {}",
+                        args.profile.as_str(),
+                        ep.url,
+                        ep.token
+                    );
+                    match file {
+                        Ok(path) => println!(
+                            "MCP config written to {} (claude --mcp-config {0})",
+                            path.display()
+                        ),
+                        Err(e) => eprintln!("MCP config file not written: {e}"),
+                    }
+                    println!(
+                        "Connect: claude mcp add --transport http clawed-command {} --header \"Authorization: Bearer {}\"",
+                        ep.url, ep.token
+                    );
+                }
+                Err(e) => eprintln!("MCP server did not start: {e}"),
+            }
+        }
+    }
+}
+
+/// Run or hold the sim as the session asks: real time at a speed, or the
+/// commander's pause that runs only up to `run_until`.
+fn apply_time_control(
+    mut session: ResMut<CommanderSession>,
+    clock: Res<SimClock>,
+    mut time: ResMut<Time<Virtual>>,
+    mut applied: Local<Option<(bool, f32)>>,
+) {
+    if session.mode == TimeMode::Paused
+        && session.run_until.is_some_and(|t| clock.tick >= t)
+    {
+        session.run_until = None;
+    }
+    let run = session.sim_should_run(clock.tick);
+    let speed = if session.mode == TimeMode::Paused { 1.0 } else { session.speed };
+    if *applied == Some((run, speed)) {
+        return;
+    }
+    if run {
+        time.unpause();
+    } else {
+        time.pause();
+    }
+    time.set_relative_speed(speed);
+    *applied = Some((run, speed));
+}
+
+fn scene_name(campaign: &CampaignState, explore: &ExploreState, strait: bool) -> &'static str {
+    match campaign.phase {
+        CampaignPhase::MainMenu => "title",
+        CampaignPhase::WorldMap => "world_map",
+        CampaignPhase::ActTitleCard => "title_card",
+        CampaignPhase::Briefing => "briefing",
+        CampaignPhase::Debriefing => "debrief",
+        CampaignPhase::InMission | CampaignPhase::Inactive => {
+            if explore.is_scene {
+                "explore"
+            } else if strait {
+                "strait"
+            } else {
+                "rts"
+            }
+        }
+    }
+}
+
+/// Refresh the commander's view of the screen, and log what changed.
+fn mirror_view(
+    campaign: Res<CampaignState>,
+    explore: Res<ExploreState>,
+    dialogue: Res<DialogueState>,
+    strait: Option<Res<cc_sim::strait_sim::StraitState>>,
+    heroes: Query<&Position>,
+    npcs: Query<&ExploreNpc>,
+    clock: Res<SimClock>,
+    mut view: ResMut<CommanderView>,
+    mut events: ResMut<CommanderEvents>,
+    mut commands: Commands,
+) {
+    let tick = clock.tick;
+    let scene = scene_name(&campaign, &explore, strait.is_some()).to_string();
+    let mission = campaign.current_mission.as_ref().map(|m| m.id.clone());
+    if view.scene != scene || view.mission != mission {
+        events.push(tick, "scene", json!({"scene": scene, "mission": mission}));
+        if view.mission != mission {
+            commands.queue(|w: &mut World| reset_watch(w));
+        }
+    }
+
+    let line = (dialogue.active)
+        .then(|| dialogue.queue.get(dialogue.current_index))
+        .flatten()
+        .map(|l| DialogueView {
+            speaker: l.speaker.clone(),
+            text: l.text.clone(),
+            lines_left: dialogue.queue.len().saturating_sub(dialogue.current_index + 1),
+        });
+    if line.is_some() && line != view.dialogue {
+        let l = line.as_ref().unwrap();
+        events.push(tick, "dialogue", json!({"speaker": l.speaker, "text": l.text, "lines_left": l.lines_left}));
+    }
+
+    let choice = explore.choice.as_ref().map(|c| ChoiceView {
+        prompt: c.prompt.clone(),
+        options: c.options.clone(),
+    });
+    if choice.is_some() && choice != view.choice {
+        let c = choice.as_ref().unwrap();
+        events.push(tick, "choice", json!({"prompt": c.prompt, "options": c.options}));
+    }
+
+    let explore_view = (explore.is_scene).then(|| {
+        let runtime = explore.runtime.as_ref();
+        let hero = explore
+            .hero
+            .and_then(|h| heroes.get(h).ok())
+            .map(|p| p.world.to_grid());
+        let mut things = Vec::new();
+        if let Some(rt) = runtime {
+            let scene = rt.scene();
+            for it in &scene.interactables {
+                if rt.is_visible(&it.id, &*campaign, hero) {
+                    things.push(ExploreThing {
+                        id: it.id.clone(),
+                        kind: "thing",
+                        label: it.prompt.clone(),
+                        x: it.pos.x,
+                        y: it.pos.y,
+                    });
+                }
+            }
+            for n in npcs.iter() {
+                let name = scene
+                    .npcs
+                    .iter()
+                    .find(|d| d.id == n.id)
+                    .map(|d| d.name.clone())
+                    .unwrap_or_else(|| n.id.clone());
+                let t = n.tile();
+                things.push(ExploreThing {
+                    id: n.id.clone(),
+                    kind: "npc",
+                    label: name,
+                    x: t.x,
+                    y: t.y,
+                });
+            }
+        }
+        ExploreView {
+            hero: hero.map(|h| [h.x, h.y]),
+            focus: explore.focus.as_ref().map(|f| format!("{} ({})", f.prompt, f.id)),
+            things,
+            says: explore
+                .says
+                .iter()
+                .filter(|b| b.shown())
+                .map(|b| format!("{}: {}", b.speaker, b.text))
+                .collect(),
+            hud: runtime.and_then(|r| r.hud_text(&*campaign)),
+            busy: runtime.is_some_and(|r| r.is_busy()),
+        }
+    });
+    if let (Some(new), Some(old)) = (&explore_view, &view.explore) {
+        for said in new.says.iter().filter(|s| !old.says.contains(s)) {
+            events.push(tick, "said", json!({"line": said}));
+        }
+    }
+
+    view.scene = scene;
+    view.mission = mission;
+    view.briefing = campaign
+        .current_mission
+        .as_ref()
+        .filter(|_| campaign.phase == CampaignPhase::Briefing)
+        .map(|m| m.briefing_text.clone());
+    view.dialogue = line;
+    view.choice = choice;
+    view.explore = explore_view;
+}
+
+/// Carry out queued story requests the way the player's keys would.
+fn apply_story_requests(
+    mut inbox: ResMut<CommanderInbox>,
+    mut dialogue: ResMut<DialogueState>,
+    mut campaign: ResMut<CampaignState>,
+    mut explore: ResMut<ExploreState>,
+    mut requests: ResMut<PendingMissionRequest>,
+) {
+    for action in std::mem::take(&mut inbox.story) {
+        match action {
+            StoryAction::Advance => {
+                if dialogue.active {
+                    let next = dialogue.current_index + 1;
+                    if next >= dialogue.queue.len() {
+                        dialogue.active = false;
+                    } else {
+                        dialogue.current_index = next;
+                        dialogue.chars_revealed = 0;
+                        dialogue.char_timer = 0.0;
+                        dialogue.seat_current_speaker();
+                    }
+                } else if campaign.phase == CampaignPhase::Briefing {
+                    campaign.phase = CampaignPhase::InMission;
+                } else if campaign.phase == CampaignPhase::Debriefing {
+                    requests.set(crate::ui::debrief::auto_advance_request(&campaign));
+                }
+            }
+            StoryAction::Skip => dialogue.active = false,
+            StoryAction::Choose(n) => {
+                if explore.choice.as_ref().is_some_and(|c| n < c.options.len()) {
+                    explore.choice_pick = Some(n);
+                }
+            }
+            StoryAction::Start(id) => requests.set(MissionRequest::Start {
+                source: MissionSource::Id(id),
+                entry: MissionEntry::Briefing,
+            }),
+            StoryAction::Retry => requests.set(MissionRequest::Restart),
+        }
+    }
+}
+
+/// The nearest walkable tile within `radius` of `target`, from where the hero is.
+fn stand_tile(map: &cc_core::map::GameMap, hero: GridPos, target: GridPos, radius: i32) -> GridPos {
+    let mut best: Option<(i32, GridPos)> = None;
+    for dy in -radius..=radius {
+        for dx in -radius..=radius {
+            let p = GridPos::new(target.x + dx, target.y + dy);
+            if !map.is_passable(p) {
+                continue;
+            }
+            let d = (p.x - hero.x).abs() + (p.y - hero.y).abs();
+            if best.is_none_or(|(bd, _)| d < bd) {
+                best = Some((d, p));
+            }
+        }
+    }
+    best.map_or(target, |(_, p)| p)
+}
+
+/// Walk the hero, or walk up to something and press F.
+fn apply_explore_requests(
+    time: Res<Time<Real>>,
+    clock: Res<SimClock>,
+    mut inbox: ResMut<CommanderInbox>,
+    mut explore: ResMut<ExploreState>,
+    mut pending: ResMut<PendingInteract>,
+    mut events: ResMut<CommanderEvents>,
+    campaign: Res<CampaignState>,
+    heroes: Query<&Position>,
+    npcs: Query<&ExploreNpc>,
+    map: Res<MapResource>,
+) {
+    let now = time.elapsed_secs();
+    let hero = explore
+        .hero
+        .and_then(|h| heroes.get(h).ok())
+        .map(|p| p.world.to_grid());
+    for action in std::mem::take(&mut inbox.explore) {
+        match action {
+            ExploreAction::Walk(to) => explore.walk_to = Some(to),
+            ExploreAction::Interact(id) => {
+                let target = explore.runtime.as_ref().and_then(|rt| {
+                    let scene = rt.scene();
+                    scene
+                        .interactables
+                        .iter()
+                        .find(|i| i.id == id && rt.is_visible(&i.id, &*campaign, hero))
+                        .map(|i| (i.pos, i.radius(scene)))
+                        .or_else(|| {
+                            let npc = npcs.iter().find(|n| n.id == id)?;
+                            let r = scene.npcs.iter().find(|n| n.id == id).map_or(1, |n| n.radius(scene));
+                            Some((npc.tile(), r))
+                        })
+                });
+                match (target, hero) {
+                    (Some((pos, radius)), Some(h)) => {
+                        explore.walk_to = Some(stand_tile(&map.map, h, pos, radius.max(1)));
+                        explore.interact_request = Some(id.clone());
+                        pending.id = Some(id);
+                        pending.started = now;
+                    }
+                    _ => events.push(
+                        clock.tick,
+                        "interact_failed",
+                        json!({"id": id, "reason": format!("nothing called '{id}' is here now (see explore look)")}),
+                    ),
+                }
+            }
+        }
+    }
+    // The explore tick clears the request when it presses F.
+    if let Some(id) = pending.id.clone() {
+        if explore.interact_request.is_none() {
+            events.push(clock.tick, "interacted", json!({"id": id}));
+            pending.id = None;
+        } else if now - pending.started > 15.0 {
+            explore.interact_request = None;
+            events.push(
+                clock.tick,
+                "interact_failed",
+                json!({"id": id, "reason": "the hero could not reach it, or it does not respond now"}),
+            );
+            pending.id = None;
+        }
+    }
+}
+
+/// Capture the window for every pending `screenshot` call.
+fn take_screenshots(mut commands: Commands, mut requests: ResMut<ScreenshotRequests>) {
+    if requests.0.is_empty() {
+        return;
+    }
+    let waiting = std::mem::take(&mut requests.0);
+    commands
+        .spawn(Screenshot::primary_window())
+        .observe(move |captured: On<ScreenshotCaptured>| {
+            let png = encode_png(&captured.image);
+            for tx in &waiting {
+                let _ = tx.send(png.clone());
+            }
+        });
+}
+
+/// A captured frame as PNG, at most 1024 pixels wide.
+fn encode_png(image: &Image) -> Result<Vec<u8>, String> {
+    let rgb = image
+        .clone()
+        .try_into_dynamic()
+        .map_err(|e| format!("frame not readable: {e:?}"))?
+        .to_rgb8();
+    let rgb = if rgb.width() > 1024 {
+        let h = rgb.height() * 1024 / rgb.width();
+        image::imageops::resize(&rgb, 1024, h, image::imageops::FilterType::Triangle)
+    } else {
+        rgb
+    };
+    let mut out = std::io::Cursor::new(Vec::new());
+    rgb.write_to(&mut out, image::ImageFormat::Png)
+        .map_err(|e| format!("PNG encode: {e}"))?;
+    Ok(out.into_inner())
+}
+
+/// Voice: keyword commands already acted; free speech the RTS grammar did
+/// not match goes to the commander as "player said". A phrase a lieutenant
+/// listens for runs it.
+#[cfg(feature = "native")]
+fn voice_to_commander(
+    mut outcomes: MessageReader<cc_voice::events::VoiceOutcome>,
+    link: Res<CommanderLink>,
+    clock: Res<SimClock>,
+    registry: Res<ScriptRegistry>,
+    mut triggers: ResMut<ManualScriptTriggers>,
+    mut events: ResMut<CommanderEvents>,
+    mut status: ResMut<cc_voice::status::VoiceStatus>,
+) {
+    for outcome in outcomes.read() {
+        let text = outcome.text.trim();
+        if text.is_empty() {
+            continue;
+        }
+        let said = text.to_lowercase();
+        let fired: Vec<String> = registry
+            .scripts
+            .iter()
+            .filter(|s| s.player_id == LOCAL_PLAYER && s.intents.iter().any(|i| said.contains(i.as_str())))
+            .map(|s| s.name.clone())
+            .collect();
+        let mut told = None;
+        if !fired.is_empty() {
+            for name in &fired {
+                events.push(clock.tick, "script_triggered", json!({"script": name, "said": text}));
+            }
+            triggers.triggered.extend(fired.iter().cloned());
+            told = Some(format!("ran {}", fired.join(", ")));
+        }
+        match &outcome.result {
+            Ok(did) => events.push(clock.tick, "voice_order", json!({"said": text, "did": did})),
+            Err(_) if link.serving => {
+                events.push(clock.tick, "player_said", json!({"text": text}));
+                told.get_or_insert_with(|| "told your commander".to_string());
+            }
+            Err(_) => {}
+        }
+        if let Some(told) = told
+            && let Some(last) = status.last.as_mut()
+            && last.text == outcome.text
+        {
+            last.result = Ok(told);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(s: &str) -> Vec<String> {
+        s.split_whitespace().map(String::from).collect()
+    }
+
+    #[test]
+    fn mcp_flags_parse() {
+        assert_eq!(parse_mcp_args(&args("--demo canyon")), Ok(None));
+        assert_eq!(
+            parse_mcp_args(&args("--mcp")),
+            Ok(Some(McpArgs { port: 0, profile: Profile::Frontier }))
+        );
+        assert_eq!(
+            parse_mcp_args(&args("--mcp --mcp-port 7777 --mcp-profile local")),
+            Ok(Some(McpArgs { port: 7777, profile: Profile::Local }))
+        );
+        assert!(parse_mcp_args(&args("--mcp --mcp-profile giant")).is_err());
+        assert!(parse_mcp_args(&args("--mcp --mcp-port")).is_err());
+    }
+
+    #[test]
+    fn paused_session_holds_virtual_time_until_asked() {
+        let mut world = World::new();
+        world.insert_resource(CommanderSession {
+            mode: TimeMode::Paused,
+            ..default()
+        });
+        world.insert_resource(SimClock::default());
+        world.insert_resource(Time::<Virtual>::default());
+        let mut schedule = Schedule::default();
+        schedule.add_systems(apply_time_control);
+        schedule.run(&mut world);
+        assert!(world.resource::<Time<Virtual>>().is_paused());
+
+        world.resource_mut::<CommanderSession>().run_until = Some(5);
+        schedule.run(&mut world);
+        assert!(!world.resource::<Time<Virtual>>().is_paused(), "runs to tick 5");
+
+        world.resource_mut::<SimClock>().tick = 5;
+        schedule.run(&mut world);
+        assert!(world.resource::<Time<Virtual>>().is_paused(), "holds again at 5");
+        assert_eq!(world.resource::<CommanderSession>().run_until, None);
+
+        let mut s = world.resource_mut::<CommanderSession>();
+        s.mode = TimeMode::Realtime;
+        s.speed = 2.0;
+        schedule.run(&mut world);
+        let t = world.resource::<Time<Virtual>>();
+        assert!(!t.is_paused());
+        assert_eq!(t.relative_speed(), 2.0);
+    }
+}

@@ -23,6 +23,8 @@ pub mod strait_policy;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod claude_cli;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod commander;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod llm_runner;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod lua_runtime;
