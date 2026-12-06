@@ -81,11 +81,12 @@ pub fn world_to_screen(world: WorldPos) -> ScreenPos {
 }
 
 /// Compute Z depth for isometric sorting.
-/// Higher world Y + X = further "south" = rendered in front = lower Z.
+/// Higher world Y + X = further "south" = nearer the viewer = higher Z (Bevy draws higher Z
+/// on top). Callers subtract a constant to put a whole layer (walls, props) behind units.
 pub fn depth_z(world: WorldPos) -> f32 {
     let wx: f32 = world.x.to_num();
     let wy: f32 = world.y.to_num();
-    -(wx + wy) * 0.01
+    (wx + wy) * 0.01
 }
 
 /// Convert screen pixel coordinates back to world position (inverse isometric).
@@ -144,10 +145,13 @@ mod tests {
 
     #[test]
     fn depth_z_ordering() {
-        // Entity at (5,5) should be in front of (0,0) → lower z value
+        // Regression: the sign was inverted, so whatever stood further south (nearer the
+        // viewer) was drawn behind what stood north of it: houses in a row overlapped the
+        // wrong way, and a unit in front of another was hidden by it. Bevy draws higher z on
+        // top, so (5,5) must get the higher z.
         let z_origin = depth_z(WorldPos::new(fixed_from_i32(0), fixed_from_i32(0)));
         let z_south = depth_z(WorldPos::new(fixed_from_i32(5), fixed_from_i32(5)));
-        assert!(z_south < z_origin);
+        assert!(z_south > z_origin);
     }
 
     #[test]

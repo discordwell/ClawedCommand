@@ -137,12 +137,14 @@
          marker: Some((color: (0.18, 0.66, 0.31), label: "LINE")),
          responses: [(effects: [Say("I don't queue.")])]),
         (id: "vet_1", pos: (x: 30, y: 16), prompt: "Go In",
+         marker: Some((color: (0.18, 0.66, 0.31), label: "VET")),
          responses: [(effects: [Dialogue([
             (speaker: "Vet", text: "Hi, Lorraine! No wait today! Ready to be a cat?", voice_style: AiVoice),
             (speaker: "Lorraine", text: "I'm already a cat."), // human-requested text (2026-12-05)
             (speaker: "Vet", text: "Oh! Then you're all set!", voice_style: AiVoice),
          ])])]),
         (id: "vet_2", pos: (x: 35, y: 16), prompt: "Go In",
+         marker: Some((color: (0.18, 0.66, 0.31), label: "VET")),
          responses: [(effects: [Dialogue([
             (speaker: "Vet", text: "Hi again! Ready?", voice_style: AiVoice),
             (speaker: "Lorraine", text: "I'm already a cat."), // human-requested text (2026-12-05)
@@ -211,6 +213,7 @@
          sprite: Some("sprites/city/canopy.png"),
          responses: [(effects: [Say("The canopy's still up. Two badgers asleep under it, back to back.")])]),
         (id: "vet_3", pos: (x: 83, y: 16), prompt: "Go In",
+         marker: Some((color: (0.18, 0.66, 0.31), label: "VET")),
          responses: [(effects: [Dialogue([
             (speaker: "Vet", text: "Lorraine!", voice_style: AiVoice),
             (speaker: "Lorraine", text: "I'm already a cat."), // human-requested text (2026-12-05)
