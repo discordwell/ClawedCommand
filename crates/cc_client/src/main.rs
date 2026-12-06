@@ -2,7 +2,7 @@ use bevy::asset::AssetPlugin;
 use bevy::prelude::*;
 #[cfg(any(feature = "native", feature = "wasm-agent"))]
 use cc_agent::AgentPlugin;
-use cc_client::{cutscene, dream, dream_test, input, loading, renderer, setup, showcase, ui, voice_demo};
+use cc_client::{cutscene, dream, input, loading, renderer, setup, showcase, ui, voice_demo};
 use cc_sim::SimPlugin;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 #[cfg(feature = "native")]
@@ -24,18 +24,14 @@ enum DemoMode {
     Match,
     /// Dream sequence (Kell Fisher office or lake).
     Dream(String),
-    /// Dream sequence with automated test driver (no keyboard needed).
-    DreamTest,
 }
 
-/// Parse `--demo <mode>` from CLI args.
+/// Parse `--demo <mode>` from the launch args (a scenario's own args under `--script`).
 /// Supports: `--demo` (canyon 1), `--demo canyon [N]`, `--demo showcase`,
 /// `--demo cutscene [N]`, `--demo N` (canyon N for backward compat),
 /// `--showcase` (legacy alias for `--demo showcase`).
 #[cfg(not(target_arch = "wasm32"))]
-fn parse_demo_mode() -> Option<DemoMode> {
-    let args: Vec<String> = std::env::args().collect();
-
+fn parse_demo_mode(args: &[String]) -> Option<DemoMode> {
     for (i, arg) in args.iter().enumerate() {
         if arg == "--demo" {
             let next = args.get(i + 1).map(|s| s.as_str());
@@ -58,7 +54,6 @@ fn parse_demo_mode() -> Option<DemoMode> {
                 Some("voice") => DemoMode::Voice,
                 Some("match") => DemoMode::Match,
                 Some("4") => DemoMode::Match,
-                Some("dream-test") => DemoMode::DreamTest,
                 Some("dream") => {
                     let scene = args
                         .get(i + 2)
@@ -81,21 +76,30 @@ fn parse_demo_mode() -> Option<DemoMode> {
 }
 
 fn main() {
+    // `--script <scenario.ron>` swaps in the scenario's args and adds the scenario runner.
+    #[cfg(not(target_arch = "wasm32"))]
+    let launch = cc_client::automation::Launch::from_env();
+
     let mut app = App::new();
 
     #[cfg(not(target_arch = "wasm32"))]
-    let demo_mode = parse_demo_mode();
+    let demo_mode = parse_demo_mode(&launch.args);
+
+    #[allow(unused_mut)]
+    let mut window = Window {
+        title: "ClawedCommand".into(),
+        resolution: (1280u32, 720u32).into(),
+        #[cfg(target_arch = "wasm32")]
+        canvas: Some("#game-canvas".into()),
+        ..default()
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    launch.configure_window(&mut window);
 
     app.add_plugins(
         DefaultPlugins
             .set(WindowPlugin {
-                primary_window: Some(Window {
-                    title: "ClawedCommand".into(),
-                    resolution: (1280u32, 720u32).into(),
-                    #[cfg(target_arch = "wasm32")]
-                    canvas: Some("#game-canvas".into()),
-                    ..default()
-                }),
+                primary_window: Some(window),
                 ..default()
             })
             .set(AssetPlugin {
@@ -129,11 +133,6 @@ fn main() {
         Some(DemoMode::Dream(scene)) => {
             setup_dream(&mut app, scene);
         }
-        Some(DemoMode::DreamTest) => {
-            setup_dream(&mut app, "office");
-            app.insert_resource(dream_test::DreamTestDriver::default());
-            app.add_systems(Update, dream_test::dream_test_driver_system);
-        }
         None => {
             // No demo mode — show campaign menu on startup
             app.insert_resource(ui::campaign_menu::CampaignMenuOpen(true));
@@ -164,7 +163,14 @@ fn main() {
     #[cfg(feature = "native")]
     app.add_plugins(VoicePlugin);
 
-    app.run();
+    #[cfg(not(target_arch = "wasm32"))]
+    launch.install(&mut app);
+
+    let exit = app.run();
+    #[cfg(not(target_arch = "wasm32"))]
+    std::process::exit(cc_client::automation::exit_code(&exit));
+    #[cfg(target_arch = "wasm32")]
+    let _ = exit;
 }
 
 /// Set up the canyon battle demo (original --demo behavior).

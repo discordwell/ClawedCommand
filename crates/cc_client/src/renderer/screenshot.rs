@@ -9,7 +9,7 @@ use cc_sim::resources::SimClock;
 /// Configuration resource for the screenshot capture pipeline.
 #[derive(Resource)]
 pub struct ScreenshotConfig {
-    /// Directory to save screenshots.
+    /// Absolute directory to save screenshots in (see [`default_output_dir`]).
     pub output_dir: PathBuf,
     /// Auto-capture interval in seconds (None = off).
     pub auto_interval: Option<f32>,
@@ -17,20 +17,28 @@ pub struct ScreenshotConfig {
     pub auto_timer: f32,
     /// Monotonic counter for unique filenames.
     pub counter: u64,
-    /// Override fog of war state for captures: None or Some(false) = disable FoW for captures.
-    pub fog_override: Option<bool>,
 }
 
 impl Default for ScreenshotConfig {
     fn default() -> Self {
         Self {
-            output_dir: PathBuf::from("tools/asset_pipeline/qc/screenshots"),
+            output_dir: default_output_dir(),
             auto_interval: None,
             auto_timer: 0.0,
             counter: 0,
-            fog_override: Some(false),
         }
     }
+}
+
+/// `CC_SCREENSHOT_DIR` if set, else `tools/asset_pipeline/qc/screenshots` under the workspace
+/// root, so F12 shots land in the same place whatever directory the game was started from.
+pub fn default_output_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os("CC_SCREENSHOT_DIR") {
+        let dir = PathBuf::from(dir);
+        return std::path::absolute(&dir).unwrap_or(dir);
+    }
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tools/asset_pipeline/qc/screenshots")
 }
 
 /// F12: Take a screenshot immediately.

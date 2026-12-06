@@ -5,10 +5,11 @@
 /// Local player ID (TODO: make configurable for multiplayer).
 pub const LOCAL_PLAYER: u8 = 0;
 
+#[cfg(not(target_arch = "wasm32"))]
+pub mod automation;
 pub mod cutscene;
 pub mod dream;
 pub mod dream_strait;
-pub mod dream_test;
 pub mod input;
 pub mod loading;
 pub mod renderer;
