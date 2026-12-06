@@ -281,7 +281,7 @@ for y in OPS_DESK_YS:
 for y in (19, 23, 31, 34):
     prop(57, y, "sprites/dream/desk_pc.png")
 # C2 floor: a wall of screens and the consoles facing it.
-grid(range(80, 103, 3), (17,), "sprites/dream/tv_set.png", 0.4)
+grid(range(80, 103, 4), (17,), "sprites/dream/briefing_map.png", 0.35, DIM)
 grid(range(82, 101, 4), (24, 28), "sprites/dream/desk_pc.png", 0.35, DIM)
 # Break room: a second couch and a table.
 prop(26, 25, "sprites/dream/couch.png", 0.35, DIM)

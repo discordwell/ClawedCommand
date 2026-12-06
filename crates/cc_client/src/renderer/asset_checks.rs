@@ -330,3 +330,59 @@ fn frame_faults_name_each_kind_of_broken_frame() {
         faults(vec![on_edge, whole(), whole(), whole()]).contains("frame 0: art on the frame edge")
     );
 }
+
+/// Share of a prop image that is art (alpha >= 96), and share of that art that is dark ink
+/// (luminance < 50): the inked outline every finished prop sprite has.
+fn prop_ink(path: &Path) -> (f32, f32) {
+    let image = Image::from_buffer(
+        &std::fs::read(path).unwrap(),
+        ImageType::Extension("png"),
+        CompressedImageFormats::NONE,
+        true,
+        ImageSampler::Default,
+        RenderAssetUsages::default(),
+    )
+    .unwrap();
+    let rgba = image.data.as_ref().unwrap();
+    let (mut solid, mut ink) = (0usize, 0usize);
+    for px in rgba.chunks_exact(4) {
+        if px[3] < SOLID {
+            continue;
+        }
+        solid += 1;
+        let lum = 0.3 * px[0] as f32 + 0.59 * px[1] as f32 + 0.11 * px[2] as f32;
+        if lum < 50.0 {
+            ink += 1;
+        }
+    }
+    let total = rgba.len() / 4;
+    (solid as f32 / total as f32, if solid == 0 { 0.0 } else { ink as f32 / solid as f32 })
+}
+
+/// Regression: half the dream base's prop sprites drew a blur, a pencil sketch on a white
+/// square, or nothing (helicopter.png, washing_machine.png, scif_door.png...), and the base
+/// showed grey squares where its rooms should be. A finished prop has art on at least a tenth
+/// of the frame and an inked outline.
+#[test]
+fn every_dream_prop_sprite_is_finished_art() {
+    let mut pngs = Vec::new();
+    files_under(&Path::new(ASSETS).join("sprites/dream"), "png", &mut pngs);
+    let props: Vec<&PathBuf> = pngs
+        .iter()
+        .filter(|p| {
+            let name = p.file_stem().unwrap().to_string_lossy();
+            !name.starts_with("wall_") && name != "desk_occupied_sheet"
+        })
+        .collect();
+    assert!(props.len() >= 10, "found only {} props", props.len());
+    let unfinished: Vec<String> = props
+        .iter()
+        .filter_map(|p| {
+            let (art, ink) = prop_ink(p);
+            (art < 0.1 || ink < 0.1).then(|| {
+                format!("{}: art {art:.2} of the frame, ink {ink:.3} of the art", p.display())
+            })
+        })
+        .collect();
+    assert!(unfinished.is_empty(), "blurred, sketched or empty prop sprites:\n{}", unfinished.join("\n"));
+}

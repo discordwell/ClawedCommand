@@ -448,29 +448,8 @@ pub fn earned_tips_text(failures: i64) -> Option<String> {
 
 fn spawn_hud(world: &mut World, scenario: StraitScenario) {
     let panel = BackgroundColor(Color::srgba(0.0, 0.03, 0.02, 0.82));
-
     let failures = world.resource::<CampaignState>().persistent.counter(STRAIT_FAILURES);
-    if scenario == StraitScenario::Convoy
-        && let Some(tips) = earned_tips_text(failures)
-    {
-        world
-            .spawn((
-                StraitUi,
-                Node {
-                    position_type: PositionType::Absolute,
-                    top: Val::Px(8.0),
-                    right: Val::Px(8.0),
-                    max_width: Val::Px(430.0),
-                    padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
-                    ..default()
-                },
-                panel,
-                ZIndex(30),
-            ))
-            .with_children(|p| {
-                p.spawn((Text::new(tips), TextFont { font_size: 13.0, ..default() }, TextColor(WARNING_AMBER)));
-            });
-    }
+    let tips = (scenario == StraitScenario::Convoy).then(|| earned_tips_text(failures)).flatten();
 
     world
         .spawn((
@@ -547,6 +526,10 @@ X airstrike   O satellite   M Patriot mode   R rebuild drone   ENTER launch/hold
         .with_children(|p| {
             p.spawn((Text::new(legend), TextFont { font_size: 14.0, ..default() }, TextColor(TERM_GREEN_DIM)));
             p.spawn((Text::new(key), TextFont { font_size: 13.0, ..default() }, TextColor(TERM_GREEN_DIM)));
+            // What Rex has told Kell on the wakes so far, under the controls.
+            if let Some(tips) = tips {
+                p.spawn((Text::new(tips), TextFont { font_size: 13.0, ..default() }, TextColor(WARNING_AMBER)));
+            }
         });
 }
 
