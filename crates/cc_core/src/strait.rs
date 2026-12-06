@@ -481,3 +481,61 @@ impl StraitConfig {
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// The hint ladder
+// ---------------------------------------------------------------------------
+
+/// The ladder's words, under `assets/`.
+pub const STRAIT_HINTS_ASSET: &str = "data/strait_hints.ron";
+/// Persistent counter of Strait failures; it picks the wake scene and the hints.
+pub const STRAIT_FAILURES: &str = "dream_strait.failures";
+/// Persistent counter set when the Strait is lost: how it was lost.
+pub const STRAIT_LAST_LOSS: &str = "dream_strait.last_loss";
+
+/// How the last Strait was lost, as stored in [`STRAIT_LAST_LOSS`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LastLoss {
+    /// Too many tankers sunk.
+    Tankers = 1,
+    /// The base fell while the convoy was sailing.
+    Base = 2,
+    /// The base fell before a single tanker sailed.
+    Waiting = 3,
+}
+
+/// One rung of the hint ladder. Rex gives hint `n` when Kell wakes from his
+/// `n`th failed Strait; the hint's owners say it vaguely before that and
+/// explicitly after.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StraitHint {
+    pub id: String,
+    /// The tricks it teaches, by `cc_agent::strait_policy::Trick` name: the
+    /// headless policy plays exactly these to measure the ladder.
+    pub tricks: Vec<String>,
+    /// What Rex says on the wake that gives it.
+    pub clear: String,
+    pub owners: Vec<HintOwner>,
+    /// The Strait HUD line once the hint is given. Names the controls.
+    pub tip: String,
+}
+
+/// Someone on the base who knows part of a hint.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HintOwner {
+    /// The npc id in the dream base scene.
+    pub npc: String,
+    pub vague: String,
+    pub explicit: String,
+}
+
+/// Parse `strait_hints.ron`.
+pub fn parse_strait_hints(text: &str) -> Result<Vec<StraitHint>, ron::error::SpannedError> {
+    ron::from_str(text)
+}
+
+/// The HUD tips a player has earned after `failures` failed Straits.
+pub fn earned_tips(hints: &[StraitHint], failures: i64) -> Vec<&str> {
+    let n = failures.clamp(0, hints.len() as i64) as usize;
+    hints[..n].iter().map(|h| h.tip.as_str()).collect()
+}

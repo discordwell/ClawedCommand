@@ -1,0 +1,89 @@
+// The Strait hint ladder, in the order Rex gives it: hint n at the wake after
+// Strait failure n. `tricks` are what the headless policy plays for that hint
+// (cc_agent::strait_policy::LADDER); the measured table is in
+// docs/design/strait_hints.md. `clear` is Rex at the wake; each owner says
+// `vague` before Rex has given the hint and `explicit` after; `tip` shows in
+// the Strait HUD once the hint is given. The scene lines in
+// scenes/dream_office.ron must match these words (cc_core explore_scenes test).
+[
+    (
+        id: "the_shore",
+        tricks: ["HuntSoldiers", "KillLaunchers", "Airstrikes"],
+        clear: "Your birds flew right over the shore. Whatever sank those tankers was standing on it. Bomb the beach. And the trucks that fired the missiles. You had airstrikes all night.",
+        owners: [
+            (
+                npc: "pete",
+                vague: "Boats don't sink from the sky, sir. They sink from the beach.",
+                explicit: "Four birds to a stretch, sir. Box them, press P, click one end of the north shore, then the other. Four groups, end to end. A red cross shows up, you press B on it.",
+            ),
+            (
+                npc: "dobbs",
+                vague: "Guy in my book says you don't hunt the missile. You hunt the truck.",
+                explicit: "When a missile goes up, press O and click where the trail starts. The satellite sees the truck even when it hides. Then bomb it, or call the airstrike.",
+            ),
+            (
+                npc: "park",
+                vague: "We had airstrikes on the board the whole watch. Nobody touched them.",
+                explicit: "Press X and click the launch pad. Airstrikes don't need a drone overhead. You get three, and they come back.",
+            ),
+        ],
+        tip: "SHORE: Box 4 drones, P, click two points along the north shore; make 4 groups. B on a red cross. O where a trail starts, then X on the pad.",
+    ),
+    (
+        id: "launch_window",
+        tricks: ["LaunchWindow"],
+        clear: "You sailed them into a shore that was still shooting. Hold them in port till it goes quiet. Then send them all.",
+        owners: [
+            (
+                npc: "colonel",
+                vague: "A convoy that sails into fire has already lost, Commander.",
+                explicit: "Don't press Enter at the start. Clear the shore. When no trail has gone up and no soldier has shown for half a minute, launch. Never later than five minutes in.",
+            ),
+        ],
+        tip: "WAIT: Don't press Enter at once. Launch when no trail or soldier has shown for 30 seconds, and by 5:00 at the latest.",
+    ),
+    (
+        id: "patriots_for_missiles",
+        tricks: ["PatriotsMissilesOnly"],
+        clear: "The battery shot at everything that came over. Including the cheap stuff. Then the missiles came.",
+        owners: [
+            (
+                npc: "bell",
+                vague: "Fourteen interceptors, sir. Nobody's making more.",
+                explicit: "Press M first thing, sir. The Patriots go to missiles only. Let the drones handle the cheap stuff.",
+            ),
+        ],
+        tip: "PATRIOTS: Press M at the start. Patriots then fire only at missiles. They don't come back.",
+    ),
+    (
+        id: "guard_the_base",
+        tricks: ["GuardBase"],
+        clear: "The suicide drones went for the base and the battery shot itself empty. Leave three birds at home.",
+        owners: [
+            (
+                npc: "ortiz",
+                vague: "We all flew north. Nobody stayed home.",
+                explicit: "Box three drones and press G. They sit over Dubai and knock the suicide drones down before they reach the battery.",
+            ),
+        ],
+        tip: "GUARD: Box 3 drones, G. They park over Dubai and shoot down the shaheeds.",
+    ),
+    (
+        id: "swarm_aa",
+        tricks: ["SwarmAa", "RebuildDrones"],
+        clear: "You sent them in one at a time. Like Vance did. One AA site can kill one bird. It can't hold three. And Pruitt's got birds in the bay. Ask him.",
+        owners: [
+            (
+                npc: "vance",
+                vague: "I keep thinking about how we went in.",
+                explicit: "Three birds at once, sir. Box the three nearest with a bomb ready, press B, click the red diamond.",
+            ),
+            (
+                npc: "pruitt",
+                vague: "Two airframes in the bay, Commander. Nobody's asked for them.",
+                explicit: "Lose a bird, press R. I push one out. Two in the bay, and the parts come back.",
+            ),
+        ],
+        tip: "AA: Box the 3 nearest drones with a bomb ready, B on the red diamond. R rebuilds a lost drone (2 charges).",
+    ),
+]

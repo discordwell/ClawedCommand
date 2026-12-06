@@ -1454,7 +1454,13 @@ pub fn strait_report_outcome(
                 campaign.complete_objective(&id);
             }
         }
-        StraitOutcome::Lose(_) => {
+        StraitOutcome::Lose(loss) => {
+            let how = match loss {
+                StraitLoss::TankersLost { .. } => LastLoss::Tankers,
+                StraitLoss::BaseDestroyed if state.tankers_spawned == 0 => LastLoss::Waiting,
+                StraitLoss::BaseDestroyed => LastLoss::Base,
+            };
+            campaign.persistent.set_counter(STRAIT_LAST_LOSS, how as i64);
             let reason = outcome.describe(&config);
             if let Some(mut failed) = failed {
                 failed.write(MissionFailedEvent { reason: reason.clone() });
