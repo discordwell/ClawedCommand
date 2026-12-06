@@ -476,8 +476,11 @@ fn start_walk(
 }
 
 /// Use the target of a voice walk once the hero is in reach. A person who
-/// wandered off is followed twice more, then the walk gives up.
+/// wandered off is followed twice more, then the walk gives up. A click or a
+/// walk key hands the hero back to the player.
 pub fn voice_walk_arrive(
+    keys: Res<ButtonInput<KeyCode>>,
+    mouse: Res<ButtonInput<MouseButton>>,
     mut walk: ResMut<VoiceWalk>,
     mut state: ResMut<ExploreState>,
     mut outcomes: MessageWriter<VoiceOutcome>,
@@ -490,6 +493,20 @@ pub fn voice_walk_arrive(
     let Some(goal) = walk.0.as_mut() else {
         return;
     };
+    let walk_keys = [
+        KeyCode::KeyW,
+        KeyCode::KeyA,
+        KeyCode::KeyS,
+        KeyCode::KeyD,
+        KeyCode::ArrowUp,
+        KeyCode::ArrowDown,
+        KeyCode::ArrowLeft,
+        KeyCode::ArrowRight,
+    ];
+    if mouse.just_pressed(MouseButton::Left) || keys.any_pressed(walk_keys) {
+        walk.0 = None;
+        return;
+    }
     let Some(scene) = running_scene(&campaign, &scenes) else {
         walk.0 = None;
         return;
@@ -647,6 +664,8 @@ mod tests {
         world.insert_resource(state);
         world.init_resource::<DialogueState>();
         world.init_resource::<VoiceWalk>();
+        world.init_resource::<ButtonInput<KeyCode>>();
+        world.init_resource::<ButtonInput<MouseButton>>();
         world.init_resource::<PauseMenuOpen>();
         world.init_resource::<GameState>();
         world.init_resource::<Messages<VoiceIntent>>();
@@ -690,6 +709,17 @@ mod tests {
         world.get_mut::<Position>(kell).unwrap().world = WorldPos::from_grid(tile);
         schedule.run(&mut world);
         assert_eq!(world.resource::<ExploreState>().interact_request.as_deref(), Some("rex"));
+
+        // A click on the way hands Kell back to the player: no talk on arrival.
+        let (mut world, mut schedule, kell) = office_world(GridPos::new(36, 16));
+        say(&mut world, &mut schedule, "Talk to Rex.").unwrap();
+        let tile = world.resource_mut::<ExploreState>().walk_to.take().unwrap();
+        world.resource_mut::<ButtonInput<MouseButton>>().press(MouseButton::Left);
+        schedule.run(&mut world);
+        world.resource_mut::<ButtonInput<MouseButton>>().clear();
+        world.get_mut::<Position>(kell).unwrap().world = WorldPos::from_grid(tile);
+        schedule.run(&mut world);
+        assert_eq!(world.resource::<ExploreState>().interact_request, None);
 
         // Beside him already: the conversation starts at once.
         let (mut world, mut schedule, _) = office_world(GridPos::new(47, 30));
