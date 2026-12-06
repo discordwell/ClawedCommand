@@ -533,6 +533,7 @@ const DIGITS: [KeyCode; 9] = [
 /// Keyboard and mouse for the choice prompt.
 pub fn choice_input(
     keys: Res<ButtonInput<KeyCode>>,
+    mut mouse: ResMut<ButtonInput<MouseButton>>,
     mut state: ResMut<ExploreState>,
     buttons: Query<(&Interaction, &ChoiceButton), Changed<Interaction>>,
 ) {
@@ -557,7 +558,12 @@ pub fn choice_input(
     }
     for (interaction, button) in buttons.iter() {
         match interaction {
-            Interaction::Pressed if button.0 < n => pick = Some(button.0),
+            Interaction::Pressed if button.0 < n => {
+                pick = Some(button.0);
+                // The click is the prompt's: drop the press so the release
+                // that follows, after the prompt closes, is no map click.
+                mouse.reset(MouseButton::Left);
+            }
             Interaction::Hovered if button.0 < n => choice.selected = button.0,
             _ => {}
         }
@@ -914,6 +920,39 @@ mod tests {
             out.push((vis(bar), vis(chat), vis(map)));
         }
         out
+    }
+
+    /// Regression (explore verifier): a mouse pick on a choice option in an
+    /// RTS mission closed the prompt while the button was still down, and
+    /// its release reached the map as a click-select that dropped the
+    /// player's selection. The pick must take the whole click.
+    #[test]
+    fn a_mouse_pick_takes_the_whole_click() {
+        let mut app = App::new();
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .insert_resource(ExploreState {
+                choice: Some(super::super::ChoicePrompt {
+                    prompt: "Help Rex?".into(),
+                    options: vec!["Help him.".into(), "Walk away.".into()],
+                    selected: 0,
+                }),
+                ..default()
+            })
+            .add_systems(Update, choice_input);
+        app.world_mut().spawn((ChoiceButton(1), Interaction::Pressed));
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Left);
+        app.update();
+        assert_eq!(app.world().resource::<ExploreState>().choice_pick, Some(1));
+        let mut mouse = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
+        mouse.clear();
+        mouse.release(MouseButton::Left);
+        assert!(
+            !mouse.just_released(MouseButton::Left),
+            "the pick's release is a map click"
+        );
     }
 
     #[test]

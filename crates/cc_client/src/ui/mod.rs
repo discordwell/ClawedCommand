@@ -83,12 +83,9 @@ impl Plugin for UiPlugin {
                     build_menu::update_build_menu,
                     building_info::update_building_info,
                     unit_info::update_unit_info,
-                    command_card::update_command_card,
-                    ability_bar::update_ability_bar,
                     notifications::update_notifications,
                     game_over::update_game_over,
                     dialogue::dialogue_event_reader,
-                    dialogue::update_dialogue,
                     briefing::update_briefing,
                     briefing::briefing_input_system,
                     campaign_menu::update_campaign_menu,
@@ -113,6 +110,7 @@ impl Plugin for UiPlugin {
                 ),
             );
         pause_menu::register_pause_systems(app);
+        add_hud_input_systems(app);
 
         // Agent-dependent UI systems
         #[cfg(any(feature = "native", feature = "wasm-agent"))]
@@ -130,10 +128,13 @@ impl Plugin for UiPlugin {
                     Update,
                     (
                         agent_chat::update_agent_chat,
-                        agent_chat::agent_quick_commands,
-                        construct_mode::construct_mode_toggle,
+                        (
+                            agent_chat::agent_quick_commands,
+                            construct_mode::construct_mode_toggle,
+                            construct_mode::construct_mode_keys,
+                        )
+                            .in_set(pause_menu::GameHotkeys),
                         construct_mode::update_construct_mode,
-                        construct_mode::construct_mode_keys,
                         prompt_overlay::prompt_overlay_visibility,
                         prompt_overlay::prompt_text_input,
                         prompt_overlay::update_prompt_display,
@@ -142,6 +143,20 @@ impl Plugin for UiPlugin {
                 );
         }
     }
+}
+
+/// HUD systems that read keys and clicks as game orders; the pause menu
+/// holds them while it is open (see [`pause_menu::GameHotkeys`]).
+pub fn add_hud_input_systems(app: &mut App) {
+    app.add_systems(
+        Update,
+        (
+            command_card::update_command_card,
+            ability_bar::update_ability_bar,
+            dialogue::update_dialogue,
+        )
+            .in_set(pause_menu::GameHotkeys),
+    );
 }
 
 /// Startup system: load every campaign mission (demos excluded) for the
