@@ -54,6 +54,8 @@ pub struct CardNode;
 #[derive(Component)]
 pub struct CardText;
 #[derive(Component)]
+pub struct CardImage;
+#[derive(Component)]
 pub struct ChoiceRoot;
 #[derive(Component)]
 pub struct ChoicePromptText;
@@ -432,9 +434,20 @@ pub fn spawn_overlays(commands: &mut Commands) {
         ))
         .with_children(|p| {
             p.spawn((
+                CardImage,
+                ImageNode::default(),
+                full_screen(),
+                Visibility::Hidden,
+            ));
+            p.spawn((
                 CardText,
                 Text::new(""),
                 TextColor(Color::WHITE),
+                // Legible over a bright picture.
+                TextShadow {
+                    offset: Vec2::new(3.0, 3.0),
+                    color: Color::srgba(0.0, 0.0, 0.0, 0.85),
+                },
                 TextFont {
                     font_size: 34.0,
                     ..default()
@@ -593,6 +606,7 @@ pub struct ExploreUiMarks<'w, 's> {
     fade: Query<'w, 's, Entity, With<FadeOverlay>>,
     card_node: Query<'w, 's, Entity, With<CardNode>>,
     card_text: Query<'w, 's, Entity, With<CardText>>,
+    card_image: Query<'w, 's, Entity, With<CardImage>>,
     choice_root: Query<'w, 's, Entity, With<ChoiceRoot>>,
     choice_prompt: Query<'w, 's, Entity, With<ChoicePromptText>>,
     choice_buttons: Query<'w, 's, (Entity, &'static ChoiceButton, &'static Children)>,
@@ -608,6 +622,7 @@ pub struct ExploreUiWriters<'w, 's> {
     color: Query<'w, 's, &'static mut TextColor>,
     bg: Query<'w, 's, &'static mut BackgroundColor>,
     node: Query<'w, 's, &'static mut Node>,
+    image: Query<'w, 's, &'static mut ImageNode>,
     transform: Query<'w, 's, &'static mut Transform, With<FocusRing>>,
 }
 
@@ -721,18 +736,24 @@ pub fn update_explore_ui(
     for e in m.fade.iter() {
         w.bg(e, Color::srgba(0.0, 0.0, 0.0, state.fade_alpha));
     }
-    let card_alpha = state
-        .card
-        .as_ref()
-        .map(|(_, total, left)| ((total - left) / 0.4).min(left / 0.4).clamp(0.0, 1.0))
-        .unwrap_or(0.0);
+    let card_alpha = state.card.as_ref().map(|c| c.alpha()).unwrap_or(0.0);
     for e in m.card_node.iter() {
         w.show(e, state.card.is_some());
         w.bg(e, Color::srgba(0.0, 0.0, 0.0, card_alpha.max(state.fade_alpha)));
     }
-    if let Some((text, ..)) = &state.card {
+    let picture = state.card.as_ref().and_then(|c| c.image.clone());
+    for e in m.card_image.iter() {
+        w.show(e, picture.is_some());
+        if let (Some(handle), Ok(mut node)) = (&picture, w.image.get_mut(e)) {
+            if node.image != *handle {
+                node.image = handle.clone();
+            }
+            node.color = Color::srgba(1.0, 1.0, 1.0, card_alpha);
+        }
+    }
+    if let Some(card) = &state.card {
         for e in m.card_text.iter() {
-            w.text(e, text);
+            w.text(e, &card.text);
             w.color(e, Color::srgba(1.0, 1.0, 1.0, card_alpha));
         }
     }

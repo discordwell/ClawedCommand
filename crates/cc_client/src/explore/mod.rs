@@ -145,6 +145,23 @@ pub struct ChoicePrompt {
     pub selected: usize,
 }
 
+/// A full-screen title card on show.
+#[derive(Debug, Clone)]
+pub struct ShownCard {
+    pub text: String,
+    /// Picture behind the text.
+    pub image: Option<Handle<Image>>,
+    pub total: f32,
+    pub left: f32,
+}
+
+impl ShownCard {
+    /// Opacity: fades in and out over 0.4 s at either end.
+    pub fn alpha(&self) -> f32 {
+        ((self.total - self.left) / 0.4).min(self.left / 0.4).clamp(0.0, 1.0)
+    }
+}
+
 /// Client-side explore state.
 #[derive(Resource, Default)]
 pub struct ExploreState {
@@ -163,7 +180,7 @@ pub struct ExploreState {
     pub fade_alpha: f32,
     fade_target: f32,
     fade_rate: f32,
-    pub card: Option<(String, f32, f32)>,
+    pub card: Option<ShownCard>,
     pub busy: Option<(String, f32, f32)>,
     pub says: Vec<SayBubble>,
     pub choice: Option<ChoicePrompt>,
@@ -502,6 +519,7 @@ fn explore_tick(
     mut mutators: Option<ResMut<MutatorState>>,
     map: Res<cc_sim::resources::MapResource>,
     mut npc_q: Query<&mut ExploreNpc>,
+    asset_server: Res<AssetServer>,
 ) {
     let forwarded: Vec<Vec<TriggerAction>> = script_events.read().map(|e| e.effects.clone()).collect();
     let Some(mut runtime) = state.runtime.take() else {
@@ -624,7 +642,14 @@ fn explore_tick(
                     f32::INFINITY
                 };
             }
-            ExploreOutput::Card { text, seconds } => state.card = Some((text, seconds, seconds)),
+            ExploreOutput::Card { text, seconds, image } => {
+                state.card = Some(ShownCard {
+                    text,
+                    image: image.map(|path| asset_server.load(path)),
+                    total: seconds,
+                    left: seconds,
+                });
+            }
             ExploreOutput::EndMission { result, reason } => end_mission(&mut campaign, result, &reason),
             ExploreOutput::Sim(action) => match action {
                 TriggerAction::SpawnWave(id) => {
@@ -655,10 +680,10 @@ fn explore_tick(
     if state.busy.as_ref().is_some_and(|b| b.2 <= 0.0) {
         state.busy = None;
     }
-    if let Some((_, _, left)) = state.card.as_mut() {
-        *left -= dt;
+    if let Some(card) = state.card.as_mut() {
+        card.left -= dt;
     }
-    if state.card.as_ref().is_some_and(|c| c.2 <= 0.0) {
+    if state.card.as_ref().is_some_and(|c| c.left <= 0.0) {
         state.card = None;
     }
     if state.fade_alpha != state.fade_target {
