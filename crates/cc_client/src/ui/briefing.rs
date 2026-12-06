@@ -290,7 +290,7 @@ pub fn update_briefing(
 
     // Initialize typewriter on first frame
     if !typewriter.active {
-        typewriter.full_text = mission.briefing_text.clone();
+        typewriter.full_text = mission.briefing_for(&*campaign).to_string();
         typewriter.chars_revealed = 0;
         typewriter.char_timer = 0.0;
         typewriter.active = true;
@@ -374,8 +374,13 @@ pub fn briefing_input_system(
         return;
     }
 
-    // Dream sequence auto-skip: if the mission has skip_briefing, advance immediately.
+    // Dream sequence auto-skip: if the mission has skip_briefing, or the
+    // briefing that applies now is empty, advance immediately.
     if let Some(mission) = &campaign.current_mission {
+        if mission.briefing_for(&*campaign).is_empty() && !mission.briefing_variants.is_empty() {
+            campaign.phase = CampaignPhase::InMission;
+            return;
+        }
         for mutator in &mission.mutators {
             if let MissionMutator::DreamSequence {
                 skip_briefing: true,

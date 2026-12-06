@@ -425,6 +425,23 @@ pub fn hour_in_range(hour: f32, from: f32, to: f32) -> bool {
     }
 }
 
+/// Evaluate a condition against flags and counters alone: no hero, no clock,
+/// no scene. `Chance` rolls with seed 0.
+pub fn condition_holds(c: &TriggerCondition, store: &dyn ScriptStore) -> bool {
+    let seen = HashMap::new();
+    let fired = HashSet::new();
+    Eval {
+        store,
+        hero: None,
+        seen: &seen,
+        hour: None,
+        fired_rules: &fired,
+        seed: 0,
+        rolls: 0,
+    }
+    .eval(c)
+}
+
 /// Conditions that need the RTS world and are false in explore rules and
 /// responses.
 pub fn is_rts_only_condition(c: &TriggerCondition) -> bool {

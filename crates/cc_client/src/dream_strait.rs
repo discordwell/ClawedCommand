@@ -427,8 +427,50 @@ fn text(font_size: f32, color: Color) -> (Text, TextFont, TextColor) {
     (Text::new(""), TextFont { font_size, ..default() }, TextColor(color))
 }
 
+/// The hint ladder's words (`assets/data/strait_hints.ron`).
+fn strait_hints() -> Vec<StraitHint> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets").join(STRAIT_HINTS_ASSET);
+    match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| parse_strait_hints(&t).map_err(|e| e.to_string())) {
+        Ok(hints) => hints,
+        Err(e) => {
+            error!("strait hints {}: {e}", path.display());
+            Vec::new()
+        }
+    }
+}
+
+/// The tips Kell has been given: one per failed Strait, in ladder order.
+pub fn earned_tips_text(failures: i64) -> Option<String> {
+    let hints = strait_hints();
+    let tips = earned_tips(&hints, failures);
+    (!tips.is_empty()).then(|| format!("WHAT REX SAID\n{}", tips.join("\n")))
+}
+
 fn spawn_hud(world: &mut World, scenario: StraitScenario) {
     let panel = BackgroundColor(Color::srgba(0.0, 0.03, 0.02, 0.82));
+
+    let failures = world.resource::<CampaignState>().persistent.counter(STRAIT_FAILURES);
+    if scenario == StraitScenario::Convoy
+        && let Some(tips) = earned_tips_text(failures)
+    {
+        world
+            .spawn((
+                StraitUi,
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: Val::Px(8.0),
+                    right: Val::Px(8.0),
+                    max_width: Val::Px(430.0),
+                    padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
+                    ..default()
+                },
+                panel,
+                ZIndex(30),
+            ))
+            .with_children(|p| {
+                p.spawn((Text::new(tips), TextFont { font_size: 13.0, ..default() }, TextColor(WARNING_AMBER)));
+            });
+    }
 
     world
         .spawn((
@@ -1035,6 +1077,17 @@ mod tests {
         let mut c = app.world_mut().resource_mut::<CampaignState>();
         c.load_mission(m);
         c.phase = CampaignPhase::InMission;
+    }
+
+    #[test]
+    fn the_hud_lists_one_tip_per_failure_and_none_on_the_first_pass() {
+        assert_eq!(earned_tips_text(0), None);
+        let one = earned_tips_text(1).unwrap();
+        assert!(one.contains("SHORE:") && !one.contains("WAIT:"), "{one}");
+        let all = earned_tips_text(12).unwrap();
+        for tag in ["SHORE:", "WAIT:", "PATRIOTS:", "GUARD:", "AA:"] {
+            assert!(all.contains(tag), "{tag} missing from {all}");
+        }
     }
 
     #[test]
