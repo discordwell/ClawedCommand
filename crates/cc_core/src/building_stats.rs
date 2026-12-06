@@ -100,8 +100,8 @@ pub fn building_stats(kind: BuildingKind) -> BuildingBaseStats {
         },
         BuildingKind::NestingBox => BuildingBaseStats {
             health: Fixed::from_bits(250 << 16),
-            build_time: 120, // 12 seconds
-            food_cost: 100,
+            build_time: 150, // was 120 (balance 2026-12: barracks parity)
+            food_cost: 150,  // was 100 (balance 2026-12: barracks parity)
             gpu_cost: 0,
             supply_provided: 0,
             can_produce: &[
@@ -143,8 +143,8 @@ pub fn building_stats(kind: BuildingKind) -> BuildingBaseStats {
         },
         BuildingKind::WarrenExpansion => BuildingBaseStats {
             health: Fixed::from_bits(80 << 16),
-            build_time: 60, // 6 seconds
-            food_cost: 50,
+            build_time: 75, // was 60 (balance 2026-12: supply parity)
+            food_cost: 75,  // was 50 (balance 2026-12: supply parity)
             gpu_cost: 0,
             supply_provided: 10,
             can_produce: &[],

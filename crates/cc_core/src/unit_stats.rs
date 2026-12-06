@@ -499,7 +499,7 @@ pub fn base_stats(kind: UnitKind) -> UnitBaseStats {
             range: Fixed::from_bits(1 << 16), // 1
             attack_speed: 15,
             attack_type: AttackType::Melee,
-            food_cost: 30,
+            food_cost: 45, // was 30 (balance 2026-12: worker parity)
             gpu_cost: 0,
             supply_cost: 1,
             train_time: 35,
@@ -1588,6 +1588,51 @@ mod economy_balance_tests {
             assert!(
                 c * 10 <= reference * 11,
                 "{k:?} costs {c} food+GPU, more than 10% over the Server Rack's {reference}"
+            );
+        }
+    }
+
+    /// The Clawed won every league game on economy as much as on units: a
+    /// barracks for 100 food against everyone's 150, supply at 5 food per
+    /// point against 7.5, workers at 30 food against 50.
+    #[test]
+    fn barracks_supply_and_workers_cost_about_the_same() {
+        let barracks = [
+            BuildingKind::CatTree,
+            BuildingKind::NestingBox,
+            BuildingKind::WarHollow,
+            BuildingKind::Rookery,
+            BuildingKind::ChopShop,
+            BuildingKind::SpawningPools,
+        ];
+        for k in barracks {
+            let food = building_stats(k).food_cost;
+            assert!(
+                food >= 135,
+                "{k:?} costs {food} food; barracks cost about 150"
+            );
+        }
+        let supply = [
+            BuildingKind::LitterBox,
+            BuildingKind::WarrenExpansion,
+            BuildingKind::DeepWarren,
+            BuildingKind::NestBox,
+            BuildingKind::TrashPile,
+            BuildingKind::ReedBed,
+        ];
+        for k in supply {
+            let s = building_stats(k);
+            let per_point = s.food_cost as f64 / s.supply_provided as f64;
+            assert!(
+                per_point >= 6.5,
+                "{k:?} supply costs {per_point:.1} food per point"
+            );
+        }
+        for kind in WORKERS {
+            let food = base_stats(kind).food_cost;
+            assert!(
+                food >= 45,
+                "{kind:?} costs {food} food; workers cost about 50"
             );
         }
     }
