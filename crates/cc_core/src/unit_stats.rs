@@ -535,7 +535,7 @@ pub fn base_stats(kind: UnitKind) -> UnitBaseStats {
             range: Fixed::from_bits(3 << 16),   // 3
             attack_speed: 10,
             attack_type: AttackType::Ranged,
-            food_cost: 45, // was 55 (balance 2026-12)
+            food_cost: 60, // was 55 (balance 2026-12)
             gpu_cost: 25,  // was 0 (balance 2026-12)
             supply_cost: 1,
             train_time: 40,

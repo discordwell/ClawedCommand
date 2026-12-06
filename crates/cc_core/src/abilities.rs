@@ -647,7 +647,7 @@ pub fn ability_def(id: AbilityId) -> AbilityDef {
         AbilityId::SonicSpit => AbilityDef {
             id,
             activation: Activated,
-            cooldown_ticks: 80,
+            cooldown_ticks: 160, // was 80 (balance 2026-12: chain stuns from Shrieker packs)
             gpu_cost: 5,
             duration_ticks: 0,
             range: Fixed::from_bits(3 << 16),
