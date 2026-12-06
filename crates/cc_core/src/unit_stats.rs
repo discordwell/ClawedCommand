@@ -1533,3 +1533,62 @@ mod balance_tests {
         assert_same_cost("Speed", &speed_upgrades);
     }
 }
+
+/// Economy guards from the December 2026 balance pass
+/// (docs/design/balance_2026-12.md).
+#[cfg(test)]
+mod economy_balance_tests {
+    use super::*;
+    use crate::building_stats::building_stats;
+    use crate::components::BuildingKind;
+
+    const WORKERS: [UnitKind; 6] = [
+        UnitKind::Pawdler,
+        UnitKind::Nibblet,
+        UnitKind::Delver,
+        UnitKind::MurderScrounger,
+        UnitKind::Scrounger,
+        UnitKind::Ponderer,
+    ];
+
+    /// Every worker carries the same load at the same harvest rate, so its
+    /// walking speed is its faction's income. Seekers and Croak workers at
+    /// 0.10 against the Pawdler's 0.12 started those factions 17% poorer.
+    #[test]
+    fn worker_speeds_within_ten_percent_of_the_pawdler() {
+        let base = base_stats(UnitKind::Pawdler).speed.to_num::<f64>();
+        for kind in WORKERS {
+            let speed = base_stats(kind).speed.to_num::<f64>();
+            assert!(
+                (speed / base - 1.0).abs() <= 0.10 + 1e-9,
+                "{kind:?} speed {speed:.3} is not within 10% of the Pawdler's {base:.3}"
+            );
+        }
+    }
+
+    /// Tech buildings gate each faction's second tier; one priced above the
+    /// rest (CoreTap at 125 food / 100 GPU) kept the Seekers AI saving forever.
+    #[test]
+    fn tech_buildings_cost_the_same() {
+        let techs = [
+            BuildingKind::ServerRack,
+            BuildingKind::JunkTransmitter,
+            BuildingKind::CoreTap,
+            BuildingKind::AntennaArray,
+            BuildingKind::JunkServer,
+            BuildingKind::SunkenServer,
+        ];
+        let cost = |k| {
+            let s = building_stats(k);
+            s.food_cost + s.gpu_cost
+        };
+        let reference = cost(BuildingKind::ServerRack);
+        for k in techs {
+            let c = cost(k);
+            assert!(
+                c * 10 <= reference * 11,
+                "{k:?} costs {c} food+GPU, more than 10% over the Server Rack's {reference}"
+            );
+        }
+    }
+}
