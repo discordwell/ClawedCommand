@@ -36,12 +36,6 @@
             primary: true,
             condition: Manual,
         ),
-        (
-            id: "deploy_all_zero_days",
-            description: "Deploy all 4 zero-day exploit types",
-            primary: false,
-            condition: Manual,
-        ),
     ],
     triggers: [
         // Opening: Kell wakes up at the C2 console

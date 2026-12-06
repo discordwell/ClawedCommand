@@ -1084,6 +1084,21 @@ mod tests {
         assert_eq!(s.tankers_destroyed, 0);
     }
 
+    /// The briefing prints every objective; none may name a mechanic the
+    /// player cannot use (zero-days are hidden, see TDL.md).
+    #[test]
+    fn briefing_objectives_name_only_playable_mechanics() {
+        for m in [
+            mission(include_str!("../../../assets/campaign/dream_strait.ron")),
+            mission(include_str!("../../../assets/campaign/dream_strait_prelude.ron")),
+        ] {
+            for o in &m.objectives {
+                let d = o.description.to_lowercase();
+                assert!(!d.contains("zero-day") && !d.contains("compute"), "{}: {}", m.id, o.description);
+            }
+        }
+    }
+
     /// Regression: the Enter that dismissed the briefing was still
     /// `just_pressed` when the strait input first ran, so every player who
     /// pressed Enter to begin launched the convoy on the first frame.
