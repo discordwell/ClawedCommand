@@ -16,6 +16,7 @@ use cc_voice::events::VoiceOutcome;
 use cc_voice::grammar::{SceneGrammar, VoiceGrammars, VoiceIntent, VoiceScene};
 
 use crate::dream_strait::{ClickMode, StraitInput};
+use crate::ui::dialogue::DialogueState;
 use crate::ui::pause_menu::PauseMenuOpen;
 
 /// The Strait's phrases. VOICE.md lists them.
@@ -96,6 +97,7 @@ pub fn strait_grammar() -> SceneGrammar {
         &["rebuild", "rebuild a drone", "build a drone", "new drone", "replace the drone"],
     )
     .intent("satellite", &["satellite", "satellite scan", "scan", "orbit"])
+    .intent("next", &["next", "continue", "skip"])
     .intent("pause", &["pause", "pause the game"]);
     g
 }
@@ -153,9 +155,20 @@ pub fn strait_voice(
     soldiers: Query<&StraitPos, With<StraitSoldier>>,
     mut pause_open: ResMut<PauseMenuOpen>,
     mut game_state: ResMut<GameState>,
+    mut dialogue: ResMut<DialogueState>,
 ) {
     for intent in intents.read() {
         if intent.scene != VoiceScene::Strait {
+            continue;
+        }
+        if intent.intent == "next" {
+            let did = if dialogue.active {
+                dialogue.next_line();
+                Ok(if dialogue.active { "Next line" } else { "Close" }.into())
+            } else {
+                Err("no one is talking".into())
+            };
+            super::report(&mut outcomes, intent, did);
             continue;
         }
         let (Some(state), Some(config), Some(vision), Some(orders)) =
@@ -364,6 +377,7 @@ mod tests {
         world.init_resource::<StraitInput>();
         world.init_resource::<PauseMenuOpen>();
         world.init_resource::<GameState>();
+        world.init_resource::<DialogueState>();
         world.init_resource::<Messages<VoiceIntent>>();
         world.init_resource::<Messages<VoiceOutcome>>();
         let mut schedule = Schedule::default();
@@ -457,6 +471,15 @@ mod tests {
         let (_, did) = say(&mut world, &mut schedule, "Satellite.");
         assert_eq!(did, Ok("Satellite: click where to look".into()));
         assert_eq!(world.resource::<StraitInput>().mode, ClickMode::Satellite);
+        world.resource_mut::<DialogueState>().push_lines(&[cc_core::mission::DialogueLine {
+            speaker: "Cmdr. Kell Fisher".into(),
+            text: "What's on the board?".into(),
+            voice_style: Default::default(),
+            portrait: String::new(),
+        }]);
+        let (_, did) = say(&mut world, &mut schedule, "Next.");
+        assert_eq!(did, Ok("Close".into()));
+        assert!(!world.resource::<DialogueState>().active);
         let (_, did) = say(&mut world, &mut schedule, "pause");
         assert_eq!(did, Ok("Paused".into()));
         assert!(world.resource::<PauseMenuOpen>().0);
@@ -518,5 +541,6 @@ mod tests {
         assert_eq!(hit("Rebuild a drone."), ("rebuild".into(), vec![]));
         assert_eq!(hit("Satellite."), ("satellite".into(), vec![]));
         assert_eq!(hit("pause"), ("pause".into(), vec![]));
+        assert_eq!(hit("continue"), ("next".into(), vec![]));
     }
 }

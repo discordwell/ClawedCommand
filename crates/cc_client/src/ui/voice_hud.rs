@@ -161,6 +161,17 @@ pub fn hud_view(status: &VoiceStatus, mission: VoiceOnlyMission, key: &str, now:
 #[derive(Component)]
 struct VoiceHudRoot;
 
+/// Where the panel sits: above the minimap, except in the Strait, whose
+/// key legend fills that corner; there it hangs under the Strait's status
+/// lines. Returns `(top, bottom)`.
+fn panel_anchor(scene: VoiceScene) -> (Val, Val) {
+    match scene {
+        VoiceScene::Strait => (Val::Px(96.0), Val::Auto),
+        // 10 px margin + the 200 px minimap.
+        _ => (Val::Auto, Val::Px(220.0)),
+    }
+}
+
 #[derive(Component)]
 struct VoiceHudDot;
 
@@ -242,7 +253,7 @@ fn update_voice_hud(
     grammars: Res<VoiceGrammars>,
     mission: Res<VoiceOnlyMission>,
     config: Res<VoiceConfig>,
-    mut root: Query<&mut Visibility, With<VoiceHudRoot>>,
+    mut root: Query<(&mut Visibility, &mut Node), (With<VoiceHudRoot>, Without<VoiceHudLine>)>,
     mut dot: Query<&mut BackgroundColor, With<VoiceHudDot>>,
     mut lines: Query<(&VoiceHudLine, &mut Text, &mut TextColor, &mut Node)>,
 ) {
@@ -253,7 +264,7 @@ fn update_voice_hud(
         VoiceScene::Rts => true,
         other => grammars.get(other).is_some(),
     };
-    if let Ok(mut visibility) = root.single_mut() {
+    if let Ok((mut visibility, mut node)) = root.single_mut() {
         let want = if listening_scene {
             Visibility::Inherited
         } else {
@@ -261,6 +272,11 @@ fn update_voice_hud(
         };
         if *visibility != want {
             *visibility = want;
+        }
+        let (top, bottom) = panel_anchor(*scene);
+        if node.top != top || node.bottom != bottom {
+            node.top = top;
+            node.bottom = bottom;
         }
     }
     if !listening_scene {
