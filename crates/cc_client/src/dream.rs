@@ -530,8 +530,15 @@ impl Plugin for DreamPlugin {
 // Run conditions
 // ---------------------------------------------------------------------------
 
-fn is_dream_office_active(campaign: Res<CampaignState>) -> bool {
-    if campaign.phase != CampaignPhase::InMission {
+/// The office is on screen and running: not while the game is paused (the
+/// pause menu, the prompt overlay).
+fn is_dream_office_active(
+    campaign: Res<CampaignState>,
+    game_state: Res<cc_sim::resources::GameState>,
+) -> bool {
+    if campaign.phase != CampaignPhase::InMission
+        || *game_state != cc_sim::resources::GameState::Playing
+    {
         return false;
     }
     campaign.current_mission.as_ref().is_some_and(|m| {

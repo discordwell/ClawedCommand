@@ -89,9 +89,6 @@ impl Plugin for UiPlugin {
                     briefing::update_briefing,
                     briefing::briefing_input_system,
                     campaign_menu::update_campaign_menu,
-                    pause_menu::pause_menu_toggle,
-                    pause_menu::update_pause_menu.after(pause_menu::pause_menu_toggle),
-                    pause_menu::hud_visibility,
                 ),
             )
             .add_systems(
@@ -112,6 +109,7 @@ impl Plugin for UiPlugin {
                     campaign_save::auto_save_campaign.after(debrief::update_debrief),
                 ),
             );
+        pause_menu::register_pause_systems(app);
 
         // Agent-dependent UI systems
         #[cfg(any(feature = "native", feature = "wasm-agent"))]
