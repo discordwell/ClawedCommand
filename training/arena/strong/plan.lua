@@ -22,6 +22,7 @@ local SIEGE = knob("siege", false)          -- deploy siege toggles near static 
 local TECH_BUILDING = knob("tech_building", nil) -- build one of these...
 local TECH_UNITS = knob("tech_units", nil)       -- ...and train these from it, in turn
 local TECH_TICK = knob("tech_tick", 900)         -- not before this tick
+local WORKERS = knob("workers", 10)              -- keep this many workers (the FSM stops at 6)
 
 local ENGAGE = 3
 local STEP = 5
@@ -30,6 +31,8 @@ local WORKER = { Pawdler = true, Nibblet = true, Delver = true,
 local HQ = { TheBox = true, TheBurrow = true, TheSett = true, TheParliament = true,
     TheDumpster = true, TheGrotto = true }
 local SIEGE_TOGGLE = { SiegeNap = true, JunkMortarMode = true }
+local WORKER_OF = { TheBox = "Pawdler", TheBurrow = "Nibblet", TheSett = "Delver",
+    TheParliament = "MurderScrounger", TheDumpster = "Scrounger", TheGrotto = "Ponderer" }
 
 local mine = ctx:my_units()
 if not mine then return end
@@ -40,6 +43,21 @@ local their_buildings = ctx:enemy_buildings() or {}
 local function d2(ax, ay, bx, by)
     local dx, dy = ax - bx, ay - by
     return dx * dx + dy * dy
+end
+
+-- Economy: keep the HQ training workers up to the strategy's count.
+do
+    local workers = 0
+    for _, u in ipairs(mine) do
+        if WORKER[u.kind] then workers = workers + 1 end
+    end
+    for _, b in ipairs(my_buildings) do
+        local kind = WORKER_OF[b.kind]
+        if kind and workers < WORKERS and not b.producing and not b.under_construction
+            and ctx:can_afford(kind) then
+            ctx:train(b.id, kind)
+        end
+    end
 end
 
 -- Tech: the FSM lieutenant only builds the basics, so the plan builds the

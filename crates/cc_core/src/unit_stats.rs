@@ -88,19 +88,19 @@ pub fn base_stats(kind: UnitKind) -> UnitBaseStats {
             attack_speed: 15,
             attack_type: AttackType::Ranged,
             food_cost: 75, // was 100 (balance 2026-12)
-            gpu_cost: 50,  // was 50 (balance 2026-12)
+            gpu_cost: 50,
             supply_cost: 2,
             train_time: 100,
         },
         UnitKind::Mouser => UnitBaseStats {
-            health: Fixed::from_bits(75 << 16), // 75 (was 75, balance 2026-12)
+            health: Fixed::from_bits(75 << 16), // 75 (was 55)
             speed: Fixed::from_bits(13107),     // 0.20
             damage: Fixed::from_bits(10 << 16), // 10
             range: Fixed::from_bits(1 << 16),   // 1
             attack_speed: 8,
             attack_type: AttackType::Melee,
             food_cost: 70, // was 75 (balance 2026-12)
-            gpu_cost: 25,  // was 25 (balance 2026-12)
+            gpu_cost: 25,
             supply_cost: 1,
             train_time: 60,
         },
@@ -108,11 +108,11 @@ pub fn base_stats(kind: UnitKind) -> UnitBaseStats {
             health: Fixed::from_bits(120 << 16), // 120
             speed: Fixed::from_bits(3932),       // 0.06
             damage: Fixed::from_bits(25 << 16),  // 25
-            range: Fixed::from_bits(2 << 16),    // 2
+            range: Fixed::from_bits(4 << 16),    // 4 (was 2, balance 2026-12)
             attack_speed: 30,
             attack_type: AttackType::Ranged,
-            food_cost: 125, // was 200 (balance 2026-12)
-            gpu_cost: 100,  // was 50 (balance 2026-12)
+            food_cost: 75, // was 200 (balance 2026-12)
+            gpu_cost: 150, // was 50 (balance 2026-12)
             supply_cost: 3,
             train_time: 150,
         },
@@ -595,7 +595,7 @@ pub fn base_stats(kind: UnitKind) -> UnitBaseStats {
             range: Fixed::from_bits(4 << 16),   // 4 (was 2)
             attack_speed: 12,
             attack_type: AttackType::Ranged,
-            food_cost: 60, // was 45 (balance 2026-12)
+            food_cost: 70, // was 45 (balance 2026-12)
             gpu_cost: 0,
             supply_cost: 1,
             train_time: 40,
