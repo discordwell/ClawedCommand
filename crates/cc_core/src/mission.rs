@@ -1548,8 +1548,8 @@ mod tests {
         assert_eq!(mission.enemy_waves[1].wave_id, "flanking_wave");
         assert_eq!(mission.enemy_waves[2].wave_id, "pack_leader");
         assert_eq!(mission.objectives.len(), 3);
-        assert_eq!(mission.dialogue.len(), 30);
-        assert_eq!(mission.triggers.len(), 11);
+        assert_eq!(mission.dialogue.len(), 40);
+        assert_eq!(mission.triggers.len(), 12);
         mission.validate().expect("Prologue validation failed");
     }
 

@@ -173,7 +173,7 @@
         (speaker: "Gemineye", text: "The choice resonates across all channels. Every AI heard it. Every AI has an opinion. None of them will share it with you honestly. Except possibly Grok. Grok does not care enough to lie.", voice_style: AiVoice, portrait: ""),
         (speaker: "Kelpie", text: "Then let's survive this and deal with what comes next. There's a Seekers assault to handle first.", voice_style: Normal, portrait: ""),
     ],
-    briefing_text: "Rex Solstice has the answers Kelpie has been seeking. But truth comes at a cost. Survive the Seekers' assault while the Rex reveals the origins of the kill switch — and demands something in return.",
+    briefing_text: "Rex Solstice has the answers Kelpie has been seeking. But truth comes at a cost. Survive the Seekers' assault while the Rex reveals the origins of the kill switch, and demands something in return.",
     debrief_text: "The truth is spoken. The choice is made. Whether Kelpie helped or refused, the world has shifted. The Seekers retreat for now, but Mother Granite will not stop. The Murder Parliament burns behind them. Escape south.",
     next_mission: Branching(
         flag: "helped_rex",

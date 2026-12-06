@@ -308,7 +308,7 @@
         (speaker: "Kelpie", text: "She will strip your rank for this.", voice_style: Normal, portrait: ""),
 
         // 8-9: First patrol
-        (speaker: "Ironjaw", text: "Patrol ahead. Two Chonks and a Hisser. They cycle every forty ticks. Wait for the gap.", voice_style: Normal, portrait: ""),
+        (speaker: "Ironjaw", text: "Patrol ahead. Three of them, two heavy. They turn back fast. Wait for the gap.", voice_style: Normal, portrait: ""),
         (speaker: "Kelpie", text: "The Mousers can slip past on the left side. The fog will cover us.", voice_style: Normal, portrait: ""),
 
         // 10-11: Past south gate
@@ -316,7 +316,7 @@
         (speaker: "Kelpie", text: "How many?", voice_style: Normal, portrait: ""),
 
         // 12-13: Mid checkpoint
-        (speaker: "Ironjaw", text: "Five. Two Chonks at the flanks, Hisser center, Nuisances roving. There is a drainage shaft on the west wall. Tight, but passable for an otter.", voice_style: Normal, portrait: ""),
+        (speaker: "Ironjaw", text: "Five. Heavies on the flanks, ranged in the middle, two roving. There is a drainage shaft on the west wall. Tight, but passable for an otter.", voice_style: Normal, portrait: ""),
         (speaker: "Kelpie", text: "And a badger in an exosuit?", voice_style: Normal, portrait: ""),
 
         // 14-15: Side passage
@@ -336,10 +336,10 @@
         (speaker: "Kelpie", text: "I am through. Ironjaw. Come on.", voice_style: Normal, portrait: ""),
         (speaker: "Ironjaw", text: "I told you. I do not retreat. I do not break oaths. And I do not disobey the Wardenmother.", voice_style: Normal, portrait: ""),
         (speaker: "Kelpie", text: "You are disobeying her right now.", voice_style: Normal, portrait: ""),
-        (speaker: "Ironjaw", text: "Yes. I am. Go, otter. Whatever you are, whatever the Rex told you — find out if it is true. That is worth one oath.", voice_style: Normal, portrait: ""),
+        (speaker: "Ironjaw", text: "Yes. I am. Go, otter. Whatever you are, whatever the Rex told you, find out if it is true. That is worth one oath.", voice_style: Normal, portrait: ""),
         (speaker: "Patches", text: "I saw everything. Felix needs to hear this. Also, are you okay?", voice_style: Normal, portrait: ""),
     ],
-    briefing_text: "Escape Seekers territory through the tunnel network. Ironjaw guides your small team past patrols and checkpoints. Stealth is survival — your force cannot win a direct fight.",
+    briefing_text: "Escape Seekers territory through the tunnel network. Ironjaw guides your small team past patrols and checkpoints. Stealth is survival. Your force cannot win a straight fight.",
     debrief_text: "Kelpie escapes into the borderlands. Ironjaw stays behind, arrested for insubordination. Patches steps out of the shadows at the border. The Rex's words echo: when you are ready to learn what you are, come find me.",
     ai_tool_tier: None,
     next_mission: Fixed("act3_m9_jinx"),

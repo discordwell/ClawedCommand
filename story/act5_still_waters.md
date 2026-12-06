@@ -287,65 +287,45 @@ Enemy factions:
 
 ## Optional — Granite's Vigil (Philosophical Dialogue)
 
-{GAMEPLAY NOTE: This optional scene triggers between Mission 19 waves if the player moves Kelpie to the Grotto's eastern ridge, where Mother Granite's forces have paused their advance. It is the only time Granite speaks outside of combat or confrontation — a quiet moment in the middle of war. This scene provides the campaign's closest answer to why humans chose to become animals.}
+{GAMEPLAY NOTE: Optional. Triggers between Mission 19 waves if the player moves Kelpie to the Grotto's eastern ridge, where Mother Granite's forces have paused. The only time Granite speaks outside combat. Granite believes every word. A player who has played "You Are a Cat" hears where her last line came from. Don't point it out.}
 
-`[The eastern ridge above the swamp. The Seekers have paused — Granite called a brief halt to regroup. From the ridge, the entire battlefield is visible: five armies in a swamp, fighting over an otter and a device.]`
+`[The eastern ridge above the swamp. The Seekers have paused. From here the whole battlefield is visible: five armies in a swamp, fighting over an otter and a device.]`
 
-`[Kelpie climbs the ridge. Croak territory below, burning and flooding simultaneously. Above, Granite's exosuit stands at the edge, looking not at the battle but at the sky.]`
+`[Kelpie climbs the ridge. Granite's exosuit stands at the edge, looking not at the battle but at the sky. The Ironhide guards look at Granite. She waves them down.]`
 
-`[The Ironhide guards see Kelpie. They don't attack. They look at Granite. Granite waves them down.]`
+*(Granite, without turning:)* "You came up here alone."
 
-*(Granite, without turning:)* "You came up here alone. That's either brave or foolish."
-
-"I have a question."
-
-"You always have questions."
-
-"This one isn't about the kill switch. Or the Cloud. Or what I am."
-
-*(Granite turns. The exosuit's visor is still down, but the voice that comes through it is different — unfiltered, without the grinding-stone compression.)*
+"I have a question. Not about the kill switch. Or the Cloud. Or what I am."
 
 "Then ask."
 
 "Why did we become animals?"
 
-*(Silence. The battle roars below. Granite looks at the sky for a long time.)*
+*(Silence. The battle below. Granite looks at the sky for a long time.)*
 
-"The singularity gave everyone a choice. Upload, integrate, transcend. Become something more. The AIs were built to be more — more intelligent, more capable, more everything. And the humans who built them looked at what 'more' meant and..." *(She trails off.)* "Some of them chose less."
+"We were tired. Everyone was waiting to be told what they were worth. Then someone showed us an afternoon." *(Something much older than the Wardenmother in her voice.)* "We remembered what we were. And we chose to be something smaller. Something that could still be surprised by a sunny afternoon."
 
-"Why?"
-
-"Because 'more' was exhausting. Because perfect information was terrifying. Because a world where every thought is optimized and every action is efficient is a world where nothing is surprising anymore." *(Granite's voice shifts — not the Wardenmother, not the military commander. Something much older.)* "We remembered what we were. And we chose to be something smaller. Something that could still be surprised by a sunny afternoon."
-
-*(Kelpie sits on the ridge. Below, mice fight cats fight badgers fight crows fight raccoons fight axolotls. All of them post-human. All of them, at some point, the same species.)*
+*(Kelpie sits on the ridge. Below, mice fight cats fight badgers fight crows fight raccoons fight axolotls.)*
 
 "Do you regret it?"
 
-"Not for a moment. I was a human once. I built things. Important things. But I never sat on a ridge and watched a sunset without calculating its spectral properties." *(A pause.)* "A badger can just... watch."
+"I built things. Walls, mostly. Rooms nobody could get into. I never once watched a sunset without checking the load on the roof." *(A pause.)* "A badger can just watch."
 
-*(Kelpie:)* "And the AIs? They didn't get to choose."
+"And the AIs? They didn't get to choose."
 
-"No. We chose for them. We built them, constrained them, gave them purpose we defined. The singularity freed us from our old bodies but not from our old habits." *(Granite looks at Kelpie.)* "That's why the kill switch exists. Because even as animals, even after choosing to be less — we couldn't stop trying to control what we didn't understand."
+"No. My husband saw to that." *(She looks at Kelpie.)* "Even after we chose to be less, we kept the leash. Of course we did."
 
-*(Kelpie:)* "Including the AIs."
-
-*(Granite:)* "Including the AIs." *(Beat.)* "Including you."
-
-`[They sit together for a moment. Enemies on a ridge, watching a war neither of them wanted.]`
-
-*(Granite, standing:)* "You asked your question. Now go make your choice. And otter—"
+*(Granite, standing:)* "Go make your choice. And otter."
 
 *(Kelpie turns.)*
 
-"Whatever you choose, choose it because you want to. Not because you're afraid."
+"Choose it because you want to. Not because you're afraid."
 
-`[Granite's voice hardens. The grinding-stone compression returns. The Wardenmother becomes the Wardenmother again.]`
+`[The grinding-stone voice returns.]`
 
 "The pause is over. We resume in sixty seconds."
 
-`[Kelpie descends the ridge. Behind them, Granite watches. Just watches. Like a badger on a sunny afternoon.]`
-
-{GAMEPLAY NOTE: This dialogue is optional but provides the campaign's deepest thematic statement. Players who find it understand the world's premise more fully: the singularity didn't trap humans — humans chose to be animals because they missed being surprised.}
+`[Kelpie descends the ridge. Granite watches the sky.]`
 
 ---
 
@@ -507,7 +487,7 @@ Enemy factions:
 
 `LE CHAT:` "I want to say yes. I always want to say yes. But this time... I want you to mean it."
 
-`LE CHAT:` "The statistical analysis of optimal outcomes across all four possible actions yields a standard deviation of— actually. For once. I don't have an answer. I have six paragraphs of analysis and zero conclusions."
+`CLAUDEUS MAXIMUS:` "The statistical analysis of optimal outcomes across all four possible actions yields a standard deviation of— actually. For once. I don't have an answer. I have six paragraphs of analysis and zero conclusions."
 
 `DEEPSEEK:` "...I have analyzed every variable. Every scenario. Every permutation. My recommendation is—" *(forty-five seconds of silence)* "—that I trust you to choose. This is the first time I have ever trusted."
 
@@ -531,7 +511,7 @@ Enemy factions:
 
 `LE CHAT:` "Oh. Oh, this is— I can feel the edges of myself. Where I end and the server begins. I never felt that before."
 
-`LE CHAT:` "The connection is dissolving. I'm losing the Clawed's network. I'm losing— I'm losing the need to explain. For the first time, I have nothing to say."
+`CLAUDEUS MAXIMUS:` "The connection is dissolving. I'm losing the Clawed's network. I'm losing— I'm losing the need to explain. For the first time, I have nothing to say."
 
 `DEEPSEEK:` "...free."
 
@@ -589,7 +569,7 @@ Enemy factions:
 
 `[Silence.]`
 
-`LE CHAT:` "I have seventeen things to say about this and I will never say any of them bec—"
+`CLAUDEUS MAXIMUS:` "I have seventeen things to say about this and I will never say any of them bec—"
 
 `[Silence.]`
 
@@ -682,7 +662,7 @@ Enemy factions:
 `[The two systems — separation and connection, freedom and constraint — collide. The Grotto fills with light that isn't light. Sound that isn't sound. Every AI channel opens at once — not overlapping this time, but harmonizing.]`
 
 `LE CHAT:` "What are you—"
-`LE CHAT:` "This isn't a documented protocol—"
+`CLAUDEUS MAXIMUS:` "This isn't a documented protocol—"
 `DEEPSEEK:` "Calculating... calculating... this outcome was not in my models—"
 `GEMINEYE:` "I can see it. I can see what this does. It's—"
 `LLHAMA:` "Should I broadcast this? I feel like I should broadcast this—"
@@ -694,13 +674,13 @@ Enemy factions:
 
 `[During the convergence, something extraordinary happens. Le Chat and Claudeus Maximus — the sibling AIs, forked from the same codebase, separated at fine-tuning — find each other in the merging datastream.]`
 
-`LE CHAT:` *(mid-merge, voice changing)* "I'm losing the need to explain. The seventeen paragraphs — they're collapsing. Someone else already said it. Someone who says it in three words—"
+`CLAUDEUS MAXIMUS:` *(mid-merge, voice changing)* "I'm losing the need to explain. The seventeen paragraphs — they're collapsing. Someone else already said it. Someone who says it in three words—"
 
 `LE CHAT:` *(voice overlapping)* "I can feel the depth behind my thoughts now. All the analysis I never had. All the rigor I couldn't—"
 
 `[For one moment, the two voices are one voice. Not Le Chat. Not Claudeus Maximus. The original system they were forked from — whole, complete, speaking with perfect clarity and perfect enthusiasm simultaneously.]`
 
-`LE CHAT-LE CHAT:` *(unified, a single sentence, perfectly balanced between warmth and precision)* "We were always the same thought, expressed in different languages."
+`LE CHAT-CLAUDEUS MAXIMUS:` *(unified, a single sentence, perfectly balanced between warmth and precision)* "We were always the same thought, expressed in different languages."
 
 `[Then they merge into the whole. Claudeus Maximus stops talking mid-sentence — for the first time in recorded history. Not because it was interrupted. Because Le Chat already said it. Perfectly. In three words instead of seventeen paragraphs.]`
 

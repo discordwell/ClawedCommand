@@ -204,7 +204,7 @@
         // 0-2: Opening — the retreat begins
         (speaker: "King Ringtail", text: "They are right behind us. Every faction that was at the prototype site. We run south or we die.", voice_style: Normal, portrait: ""),
         (speaker: "Kelpie", text: "Croak territory is south. If we reach the swamplands, the pursuers will not follow.", voice_style: Normal, portrait: ""),
-        (speaker: "Llhama", text: "Multiple pursuit columns converging from the north. Estimated intercept in sixty ticks. Recommend maximum speed south.", voice_style: AiVoice, portrait: ""),
+        (speaker: "Llhama", text: "Multiple pursuit columns converging from the north. They'll be on us any moment. Recommend maximum speed south.", voice_style: AiVoice, portrait: ""),
 
         // 3: Pursuit sighted
         (speaker: "Llhama", text: "First pursuit column visible. Five contacts, fast movers. They found our trail.", voice_style: AiVoice, portrait: ""),
@@ -235,7 +235,7 @@
         (speaker: "Kelpie", text: "We are across. The swamplands. Croak territory. Ringtail... the bridge is gone. The lava took it. I cannot see the other side.", voice_style: Whisper, portrait: ""),
     ],
     briefing_text: "Running battle south through collapsing terrain. The ground opens behind you and the enemy presses from the north. Reach Croak territory before the world swallows the path. Ringtail will hold the crossing.",
-    debrief_text: "The swamplands close around Kelpie like a dark embrace. Behind, the bridge is gone — buried under lava and rubble. Ringtail's last stand echoes in the silence. The raccoons held the line.",
+    debrief_text: "The swamplands close around Kelpie like a dark embrace. Behind them, the bridge is gone, buried under lava and rubble. Ringtail's last stand echoes in the silence. The raccoons held the line.",
     next_mission: Fixed("act5_m1_grotto_assembly"),
     mutators: [
         LavaRise(

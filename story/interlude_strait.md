@@ -11,7 +11,7 @@
 
 ### Narrative Context
 
-Commander Kell Fisher, US Navy, has just crashed out at his desk (dream_office) and dreamt of a code sword (dream_lake). He wakes up and immediately goes to work — not the busywork grind of the office dream, but the thing he's actually good at: running a drone warfare operation through screens and code.
+Cmdr. Kell Fisher, USMC, has just crashed out at his desk (dream_office) and dreamt of a code sword (dream_lake). He wakes up and immediately goes to work — not the busywork grind of the office dream, but the thing he's actually good at: running a drone warfare operation through screens and code.
 
 This mission shows who Kell was before he became an otter. Clinical. Precise. Viewing war as an optimization problem. The DEFCON aesthetic reinforces this — everything is abstracted into dots on a screen, radar sweeps, and cooldown timers. The people dying on both sides are invisible. Kell likes it that way.
 
@@ -73,6 +73,9 @@ Enemy also has:
 - Strategic choice: spread interceptors evenly, or concentrate near the most threatened tanker?
 
 ### Win/Lose
+
+Failing the Strait wakes Kell at his desk. It was a dream, and he goes back to try again, with one more hint each time. The wake-up scenes and every hint are in `story/interlude_dream_base.md`.
+
 
 - **Win**: Sufficient tankers transit the strait safely (e.g., 8 of 12)
 - **Lose**: Too many tankers destroyed (e.g., fewer than 6 survive)

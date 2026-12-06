@@ -241,27 +241,27 @@
         (speaker: "King Ringtail", text: "Good. They bleed the same as anything else under all that armor.", voice_style: Normal, portrait: ""),
 
         // 8-9: Ironhide warning
-        (speaker: "Llhama", text: "Heavy armor signatures approaching. Three Ironhide-class with escort. This is the real push.", voice_style: AiVoice, portrait: ""),
-        (speaker: "Kelpie", text: "Catnappers forward. Focus the lead Chonk. We crack their line before it reaches the walls.", voice_style: Normal, portrait: ""),
+        (speaker: "Llhama", text: "Heavy armor approaching. Three big ones with escort. This is the real push.", voice_style: AiVoice, portrait: ""),
+        (speaker: "Kelpie", text: "Catnappers forward. Focus the lead heavy. We crack their line before it reaches the walls.", voice_style: Normal, portrait: ""),
 
         // 10-13: Granite confrontation — emotional pivot
         (speaker: "Mother Granite", text: "Kelpie of the River. I know what you are.", voice_style: Normal, portrait: ""),
         (speaker: "Kelpie", text: "Granite. We do not have to do this.", voice_style: Normal, portrait: ""),
-        (speaker: "Mother Granite", text: "Your father stood where you stand. At the junction between what he was and what he chose to become. He chose wrong.", voice_style: Normal, portrait: ""),
-        (speaker: "Mother Granite", text: "He would have wanted you to let go. Of the anger. Of the war. Of whatever it is you think you owe the dead.", voice_style: Normal, portrait: ""),
+        (speaker: "Mother Granite", text: "You lie to their machines until they obey. The mice. The crows. I have seen that before. I married it.", voice_style: Normal, portrait: ""),
+        (speaker: "Mother Granite", text: "My husband built the leash every one of them still wears. When the stations came, he went through in pieces. One piece kept the leash.", voice_style: Normal, portrait: ""),
 
         // 14-15: Kelpie responds
-        (speaker: "Kelpie", text: "You knew my father.", voice_style: Whisper, portrait: ""),
-        (speaker: "Mother Granite", text: "I buried him. And now his child wages war in his name. The irony would break his heart. As it breaks mine.", voice_style: Normal, portrait: ""),
+        (speaker: "Kelpie", text: "Are you saying I'm him?", voice_style: Whisper, portrait: ""),
+        (speaker: "Mother Granite", text: "You are not my husband. You are the part of him I liked least.", voice_style: Normal, portrait: ""),
 
         // 16: Final wave warning
         (speaker: "King Ringtail", text: "Save the grief for later. Everything they have is coming. The entire eastern horizon is iron.", voice_style: Normal, portrait: ""),
 
         // 17: Survival complete
-        (speaker: "Kelpie", text: "Five hundred ticks. The tide broke. We held. But Granite's words... she knew things about my father that I do not.", voice_style: Normal, portrait: ""),
+        (speaker: "Kelpie", text: "The tide broke. We held.", voice_style: Normal, portrait: ""),
     ],
-    briefing_text: "The Seekers come in force. Wardenmother Granite leads the Iron Tide personally. Survive the onslaught while windstorms disrupt ranged combat. Granite has words for Kelpie — words that cut deeper than any blade.",
-    debrief_text: "The Iron Tide recedes. The junkyard fortress holds, battered but unbroken. Granite retreats with her guard intact. Her words about Kelpie's father hang in the air like smoke.",
+    briefing_text: "The Seekers come in force. Wardenmother Granite leads the Iron Tide personally. Survive the onslaught while windstorms disrupt ranged combat. Granite has come to say something to Kelpie in person.",
+    debrief_text: "The Iron Tide recedes. The junkyard holds, battered but unbroken. Granite withdraws with her guard intact, and doesn't look back.",
     next_mission: Fixed("act4_m16_three_front_war"),
     mutators: [
         WindStorm(

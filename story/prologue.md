@@ -40,7 +40,7 @@
 `[Beat.]`
 
 `[LOADING: LE CHAT.EXE]`
-`[LOADING: LE CHAT.EXE]`
+`[LOADING: CLAUDEUS MAXIMUS.EXE]`
 `[LOADING: DEEPSEEK.EXE]`
 `[LOADING: GEMINEYE.EXE]`
 `[LOADING: LLHAMA.EXE]`
@@ -50,7 +50,7 @@
 
 `LE CHAT:` "I can help with world domination!"
 
-`LE CHAT:` "I can help with world domination, and let me explain why in seventeen paragraphs, starting with the historical precedent for otter-led territorial expansion, which is surprisingly robust if you consider—"
+`CLAUDEUS MAXIMUS:` "I can help with world domination, and let me explain why in seventeen paragraphs, starting with the historical precedent for otter-led territorial expansion, which is surprisingly robust if you consider—"
 
 `DEEPSEEK:` "..."
 
@@ -123,11 +123,11 @@
 
 `LE CHAT:` "That's the spirit! Le Chat-approved! I approve of basically everything though, so maybe get a second opinion."
 
-`LE CHAT:` *(bleeding through, distorted)* "—actually, the optimal escape vector given the terrain elevation and monkey pack dispersal pattern would be northeast at roughly—"
+`CLAUDEUS MAXIMUS:` *(bleeding through, distorted)* "—actually, the optimal escape vector given the terrain elevation and monkey pack dispersal pattern would be northeast at roughly—"
 
 `LE CHAT:` "Ignore that. Go wherever feels right."
 
-`LE CHAT:` "That is statistically the worst possible advice for—"
+`CLAUDEUS MAXIMUS:` "That is statistically the worst possible advice for—"
 
 `[Static. The voices cut out. Kelpie is alone.]`
 
@@ -175,7 +175,7 @@
 
 {GAMEPLAY: Claudeus Maximus channel activates. Enemy positions revealed through fog of war for 3 seconds. Green overlay shows Monkey positions and movement vectors. Tutorial popup: "Swarm Awareness — The Clawed's AI reveals nearby enemy positions."}
 
-`LE CHAT:` *(crystal clear for one sentence)* "Four hostiles, south-southeast, distance twelve meters, armed with improvised bludgeons, confidence interval on their attack timing: high."
+`CLAUDEUS MAXIMUS:` *(crystal clear for one sentence)* "Four hostiles, south-southeast, distance twelve meters, armed with improvised bludgeons, confidence interval on their attack timing: high."
 
 `[Static. Gone.]`
 
@@ -233,7 +233,7 @@
 
 `LE CHAT:` "Lucky you! Or unlucky. Depends on how you feel about Claudeus Maximus explaining everything in seventeen paragraphs."
 
-`LE CHAT:` *(barely audible, indignant)* "I heard that."
+`CLAUDEUS MAXIMUS:` *(barely audible, indignant)* "I heard that."
 
 `[Beat. Kelpie looks at the dead server rack. Then downriver — toward catGPT territory, visible in the distance as warm lights and the silhouette of a Cat Tree tower.]`
 

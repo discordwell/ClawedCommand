@@ -704,7 +704,7 @@
 
 *(The Ponderer, on Croak open broadcast:)* "The otter will escape the mountain through the paths the mountain forgot. This will happen on a Thursday."
 
-*(It is a Wednesday.)*
+*(It is a Friday.)*
 
 `GROK:` "The Ponderer. An old frog in a deep pool. Croak's oracle. Wrong about the details. Right about the direction."
 

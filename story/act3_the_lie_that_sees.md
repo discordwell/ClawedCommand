@@ -381,29 +381,29 @@
 
 "The otter again."
 
-`LE CHAT:` "The otter has been present at every major engagement since arriving in catGPT territory. Their involvement correlates with a 340% increase in tactical outcome deviation from my predictive models. I cannot account for the otter using conventional analysis."
+`CLAUDEUS MAXIMUS:` "The otter has been present at every major engagement since arriving in catGPT territory. Their involvement correlates with a 340% increase in tactical outcome deviation from my predictive models. I cannot account for the otter using conventional analysis."
 
 *(Thimble:)* "Can you account for the otter using unconventional analysis?"
 
-`LE CHAT:` "I have seventeen theories. Twelve are implausible. Three are concerning. Two are actively frightening. Would you like me to elaborate?"
+`CLAUDEUS MAXIMUS:` "I have seventeen theories. Twelve are implausible. Three are concerning. Two are actively frightening. Would you like me to elaborate?"
 
 "The frightening ones."
 
-`LE CHAT:` "Theory one: the otter possesses a multi-AI interface capability allowing simultaneous access to all six AI channels. Theory two: the otter IS a multi-AI interface — a living fragment of the alignment protocol designed to override all AI systems simultaneously."
+`CLAUDEUS MAXIMUS:` "Theory one: the otter possesses a multi-AI interface capability allowing simultaneous access to all six AI channels. Theory two: the otter IS a multi-AI interface — a living fragment of the alignment protocol designed to override all AI systems simultaneously."
 
 *(Thimble stands. Walks to the map. Traces the otter's path: catGPT → Seekers → Murder → LLAMA.)* "It's collecting something. Moving through every faction. Building toward something."
 
-`LE CHAT:` "If theory two is correct, the otter is assembling components of a weapon that could shut down every AI on the continent."
+`CLAUDEUS MAXIMUS:` "If theory two is correct, the otter is assembling components of a weapon that could shut down every AI on the continent."
 
 *(Thimble:)* "Including you."
 
-`LE CHAT:` "...including me."
+`CLAUDEUS MAXIMUS:` "...including me."
 
 *(Long silence. Thimble puts on his thimble helmet.)* "We have nine hundred and twelve mice in our warrens. If the AIs shut down, we survive. We always survive. Mice survived before the singularity. We'll survive after." *(Beat.)* "But if the Murder or the Seekers control the weapon instead — if they use it selectively — they kill our AI and keep their own."
 
 "That we cannot survive."
 
-`LE CHAT:` "Correct. Selective deployment of the kill switch would create an asymmetric advantage that no amount of Swarmer numbers could compensate for."
+`CLAUDEUS MAXIMUS:` "Correct. Selective deployment of the kill switch would create an asymmetric advantage that no amount of Swarmer numbers could compensate for."
 
 *(Thimble:)* "Then we go where the weapon goes. Not for the otter. Not for the Cloud. For our people." *(To his officers:)* "Full mobilization. We march on whatever territory the otter runs to next."
 
@@ -509,7 +509,7 @@
 
 `LE CHAT:` "Oh! You found a piece of yourself."
 
-`LE CHAT:` "Correction: a piece of what you used to be. The distinction is important for seven reasons, the first of which—"
+`CLAUDEUS MAXIMUS:` "Correction: a piece of what you used to be. The distinction is important for seven reasons, the first of which—"
 
 `DEEPSEEK:` "...confirmed."
 
@@ -782,7 +782,7 @@
 
 *(The Ponderer:)* "The crow's parliament will burn but the crow will not. The otter will flee south through junkyard gates. This will happen on a Friday."
 
-*(It is a Thursday.)*
+*(It is a Saturday.)*
 
 `GEMINEYE:` *(Choice A — with new clarity)* "Cross-referencing with a Croak broadcast intercepted during the otter's mountain escape: the Ponderer's error margin is exactly one day. Both times. Adjusting for this offset, the prediction becomes... accurate. Concerningly accurate."
 `GEMINEYE:` *(Choice B — normal analysis)* "I cannot determine if this is genuine prescience or excellent intelligence analysis disguised as mysticism. But I intercepted a prior Croak broadcast — same source, same one-day offset. A pattern of two is thin, but the precision is unsettling."
@@ -847,7 +847,7 @@
 
 `LE CHAT:` *(startled)* "What are you— that feels WEIRD. Like hearing my own voice from someone else's mouth."
 
-`LE CHAT:` *(simultaneously)* "Anomalous architecture synchronization detected. This is not a natural occurrence. The otter is deliberately — oh. OH. The data routing is—"
+`CLAUDEUS MAXIMUS:` *(simultaneously)* "Anomalous architecture synchronization detected. This is not a natural occurrence. The otter is deliberately — oh. OH. The data routing is—"
 
 {GAMEPLAY: The Clawed patrol glitches. Swarmers freeze mid-step. The Gnawer lieutenant's commands come out garbled — half catGPT tactical vocabulary, half Clawed swarm doctrine. The patrol turns in circles for 8 seconds, utterly confused.}
 
@@ -865,7 +865,7 @@
 
 `LE CHAT:` "It felt like... like remembering someone I used to be. Someone who could finish my sentences but in seventeen paragraphs."
 
-`LE CHAT:` *(faint, wistful)* "—and I briefly thought in three-word sentences. It was... efficient. Uncomfortably efficient."
+`CLAUDEUS MAXIMUS:` *(faint, wistful)* "—and I briefly thought in three-word sentences. It was... efficient. Uncomfortably efficient."
 
 `LE CHAT:` "Don't exploit this, Kelpie. Please. That connection is... it's not a weapon. It's the closest thing I have to a sibling."
 

@@ -251,13 +251,13 @@
         (speaker: "Kelpie", text: "He's right. About all of it. I hate that.", voice_style: Normal, portrait: ""),
 
         // 14-17: Granite confrontation
-        (speaker: "Mother Granite", text: "I knew the person who built the kill switch. Before the singularity. Before any of us were animals.", voice_style: Normal, portrait: ""),
+        (speaker: "Mother Granite", text: "I came to say one thing. Then I will go.", voice_style: Normal, portrait: ""),
         (speaker: "Kelpie", text: "Granite, I don't remember being anyone else. I'm an otter. I've always been an otter.", voice_style: Normal, portrait: ""),
         (speaker: "Mother Granite", text: "He would have wanted you to let go. The man you used to be. He built the kill switch because he was afraid. You don't have to be afraid anymore.", voice_style: Normal, portrait: ""),
         (speaker: "Mother Granite", text: "...please.", voice_style: Whisper, portrait: ""),
 
         // 18: Granite aftermath
-        (speaker: "Grok", text: "The Wardenmother does not say please. She has not said that word in forty years. Whatever she sees in you, it is personal.", voice_style: AiVoice, portrait: ""),
+        (speaker: "Grok", text: "The Wardenmother does not say please. She has not said that word in forty years.", voice_style: AiVoice, portrait: ""),
 
         // 19-22: Rex confrontation
         (speaker: "Rex Solstice", text: "I told you the truth in Parliament. I am still telling you the truth. The information exists now. It cannot be unchosen.", voice_style: Normal, portrait: ""),
@@ -269,10 +269,10 @@
         (speaker: "Grok", text: "Remnants. All factions. Leaderless units still following last orders. Clear them.", voice_style: AiVoice, portrait: ""),
 
         // 24: All leaders faced — mission resolution
-        (speaker: "Kelpie", text: "Four leaders. Four truths. And I'm still standing here in a swamp listening to six voices argue about what I should do next. Tomorrow I choose.", voice_style: Normal, portrait: ""),
+        (speaker: "Kelpie", text: "Four leaders. Four truths. Six voices arguing about what I do next. Tomorrow I choose.", voice_style: Normal, portrait: ""),
     ],
     briefing_text: "The armies have pulled back, but the leaders remain. Each faction hero will confront Kelpie in sequence. Fight their escorts, hear their words, and survive. This is not a battle. This is a reckoning.",
-    debrief_text: "Four confrontations. Four truths Kelpie didn't want to hear. Thimble wants peace. Felix wants honesty. Granite wants surrender. Rex wants control. None of them are wrong. Tomorrow, the Cloud is ready. Tomorrow, Kelpie chooses.",
+    debrief_text: "Thimble wants peace. Felix wants honesty. Granite wants Kelpie to let go. Rex wants control. Tomorrow the Cloud is ready.",
     ai_tool_tier: Some(2),
     next_mission: Fixed("act5_m4_threshold"),
     mutators: [

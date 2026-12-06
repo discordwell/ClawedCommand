@@ -276,9 +276,9 @@
     ],
     dialogue: [
         // 0-3: Opening — Felix sends Kelpie
-        (speaker: "Felix", text: "The Seekers want to talk. I'm sending you.", voice_style: Normal, portrait: ""),
+        (speaker: "Felix Nine", text: "The Seekers want to talk. I'm sending you.", voice_style: Normal, portrait: ""),
         (speaker: "Kelpie", text: "Me? I've been here a week.", voice_style: Normal, portrait: ""),
-        (speaker: "Felix", text: "And in that week you've won every engagement. You're my best option. Or my biggest problem. Either way, you're going.", voice_style: Normal, portrait: ""),
+        (speaker: "Felix Nine", text: "And in that week you've won every engagement. You're my best option. Or my biggest problem. Either way, you're going.", voice_style: Normal, portrait: ""),
         (speaker: "Patches", text: "Small escort. Fast and light. Through the Borderlands.", voice_style: Normal, portrait: ""),
 
         // 4-5: March begins
@@ -309,9 +309,9 @@
 
         // 18-19: Victory wrap
         (speaker: "Patches", text: "We made it. I wasn't sure we would.", voice_style: Normal, portrait: ""),
-        (speaker: "Le Chat", text: "Act 1 complete! The mountain awaits. Felix is scared of you. He's right to be.", voice_style: AiVoice, portrait: ""),
+        (speaker: "Le Chat", text: "You're doing great! Also, Felix is scared of you. He's right to be.", voice_style: AiVoice, portrait: ""),
     ],
     briefing_text: "Escort mission to the Seekers border. Survive Clawed ambushes in the Borderlands and deliver the catGPT diplomatic envoy.",
-    debrief_text: "The Seekers' Ironhides stand at the border. The Clawed retreat. The mountain opens. Act 2 begins.",
+    debrief_text: "The Seekers' Ironhides stand at the border. The Clawed retreat. The mountain opens.",
     next_mission: Fixed("act2_m5_false_front"),
 )

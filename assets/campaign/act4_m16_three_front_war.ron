@@ -288,7 +288,7 @@
         (speaker: "King Ringtail", text: "Now or never. The raccoons go first. Kelpie, stay behind the Chonks.", voice_style: Normal, portrait: ""),
 
         // 12: Time warning
-        (speaker: "Llhama", text: "Warning: one hundred ticks remain. If we do not extract the prototype, it will be buried in the tremors.", voice_style: AiVoice, portrait: ""),
+        (speaker: "Llhama", text: "Warning: the ground is going. Get the prototype out now or it gets buried.", voice_style: AiVoice, portrait: ""),
 
         // 13-14: Prototype reached
         (speaker: "Kelpie", text: "I have it. The prototype is secured. Fall back to extraction.", voice_style: Normal, portrait: ""),

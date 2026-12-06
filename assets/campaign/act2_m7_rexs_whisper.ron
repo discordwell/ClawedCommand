@@ -408,7 +408,7 @@
     dialogue: [
         // 0-3: Opening
         (speaker: "Mother Granite", text: "The Murder is committed. Full assault on the northern perimeter. This is the largest force Rex Solstice has deployed against us.", voice_style: Normal, portrait: ""),
-        (speaker: "Ironjaw", text: "Chonks in formation. Hissers ranged. Yowlers, keep the line standing. We do not yield.", voice_style: Normal, portrait: ""),
+        (speaker: "Ironjaw", text: "Shields in formation. Ranged behind. Healers, keep the line standing. We do not yield.", voice_style: Normal, portrait: ""),
         (speaker: "Kelpie", text: "Gemineye is quiet. No fabrications. The Rex wants this fight clean.", voice_style: Normal, portrait: ""),
         (speaker: "Mother Granite", text: "Then we oblige. Hold your positions. Let them break against us.", voice_style: Normal, portrait: ""),
 
@@ -420,8 +420,8 @@
         (speaker: "Ironjaw", text: "Tremor. Heavy. The ridgeline is fracturing.", voice_style: Normal, portrait: ""),
 
         // 7-8: Main force engaged
-        (speaker: "Kelpie", text: "That formation is grinding. Heavy Chonks in the center, Hissers on the wings. Concentrate fire on the center.", voice_style: Normal, portrait: ""),
-        (speaker: "Mother Granite", text: "Yowlers forward. Keep our Chonks standing. We win this through attrition.", voice_style: Normal, portrait: ""),
+        (speaker: "Kelpie", text: "That formation is grinding. Heavies in the center, ranged on the wings. Concentrate fire on the center.", voice_style: Normal, portrait: ""),
+        (speaker: "Mother Granite", text: "Healers forward. Keep the front rank standing. We win this by outlasting them.", voice_style: Normal, portrait: ""),
 
         // 9-10: Rex Solstice speaks
         (speaker: "Rex Solstice", text: "Otter. Can you hear me? Of course you can. You hear everything. That must be exhausting.", voice_style: Whisper, portrait: ""),

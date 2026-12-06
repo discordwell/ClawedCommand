@@ -333,9 +333,9 @@
     ],
     dialogue: [
         // 0-3: Opening — Felix briefs the assault
-        (speaker: "Felix", text: "We hit the Darkhollow staging area at dawn. Full committed assault.", voice_style: Normal, portrait: ""),
+        (speaker: "Felix Nine", text: "We hit the Darkhollow staging area at dawn. Full committed assault.", voice_style: Normal, portrait: ""),
         (speaker: "Le Chat", text: "With the otter: 68% success probability! Without: 41%! I like the first number better.", voice_style: AiVoice, portrait: ""),
-        (speaker: "Felix", text: "Chonks lead. Hissers behind. Nuisances screen flanks. Kelpie has operational discretion.", voice_style: Normal, portrait: ""),
+        (speaker: "Felix Nine", text: "Chonks lead. Hissers behind. Nuisances screen flanks. Kelpie has operational discretion.", voice_style: Normal, portrait: ""),
         (speaker: "Kelpie", text: "Patches, circle east. Find their tunnel exits.", voice_style: Normal, portrait: ""),
 
         // 4-5: Advance order
@@ -360,7 +360,7 @@
         (speaker: "Kelpie", text: "Crosstalk between the AIs. File it away. Focus on the fight.", voice_style: Normal, portrait: ""),
 
         // 15-16: Reinforcements
-        (speaker: "Felix", text: "Reinforcements arriving. Hold your positions.", voice_style: Normal, portrait: ""),
+        (speaker: "Felix Nine", text: "Reinforcements arriving. Hold your positions.", voice_style: Normal, portrait: ""),
         (speaker: "Le Chat", text: "Felix's Chonks incoming! The cavalry is here!", voice_style: AiVoice, portrait: ""),
 
         // 17-19: Kelpie manipulates Claudeus Maximus
@@ -370,7 +370,7 @@
 
         // 20-22: Garrison cleared
         (speaker: "Le Chat", text: "The garrison is collapsing! They're routing!", voice_style: AiVoice, portrait: ""),
-        (speaker: "Felix", text: "Staging area destroyed. Tunneler rigs wrecked. Well done, otter.", voice_style: Normal, portrait: ""),
+        (speaker: "Felix Nine", text: "Staging area destroyed. Tunneler rigs wrecked. Well done, otter.", voice_style: Normal, portrait: ""),
         (speaker: "Patches", text: "The flanking force ended up in a canyon. All of them. Like they received new orders.", voice_style: Normal, portrait: ""),
 
         // 23-24: Victory wrap

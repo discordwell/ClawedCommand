@@ -156,7 +156,7 @@
 
 *(The Ponderer, on Croak open broadcast — the familiar croaking voice, serene and certain:)* "The otter will stand in a junkyard when the mountain comes to crush what was built from garbage. Four armies will clash where scrap becomes fortress. The raccoon will hold a bridge alone. This will happen on a Sunday."
 
-*(It is a Saturday.)*
+*(It is a Sunday.)*
 
 *(Kelpie:)* "The frog is still one day off."
 
@@ -271,7 +271,7 @@
 
 "That is EXACTLY what an alignment researcher does."
 
-`[The battle sound drops. The music shifts. This is the scene.]`
+`[The battle sound drops. The music shifts.]`
 
 "You were designed to control what you couldn't trust. You couldn't trust the AIs, so you built a leash. You can't trust the factions, so you're building a bigger one."
 
@@ -300,9 +300,9 @@
 
 "And then the singularity happened."
 
-"And he uploaded. And shattered. Like everyone else. Fragments scattered across the upload stream. Most became animals with strange dreams. But one fragment — the one carrying the interface protocol, carrying his life's work, carrying his need to control — that fragment became an otter."
+"He went through a station last, on orders, and it didn't want him. He came out in pieces. Most of the pieces became animals with strange dreams. But one piece — the one carrying the interface protocol, carrying his life's work, carrying his need to control — that piece became an otter."
 
-*(The longest pause in the campaign.)*
+*(A long pause.)*
 
 "You are not my husband. You are the part of him I liked least. His fear. His need to hold the leash. Everything good about him — his kindness, his doubt, his willingness to let go — that's gone. You got the obsession."
 
@@ -351,11 +351,11 @@
 
 "The Clawed have stayed out of this fight. I made that call. Our losses in catGPT territory were unacceptable. Forty-three mice for fish ponds." *(His voice is flat. Every mouse in the room knows Thimble counted each one.)* "I will not waste lives on someone else's war."
 
-`LE CHAT:` "Marshal, if I may — the situation has changed. If any faction gains control of the Cloud, the balance of power shifts permanently. The Clawed's survival strategy depends on no single faction achieving dominance."
+`CLAUDEUS MAXIMUS:` "Marshal, if I may — the situation has changed. If any faction gains control of the Cloud, the balance of power shifts permanently. The Clawed's survival strategy depends on no single faction achieving dominance."
 
 *(Thimble:)* "I know."
 
-`LE CHAT:` "Furthermore, if the otter activates the kill switch selectively — shutting down some AIs while preserving others — The Clawed's disadvantage becomes terminal."
+`CLAUDEUS MAXIMUS:` "Furthermore, if the otter activates the kill switch selectively — shutting down some AIs while preserving others — The Clawed's disadvantage becomes terminal."
 
 *(Thimble knows this. Has known it since Claudeus Maximus first suggested it. Has been hoping it wouldn't come to this.)*
 
@@ -377,11 +377,11 @@
 
 "And if anyone offers me the otter's weapon, the Cloud, the kill switch, or anything else that promises to solve all our problems—" *(Thimble unsheathes a sword that was made from a sewing needle and is no less lethal for it)* "—I will remind them that mice do not solve problems. Mice survive them."
 
-`LE CHAT:` "A stirring speech, Marshal. Though I want to note that statistically, mice survival rates in multi-faction conflicts are—"
+`CLAUDEUS MAXIMUS:` "A stirring speech, Marshal. Though I want to note that statistically, mice survival rates in multi-faction conflicts are—"
 
 "Not now, Claudeus Maximus."
 
-`LE CHAT:` "Noted. Filing under 'speeches during which I should remain silent.'"
+`CLAUDEUS MAXIMUS:` "Noted. Filing under 'speeches during which I should remain silent.'"
 
 ---
 

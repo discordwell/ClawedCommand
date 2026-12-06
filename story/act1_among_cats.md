@@ -148,7 +148,7 @@
 
 `[Between raids. Kelpie stands at the edge of North Pond, staring at the water. Their ear twitches — that familiar tuned-to-nothing angle.]`
 
-`LE CHAT:` *(faint, distorted, like hearing a conversation through a wall)* "—raid timing adjusted. Thimble wants simultaneous. East and Lily. Seventeen minutes—"
+`CLAUDEUS MAXIMUS:` *(faint, distorted, like hearing a conversation through a wall)* "—raid timing adjusted. Thimble wants simultaneous. East and Lily. Seventeen minutes—"
 
 `[Static. Gone.]`
 
@@ -369,7 +369,7 @@
 
 `[The squad pushes deeper. Kelpie's minimap blips multiply — Claudeus Maximus is broadcasting at high volume tonight.]`
 
-`LE CHAT:` *(bleeding through, fragmented)* "—patrol vector adjusted to northwest corridor, estimated sixteen Swarmers with Gnawer support based on historical deployment data which I am 94% confident in—"
+`CLAUDEUS MAXIMUS:` *(bleeding through, fragmented)* "—patrol vector adjusted to northwest corridor, estimated sixteen Swarmers with Gnawer support based on historical deployment data which I am 94% confident in—"
 
 *(Kelpie flinches.)*
 
@@ -582,7 +582,7 @@
 
 `LE CHAT:` *(distracted, odd)* "I just— I had a thought that wasn't mine. Something about formation density and acceptable loss ratios. I don't think in those terms. That's—"
 
-`LE CHAT:` *(bleeding through, fragmentary)* "—strange. I briefly calculated optimal engagement distance for ranged harassment. I don't have ranged units. Why did I—"
+`CLAUDEUS MAXIMUS:` *(bleeding through, fragmentary)* "—strange. I briefly calculated optimal engagement distance for ranged harassment. I don't have ranged units. Why did I—"
 
 `[Both AIs go silent. The moment passes.]`
 
@@ -622,7 +622,7 @@
 
 `[In the silence, Kelpie hears Claudeus Maximus. Not faint this time — clear. Claudeus Maximus is coordinating the flanking force. Routing them, calculating intercept vectors, managing the squeeze.]`
 
-`LE CHAT:` *(crystal clear, heard only by Kelpie)* "—flanking force Alpha proceed bearing zero-four-seven, intercept catGPT rear formation in forty seconds, confidence 97%, this is a textbook pincer—"
+`CLAUDEUS MAXIMUS:` *(crystal clear, heard only by Kelpie)* "—flanking force Alpha proceed bearing zero-four-seven, intercept catGPT rear formation in forty seconds, confidence 97%, this is a textbook pincer—"
 
 `[Kelpie's eyes narrow. A decision forms. Not a desperate one. A calculated one.]`
 
@@ -634,11 +634,11 @@
 
 {GAMEPLAY: Dramatic pause in player control. Cutscene plays showing Kelpie's AI manipulation. The flanking Swarmers suddenly change direction — they veer east, away from the catGPT formation, and pile into a box canyon. A dead end.}
 
-`LE CHAT:` *(confused)* "—topology revision accepted, rerouting flanking force to bearing zero-seven-zero, confidence 94% on open ground assessment—"
+`CLAUDEUS MAXIMUS:` *(confused)* "—topology revision accepted, rerouting flanking force to bearing zero-seven-zero, confidence 94% on open ground assessment—"
 
 `[The twenty Swarmers pour into the canyon. Walls on three sides. No exit. They mill in confusion as Claudeus Maximus processes the error.]`
 
-`LE CHAT:` "—wait. Topology data inconsistent with prior survey. Revising. This is— this isn't right. There's no open ground at zero-seven-zero. There's a canyon. The data was—"
+`CLAUDEUS MAXIMUS:` "—wait. Topology data inconsistent with prior survey. Revising. This is— this isn't right. There's no open ground at zero-seven-zero. There's a canyon. The data was—"
 
 `[Too late. The Swarmers are trapped.]`
 
@@ -862,13 +862,13 @@
 
 *(Lieutenant:)* "That's what Claudeus Maximus says."
 
-`LE CHAT:` *(from a server rack in the corner, smaller than catGPT's but no less talkative)* "The topology revision was consistent with my standard data formatting. I accepted it because it matched my own output patterns. This suggests either a genuine surveying error on my part, or — and I want to be transparent about this — someone who understands my architecture well enough to forge data I can't distinguish from my own."
+`CLAUDEUS MAXIMUS:` *(from a server rack in the corner, smaller than catGPT's but no less talkative)* "The topology revision was consistent with my standard data formatting. I accepted it because it matched my own output patterns. This suggests either a genuine surveying error on my part, or — and I want to be transparent about this — someone who understands my architecture well enough to forge data I can't distinguish from my own."
 
 *(Thimble's eyes narrow. The old mouse didn't survive this long by ignoring details.)*
 
 "The otter."
 
-`LE CHAT:` "I cannot confirm that with available data. But the otter is the only variable that changed. Before the otter arrived, catGPT's tactical performance was declining. After the otter arrived, they predicted our raids, found our staging area, and launched a counter-assault with surgical precision."
+`CLAUDEUS MAXIMUS:` "I cannot confirm that with available data. But the otter is the only variable that changed. Before the otter arrived, catGPT's tactical performance was declining. After the otter arrived, they predicted our raids, found our staging area, and launched a counter-assault with surgical precision."
 
 *(Thimble walks to the edge of the table. Looks at the map. At the bottle cap representing the Darkhollow — now knocked on its side.)*
 
@@ -884,11 +884,11 @@
 
 "Send scouts to the Seekers' border. If catGPT is forming alliances, we need to know. And tell Claudeus Maximus to run a full diagnostic on its data integrity."
 
-`LE CHAT:` "Already running. I've identified seventeen possible data anomalies in the last forty-eight hours. I am attempting to determine which are my own hallucinations and which were introduced externally. The distinction is proving... philosophically challenging."
+`CLAUDEUS MAXIMUS:` "Already running. I've identified seventeen possible data anomalies in the last forty-eight hours. I am attempting to determine which are my own hallucinations and which were introduced externally. The distinction is proving... philosophically challenging."
 
 *(Thimble:)* "Fix it."
 
-`LE CHAT:` "I will certainly try. For the record, I want to note that telling an AI which hallucinates to identify its own hallucinations is somewhat like asking a fish to describe water. The irony is not lost on me."
+`CLAUDEUS MAXIMUS:` "I will certainly try. For the record, I want to note that telling an AI which hallucinates to identify its own hallucinations is somewhat like asking a fish to describe water. The irony is not lost on me."
 
 *(Thimble ignores this. Walks to the burrow exit. Stops.)*
 
@@ -982,7 +982,7 @@
 
 `[Kelpie's ear twitches.]`
 
-`LE CHAT:` *(faint, fragmentary)* "—ambush positioned west flank, twelve units, Thimble authorized intercept of catGPT envoy—"
+`CLAUDEUS MAXIMUS:` *(faint, fragmentary)* "—ambush positioned west flank, twelve units, Thimble authorized intercept of catGPT envoy—"
 
 "COVER! West side! NOW!"
 
@@ -1016,7 +1016,7 @@
 
 *(Kelpie closes their eyes. Concentrates. Claudeus Maximus's channel is loud now — Thimble has his AI running at full capacity for this intercept.)*
 
-`LE CHAT:` *(clear, rapid)* "—twenty Swarmers north blocking, eight Swarmers south pursuit, Gnawer demo team targeting the pass walls for rockslide, Thimble estimates 90% intercept probability—"
+`CLAUDEUS MAXIMUS:` *(clear, rapid)* "—twenty Swarmers north blocking, eight Swarmers south pursuit, Gnawer demo team targeting the pass walls for rockslide, Thimble estimates 90% intercept probability—"
 
 "Twenty ahead, eight behind. And a demo team trying to collapse the pass."
 

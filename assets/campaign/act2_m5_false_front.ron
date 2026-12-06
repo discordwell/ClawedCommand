@@ -334,14 +334,14 @@
         (speaker: "Mother Granite", text: "The rear force is broken. Your instinct was correct, otter.", voice_style: Normal, portrait: ""),
 
         // 18: Time warning
-        (speaker: "Deepseek", text: "...fifty ticks remain. Holding.", voice_style: AiVoice, portrait: ""),
+        (speaker: "Deepseek", text: "...the line holds. A little longer.", voice_style: AiVoice, portrait: ""),
 
         // 19-21: Defense complete
         (speaker: "Mother Granite", text: "The Core Tap holds. The Murder retreats.", voice_style: Normal, portrait: ""),
-        (speaker: "Kelpie", text: "Gemineye went quiet when the real force moved. Fabrication AIs cannot stay silent. Someone ordered radio silence manually. That was the Rex.", voice_style: Normal, portrait: ""),
+        (speaker: "Kelpie", text: "Gemineye went quiet when the real force moved. Somebody told it to. That was the Rex.", voice_style: Normal, portrait: ""),
         (speaker: "Mother Granite", text: "You heard all of that through the fog. Interesting.", voice_style: Normal, portrait: ""),
     ],
-    briefing_text: "Defend the Core Tap against Murder incursions. The fog is thick and Gemineye floods detection with phantom contacts. Trust your instincts — the real assault will come from where you least expect.",
+    briefing_text: "Defend the Core Tap against Murder incursions. The fog is thick, and Gemineye floods detection with phantom contacts. The real assault will come from where you aren't looking.",
     debrief_text: "The Core Tap holds. Mother Granite watched Kelpie filter Gemineye's fabrications in real time. She has questions. Deepseek has concerns.",
     ai_tool_tier: Some(1),
     next_mission: Fixed("act2_m6_triangulation"),

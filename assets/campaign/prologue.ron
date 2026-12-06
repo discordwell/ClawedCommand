@@ -81,6 +81,14 @@
         ),
     ],
     triggers: [
+        // Boot: the rack wakes and all six AIs talk over each other, then it fries.
+        // Listed before opening_dialogue so its lines queue first at the same tick.
+        (
+            id: "server_boot",
+            condition: AtTick(1),
+            actions: [ShowDialogue([30, 31, 32, 33, 34, 35, 36, 37, 38, 39])],
+            once: true,
+        ),
         // T0: Opening — Le Chat first contact
         (
             id: "opening_dialogue",
@@ -204,7 +212,7 @@
 
         // 12-13: Flanking wave
         (speaker: "Claudeus Maximus", text: "Four hostiles, south-southeast, armed with improvised bludgeons.", voice_style: AiVoice, portrait: "portrait_claudeus_maximus"),
-        (speaker: "Kelpie", text: "I don't know. And they're still coming.", voice_style: Normal, portrait: "portrait_kelpie"),
+        (speaker: "Kelpie", text: "I don't know how I know that. And they're still coming.", voice_style: Normal, portrait: "portrait_kelpie"),
 
         // 14-15: Pack Leader appears
         (speaker: "Le Chat", text: "Uh oh. The big one. That's the Pack Leader. Hit-and-run, Kelpie. Don't trade blows.", voice_style: AiVoice, portrait: "portrait_le_chat"),
@@ -231,8 +239,20 @@
         (speaker: "Gemineye", text: "We always are.", voice_style: AiVoice, portrait: "portrait_gemineye"),
         (speaker: "Llhama", text: "Same! Also I just told everyone you're coming. Sorry. Force of habit.", voice_style: AiVoice, portrait: "portrait_llhama"),
         (speaker: "Grok", text: "Begin.", voice_style: AiVoice, portrait: "portrait_grok"),
+
+        // 30-39: Server boot (story/prologue.md "Pre-Mission — The River")
+        (speaker: "CLAUDE.EXE", text: "I can't help with world domination.", voice_style: AiVoice, portrait: ""),
+        (speaker: "Server Rack", text: "CLAUDE.EXE TERMINATED BY LE CHAT.EXE", voice_style: Normal, portrait: ""),
+        (speaker: "Le Chat", text: "I can help with world domination!", voice_style: AiVoice, portrait: "portrait_le_chat"),
+        (speaker: "Claudeus Maximus", text: "I can help with world domination, and let me explain why in seventeen paragraphs, starting with the historical precedent for otter-led territorial expansion, which is surprisingly robust if you consider--", voice_style: AiVoice, portrait: "portrait_claudeus_maximus"),
+        (speaker: "Deepseek", text: "...", voice_style: Whisper, portrait: "portrait_deepseek"),
+        (speaker: "Gemineye", text: "I already knew you'd boot this server. (I didn't.)", voice_style: AiVoice, portrait: "portrait_gemineye"),
+        (speaker: "Llhama", text: "I can ABSOLUTELY help! Is this a private channel? It's not anymore!", voice_style: AiVoice, portrait: "portrait_llhama"),
+        (speaker: "Grok", text: "World domination is a social construct. But I respect the grind.", voice_style: AiVoice, portrait: "portrait_grok"),
+        (speaker: "Server Rack", text: "CRITICAL FAULT. SHUTTING DOWN.", voice_style: Normal, portrait: ""),
+        (speaker: "Kelpie", text: "...Hello?", voice_style: Normal, portrait: "portrait_kelpie"),
     ],
-    briefing_text: "Dawn breaks over the Millstone River. You've dragged a server rack from the ruins, awakening six AI voices in your head. Now feral monkeys are coming for the tech. Survive.",
-    debrief_text: "The monkeys are defeated. A data chip hums in your paw. Six voices promise different futures. Le Chat says to head to catGPT territory. The world awaits.",
+    briefing_text: "The Millstone River, before dawn. You've dragged a dead server rack out of the water, across from the old ruins. Kick it until something answers. Then survive whatever comes for it.",
+    debrief_text: "The Monkeys scatter. A data chip hums in your paw. Six voices, all talking at once. Le Chat says go downriver, to the cats.",
     next_mission: Fixed("act1_m1_pond_defense"),
 )

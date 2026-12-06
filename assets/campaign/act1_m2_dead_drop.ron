@@ -271,7 +271,7 @@
         (speaker: "Patches", text: "Le Chat. Please.", voice_style: Normal, portrait: ""),
 
         // 3-4: Stealth tutorial
-        (speaker: "Le Chat", text: "Mouser stealth tip: your Mousers are invisible when stationary. Moving breaks stealth briefly.", voice_style: AiVoice, portrait: ""),
+        (speaker: "Le Chat", text: "Tip! Mousers vanish when they hold still. They show up again when they move.", voice_style: AiVoice, portrait: ""),
         (speaker: "Patches", text: "Move between cover. Patience wins recon missions.", voice_style: Normal, portrait: ""),
 
         // 5-6: Northern approach
