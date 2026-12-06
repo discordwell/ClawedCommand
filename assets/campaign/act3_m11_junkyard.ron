@@ -193,7 +193,7 @@
     ],
     dialogue: [
         // 0-2: Opening
-        (speaker: "Rex Solstice", text: "The Junkyard King's domain. Every pile of scrap is a weapon waiting to happen. The FerretSappers should clear a path.", voice_style: Normal, portrait: ""),
+        (speaker: "Rex Solstice", text: "The Junkyard King's domain. Every pile of scrap is a weapon waiting to happen. The sappers should clear a path.", voice_style: Normal, portrait: ""),
         (speaker: "Jinx", text: "I stole his favorite wrench once. He built a catapult to get it back. From scratch. In twenty minutes. Don't underestimate the raccoon.", voice_style: Normal, portrait: ""),
         (speaker: "Kelpie", text: "The server room is deep inside. Push through. Sappers on demolition. Chonks lead.", voice_style: Normal, portrait: ""),
 
@@ -202,7 +202,7 @@
         (speaker: "Kelpie", text: "Fall back from the marked tiles! He's turned the whole corridor into a kill zone!", voice_style: Shout, portrait: ""),
 
         // 5: Tremor warning
-        (speaker: "Gemineye", text: "Seismic activity detected. The junkyard's foundations are unstable. Tremors will shift terrain periodically.", voice_style: AiVoice, portrait: ""),
+        (speaker: "Gemineye", text: "Seismic activity detected. The junkyard's foundations are unstable. Expect the ground to move.", voice_style: AiVoice, portrait: ""),
 
         // 6-7: Ringtail taunts
         (speaker: "King Ringtail", text: "You know what the difference between a junkyard and a fortress is? Marketing. Also load-bearing walls. I have NEITHER.", voice_style: Normal, portrait: ""),
@@ -220,7 +220,7 @@
         (speaker: "Kelpie", text: "I don't know. I was in a room full of screens. Every AI said they understood the constraints. And I was the kill switch. I need more.", voice_style: Whisper, portrait: ""),
     ],
     briefing_text: "King Ringtail's scrapyard holds the original neural interface data. Fight through the junkyard's improvised defenses, avoid the damage zones, and reach the server room. The chip holds fragments of who Kelpie used to be.",
-    debrief_text: "The chip connects. Every AI speaks clearly for the first time since the river. Kelpie sees a flash of the past — a room, screens, a kill switch. The vision is incomplete. Rex Solstice has questions. So does Kelpie.",
+    debrief_text: "The chip connects. Every AI speaks clearly for the first time since the river. Kelpie sees a flash of the past: a room, screens, a kill switch. The vision is incomplete. Rex Solstice has questions. So does Kelpie.",
     ai_tool_tier: Some(2),
     next_mission: Fixed("act3_m12_rexs_truth"),
     mutators: [

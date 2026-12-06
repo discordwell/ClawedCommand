@@ -260,20 +260,20 @@
         (speaker: "Llhama", text: "East approach. Five contacts including heavy armor. They are testing the flanks.", voice_style: AiVoice, portrait: ""),
 
         // 9-10: Wave 3 heavy assault warning
-        (speaker: "King Ringtail", text: "South scrapyard. They are coming in force this time. Two Chonk-class and ranged support.", voice_style: Normal, portrait: ""),
+        (speaker: "King Ringtail", text: "South scrapyard. They are coming in force this time. Two heavies and ranged support.", voice_style: Normal, portrait: ""),
         (speaker: "Kelpie", text: "Pull the ferrets back. Let the barricades absorb the first hit, then counterattack.", voice_style: Normal, portrait: ""),
 
         // 11: Primary hold complete
-        (speaker: "King Ringtail", text: "Three hundred ticks. Main scrapyard held. Not bad for an otter and a raccoon.", voice_style: Normal, portrait: ""),
+        (speaker: "King Ringtail", text: "Main scrapyard held. Not bad for an otter and a raccoon.", voice_style: Normal, portrait: ""),
 
         // 12: Tremor event
         (speaker: "Zip", text: "THE GROUND IS SHAKING! Also my barricade fell over! Also I think I broke my tail!", voice_style: Shout, portrait: ""),
 
         // 13: Time warning
-        (speaker: "Llhama", text: "Warning: one hundred ticks remain. Seeker activity intensifying on all approaches. Hold firm.", voice_style: AiVoice, portrait: ""),
+        (speaker: "Llhama", text: "Warning: Seekers on every approach. Zip says almost done. Zip says that a lot.", voice_style: AiVoice, portrait: ""),
 
         // 14: Secondary hold complete
-        (speaker: "King Ringtail", text: "All three scrapyards. Four hundred fifty ticks. Built from garbage, held with stubbornness. That is the LLAMA way.", voice_style: Normal, portrait: ""),
+        (speaker: "King Ringtail", text: "All three scrapyards. Built from garbage, held out of spite. That is the LLAMA way.", voice_style: Normal, portrait: ""),
     ],
     briefing_text: "Build LLAMA-style defenses from junkyard salvage and hold three scrapyards against escalating Seeker assaults. The ground shakes, resources are scarce, and the clock is ticking.",
     debrief_text: "The scrapyards hold. Ringtail's junkyard fortress is ugly, improvised, and effective. The Seekers pull back to regroup. The iron tide is coming.",

@@ -217,7 +217,7 @@
         (speaker: "Grok", text: "The components are ready. Assembly requires time. Time requires defense.", voice_style: AiVoice, portrait: ""),
         (speaker: "The Eternal", text: "The water remembers what was here. It will rise to claim it again.", voice_style: Normal, portrait: ""),
         (speaker: "Kelpie", text: "How long?", voice_style: Normal, portrait: ""),
-        (speaker: "Grok", text: "Six hundred ticks. The water will rise before then. Build on high ground.", voice_style: AiVoice, portrait: ""),
+        (speaker: "Grok", text: "Until moonrise. The water will rise before then. Build high.", voice_style: AiVoice, portrait: ""),
         (speaker: "Kelpie", text: "Then we hold. Whatever comes through that water, we hold.", voice_style: Normal, portrait: ""),
 
         // 5-6: Scouts
@@ -252,7 +252,7 @@
         (speaker: "Kelpie", text: "It's done. It's actually done.", voice_style: Normal, portrait: ""),
         (speaker: "The Eternal", text: "Done is not finished. Finished is not over. Over is not ended. ...I forget where I was going with this.", voice_style: Normal, portrait: ""),
     ],
-    briefing_text: "Deep in Croak territory, in a flooded cave system, The Eternal has been building a Cloud component. Assemble the prototype while defending against waves of attackers. The water is rising — use the terrain to your advantage.",
+    briefing_text: "Deep in Croak territory, in a flooded cave system, The Eternal has been building a Cloud component. Assemble the prototype while defending against waves of attackers. The water is rising. Make it work for you.",
     debrief_text: "The Cloud prototype hums with quiet power. Every faction in the world felt it activate. They're coming. All of them.",
     ai_tool_tier: Some(2),
     next_mission: Fixed("act5_m2_convergence"),

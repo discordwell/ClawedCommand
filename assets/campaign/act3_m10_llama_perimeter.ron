@@ -196,7 +196,7 @@
         (speaker: "Rex Solstice", text: "The LLAMA perimeter. Junkyard walls, jury-rigged turrets, and a raccoon king who builds mechs from garbage. Approach with the respect one gives a loaded weapon held by an idiot.", voice_style: Normal, portrait: ""),
         (speaker: "Kelpie", text: "Charming assessment. What's the plan?", voice_style: Normal, portrait: ""),
         (speaker: "Gemineye", text: "Sentinel overwatch identifies seventeen defensive positions. Correction: fourteen. Three were fabricated. Possibly by me. Apologies.", voice_style: AiVoice, portrait: ""),
-        (speaker: "Rex Solstice", text: "FlyingFox wing leads. Hissers suppress their turrets. Chonks punch through the gate. Standard Murder doctrine with a side of improvisation.", voice_style: Normal, portrait: ""),
+        (speaker: "Rex Solstice", text: "Air leads. Ranged suppress their turrets. Heavies punch through the gate. Standard Murder doctrine with a side of improvisation.", voice_style: Normal, portrait: ""),
 
         // 4: First contact
         (speaker: "Kelpie", text: "Sentries down. They weren't expecting an air assault. Push forward before they regroup.", voice_style: Normal, portrait: ""),

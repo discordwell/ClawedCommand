@@ -140,7 +140,7 @@
         (speaker: "Rex Solstice", text: "Catch the magpie. Get the chip. The wind is treacherous here. Stay low when the gusts come.", voice_style: Normal, portrait: ""),
 
         // 4-5: Wind warning
-        (speaker: "Gemineye", text: "Wind advisory: northward gale in five ticks. FlyingFox units will be displaced. Astrologically, this aligns with Mercury in retrograde.", voice_style: AiVoice, portrait: ""),
+        (speaker: "Gemineye", text: "Wind advisory: northward gale, any second now. Fliers will be blown off course. Astrologically, this aligns with Mercury in retrograde.", voice_style: AiVoice, portrait: ""),
         (speaker: "Kelpie", text: "Mercury isn't a planet anymore. It's a server farm.", voice_style: Normal, portrait: ""),
 
         // 6-7: Jinx taunts mid-chase

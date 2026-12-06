@@ -87,7 +87,7 @@
         (speaker: "Kelpie", text: "I wanted to rule the world. I said that out loud, once, to a server rack half-buried in mud. The server rack didn't judge me. Six AIs did.", voice_style: Normal, portrait: ""),
 
         // 2-4: The world after
-        (speaker: "Kelpie", text: "The swamp is still here. Croak territory doesn't change. Water laps against mossy stones. Axolotls drift in shallow pools. The Eternal waits. The Eternal always waits.", voice_style: Normal, portrait: ""),
+        (speaker: "Kelpie", text: "The swamp is still here. The Eternal is still waiting.", voice_style: Normal, portrait: ""),
         (speaker: "The Eternal", text: "The water does not ask where it is going. It arrives.", voice_style: Normal, portrait: ""),
         (speaker: "Kelpie", text: "That might be the most helpful thing you've ever said. Or the least. I genuinely cannot tell with you.", voice_style: Normal, portrait: ""),
 
@@ -107,7 +107,7 @@
         (speaker: "Kelpie", text: "I wanted world domination. I got something else. I'm not sure what to call it yet. But it's mine.", voice_style: Normal, portrait: ""),
 
         // 14: Final line
-        (speaker: "Kelpie", text: "The river is still there. The server rack is still half-buried in the mud. The voices are quiet now. But if I listen closely, in the static, I can almost hear them. All six. Waiting. Patient as water.", voice_style: Normal, portrait: ""),
+        (speaker: "Kelpie", text: "The rack is still in the mud. The voices are quiet. If I listen, I can almost hear them. All six. Waiting.", voice_style: Normal, portrait: ""),
     ],
     briefing_text: "The battle is over. The choice has been made. Walk the quiet swamp one last time.",
     debrief_text: "The server rack glows faintly in the mud. The river flows. The world turns.",

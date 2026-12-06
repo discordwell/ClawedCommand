@@ -290,7 +290,7 @@
         (speaker: "Grok", text: "The Cloud is operational. The kill switch chip is in your paw. The world is watching. Choose.", voice_style: AiVoice, portrait: ""),
         (speaker: "Kelpie", text: "I can hear all six of you. Every channel. You're all afraid.", voice_style: Normal, portrait: ""),
         (speaker: "The Eternal", text: "Fear is the body remembering what the mind has forgotten. Let your body remember. Then choose with your mind.", voice_style: Normal, portrait: ""),
-        (speaker: "Kelpie", text: "The Ponderer said I'd stand at six doors and choose the seventh. It's Tuesday.", voice_style: Normal, portrait: ""),
+        (speaker: "Kelpie", text: "The Ponderer said I'd stand at six doors and choose the seventh. I count six factions. I don't see a seventh.", voice_style: Normal, portrait: ""),
 
         // 4: catGPT vanguard
         (speaker: "Le Chat", text: "Felix is leading the charge personally! I told him it was a bad idea! He told me that was the first useful thing I've said all week!", voice_style: AiVoice, portrait: ""),
@@ -319,7 +319,7 @@
 
         // 15-16: Ponderer's prophecy
         (speaker: "The Ponderer", text: "The otter stands at the threshold of six doors. The seventh is not a door. It is a mirror. This will happen on a Tuesday.", voice_style: Whisper, portrait: ""),
-        (speaker: "Kelpie", text: "It IS Tuesday.", voice_style: Normal, portrait: ""),
+        (speaker: "Kelpie", text: "It's Wednesday.", voice_style: Normal, portrait: ""),
 
         // 17: Final wave
         (speaker: "Grok", text: "Last wave. The lava is rising. The wind is howling. Choose now or the choice will be made for you.", voice_style: AiVoice, portrait: ""),

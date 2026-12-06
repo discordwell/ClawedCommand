@@ -334,7 +334,7 @@
         (speaker: "Mother Granite", text: "The mountain has its own opinions about this battle. Adjust positions.", voice_style: Normal, portrait: ""),
 
         // 11: Eastern contact
-        (speaker: "Kelpie", text: "East side is real. Four units, heavy. Gemineye tried to mask them inside a cluster of phantoms but the timing was off by two ticks.", voice_style: Normal, portrait: ""),
+        (speaker: "Kelpie", text: "East side is real. Four units, heavy. Gemineye tried to mask them inside a cluster of phantoms but the timing was off by a heartbeat.", voice_style: Normal, portrait: ""),
 
         // 12-13: Gemineye countermeasure
         (speaker: "Gemineye", text: "Recalibrating. The otter adapts quickly. Impressive. Let us see how it handles recursive fabrication.", voice_style: AiVoice, portrait: ""),
@@ -342,7 +342,7 @@
 
         // 14-15: Central assault
         (speaker: "Kelpie", text: "Center grid. Six contacts, all real. This is their main push. Gemineye stopped fabricating around them entirely, which means the Rex wants this force to hit clean.", voice_style: Normal, portrait: ""),
-        (speaker: "Mother Granite", text: "All units to center. The Chonks hold the line. Hissers behind.", voice_style: Normal, portrait: ""),
+        (speaker: "Mother Granite", text: "Everything to the center. Heavy line in front. Ranged behind it.", voice_style: Normal, portrait: ""),
 
         // 16-17: Final wave
         (speaker: "Deepseek", text: "...additional contacts. Seven signatures. Confidence: high. The Murder is fully committed.", voice_style: AiVoice, portrait: ""),
