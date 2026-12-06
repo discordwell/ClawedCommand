@@ -127,7 +127,7 @@
         // 7: Kell adapts
         (
             speaker: "Cmdr. Kell Fisher",
-            text: "They\'re adapting. Good. So are we. If they knock out a drone in the narrows, switch to satellite. V key, click the gap.",
+            text: "They\'re adapting. Good. So are we. If they knock out a drone in the narrows, switch to satellite. O key, click the gap.",
             voice_style: Normal,
             portrait: "portrait_kell_fisher",
         ),

@@ -66,6 +66,8 @@ struct StraitSession {
     mission: Option<usize>,
     attempts: u64,
     saved_clear_color: Option<Color>,
+    /// The camera's place and zoom before the strait framed the board.
+    saved_camera: Option<(Transform, Projection)>,
 }
 
 /// A pending click order.
@@ -73,7 +75,9 @@ struct StraitSession {
 pub enum ClickMode {
     #[default]
     Select,
-    Patrol,
+    /// `P` waits for two clicks: the first end of the route, then the second.
+    PatrolStart,
+    PatrolEnd { from: (i32, i32) },
     Bomb,
     Airstrike,
     Satellite,
@@ -312,6 +316,10 @@ fn begin_attempt(world: &mut World, config: StraitConfig, mission_key: Option<us
     world.insert_resource(FxQueue::default());
     world.insert_resource(PreludeBeats::default());
 
+    let mut cam = world.query_filtered::<(&Transform, &Projection), With<Camera2d>>();
+    if let Some((t, p)) = cam.iter(world).next().map(|(t, p)| (*t, p.clone())) {
+        world.resource_mut::<StraitSession>().saved_camera.get_or_insert((t, p));
+    }
     frame_camera(world);
     spawn_hud(world, scenario);
 }
@@ -323,6 +331,13 @@ fn end_attempt(world: &mut World) {
     world.insert_resource(StraitInput::default());
     if let Some(color) = world.resource_mut::<StraitSession>().saved_clear_color.take() {
         world.resource_mut::<ClearColor>().0 = color;
+    }
+    if let Some((saved_t, saved_p)) = world.resource_mut::<StraitSession>().saved_camera.take() {
+        let mut q = world.query_filtered::<(&mut Transform, &mut Projection), With<Camera2d>>();
+        for (mut t, mut p) in q.iter_mut(world) {
+            *t = saved_t;
+            *p = saved_p.clone();
+        }
     }
     world.resource_mut::<StraitSession>().mission = None;
     set_world_chrome(world, Visibility::Inherited);
@@ -453,10 +468,10 @@ fn spawn_hud(world: &mut World, scenario: StraitScenario) {
 
     let legend = match scenario {
         StraitScenario::Prelude => "\
-CLICK/DRAG select   Q all drones   RIGHT-CLICK move   P patrol   B bomb   ESC cancel   WASD pan   +/- zoom",
+CLICK/DRAG select   Q all drones   RIGHT-CLICK move   P patrol (click both ends)   B bomb   ESC cancel   WASD pan   +/- zoom",
         StraitScenario::Convoy => "\
-CLICK/DRAG select   Q all drones   RIGHT-CLICK move   P patrol   B bomb   G guard base   ESC cancel
-X airstrike   V satellite   M Patriot mode   R rebuild drone   ENTER launch/hold convoy   WASD pan   +/- zoom",
+CLICK/DRAG select   Q all drones   RIGHT-CLICK move   P patrol (click both ends)   B bomb   G guard base   ESC cancel
+X airstrike   O satellite   M Patriot mode   R rebuild drone   ENTER launch/hold convoy   WASD pan   +/- zoom",
     };
     let key = match scenario {
         StraitScenario::Prelude => "green  Lance Alpha (yours)    amber  other lances    red  AA",
@@ -547,7 +562,8 @@ fn strait_hud(
                 match input.mode {
                     ClickMode::Select if sel == 0 => "NO DRONES SELECTED".to_string(),
                     ClickMode::Select => format!("{sel} DRONES SELECTED"),
-                    ClickMode::Patrol => format!("PATROL: click the far end of the route ({sel} drones)"),
+                    ClickMode::PatrolStart => format!("PATROL: click one end of the route ({sel} drones)"),
+                    ClickMode::PatrolEnd { .. } => format!("PATROL: click the other end ({sel} drones)"),
                     ClickMode::Bomb => format!("BOMB: click a target ({sel} drones)"),
                     ClickMode::Airstrike => "AIRSTRIKE: click a target".to_string(),
                     ClickMode::Satellite => "SATELLITE: click where to look".to_string(),
@@ -635,15 +651,14 @@ fn strait_input(
             input.mode = if input.mode == mode { ClickMode::Select } else { mode };
         }
     };
-    arm(KeyCode::KeyP, ClickMode::Patrol, true, &mut input);
+    arm(KeyCode::KeyP, ClickMode::PatrolStart, true, &mut input);
     arm(KeyCode::KeyB, ClickMode::Bomb, true, &mut input);
     if convoy {
         arm(KeyCode::KeyX, ClickMode::Airstrike, false, &mut input);
-        arm(KeyCode::KeyV, ClickMode::Satellite, false, &mut input);
+        // O for orbit: V stays the global voice toggle.
+        arm(KeyCode::KeyO, ClickMode::Satellite, false, &mut input);
         if keys.just_pressed(KeyCode::KeyG) {
-            for &id in &input.selected {
-                orders.0.push(StraitCommand::DroneGuardBase { drone_id: id });
-            }
+            orders.0.extend(group_guard(&input.selected));
         }
         if keys.just_pressed(KeyCode::KeyM) {
             orders.0.push(StraitCommand::SetPatriotMode { missiles_only: state.patriot_mode == PatriotMode::Auto });
@@ -672,10 +687,7 @@ fn strait_input(
         if input.mode != ClickMode::Select {
             input.mode = ClickMode::Select;
         } else {
-            for (i, &id) in input.selected.iter().enumerate() {
-                let (ox, oy) = formation_offset(i);
-                orders.0.push(StraitCommand::DroneMoveTo { drone_id: id, x: tx + ox, y: ty + oy });
-            }
+            orders.0.extend(group_move(&input.selected, (tx, ty)));
         }
         return;
     }
@@ -683,21 +695,13 @@ fn strait_input(
     if mouse.just_pressed(MouseButton::Left) {
         match input.mode {
             ClickMode::Select => input.drag_start = Some(world),
-            ClickMode::Patrol => {
-                for (i, &id) in input.selected.iter().enumerate() {
-                    let Some((_, p)) = alive.iter().find(|(a, _)| *a == id) else { continue };
-                    let (ox, oy) = formation_offset(i);
-                    orders.0.push(StraitCommand::SetPatrol {
-                        drone_id: id,
-                        waypoints: vec![(p.x.round() as i32, p.y.round() as i32), (tx + ox, ty + oy)],
-                    });
-                }
+            ClickMode::PatrolStart => input.mode = ClickMode::PatrolEnd { from: (tx, ty) },
+            ClickMode::PatrolEnd { from } => {
+                orders.0.extend(group_patrol(&input.selected, from, (tx, ty)));
                 input.mode = ClickMode::Select;
             }
             ClickMode::Bomb => {
-                for &id in &input.selected {
-                    orders.0.push(StraitCommand::DroneBomb { drone_id: id, target_x: tx, target_y: ty });
-                }
+                orders.0.extend(group_bomb(&input.selected, (tx, ty)));
                 input.mode = ClickMode::Select;
             }
             ClickMode::Airstrike => {
@@ -741,12 +745,6 @@ fn strait_input(
             }
         }
     }
-}
-
-/// Small spread so a group sent to one point stays readable as a group.
-fn formation_offset(i: usize) -> (i32, i32) {
-    const OFFSETS: [(i32, i32); 9] = [(0, 0), (2, 0), (-2, 0), (0, 2), (0, -2), (2, 2), (-2, 2), (2, -2), (-2, -2)];
-    OFFSETS[i % OFFSETS.len()]
 }
 
 // ---------------------------------------------------------------------------
@@ -1148,15 +1146,28 @@ mod tests {
     }
 
     /// Leaving the strait for any other mission removes the sim, so the
-    /// DEFCON minimap (keyed on `StraitState`) turns off.
+    /// DEFCON minimap (keyed on `StraitState`) turns off, and puts the camera
+    /// back where the strait found it.
     #[test]
     fn other_missions_have_no_strait_state() {
         let mut app = app();
+        let before = Transform::from_xyz(640.0, -320.0, 999.0);
+        let cam = app.world_mut().spawn((Camera2d, before)).id();
+        let scale = |app: &App| match app.world().get::<Projection>(cam) {
+            Some(Projection::Orthographic(o)) => o.scale,
+            _ => panic!("orthographic camera"),
+        };
+        let scale_before = scale(&app);
+
         enter(&mut app, mission(include_str!("../../../assets/campaign/dream_strait.ron")));
         app.update();
         assert!(app.world().get_resource::<StraitState>().is_some());
+        assert_ne!(*app.world().get::<Transform>(cam).unwrap(), before, "the strait frames the board");
+
         enter(&mut app, mission(include_str!("../../../assets/campaign/dream_lake.ron")));
         app.update();
         assert!(app.world().get_resource::<StraitState>().is_none());
+        assert_eq!(*app.world().get::<Transform>(cam).unwrap(), before, "camera restored");
+        assert_eq!(scale(&app), scale_before, "zoom restored");
     }
 }

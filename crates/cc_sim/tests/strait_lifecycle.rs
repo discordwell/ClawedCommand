@@ -93,6 +93,22 @@ fn outcome_does_not_depend_on_frame_rate() {
     }
 }
 
+/// The sim runs at 10 ticks per second of game time at any frame rate. The
+/// test above cannot see a sim moved off FixedUpdate (no strait system reads
+/// Time); this one can.
+#[test]
+fn the_sim_ticks_ten_times_per_second() {
+    for fps in [15.0, 60.0, 144.0] {
+        let mut app = app(Duration::from_secs_f64(1.0 / fps));
+        start_strait(app.world_mut(), StraitConfig::default());
+        for _ in 0..(10.0 * fps) as usize {
+            app.update();
+        }
+        let t = app.world().resource::<StraitState>().mission_tick;
+        assert!((99..=101).contains(&t), "{fps} fps: {t} ticks in 10 s of game time");
+    }
+}
+
 /// Regression: after the prelude, the strait mission loaded with the
 /// prelude's finished state and never started.
 #[test]

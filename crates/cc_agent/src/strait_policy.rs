@@ -4,13 +4,14 @@
 //! decides every [`DECISION_TICKS`] ticks, and takes at most
 //! [`ACTIONS_PER_DECISION`] actions per decision. One action is what a person
 //! does in one gesture: a box-select plus a click, or one key. A group order
-//! counts once even though it becomes one command per drone.
+//! counts once even though it becomes one command per drone. Group orders come
+//! from the same `cc_core::strait::group_*` functions the client's keys use.
 //!
 //! Every level plays the naive game (launch early, escort the lane with the
 //! whole fleet) and adds the tricks of the ladder up to that level.
 
 use crate::strait_bindings::{DroneInfo, EnemyInfo, StraitSnapshot};
-use cc_core::strait::StraitCommand;
+use cc_core::strait::{StraitCommand, group_bomb, group_guard, group_move, group_patrol};
 
 /// A person needs about a second and a half to read the board and act.
 pub const DECISION_TICKS: u64 = 15;
@@ -109,32 +110,30 @@ impl HumanPolicy {
             self.patriots_set = true;
             actions += 1;
         }
+        let with_role = |role: u8| -> Vec<u32> {
+            ids.iter().enumerate().filter(|(i, _)| role_of(*i) == role).map(|(_, id)| *id).collect()
+        };
         if guards > 0 && !self.guards_sent && actions < ACTIONS_PER_DECISION {
-            for (i, id) in ids.iter().enumerate() {
-                if role_of(i) == 0 {
-                    out.push(StraitCommand::DroneGuardBase { drone_id: *id });
-                }
-            }
+            out.extend(group_guard(&with_role(0)));
             self.guards_sent = true;
             actions += 1;
         }
         while self.hunters_sent < HUNT_GROUPS.len() && hunters > 0 && actions < ACTIONS_PER_DECISION {
             let g = self.hunters_sent;
             let (a, b) = HUNT_GROUPS[g];
-            for (i, id) in ids.iter().enumerate() {
-                if role_of(i) == 1 && (i - guards) / HUNTERS_PER_GROUP == g {
-                    out.push(StraitCommand::SetPatrol { drone_id: *id, waypoints: vec![a, b] });
-                }
-            }
+            // Drag a box around four drones, P, click one end, click the other.
+            let group: Vec<u32> = ids
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| role_of(*i) == 1 && (i - guards) / HUNTERS_PER_GROUP == g)
+                .map(|(_, id)| *id)
+                .collect();
+            out.extend(group_patrol(&group, a, b));
             self.hunters_sent += 1;
             actions += 1;
         }
         if !self.escorted && actions < ACTIONS_PER_DECISION {
-            for (i, id) in ids.iter().enumerate() {
-                if role_of(i) == 2 {
-                    out.push(StraitCommand::DroneMoveTo { drone_id: *id, x: 150, y: 30 });
-                }
-            }
+            out.extend(group_move(&with_role(2), (150, 30)));
             self.escorted = true;
             actions += 1;
         }
@@ -174,7 +173,7 @@ impl HumanPolicy {
                 self.struck.push((x, y, t));
                 actions += 1;
             } else if let Some((id, l)) = bomber {
-                out.push(StraitCommand::DroneBomb { drone_id: id, target_x: l.x.round() as i32, target_y: l.y.round() as i32 });
+                out.extend(group_bomb(&[id], (l.x.round() as i32, l.y.round() as i32)));
                 actions += 1;
             } else if let Some(m) = snap.incoming_missiles.iter().find(|m| m.progress < 0.2) {
                 // A fresh trail points at its launcher.
@@ -202,7 +201,7 @@ impl HumanPolicy {
                 if let Some(d) = bomber
                     && dist2(d.x, d.y, s.x, s.y) < 30.0 * 30.0
                 {
-                    out.push(StraitCommand::DroneBomb { drone_id: d.id, target_x: s.x.round() as i32, target_y: s.y.round() as i32 });
+                    out.extend(group_bomb(&[d.id], (s.x.round() as i32, s.y.round() as i32)));
                     actions += 1;
                 }
             }
@@ -218,9 +217,8 @@ impl HumanPolicy {
                     .filter(|d| d.bomb_ready && d.mode != "guard_base")
                     .collect();
                 near.sort_by(|a, b| dist2(a.x, a.y, aa.x, aa.y).total_cmp(&dist2(b.x, b.y, aa.x, aa.y)));
-                for d in near.iter().take(3) {
-                    out.push(StraitCommand::DroneBomb { drone_id: d.id, target_x: aa.x.round() as i32, target_y: aa.y.round() as i32 });
-                }
+                let three: Vec<u32> = near.iter().take(3).map(|d| d.id).collect();
+                out.extend(group_bomb(&three, (aa.x.round() as i32, aa.y.round() as i32)));
                 actions += 1;
             }
             if snap.drone_rebuild_charges > 0 && (alive.len() as u32) < 18 && actions < ACTIONS_PER_DECISION {

@@ -212,6 +212,49 @@ pub enum StraitCommand {
     SetPatriotMode { missiles_only: bool },
 }
 
+// Group gestures. The client's mouse and keys and the hint-ladder policies
+// both build their drone orders here, so the ladder measures exactly what the
+// player's input does.
+
+/// Small spread so a group sent to one point stays readable as a group.
+fn formation_offset(i: usize) -> (i32, i32) {
+    const OFFSETS: [(i32, i32); 9] = [(0, 0), (2, 0), (-2, 0), (0, 2), (0, -2), (2, 2), (-2, 2), (2, -2), (-2, -2)];
+    OFFSETS[i % OFFSETS.len()]
+}
+
+/// Right-click: the group flies to the point in a loose formation and holds.
+pub fn group_move(ids: &[u32], (x, y): (i32, i32)) -> Vec<StraitCommand> {
+    ids.iter()
+        .enumerate()
+        .map(|(i, &drone_id)| {
+            let (ox, oy) = formation_offset(i);
+            StraitCommand::DroneMoveTo { drone_id, x: x + ox, y: y + oy }
+        })
+        .collect()
+}
+
+/// `P`, click one end, click the other: the group flies to the first end and
+/// then patrols between the two.
+pub fn group_patrol(ids: &[u32], (ax, ay): (i32, i32), (bx, by): (i32, i32)) -> Vec<StraitCommand> {
+    ids.iter()
+        .enumerate()
+        .map(|(i, &drone_id)| {
+            let (ox, oy) = formation_offset(i);
+            StraitCommand::SetPatrol { drone_id, waypoints: vec![(ax + ox, ay + oy), (bx + ox, by + oy)] }
+        })
+        .collect()
+}
+
+/// `B`, click: every selected drone flies to the point and drops its bomb.
+pub fn group_bomb(ids: &[u32], (target_x, target_y): (i32, i32)) -> Vec<StraitCommand> {
+    ids.iter().map(|&drone_id| StraitCommand::DroneBomb { drone_id, target_x, target_y }).collect()
+}
+
+/// `G`: every selected drone parks over the base.
+pub fn group_guard(ids: &[u32]) -> Vec<StraitCommand> {
+    ids.iter().map(|&drone_id| StraitCommand::DroneGuardBase { drone_id }).collect()
+}
+
 // ---------------------------------------------------------------------------
 // Master configuration
 // ---------------------------------------------------------------------------
@@ -356,13 +399,15 @@ impl Default for StraitConfig {
             initial_patriots: 14,
             patriot_range: 90.0,
 
-            base_hp: 8,
+            base_hp: 12,
             base_x: 50,
             base_y: 50,
 
-            aa_speed: 0.04,
+            // Three AA hunt lone drones: a drone without two friends close
+            // by dies in about 6 seconds (trick 4 of the hint ladder).
+            aa_speed: 0.15,
             aa_suppress_range: 8.0,
-            aa_engagement_ticks: 50,
+            aa_engagement_ticks: 30,
             aa_swarm_threshold: 3,
 
             soldier_speed: 0.03,
@@ -376,8 +421,8 @@ impl Default for StraitConfig {
             missile_flight_ticks: 80,
 
             deployed_launchers: 5,
-            deployed_aa: 1,
-            deployed_soldiers: 10,
+            deployed_aa: 3,
+            deployed_soldiers: 14,
             deployed_shaheeds: 14,
 
             reinforcement_interval: 600,
@@ -411,6 +456,9 @@ impl StraitConfig {
             deployed_soldiers: 0,
             deployed_shaheeds: 0,
             reinforcement_interval: 0,
+            // The allies' AA screen keeps its slower, scripted pace.
+            aa_speed: 0.04,
+            aa_engagement_ticks: 50,
             ..Self::default()
         }
     }
