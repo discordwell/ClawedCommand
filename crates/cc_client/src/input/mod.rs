@@ -46,6 +46,12 @@ pub struct PlacementPreview {
     pub valid: bool,
 }
 
+/// An open choice prompt takes the keyboard and mouse: its digits must not
+/// recall control groups, and a click on an option must not reach the world.
+fn no_choice_open(explore: Option<Res<crate::explore::ExploreState>>) -> bool {
+    explore.is_none_or(|e| e.choice.is_none())
+}
+
 pub struct InputPlugin;
 
 impl Plugin for InputPlugin {
@@ -59,11 +65,66 @@ impl Plugin for InputPlugin {
                 Update,
                 (
                     mouse::update_cursor_grid_pos,
-                    mouse::handle_mouse_input,
-                    keyboard::handle_keyboard,
+                    (mouse::handle_mouse_input, keyboard::handle_keyboard)
+                        .run_if(no_choice_open),
                 )
                     .chain()
                     .after(crate::renderer::minimap::minimap_click),
             );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cc_core::commands::GameCommand;
+    use cc_sim::resources::CommandQueue;
+
+    use crate::explore::{ChoicePrompt, ExploreState};
+
+    /// The input plugin with digit 1 pressed. No window or camera exist, so
+    /// only the keyboard handler runs.
+    fn press_one(choice_open: bool) -> Vec<GameCommand> {
+        let mut app = App::new();
+        app.add_plugins(InputPlugin);
+        app.init_resource::<CommandQueue>()
+            .init_resource::<Time>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<crate::renderer::minimap::MinimapClickConsumed>()
+            .init_resource::<cc_sim::campaign::state::CampaignState>()
+            .insert_resource(cc_sim::resources::MapResource {
+                map: cc_core::map::GameMap::new(8, 8),
+            });
+        #[cfg(any(feature = "native", feature = "wasm-agent"))]
+        app.init_resource::<cc_agent::construct_mode::ConstructModeState>();
+        let mut explore = ExploreState::default();
+        if choice_open {
+            explore.choice = Some(ChoicePrompt {
+                prompt: "Which?".into(),
+                options: vec!["One".into(), "Two".into()],
+                selected: 0,
+            });
+        }
+        app.insert_resource(explore);
+        let mut keys = ButtonInput::<KeyCode>::default();
+        keys.press(KeyCode::Digit1);
+        app.insert_resource(keys);
+        app.update();
+        std::mem::take(&mut app.world_mut().resource_mut::<CommandQueue>().commands)
+            .into_iter()
+            .map(|q| q.command)
+            .collect()
+    }
+
+    #[test]
+    fn an_open_choice_keeps_its_keys_from_the_rts_controls() {
+        assert!(
+            press_one(false)
+                .iter()
+                .any(|c| matches!(c, GameCommand::RecallControlGroup { group: 1 })),
+            "with no choice open, 1 recalls control group 1"
+        );
+        let picked = press_one(true);
+        assert!(picked.is_empty(), "picking option 1 sent RTS commands: {picked:?}");
     }
 }

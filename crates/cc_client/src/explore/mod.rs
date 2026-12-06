@@ -16,7 +16,6 @@ use std::sync::Arc;
 
 use bevy::prelude::*;
 
-use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::{HeroIdentity, MoveTarget, MovementSpeed, Owner, Path, Position, Selected};
 use cc_core::map::GameMap;
 use cc_core::coords::{GridPos, WorldPos, world_to_screen};
@@ -28,7 +27,6 @@ use cc_core::mission::{FocusTarget, TriggerAction};
 use cc_sim::campaign::mutator_state::MutatorState;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::campaign::triggers::{ScriptEffectEvent, end_mission};
-use cc_sim::resources::CommandQueue;
 
 use crate::LOCAL_PLAYER;
 use crate::ui::dialogue::DialogueState;
@@ -173,6 +171,9 @@ pub struct ExploreState {
     pub choice_pick: Option<usize>,
     npc_arrivals: Vec<String>,
     last_step_target: Option<GridPos>,
+    /// A tile the hero should walk to by the shortest way: a left click or a
+    /// `MoveHero` effect. Consumed by [`explore_hero_walk`].
+    pub walk_to: Option<GridPos>,
 }
 
 impl ExploreState {
@@ -201,7 +202,7 @@ impl Plugin for ExplorePlugin {
                 (
                     explore_lifecycle,
                     explore_hero_setup,
-                    explore_hero_keys,
+                    explore_hero_walk,
                     explore_tick,
                     npc::npc_movement,
                     npc::npc_transforms,
@@ -322,7 +323,14 @@ pub fn screen_dir_to_grid(up: bool, down: bool, left: bool, right: bool) -> (i32
     (gx.signum(), gy.signum())
 }
 
-fn explore_hero_keys(
+/// Walk the hero: to a clicked or scripted tile, or along WASD.
+///
+/// The hero is steered with `MoveTarget` and `Path` directly, along straight
+/// lines, never through the sim's per-tile path. The sim snaps a unit onto
+/// each waypoint it reaches and drops the rest of that tick, so a per-tile
+/// path costs part of a tick per tile: about 2.8 tiles/s on a grid diagonal
+/// against 3.5 on a straight line.
+fn explore_hero_walk(
     mut commands: Commands,
     keys: Res<ButtonInput<KeyCode>>,
     mut state: ResMut<ExploreState>,
@@ -330,16 +338,28 @@ fn explore_hero_keys(
     heroes: Query<&Position>,
     map: Res<cc_sim::resources::MapResource>,
 ) {
-    if !state.player_can_move() || dialogue.active {
-        state.last_step_target = None;
-        return;
-    }
     let Some(hero) = state.hero else {
         return;
     };
     let Ok(pos) = heroes.get(hero) else {
         return;
     };
+    if let Some(to) = state.walk_to.take() {
+        state.last_step_target = None;
+        if let Some(waypoints) = walk_path(&map.map, pos.world, to) {
+            commands.entity(hero).insert((
+                MoveTarget {
+                    target: WorldPos::from_grid(waypoints[0]),
+                },
+                Path { waypoints },
+            ));
+        }
+        return;
+    }
+    if !state.player_can_move() || dialogue.active {
+        state.last_step_target = None;
+        return;
+    }
     let p = |k: KeyCode| keys.pressed(k);
     let dir = screen_dir_to_grid(
         p(KeyCode::KeyW) || p(KeyCode::ArrowUp),
@@ -364,10 +384,6 @@ fn explore_hero_keys(
         state.last_step_target = Some(t);
         t
     };
-    // Steer the hero straight at the target, not through the sim's per-tile
-    // path. Each waypoint the sim reaches costs part of a tick, and walking
-    // screen-down reached one per tile while other keys did not, so S was a
-    // fifth slower.
     commands.entity(hero).insert((
         MoveTarget {
             target: WorldPos::from_grid(target),
@@ -401,16 +417,75 @@ fn wasd_target(map: &GameMap, from: WorldPos, (dx, dy): (i32, i32)) -> Option<Gr
         })
 }
 
-/// Every tile the straight line from `from` to `to` crosses is passable.
+/// The waypoints of the shortest walk from `from` to `to`: the sim's A*
+/// path pulled taut into straight lines the hero can walk.
+/// `None` when `to` cannot be reached.
+fn walk_path(map: &GameMap, from: WorldPos, to: GridPos) -> Option<VecDeque<GridPos>> {
+    let tiles = cc_sim::pathfinding::find_path_basic(map, nearest_tile(from), to)?;
+    let mut waypoints = VecDeque::new();
+    let mut at = from;
+    let mut i = 0;
+    while i < tiles.len() {
+        // The farthest path tile in straight view; the next tile always is,
+        // since A* only steps between neighbours.
+        let next = (i + 1..tiles.len())
+            .rev()
+            .find(|&j| straight_way_clear(map, at, tiles[j]))
+            .unwrap_or(i);
+        waypoints.push_back(tiles[next]);
+        at = WorldPos::from_grid(tiles[next]);
+        i = next + 1;
+    }
+    Some(waypoints)
+}
+
+/// The straight line from `from` to `to` crosses only passable tiles and
+/// steps between them the way the sim's pathing allows (no cliff without a
+/// ramp). A tile is drawn centred on its grid point, so the line is walked
+/// tile by tile over cells shifted half a tile. Through an exact corner it
+/// steps diagonally, as A* does.
 fn straight_way_clear(map: &GameMap, from: WorldPos, to: GridPos) -> bool {
-    let (fx, fy) = (from.x.to_num::<f32>(), from.y.to_num::<f32>());
-    let (tx, ty) = (to.x as f32, to.y as f32);
-    let steps = ((tx - fx).abs().max((ty - fy).abs()) * 8.0).ceil().max(1.0) as i32;
-    (0..=steps).all(|i| {
-        let t = i as f32 / steps as f32;
-        let g = GridPos::new((fx + (tx - fx) * t).floor() as i32, (fy + (ty - fy) * t).floor() as i32);
-        map.is_passable(g)
-    })
+    let (x0, y0) = (from.x.to_num::<f64>() + 0.5, from.y.to_num::<f64>() + 0.5);
+    let (dx, dy) = (to.x as f64 + 0.5 - x0, to.y as f64 + 0.5 - y0);
+    let mut cell = GridPos::new(x0.floor() as i32, y0.floor() as i32);
+    if !map.is_passable(cell) {
+        return false;
+    }
+    // Per axis: the step, the line parameter at the next boundary, and the
+    // parameter between boundaries.
+    let axis = |d: f64, start: f64, c: i32| -> (i32, f64, f64) {
+        if d > 0.0 {
+            (1, (c as f64 + 1.0 - start) / d, 1.0 / d)
+        } else if d < 0.0 {
+            (-1, (start - c as f64) / -d, -1.0 / d)
+        } else {
+            (0, f64::INFINITY, f64::INFINITY)
+        }
+    };
+    let (sx, mut tx, ddx) = axis(dx, x0, cell.x);
+    let (sy, mut ty, ddy) = axis(dy, y0, cell.y);
+    let most = (to.x - cell.x).abs() + (to.y - cell.y).abs();
+    for _ in 0..most {
+        if cell == to {
+            break;
+        }
+        let prev = cell;
+        if (tx - ty).abs() < 1e-9 {
+            cell = GridPos::new(cell.x + sx, cell.y + sy);
+            tx += ddx;
+            ty += ddy;
+        } else if tx < ty {
+            cell.x += sx;
+            tx += ddx;
+        } else {
+            cell.y += sy;
+            ty += ddy;
+        }
+        if !map.is_passable(cell) || !map.can_move_between(prev, cell) {
+            return false;
+        }
+    }
+    cell == to
 }
 
 /// Feed input and world facts to the runtime and collect its outputs.
@@ -422,7 +497,6 @@ fn explore_tick(
     mut dialogue: ResMut<DialogueState>,
     mut script_events: MessageReader<ScriptEffectEvent>,
     heroes: Query<(&Position, Has<cc_core::components::MoveTarget>)>,
-    mut queue: ResMut<CommandQueue>,
     mut mutators: Option<ResMut<MutatorState>>,
     map: Res<cc_sim::resources::MapResource>,
     mut npc_q: Query<&mut ExploreNpc>,
@@ -529,11 +603,8 @@ fn explore_tick(
                 }
             }
             ExploreOutput::MoveHero { to } => {
-                if let Some(hero) = state.hero {
-                    queue.push(GameCommand::Move {
-                        unit_ids: vec![EntityId::from_entity(hero)],
-                        target: to,
-                    });
+                if state.hero.is_some() {
+                    state.walk_to = Some(to);
                     state.hero_move_target = Some(to);
                 }
             }
@@ -668,29 +739,30 @@ mod tests {
         assert_eq!(screen_dir_to_grid(true, true, false, false), (0, 0));
     }
 
-    /// Grid tiles walked in `ticks` sim ticks with one key held, on open
-    /// ground, at 3.5 tiles/s.
-    fn walked(key: KeyCode, ticks: usize) -> f32 {
+    /// A hero at (32, 32) on `map`, walking at 3.5 tiles/s, with the explore
+    /// steering and the sim's command and movement steps. One update is one
+    /// sim tick.
+    fn walk_app(map: GameMap, key: Option<KeyCode>, walk_to: Option<GridPos>) -> (App, Entity) {
         use cc_core::components::Velocity;
         let mut app = App::new();
-        app.insert_resource(cc_sim::resources::MapResource {
-            map: GameMap::new(64, 64),
-        });
+        app.insert_resource(cc_sim::resources::MapResource { map });
         app.init_resource::<DialogueState>();
-        // The sim's command step too, for steering that goes through commands.
-        app.init_resource::<CommandQueue>()
+        app.init_resource::<cc_sim::resources::CommandQueue>()
             .init_resource::<cc_sim::resources::SimClock>()
             .init_resource::<cc_sim::resources::ControlGroups>()
             .init_resource::<cc_sim::resources::PlayerResources>()
             .init_resource::<cc_sim::resources::VoiceOverride>();
         let mut keys = ButtonInput::<KeyCode>::default();
-        keys.press(key);
+        if let Some(key) = key {
+            keys.press(key);
+        }
         app.insert_resource(keys);
-        let start = WorldPos::from_grid(GridPos::new(32, 32));
         let hero = app
             .world_mut()
             .spawn((
-                Position { world: start },
+                Position {
+                    world: WorldPos::from_grid(GridPos::new(32, 32)),
+                },
                 Velocity {
                     dx: Fixed::ZERO,
                     dy: Fixed::ZERO,
@@ -704,38 +776,104 @@ mod tests {
             runtime: Some(ExploreRuntime::bare()),
             is_scene: true,
             hero: Some(hero),
+            walk_to,
             ..default()
         });
-        // One update is one sim tick.
         app.add_systems(
             Update,
             (
-                explore_hero_keys,
+                explore_hero_walk,
                 cc_sim::systems::command_system::process_commands,
                 cc_sim::systems::movement_system::movement_system,
             )
                 .chain(),
         );
+        (app, hero)
+    }
+
+    fn hero_at(app: &App, hero: Entity) -> WorldPos {
+        app.world().get::<Position>(hero).unwrap().world
+    }
+
+    fn distance(a: WorldPos, b: WorldPos) -> f32 {
+        let (dx, dy) = ((a.x - b.x).to_num::<f32>(), (a.y - b.y).to_num::<f32>());
+        (dx * dx + dy * dy).sqrt()
+    }
+
+    /// Tiles walked in `ticks` sim ticks on open ground.
+    fn walked(key: Option<KeyCode>, walk_to: Option<GridPos>, ticks: usize) -> f32 {
+        let (mut app, hero) = walk_app(GameMap::new(64, 64), key, walk_to);
+        let start = hero_at(&app, hero);
         for _ in 0..ticks {
             app.update();
         }
-        let end = app.world().get::<Position>(hero).unwrap().world;
-        let (dx, dy) = ((end.x - start.x).to_num::<f32>(), (end.y - start.y).to_num::<f32>());
-        (dx * dx + dy * dy).sqrt()
+        distance(hero_at(&app, hero), start)
+    }
+
+    fn assert_even_speed(d: &[f32], least: f32) {
+        for v in d {
+            assert!(*v > least, "walked too little: {d:?}");
+        }
+        let (lo, hi) = d.iter().fold((f32::MAX, 0.0f32), |(l, h), v| (l.min(*v), h.max(*v)));
+        assert!(hi - lo < 0.5, "directions walk at different speeds: {d:?}");
     }
 
     #[test]
     fn every_walk_key_walks_at_the_same_speed() {
         let d: Vec<f32> = [KeyCode::KeyW, KeyCode::KeyA, KeyCode::KeyS, KeyCode::KeyD]
             .into_iter()
-            .map(|k| walked(k, 40))
+            .map(|k| walked(Some(k), None, 40))
             .collect();
         // 40 ticks at 0.35 a tick: about 14 tiles, minus the first tick's start.
-        for v in &d {
-            assert!(*v > 12.5, "walked too little: {d:?}");
+        assert_even_speed(&d, 12.5);
+    }
+
+    #[test]
+    fn a_click_walks_at_walk_speed_in_every_direction() {
+        // Screen right, up, left and down are grid diagonals; screen
+        // down-right and up-left are grid axes.
+        let d: Vec<f32> = [(42, 22), (22, 22), (22, 42), (42, 42), (44, 32), (20, 32)]
+            .into_iter()
+            .map(|(x, y)| walked(None, Some(GridPos::new(x, y)), 25))
+            .collect();
+        // 25 ticks at 0.35 a tick: 8.75 tiles, short of every target.
+        assert_even_speed(&d, 8.3);
+    }
+
+    #[test]
+    fn a_click_walks_around_a_wall_and_arrives() {
+        let mut map = GameMap::new(64, 64);
+        // A wall across the way from (32, 32) to (32, 40), open past x = 36.
+        for x in 26..=36 {
+            map.get_mut(GridPos::new(x, 36)).unwrap().terrain = cc_core::terrain::TerrainType::Rock;
         }
-        let (lo, hi) = d.iter().fold((f32::MAX, 0.0f32), |(l, h), v| (l.min(*v), h.max(*v)));
-        assert!(hi - lo < 0.5, "keys walk at different speeds: {d:?}");
+        let target = GridPos::new(32, 40);
+        let (mut app, hero) = walk_app(map.clone(), None, Some(target));
+        for _ in 0..80 {
+            app.update();
+            let at = hero_at(&app, hero);
+            assert!(map.is_passable(nearest_tile(at)), "hero over a wall at {at:?}");
+        }
+        assert_eq!(hero_at(&app, hero), WorldPos::from_grid(target));
+    }
+
+    #[test]
+    fn walking_never_climbs_a_cliff_without_a_ramp() {
+        // Raised ground from y = 35 down, with no ramp: S walks into it.
+        let mut map = GameMap::new(64, 64);
+        for y in 35..64 {
+            for x in 0..64 {
+                map.get_mut(GridPos::new(x, y)).unwrap().elevation = 1;
+            }
+        }
+        for (key, walk_to) in [(Some(KeyCode::KeyS), None), (None, Some(GridPos::new(36, 40)))] {
+            let (mut app, hero) = walk_app(map.clone(), key, walk_to);
+            for _ in 0..40 {
+                app.update();
+                let at = nearest_tile(hero_at(&app, hero));
+                assert_eq!(map.elevation_at(at), 0, "climbed the cliff to {at:?}");
+            }
+        }
     }
 
     #[test]

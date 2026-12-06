@@ -50,7 +50,7 @@ pub fn handle_mouse_input(
     strait_consumed: Option<Res<crate::dream_strait::StraitMouseConsumed>>,
     restrictions: Option<Res<cc_sim::campaign::mutator_state::ControlRestrictions>>,
     campaign: Res<CampaignState>,
-    explore: Option<Res<crate::explore::ExploreState>>,
+    explore: Option<ResMut<crate::explore::ExploreState>>,
 ) {
     // Gate: skip all mouse commands (except camera, handled separately) if restricted
     if restrictions
@@ -94,15 +94,9 @@ pub fn handle_mouse_input(
     let cursor_grid = iso_world.to_grid();
 
     // --- Explore scenes: left-click walks the hero; no RTS mouse at all ---
-    if let Some(explore) = explore.as_ref().filter(|e| e.is_scene) {
-        if mouse_button.just_pressed(MouseButton::Left)
-            && explore.player_can_move()
-            && let Some(hero) = explore.hero
-        {
-            state.cmd_queue.push(GameCommand::Move {
-                unit_ids: vec![EntityId::from_entity(hero)],
-                target: cursor_grid,
-            });
+    if let Some(mut explore) = explore.filter(|e| e.is_scene) {
+        if mouse_button.just_pressed(MouseButton::Left) && explore.player_can_move() {
+            explore.walk_to = Some(cursor_grid);
         }
         return;
     }

@@ -3,8 +3,9 @@
 //
 // Kell works a desk grind on a military base. Only three things do anything:
 // work at the desk, buy an energy drink, work out. After six sessions Kell
-// forces a drink every 2-3 sessions and a workout every 3-4. At 20 sessions he
-// passes out at the desk. Everything else is a refusal that shows who he is.
+// forces a drink every 2-3 sessions and a workout every 3-4; a drink that comes
+// due first pushes the workout back, so a workout can wait 5. At 20 sessions
+// he passes out at the desk. Everything else is a refusal that shows who he is.
 (
     hero: KellFisher,
     walk_speed: 3.5,

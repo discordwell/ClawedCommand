@@ -231,7 +231,9 @@ order: `Say`, `Dialogue`, `Choice`, `Card`, `Fade`, `CameraFocus`, `Busy` and
 `Wait`.
 
 A `Choice` in an RTS trigger, for example, is how a mission asks the player
-to pick a side:
+to pick a side. While the prompt is open it takes the keyboard and mouse: its
+keys do not recall control groups and a click on an option does not reach
+the map.
 
 ```ron
 (id: "rex_asks", condition: AtTick(250), once: true, actions: [
