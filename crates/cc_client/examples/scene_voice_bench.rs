@@ -105,7 +105,7 @@ fn main() {
                 .collect::<Vec<_>>()
                 .join(" ")
         });
-        let ok = became.as_deref() == Some(*want);
+        let ok = became.as_deref().unwrap_or("(nothing)") == *want;
         total += 1;
         correct += u32::from(ok);
         for (map, key) in [(&mut by_scene, scene.to_string()), (&mut by_condition, condition)] {

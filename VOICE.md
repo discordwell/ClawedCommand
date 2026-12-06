@@ -123,12 +123,12 @@ places need no code. Their names feed the Whisper prompt.
 | Say | Does |
 |---|---|
 | `talk to Rex`, `speak with Doc`, `chat with the chaplain`, `ask Rex`, or just `Rex` | Walk next to that person and talk, as F there would (even if a prop is closer) |
-| `use the vending machine`, `look at the photos`, `check the armory`, a prop's prompt (`get energy drink`, `work out`), or just its name | Walk to it and use it |
+| `use the vending machine`, `look at the photos`, `check the armory`, `watch TV`, `talk to Ada`, a prop's prompt (`get energy drink`, `work out`), or just its name | Walk to it and use it |
 | `go to the break room`, `walk to the armory`, `head to Rex`, `find Doc` | Walk there without using anything |
 | `use`, `use it`, `interact`, `talk`, `talk to him`, `look`, said alone | Use whatever F would use right now. With anything else said ("talk to Lorraine", "look at the moon") they do nothing, so a name the scene doesn't have never sets off whatever is in focus |
 | `stop`, `wait`, `stay` | Stop walking |
 | `next`, `continue`, `skip` | Next dialogue line (closes after the last) |
-| `one`, `option two`, `the second one`, `yes`, `no`, or a word from an option | Pick from an open choice. An option that says yes or no also takes `yeah`, `yep`, `sure` or `nope`, `nah`; on a two-option choice whose options say neither, yes is the first and no the second |
+| `one`, `option two`, `pick two`, `the second one`, `the last one`, `yes`, `no`, or words from an option (`the one with a sister in Daly City`) | Pick from an open choice. A number counts when said alone or after `option`, `number`, `pick` or `choose`: the "one" in "the one with a sister" or "that one" is no option, and "that one" or "the other one" picks nothing. An option that says yes or no also takes `yeah`, `yep`, `sure` or `nope`, `nah`; on a two-option choice whose options say neither, yes is the first and no the second |
 | `pause` | Open the pause menu |
 
 A person is named by their full name, their id, and every word of their name no one else in the
@@ -142,9 +142,13 @@ optional `places` list, plus every prop and person:
 places: [(name: "break room", pos: (x: 20, y: 12), aliases: ["kitchen"])],
 ```
 
+A name has to be said nearly right to act: at most one letter off ("chaplin" is the chaplain,
+"captain" is nobody and gets the hint `Try "talk to chaplain"`).
+
 While a choice is open the scene hears only choices and `pause`; while the dialogue box is open,
 only `next` and `pause`. Someone who is not there (off shift, hidden) is refused:
 `Pvt. Dobbs isn't here`. A person who wanders off while Kell walks over is followed twice more.
+In every scene a negated order ("don't talk to Rex", "not that one") does nothing.
 
 ## What you can say in the Strait
 
@@ -157,9 +161,9 @@ measures.
 | `select four drones` | Select that many, drones not guarding the base first | drag |
 | `select the guards`, `select the patrols` | Select drones guarding the base, or the rest | drag |
 | `deselect`, `cancel`, `never mind` | Clear the selection and any click mode | Esc |
-| `bomb`, `bomb the launcher`, `bomb the soldiers`, or just `launcher` / `soldiers` | Selected drones bomb the nearest target you can see (with nothing selected, the ready drone nearest a target goes). Nothing in sight: arms the bomb click | B, click |
+| `bomb`, `bomb the launcher`, `bomb the soldiers`, or just `launcher` / `soldiers` | Selected drones bomb the nearest target you can see (with nothing selected, the ready drone nearest a target goes). Nothing in sight: arms the bomb click (with drones selected) | B, click |
 | `airstrike`, `air strike the launcher` | Strike the seen launcher or soldiers nearest the satellite's focus (hidden launchers under the satellite count). Nothing seen: arms the airstrike click | X, click |
-| `launch`, `launch the convoy`, `send the tankers`, `sail` | Send the convoy | Enter |
+| `launch`, `launch the convoy`, `convoy launch`, `send the tankers`, `sail`, said alone | Send the convoy. With anything else said ("launch the drones") or negated ("don't launch") it does nothing: an early launch can lose the mission | Enter |
 | `hold`, `hold the convoy`, `wait` | Hold the tankers in port | Enter |
 | `guard the base`, `defend the base` | Selected drones guard Dubai (nothing selected: the three nearest the base) | G |
 | `patriots missiles only`, `missiles only` / `patriots auto`, `patriots all targets` | Patriot mode | M |
@@ -213,12 +217,21 @@ slots were defined, then the phrase words: Whisper keeps the end of a long promp
 built from data swaps its grammar in with `VoiceGrammars::set`; the explore scenes rebuild theirs
 when the scene, the open choice or the dialogue box changes. The router writes the intent and
 the scene's consumer writes the one `VoiceOutcome` the panel shows; words that match nothing get
-`didn't catch that. Try "<closest phrase>"` from the router. A hint has to be close: every word
-heard is like one of its words ("ex" and "rex", not "moon" and "work"), and a hint whose command
-word the player did not say needs a closer match, so "yes" never suggests "talk to Reyes". With no
-close phrase the panel says just `didn't catch that`. `SceneGrammar::intent_alone` registers
-phrases that match only when nothing but filler words is said with them (the explore scenes' bare
-"use" and "talk"). The consumers live in
+`didn't catch that. Try "<closest phrase>"` from the router. A hint is what the player said, word
+for word, with a word or two misheard: as many words as were heard (fillers aside), each heard
+word close to the hint's word in its place ("ex" and "rex", not "clock" and "work"), and a hint
+whose command word the player did not say needs a closer match, so "yes" never suggests "talk to
+Reyes". Hints are lowercase, as said. With no close phrase, or after a negated order, the panel
+says just `didn't catch that`.
+
+A phrase lines up with the words heard wherever it scores best, not at the first word that fits,
+so "the one with a sister in Daly City" picks the Daly City option. Slot words (names) match at
+most one letter off; phrase words keep the RTS parser's tolerance. The built-in `{number}` slot
+does not take "one" after "the", "that" or a word the phrase did not take ("the other one"). An
+unused "not", "don't" or "never" stops any phrase from matching. `SceneGrammar::intent_alone`
+registers phrases that match only when nothing but filler words, or their own words said again,
+is said with them (the explore scenes' bare "use" and "talk", the Strait's "launch"). The
+consumers live in
 `crates/cc_client/src/voice_scenes/`. The full example is the doc comment at the top of
 `crates/cc_voice/src/grammar.rs`:
 
@@ -334,22 +347,25 @@ scout); none sends more units than were named. (Until 2026-12-06 one did: Kathy'
 could not see that form, now measures it.) Most misses are Whisper hearing a different phrase
 ("We're together." for "workers gather" in the robotic Ralph voice).
 
-**Scene grammars.** The 18 phrases in `bench/scene_commands.tsv` (office walking, an open
+**Scene grammars.** The 22 phrases in `bench/scene_commands.tsv` (office walking, an open
 choice, the dialogue box, the Strait), spoken by Samantha, Daniel and Karen plus a shouted
-Samantha, through base.en with each scene's own prompt, measured 2026-12-06:
+Samantha, through base.en with each scene's own prompt, measured 2026-12-06. Four of them must do
+nothing: "that one" on the boat choice, "don't launch" and "launch the drones" in the Strait.
 
 | Scene | Correct |
 |---|---|
-| Strait | 36/36 |
+| Strait | 44/44 |
 | Office (people, props, places) | 21/24 |
-| Choice | 8/8 |
+| Choice | 15/16 |
 | Dialogue | 4/4 |
-| All (normal / shouted) | 69/72 (53/54 / 16/18) |
+| All (normal / shouted) | 84/88 (65/66 / 19/22) |
 
-The misses are all refusals: a shouted "talk to Rex" heard as "Talk to ex." (`Try "talk to
-rex"`; until fix round 1 it used whatever F would), "Speak to dog." (`Try "speak to doc"`), and a
-shouted "go to the armory" heard as "Go to the honoree." (`didn't catch that`). Rerun after the
-fix: still 69/72.
+The office misses are all refusals: a shouted "talk to Rex" heard as "Talk to ex." (`Try "talk
+to rex"`), "Speak to dog." (`Try "speak to doc"`), and a shouted "go to the armory" heard as "Go
+to the honoree." (`didn't catch that`). The choice miss is a shouted "that one" heard as "Get
+one.", which picks option 1 as those words say. The 18 phrases measured before fix round 2 score
+as they did (69/72); "the one with a sister in Daly City" picks the Daly City boat in all four
+takes.
 
 These are TTS voices. Real yelled and accented speech has not been scored yet.
 
