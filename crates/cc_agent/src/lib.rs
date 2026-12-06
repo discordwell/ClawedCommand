@@ -103,7 +103,7 @@ fn auto_register_saved_scripts(
     mut registry: ResMut<script_registry::ScriptRegistry>,
 ) {
     for script in &library.scripts {
-        registry.register_from_source(&script.source, &script.name, 0);
+        registry.register(events::library_registration(&script.source, &script.name, 0));
     }
     if !library.scripts.is_empty() {
         info!(

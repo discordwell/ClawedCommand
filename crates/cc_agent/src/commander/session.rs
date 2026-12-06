@@ -58,6 +58,9 @@ pub struct DialogueView {
     pub text: String,
     /// Lines left after this one.
     pub lines_left: usize,
+    /// Those lines, "Speaker: text" (returned when the commander skips them).
+    #[serde(skip)]
+    pub upcoming: Vec<String>,
 }
 
 /// An open choice.

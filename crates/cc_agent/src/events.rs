@@ -102,6 +102,10 @@ impl ScriptRegistration {
         reg.squad_filter = ann.squad_filter;
         reg.when_condition = ann.when_condition;
         reg.activation_mode = ann.activation_mode;
+        reg.intents = crate::agent_bridge::extract_intents_from_source(source)
+            .iter()
+            .map(|i| normalize_intent(i))
+            .collect();
         reg
     }
 
@@ -109,6 +113,32 @@ impl ScriptRegistration {
     pub fn listens_for(&self, event_name: &str) -> bool {
         self.events.iter().any(|e| e == event_name)
     }
+}
+
+/// A saved library script as registered at game start. A script that names
+/// no schedule (`@events`, `@interval`) waits for its trigger (a spoken
+/// intent, or the script panel) instead of running every 5 ticks: the
+/// starter `basic_retreat` used to march every unit to a corner on its own.
+pub fn library_registration(source: &str, fallback_name: &str, player_id: u8) -> ScriptRegistration {
+    let mut reg = ScriptRegistration::from_source(source, fallback_name, player_id);
+    let scheduled = source
+        .lines()
+        .any(|l| l.contains("@events") || l.contains("@interval"));
+    if !scheduled {
+        reg.activation_mode = ActivationMode::Manual;
+    }
+    reg
+}
+
+/// An intent phrase as speech is matched against it: lower case, words
+/// separated by single spaces (`rally_up` and `Rally Up` are "rally up").
+pub fn normalize_intent(phrase: &str) -> String {
+    phrase
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Result of parsing script annotation comments.
@@ -294,6 +324,22 @@ mod tests {
     use super::*;
     use crate::test_fixtures::{make_snapshot as empty_snapshot, make_unit_owned as make_unit};
     use cc_core::math::fixed_from_i32;
+
+    /// Found by Claude playing the prologue: the starter basic_retreat ran
+    /// every 5 ticks and walked Kelpie away from every order.
+    #[test]
+    fn unscheduled_library_scripts_wait_for_a_trigger() {
+        let retreat = include_str!("../../../assets/scripts/basic_retreat.lua");
+        let reg = library_registration(retreat, "basic_retreat", 0);
+        assert_eq!(reg.activation_mode, ActivationMode::Manual);
+        assert!(reg.intents.contains(&"fall back".to_string()));
+        let coverage = include_str!("../../../assets/scripts/strait_coverage.lua");
+        assert_ne!(
+            library_registration(coverage, "strait_coverage", 0).activation_mode,
+            ActivationMode::Manual,
+            "a script that names its schedule keeps it"
+        );
+    }
 
     #[test]
     fn tick_event_always_fires() {

@@ -1,5 +1,6 @@
 //! The live game as a commander host: `--mcp [--mcp-port N] [--mcp-profile
 //! frontier|local]` serves the tool core over Streamable HTTP on 127.0.0.1.
+//! How to connect: docs/PLAY_WITH_CLAUDE.md.
 //!
 //! Tool calls arrive on server threads and reach the ECS world as jobs over
 //! a channel ([`cc_agent::commander::host::run_host_jobs`]); the frame never
@@ -109,12 +110,9 @@ impl Plugin for CommanderPlugin {
                     apply_story_requests,
                     apply_explore_requests,
                     take_screenshots,
+                    cc_agent::commander::events::commander_watch_system,
                 )
                     .chain(),
-            )
-            .add_systems(
-                FixedPostUpdate,
-                cc_agent::commander::events::commander_watch_system,
             );
         #[cfg(feature = "native")]
         app.add_systems(
@@ -128,7 +126,13 @@ impl Plugin for CommanderPlugin {
 
         if let Some(args) = &self.mcp {
             let commander = Commander::new(host, args.profile);
-            match mcp::serve_http(commander, args.port, mcp::new_token()) {
+            // CC_MCP_TOKEN keeps one token across launches, so a client
+            // configured once (`claude mcp add ...`) keeps working.
+            let token = std::env::var("CC_MCP_TOKEN")
+                .ok()
+                .filter(|t| t.len() >= 16)
+                .unwrap_or_else(mcp::new_token);
+            match mcp::serve_http(commander, args.port, token) {
                 Ok(ep) => {
                     app.insert_resource(CommanderLink { serving: true });
                     let file = mcp::write_endpoint_file(&ep, args.profile.as_str());
@@ -268,6 +272,12 @@ fn mirror_view(
             speaker: l.speaker.clone(),
             text: l.text.clone(),
             lines_left: dialogue.queue.len().saturating_sub(dialogue.current_index + 1),
+            upcoming: dialogue
+                .queue
+                .iter()
+                .skip(dialogue.current_index + 1)
+                .map(|l| format!("{}: {}", l.speaker, l.text))
+                .collect(),
         });
     if line.is_some() && line != view.dialogue {
         let l = line.as_ref().unwrap();
@@ -303,12 +313,13 @@ fn mirror_view(
                     });
                 }
             }
-            for n in npcs.iter() {
+            for n in npcs.iter().filter(|n| rt.is_visible(&n.id, &*campaign, hero)) {
                 let name = scene
                     .npcs
                     .iter()
                     .find(|d| d.id == n.id)
                     .map(|d| d.name.clone())
+                    .filter(|name| !name.is_empty())
                     .unwrap_or_else(|| n.id.clone());
                 let t = n.tile();
                 things.push(ExploreThing {
@@ -515,9 +526,9 @@ fn encode_png(image: &Image) -> Result<Vec<u8>, String> {
     Ok(out.into_inner())
 }
 
-/// Voice: keyword commands already acted; free speech the RTS grammar did
-/// not match goes to the commander as "player said". A phrase a lieutenant
-/// listens for runs it.
+/// Voice: unit orders the grammar understood already acted. Other speech
+/// runs any lieutenant that lists a phrase in it among its intents, and,
+/// while an outside commander is connected, reaches it as "player said".
 #[cfg(feature = "native")]
 fn voice_to_commander(
     mut outcomes: MessageReader<cc_voice::events::VoiceOutcome>,
@@ -533,36 +544,42 @@ fn voice_to_commander(
         if text.is_empty() {
             continue;
         }
-        let said = text.to_lowercase();
-        let fired: Vec<String> = registry
-            .scripts
-            .iter()
-            .filter(|s| s.player_id == LOCAL_PLAYER && s.intents.iter().any(|i| said.contains(i.as_str())))
-            .map(|s| s.name.clone())
-            .collect();
-        let mut told = None;
+        if let Ok(did) = &outcome.result {
+            events.push(clock.tick, "voice_order", json!({"said": text, "did": did}));
+            continue;
+        }
+        let fired = scripts_for_speech(&registry, text);
+        let mut heard = Vec::new();
         if !fired.is_empty() {
             for name in &fired {
                 events.push(clock.tick, "script_triggered", json!({"script": name, "said": text}));
             }
-            triggers.triggered.extend(fired.iter().cloned());
-            told = Some(format!("ran {}", fired.join(", ")));
+            heard.push(format!("ran {}", fired.join(", ")));
+            triggers.triggered.extend(fired);
         }
-        match &outcome.result {
-            Ok(did) => events.push(clock.tick, "voice_order", json!({"said": text, "did": did})),
-            Err(_) if link.serving => {
-                events.push(clock.tick, "player_said", json!({"text": text}));
-                told.get_or_insert_with(|| "told your commander".to_string());
-            }
-            Err(_) => {}
+        if link.serving {
+            events.push(clock.tick, "player_said", json!({"text": text}));
+            heard.push("told your commander".to_string());
         }
-        if let Some(told) = told
+        if !heard.is_empty()
             && let Some(last) = status.last.as_mut()
             && last.text == outcome.text
         {
-            last.result = Ok(told);
+            last.result = Ok(heard.join("; "));
         }
     }
+}
+
+/// The player's lieutenants with an intent phrase in `said`.
+fn scripts_for_speech(registry: &ScriptRegistry, said: &str) -> Vec<String> {
+    let said = format!(" {} ", said.to_lowercase().replace(|c: char| !c.is_alphanumeric(), " "));
+    registry
+        .scripts
+        .iter()
+        .filter(|s| s.player_id == LOCAL_PLAYER && s.enabled)
+        .filter(|s| s.intents.iter().any(|i| said.contains(&format!(" {i} "))))
+        .map(|s| s.name.clone())
+        .collect()
 }
 
 #[cfg(test)]
@@ -571,6 +588,22 @@ mod tests {
 
     fn args(s: &str) -> Vec<String> {
         s.split_whitespace().map(String::from).collect()
+    }
+
+    #[test]
+    fn speech_runs_lieutenants_by_whole_phrase() {
+        let mut registry = ScriptRegistry::default();
+        let mut reg = cc_agent::events::ScriptRegistration::from_source(
+            "-- Intents: fall back, rally_up\n",
+            "regroup",
+            LOCAL_PLAYER,
+        );
+        reg.name = "regroup".into();
+        registry.register(reg);
+        assert_eq!(scripts_for_speech(&registry, "Rally up, cats!"), vec!["regroup"]);
+        assert_eq!(scripts_for_speech(&registry, "everyone FALL BACK"), vec!["regroup"]);
+        assert!(scripts_for_speech(&registry, "fallback").is_empty(), "whole words only");
+        assert!(scripts_for_speech(&registry, "rally").is_empty());
     }
 
     #[test]

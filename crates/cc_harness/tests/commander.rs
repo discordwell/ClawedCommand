@@ -378,3 +378,16 @@ fn lieutenant_source_and_run_on_demand() {
     let got = ok(c.call("query", &json!({"lua": "return ctx:blackboard_get('pinged')"})));
     assert_eq!(got["result"], 1, "ran exactly once: {got}");
 }
+
+/// Found by Claude playing the prologue: one long advance ran straight past
+/// the enemy arriving and the hits that killed its only unit.
+#[test]
+fn advance_stops_when_danger_appears() {
+    let c = skirmish_host().commander(Profile::Frontier);
+    ok(c.call("command", &json!({"orders": [{"do": "attack_move", "units": "army", "x": 34, "y": 34}]})));
+    let out = ok(c.call("time", &json!({"action": "advance", "ticks": 600})));
+    assert_eq!(out["stopped_by"], "enemy_spotted", "{out}");
+    assert!(out["tick"].as_u64().unwrap() < 600);
+    let out = ok(c.call("time", &json!({"action": "advance", "ticks": 40, "until": []})));
+    assert!(out.get("stopped_by").is_none(), "until [] never stops early: {out}");
+}

@@ -7,7 +7,7 @@ use bevy::prelude::*;
 use serde_json::{Value, json};
 
 use cc_core::commands::{AbilityTarget, CommandSource, EntityId, GameCommand};
-use cc_core::components::{BuildingKind, UnitKind, UpgradeType};
+use cc_core::components::{BuildingKind, HeroIdentity, UnitKind, UpgradeType};
 use cc_core::coords::GridPos;
 use cc_core::terrain::{FactionId, TerrainType};
 use cc_sim::campaign::state::CampaignState;
@@ -53,7 +53,8 @@ pub fn tools() -> Vec<ToolSpec> {
             "observe",
             "What you can see now: time, scene, objectives, resources, your units and buildings, visible enemies, \
              deposits, open dialogue or choice, the explore scene. Unit rows are [id, kind, x, y, hp%, state]. \
-             States: idle, moving, attack_moving, fighting, gathering. \
+             States: idle, moving, attack_moving, fighting, gathering. The hero column names heroes and \
+             says which must survive. lieutenants lists the scripts running for you. \
              map=true adds a terrain map (one char per tile or block; legend included).",
             json!({"type": "object", "properties": {
                 "map": {"type": "boolean", "description": "Add an ASCII terrain map."}
@@ -117,7 +118,8 @@ pub fn tools() -> Vec<ToolSpec> {
             "What happened since a cursor: under_attack, units_lost, units_ready, enemy_spotted, enemies_killed, \
              building_done, building_lost, objective_done, mission_over, dialogue, choice, scene, \
              player_said (the human said something aloud that was not a unit order: it is meant for you), \
-             voice_order, script_triggered, script_error, interacted. Without since, continues from your last call. wait_ms (max 30000) waits \
+             voice_order, script_triggered, script_error, said (a line over someone's head), interacted, \
+             interact_failed. Without since, continues from your last call. wait_ms (max 30000) waits \
              for the first new event.",
             json!({"type": "object", "properties": {
                 "since": {"type": "integer"},
@@ -133,7 +135,8 @@ pub fn tools() -> Vec<ToolSpec> {
         ToolSpec::new(
             "story",
             "Move the story on. action: advance (next dialogue line; on a briefing, start the mission; \
-             on a debrief, go on), skip (close the dialogue), choose {option: 0-based index}, \
+             on a debrief, go on; on the last line, close it), skip (close the dialogue at once and return every \
+             line it skipped: the fast way through a long conversation), choose {option: 0-based index}, \
              start {mission: id}, retry (restart this mission).",
             json!({"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["advance", "skip", "choose", "start", "retry"]},
@@ -143,8 +146,9 @@ pub fn tools() -> Vec<ToolSpec> {
         ),
         ToolSpec::new(
             "explore",
-            "In an explore scene: walk {x, y} the hero to a tile, interact {id} (walk up to a thing or NPC and press F), \
-             or look (the scene: hero, things, NPCs, focus, lines being said).",
+            "In an explore scene: walk {x, y} the hero to a tile, interact {id} (walk up to a thing or NPC, press F, \
+             wait for a timed action to finish, and return what was said), or look (the scene with every thing \
+             and NPC you can use now; other actions leave that list out). Read hud: it names what the hero needs.",
             json!({"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["walk", "interact", "look"]},
                 "x": {"type": "integer"}, "y": {"type": "integer"},
@@ -154,12 +158,15 @@ pub fn tools() -> Vec<ToolSpec> {
         ToolSpec::new(
             "time",
             "Control time. action: status; realtime (the game runs on its own clock, fair against a human); \
-             pause (commander's pause: the sim waits for you); advance {ticks, default 50, max 600} \
-             (in pause mode the sim runs that far and stops; in realtime you wait that long); \
+             pause (commander's pause: the sim waits for you); advance {ticks, default 50, max 600, until} \
+             (in pause mode the sim runs that far and stops; in realtime you wait that long). It stops early on \
+             any event kind listed in until (default: under_attack, enemy_spotted, units_lost, building_lost, \
+             choice, objective_done, mission_over, player_said; [] never stops early). \
              speed {speed: 0.25-8} for realtime.",
             json!({"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["status", "realtime", "pause", "advance", "speed"]},
                 "ticks": {"type": "integer"},
+                "until": {"type": "array", "items": {"type": "string"}},
                 "speed": {"type": "number"}
             }, "required": ["action"]}),
         ),
@@ -264,6 +271,8 @@ fn clock(tick: u64) -> String {
 pub fn observe(world: &mut World, with_map: bool) -> Value {
     let player = player(world);
     let snap = snapshot_from_world(world, player).fog_filtered();
+    let heroes = hero_tags(world);
+    let tag = |id: u64| heroes.iter().find(|(h, _)| *h == id).map(|(_, t)| t.clone());
     let session = world.resource::<CommanderSession>().clone();
     let view = world.resource::<CommanderView>().clone();
     let cursor = world.resource::<CommanderEvents>().cursor();
@@ -272,7 +281,7 @@ pub fn observe(world: &mut World, with_map: bool) -> Value {
         .my_units
         .iter()
         .filter(|u| !u.is_dead)
-        .map(|u| json!([u.id.0, u.kind.to_string(), u.pos.x, u.pos.y, hp_pct(u), state_of(u)]))
+        .map(|u| json!([u.id.0, u.kind.to_string(), u.pos.x, u.pos.y, hp_pct(u), state_of(u), tag(u.id.0)]))
         .collect();
     let buildings: Vec<Value> = snap
         .my_buildings
@@ -304,7 +313,7 @@ pub fn observe(world: &mut World, with_map: bool) -> Value {
         .enemy_units
         .iter()
         .filter(|u| !u.is_dead)
-        .map(|u| json!([u.id.0, u.kind.to_string(), u.pos.x, u.pos.y, hp_pct(u), u.owner]))
+        .map(|u| json!([u.id.0, u.kind.to_string(), u.pos.x, u.pos.y, hp_pct(u), u.owner, tag(u.id.0)]))
         .collect();
     let enemy_buildings: Vec<Value> = snap
         .enemy_buildings
@@ -328,9 +337,9 @@ pub fn observe(world: &mut World, with_map: bool) -> Value {
             "nfts": snap.my_resources.nfts,
             "supply": format!("{}/{}", snap.my_resources.supply, snap.my_resources.supply_cap),
         },
-        "units": {"cols": ["id", "kind", "x", "y", "hp%", "state"], "rows": units},
+        "units": {"cols": ["id", "kind", "x", "y", "hp%", "state", "hero"], "rows": units},
         "buildings": {"cols": ["id", "kind", "x", "y", "hp%", "state"], "rows": buildings},
-        "enemies": {"cols": ["id", "kind", "x", "y", "hp%", "player"], "rows": enemies},
+        "enemies": {"cols": ["id", "kind", "x", "y", "hp%", "player", "hero"], "rows": enemies},
         "enemy_buildings": {"cols": ["id", "kind", "x", "y", "player"], "rows": enemy_buildings},
         "deposits": {"cols": ["id", "type", "x", "y", "left"], "rows": deposits},
         "events_cursor": cursor,
@@ -341,10 +350,23 @@ pub fn observe(world: &mut World, with_map: bool) -> Value {
     if let Some(m) = &view.mission {
         out["mission"] = json!(m);
     }
+    let lieutenants: Vec<String> = world
+        .resource::<ScriptRegistry>()
+        .scripts_for_player(player)
+        .iter()
+        .map(|s| s.name.clone())
+        .collect();
+    out["lieutenants"] = json!(lieutenants);
     if let Some(campaign) = world.get_resource::<CampaignState>()
         && let Some(mission) = &campaign.current_mission
     {
         out["mission"] = json!(mission.id);
+        if let Some(result) = campaign.last_mission_result {
+            out["result"] = json!({
+                "result": format!("{result:?}").to_lowercase(),
+                "reason": campaign.last_failure_reason,
+            });
+        }
         out["objectives"] = mission
             .objectives
             .iter()
@@ -375,6 +397,18 @@ pub fn observe(world: &mut World, with_map: bool) -> Value {
         out["terrain"] = ascii_map(world, &snap);
     }
     out
+}
+
+/// Named heroes by unit id: "Kelpie (must survive)".
+fn hero_tags(world: &mut World) -> Vec<(u64, String)> {
+    let mut q = world.query::<(Entity, &HeroIdentity)>();
+    q.iter(world)
+        .map(|(e, h)| {
+            let name = format!("{:?}", h.hero_id);
+            let tag = if h.mission_critical { format!("{name} (must survive)") } else { name };
+            (EntityId::from_entity(e).0, tag)
+        })
+        .collect()
 }
 
 fn terrain_char(t: TerrainType) -> char {
@@ -748,7 +782,7 @@ fn install_script(world: &mut World, args: &Value, campaign_tiers: bool) -> Resu
         reg.intents = intents
             .iter()
             .filter_map(Value::as_str)
-            .map(|s| s.to_lowercase())
+            .map(crate::events::normalize_intent)
             .collect();
     }
     if !campaign_tiers {
@@ -794,14 +828,15 @@ fn remove_script(world: &mut World, name: &str) -> Result<Value, String> {
 fn list_scripts(world: &mut World, name: Option<&str>) -> Result<Value, String> {
     let player = player(world);
     let registry = world.resource::<ScriptRegistry>();
-    let mut out = json!({"scripts": registry.scripts_for_player(player).iter().map(|s| script_summary(s)).collect::<Vec<_>>()});
     if let Some(name) = name {
         let script = registry
             .find_for(player, name)
-            .ok_or_else(|| format!("no script '{name}'"))?;
+            .ok_or_else(|| format!("no script '{name}' (list_scripts with no name lists them)"))?;
+        let mut out = script_summary(script);
         out["source"] = json!(script.source);
+        return Ok(out);
     }
-    Ok(out)
+    Ok(json!({"scripts": registry.scripts_for_player(player).iter().map(|s| script_summary(s)).collect::<Vec<_>>()}))
 }
 
 // ---------------------------------------------------------------------------
@@ -897,19 +932,48 @@ fn story(host: &dyn GameHost, args: &Value) -> ToolOutput {
     if !has_presentation(host) {
         return ToolOutput::error("this is a bare sim with no story; story works in the live game");
     }
-    if let Err(e) = with_world(host, move |w| w.resource_mut::<CommanderInbox>().story.push(action)) {
-        return ToolOutput::error(e);
-    }
+    let skipping = action == StoryAction::Skip;
+    let skipped = match with_world(host, move |w| {
+        let view = w.resource::<CommanderView>().clone();
+        w.resource_mut::<CommanderInbox>().story.push(action);
+        view.dialogue
+            .map(|d| {
+                std::iter::once(format!("{}: {}", d.speaker, d.text))
+                    .chain(d.upcoming)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default()
+    }) {
+        Ok(lines) => lines,
+        Err(e) => return ToolOutput::error(e),
+    };
     wait_for_inbox(host);
-    scene_view(host)
+    let out = scene_view(host);
+    match (skipping, out.first_json()) {
+        (true, Some(mut v)) => {
+            v["skipped"] = json!(skipped);
+            ToolOutput::json(v)
+        }
+        _ => out,
+    }
 }
 
+/// The scene after an action: dialogue, choice, and the explore scene
+/// without its list of things (`explore look` and `observe` carry that).
 fn scene_view(host: &dyn GameHost) -> ToolOutput {
-    match with_world(host, |w| {
+    scene_view_with(host, false)
+}
+
+fn scene_view_with(host: &dyn GameHost, things: bool) -> ToolOutput {
+    match with_world(host, move |w| {
         let view = w.resource::<CommanderView>().clone();
+        let mut explore = json!(view.explore);
+        if !things && let Some(e) = explore.as_object_mut() {
+            e.remove("things");
+        }
         json!({
             "scene": view.scene, "mission": view.mission, "dialogue": view.dialogue,
-            "choice": view.choice, "explore": view.explore,
+            "choice": view.choice, "explore": explore,
         })
     }) {
         Ok(v) => ToolOutput::json(v),
@@ -939,7 +1003,7 @@ fn explore(host: &dyn GameHost, args: &Value) -> ToolOutput {
         return ToolOutput::error("not in an explore scene right now (see observe.scene)");
     }
     let Some(action) = action else {
-        return scene_view(host);
+        return scene_view_with(host, true);
     };
     let interact = matches!(action, ExploreAction::Interact(_));
     let cursor = with_world(host, move |w| {
@@ -966,8 +1030,46 @@ fn explore(host: &dyn GameHost, args: &Value) -> ToolOutput {
                 if e.kind == "interact_failed" {
                     return ToolOutput::error(e.data["reason"].as_str().unwrap_or("could not interact").to_string());
                 }
+                // A timed action (working, a workout) keeps the scene busy:
+                // wait for it to end, up to 30 s, and report what it said.
+                let until = Instant::now() + Duration::from_secs(30);
                 std::thread::sleep(Duration::from_millis(300));
-                return scene_view(host);
+                while Instant::now() < until {
+                    let busy = with_world(host, |w| {
+                        w.resource::<CommanderView>().explore.as_ref().is_some_and(|e| e.busy)
+                            && w.resource::<CommanderView>().dialogue.is_none()
+                    })
+                    .unwrap_or(false);
+                    if !busy {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                let said: Vec<String> = with_world(host, move |w| {
+                    w.resource::<CommanderEvents>()
+                        .since(cursor, 100)
+                        .0
+                        .into_iter()
+                        .filter(|e| e.kind == "said" || e.kind == "dialogue")
+                        .map(|e| match e.data.get("line") {
+                            Some(l) => l.as_str().unwrap_or_default().to_string(),
+                            None => format!(
+                                "{}: {}",
+                                e.data["speaker"].as_str().unwrap_or_default(),
+                                e.data["text"].as_str().unwrap_or_default()
+                            ),
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+                let out = scene_view(host);
+                return match out.first_json() {
+                    Some(mut v) => {
+                        v["said"] = json!(said);
+                        ToolOutput::json(v)
+                    }
+                    None => out,
+                };
             }
             std::thread::sleep(Duration::from_millis(100));
         }
@@ -1009,7 +1111,11 @@ fn time(host: &dyn GameHost, cursor: &EventCursor, args: &Value) -> ToolOutput {
         }
         "advance" => {
             let ticks = args.get("ticks").and_then(Value::as_u64).unwrap_or(50).clamp(1, 600);
-            return advance(host, cursor, ticks);
+            let until: Vec<String> = match args.get("until").and_then(Value::as_array) {
+                Some(kinds) => kinds.iter().filter_map(Value::as_str).map(String::from).collect(),
+                None => DEFAULT_STOPS.iter().map(|s| s.to_string()).collect(),
+            };
+            return advance(host, cursor, ticks, &until);
         }
         other => return ToolOutput::error(format!("unknown time action '{other}': status, realtime, pause, advance, speed")),
     };
@@ -1019,46 +1125,87 @@ fn time(host: &dyn GameHost, cursor: &EventCursor, args: &Value) -> ToolOutput {
     }
 }
 
-fn advance(host: &dyn GameHost, cursor: &EventCursor, ticks: u64) -> ToolOutput {
+/// Event kinds that stop `time(advance)` early unless the caller says otherwise.
+pub const DEFAULT_STOPS: [&str; 8] = [
+    "under_attack",
+    "enemy_spotted",
+    "units_lost",
+    "building_lost",
+    "choice",
+    "objective_done",
+    "mission_over",
+    "player_said",
+];
+
+fn advance(host: &dyn GameHost, cursor: &EventCursor, ticks: u64, until: &[String]) -> ToolOutput {
     let read = |w: &mut World| {
         ensure_resources(w);
         let tick = w.get_resource::<SimClock>().map_or(0, |c| c.tick);
         let cursor = w.resource::<CommanderEvents>().cursor();
         (tick, cursor)
     };
-    let Ok((start, _)) = with_world(host, read) else {
+    let Ok((start, start_cursor)) = with_world(host, read) else {
         return ToolOutput::error("the game did not answer");
     };
     let target = start + ticks;
+    let until: Vec<String> = until.to_vec();
+    // The first event since the start that stops the advance.
+    let stopper = move |w: &mut World| {
+        w.resource::<CommanderEvents>()
+            .since(start_cursor, 512)
+            .0
+            .into_iter()
+            .find(|e| until.contains(&e.kind))
+            .map(|e| e.kind)
+    };
     let mut note = None;
-    match host.step(ticks as u32) {
-        Some(Err(e)) => return ToolOutput::error(e),
-        Some(Ok(())) => {}
-        None => {
-            let speed = with_world(host, move |w| {
-                let mut s = w.resource_mut::<CommanderSession>();
-                if s.mode == TimeMode::Paused {
-                    s.run_until = Some(target);
-                }
-                s.speed.max(0.25)
-            })
-            .unwrap_or(1.0);
-            let deadline = Instant::now()
-                + Duration::from_secs_f64(ticks as f64 / 10.0 / speed as f64 * 2.0 + 5.0);
-            loop {
-                let Ok((tick, _)) = with_world(host, read) else {
-                    return ToolOutput::error("the game did not answer");
-                };
-                if tick >= target {
-                    break;
-                }
-                if Instant::now() >= deadline {
-                    note = Some("time stopped short: the game is not simulating (a menu, briefing, dialogue pause or the end screen)");
-                    let _ = with_world(host, |w| w.resource_mut::<CommanderSession>().run_until = None);
-                    break;
-                }
-                std::thread::sleep(Duration::from_millis(50));
+    let mut stopped_by = None;
+    if host.step(0).is_some() {
+        // A host that owns its clock: step a look at a time.
+        let mut tick = start;
+        while tick < target {
+            let n = (target - tick).min(super::events::WATCH_INTERVAL) as u32;
+            if let Some(Err(e)) = host.step(n) {
+                return ToolOutput::error(e);
             }
+            tick += n as u64;
+            stopped_by = with_world(host, stopper.clone()).ok().flatten();
+            if stopped_by.is_some() {
+                break;
+            }
+        }
+    } else {
+        let speed = with_world(host, move |w| {
+            let mut s = w.resource_mut::<CommanderSession>();
+            if s.mode == TimeMode::Paused {
+                s.run_until = Some(target);
+            }
+            s.speed.max(0.25)
+        })
+        .unwrap_or(1.0);
+        let deadline = Instant::now()
+            + Duration::from_secs_f64(ticks as f64 / 10.0 / speed as f64 * 2.0 + 5.0);
+        loop {
+            let Ok(((tick, _), stop)) = with_world(host, {
+                let stopper = stopper.clone();
+                move |w| (read(w), stopper(w))
+            }) else {
+                return ToolOutput::error("the game did not answer");
+            };
+            if stop.is_some() {
+                stopped_by = stop;
+                let _ = with_world(host, |w| w.resource_mut::<CommanderSession>().run_until = None);
+                break;
+            }
+            if tick >= target {
+                break;
+            }
+            if Instant::now() >= deadline {
+                note = Some("time stopped short: the game is not simulating (a menu, briefing, dialogue pause or the end screen)");
+                let _ = with_world(host, |w| w.resource_mut::<CommanderSession>().run_until = None);
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
         }
     }
     let since = (*cursor.lock().unwrap()).unwrap_or(0);
@@ -1068,6 +1215,9 @@ fn advance(host: &dyn GameHost, cursor: &EventCursor, ticks: u64) -> ToolOutput 
         json!({"tick": tick, "clock": clock(tick), "mode": s.mode, "new_events": next.saturating_sub(since)})
     }) {
         Ok(mut v) => {
+            if let Some(kind) = stopped_by {
+                v["stopped_by"] = json!(kind);
+            }
             if let Some(n) = note {
                 v["note"] = json!(n);
             }

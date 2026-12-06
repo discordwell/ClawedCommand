@@ -76,6 +76,8 @@ impl CommanderEvents {
 #[derive(Resource, Default)]
 pub struct WatchState {
     prev: Option<GameStateSnapshot>,
+    /// The tick of the last world comparison.
+    looked_at: Option<u64>,
     seen_enemies: HashSet<u64>,
     objectives_done: HashSet<String>,
     over: bool,
@@ -210,19 +212,26 @@ pub fn diff_events(
     out
 }
 
-/// FixedUpdate system: every [`WATCH_INTERVAL`] ticks, log what changed for
+/// Exclusive system: every [`WATCH_INTERVAL`] ticks, log what changed for
 /// the commander's player.
+///
+/// Safe to run every frame: it compares the world once per interval of sim
+/// time, and checks for a mission end on every call, so an end that stops
+/// the sim clock is still reported.
 pub fn commander_watch_system(world: &mut World) {
     let Some(tick) = world.get_resource::<SimClock>().map(|c| c.tick) else {
         return;
     };
-    if tick % WATCH_INTERVAL != 0 {
-        return;
-    }
     super::session::ensure_resources(world);
     if !world.contains_resource::<WatchState>() {
         world.insert_resource(WatchState::default());
     }
+    let looked_at = world.resource::<WatchState>().looked_at;
+    if looked_at.is_some_and(|t| tick < t + WATCH_INTERVAL && tick >= t) {
+        report_campaign(world, tick);
+        return;
+    }
+    world.resource_mut::<WatchState>().looked_at = Some(tick);
     let player = world.resource::<CommanderSession>().player_id;
     let full = snapshot_from_world(world, player);
     let alive_enemies: HashSet<u64> = full
@@ -234,7 +243,8 @@ pub fn commander_watch_system(world: &mut World) {
     let now = full.fog_filtered();
 
     let mut found: Vec<(&'static str, Value)> = Vec::new();
-    world.resource_scope(|world, mut watch: Mut<WatchState>| {
+    {
+        let mut watch = world.resource_mut::<WatchState>();
         if let Some(prev) = watch.prev.take() {
             let WatchState { seen_enemies, .. } = &mut *watch;
             found = diff_events(&prev, &now, &alive_enemies, seen_enemies);
@@ -244,41 +254,12 @@ pub fn commander_watch_system(world: &mut World) {
             }
         }
         watch.prev = Some(now);
+    }
+    push_all(world, tick, found);
+    report_campaign(world, tick);
+}
 
-        if let Some(campaign) = world.get_resource::<CampaignState>() {
-            if let Some(mission) = &campaign.current_mission {
-                for status in campaign.objective_status.iter().filter(|s| s.completed) {
-                    if watch.objectives_done.insert(status.id.clone()) {
-                        let text = mission
-                            .objectives
-                            .iter()
-                            .find(|o| o.id == status.id)
-                            .map(|o| o.description.clone())
-                            .unwrap_or_default();
-                        found.push(("objective_done", json!({"id": status.id, "text": text})));
-                    }
-                }
-            }
-            if let Some(result) = campaign.last_mission_result
-                && !watch.over
-                && campaign.end_recorded
-            {
-                watch.over = true;
-                found.push((
-                    "mission_over",
-                    json!({"result": format!("{result:?}").to_lowercase(), "reason": campaign.last_failure_reason}),
-                ));
-            }
-        }
-        if let Some(GameState::Victory { winner }) = world.get_resource::<GameState>().copied()
-            && !watch.over
-        {
-            watch.over = true;
-            let result = if winner == player { "victory" } else { "defeat" };
-            found.push(("mission_over", json!({"result": result, "winner": winner})));
-        }
-    });
-
+fn push_all(world: &mut World, tick: u64, found: Vec<(&'static str, Value)>) {
     let mut log = world.resource_mut::<CommanderEvents>();
     for (kind, data) in found {
         log.push(tick, kind, data);
@@ -313,6 +294,38 @@ mod tests {
         assert!(again.iter().all(|(k, _)| *k != "enemies_killed"), "{again:?}");
     }
 
+    /// Found by Claude playing the prologue: the mission failed at tick 334,
+    /// the sim clock stopped there, and no mission_over was ever logged
+    /// because the watcher only ran on ticks divisible by 5.
+    #[test]
+    fn a_mission_end_on_an_odd_tick_is_reported() {
+        use cc_sim::campaign::state::MissionResult;
+        let mut world = World::new();
+        world.insert_resource(SimClock { tick: 334 });
+        let mut campaign = CampaignState::default();
+        campaign.current_mission = Some(std::sync::Arc::new(test_mission()));
+        world.insert_resource(campaign);
+        commander_watch_system(&mut world); // the first look
+        {
+            let mut c = world.resource_mut::<CampaignState>();
+            c.last_mission_result = Some(MissionResult::Failure);
+            c.last_failure_reason = Some("Kelpie has fallen.".into());
+            c.end_recorded = true;
+        }
+        commander_watch_system(&mut world); // same tick: the clock has stopped
+        let log = world.resource::<CommanderEvents>();
+        let over: Vec<_> = log.iter().filter(|e| e.kind == "mission_over").collect();
+        assert_eq!(over.len(), 1);
+        assert_eq!(over[0].data["result"], "failure");
+        assert_eq!(over[0].data["reason"], "Kelpie has fallen.");
+        commander_watch_system(&mut world);
+        assert_eq!(world.resource::<CommanderEvents>().iter().filter(|e| e.kind == "mission_over").count(), 1);
+    }
+
+    fn test_mission() -> cc_core::mission::MissionDefinition {
+        ron::from_str(include_str!("../../../../assets/campaign/prologue.ron")).expect("prologue parses")
+    }
+
     #[test]
     fn since_returns_only_newer_events_and_flags_drops() {
         let mut log = CommanderEvents::default();
@@ -328,4 +341,45 @@ mod tests {
         let (events, _) = log.since(log.cursor(), 100);
         assert!(events.is_empty());
     }
+}
+
+/// Objectives done and the mission's end, checked on every call.
+fn report_campaign(world: &mut World, tick: u64) {
+    let player = world.resource::<CommanderSession>().player_id;
+    let mut found: Vec<(&'static str, Value)> = Vec::new();
+    world.resource_scope(|world, mut watch: Mut<WatchState>| {
+        if let Some(campaign) = world.get_resource::<CampaignState>() {
+            if let Some(mission) = &campaign.current_mission {
+                for status in campaign.objective_status.iter().filter(|s| s.completed) {
+                    if watch.objectives_done.insert(status.id.clone()) {
+                        let text = mission
+                            .objectives
+                            .iter()
+                            .find(|o| o.id == status.id)
+                            .map(|o| o.description.clone())
+                            .unwrap_or_default();
+                        found.push(("objective_done", json!({"id": status.id, "text": text})));
+                    }
+                }
+            }
+            if let Some(result) = campaign.last_mission_result
+                && !watch.over
+                && campaign.end_recorded
+            {
+                watch.over = true;
+                found.push((
+                    "mission_over",
+                    json!({"result": format!("{result:?}").to_lowercase(), "reason": campaign.last_failure_reason}),
+                ));
+            }
+        }
+        if let Some(GameState::Victory { winner }) = world.get_resource::<GameState>().copied()
+            && !watch.over
+        {
+            watch.over = true;
+            let result = if winner == player { "victory" } else { "defeat" };
+            found.push(("mission_over", json!({"result": result, "winner": winner})));
+        }
+    });
+    push_all(world, tick, found);
 }
