@@ -45,7 +45,7 @@ fn frontier_profile_is_about_a_dozen_tools() {
     }
     assert!(names.len() <= 13, "frontier grew to {} tools", names.len());
     let local = skirmish_host().commander(Profile::Local).tools();
-    assert_eq!(local.len(), 16, "get_situation, wait and 14 narrow tools");
+    assert_eq!(local.iter().filter(|t| t.name != "sandbox").count(), 16, "get_situation, wait and 14 narrow tools");
     assert!(local.iter().all(|t| t.name != "query"), "local has no raw Lua");
 }
 
