@@ -236,7 +236,9 @@
 
 ## From the balance pass (2026-12, docs/design/balance_2026-12.md)
 
-- [ ] The Clawed still win 82% of cross-faction league games against the other five factions, and clawed/ranged 86% of all its games. Next: Plaguetail Contagion Cloud damage, Quillback Spine Wall, Nibblet 40 HP at 45 food
-- [ ] Croak unit pass (Regeneron, Croaker, Gulper): weakest faction at 0.23 after the worker fix
-- [ ] Catnapper and Ferret Sapper are never fielded under the FSM lieutenant, which spends food the tick it has it. Either the FSM saves for a strategy's tech (AI work) or their food cost drops further
-- [ ] Balance fights give players no GPU, so GPU abilities (Sonic Spit, Disgust Mortar, Dissonant Screech) are measured only in leagues
+- [ ] The Clawed are still the strongest faction on Valley and clawed/ranged the strongest strategy (see the doc's after tables); seekers/hold answers it. Next data levers: Shrieker HP or Sonic Spit radius, Quillback Spine Wall
+- [ ] Murder, LLAMA and Croak trail on Valley. Croak needs a unit pass (Regeneron, Croaker, Gulper); only its worker speed was fixed
+- [ ] The faction ranking flips on the Crossroads layout (Clawed 0.30, Murder 0.76 with the first-pass data), and Crossroads gives player 0 about two thirds of decided games. Fix its asymmetry before skirmish offers it, then balance across layouts
+- [ ] The catGPT FSM researches Siege Training as its third upgrade even though its unit mix has no Catnapper (AI work): food it should spend on army
+- [ ] Counter-turtle units add no more against a held line than in the open (doc's counter-turtle table); held lines already lose to attackers at equal value. If counter-turtle is meant to be a distinct role, it needs design, not numbers
+- [ ] The Rat King's Maze is easier after the Swarmer changes (headless: by tick 3000 the starting army loses 10 of 18 units and kills 41 enemies; before, 13 and 26). Retune its wave sizes with a playtest

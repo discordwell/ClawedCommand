@@ -108,9 +108,10 @@ fn play(path: &str, objective: GridPos, max_ticks: u64) -> Run {
 /// The player's starting army (4 Chonks, 6 Hissers, 4 Nuisances, 2 Yowlers,
 /// Kelpie and Patches) walking straight at the Rat King's Burrow must still
 /// meet a fight: it may not win inside 3000 ticks, and it may not lose fewer
-/// than a quarter of its units. Measured 2026-12-06 at 3000 ticks: old data,
-/// 13 of 18 player units lost and 26 of 52 enemies killed; new data, 5 lost
-/// and 33 killed. See docs/design/balance_2026-12.md.
+/// than a quarter of its units. Measured 2026-12-06 at 3000 ticks: pre-pass
+/// data, 13 of 18 player units lost and 26 of 52 enemies killed; this pass,
+/// 10 lost and 41 of 63 killed (the middle garrison spawns). See
+/// docs/design/balance_2026-12.md.
 #[test]
 fn rat_kings_maze_is_still_a_fight() {
     let path = concat!(
