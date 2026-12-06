@@ -11,6 +11,7 @@ pub mod dream_strait;
 pub mod dream_test;
 pub mod input;
 pub mod loading;
+pub mod mission_loader;
 pub mod renderer;
 pub mod setup;
 pub mod showcase;

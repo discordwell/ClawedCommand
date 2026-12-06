@@ -75,4 +75,5 @@
     briefing_text: "A canyon divided by a raging river. Two armies face off across the chasm. Only one will survive.",
     debrief_text: "The canyon falls silent.",
     next_mission: None,
+    skirmish_ai_player: Some(1),
 )

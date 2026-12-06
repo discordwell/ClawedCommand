@@ -345,3 +345,70 @@ fn persistent_state_without_counters_deserializes() {
     assert!(state.has_flag("helped_rex"));
     assert_eq!(state.counter("anything"), 0);
 }
+
+/// The real plugin stack, headless, with FixedUpdate stepped by hand.
+fn plugin_app() -> App {
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins).add_plugins(cc_sim::SimPlugin);
+    app
+}
+
+fn step_fixed(app: &mut App, n: usize) {
+    for _ in 0..n {
+        app.world_mut().run_schedule(FixedUpdate);
+    }
+}
+
+/// Regression (M1): the sim clock ran during the briefing (and every other
+/// menu), so `AtTick` openings like the office's AtTick(5) had already passed
+/// when the player pressed BEGIN.
+#[test]
+fn clock_does_not_advance_during_briefing() {
+    let mut app = plugin_app();
+    let mission = mission_ron("m", GOAL_PLUS_HERO_DIED, "", "");
+    app.world_mut()
+        .resource_mut::<CampaignState>()
+        .load_mission(mission);
+    assert_eq!(
+        app.world().resource::<CampaignState>().phase,
+        CampaignPhase::Briefing
+    );
+    step_fixed(&mut app, 10);
+    assert_eq!(app.world().resource::<SimClock>().tick, 0);
+
+    app.world_mut().resource_mut::<CampaignState>().phase = CampaignPhase::InMission;
+    step_fixed(&mut app, 5);
+    assert_eq!(app.world().resource::<SimClock>().tick, 5);
+}
+
+/// Regression (B2): the skirmish HQ rule ran inside campaign missions. A
+/// mission where only the player has an HQ was declared a skirmish win, which
+/// froze the whole sim under a "VICTORY!/DEFEAT!" overlay.
+#[test]
+fn skirmish_hq_rule_does_not_end_campaign_missions() {
+    let mut app = plugin_app();
+    let mission = mission_ron("m", GOAL_PLUS_HERO_DIED, "", "");
+    {
+        let mut campaign = app.world_mut().resource_mut::<CampaignState>();
+        campaign.load_mission(mission);
+        campaign.phase = CampaignPhase::InMission;
+    }
+    app.world_mut().spawn((
+        Position {
+            world: WorldPos::from_grid(GridPos::new(3, 3)),
+        },
+        Owner { player_id: 0 },
+        Building {
+            kind: BuildingKind::TheBox,
+        },
+        Health {
+            current: base_stats(UnitKind::Nuisance).health,
+            max: base_stats(UnitKind::Nuisance).health,
+        },
+    ));
+    step_fixed(&mut app, 3);
+    assert_eq!(
+        *app.world().resource::<cc_sim::resources::GameState>(),
+        cc_sim::resources::GameState::Playing
+    );
+}

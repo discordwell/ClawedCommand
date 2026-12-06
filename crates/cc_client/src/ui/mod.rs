@@ -11,6 +11,7 @@ pub mod debrief;
 pub mod dialogue;
 pub mod game_over;
 pub mod notifications;
+pub mod pause_menu;
 pub mod resource_bar;
 pub mod unit_info;
 pub mod world_map;
@@ -45,11 +46,11 @@ impl Plugin for UiPlugin {
             .init_resource::<dialogue::DialogueState>()
             .init_resource::<dialogue::PortraitHandles>()
             .init_resource::<campaign_menu::AvailableMissions>()
-            .init_resource::<campaign_menu::CampaignMenuOpen>()
+            .init_resource::<pause_menu::PauseMenuOpen>()
             .init_resource::<debrief::DebriefState>()
             .init_resource::<act_title_card::ActTitleTimer>()
             .init_resource::<briefing::BriefingTypewriter>()
-            .init_resource::<campaign_save::PreviousCampaignPhase>()
+            .init_resource::<campaign_save::SaveWatch>()
             .add_systems(
                 Startup,
                 (
@@ -67,6 +68,7 @@ impl Plugin for UiPlugin {
                     debrief::spawn_debrief,
                     act_title_card::spawn_act_title_card,
                     world_map::spawn_world_map,
+                    pause_menu::spawn_pause_menu,
                     campaign_save::load_campaign_save,
                     load_campaign_missions,
                 ),
@@ -86,8 +88,10 @@ impl Plugin for UiPlugin {
                     dialogue::update_dialogue,
                     briefing::update_briefing,
                     briefing::briefing_input_system,
-                    campaign_menu::campaign_menu_toggle,
                     campaign_menu::update_campaign_menu,
+                    pause_menu::pause_menu_toggle,
+                    pause_menu::update_pause_menu.after(pause_menu::pause_menu_toggle),
+                    pause_menu::hud_visibility,
                 ),
             )
             .add_systems(
@@ -105,7 +109,7 @@ impl Plugin for UiPlugin {
                     world_map::world_map_input,
                     cinematic::animate_fade_in,
                     cinematic::animate_slide_in,
-                    campaign_save::auto_save_campaign,
+                    campaign_save::auto_save_campaign.after(debrief::update_debrief),
                 ),
             );
 
@@ -139,52 +143,22 @@ impl Plugin for UiPlugin {
     }
 }
 
-/// Startup system: scan the campaign directory and load all RON mission files.
+/// Startup system: load every campaign mission (demos excluded) for the
+/// world map, through the same loader the start-mission path uses.
 fn load_campaign_missions(mut available: ResMut<campaign_menu::AvailableMissions>) {
-    let campaign_dir =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/campaign");
-
-    let Ok(entries) = std::fs::read_dir(&campaign_dir) else {
-        warn!(
-            "Could not read campaign directory: {}",
-            campaign_dir.display()
-        );
-        return;
-    };
-
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.extension().is_some_and(|ext| ext == "ron") {
-            // Skip demo files
-            let filename = path.file_stem().unwrap_or_default().to_string_lossy();
-            if filename.starts_with("demo_") {
-                continue;
-            }
-
-            match std::fs::read_to_string(&path) {
-                Ok(ron_str) => {
-                    match ron::from_str::<cc_core::mission::MissionDefinition>(&ron_str) {
-                        Ok(mission) => {
-                            available.missions.push(mission);
-                        }
-                        Err(e) => {
-                            warn!("Failed to parse {}: {e}", path.display());
-                        }
-                    }
-                }
-                Err(e) => {
-                    warn!("Failed to read {}: {e}", path.display());
-                }
-            }
+    for id in crate::mission_loader::all_mission_ids() {
+        if id.starts_with("demo_") {
+            continue;
+        }
+        match crate::mission_loader::load_mission_definition(&id) {
+            Ok(mission) => available.missions.push(mission),
+            Err(e) => warn!("Skipping mission: {e}"),
         }
     }
-
-    // Sort by act then mission_index
     available.missions.sort_by(|a, b| {
         a.act
             .cmp(&b.act)
             .then(a.mission_index.cmp(&b.mission_index))
     });
-
     info!("Loaded {} campaign missions", available.missions.len());
 }

@@ -2,6 +2,9 @@ use bevy::asset::AssetPlugin;
 use bevy::prelude::*;
 #[cfg(any(feature = "native", feature = "wasm-agent"))]
 use cc_agent::AgentPlugin;
+use cc_client::mission_loader::{
+    MissionEntry, MissionLoaderPlugin, MissionRequest, MissionSource, PendingMissionRequest,
+};
 use cc_client::{cutscene, dream, dream_test, input, loading, renderer, setup, showcase, ui, voice_demo};
 use cc_sim::SimPlugin;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
@@ -26,6 +29,8 @@ enum DemoMode {
     Dream(String),
     /// Dream sequence with automated test driver (no keyboard needed).
     DreamTest,
+    /// `--mission <id> [--no-briefing]`: start any campaign mission directly.
+    Mission { id: String, skip_briefing: bool },
 }
 
 /// Parse `--demo <mode>` from CLI args.
@@ -74,6 +79,16 @@ fn parse_demo_mode() -> Option<DemoMode> {
         }
         if arg == "--showcase" {
             return Some(DemoMode::Showcase);
+        }
+        if arg == "--mission" {
+            let Some(id) = args.get(i + 1) else {
+                eprintln!("--mission needs a mission id (a file stem in assets/campaign)");
+                std::process::exit(2);
+            };
+            return Some(DemoMode::Mission {
+                id: id.clone(),
+                skip_briefing: args.iter().any(|a| a == "--no-briefing"),
+            });
         }
     }
 
@@ -134,13 +149,27 @@ fn main() {
             app.insert_resource(dream_test::DreamTestDriver::default());
             app.add_systems(Update, dream_test::dream_test_driver_system);
         }
-        None => {
-            // No demo mode — show campaign menu on startup
-            app.insert_resource(ui::campaign_menu::CampaignMenuOpen(true));
+        Some(DemoMode::Mission { id, skip_briefing }) => {
+            let entry = if *skip_briefing {
+                MissionEntry::InMission
+            } else {
+                MissionEntry::Briefing
+            };
+            request(
+                &mut app,
+                MissionRequest::Start {
+                    source: MissionSource::Id(id.clone()),
+                    entry,
+                },
+            );
         }
+        None => title_screen(&mut app),
     }
+    #[cfg(target_arch = "wasm32")]
+    title_screen(&mut app);
 
     app.add_plugins(SimPlugin)
+        .add_plugins(MissionLoaderPlugin)
         .add_plugins(renderer::RenderPlugin)
         .add_plugins(input::InputPlugin)
         .add_plugins(ui::UiPlugin)
@@ -255,46 +284,35 @@ fn setup_canyon(app: &mut App, scenario: u8) {
     }
 
     app.insert_resource(registry);
-
-    // Scenario 3: give P1 extra GPU for abilities
-    if scenario == 3 {
-        let player_res = cc_sim::resources::PlayerResources {
-            players: vec![cc_sim::resources::PlayerResourceState::default(), {
-                cc_sim::resources::PlayerResourceState {
-                    gpu_cores: 200,
-                    ..Default::default()
-                }
-            }],
-        };
-        app.insert_resource(player_res);
-    }
 }
 
-/// Validate a mission, load it into a new CampaignState, and insert it as a resource.
+/// Queue the first thing the game does once startup finishes.
+fn request(app: &mut App, request: MissionRequest) {
+    app.insert_resource(PendingMissionRequest(Some(request)));
+}
+
+/// No arguments: the title screen, with nothing simulating behind it.
+fn title_screen(app: &mut App) {
+    app.insert_resource(CampaignState {
+        phase: CampaignPhase::MainMenu,
+        ..Default::default()
+    });
+    request(app, MissionRequest::QuitToTitle);
+}
+
+/// Validate a code-built or demo mission and start it straight in play.
 #[cfg(not(target_arch = "wasm32"))]
 fn load_demo_mission(app: &mut App, mission: cc_core::mission::MissionDefinition, label: &str) {
     if let Err(errors) = mission.validate() {
         panic!("{label} mission validation failed: {errors:?}");
     }
-    let mut campaign = CampaignState::default();
-    campaign.load_mission(mission);
-    campaign.phase = CampaignPhase::InMission;
-    app.insert_resource(campaign);
-}
-
-/// Build a 6-player resource set with max resources (for showcase/cutscene demos).
-#[cfg(not(target_arch = "wasm32"))]
-fn demo_player_resources() -> cc_sim::resources::PlayerResources {
-    cc_sim::resources::PlayerResources {
-        players: (0..6)
-            .map(|_| cc_sim::resources::PlayerResourceState {
-                food: 9999,
-                gpu_cores: 9999,
-                supply_cap: 100,
-                ..Default::default()
-            })
-            .collect(),
-    }
+    request(
+        app,
+        MissionRequest::Start {
+            source: MissionSource::Definition(Box::new(mission)),
+            entry: MissionEntry::InMission,
+        },
+    );
 }
 
 /// Set up the building showcase demo.
@@ -303,7 +321,11 @@ fn setup_showcase(app: &mut App) {
     let mission = showcase::build_showcase_mission();
     load_demo_mission(app, mission, "Showcase");
 
-    app.insert_resource(demo_player_resources());
+    // Focus on the catGPT neighborhood at close zoom so buildings read.
+    app.insert_resource(cutscene::CutsceneCamera {
+        focus: cc_core::coords::GridPos::new(13, 13),
+        zoom: 0.5,
+    });
 }
 
 /// Set up a cutscene dialogue demo.
@@ -316,11 +338,10 @@ fn setup_cutscene(app: &mut App, scenario: u8) {
 
     // Insert camera override for tight cutscene framing
     app.insert_resource(cutscene::cutscene_camera());
-
-    app.insert_resource(demo_player_resources());
 }
 
-/// Set up the dream sequence demo (office or lake).
+/// Set up the dream sequence demo (office, lake, prelude or strait) through
+/// the same start-mission path as the campaign.
 #[cfg(not(target_arch = "wasm32"))]
 fn setup_dream(app: &mut App, scene: &str) {
     let ron_name = match scene {
@@ -331,28 +352,20 @@ fn setup_dream(app: &mut App, scene: &str) {
     };
     eprintln!("Dream sequence: {ron_name}");
 
-    let ron_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../assets/campaign")
-        .join(format!("{ron_name}.ron"));
-    let ron_str = std::fs::read_to_string(&ron_path)
-        .unwrap_or_else(|e| panic!("Failed to read {}: {e}", ron_path.display()));
-    let mission: cc_core::mission::MissionDefinition =
-        ron::from_str(&ron_str).unwrap_or_else(|e| panic!("Failed to parse {ron_name}.ron: {e}"));
-
-    load_demo_mission(app, mission, "Dream");
-
-    // Start in Briefing phase so dream missions get their pre-mission card.
-    // briefing_input_system auto-advances when skip_briefing: true, so Office/Lake
-    // still skip; only Strait (skip_briefing: false) actually pauses on the brief.
-    // For the Prelude wet-test path (`--demo dream prelude`) we jump straight
-    // into the mission so the engine starts immediately — the briefing card
-    // is verified separately via the Strait demo path.
-    let mut campaign = app.world_mut().resource_mut::<CampaignState>();
-    campaign.phase = if scene == "prelude" {
-        CampaignPhase::InMission
+    // Missions get their briefing card (skipped when the RON says
+    // skip_briefing). The Prelude wet-test path jumps straight into play.
+    let entry = if scene == "prelude" {
+        MissionEntry::InMission
     } else {
-        CampaignPhase::Briefing
+        MissionEntry::Briefing
     };
+    request(
+        app,
+        MissionRequest::Start {
+            source: MissionSource::Id(ron_name.to_string()),
+            entry,
+        },
+    );
 }
 
 /// Set up the voice command demo.
@@ -365,8 +378,6 @@ fn setup_voice_demo(app: &mut App) {
 
     // Camera override for the voice demo
     app.insert_resource(voice_demo::voice_demo_camera());
-
-    app.insert_resource(demo_player_resources());
     app.insert_resource(voice_demo::VoiceDemoState::default());
 
     // Register demo systems (buff tint registered globally)
@@ -443,23 +454,4 @@ fn setup_match(app: &mut App) {
         ],
     };
     app.insert_resource(multi_ai);
-
-    // Give both players resources for the FSM to work with
-    let player_res = cc_sim::resources::PlayerResources {
-        players: vec![
-            cc_sim::resources::PlayerResourceState {
-                food: 500,
-                gpu_cores: 200,
-                supply_cap: 50,
-                ..Default::default()
-            },
-            cc_sim::resources::PlayerResourceState {
-                food: 500,
-                gpu_cores: 200,
-                supply_cap: 50,
-                ..Default::default()
-            },
-        ],
-    };
-    app.insert_resource(player_res);
 }

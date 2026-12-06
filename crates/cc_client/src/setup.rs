@@ -4,14 +4,11 @@ use cc_core::building_stats::building_stats;
 use cc_core::components::*;
 use cc_core::coords::{GridPos, WorldPos, depth_z, world_to_screen};
 use cc_core::map_format::ResourceKind;
-use cc_core::map_gen::{self, MapGenParams};
-use cc_core::mission::MissionMap;
+use cc_core::map_format::MapDefinition;
 use cc_core::terrain::ELEVATION_PIXEL_OFFSET;
 use cc_core::unit_stats::base_stats;
-use cc_sim::campaign::state::CampaignState;
 use cc_sim::resources::{MapResource, PlayerResources, SpawnPositions};
 
-use crate::cutscene::CutsceneCamera;
 use crate::renderer::animation::{AnimIndices, AnimState, AnimTimer, PrevAnimState};
 use crate::renderer::building_gen::{BuildingSprites, building_kind_index, building_scale};
 use crate::renderer::buildings::SpriteBuilding;
@@ -106,10 +103,34 @@ pub(crate) fn set_tile(
     }
 }
 
-/// Set up the initial game state: procedurally generated map, camera, starter units + base.
-pub fn setup_game(
+/// PreStartup: spawn the camera and the shared team materials. The world
+/// itself (map, units, tiles) is built by `mission_loader` when a mission or
+/// skirmish starts.
+pub fn setup_game(mut commands: Commands, mut materials: ResMut<Assets<ColorMaterial>>) {
+    commands.spawn((
+        Camera2d,
+        Transform::default(),
+        Projection::Orthographic(OrthographicProjection {
+            scale: 1.2,
+            ..OrthographicProjection::default_2d()
+        }),
+    ));
+
+    commands.insert_resource(TeamMaterials {
+        player: materials.add(ColorMaterial::from_color(Color::srgb(0.2, 0.4, 0.9))),
+        enemy: materials.add(ColorMaterial::from_color(Color::srgb(0.9, 0.2, 0.2))),
+        selected: materials.add(ColorMaterial::from_color(Color::srgb(0.3, 0.8, 1.0))),
+        outline: materials.add(ColorMaterial::from_color(Color::srgba(0.0, 0.0, 0.0, 0.5))),
+    });
+}
+
+/// Spawn a generated map's resource deposits and, with `with_bases`, per
+/// spawn point an HQ plus 4 workers and 2 Nuisances (the skirmish start).
+/// Run by `mission_loader` after the map resource is set.
+pub fn spawn_skirmish_entities(
+    In((map_def, with_bases)): In<(MapDefinition, bool)>,
     mut commands: Commands,
-    mut map_res: ResMut<MapResource>,
+    map_res: Res<MapResource>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
     mut player_resources: ResMut<PlayerResources>,
@@ -118,109 +139,9 @@ pub fn setup_game(
     resource_sprites: Option<Res<ResourceNodeSprites>>,
     building_sprites: Option<Res<BuildingSprites>>,
     tier: Res<ZoomTier>,
-    campaign: Res<CampaignState>,
-    cutscene_cam: Option<Res<CutsceneCamera>>,
+    team_materials: Res<TeamMaterials>,
 ) {
-    let map_def = if let Some(ref mission) = campaign.current_mission {
-        // Build map from mission definition
-        match &mission.map {
-            MissionMap::Inline {
-                width,
-                height,
-                tiles,
-                elevation,
-            } => {
-                let map = game_map_from_inline(*width, *height, tiles, elevation);
-                map_res.map = map;
-                None // No MapDefinition — skip resource deposits
-            }
-            MissionMap::Generated { seed, .. } => {
-                let params = MapGenParams {
-                    num_players: 2,
-                    seed: *seed,
-                    ..Default::default()
-                };
-                let def = map_gen::generate_map(&params);
-                map_res.map = def.to_game_map();
-                Some(def)
-            }
-        }
-    } else {
-        let params = MapGenParams {
-            map_size: cc_core::map_gen::MapSize::Large,
-            num_players: 2,
-            seed: 42,
-            ..Default::default()
-        };
-        let def = map_gen::generate_map(&params);
-        map_res.map = def.to_game_map();
-        Some(def)
-    };
-
-    // Apply mutator restrictions (NoAiControl, VoiceOnlyControl, etc.)
-    if let Some(ref mission) = campaign.current_mission {
-        let mut restrictions = cc_sim::campaign::mutator_state::ControlRestrictions::default();
-        let mut mutator_state = cc_sim::campaign::mutator_state::MutatorState::default();
-        let mut fog_state = cc_sim::campaign::mutator_state::FogState::default();
-        cc_sim::campaign::mutator_systems::mutator_init(
-            &campaign,
-            mission,
-            &mut restrictions,
-            &mut mutator_state,
-            &mut fog_state,
-        );
-        commands.insert_resource(restrictions);
-        commands.insert_resource(mutator_state);
-        commands.insert_resource(fog_state);
-    }
-
-    // For mission mode, override player resources
-    if let Some(ref mission) = campaign.current_mission {
-        let setup = &mission.player_setup;
-        for pres in player_resources.players.iter_mut() {
-            pres.food = setup.starting_food;
-            pres.gpu_cores = setup.starting_gpu;
-            pres.nfts = setup.starting_nfts;
-            pres.supply_cap = 0;
-            pres.supply = 0;
-        }
-    }
-
-    // Camera positioning: cutscene override > showcase heuristic > default center
-    let (cam_grid, cam_scale) = if let Some(ref cc) = cutscene_cam {
-        (cc.focus, cc.zoom)
-    } else {
-        let is_showcase = map_res.map.width == 80 && map_res.map.height == 48;
-        if is_showcase {
-            // Focus on catGPT neighborhood center (13,13) at min zoom for building visibility
-            (GridPos::new(13, 13), 0.5)
-        } else {
-            let cx = map_res.map.width as i32 / 2;
-            let cy = map_res.map.height as i32 / 2;
-            (GridPos::new(cx, cy), 1.2)
-        }
-    };
-    let center_world = WorldPos::from_grid(cam_grid);
-    let center_screen = world_to_screen(center_world);
-    let cam_pos = Vec3::new(center_screen.x, -center_screen.y, 0.0);
-
-    commands.spawn((
-        Camera2d,
-        Transform::from_translation(cam_pos),
-        Projection::Orthographic(OrthographicProjection {
-            scale: cam_scale,
-            ..OrthographicProjection::default_2d()
-        }),
-    ));
-
-    // Shared team materials (still needed for selection rings)
-    let team_materials = TeamMaterials {
-        player: materials.add(ColorMaterial::from_color(Color::srgb(0.2, 0.4, 0.9))),
-        enemy: materials.add(ColorMaterial::from_color(Color::srgb(0.9, 0.2, 0.2))),
-        selected: materials.add(ColorMaterial::from_color(Color::srgb(0.3, 0.8, 1.0))),
-        outline: materials.add(ColorMaterial::from_color(Color::srgba(0.0, 0.0, 0.0, 0.5))),
-    };
-
+    let map_def = Some(map_def);
     // --- Spawn resource deposits (skip in mission mode — no economy) ---
     // --- Record spawn positions and spawn base + units (skip in mission mode — wave_spawner handles it) ---
     if let Some(ref map_def) = map_def {
@@ -288,7 +209,12 @@ pub fn setup_game(
         // --- Record spawn positions and spawn base + units per player ---
         let mut total_spawned_per_player = [0u32; 2];
 
-        for sp in &map_def.spawn_points {
+        let spawn_points = if with_bases {
+            map_def.spawn_points.as_slice()
+        } else {
+            &[]
+        };
+        for sp in spawn_points {
             let base_pos = GridPos::new(sp.pos.0, sp.pos.1);
 
             // Record spawn position for AI
@@ -517,13 +443,11 @@ pub fn setup_game(
 
         // Set initial supply count to match spawned units
         for (i, &count) in total_spawned_per_player.iter().enumerate() {
-            if i < player_resources.players.len() {
+            if with_bases && i < player_resources.players.len() {
                 player_resources.players[i].supply = count;
             }
         }
-    } // end if let Some(map_def) — skipped in mission mode
-
-    commands.insert_resource(team_materials);
+    }
 }
 
 #[cfg(test)]
