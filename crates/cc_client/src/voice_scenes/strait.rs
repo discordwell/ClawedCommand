@@ -72,13 +72,19 @@ pub fn strait_grammar() -> SceneGrammar {
             "call an airstrike",
         ],
     )
-    .intent(
+    // Said alone: an early launch can lose the mission, so "launch the
+    // drones" launches nothing.
+    .intent_alone(
         "launch",
         &[
             "launch",
             "launch the convoy",
+            "launch the tankers",
+            "launch the boats",
+            "convoy launch",
             "send the convoy",
             "send the tankers",
+            "send the boats",
             "convoy go",
             "sail",
         ],
@@ -542,5 +548,18 @@ mod tests {
         assert_eq!(hit("Satellite."), ("satellite".into(), vec![]));
         assert_eq!(hit("pause"), ("pause".into(), vec![]));
         assert_eq!(hit("continue"), ("next".into(), vec![]));
+        assert_eq!(hit("Launch! Launch the convoy!"), ("launch".into(), vec![]));
+        assert_eq!(hit("Convoy, launch."), ("launch".into(), vec![]));
+    }
+
+    /// Regression (wave-2 voicewire verifier, round 2): "Don't launch" and
+    /// "launch the drones" sent the convoy out, and an early launch can lose
+    /// the mission.
+    #[test]
+    fn launch_said_with_anything_else_does_not_launch() {
+        for text in ["Don't launch", "do not launch the convoy", "launch the drones", "launch the satellite"] {
+            let m = strait_grammar().match_text(text);
+            assert!(m.as_ref().is_none_or(|m| m.intent != "launch"), "{text:?}: {m:?}");
+        }
     }
 }

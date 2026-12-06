@@ -91,8 +91,10 @@ fn add_slot(grammar: &mut SceneGrammar, name: &str, values: &[(String, Vec<Strin
     grammar.slot(name, &slices);
 }
 
-/// Each option of a choice by number (`"1"`), with its label, its number
-/// said several ways, its ordinal, and yes or no where they fit.
+/// Each option of a choice by number (`"1"`), with its label, its ordinal,
+/// "last" for the last, and yes or no where they fit. Numbers said bare or
+/// after "option" are phrases (see [`explore_grammar`]): a bare "one" in
+/// "the one with a sister" is no option.
 fn option_names(options: &[String]) -> Vec<(String, Vec<String>)> {
     let first_word_in = |label: &str, words: &[&str]| {
         tokenize(label)
@@ -106,9 +108,11 @@ fn option_names(options: &[String]) -> Vec<(String, Vec<String>)> {
         .iter()
         .enumerate()
         .map(|(i, label)| {
-            let n = (i + 1).to_string();
-            let mut names = vec![label.clone(), n.clone(), format!("option {n}"), format!("number {n}")];
+            let mut names = vec![label.clone()];
             names.extend(ORDINALS.get(i).map(|o| o.to_string()));
+            if i + 1 == options.len() && i > 0 {
+                names.push("last".into());
+            }
             // Options that say yes or no take its synonyms; on any other
             // two-option choice the first is yes and the second no.
             let yes_or_no: &[&str] = match (says_yes_or_no, options.len(), i) {
@@ -119,7 +123,7 @@ fn option_names(options: &[String]) -> Vec<(String, Vec<String>)> {
                 _ => &[],
             };
             names.extend(yes_or_no.iter().map(|w| w.to_string()));
-            (n, names)
+            ((i + 1).to_string(), names)
         })
         .collect()
 }
@@ -132,8 +136,21 @@ pub fn explore_grammar(scene: &ExploreScene, listening: &Listening) -> SceneGram
         Listening::Choice(options) => {
             g.intent(
                 "choose",
-                &["{option}", "pick {option}", "choose {option}", "i choose {option}"],
-            );
+                &[
+                    "{option}",
+                    "pick {option}",
+                    "choose {option}",
+                    "i choose {option}",
+                    "option {number}",
+                    "number {number}",
+                    "pick {number}",
+                    "choose {number}",
+                    "i choose {number}",
+                ],
+            )
+            // A bare number only when said alone: "one" in "the one with
+            // a sister" is no option.
+            .intent_alone("choose", &["{number}"]);
             vec![("option", option_names(options))]
         }
         Listening::Dialogue => {
@@ -162,6 +179,10 @@ pub fn explore_grammar(scene: &ExploreScene, listening: &Listening) -> SceneGram
                     "interact with {thing}",
                     "look at {thing}",
                     "check {thing}",
+                    "watch {thing}",
+                    // "talk to Ada" calls her on the phone.
+                    "talk to {thing}",
+                    "speak to {thing}",
                     "{thing}",
                 ],
             )
@@ -366,10 +387,7 @@ pub fn explore_voice(
             }
             "next" => Err("no one is talking".into()),
             "choose" => {
-                let picked = intent
-                    .slot("option")
-                    .and_then(|n| n.parse::<usize>().ok())
-                    .and_then(|n| n.checked_sub(1));
+                let picked = option_index(intent.slot("option"), intent.slot("number"));
                 match (state.choice.as_ref(), picked) {
                     (Some(choice), Some(i)) if i < choice.options.len() => {
                         let label = choice.options[i].clone();
@@ -432,6 +450,12 @@ pub fn explore_voice(
         };
         super::report(&mut outcomes, intent, did);
     }
+}
+
+/// The option index a "choose" phrase names: by its option slot ("the
+/// second one", a word of the label) or by number ("two", "option two").
+fn option_index(option: Option<&str>, number: Option<&str>) -> Option<usize> {
+    option.or(number)?.parse::<usize>().ok()?.checked_sub(1)
 }
 
 fn not_caught() -> String {
@@ -616,6 +640,11 @@ mod tests {
         assert_eq!(hit(&g, "work"), ("use".into(), slot("thing", "desk")));
         assert_eq!(hit(&g, "use it").0, "interact");
         assert_eq!(hit(&g, "pause").0, "pause");
+        // A prop named after "talk to" is used, not just walked to.
+        assert_eq!(hit(&g, "talk to Ada"), ("use".into(), slot("thing", "phone")));
+        assert_eq!(hit(&g, "talk to the CO"), ("use".into(), slot("thing", "co_office")));
+        // "tv" names PFC Byrne (tv_watcher) as well as the TV.
+        assert_eq!(hit(&g, "watch TV"), ("use".into(), slot("thing", "tv")));
         // Ranks shared by two people name neither.
         assert!(g.match_text("talk to the corporal").is_none_or(|m| m.slot("person").is_none()));
     }
@@ -635,6 +664,13 @@ mod tests {
         assert!(g.vocabulary().contains(&"rex".to_string()), "names feed the Whisper prompt");
     }
 
+    /// The option a choice phrase picks, as `explore_voice` reads it.
+    fn picked(g: &SceneGrammar, text: &str) -> Option<usize> {
+        let m = g.match_text(text)?;
+        assert_eq!(m.intent, "choose", "{text:?}");
+        option_index(m.slot("option"), m.slot("number"))
+    }
+
     #[test]
     fn an_open_choice_takes_numbers_words_and_yes_or_no() {
         let options = vec![
@@ -643,18 +679,65 @@ mod tests {
         ];
         let g = explore_grammar(&office(), &Listening::Choice(options));
         for (text, want) in [
-            ("one", "1"),
-            ("Option two.", "2"),
-            ("the second one", "2"),
-            ("Yes.", "1"),
-            ("No.", "2"),
-            ("Daly City", "2"),
-            ("the ones who earned it", "1"),
-            ("earned", "1"),
+            ("one", 0),
+            ("Option two.", 1),
+            ("the second one", 1),
+            ("pick two", 1),
+            ("Yes.", 0),
+            ("No.", 1),
+            ("Daly City", 1),
+            ("the ones who earned it", 0),
+            ("earned", 0),
         ] {
-            assert_eq!(hit(&g, text), ("choose".into(), slot("option", want)), "{text:?}");
+            assert_eq!(picked(&g, text), Some(want), "{text:?}");
         }
         assert!(g.match_text("talk to Rex").is_none(), "no walking while a choice is open");
+    }
+
+    /// Regression (wave-2 voicewire verifier, round 2): reading the second
+    /// boat aloud, "the one with a sister in Daly City", picked the first.
+    /// "one" was option 1's number, and the first slot match in the sentence
+    /// beat every later one. "That one" and "the other one" picked option 1 too.
+    #[test]
+    fn the_one_with_is_not_option_one() {
+        let boats = vec![
+            "The ones who earned it.".to_string(),
+            "The ones with a sister in Daly City.".to_string(),
+        ];
+        let g = explore_grammar(&office(), &Listening::Choice(boats));
+        for text in [
+            "the one with a sister in Daly City",
+            "The one with the sister.",
+            "the one in Daly City",
+            "the sister one",
+        ] {
+            assert_eq!(picked(&g, text), Some(1), "{text:?}");
+        }
+        assert_eq!(picked(&g, "the one who earned it"), Some(0));
+
+        let three: Vec<String> = ["Help him.", "Walk away.", "Call the MPs."].map(String::from).into();
+        let g = explore_grammar(&office(), &Listening::Choice(three));
+        assert_eq!(picked(&g, "the last one"), Some(2));
+        assert_eq!(picked(&g, "the third one"), Some(2));
+        for text in [
+            "the other one",
+            "that one",
+            "this one",
+            "the right one",
+            "pick the left one",
+            "not that one",
+            "not the first one",
+            "no, not that one",
+        ] {
+            assert_eq!(g.match_text(text), None, "{text:?}");
+        }
+
+        let yes_no = vec!["Yes.".to_string(), "No.".to_string()];
+        let g = explore_grammar(&office(), &Listening::Choice(yes_no));
+        for text in ["the third one", "that one", "the other one"] {
+            assert_eq!(g.match_text(text), None, "{text:?}");
+        }
+        assert_eq!(picked(&g, "the last one"), Some(1));
     }
 
     #[test]
@@ -812,6 +895,9 @@ mod tests {
             "talk to the corporal",
             "look at the moon",
             "use the toaster",
+            // Two letters off "chaplain": a hint, not an order.
+            "talk to the captain",
+            "find the captain",
         ] {
             let did = say(&mut world, &mut schedule, text);
             assert!(
@@ -848,6 +934,14 @@ mod tests {
         for text in ["use the toaster", "look at the moon", "talk to Lorraine"] {
             assert_eq!(g.suggest(text), None, "{text:?}");
         }
+        // A hint says what was heard word for word, each word nearly right
+        // (round 2: "look at Work", "use Talk to the Guard", "head to reader",
+        // "talk to park" for "talk talk").
+        for text in ["look at the clock", "talk to the nurse", "read", "talk talk to"] {
+            assert_eq!(g.suggest(text), None, "{text:?}");
+        }
+        assert_eq!(g.suggest("talk to the captain").as_deref(), Some("talk to chaplain"));
+        assert_eq!(g.suggest("run").as_deref(), Some("go for a run"), "said as words");
         // No hint says a word twice ("use use", "look at Look at the Photos" before).
         for example in g.examples() {
             let words: Vec<String> = tokenize(&example).into_iter().filter(|w| !is_filler(w)).collect();

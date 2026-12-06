@@ -39,6 +39,17 @@ pub fn is_filler(word: &str) -> bool {
     FILLER_WORDS.contains(&word)
 }
 
+/// Words that turn an order around, as [`tokenize`] spells them ("don't" is
+/// "dont"). "No" is not one: it answers a yes-or-no choice.
+const NEGATIONS: &[&str] = &[
+    "not", "dont", "never", "cant", "cannot", "wont", "didnt", "doesnt", "shouldnt",
+];
+
+/// True if `word` negates an order ("don't launch", "not that one").
+pub fn is_negation(word: &str) -> bool {
+    NEGATIONS.contains(&word)
+}
+
 /// Lowercase, strip punctuation and apostrophes, split into words, and turn
 /// number words into digits.
 ///
@@ -200,6 +211,19 @@ pub fn match_word(spoken: &str, target: &str) -> Option<MatchQuality> {
         .then_some(MatchQuality::Fuzzy)
 }
 
+/// Compare a spoken token with a name: as [`match_word`], but never more
+/// than one edit apart. A name picks who or what an order acts on, so
+/// "captain" must not reach "chaplain"; two edits off is a hint, not an order.
+pub fn match_name(spoken: &str, target: &str) -> Option<MatchQuality> {
+    match match_word(spoken, target)? {
+        MatchQuality::Fuzzy => stem_candidates(spoken)
+            .iter()
+            .any(|s| edit_distance(s, target) <= 1)
+            .then_some(MatchQuality::Fuzzy),
+        close => Some(close),
+    }
+}
+
 /// Best fuzzy match of `spoken` among `vocabulary` (smallest edit distance,
 /// first entry on ties). Exact and stem matches are the caller's job; this is
 /// the last resort for misheard names.
@@ -240,19 +264,31 @@ fn content_words(text: &str) -> Vec<String> {
 /// How well `phrase` explains words nothing understood, from 0 to 1.
 /// Fillers aside, each phrase word is compared with the heard word most like
 /// it and each heard word with the phrase word most like it; the score is the
-/// average of the two.
+/// average of the two. Only heard words are stemmed: "reader" said is like
+/// "read", but "read" said is not "reader".
 pub fn phrase_likeness(heard: &str, phrase: &str) -> f32 {
     let (heard, words) = (content_words(heard), content_words(phrase));
     if heard.is_empty() || words.is_empty() {
         return 0.0;
     }
-    let coverage = |of: &[String], by: &[String]| {
-        of.iter()
-            .map(|a| by.iter().map(|b| word_likeness(b, a)).fold(0.0, f32::max))
-            .sum::<f32>()
-            / of.len() as f32
+    let best_for = |h: &String| {
+        words
+            .iter()
+            .map(|w| word_likeness(h, w))
+            .fold(0.0, f32::max)
     };
-    (coverage(&words, &heard) + coverage(&heard, &words)) / 2.0
+    let heard_explained = heard.iter().map(best_for).sum::<f32>() / heard.len() as f32;
+    let words_said = words
+        .iter()
+        .map(|w| {
+            heard
+                .iter()
+                .map(|h| word_likeness(h, w))
+                .fold(0.0, f32::max)
+        })
+        .sum::<f32>()
+        / words.len() as f32;
+    (heard_explained + words_said) / 2.0
 }
 
 /// The candidate phrase that best explains words nothing understood, for a
