@@ -23,6 +23,12 @@ writing in those files is left alone.
 
 Grid: +x runs to the screen's lower right, +y to its lower left. Buildings face +y, so the
 north side of Valencia (small y) shows its fronts to the street.
+
+Elevation (0-2): the city climbs away from Valencia. Lorraine's flat is a top floor (level 1)
+with stoop steps down to the sidewalk; Dolores Park rises in three terraces to the street at its
+top (level 2), joined by flights of Steps, which climb like a ramp (cc_core map.rs); the rows of
+painted ladies south of Valencia step up with it. A level change without Steps is a retaining
+wall nobody can climb.
 """
 
 from __future__ import annotations
@@ -56,6 +62,13 @@ class Grid:
     def __init__(self, w: int, h: int, fill: str):
         self.w, self.h = w, h
         self.t = [[fill] * w for _ in range(h)]
+        self.e = [[0] * w for _ in range(h)]
+
+    def raise_(self, x0, y0, x1, y1, level):
+        """Set the elevation of the inclusive rectangle."""
+        for y in range(max(0, y0), min(self.h, y1 + 1)):
+            for x in range(max(0, x0), min(self.w, x1 + 1)):
+                self.e[y][x] = level
 
     def fill(self, x0, y0, x1, y1, t):
         """Fill the inclusive rectangle."""
@@ -79,8 +92,8 @@ class Grid:
             lines.append("            " + ", ".join(row) + ",")
         lines.append("        ],")
         lines.append("        elevation: [")
-        for _ in range(self.h):
-            lines.append("            " + ",".join(["0"] * self.w) + ",")
+        for row in self.e:
+            lines.append("            " + ",".join(str(v) for v in row) + ",")
         lines.append("        ],")
         return "\n".join(lines)
 
@@ -89,7 +102,7 @@ class Grid:
 # The city
 # ---------------------------------------------------------------------------
 
-W, H = 96, 48
+W, H = 96, 60
 
 # Named places: the scene files use these coordinates. `python3 tools/gen_you_are_a_cat.py`
 # prints them.
@@ -124,7 +137,9 @@ def city() -> tuple[Grid, list[str]]:
     # Rooms: living room (x 3-9), kitchen (x 10-14); stairs down to the stoop.
     g.room(2, 3, 15, 13, WOOD, doors=[(8, 13)])
     g.fill(9, 4, 9, 8, WALL)  # half wall between living room and kitchen
-    g.fill(8, 14, 8, 15, STEPS)  # the stoop
+    g.raise_(2, 3, 15, 13, 1)  # a top floor, up a stoop
+    g.fill(8, 14, 8, 15, STEPS)  # the stoop: two steps down to the sidewalk
+    g.raise_(8, 14, 8, 14, 1)
     place("spawn", 5, 7)
     place("flat_door", 8, 13)
     place("stoop", 8, 15)
@@ -228,14 +243,20 @@ def city() -> tuple[Grid, list[str]]:
     d(95, 33, "rocket", scale=0.35, comment="rocket, table side")
 
     # --- Dolores Park, south of Valencia ---------------------------------
+    # Three terraces climbing away from the street: level 0 (y 24-31), level 1 (y 32-38, the
+    # cross path), level 2 (y 39-46) up to the street at the top of the park.
     g.fill(1, 24, 40, 46, GRASS)
-    # Paths: up the middle and across, with flights of steps on the slope.
+    g.raise_(1, 32, 40, 38, 1)
+    g.raise_(1, 39, 40, 46, 2)
+    # Paths: up the middle and up the east lawn, and across the middle terrace.
     g.fill(14, 24, 15, 46, SIDE)
+    g.fill(29, 24, 30, 46, SIDE)
     g.fill(1, 33, 40, 34, SIDE)
-    for y in (26, 27, 29, 30, 37, 38, 41, 42):
-        g.fill(14, y, 15, y, STEPS)
-    for x in (6, 7, 24, 25, 32, 33):
-        g.fill(x, 33, x, 34, STEPS)
+    # A flight of two Steps at each terrace edge: the lower step on the lower level.
+    for x0 in (14, 29):
+        for y, level in ((31, 0), (32, 1), (38, 1), (39, 2)):
+            g.fill(x0, y, x0 + 1, y, STEPS)
+            g.raise_(x0, y, x0 + 1, y, level)
     # Stands of trees.
     g.fill(2, 40, 6, 45, TREES)
     g.fill(34, 38, 39, 45, TREES)
@@ -252,6 +273,12 @@ def city() -> tuple[Grid, list[str]]:
     place("park_steps", 15, 38)
     d(24, 45, "bay_overlook", comment="top of the park")
 
+    # The street along the top of the park, and the houses up the hill behind it.
+    g.fill(1, 47, 40, 47, SIDE)
+    g.fill(1, 48, 40, 49, ASPH)
+    g.fill(1, 50, 40, 50, SIDE)
+    g.raise_(0, 47, 85, H - 1, 2)
+
     # Valencia south side, east of the park: the curb where Roberto counts cars,
     # the flyers, the cardboard sign.
     g.fill(41, 24, 82, 26, SIDE)
@@ -266,8 +293,13 @@ def city() -> tuple[Grid, list[str]]:
         for x in range(18, 50, 3):
             d(x, y, colours[k % len(colours)])
             k += 1
-    for y in (29, 33, 37, 41, 45):
+    g.raise_(41, 37, 85, 46, 1)
+    for y in (29, 33, 37, 41, 45, 49, 53, 57):
         for x in range(43, 83, 3):
+            d(x, y, colours[k % len(colours)])
+            k += 1
+    for y in (54, 58):
+        for x in range(3, 40, 3):
             d(x, y, colours[k % len(colours)])
             k += 1
 

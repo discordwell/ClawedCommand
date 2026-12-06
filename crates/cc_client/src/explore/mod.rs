@@ -263,6 +263,7 @@ fn explore_lifecycle(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
     mut fog: Option<ResMut<crate::renderer::fog::FogOfWar>>,
+    map: Res<cc_sim::resources::MapResource>,
 ) {
     let key = mission_key(&campaign);
     if key == state.mission_key {
@@ -287,7 +288,7 @@ fn explore_lifecycle(
         Some(scene) => {
             state.runtime = Some(ExploreRuntime::from_arc(Arc::clone(scene)));
             state.is_scene = true;
-            ui::spawn_scene(&mut commands, scene, &asset_server, &mut meshes, &mut materials);
+            ui::spawn_scene(&mut commands, scene, &map.map, &asset_server, &mut meshes, &mut materials);
         }
         None => state.runtime = Some(ExploreRuntime::bare()),
     }
@@ -702,6 +703,7 @@ fn explore_camera_follow(
     mut state: ResMut<ExploreState>,
     heroes: Query<&Position>,
     npcs: Query<&ExploreNpc>,
+    map: Res<cc_sim::resources::MapResource>,
     mut camera: Single<(&mut Transform, &mut Projection), With<Camera2d>>,
 ) {
     let Some(runtime) = state.runtime.as_ref() else {
@@ -715,15 +717,15 @@ fn explore_camera_follow(
         None => state
             .hero
             .and_then(|h| heroes.get(h).ok())
-            .map(|p| iso(p.world)),
-        Some(FocusTarget::Pos(p)) => Some(iso(WorldPos::from_grid(*p))),
-        Some(FocusTarget::Npc(id)) => npcs.iter().find(|n| &n.id == id).map(|n| n.screen_pos()),
+            .map(|p| iso_on(&map.map, p.world)),
+        Some(FocusTarget::Pos(p)) => Some(iso_on(&map.map, WorldPos::from_grid(*p))),
+        Some(FocusTarget::Npc(id)) => npcs.iter().find(|n| &n.id == id).map(|n| n.screen_pos(&map.map)),
         Some(FocusTarget::Interactable(id)) => runtime
             .scene()
             .interactables
             .iter()
             .find(|i| &i.id == id)
-            .map(|i| iso(WorldPos::from_grid(i.pos))),
+            .map(|i| iso_on(&map.map, WorldPos::from_grid(i.pos))),
         Some(FocusTarget::Hero) => None,
     };
     let (ref mut transform, ref mut projection) = *camera;
@@ -749,6 +751,13 @@ fn explore_camera_follow(
 pub fn iso(world: WorldPos) -> Vec2 {
     let s = world_to_screen(world);
     Vec2::new(s.x, -s.y)
+}
+
+/// Bevy-space position of something standing at a world point: [`iso`] raised by the
+/// elevation of the tile under it, as the tilemap and units draw raised ground.
+pub fn iso_on(map: &GameMap, world: WorldPos) -> Vec2 {
+    let lift = f32::from(map.elevation_at(nearest_tile(world))) * cc_core::terrain::ELEVATION_PIXEL_OFFSET;
+    iso(world) + Vec2::Y * lift
 }
 
 #[cfg(test)]
@@ -901,6 +910,19 @@ mod tests {
                 assert_eq!(map.elevation_at(at), 0, "climbed the cliff to {at:?}");
             }
         }
+    }
+
+    /// Props, decor and NPCs on raised ground stand on it, lifted as the tile is, instead of
+    /// sinking into the terrace (the You Are a Cat park climbs two levels).
+    #[test]
+    fn things_on_raised_ground_are_drawn_on_it() {
+        let mut map = GameMap::new(8, 8);
+        map.get_mut(GridPos::new(3, 3)).unwrap().elevation = 2;
+        let up = WorldPos::from_grid(GridPos::new(3, 3));
+        let flat = WorldPos::from_grid(GridPos::new(2, 2));
+        let lift = cc_core::terrain::ELEVATION_PIXEL_OFFSET;
+        assert_eq!(iso_on(&map, up), iso(up) + Vec2::Y * 2.0 * lift);
+        assert_eq!(iso_on(&map, flat), iso(flat));
     }
 
     #[test]

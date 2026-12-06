@@ -12,7 +12,7 @@ use cc_core::mutator::is_dream_mission;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 
 use super::npc::ExploreNpc;
-use super::{ExploreEntity, ExploreScenes, ExploreState, iso, is_explore_mission};
+use super::{ExploreEntity, ExploreScenes, ExploreState, iso_on, is_explore_mission};
 use crate::renderer::minimap::MinimapNode;
 use crate::ui::ability_bar::AbilityBarRoot;
 use crate::ui::agent_chat::AgentChatRoot;
@@ -106,13 +106,14 @@ fn spawn_marker(
 pub fn spawn_scene(
     commands: &mut Commands,
     scene: &ExploreScene,
+    map: &cc_core::map::GameMap,
     asset_server: &AssetServer,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<ColorMaterial>,
 ) {
     for it in &scene.interactables {
         let world = WorldPos::from_grid(it.pos);
-        let p = iso(world);
+        let p = iso_on(map, world);
         let z = depth_z(world) - 1.0;
         let sprite = it
             .sprite
@@ -150,7 +151,7 @@ pub fn spawn_scene(
 
     for (i, d) in scene.decor.iter().enumerate() {
         let world = WorldPos::from_grid(d.pos);
-        let p = iso(world);
+        let p = iso_on(map, world);
         let z = depth_z(world) - 1.0;
         let sprite = d
             .sprite
@@ -662,6 +663,7 @@ pub fn update_explore_ui(
     camera: Single<(&Camera, &GlobalTransform), With<Camera2d>>,
     heroes: Query<&Position>,
     npcs: Query<&ExploreNpc>,
+    map: Res<cc_sim::resources::MapResource>,
     m: ExploreUiMarks,
     mut w: ExploreUiWriters,
 ) {
@@ -675,7 +677,7 @@ pub fn update_explore_ui(
         if let Some(f) = &state.focus
             && let Ok(mut t) = w.transform.get_mut(ring)
         {
-            let p = iso(WorldPos::from_grid(f.pos));
+            let p = iso_on(&map.map, WorldPos::from_grid(f.pos));
             t.translation.x = p.x;
             t.translation.y = p.y;
         }
@@ -794,8 +796,8 @@ pub fn update_explore_ui(
         let i = slot.0;
         let placed = state.says.iter().filter(|b| b.shown()).nth(i).map(|b| {
             let anchor = match &b.who {
-                None => state.hero.and_then(|h| heroes.get(h).ok()).map(|p| iso(p.world)),
-                Some(id) => npcs.iter().find(|n| &n.id == id).map(|n| n.screen_pos()),
+                None => state.hero.and_then(|h| heroes.get(h).ok()).map(|p| iso_on(&map.map, p.world)),
+                Some(id) => npcs.iter().find(|n| &n.id == id).map(|n| n.screen_pos(&map.map)),
             };
             let text = match &b.who {
                 None => format!("\"{}\"", b.text),

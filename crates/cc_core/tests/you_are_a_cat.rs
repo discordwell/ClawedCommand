@@ -400,6 +400,35 @@ fn the_coda_tv_is_on_while_it_broadcasts() {
     }
 }
 
+/// The city has hills: the flat is a top floor up a stoop, and Dolores Park climbs two terraces
+/// to the street at its top. Every level change she can walk is a flight of Steps.
+#[test]
+fn the_city_climbs_and_steps_join_its_levels() {
+    use cc_core::explore::{inline_map, reachable_tiles};
+    use cc_core::terrain::TerrainType;
+    let m = mission("you_are_a_cat");
+    let map = inline_map(&m).expect("an inline map");
+    let spawn = m.player_setup.heroes[0].position;
+    assert_eq!(map.elevation_at(spawn), 1, "the flat is up a stoop");
+    assert_eq!(map.elevation_at(GridPos::new(20, 20)), 0, "Valencia is the bottom");
+    assert_eq!(map.elevation_at(GridPos::new(24, 35)), 1, "the middle terrace");
+    assert_eq!(map.elevation_at(GridPos::new(24, 44)), 2, "the top of the park");
+    let reach = reachable_tiles(&map, spawn);
+    assert!(reach.contains(&GridPos::new(24, 44)), "the top of the park can be walked to");
+    let mut climbs = 0;
+    for &a in &reach {
+        for (dx, dy) in [(1, 0), (0, 1)] {
+            let b = GridPos::new(a.x + dx, a.y + dy);
+            if reach.contains(&b) && map.elevation_at(a) != map.elevation_at(b) && map.can_move_between(a, b) {
+                climbs += 1;
+                let steps = |p: GridPos| map.get(p).unwrap().terrain == TerrainType::Steps;
+                assert!(steps(a) || steps(b), "{a:?} -> {b:?} climbs off the steps");
+            }
+        }
+    }
+    assert!(climbs >= 5, "only {climbs} walkable level changes");
+}
+
 #[test]
 fn le_chat_offers_it_after_the_long_retreat_until_it_is_done() {
     let retreat = mission("act4_m17_long_retreat");
