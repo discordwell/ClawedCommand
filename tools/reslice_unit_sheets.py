@@ -4,18 +4,23 @@
 The client cuts `assets/sprites/units/{slug}_{walk,attack}.png` (512x128) into four 128x128
 frames (crates/cc_client/src/renderer/anim_assets.rs). Many generated sheets were not laid out
 on that grid: figures straddle frame edges, partial figures hang off the sheet ends, and some
-figures are wider than a frame. This tool finds the figures in each sheet and repacks them,
-one per frame, centered and standing on the same baseline as the unit's idle sprite.
+figures are wider than a frame. Worse, the pipeline that made them cropped many figures through
+the body and sliced others down a side. This tool finds the figures in each sheet, drops the
+cut ones and the cut-off slivers of their neighbours, and repacks the rest one per frame,
+centered and standing on the same baseline as the unit's idle sprite.
 
-Sheets whose art cannot be fixed by repacking (dither ghosts, two rows, the wrong creature)
-are listed in reslice_unit_sheets.json as "reject" and deleted; the client then shows the
-unit's idle sprite for that state. The same file can pin which figures make the frames.
+A sheet is deleted when too few whole figures remain, when its finished frames still show a
+fault a player would see (frame_faults, mirrored by the client's asset test), or when
+reslice_unit_sheets.json lists it as "reject" (dither ghosts, the wrong creature). The client
+then shows the unit's idle sprite for that state. The same file can pin which figures make
+the frames.
 
 Usage:
     python3 tools/reslice_unit_sheets.py              # rewrite sheets in place
     python3 tools/reslice_unit_sheets.py --dry-run --contact out.png
 Sheets it writes carry a PNG text marker and are skipped on later runs, so running it again
-changes nothing; the frame picks in the JSON refer to the original, unmarked layout.
+changes nothing; the frame picks in the JSON refer to the original, unmarked layout. To redo
+the sheets, restore the originals first (git checkout e1d2427 -- assets/sprites/units).
 """
 import argparse
 import glob
@@ -39,12 +44,20 @@ MAJOR_FRACTION = 0.12   # a component this big (vs the largest) is a figure, not
 ATTACH_REACH = 24       # px: flecks this close to a figure belong to it
 MAX_FIG = FRAME - 6     # widest/tallest figure that fits a frame with a margin
 MARKER = "cc-resliced"   # PNG text key written on output; marked sheets are skipped
-FLAT_TOP = 0.5          # top row this full (vs figure width) means the art was cropped
+CLEAR_ALPHA = 32        # pixels below this opacity count as empty in front of an edge
+EDGE_DEPTH = 3          # px of solid art behind an edge pixel, so outlines and poles don't count
+CROP_EDGE = 40          # px: a straight top or bottom edge this long is a crop line
+SLICE_EDGE = 18         # px: a straight side edge this long is a slice through the art
+SLIVER_AREA = 0.15      # a piece smaller than this (vs the frame's largest) may be a sliver...
+SLIVER_SIDE = 0.6       # ...when one straight side spans this much of its height...
+SLIVER_MIN = 10         # ...and at least this many px
+MIN_UNIT = 0.3          # a frame with less art than this (vs the fullest frame) shows no unit
+FADE = 16               # px: art wider than the frame fades out over this much of the frame edge
 
 
-def components(alpha):
-    """Label 8-connected solid regions. Returns (labels, list of (label, area, x0, x1, y0, y1))."""
-    labels, n = ndimage.label(alpha >= SOLID_ALPHA, structure=np.ones((3, 3)))
+def components(solid):
+    """Label 8-connected regions. Returns (labels, list of (label, area, x0, x1, y0, y1))."""
+    labels, n = ndimage.label(solid, structure=np.ones((3, 3)))
     out = []
     for i, sl in enumerate(ndimage.find_objects(labels), start=1):
         if sl is None:
@@ -71,7 +84,8 @@ def split_wide(mask, x0, x1, pieces):
 def find_figures(rgba):
     """Return figures as boolean masks (same shape as the sheet), left to right."""
     alpha = rgba[:, :, 3]
-    labels, comps = components(alpha)
+    labels, comps = components(alpha >= SOLID_ALPHA)
+    clear = alpha < CLEAR_ALPHA
     if not comps:
         return []
     largest = max(c[1] for c in comps)
@@ -113,8 +127,11 @@ def find_figures(rgba):
             merged.append(s)
     spans = sorted(merged, key=lambda s: s[0])
 
-    # Attach flecks (sparks, tails, dust) to the nearest figure within reach.
+    # Attach flecks (sparks, tails, dust) to the nearest figure within reach. A fleck with
+    # one straight side is a piece of a neighbouring figure the source cut off: drop it.
     for lab, _, x0, x1, _, _ in minors:
+        if is_sliver(labels == lab, clear):
+            continue
         cx = (x0 + x1) / 2
         best, dist = None, None
         for s in spans:
@@ -165,40 +182,128 @@ def plan(name, rgba, override):
     figs = whole_figures(find_figures(rgba), rgba.shape[1])
     if "frames" in override:
         order = override["frames"]
-    elif len(figs) >= FRAMES:
-        order = list(range(FRAMES)) if len(figs) == FRAMES else None
-    elif len(figs) == 3:
-        order = [0, 1, 2, 1]
-    elif len(figs) == 2:
-        order = [0, 1, 0, 1]
-    else:
-        order = None
-    if order is None:
+        cut = [i for i in sorted(set(order)) if figure_fault(figs[i], rgba)]
+        if cut:
+            return None, f"reject: picked figures {cut} are cut"
+        return [figs[i] for i in order], f"{len(figs)} figures -> frames {order}"
+    if len(figs) > FRAMES:
+        # More figures than frames: two rows, or ghost copies around the unit.
         return None, f"reject: found {len(figs)} whole figures"
-    frames = [figs[i] for i in order]
-    if sum(cut_off_at_top(f) for f in frames) >= 2:
-        return None, "reject: art cut off at the top"
-    return frames, f"{len(figs)} figures -> frames {order}"
+    faults = [figure_fault(f, rgba) for f in figs]
+    keep = [f for f, fault in zip(figs, faults) if not fault]
+    dropped = sorted(set(fault for fault in faults if fault))
+    note = f"{len(figs)} figures" + (f", dropped {len(figs) - len(keep)} ({'; '.join(dropped)})" if dropped else "")
+    # Too small to be the unit: a projectile or a puff left alone in its frame.
+    if keep:
+        biggest = max(f.sum() for f in keep)
+        keep = [f for f in keep if f.sum() >= MIN_UNIT * biggest]
+    order = {0: None, 1: None, 2: [0, 1, 0, 1], 3: [0, 1, 2, 1], 4: [0, 1, 2, 3]}.get(len(keep))
+    if order is None:
+        return None, f"reject: {len(keep)} whole figures ({note})"
+    return [keep[i] for i in order], f"{note} -> frames {order}"
 
 
-def cut_off_at_top(mask):
-    """True when the figure's top edge is a straight line: the source cropped its head."""
-    x0, x1, y0, _ = bbox(mask)
-    return mask[y0].sum() > FLAT_TOP * (x1 - x0)
+def _shift(a, dy, dx, fill):
+    """`a` moved by (dy, dx); cells that move in from outside get `fill`."""
+    out = np.full_like(a, fill)
+    h, w = a.shape
+    out[max(dy, 0):h + min(dy, 0), max(dx, 0):w + min(dx, 0)] = \
+        a[max(-dy, 0):h + min(-dy, 0), max(-dx, 0):w + min(-dx, 0)]
+    return out
+
+
+def _longest_run(edge):
+    """Longest run of True down any column."""
+    best = cur = np.zeros(edge.shape[1], int)
+    for row in edge:
+        cur = (cur + 1) * row
+        best = np.maximum(best, cur)
+    return int(best.max(initial=0))
+
+
+def side_edges(solid, clear, depth):
+    """Longest straight edge of `solid` facing right and facing left, in px.
+
+    An edge pixel is solid, has `depth` solid pixels behind it and a clear pixel in front.
+    Drawn outlines curve and fade through soft alpha; a crop or a slice leaves a long
+    straight hard edge."""
+    runs = []
+    for d in (1, -1):
+        e = solid & _shift(clear, 0, -d, True)
+        for k in range(1, depth):
+            e &= _shift(solid, 0, d * k, False)
+        runs.append(_longest_run(e))
+    return runs
+
+
+def straight_edges(solid, clear):
+    """(longest straight side edge, longest straight top or bottom edge), in px."""
+    return max(side_edges(solid, clear, EDGE_DEPTH)), max(side_edges(solid.T, clear.T, EDGE_DEPTH))
+
+
+def is_sliver(piece, clear):
+    """True for a piece with one straight hard side over most of its height: the edge of a
+    neighbouring figure that the source sheet cut off."""
+    ys = np.nonzero(piece.any(axis=1))[0]
+    height = ys.max() + 1 - ys.min()
+    return max(side_edges(piece, clear, 1)) >= max(SLIVER_MIN, SLIVER_SIDE * height)
+
+
+def figure_fault(mask, rgba):
+    """Why a source figure cannot be a frame (cropped or sliced), or None."""
+    clear = rgba[:, :, 3] < CLEAR_ALPHA
+    side, flat = straight_edges(mask & (rgba[:, :, 3] >= SOLID_ALPHA), clear)
+    if flat >= CROP_EDGE:
+        return "cropped"
+    if side >= SLICE_EDGE:
+        return "sliced"
+    return None
+
+
+def frame_faults(sheet):
+    """What a player would see wrong in each frame of a finished 512x128 sheet.
+
+    Mirrored by unit_sheet_frames_each_show_one_whole_unit in
+    crates/cc_client/src/renderer/asset_checks.rs: keep the two in step."""
+    alpha = np.asarray(sheet)[:, :, 3]
+    frames = [alpha[:, i * FRAME:(i + 1) * FRAME] for i in range(FRAMES)]
+    areas = [int((a >= SOLID_ALPHA).sum()) for a in frames]
+    faults = []
+    for i, a in enumerate(frames):
+        solid, clear = a >= SOLID_ALPHA, a < CLEAR_ALPHA
+        if (a[:, [0, FRAME - 1]] >= CLEAR_ALPHA).any():
+            faults.append(f"frame {i}: art on the frame edge")
+        side, flat = straight_edges(solid, clear)
+        if flat >= CROP_EDGE:
+            faults.append(f"frame {i}: cropped ({flat} px straight top or bottom)")
+        if side >= SLICE_EDGE:
+            faults.append(f"frame {i}: sliced ({side} px straight side)")
+        labels, comps = components(solid)
+        largest = max((c[1] for c in comps), default=0)
+        for lab, area, *_ in comps:
+            if area < SLIVER_AREA * largest and is_sliver(labels == lab, clear):
+                faults.append(f"frame {i}: sliver of another figure")
+                break
+        if areas[i] < MIN_UNIT * max(areas):
+            faults.append(f"frame {i}: no unit ({areas[i]} px of art vs {max(areas)})")
+    return faults
 
 
 def compose(rgba, frames, baseline):
     """Pack each figure into its own frame at one shared scale.
 
-    The scale fits the typical figure, not the widest: a frame whose breath or beam reaches
-    past the frame edge keeps the creature at full size and the effect is clipped. Each
-    figure is centered on its mass (the creature, not the effect) and stands on `baseline`.
+    The scale fits the typical figure, so the creature keeps its size from frame to frame.
+    Each figure is centered on its mass (the creature, not its breath or beam) and stands on
+    `baseline`. A figure that would hang over the frame edge is pushed back inside; one
+    wider than the frame keeps the creature centered and fades the overhang out over the
+    last FADE px, so no frame ends in a straight cut.
     """
     boxes = [bbox(m) for m in frames]
     typical_w = float(np.median([b[1] - b[0] for b in boxes]))
     tallest = max(b[3] - b[2] for b in boxes)
     scale = min(1.0, MAX_FIG / typical_w, MAX_FIG / tallest)
     out = Image.new("RGBA", (FRAME * FRAMES, FRAME), (0, 0, 0, 0))
+    ramp = np.minimum(np.arange(FRAME, dtype=float), np.arange(FRAME, dtype=float)[::-1]) / FADE
     for i, (m, (x0, x1, y0, y1)) in enumerate(zip(frames, boxes)):
         cut = rgba[y0:y1, x0:x1].copy()
         cut[~m[y0:y1, x0:x1]] = 0  # keep only this figure's pixels
@@ -208,20 +313,19 @@ def compose(rgba, frames, baseline):
                              Image.LANCZOS)
         cols = (np.asarray(img)[:, :, 3] >= SOLID_ALPHA).sum(axis=0).astype(float)
         center = float((cols * np.arange(len(cols))).sum() / cols.sum()) if cols.sum() else img.width / 2
-        bottom = min(baseline, FRAME - 1)
-        top = max(1, bottom - img.height)
-        cell = Image.new("RGBA", (FRAME, FRAME), (0, 0, 0, 0))
-        # alpha_composite needs a non-negative destination; paste via a clipped source box.
         dx = round(FRAME / 2 - center)
-        sx0, dx0 = (max(0, -dx), max(0, dx))
-        sx1 = min(img.width, FRAME - dx)
-        sy1 = min(img.height, FRAME - top)
-        if sx1 > sx0 and sy1 > 0:
-            cell.alpha_composite(img.crop((sx0, 0, sx1, sy1)), (dx0, top))
-        # Clear the frame's edge columns, so nothing in one frame touches the next.
-        pixels = np.asarray(cell).copy()
-        pixels[:, [0, FRAME - 1], 3] = 0
-        out.alpha_composite(Image.fromarray(pixels, "RGBA"), (i * FRAME, 0))
+        if img.width <= FRAME - 2:
+            dx = min(max(dx, 1), FRAME - 1 - img.width)
+        top = max(1, min(baseline, FRAME - 1) - img.height)
+        wide = Image.new("RGBA", (FRAME + 2 * img.width, FRAME), (0, 0, 0, 0))
+        wide.alpha_composite(img, (img.width + dx, top))
+        cell = np.asarray(wide.crop((img.width, 0, img.width + FRAME, FRAME))).copy()
+        if dx < 1 or dx + img.width > FRAME - 1:
+            left, right = dx < 1, dx + img.width > FRAME - 1
+            fade = np.where((np.arange(FRAME) < FRAME / 2) & left | (np.arange(FRAME) >= FRAME / 2) & right,
+                            np.clip(ramp, 0, 1), 1.0)
+            cell[:, :, 3] = (cell[:, :, 3] * fade).astype(np.uint8)
+        out.alpha_composite(Image.fromarray(cell, "RGBA"), (i * FRAME, 0))
     return out
 
 
@@ -291,6 +395,9 @@ def main():
         if frames is not None:
             frames = figure_masks_with_soft_edges(rgba, frames)
             after = compose(rgba, frames, idle_baseline(slug))
+            faults = frame_faults(after)
+            if faults:
+                after, note = None, f"reject: {'; '.join(faults)} ({note})"
         print(f"{name:30s} {note}")
         rows.append((f"{name}: {note}", before, after))
         if args.dry_run:
