@@ -221,12 +221,22 @@ pub fn hud_visibility(
             With<MinimapNode>,
         )>,
     >,
+    #[cfg(any(feature = "native", feature = "wasm-agent"))] mut agent_panel: Query<
+        &mut Node,
+        (With<super::agent_chat::AgentChatRoot>, Without<MinimapNode>, Without<super::resource_bar::ResourceBarRoot>, Without<super::build_menu::BuildMenuRoot>, Without<super::command_card::CommandCardRoot>, Without<super::ability_bar::AbilityBarRoot>, Without<super::unit_info::UnitInfoRoot>, Without<super::building_info::BuildingInfoRoot>),
+    >,
 ) {
     let display = if is_playing(&campaign) {
         Display::Flex
     } else {
         Display::None
     };
+    #[cfg(any(feature = "native", feature = "wasm-agent"))]
+    for mut node in agent_panel.iter_mut() {
+        if node.display != display {
+            node.display = display;
+        }
+    }
     for mut node in hud.iter_mut() {
         if node.display != display {
             node.display = display;

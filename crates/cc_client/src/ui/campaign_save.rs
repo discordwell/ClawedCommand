@@ -112,11 +112,18 @@ pub fn save_due(
 pub fn auto_save_campaign(
     mut campaign: ResMut<CampaignState>,
     available: Res<AvailableMissions>,
+    clock: Res<cc_sim::resources::SimClock>,
     mut watch: ResMut<SaveWatch>,
 ) {
     let generation = campaign.mission_generation;
     let phase = campaign.phase;
     let revision = campaign.persistent.revision;
+    if watch.phase != Some(phase) {
+        info!(
+            "Campaign phase {:?} -> {:?} at tick {}",
+            watch.phase, phase, clock.tick
+        );
+    }
     let due = save_due(&watch, generation, phase, revision);
     let ended = phase == CampaignPhase::Debriefing && watch.phase != Some(phase);
     *watch = SaveWatch {
