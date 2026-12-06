@@ -494,7 +494,7 @@ pub fn base_stats(kind: UnitKind) -> UnitBaseStats {
         // --- The Clawed (Mice) ---
         UnitKind::Nibblet => UnitBaseStats {
             health: Fixed::from_bits(40 << 16), // 40
-            speed: Fixed::from_bits(8520), // 0.13 (was 0.15, balance 2026-12: worker speed is income)
+            speed: Fixed::from_bits(7864), // 0.12 (was 0.15, balance 2026-12: worker speed is income)
             damage: Fixed::from_bits(3 << 16), // 3
             range: Fixed::from_bits(1 << 16), // 1
             attack_speed: 15,
@@ -502,7 +502,7 @@ pub fn base_stats(kind: UnitKind) -> UnitBaseStats {
             food_cost: 45, // was 30 (balance 2026-12: worker parity)
             gpu_cost: 0,
             supply_cost: 1,
-            train_time: 35,
+            train_time: 50, // was 35 (balance 2026-12: worker parity)
         },
         UnitKind::Swarmer => UnitBaseStats {
             health: Fixed::from_bits(45 << 16), // 45 (was 70, balance 2026-12)
@@ -514,7 +514,7 @@ pub fn base_stats(kind: UnitKind) -> UnitBaseStats {
             food_cost: 40,
             gpu_cost: 0,
             supply_cost: 1,
-            train_time: 30,
+            train_time: 45, // was 30 (balance 2026-12: the flood hit before any first wave)
         },
         UnitKind::Gnawer => UnitBaseStats {
             health: Fixed::from_bits(65 << 16), // 65 (was 55, balance 2026-12)
@@ -591,14 +591,14 @@ pub fn base_stats(kind: UnitKind) -> UnitBaseStats {
         UnitKind::Plaguetail => UnitBaseStats {
             health: Fixed::from_bits(50 << 16), // 50 (was 60, balance 2026-12)
             speed: Fixed::from_bits(7209),      // 0.11
-            damage: Fixed::from_bits(7 << 16),  // 7 (was 10, balance 2026-12)
+            damage: Fixed::from_bits(6 << 16),  // 6 (was 10, balance 2026-12)
             range: Fixed::from_bits(4 << 16),   // 4 (was 2)
             attack_speed: 12,
             attack_type: AttackType::Ranged,
             food_cost: 70, // was 45 (balance 2026-12)
             gpu_cost: 0,
             supply_cost: 1,
-            train_time: 40,
+            train_time: 55, // was 40 (balance 2026-12)
         },
         UnitKind::WarrenMarshal => UnitBaseStats {
             health: Fixed::from_bits(300 << 16), // 300
@@ -1633,6 +1633,89 @@ mod economy_balance_tests {
             assert!(
                 food >= 45,
                 "{kind:?} costs {food} food; workers cost about 50"
+            );
+        }
+    }
+}
+
+/// training/arena/docs/game_mechanics.md is what script writers and a Claude
+/// commander read for unit numbers. Its tables are rendered from this file;
+/// this test fails when they drift and prints the table to paste.
+#[cfg(test)]
+mod mechanics_doc_tests {
+    use super::*;
+
+    const CAT_UNITS: [UnitKind; 10] = [
+        UnitKind::Pawdler,
+        UnitKind::Nuisance,
+        UnitKind::Chonk,
+        UnitKind::FlyingFox,
+        UnitKind::Hisser,
+        UnitKind::Yowler,
+        UnitKind::Mouser,
+        UnitKind::Catnapper,
+        UnitKind::FerretSapper,
+        UnitKind::MechCommander,
+    ];
+
+    fn speed(kind: UnitKind) -> String {
+        let s = format!("{:.3}", base_stats(kind).speed.to_num::<f64>());
+        let trimmed = s.trim_end_matches('0');
+        // Keep at least two decimals: 0.10, not 0.1.
+        let decimals = trimmed.split('.').nth(1).map_or(0, str::len);
+        format!("{trimmed}{}", "0".repeat(2usize.saturating_sub(decimals)))
+    }
+
+    fn dps(kind: UnitKind) -> f64 {
+        let s = base_stats(kind);
+        s.damage.to_num::<f64>() / s.attack_speed as f64 * 10.0
+    }
+
+    fn unit_table() -> String {
+        let mut out = String::from(
+            "| Unit | HP | Speed | Dmg | Range | AtkSpd | Type | Food | GPU | Supply | Train |\n\
+             |------|-----|-------|-----|-------|--------|------|------|-----|--------|-------|\n",
+        );
+        for kind in CAT_UNITS {
+            let s = base_stats(kind);
+            out += &format!(
+                "| {kind:?} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |\n",
+                s.health.to_num::<i64>(),
+                speed(kind),
+                s.damage.to_num::<i64>(),
+                s.range.to_num::<i64>(),
+                s.attack_speed,
+                s.attack_type,
+                s.food_cost,
+                s.gpu_cost,
+                s.supply_cost,
+                s.train_time,
+            );
+        }
+        out
+    }
+
+    fn dps_table() -> String {
+        let mut kinds: Vec<UnitKind> = CAT_UNITS.to_vec();
+        kinds.sort_by(|a, b| dps(*b).partial_cmp(&dps(*a)).unwrap());
+        let mut out = String::from("| Unit | DPS |\n|------|-----|\n");
+        for kind in kinds {
+            out += &format!("| {kind:?} | {:.1} |\n", dps(kind));
+        }
+        out
+    }
+
+    #[test]
+    fn game_mechanics_doc_matches_unit_stats() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../training/arena/docs/game_mechanics.md"
+        );
+        let doc = std::fs::read_to_string(path).expect("read game_mechanics.md");
+        for table in [unit_table(), dps_table()] {
+            assert!(
+                doc.contains(&table),
+                "game_mechanics.md is out of date with unit_stats.rs; paste this table:\n{table}"
             );
         }
     }

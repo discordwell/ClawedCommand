@@ -145,8 +145,9 @@ pub const VENOMSTRIKE_WATERLOGGED_TICKS: u32 = 60;
 /// ShortCircuit (Sparks/The Clawed): AoE silence duration (ticks).
 pub const SHORT_CIRCUIT_SILENCE_TICKS: u32 = 30;
 
-/// SonicSpit (Shrieker/The Clawed): AoE stun duration (ticks).
-pub const SONIC_SPIT_STUN_TICKS: u32 = 15;
+/// SonicSpit (Shrieker/The Clawed): AoE stun duration (ticks). Was 15
+/// (balance 2026-12): a pack of Shriekers kept an army stunned most of a fight.
+pub const SONIC_SPIT_STUN_TICKS: u32 = 10;
 
 /// SonicBarrage (Shrieker/The Clawed): damage to every enemy in the line.
 /// Was 20; a free 20-damage line on every Shrieker made Shrieker packs beat
