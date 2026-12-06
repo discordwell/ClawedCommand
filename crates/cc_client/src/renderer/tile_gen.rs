@@ -331,6 +331,31 @@ fn terrain_pixel(terrain: TerrainType, px: usize, py: usize, variant: u8) -> (u8
                 clamp_u8(base_b as i16 + variation + panel_line + baseboard + top_edge),
             )
         }
+        TerrainType::Sidewalk => {
+            // Square paving slabs with dark joints every 16px.
+            let joint = if px.is_multiple_of(16) || py.is_multiple_of(16) {
+                -26i16
+            } else {
+                0
+            };
+            let variation = ((noise as i16) - 128) / 14;
+            (
+                clamp_u8(196 + variation + joint),
+                clamp_u8(192 + variation + joint),
+                clamp_u8(184 + variation + joint),
+            )
+        }
+        TerrainType::Boardwalk => {
+            // Planks running across the tile, seams every 8px, staggered butt joints.
+            let seam = if py.is_multiple_of(8) { -34i16 } else { 0 };
+            let butt = if (px + (py / 8) * 13) % 40 == 0 { -28i16 } else { 0 };
+            let grain = ((fine as i16) - 128) / 9;
+            (
+                clamp_u8(150 + grain + seam + butt),
+                clamp_u8(112 + grain + seam + butt),
+                clamp_u8(74 + grain / 2 + seam + butt),
+            )
+        }
     }
 }
 

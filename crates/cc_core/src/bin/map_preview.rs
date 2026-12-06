@@ -27,6 +27,8 @@ fn terrain_color(terrain: TerrainType, elevation: u8) -> (u8, u8, u8) {
         TerrainType::CarpetTile => (115, 122, 140),
         TerrainType::MetalGrate => (97, 102, 107),
         TerrainType::DryWall => (217, 212, 204),
+        TerrainType::Sidewalk => (196, 192, 184),
+        TerrainType::Boardwalk => (150, 112, 74),
     };
 
     // Brighten by elevation

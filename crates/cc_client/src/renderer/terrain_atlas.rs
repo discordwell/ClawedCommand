@@ -73,5 +73,7 @@ pub fn terrain_name(terrain: TerrainType) -> &'static str {
         TerrainType::CarpetTile => "carpet_tile",
         TerrainType::MetalGrate => "metal_grate",
         TerrainType::DryWall => "drywall",
+        TerrainType::Sidewalk => "sidewalk",
+        TerrainType::Boardwalk => "boardwalk",
     }
 }

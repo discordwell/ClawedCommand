@@ -26,6 +26,9 @@ pub enum HeroId {
     KellFisher,
     /// Lt. Rex Harmon — Rex Solstice's human past life (dream sequence only).
     RexHarmon,
+    /// Lorraine — a human woman in San Francisco, before the change
+    /// ("You Are a Cat" special mission only).
+    Lorraine,
 }
 
 /// Additive/multiplicative stat modifiers for heroes on top of base unit stats.
@@ -168,11 +171,22 @@ pub fn hero_data(hero: HeroId) -> HeroData {
             name: "Lt. Rex Harmon",
             faction: Faction::Neutral,
         },
+        HeroId::Lorraine => HeroData {
+            base_kind: UnitKind::MechCommander, // commander-sized for visibility
+            modifiers: HeroStatModifiers {
+                health_bonus: Fixed::ZERO,
+                speed_multiplier: Fixed::from_bits(1 << 16), // 1.0x
+                damage_bonus: Fixed::ZERO,
+                range_bonus: Fixed::ZERO,
+            },
+            name: "Lorraine",
+            faction: Faction::Neutral,
+        },
     }
 }
 
 /// All hero IDs in canonical order.
-pub const ALL_HEROES: [HeroId; 10] = [
+pub const ALL_HEROES: [HeroId; 11] = [
     HeroId::Kelpie,
     HeroId::FelixNine,
     HeroId::Thimble,
@@ -183,6 +197,7 @@ pub const ALL_HEROES: [HeroId; 10] = [
     HeroId::Patches,
     HeroId::KellFisher,
     HeroId::RexHarmon,
+    HeroId::Lorraine,
 ];
 
 /// Returns the file-name slug for a hero (e.g. "king_ringtail", "the_eternal").
@@ -198,6 +213,7 @@ pub fn hero_slug(hero: HeroId) -> &'static str {
         HeroId::Patches => "patches",
         HeroId::KellFisher => "kell_fisher",
         HeroId::RexHarmon => "rex_harmon",
+        HeroId::Lorraine => "lorraine",
     }
 }
 
@@ -343,7 +359,7 @@ mod tests {
 
     #[test]
     fn all_heroes_constant_has_correct_count() {
-        assert_eq!(ALL_HEROES.len(), 10);
+        assert_eq!(ALL_HEROES.len(), 11);
     }
 
     #[test]
