@@ -17,6 +17,10 @@ bevy = { workspace = true }
 ron = { workspace = true }
 serde = { workspace = true }
 
+[dev-dependencies]
+# Reads glyph coverage of the bundled UI font in tests.
+ttf-parser = "0.25"
+
 [[example]]
 name = "poc_3d"
 required-features = []

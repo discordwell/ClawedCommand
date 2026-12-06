@@ -8,6 +8,7 @@ pub mod buildings;
 pub mod camera;
 pub mod death;
 pub mod fog;
+pub mod fonts;
 pub mod health_bars;
 pub mod hero_sprites;
 pub mod minimap;
@@ -53,6 +54,7 @@ pub struct RenderPlugin;
 
 impl Plugin for RenderPlugin {
     fn build(&self, app: &mut App) {
+        fonts::install_default_font(app);
         app.add_plugins(health_bars::HealthBarPlugin);
         app.init_resource::<terrain_atlas::TerrainAtlas>()
             .init_resource::<screenshot::ScreenshotConfig>()
