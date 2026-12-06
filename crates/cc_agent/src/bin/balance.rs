@@ -24,14 +24,17 @@ fn main() {
 #[cfg(feature = "harness")]
 mod harness_main {
     use std::collections::BTreeMap;
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use cc_agent::arena::{ArenaConfig, BotConfig, KindStats, ScriptSource, run_arena_match};
+    use cc_agent::arena::{ArenaConfig, ArenaResult, KindStats, ScriptSource, run_arena_match};
+    use cc_agent::balance::{
+        Strategy, bot, faction, league_config, play_league_match, script_phase, strong_dir,
+    };
     use cc_core::components::{Faction, UnitKind};
     use cc_core::unit_stats::base_stats;
-    use cc_sim::ai::fsm::{AiDifficulty, AiPersonalityProfile, faction_personality};
+    use cc_sim::ai::fsm::faction_personality;
     use cc_sim::harness::MatchOutcome;
     use clap::{Parser, Subcommand};
     use serde::Serialize;
@@ -65,6 +68,15 @@ mod harness_main {
             /// Comma-separated `Faction/Kind[+Kind...]` armies.
             #[arg(long)]
             armies: String,
+            /// Held lines, `Faction/Kind[+Kind...]`. When given, every army
+            /// attacks every defender instead of the round-robin, and the
+            /// defenders hold where they stand.
+            #[arg(long)]
+            defenders: Option<String>,
+            /// Defenders push like the armies instead of holding: the
+            /// open-field control for a held-line run.
+            #[arg(long)]
+            open: bool,
             #[arg(long, default_value = "1-10")]
             seeds: String,
             /// Army value in food, counting 1 GPU as 1 food and 1 supply as 8 food.
@@ -76,6 +88,22 @@ mod harness_main {
             threads: usize,
             #[arg(long)]
             out: Option<PathBuf>,
+        },
+        /// Play one league match and print each player's economy, buildings
+        /// and army every few ticks, to see why a strategy does what it does.
+        Trace {
+            /// Player 0's strategy file or `fsm:<faction>`.
+            #[arg(long)]
+            p0: String,
+            /// Player 1's strategy file or `fsm:<faction>`.
+            #[arg(long)]
+            p1: String,
+            #[arg(long, default_value_t = 1)]
+            seed: u64,
+            #[arg(long, default_value_t = 250)]
+            every: u64,
+            #[arg(long, default_value_t = 6000)]
+            max_ticks: u64,
         },
     }
 
@@ -96,18 +124,44 @@ mod harness_main {
             }
             Mode::Fights {
                 armies,
+                defenders,
+                open,
                 seeds,
                 budget,
                 max_ticks,
                 threads,
                 out,
             } => {
-                let armies: Vec<Army> = split_list(&armies)
-                    .iter()
-                    .map(|s| Army::parse(s, budget))
-                    .collect();
-                fights(&armies, &parse_seeds(&seeds), max_ticks, threads, out);
+                let parse = |list: &str| -> Vec<Army> {
+                    split_list(list)
+                        .iter()
+                        .map(|s| Army::parse(s, budget))
+                        .collect()
+                };
+                let defenders = defenders.as_deref().map(parse).unwrap_or_default();
+                fights(
+                    &parse(&armies),
+                    &defenders,
+                    !open,
+                    &parse_seeds(&seeds),
+                    max_ticks,
+                    threads,
+                    out,
+                );
             }
+            Mode::Trace {
+                p0,
+                p1,
+                seed,
+                every,
+                max_ticks,
+            } => trace(
+                &Strategy::load(&p0),
+                &Strategy::load(&p1),
+                seed,
+                every,
+                max_ticks,
+            ),
         }
     }
 
@@ -129,89 +183,6 @@ mod harness_main {
             (a..=b).collect()
         } else {
             s.split(',').map(|x| x.trim().parse().unwrap()).collect()
-        }
-    }
-
-    fn faction(name: &str) -> Faction {
-        Faction::from_faction_str(name).unwrap_or_else(|| panic!("unknown faction '{name}'"))
-    }
-
-    /// The shared plan and micro scripts every strong strategy runs under.
-    fn strong_dir() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../training/arena/strong")
-    }
-
-    /// A strategy: the FSM lieutenant (economy, building, production by the
-    /// profile's unit mix) plus, unless bare, a strategy script that sets the
-    /// shared plan's knobs, the plan, and the micro.
-    #[derive(Clone)]
-    struct Strategy {
-        name: String,
-        faction: Faction,
-        profile: AiPersonalityProfile,
-        scripts: Option<Vec<ScriptSource>>,
-    }
-
-    impl Strategy {
-        fn load(spec: &str) -> Self {
-            if let Some(f) = spec.strip_prefix("fsm:") {
-                let faction = faction(f);
-                return Self {
-                    name: format!("fsm/{}", faction.as_str()),
-                    faction,
-                    profile: faction_personality(faction),
-                    scripts: None,
-                };
-            }
-            let path = PathBuf::from(spec);
-            let source = std::fs::read_to_string(&path)
-                .unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
-            let tag = |key: &str| {
-                source.lines().find_map(|l| {
-                    l.trim()
-                        .strip_prefix("--")
-                        .map(str::trim)
-                        .and_then(|l| l.strip_prefix(&format!("@{key}:")))
-                        .map(|v| v.trim().to_string())
-                })
-            };
-            let faction = faction(&tag("faction").expect("strategy needs -- @faction:"));
-            let mut profile = faction_personality(faction);
-            // The FSM leaves BuildUp at half this army size and only builds
-            // tech in MidGame, so the threshold paces its tech. The plan
-            // script overrides its attack orders for every free unit.
-            profile.attack_threshold =
-                tag("attack_at").map_or(16, |v| v.parse().expect("attack_at"));
-            profile.chaos_factor = 0;
-            if let Some(mix) = tag("mix") {
-                profile.unit_preferences = mix
-                    .split(',')
-                    .map(|part| {
-                        let (kind, weight) = part.trim().split_once(':').expect("Kind:weight");
-                        let kind: UnitKind = kind.trim().parse().expect("unit kind");
-                        (kind, weight.trim().parse().expect("weight"))
-                    })
-                    .collect();
-            }
-            if let Some(w) = tag("workers") {
-                profile.target_workers = w.parse().expect("workers");
-            }
-            let stem = path.file_stem().unwrap().to_string_lossy();
-            let dir = path
-                .parent()
-                .and_then(|p| p.file_name())
-                .map(|d| d.to_string_lossy().to_string())
-                .unwrap_or_default();
-            Self {
-                name: format!("{dir}/{stem}"),
-                faction,
-                profile,
-                scripts: Some(vec![
-                    ScriptSource::File(path),
-                    ScriptSource::File(strong_dir().join("plan.lua")),
-                    ScriptSource::File(strong_dir().join("micro.lua")),
-                ]),
-            }
         }
     }
 
@@ -275,15 +246,6 @@ mod harness_main {
         b_kinds: BTreeMap<String, KindStats>,
     }
 
-    fn bot(player_id: u8, faction: Faction, profile: AiPersonalityProfile) -> BotConfig {
-        BotConfig {
-            player_id,
-            difficulty: AiDifficulty::Medium,
-            profile,
-            faction,
-        }
-    }
-
     /// Run `jobs` across `threads` workers.
     fn run_pool<J: Sync, R: Send>(
         jobs: &[J],
@@ -324,10 +286,12 @@ mod harness_main {
         }
     }
 
-    fn play(a: (&str, u8), b: &str, seed: u64, mut config: ArenaConfig) -> Row {
-        config.seed = seed;
+    fn play(a: (&str, u8), b: &str, seed: u64, config: ArenaConfig) -> Row {
+        row(a, b, seed, run_arena_match(&ArenaConfig { seed, ..config }))
+    }
+
+    fn row(a: (&str, u8), b: &str, seed: u64, result: ArenaResult) -> Row {
         let (a_name, a_player) = a;
-        let result = run_arena_match(&config);
         if let MatchOutcome::Error { message, .. } = &result.outcome {
             eprintln!("  match error {a_name} vs {b} seed {seed}: {message}");
         }
@@ -376,20 +340,11 @@ mod harness_main {
         let rows = run_pool(&jobs, threads, |&(i, j, seed, a_is_p0)| {
             let (a, b) = (&strategies[i], &strategies[j]);
             let (p0, p1) = if a_is_p0 { (a, b) } else { (b, a) };
-            let config = ArenaConfig {
-                max_ticks,
-                bots: [
-                    bot(0, p0.faction, p0.profile.clone()),
-                    bot(1, p1.faction, p1.profile.clone()),
-                ],
-                scripts: [p0.scripts.clone(), p1.scripts.clone()],
-                ..Default::default()
-            };
-            play(
+            row(
                 (&a.name, if a_is_p0 { 0 } else { 1 }),
                 &b.name,
                 seed,
-                config,
+                play_league_match(p0, p1, seed, max_ticks),
             )
         });
         let names: Vec<String> = strategies.iter().map(|s| s.name.clone()).collect();
@@ -402,35 +357,76 @@ mod harness_main {
 
     fn fights(
         armies: &[Army],
+        defenders: &[Army],
+        defenders_hold: bool,
         seeds: &[u64],
         max_ticks: u64,
         threads: usize,
         out: Option<PathBuf>,
     ) {
-        for a in armies {
+        for a in armies.iter().chain(defenders) {
             eprintln!("  {}: {:?}", a.name, a.units);
         }
-        let mut jobs = Vec::new();
-        for i in 0..armies.len() {
-            for j in (i + 1)..armies.len() {
-                for &seed in seeds {
-                    for a_is_p0 in [true, false] {
-                        jobs.push((i, j, seed, a_is_p0));
-                    }
+        // Defenders come after the armies in one list; a held defender's
+        // name says so in the report.
+        let mut entrants: Vec<Army> = armies.to_vec();
+        let mut held = vec![false; armies.len()];
+        for d in defenders {
+            let mut d = d.clone();
+            let tag = if defenders_hold { "held" } else { "open" };
+            d.name = format!("{} ({tag})", d.name);
+            entrants.push(d);
+            held.push(defenders_hold);
+        }
+        let mut pairs = Vec::new();
+        if defenders.is_empty() {
+            for i in 0..armies.len() {
+                for j in (i + 1)..armies.len() {
+                    pairs.push((i, j));
+                }
+            }
+        } else {
+            for i in 0..armies.len() {
+                for j in armies.len()..entrants.len() {
+                    pairs.push((i, j));
                 }
             }
         }
-        eprintln!("fights: {} armies, {} fights", armies.len(), jobs.len());
-        let push_now = ScriptSource::Inline {
-            name: "fight".into(),
-            source: "ctx:blackboard_set('push_ratio', 0)\nctx:blackboard_set('push_min', 0)\n"
-                .into(),
+        let mut jobs = Vec::new();
+        for &(i, j) in &pairs {
+            for &seed in seeds {
+                for a_is_p0 in [true, false] {
+                    jobs.push((i, j, seed, a_is_p0));
+                }
+            }
+        }
+        eprintln!("fights: {} entrants, {} fights", entrants.len(), jobs.len());
+        // Both sides deploy siege modes near enemies. Attackers push at once;
+        // a held line stays where it spawned and fights what reaches it.
+        let knobs = |source: &str| {
+            Some(vec![
+                ScriptSource::Inline {
+                    name: "fight".into(),
+                    source: format!("ctx:blackboard_set('siege', true)\n{source}"),
+                },
+                ScriptSource::File(strong_dir().join("plan.lua")),
+                ScriptSource::File(strong_dir().join("micro.lua")),
+            ])
         };
-        let scripts = Some(vec![
-            push_now,
-            ScriptSource::File(strong_dir().join("plan.lua")),
-            ScriptSource::File(strong_dir().join("micro.lua")),
-        ]);
+        let push_scripts =
+            knobs("ctx:blackboard_set('push_ratio', 0)\nctx:blackboard_set('push_min', 0)\n");
+        let hold_scripts = knobs(
+            "ctx:blackboard_set('posture', 'hold')\nctx:blackboard_set('push_ratio', 99)\n\
+             ctx:blackboard_set('hold_dist', 0)\nctx:blackboard_set('defend_radius', 0)\n",
+        );
+        let armies = &entrants;
+        let scripts_for = |i: usize| {
+            if held[i] {
+                hold_scripts.clone()
+            } else {
+                push_scripts.clone()
+            }
+        };
         let rows = run_pool(&jobs, threads, |&(i, j, seed, a_is_p0)| {
             let (a, b) = (&armies[i], &armies[j]);
             let (p0, p1) = if a_is_p0 { (a, b) } else { (b, a) };
@@ -458,9 +454,14 @@ mod harness_main {
                     bot(0, p0.faction, faction_personality(p0.faction)),
                     bot(1, p1.faction, faction_personality(p1.faction)),
                 ],
-                scripts: [scripts.clone(), scripts.clone()],
+                scripts: if a_is_p0 {
+                    [scripts_for(i), scripts_for(j)]
+                } else {
+                    [scripts_for(j), scripts_for(i)]
+                },
                 extra_spawns,
                 starting_entities: false,
+                script_phase: script_phase(seed),
                 ..Default::default()
             };
             play(
@@ -476,6 +477,65 @@ mod harness_main {
             .map(|a| (a.name.clone(), a.faction.as_str().to_string()))
             .collect();
         report(&names, &factions, &rows, out);
+    }
+
+    fn trace(p0: &Strategy, p1: &Strategy, seed: u64, every: u64, max_ticks: u64) {
+        let config = ArenaConfig {
+            seed,
+            max_ticks,
+            snapshot_interval: every,
+            bots: [
+                bot(0, p0.faction, p0.profile.clone()),
+                bot(1, p1.faction, p1.profile.clone()),
+            ],
+            scripts: [p0.scripts.clone(), p1.scripts.clone()],
+            ..league_config(seed)
+        };
+        let result = run_arena_match(&config);
+        println!("{} (P0) vs {} (P1), seed {seed}", p0.name, p1.name);
+        for snap in &result.snapshots {
+            for p in &snap.players {
+                let mut units: BTreeMap<&str, u32> = BTreeMap::new();
+                for u in snap
+                    .units
+                    .iter()
+                    .filter(|u| u.owner == p.player_id && !u.is_dead)
+                {
+                    *units.entry(&u.kind).or_default() += 1;
+                }
+                let mut buildings: BTreeMap<String, u32> = BTreeMap::new();
+                for b in snap.buildings.iter().filter(|b| b.owner == p.player_id) {
+                    // `*` under construction, `+n` units queued.
+                    let name = if b.is_under_construction {
+                        format!("{}*", b.kind)
+                    } else if b.queue_length > 0 {
+                        format!("{}+{}", b.kind, b.queue_length)
+                    } else {
+                        b.kind.clone()
+                    };
+                    *buildings.entry(name).or_default() += 1;
+                }
+                println!(
+                    "t{:>5} P{} {:<9} food {:>4} gpu {:>4} supply {:>2}/{:<2} | {:?} | {:?}",
+                    snap.tick,
+                    p.player_id,
+                    p.ai_phase,
+                    p.food,
+                    p.gpu_cores,
+                    p.supply,
+                    p.supply_cap,
+                    buildings,
+                    units
+                );
+            }
+        }
+        for e in result.stats.script_errors.iter().take(5) {
+            println!(
+                "script error {} at {}: {}",
+                e.script_name, e.tick, e.message
+            );
+        }
+        println!("{} at tick {}", result.outcome, result.final_tick);
     }
 
     // -----------------------------------------------------------------------
@@ -494,6 +554,10 @@ mod harness_main {
         p0_win_share: f64,
         timeouts_or_draws: usize,
         games: usize,
+        /// Games that differ from every other game of the same pairing and
+        /// sides in outcome, length or units fielded and lost. A repeat adds
+        /// no information, so standard errors count these.
+        distinct_games: usize,
         /// Per faction, per unit kind: fielded, lost, and share of the faction's fielded units.
         kinds: BTreeMap<String, BTreeMap<String, KindStats>>,
     }
@@ -566,13 +630,24 @@ mod harness_main {
             },
             timeouts_or_draws: draws,
             games: rows.len(),
+            distinct_games: rows
+                .iter()
+                .map(|r| {
+                    serde_json::to_string(&(
+                        &r.a, &r.b, r.a_is_p0, &r.outcome, r.ticks, &r.a_kinds, &r.b_kinds,
+                    ))
+                    .unwrap()
+                })
+                .collect::<std::collections::BTreeSet<_>>()
+                .len(),
             kinds,
         };
 
         // Markdown to stdout.
         println!(
-            "\n## Scores ({} games, {} draws or timeouts, P0 won {:.0}% of decided games)\n",
+            "\n## Scores ({} games, {} distinct, {} draws or timeouts, P0 won {:.0}% of decided games)\n",
             summary.games,
+            summary.distinct_games,
             summary.timeouts_or_draws,
             summary.p0_win_share * 100.0
         );

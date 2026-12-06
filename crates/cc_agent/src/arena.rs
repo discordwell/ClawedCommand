@@ -102,6 +102,12 @@ pub enum ScriptSource {
 pub struct ArenaConfig {
     pub seed: u64,
     pub map_size: (u32, u32),
+    /// Layout the map generator builds around the seed's terrain noise.
+    pub map_template: cc_core::map_gen::MapTemplate,
+    /// Per-player head start on every script's tick counter, so the two
+    /// players' scripts fire on different ticks. Each value is taken modulo
+    /// the script's interval.
+    pub script_phase: [u32; 2],
     pub max_ticks: u64,
     pub output_path: Option<PathBuf>,
     pub bots: [BotConfig; 2],
@@ -124,6 +130,8 @@ impl Default for ArenaConfig {
         Self {
             seed: 42,
             map_size: (64, 64),
+            map_template: cc_core::map_gen::MapTemplate::Valley,
+            script_phase: [0, 0],
             max_ticks: 6000,
             output_path: None,
             bots: [
@@ -579,6 +587,7 @@ pub fn run_arena_match(config: &ArenaConfig) -> ArenaResult {
         width: config.map_size.0,
         height: config.map_size.1,
         seed: config.seed,
+        template: config.map_template,
         ..Default::default()
     };
     let map_def = map_gen::generate_map(&params);
@@ -627,6 +636,10 @@ pub fn run_arena_match(config: &ArenaConfig) -> ArenaResult {
         }
     }
 
+    for reg in &mut all_registrations {
+        let phase = config.script_phase[reg.player_id.min(1) as usize];
+        reg.ticks_since_last_run = phase % reg.tick_interval.max(1);
+    }
     let mut app = make_arena_sim(game_map, config, &map_def, all_registrations);
 
     let mut checker = InvariantChecker::new(map_width, map_height);

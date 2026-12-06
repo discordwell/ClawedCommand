@@ -4,6 +4,8 @@
 pub mod agent_bridge;
 #[cfg(feature = "harness")]
 pub mod arena;
+#[cfg(feature = "harness")]
+pub mod balance;
 pub mod behaviors;
 pub mod construct_mode;
 pub mod decision;
