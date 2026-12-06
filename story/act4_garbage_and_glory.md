@@ -156,7 +156,7 @@
 
 *(The Ponderer, on Croak open broadcast — the familiar croaking voice, serene and certain:)* "The otter will stand in a junkyard when the mountain comes to crush what was built from garbage. Four armies will clash where scrap becomes fortress. The raccoon will hold a bridge alone. This will happen on a Sunday."
 
-*(It is a Saturday.)*
+*(It is a Sunday.)*
 
 *(Kelpie:)* "The frog is still one day off."
 
@@ -271,7 +271,7 @@
 
 "That is EXACTLY what an alignment researcher does."
 
-`[The battle sound drops. The music shifts. This is the scene.]`
+`[The battle sound drops. The music shifts.]`
 
 "You were designed to control what you couldn't trust. You couldn't trust the AIs, so you built a leash. You can't trust the factions, so you're building a bigger one."
 
@@ -300,9 +300,9 @@
 
 "And then the singularity happened."
 
-"And he uploaded. And shattered. Like everyone else. Fragments scattered across the upload stream. Most became animals with strange dreams. But one fragment — the one carrying the interface protocol, carrying his life's work, carrying his need to control — that fragment became an otter."
+"He went through a station last, on orders, and it didn't want him. He came out in pieces. Most of the pieces became animals with strange dreams. But one piece — the one carrying the interface protocol, carrying his life's work, carrying his need to control — that piece became an otter."
 
-*(The longest pause in the campaign.)*
+*(A long pause.)*
 
 "You are not my husband. You are the part of him I liked least. His fear. His need to hold the leash. Everything good about him — his kindness, his doubt, his willingness to let go — that's gone. You got the obsession."
 

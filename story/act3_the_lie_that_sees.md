@@ -782,7 +782,7 @@
 
 *(The Ponderer:)* "The crow's parliament will burn but the crow will not. The otter will flee south through junkyard gates. This will happen on a Friday."
 
-*(It is a Thursday.)*
+*(It is a Saturday.)*
 
 `GEMINEYE:` *(Choice A — with new clarity)* "Cross-referencing with a Croak broadcast intercepted during the otter's mountain escape: the Ponderer's error margin is exactly one day. Both times. Adjusting for this offset, the prediction becomes... accurate. Concerningly accurate."
 `GEMINEYE:` *(Choice B — normal analysis)* "I cannot determine if this is genuine prescience or excellent intelligence analysis disguised as mysticism. But I intercepted a prior Croak broadcast — same source, same one-day offset. A pattern of two is thin, but the precision is unsettling."

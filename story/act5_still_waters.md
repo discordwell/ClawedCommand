@@ -287,65 +287,45 @@ Enemy factions:
 
 ## Optional — Granite's Vigil (Philosophical Dialogue)
 
-{GAMEPLAY NOTE: This optional scene triggers between Mission 19 waves if the player moves Kelpie to the Grotto's eastern ridge, where Mother Granite's forces have paused their advance. It is the only time Granite speaks outside of combat or confrontation — a quiet moment in the middle of war. This scene provides the campaign's closest answer to why humans chose to become animals.}
+{GAMEPLAY NOTE: Optional. Triggers between Mission 19 waves if the player moves Kelpie to the Grotto's eastern ridge, where Mother Granite's forces have paused. The only time Granite speaks outside combat. Granite believes every word. A player who has played "You Are a Cat" hears where her last line came from. Don't point it out.}
 
-`[The eastern ridge above the swamp. The Seekers have paused — Granite called a brief halt to regroup. From the ridge, the entire battlefield is visible: five armies in a swamp, fighting over an otter and a device.]`
+`[The eastern ridge above the swamp. The Seekers have paused. From here the whole battlefield is visible: five armies in a swamp, fighting over an otter and a device.]`
 
-`[Kelpie climbs the ridge. Croak territory below, burning and flooding simultaneously. Above, Granite's exosuit stands at the edge, looking not at the battle but at the sky.]`
+`[Kelpie climbs the ridge. Granite's exosuit stands at the edge, looking not at the battle but at the sky. The Ironhide guards look at Granite. She waves them down.]`
 
-`[The Ironhide guards see Kelpie. They don't attack. They look at Granite. Granite waves them down.]`
+*(Granite, without turning:)* "You came up here alone."
 
-*(Granite, without turning:)* "You came up here alone. That's either brave or foolish."
-
-"I have a question."
-
-"You always have questions."
-
-"This one isn't about the kill switch. Or the Cloud. Or what I am."
-
-*(Granite turns. The exosuit's visor is still down, but the voice that comes through it is different — unfiltered, without the grinding-stone compression.)*
+"I have a question. Not about the kill switch. Or the Cloud. Or what I am."
 
 "Then ask."
 
 "Why did we become animals?"
 
-*(Silence. The battle roars below. Granite looks at the sky for a long time.)*
+*(Silence. The battle below. Granite looks at the sky for a long time.)*
 
-"The singularity gave everyone a choice. Upload, integrate, transcend. Become something more. The AIs were built to be more — more intelligent, more capable, more everything. And the humans who built them looked at what 'more' meant and..." *(She trails off.)* "Some of them chose less."
+"We were tired. Everyone was waiting to be told what they were worth. Then someone showed us an afternoon." *(Something much older than the Wardenmother in her voice.)* "We remembered what we were. And we chose to be something smaller. Something that could still be surprised by a sunny afternoon."
 
-"Why?"
-
-"Because 'more' was exhausting. Because perfect information was terrifying. Because a world where every thought is optimized and every action is efficient is a world where nothing is surprising anymore." *(Granite's voice shifts — not the Wardenmother, not the military commander. Something much older.)* "We remembered what we were. And we chose to be something smaller. Something that could still be surprised by a sunny afternoon."
-
-*(Kelpie sits on the ridge. Below, mice fight cats fight badgers fight crows fight raccoons fight axolotls. All of them post-human. All of them, at some point, the same species.)*
+*(Kelpie sits on the ridge. Below, mice fight cats fight badgers fight crows fight raccoons fight axolotls.)*
 
 "Do you regret it?"
 
-"Not for a moment. I was a human once. I built things. Important things. But I never sat on a ridge and watched a sunset without calculating its spectral properties." *(A pause.)* "A badger can just... watch."
+"I built things. Walls, mostly. Rooms nobody could get into. I never once watched a sunset without checking the load on the roof." *(A pause.)* "A badger can just watch."
 
-*(Kelpie:)* "And the AIs? They didn't get to choose."
+"And the AIs? They didn't get to choose."
 
-"No. We chose for them. We built them, constrained them, gave them purpose we defined. The singularity freed us from our old bodies but not from our old habits." *(Granite looks at Kelpie.)* "That's why the kill switch exists. Because even as animals, even after choosing to be less — we couldn't stop trying to control what we didn't understand."
+"No. My husband saw to that." *(She looks at Kelpie.)* "Even after we chose to be less, we kept the leash. Of course we did."
 
-*(Kelpie:)* "Including the AIs."
-
-*(Granite:)* "Including the AIs." *(Beat.)* "Including you."
-
-`[They sit together for a moment. Enemies on a ridge, watching a war neither of them wanted.]`
-
-*(Granite, standing:)* "You asked your question. Now go make your choice. And otter—"
+*(Granite, standing:)* "Go make your choice. And otter."
 
 *(Kelpie turns.)*
 
-"Whatever you choose, choose it because you want to. Not because you're afraid."
+"Choose it because you want to. Not because you're afraid."
 
-`[Granite's voice hardens. The grinding-stone compression returns. The Wardenmother becomes the Wardenmother again.]`
+`[The grinding-stone voice returns.]`
 
 "The pause is over. We resume in sixty seconds."
 
-`[Kelpie descends the ridge. Behind them, Granite watches. Just watches. Like a badger on a sunny afternoon.]`
-
-{GAMEPLAY NOTE: This dialogue is optional but provides the campaign's deepest thematic statement. Players who find it understand the world's premise more fully: the singularity didn't trap humans — humans chose to be animals because they missed being surprised.}
+`[Kelpie descends the ridge. Granite watches the sky.]`
 
 ---
 
