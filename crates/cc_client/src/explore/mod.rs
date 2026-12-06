@@ -174,6 +174,10 @@ pub struct ExploreState {
     /// A tile the hero should walk to by the shortest way: a left click or a
     /// `MoveHero` effect. Consumed by [`explore_hero_walk`].
     pub walk_to: Option<GridPos>,
+    /// Use this prop or person now, as F would if it were the target ("talk
+    /// to Rex" by voice once Kell stands beside him). Consumed by the tick;
+    /// dropped when the player cannot interact.
+    pub interact_request: Option<String>,
 }
 
 impl ExploreState {
@@ -555,6 +559,12 @@ fn explore_tick(
             && let Some(focus) = state.focus.clone()
         {
             runtime.interact(&focus.id, &mut ctx);
+            state.focus = None;
+        }
+        if let Some(id) = state.interact_request.take()
+            && can_interact
+        {
+            runtime.interact(&id, &mut ctx);
             state.focus = None;
         }
     }

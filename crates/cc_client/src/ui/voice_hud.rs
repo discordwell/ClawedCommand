@@ -38,15 +38,30 @@ impl Plugin for VoiceHudPlugin {
     }
 }
 
-/// Voice goes nowhere while the campaign menu is open; otherwise to the
-/// scene the campaign is in.
+/// Voice goes nowhere while the campaign menu or the pause menu is open;
+/// otherwise to the scene the campaign is in. Any mission with an explore
+/// scene file listens as an explore scene, dream or not.
 fn route_voice_scene(
     campaign: Option<Res<CampaignState>>,
+    pause: Option<Res<crate::ui::pause_menu::PauseMenuOpen>>,
+    explore: Option<Res<crate::explore::ExploreScenes>>,
     mut scene: ResMut<VoiceScene>,
 ) {
     // The title screen, world map and briefings are campaign phases, which
-    // `from_campaign` maps to Off.
-    let next = campaign.map_or(VoiceScene::Rts, |c| VoiceScene::from_campaign(&c));
+    // `from_campaign` maps to Off. Under the pause menu no order may queue.
+    let paused = pause.is_some_and(|p| p.0);
+    let next = match campaign {
+        _ if paused => VoiceScene::Off,
+        Some(c) => match VoiceScene::from_campaign(&c) {
+            VoiceScene::Rts
+                if explore.is_some_and(|e| crate::explore::is_explore_mission(&c, &e)) =>
+            {
+                VoiceScene::Explore
+            }
+            other => other,
+        },
+        None => VoiceScene::Rts,
+    };
     if *scene != next {
         info!("Voice scene: {next:?}");
         *scene = next;

@@ -182,6 +182,12 @@ pub fn pause_menu_closed(open: Option<Res<PauseMenuOpen>>) -> bool {
     !open.is_some_and(|open| open.0)
 }
 
+/// Open the menu and pause the game, as Esc does ("pause" by voice).
+pub fn open_pause_menu(open: &mut PauseMenuOpen, game_state: &mut GameState) {
+    open.0 = true;
+    set_paused(game_state, true);
+}
+
 fn set_paused(game_state: &mut GameState, paused: bool) {
     match (*game_state, paused) {
         (GameState::Playing, true) => *game_state = GameState::Paused,

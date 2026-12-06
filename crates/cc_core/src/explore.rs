@@ -103,6 +103,22 @@ pub struct ExploreScene {
     /// Seed for `Chance` rolls.
     #[serde(default)]
     pub seed: u64,
+    /// Named spots the player can walk to by voice ("go to the gym"):
+    /// rooms and landmarks. Props and people count as places already.
+    #[serde(default)]
+    pub places: Vec<Place>,
+}
+
+/// A named spot for "go to <place>".
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Place {
+    /// What the player calls it: "break room".
+    pub name: String,
+    /// A walkable tile in it.
+    pub pos: GridPos,
+    /// Other names: "kitchen", "galley".
+    #[serde(default)]
+    pub aliases: Vec<String>,
 }
 
 /// Time of day for a scene.
@@ -662,6 +678,7 @@ impl ExploreRuntime {
             cutscenes: Vec::new(),
             rules: Vec::new(),
             seed: 0,
+            places: Vec::new(),
         })
     }
 
@@ -1446,6 +1463,18 @@ pub fn validate_scene(
             && !asset_exists(s)
         {
             errors.push(format!("decor sprite '{s}' does not exist"));
+        }
+    }
+    let mut place_names = HashSet::new();
+    for place in &scene.places {
+        if !place_names.insert(place.name.to_lowercase()) {
+            errors.push(format!("duplicate place '{}'", place.name));
+        }
+        if !can_reach(place.pos) {
+            errors.push(format!(
+                "place '{}' at ({}, {}) cannot be reached from the hero spawn",
+                place.name, place.pos.x, place.pos.y
+            ));
         }
     }
 

@@ -20,3 +20,5 @@ pub mod setup;
 pub mod showcase;
 pub mod ui;
 pub mod voice_demo;
+#[cfg(feature = "native")]
+pub mod voice_scenes;
