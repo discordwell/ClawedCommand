@@ -38,6 +38,9 @@ web-sys = { version = "0.3", features = ["console", "Window", "Storage"] }
 serde-wasm-bindgen = "0.6"
 
 [dev-dependencies]
+# Enables `harness` for this crate's own tests, so `cargo test --workspace`
+# runs the arena tests without a feature flag.
+cc_agent = { path = ".", features = ["harness"] }
 tempfile = "3"
 tokio = { version = "1", features = ["rt", "macros"] }
 

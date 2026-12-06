@@ -23,37 +23,13 @@ use cc_sim::ai::fsm::{AiDifficulty, AiPersonalityProfile, AiPhase, AiState, AiTi
 use cc_sim::harness::invariants::{InvariantChecker, InvariantViolation, Severity};
 use cc_sim::harness::snapshot::capture_snapshot;
 use cc_sim::harness::{
-    MatchOutcome, count_living_entities, determine_leader, headless_despawn_system,
-    spawn_combat_unit, spawn_starting_entities,
+    MatchOutcome, count_living_entities, determine_leader, headless_sim_app, spawn_combat_unit,
+    spawn_starting_entities, step,
 };
-use cc_sim::resources::{
-    CombatStats, CommandQueue, ControlGroups, GameState, MapResource, PlayerResources, SimClock,
-    SpawnPositions, VoiceOverride,
-};
-use cc_sim::systems::{
-    ability_effect_system::ability_effect_system,
-    ability_system::ability_cooldown_system,
-    aura_system::aura_system,
-    builder_system::builder_system,
-    cleanup_system::cleanup_system,
-    combat_system::combat_system,
-    command_system::process_commands,
-    grid_sync_system::grid_sync_system,
-    movement_system::movement_system,
-    production_system::production_system,
-    projectile_system::{ProjectileHit, projectile_system},
-    research_system::research_system,
-    resource_system::gathering_system,
-    stat_modifier_system::stat_modifier_system,
-    status_effect_system::status_effect_system,
-    target_acquisition_system::target_acquisition_system,
-    tick_system::tick_system,
-    tower_combat_system::tower_combat_system,
-    victory_system::victory_system,
-};
+use cc_sim::resources::{CombatStats, GameState, SimClock, SpawnPositions};
 
 use crate::events::ScriptRegistration;
-use crate::runner::{PlayerScriptState, PreviousSnapshots, ScriptRegistry, script_runner_system};
+use crate::runner::{ScriptRegistry, ScriptRunnerPlugin};
 use crate::tool_tier::FactionToolStates;
 
 // ---------------------------------------------------------------------------
@@ -336,28 +312,17 @@ pub fn load_scripts_from_dir(dir: &Path, player_id: u8) -> Vec<ScriptRegistratio
 // World + Schedule construction
 // ---------------------------------------------------------------------------
 
-/// Create a World + Schedule for arena matches (FSM + scripts coexisting).
+/// Build the arena App: the game's own sim plugin set (see
+/// `cc_sim::harness::headless_sim_app`) plus the game's script runner.
 fn make_arena_sim(
     map: GameMap,
     config: &ArenaConfig,
     map_def: &cc_core::map_format::MapDefinition,
     script_registrations: Vec<ScriptRegistration>,
-) -> (World, Schedule) {
-    let mut world = World::new();
-    world.insert_resource(CommandQueue::default());
-    world.insert_resource(SimClock::default());
-    world.insert_resource(ControlGroups::default());
-    world.insert_resource(GameState::Playing);
-    world.insert_resource(CombatStats::default());
-    world.insert_resource(VoiceOverride::default());
-
-    let mut player_res = PlayerResources::default();
-    while player_res.players.len() < 2 {
-        player_res.players.push(Default::default());
-    }
-    world.insert_resource(player_res);
-    world.insert_resource(MapResource { map });
-    world.init_resource::<bevy::prelude::Messages<ProjectileHit>>();
+) -> App {
+    let mut app = headless_sim_app(map, config.seed);
+    app.add_plugins(ScriptRunnerPlugin);
+    let world = app.world_mut();
 
     let spawn_positions: Vec<(u8, GridPos)> = map_def
         .spawn_points
@@ -395,62 +360,19 @@ fn make_arena_sim(
             .collect(),
     };
     world.insert_resource(multi_ai);
-    world.insert_resource(AiState::default());
 
-    // Script runner resources
     let mut registry = ScriptRegistry::default();
     for reg in script_registrations {
         registry.register(reg);
     }
     world.insert_resource(registry);
-    world.insert_resource(PreviousSnapshots::default());
-    world.insert_resource(PlayerScriptState::default());
     world.insert_resource(FactionToolStates::default());
     world.insert_resource(ArenaStats::default());
-
-    // Schedule: tick -> FSM -> process_commands -> sim -> cleanup -> scripts.
-    // Script commands are queued after command processing and run on the next tick.
-    // Split into two chained groups to stay within Bevy's 20-tuple limit.
-    let mut schedule = Schedule::new(FixedUpdate);
-    schedule.add_systems(
-        (
-            tick_system,
-            cc_sim::ai::fsm::multi_ai_decision_system,
-            process_commands,
-            ability_cooldown_system,
-            ability_effect_system,
-            status_effect_system,
-            aura_system,
-            stat_modifier_system,
-            production_system,
-            research_system,
-            gathering_system,
-            target_acquisition_system,
-            combat_system,
-            tower_combat_system,
-            projectile_system,
-            movement_system,
-            builder_system,
-            grid_sync_system,
-        )
-            .chain(),
-    );
-    schedule.add_systems(
-        (cleanup_system, headless_despawn_system)
-            .chain()
-            .after(grid_sync_system),
-    );
-    schedule.add_systems(victory_system.after(headless_despawn_system));
-    schedule.add_systems(
-        script_runner_system
-            .after(victory_system)
-            .run_if(|state: Res<GameState>| *state == GameState::Playing),
-    );
 
     // Spawn starting entities for each player
     for (player_id, spawn_pos) in &spawn_positions {
         let faction = config.bots[*player_id as usize].faction;
-        spawn_starting_entities(&mut world, *player_id, *spawn_pos, faction, map_def);
+        spawn_starting_entities(world, *player_id, *spawn_pos, faction, map_def);
     }
 
     // Spawn extra combat units near each player's HQ
@@ -461,7 +383,7 @@ fn make_arena_sim(
                 let dx = (i % 6) as i32 - 2;
                 let dy = (i / 6) as i32 + 2;
                 let pos = GridPos::new(base_pos.x + dx, base_pos.y + dy);
-                spawn_combat_unit(&mut world, pos, *player_id, *kind);
+                spawn_combat_unit(world, pos, *player_id, *kind);
             }
         }
     }
@@ -472,7 +394,7 @@ fn make_arena_sim(
         let mut building_counts = [0u32; 2];
         for (owner,) in world
             .query_filtered::<(&Owner,), With<UnitType>>()
-            .iter(&world)
+            .iter(world)
         {
             if (owner.player_id as usize) < 2 {
                 unit_counts[owner.player_id as usize] += 1;
@@ -480,7 +402,7 @@ fn make_arena_sim(
         }
         for (owner,) in world
             .query_filtered::<(&Owner,), With<Building>>()
-            .iter(&world)
+            .iter(world)
         {
             if (owner.player_id as usize) < 2 {
                 building_counts[owner.player_id as usize] += 1;
@@ -491,7 +413,7 @@ fn make_arena_sim(
         stats.prev_building_counts = building_counts;
     }
 
-    (world, schedule)
+    app
 }
 
 // ---------------------------------------------------------------------------
@@ -636,7 +558,7 @@ pub fn run_arena_match(config: &ArenaConfig) -> ArenaResult {
         }
     }
 
-    let (mut world, mut schedule) = make_arena_sim(game_map, config, &map_def, all_registrations);
+    let mut app = make_arena_sim(game_map, config, &map_def, all_registrations);
 
     let mut checker = InvariantChecker::new(map_width, map_height);
     let mut snapshots = Vec::new();
@@ -648,9 +570,9 @@ pub fn run_arena_match(config: &ArenaConfig) -> ArenaResult {
 
     for _ in 0..config.max_ticks {
         let tick_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            schedule.run(&mut world);
+            step(&mut app);
         }));
-
+        let world = app.world_mut();
         let tick_after = world.resource::<SimClock>().tick;
 
         if let Err(panic_info) = tick_result {
@@ -670,17 +592,17 @@ pub fn run_arena_match(config: &ArenaConfig) -> ArenaResult {
         }
 
         if tick_after % 10 == 0 {
-            update_arena_stats(&mut world);
+            update_arena_stats(world);
         }
 
         // Capture snapshots at the configured interval
         if config.snapshot_interval > 0 && tick_after % config.snapshot_interval == 0 {
-            let snap = capture_snapshot(&mut world, tick_after);
+            let snap = capture_snapshot(world, tick_after);
             snapshots.push(snap);
         }
 
         if tick_after % 50 == 0 {
-            checker.check_all(&mut world, tick_after);
+            checker.check_all(world, tick_after);
         }
 
         let game_state = *world.resource::<GameState>();
@@ -699,7 +621,7 @@ pub fn run_arena_match(config: &ArenaConfig) -> ArenaResult {
             break;
         }
 
-        if let Some(winner) = check_elimination(&mut world) {
+        if let Some(winner) = check_elimination(world) {
             outcome = MatchOutcome::Victory {
                 winner,
                 tick: tick_after,
@@ -715,9 +637,10 @@ pub fn run_arena_match(config: &ArenaConfig) -> ArenaResult {
         }
     }
 
+    let world = app.world_mut();
     let final_tick = world.resource::<SimClock>().tick;
     if matches!(outcome, MatchOutcome::Timeout { .. }) {
-        let leading = determine_leader(&mut world);
+        let leading = determine_leader(world);
         outcome = MatchOutcome::Timeout {
             tick: final_tick,
             leading_player: leading,
@@ -725,7 +648,7 @@ pub fn run_arena_match(config: &ArenaConfig) -> ArenaResult {
         checker.record_timeout(final_tick);
     }
 
-    update_arena_stats(&mut world);
+    update_arena_stats(world);
 
     let stats = world.resource::<ArenaStats>().clone();
     let wall_time = wall_start.elapsed().as_millis() as u64;
@@ -973,6 +896,40 @@ mod tests {
             result.stats.players[1].units_killed,
             result.stats.players[1].units_lost,
         );
+    }
+
+    /// Regression: the arena used to hand-build its system list and unit spawns,
+    /// which drifted from the game. Every match panicked at tick 1 (no SimRng),
+    /// the stationary timer never ran (counter-turtle bonuses never fired), and
+    /// spawned armies had no abilities.
+    #[test]
+    fn arena_runs_the_game_sim() {
+        let config = ArenaConfig {
+            extra_spawns: vec![(0, UnitKind::Chonk, 1)],
+            ..Default::default()
+        };
+        let map_def = map_gen::generate_map(&MapGenParams {
+            seed: config.seed,
+            ..Default::default()
+        });
+        let mut app = make_arena_sim(map_def.to_game_map(), &config, &map_def, Vec::new());
+        for _ in 0..60 {
+            step(&mut app);
+        }
+        let world = app.world_mut();
+        let (slots, timer) = world
+            .query::<(&UnitType, &AbilitySlots, &StationaryTimer)>()
+            .iter(world)
+            .find(|(unit, _, _)| unit.kind == UnitKind::Chonk)
+            .map(|(_, slots, timer)| (slots.clone(), timer.ticks_stationary))
+            .expect("the spawned Chonk carries abilities and a stationary timer");
+        let ids = slots.slots.map(|slot| slot.id);
+        assert_eq!(
+            ids,
+            cc_core::abilities::unit_abilities(UnitKind::Chonk),
+            "spawned Chonk has its abilities"
+        );
+        assert!(timer > 0, "the stationary timer runs in the arena");
     }
 
     #[test]

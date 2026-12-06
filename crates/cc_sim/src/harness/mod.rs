@@ -25,30 +25,9 @@ use crate::ai::MultiAiState;
 pub use crate::ai::fsm::BotConfig;
 use crate::ai::fsm::{AiDifficulty, AiPersonalityProfile, AiPhase, AiState};
 use crate::resources::{
-    CombatStats, CommandQueue, ControlGroups, GameState, MapResource, PlayerResources, SimClock,
-    SpawnPositions, VoiceOverride,
+    CommandQueue, GameState, MapResource, PlayerResources, SimClock, SpawnPositions,
 };
-use crate::systems::{
-    ability_effect_system::ability_effect_system,
-    ability_system::ability_cooldown_system,
-    aura_system::aura_system,
-    builder_system::builder_system,
-    cleanup_system::cleanup_system,
-    combat_system::combat_system,
-    command_system::process_commands,
-    grid_sync_system::grid_sync_system,
-    movement_system::movement_system,
-    production_system::production_system,
-    projectile_system::{ProjectileHit, projectile_system},
-    research_system::research_system,
-    resource_system::gathering_system,
-    stat_modifier_system::stat_modifier_system,
-    status_effect_system::status_effect_system,
-    target_acquisition_system::target_acquisition_system,
-    tick_system::tick_system,
-    tower_combat_system::tower_combat_system,
-    victory_system::victory_system,
-};
+use crate::systems::{cleanup_system::cleanup_system, victory_system::victory_system};
 
 use invariants::{InvariantChecker, Severity};
 use snapshot::GameStateSnapshot;
@@ -247,8 +226,7 @@ pub fn run_match(config: &HarnessConfig) -> MatchResult {
     let map_width = game_map.width;
     let map_height = game_map.height;
 
-    // Create World + Schedule
-    let (mut world, mut schedule) = make_harness_sim(game_map, config, &map_def);
+    let mut app = make_harness_sim(game_map, config, &map_def);
 
     let mut checker = InvariantChecker::new(map_width, map_height);
     let mut snapshots: Vec<GameStateSnapshot> = Vec::new();
@@ -281,6 +259,7 @@ pub fn run_match(config: &HarnessConfig) -> MatchResult {
 
     // Main simulation loop
     for _ in 0..config.max_ticks {
+        let world = app.world_mut();
         let tick = world.resource::<SimClock>().tick;
 
         // Inject voice commands at the right tick
@@ -289,7 +268,7 @@ pub fn run_match(config: &HarnessConfig) -> MatchResult {
             if injection.tick == tick {
                 let player_units: Vec<(Entity, UnitKind)> = world
                     .query::<(Entity, &Owner, &UnitType)>()
-                    .iter(&mut world)
+                    .iter(world)
                     .filter(|(_, owner, _)| owner.player_id == 0)
                     .map(|(e, _, ut)| (e, ut.kind))
                     .collect();
@@ -305,9 +284,9 @@ pub fn run_match(config: &HarnessConfig) -> MatchResult {
 
         // Run one tick with panic catching
         let tick_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            schedule.run(&mut world);
+            step(&mut app);
         }));
-
+        let world = app.world_mut();
         let tick_after = world.resource::<SimClock>().tick;
 
         if let Err(panic_info) = tick_result {
@@ -328,12 +307,12 @@ pub fn run_match(config: &HarnessConfig) -> MatchResult {
 
         // Invariant checks
         if tick_after % config.invariant_interval == 0 {
-            checker.check_all(&mut world, tick_after);
+            checker.check_all(world, tick_after);
         }
 
         // Snapshot capture
         if tick_after % config.snapshot_interval == 0 {
-            let snap = snapshot::capture_snapshot(&mut world, tick_after);
+            let snap = snapshot::capture_snapshot(world, tick_after);
 
             if let Some(ref dir) = config.output_dir {
                 if let Ok(json) = serde_json::to_string_pretty(&snap) {
@@ -349,7 +328,7 @@ pub fn run_match(config: &HarnessConfig) -> MatchResult {
 
         // Minimap capture
         if tick_after % config.minimap_interval == 0 {
-            let png_data = minimap::render_minimap(&mut world, map_width, map_height);
+            let png_data = minimap::render_minimap(world, map_width, map_height);
 
             if let Some(ref dir) = config.output_dir {
                 let path = dir
@@ -372,7 +351,7 @@ pub fn run_match(config: &HarnessConfig) -> MatchResult {
         }
 
         // Broader elimination check
-        if let Some(winner) = check_elimination(&mut world) {
+        if let Some(winner) = check_elimination(world) {
             outcome = MatchOutcome::Victory {
                 winner,
                 tick: tick_after,
@@ -381,9 +360,10 @@ pub fn run_match(config: &HarnessConfig) -> MatchResult {
         }
     }
 
+    let world = app.world_mut();
     let final_tick = world.resource::<SimClock>().tick;
     if matches!(outcome, MatchOutcome::Timeout { .. }) {
-        let leading = determine_leader(&mut world);
+        let leading = determine_leader(world);
         outcome = MatchOutcome::Timeout {
             tick: final_tick,
             leading_player: leading,
@@ -409,26 +389,46 @@ pub fn run_match(config: &HarnessConfig) -> MatchResult {
 // Setup helpers
 // ---------------------------------------------------------------------------
 
+/// A headless App that runs the game's own sim plugin set (`SimPlugin`: every
+/// sim system in game order, the skirmish AI, the campaign systems) on `map`.
+/// The executor is single-threaded so a seed replays exactly, and dead
+/// entities despawn right after cleanup since there is no client fade.
+/// Step one tick with [`step`].
+pub fn headless_sim_app(map: GameMap, seed: u64) -> App {
+    let mut app = App::new();
+    app.add_plugins(crate::SimPlugin)
+        .insert_resource(MapResource { map })
+        .insert_resource(crate::resources::SimRng::new(seed))
+        .add_systems(
+            FixedUpdate,
+            headless_despawn_system
+                .after(cleanup_system)
+                .before(victory_system),
+        )
+        .edit_schedule(FixedUpdate, |schedule| {
+            schedule.set_executor_kind(bevy::ecs::schedule::ExecutorKind::SingleThreaded);
+        });
+    app
+}
+
+/// Run one sim tick of a [`headless_sim_app`].
+pub fn step(app: &mut App) {
+    app.world_mut().run_schedule(FixedUpdate);
+}
+
 fn make_harness_sim(
     map: GameMap,
     config: &HarnessConfig,
     map_def: &cc_core::map_format::MapDefinition,
-) -> (World, Schedule) {
-    let mut world = World::new();
-    world.insert_resource(CommandQueue::default());
-    world.insert_resource(SimClock::default());
-    world.insert_resource(ControlGroups::default());
-    world.insert_resource(GameState::Playing);
-    world.insert_resource(CombatStats::default());
-    world.insert_resource(VoiceOverride::default());
-    world.init_resource::<Messages<ProjectileHit>>();
+) -> App {
+    let mut app = headless_sim_app(map, config.seed);
+    let world = app.world_mut();
 
     let mut player_res = PlayerResources::default();
     while player_res.players.len() < 2 {
         player_res.players.push(Default::default());
     }
     world.insert_resource(player_res);
-    world.insert_resource(MapResource { map });
 
     let multi_ai = MultiAiState {
         players: config
@@ -448,7 +448,6 @@ fn make_harness_sim(
             .collect(),
     };
     world.insert_resource(multi_ai);
-    world.insert_resource(AiState::default());
 
     let spawn_positions: Vec<(u8, GridPos)> = map_def
         .spawn_points
@@ -459,44 +458,16 @@ fn make_harness_sim(
         positions: spawn_positions.clone(),
     });
 
-    let mut schedule = Schedule::new(FixedUpdate);
-    schedule.add_systems(
-        (
-            tick_system,
-            crate::ai::fsm::multi_ai_decision_system,
-            process_commands,
-            ability_cooldown_system,
-            ability_effect_system,
-            status_effect_system,
-            aura_system,
-            stat_modifier_system,
-            production_system,
-            research_system,
-            gathering_system,
-            target_acquisition_system,
-            combat_system,
-            tower_combat_system,
-            projectile_system,
-            movement_system,
-            builder_system,
-            grid_sync_system,
-            cleanup_system,
-            headless_despawn_system,
-        )
-            .chain(),
-    );
-    schedule.add_systems(victory_system.after(headless_despawn_system));
-
     for (player_id, spawn_pos) in &spawn_positions {
         let idx = *player_id as usize;
         if idx >= config.bots.len() {
             continue; // Skip spawn points for players beyond our bot config
         }
         let faction = config.bots[idx].faction;
-        spawn_starting_entities(&mut world, *player_id, *spawn_pos, faction, map_def);
+        spawn_starting_entities(world, *player_id, *spawn_pos, faction, map_def);
     }
 
-    (world, schedule)
+    app
 }
 
 pub fn spawn_starting_entities(
@@ -574,38 +545,29 @@ pub fn spawn_starting_entities(
     }
 }
 
+/// Spawn a unit exactly as production would, with the owner's completed
+/// upgrades.
 pub fn spawn_combat_unit(
     world: &mut World,
     grid: GridPos,
     player_id: u8,
     kind: UnitKind,
 ) -> Entity {
-    let stats = base_stats(kind);
-    world
-        .spawn((
-            Position {
-                world: WorldPos::from_grid(grid),
-            },
-            Velocity::zero(),
-            GridCell { pos: grid },
-            Owner { player_id },
-            UnitType { kind },
-            Health {
-                current: stats.health,
-                max: stats.health,
-            },
-            MovementSpeed { speed: stats.speed },
-            AttackStats {
-                damage: stats.damage,
-                range: stats.range,
-                attack_speed: stats.attack_speed,
-                cooldown_remaining: 0,
-            },
-            AttackTypeMarker {
-                attack_type: stats.attack_type,
-            },
-        ))
-        .id()
+    let upgrades = world
+        .resource::<PlayerResources>()
+        .players
+        .get(player_id as usize)
+        .map(|p| p.completed_upgrades.clone())
+        .unwrap_or_default();
+    let entity = crate::systems::production_system::spawn_unit(
+        &mut world.commands(),
+        kind,
+        player_id,
+        grid,
+        &upgrades,
+    );
+    world.flush();
+    entity
 }
 
 /// Headless despawn: in the harness there's no client death_fade_system,

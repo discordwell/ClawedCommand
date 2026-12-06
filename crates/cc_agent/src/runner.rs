@@ -325,8 +325,12 @@ impl Plugin for ScriptRunnerPlugin {
             .init_resource::<ManualScriptTriggers>()
             .add_systems(
                 FixedUpdate,
+                // After the FSM too: for the same unit the later command
+                // wins, so a script always overrides the built-in AI.
                 script_runner_system
                     .after(cc_sim::systems::victory_system::victory_system)
+                    .after(cc_sim::ai::fsm::ai_decision_system)
+                    .after(cc_sim::ai::fsm::multi_ai_decision_system)
                     .run_if(|state: Res<cc_sim::resources::GameState>| {
                         *state == cc_sim::resources::GameState::Playing
                     }),

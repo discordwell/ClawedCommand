@@ -1,5 +1,5 @@
 use bevy::prelude::*;
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 
 use crate::pathfinding;
 use crate::resources::{MapResource, PlayerResources};
@@ -15,9 +15,9 @@ use cc_core::components::{
     PocketStashInventory, Position, Producer, ProductionQueue, RallyPoint, ResearchQueue,
     Researcher, ResourceDeposit, ResourceType, SpawnlingCounter, StatModifiers, StaticChargeStacks,
     StationaryTimer, Stealth, StructuralWeaknessTimer, TrinketWardTracker, UnderConstruction,
-    UniqueBuildingLimit, UnitKind, UnitType, Velocity,
+    UniqueBuildingLimit, UnitKind, UnitType, UpgradeType, Velocity,
 };
-use cc_core::coords::WorldPos;
+use cc_core::coords::{GridPos, WorldPos};
 use cc_core::math::Fixed;
 use cc_core::status_effects::StatusEffects;
 use cc_core::terrain::FactionId;
@@ -237,273 +237,15 @@ pub fn production_system(
                 let kind = *unit_kind;
                 queue.queue.pop_front();
 
-                // Spawn the trained unit at the building's position
-                let stats = base_stats(kind);
                 let spawn_grid = pos.world.to_grid();
                 let spawn_world = WorldPos::from_grid(spawn_grid);
-
-                let mut unit_health = Health {
-                    current: stats.health,
-                    max: stats.health,
-                };
-                let mut attack_stats = AttackStats {
-                    damage: stats.damage,
-                    range: stats.range,
-                    attack_speed: stats.attack_speed,
-                    cooldown_remaining: 0,
-                };
-                let mut move_speed = MovementSpeed { speed: stats.speed };
-
-                // Apply completed upgrades to newly spawned unit
-                let player_id = owner.player_id as usize;
-                if let Some(pres) = _player_resources.players.get(player_id) {
-                    apply_upgrades_to_new_unit(
-                        kind,
-                        &pres.completed_upgrades,
-                        &mut unit_health,
-                        &mut attack_stats,
-                        &mut move_speed,
-                    );
-                }
-
-                let mut entity_cmds = commands.spawn((
-                    Position { world: spawn_world },
-                    Velocity::zero(),
-                    GridCell { pos: spawn_grid },
-                    Owner {
-                        player_id: owner.player_id,
-                    },
-                    UnitType { kind },
-                    unit_health,
-                    move_speed,
-                    attack_stats,
-                    AttackTypeMarker {
-                        attack_type: stats.attack_type,
-                    },
-                    AbilitySlots::from_abilities(unit_abilities(kind)),
-                    StatusEffects::default(),
-                    StatModifiers::default(),
-                ));
-
-                // DreamSiegeTimer for Catnappers
-                if kind == UnitKind::Catnapper {
-                    entity_cmds.insert(DreamSiegeTimer::default());
-                }
-
-                // --- Croak spawn-time components ---
-
-                // Regeneron: LimbTracker (starts with full limbs)
-                if kind == UnitKind::Regeneron {
-                    entity_cmds.insert(LimbTracker {
-                        current_limbs: 4,
-                        max_limbs: 4,
-                        regen_ticks: 200,
-                    });
-                }
-
-                // Broodmother: SpawnlingCounter
-                if kind == UnitKind::Broodmother {
-                    entity_cmds.insert(SpawnlingCounter {
-                        count: 0,
-                        spawn_cooldown: 300, // 30s
-                    });
-                }
-
-                // Shellwarden: AncientMoss aura
-                if kind == UnitKind::Shellwarden {
-                    entity_cmds.insert(Aura {
-                        aura_type: AuraType::AncientMoss,
-                        radius: Fixed::from_bits(3 << 16), // 3 tiles
-                        active: true,
-                    });
-                }
-
-                // Bogwhisper: BogSong aura
-                if kind == UnitKind::Bogwhisper {
-                    entity_cmds.insert(Aura {
-                        aura_type: AuraType::BogSong,
-                        radius: Fixed::from_bits(5 << 16), // 5 tiles
-                        active: true,
-                    });
-                }
-
-                // MurkCommander: UndyingPresence aura
-                if kind == UnitKind::MurkCommander {
-                    entity_cmds.insert(Aura {
-                        aura_type: AuraType::UndyingPresence,
-                        radius: Fixed::from_bits(8 << 16), // 8 tiles
-                        active: true,
-                    });
-                }
-
-                // Croaker: BogPatchCounter
-                if kind == UnitKind::Croaker {
-                    entity_cmds.insert(BogPatchCounter {
-                        active_patches: Vec::new(),
-                    });
-                }
-
-                // --- LLAMA spawn-time components ---
-
-                // Scrounger: PocketStashInventory (PocketStash ability)
-                if kind == UnitKind::Scrounger {
-                    entity_cmds.insert(PocketStashInventory::default());
-                }
-
-                // HeapTitan: ScrapArmor aura
-                if kind == UnitKind::HeapTitan {
-                    entity_cmds.insert(Aura {
-                        aura_type: AuraType::ScrapArmorAura,
-                        radius: Fixed::from_bits(4 << 16), // 4 tiles
-                        active: true,
-                    });
-                }
-
-                // PatchPossum: FeignDeathTracker (passive auto-trigger)
-                if kind == UnitKind::PatchPossum {
-                    entity_cmds.insert(FeignDeathTracker::default());
-                }
-
-                // GreaseMonkey: JunkLauncherState (crit tracking)
-                if kind == UnitKind::GreaseMonkey {
-                    entity_cmds.insert(JunkLauncherState::default());
-                }
-
-                // JunkyardKing: OpenSourceUplink aura + FrankensteinTracker
-                if kind == UnitKind::JunkyardKing {
-                    entity_cmds.insert((
-                        Aura {
-                            aura_type: AuraType::OpenSourceUplinkAura,
-                            radius: Fixed::from_bits(8 << 16), // 8 tiles
-                            active: true,
-                        },
-                        FrankensteinTracker::default(),
-                    ));
-                }
-
-                // Chonk passive components: GravitationalChonk aura + NineLives tracker
-                if kind == UnitKind::Chonk {
-                    entity_cmds.insert((
-                        Aura {
-                            aura_type: AuraType::GravitationalChonk,
-                            radius: Fixed::from_bits(3 << 16),
-                            active: true,
-                        },
-                        NineLivesTracker::default(),
-                    ));
-                }
-
-                // --- Murder spawn-time components ---
-
-                // Aerial marker for flying Murder units
-                if matches!(
-                    kind,
-                    UnitKind::MurderScrounger
-                        | UnitKind::Sentinel
-                        | UnitKind::Rookclaw
-                        | UnitKind::Magpike
-                        | UnitKind::Magpyre
-                        | UnitKind::Jaycaller
-                        | UnitKind::Jayflicker
-                        | UnitKind::Hootseer
-                ) {
-                    entity_cmds.insert(Aerial);
-                }
-
-                // Dusktalon: ground-based stealth assassin
-                if kind == UnitKind::Dusktalon {
-                    entity_cmds.insert(Stealth {
-                        stealthed: true,
-                        detection_radius: Fixed::from_bits(3 << 16),
-                    });
-                }
-
-                // Hootseer: DreadAura + PanopticGazeCone
-                if kind == UnitKind::Hootseer {
-                    entity_cmds.insert((
-                        Aura {
-                            aura_type: AuraType::DreadAura,
-                            radius: Fixed::from_bits(5 << 16),
-                            active: true,
-                        },
-                        PanopticGazeCone {
-                            direction: Fixed::ZERO,
-                            half_angle: Fixed::from_bits(1 << 16), // ~1 radian (~57 degrees, half of 120-degree cone)
-                        },
-                    ));
-                }
-
-                // CorvusRex: CorvidNetwork aura
-                if kind == UnitKind::CorvusRex {
-                    entity_cmds.insert(Aura {
-                        aura_type: AuraType::CorvidNetwork,
-                        radius: Fixed::from_bits(10 << 16),
-                        active: true,
-                    });
-                }
-
-                // Magpike: TrinketWard passive tracker
-                if kind == UnitKind::Magpike {
-                    entity_cmds.insert(TrinketWardTracker {
-                        trinkets_collected: 0,
-                    });
-                }
-                // --- StationaryTimer for all combat units ---
-                // Needed for anti-static damage bonus (targets must be trackable).
-                if !kind.is_worker() {
-                    entity_cmds.insert(StationaryTimer::default());
-                }
-                if matches!(
-                    kind,
-                    UnitKind::Ironhide
-                        | UnitKind::Cragback
-                        | UnitKind::Wardenmother
-                        | UnitKind::Gutripper
-                ) {
-                    entity_cmds.insert(HeavyUnit);
-                }
-                if kind == UnitKind::Warden {
-                    entity_cmds.insert(Aura {
-                        aura_type: AuraType::VigilanceAura,
-                        radius: Fixed::from_bits(5 << 16),
-                        active: true,
-                    });
-                }
-                if kind == UnitKind::Wardenmother {
-                    entity_cmds.insert(Aura {
-                        aura_type: AuraType::DeepseekUplinkAura,
-                        radius: Fixed::from_bits(8 << 16),
-                        active: true,
-                    });
-                }
-                if kind == UnitKind::Gutripper {
-                    entity_cmds.insert((
-                        FrenzyStacks::default(),
-                        BloodgreedTracker {
-                            lifesteal_fraction: Fixed::from_num(0.20f32),
-                        },
-                    ));
-                }
-
-                // --- The Clawed (Mice) spawn-time components ---
-                if kind == UnitKind::Gnawer {
-                    entity_cmds.insert(StructuralWeaknessTimer::default());
-                }
-                if kind == UnitKind::Sparks {
-                    entity_cmds.insert(StaticChargeStacks::default());
-                }
-                if kind == UnitKind::Plaguetail {
-                    entity_cmds.insert(ContagionCloudOnDeath);
-                }
-                if kind == UnitKind::WarrenMarshal {
-                    entity_cmds.insert(Aura {
-                        aura_type: AuraType::RallyTheSwarm,
-                        radius: Fixed::from_bits(6 << 16),
-                        active: true,
-                    });
-                }
-
-                let new_entity = entity_cmds.id();
+                let no_upgrades = std::collections::HashSet::new();
+                let upgrades = _player_resources
+                    .players
+                    .get(owner.player_id as usize)
+                    .map_or(&no_upgrades, |p| &p.completed_upgrades);
+                let new_entity =
+                    spawn_unit(&mut commands, kind, owner.player_id, spawn_grid, upgrades);
 
                 let faction = FactionId::for_player(owner.player_id);
 
@@ -553,6 +295,276 @@ pub fn production_system(
             }
         }
     }
+}
+
+/// Spawn a unit the way a finished production queue does: base stats with the
+/// owner's completed upgrades, abilities, status effects, and each kind's
+/// spawn-time components (auras, trackers, markers). Anything that puts a unit
+/// on the field outside production (headless armies, tests) calls this, so a
+/// spawned unit cannot drift from a trained one.
+pub fn spawn_unit(
+    commands: &mut Commands,
+    kind: UnitKind,
+    player_id: u8,
+    spawn_grid: GridPos,
+    upgrades: &HashSet<UpgradeType>,
+) -> Entity {
+    let stats = base_stats(kind);
+    let spawn_world = WorldPos::from_grid(spawn_grid);
+
+    let mut unit_health = Health {
+        current: stats.health,
+        max: stats.health,
+    };
+    let mut attack_stats = AttackStats {
+        damage: stats.damage,
+        range: stats.range,
+        attack_speed: stats.attack_speed,
+        cooldown_remaining: 0,
+    };
+    let mut move_speed = MovementSpeed { speed: stats.speed };
+
+    apply_upgrades_to_new_unit(
+        kind,
+        upgrades,
+        &mut unit_health,
+        &mut attack_stats,
+        &mut move_speed,
+    );
+
+    let mut entity_cmds = commands.spawn((
+        Position { world: spawn_world },
+        Velocity::zero(),
+        GridCell { pos: spawn_grid },
+        Owner { player_id },
+        UnitType { kind },
+        unit_health,
+        move_speed,
+        attack_stats,
+        AttackTypeMarker {
+            attack_type: stats.attack_type,
+        },
+        AbilitySlots::from_abilities(unit_abilities(kind)),
+        StatusEffects::default(),
+        StatModifiers::default(),
+    ));
+
+    // DreamSiegeTimer for Catnappers
+    if kind == UnitKind::Catnapper {
+        entity_cmds.insert(DreamSiegeTimer::default());
+    }
+
+    // --- Croak spawn-time components ---
+
+    // Regeneron: LimbTracker (starts with full limbs)
+    if kind == UnitKind::Regeneron {
+        entity_cmds.insert(LimbTracker {
+            current_limbs: 4,
+            max_limbs: 4,
+            regen_ticks: 200,
+        });
+    }
+
+    // Broodmother: SpawnlingCounter
+    if kind == UnitKind::Broodmother {
+        entity_cmds.insert(SpawnlingCounter {
+            count: 0,
+            spawn_cooldown: 300, // 30s
+        });
+    }
+
+    // Shellwarden: AncientMoss aura
+    if kind == UnitKind::Shellwarden {
+        entity_cmds.insert(Aura {
+            aura_type: AuraType::AncientMoss,
+            radius: Fixed::from_bits(3 << 16), // 3 tiles
+            active: true,
+        });
+    }
+
+    // Bogwhisper: BogSong aura
+    if kind == UnitKind::Bogwhisper {
+        entity_cmds.insert(Aura {
+            aura_type: AuraType::BogSong,
+            radius: Fixed::from_bits(5 << 16), // 5 tiles
+            active: true,
+        });
+    }
+
+    // MurkCommander: UndyingPresence aura
+    if kind == UnitKind::MurkCommander {
+        entity_cmds.insert(Aura {
+            aura_type: AuraType::UndyingPresence,
+            radius: Fixed::from_bits(8 << 16), // 8 tiles
+            active: true,
+        });
+    }
+
+    // Croaker: BogPatchCounter
+    if kind == UnitKind::Croaker {
+        entity_cmds.insert(BogPatchCounter {
+            active_patches: Vec::new(),
+        });
+    }
+
+    // --- LLAMA spawn-time components ---
+
+    // Scrounger: PocketStashInventory (PocketStash ability)
+    if kind == UnitKind::Scrounger {
+        entity_cmds.insert(PocketStashInventory::default());
+    }
+
+    // HeapTitan: ScrapArmor aura
+    if kind == UnitKind::HeapTitan {
+        entity_cmds.insert(Aura {
+            aura_type: AuraType::ScrapArmorAura,
+            radius: Fixed::from_bits(4 << 16), // 4 tiles
+            active: true,
+        });
+    }
+
+    // PatchPossum: FeignDeathTracker (passive auto-trigger)
+    if kind == UnitKind::PatchPossum {
+        entity_cmds.insert(FeignDeathTracker::default());
+    }
+
+    // GreaseMonkey: JunkLauncherState (crit tracking)
+    if kind == UnitKind::GreaseMonkey {
+        entity_cmds.insert(JunkLauncherState::default());
+    }
+
+    // JunkyardKing: OpenSourceUplink aura + FrankensteinTracker
+    if kind == UnitKind::JunkyardKing {
+        entity_cmds.insert((
+            Aura {
+                aura_type: AuraType::OpenSourceUplinkAura,
+                radius: Fixed::from_bits(8 << 16), // 8 tiles
+                active: true,
+            },
+            FrankensteinTracker::default(),
+        ));
+    }
+
+    // Chonk passive components: GravitationalChonk aura + NineLives tracker
+    if kind == UnitKind::Chonk {
+        entity_cmds.insert((
+            Aura {
+                aura_type: AuraType::GravitationalChonk,
+                radius: Fixed::from_bits(3 << 16),
+                active: true,
+            },
+            NineLivesTracker::default(),
+        ));
+    }
+
+    // --- Murder spawn-time components ---
+
+    // Aerial marker for flying Murder units
+    if matches!(
+        kind,
+        UnitKind::MurderScrounger
+            | UnitKind::Sentinel
+            | UnitKind::Rookclaw
+            | UnitKind::Magpike
+            | UnitKind::Magpyre
+            | UnitKind::Jaycaller
+            | UnitKind::Jayflicker
+            | UnitKind::Hootseer
+    ) {
+        entity_cmds.insert(Aerial);
+    }
+
+    // Dusktalon: ground-based stealth assassin
+    if kind == UnitKind::Dusktalon {
+        entity_cmds.insert(Stealth {
+            stealthed: true,
+            detection_radius: Fixed::from_bits(3 << 16),
+        });
+    }
+
+    // Hootseer: DreadAura + PanopticGazeCone
+    if kind == UnitKind::Hootseer {
+        entity_cmds.insert((
+            Aura {
+                aura_type: AuraType::DreadAura,
+                radius: Fixed::from_bits(5 << 16),
+                active: true,
+            },
+            PanopticGazeCone {
+                direction: Fixed::ZERO,
+                half_angle: Fixed::from_bits(1 << 16), // ~1 radian (~57 degrees, half of 120-degree cone)
+            },
+        ));
+    }
+
+    // CorvusRex: CorvidNetwork aura
+    if kind == UnitKind::CorvusRex {
+        entity_cmds.insert(Aura {
+            aura_type: AuraType::CorvidNetwork,
+            radius: Fixed::from_bits(10 << 16),
+            active: true,
+        });
+    }
+
+    // Magpike: TrinketWard passive tracker
+    if kind == UnitKind::Magpike {
+        entity_cmds.insert(TrinketWardTracker {
+            trinkets_collected: 0,
+        });
+    }
+    // --- StationaryTimer for all combat units ---
+    // Needed for anti-static damage bonus (targets must be trackable).
+    if !kind.is_worker() {
+        entity_cmds.insert(StationaryTimer::default());
+    }
+    if matches!(
+        kind,
+        UnitKind::Ironhide | UnitKind::Cragback | UnitKind::Wardenmother | UnitKind::Gutripper
+    ) {
+        entity_cmds.insert(HeavyUnit);
+    }
+    if kind == UnitKind::Warden {
+        entity_cmds.insert(Aura {
+            aura_type: AuraType::VigilanceAura,
+            radius: Fixed::from_bits(5 << 16),
+            active: true,
+        });
+    }
+    if kind == UnitKind::Wardenmother {
+        entity_cmds.insert(Aura {
+            aura_type: AuraType::DeepseekUplinkAura,
+            radius: Fixed::from_bits(8 << 16),
+            active: true,
+        });
+    }
+    if kind == UnitKind::Gutripper {
+        entity_cmds.insert((
+            FrenzyStacks::default(),
+            BloodgreedTracker {
+                lifesteal_fraction: Fixed::from_num(0.20f32),
+            },
+        ));
+    }
+
+    // --- The Clawed (Mice) spawn-time components ---
+    if kind == UnitKind::Gnawer {
+        entity_cmds.insert(StructuralWeaknessTimer::default());
+    }
+    if kind == UnitKind::Sparks {
+        entity_cmds.insert(StaticChargeStacks::default());
+    }
+    if kind == UnitKind::Plaguetail {
+        entity_cmds.insert(ContagionCloudOnDeath);
+    }
+    if kind == UnitKind::WarrenMarshal {
+        entity_cmds.insert(Aura {
+            aura_type: AuraType::RallyTheSwarm,
+            radius: Fixed::from_bits(6 << 16),
+            active: true,
+        });
+    }
+
+    entity_cmds.id()
 }
 
 fn pathing_components(

@@ -1878,6 +1878,7 @@ dependencies = [
  "async-channel",
  "async-trait",
  "bevy",
+ "cc_agent",
  "cc_core",
  "cc_sim",
  "clap",
@@ -1952,6 +1953,7 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "cc_core",
+ "cc_sim",
  "clap",
  "image",
  "log",
