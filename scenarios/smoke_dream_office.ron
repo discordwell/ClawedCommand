@@ -10,7 +10,9 @@ Scenario(
         Shot("01_briefing"),
         Click(UiText("BEGIN MISSION")),
         WaitUntil(Phase(InMission), 5),
-        WaitUntil(DialogueActive, 10),
+        // The opening dialogue fires at tick 5, and only if the mission began before then (see
+        // bug_opening_dialogue_after_briefing.ron). Read through it if it is up.
+        WaitUntil(SimTick(6), 5),
         PressUntil(Space, Not(DialogueActive), 40),
         WaitUntil(TextVisible("SESSION 0/20"), 5),
         Click(Grid(40, 34)),

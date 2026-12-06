@@ -1,5 +1,6 @@
 // Canyon battle smoke: the demo mission loads into play, the simulation runs, the player's
-// formation script sends the cats forward, and both armies are on the field.
+// formation script sends the cats forward, both armies are on the field, and typed text
+// reaches the AI prompt (opened with /, closed with Escape).
 Scenario(
     args: ["--demo", "canyon", "1"],
     timeout_secs: 180,
@@ -13,5 +14,12 @@ Scenario(
         ])),
         Assert(TextVisible("Supply:")),
         Shot("canyon"),
+        Key(Slash),
+        WaitUntil(TextVisible("> _"), 2),
+        TypeText("hold the line"),
+        WaitUntil(TextVisible("> hold the line_"), 2),
+        Shot("prompt_typed"),
+        Key(Escape),
+        WaitUntil(Not(TextVisible("hold the line")), 2),
     ],
 )

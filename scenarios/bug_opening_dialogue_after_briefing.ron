@@ -1,0 +1,19 @@
+// Known bug, expected to FAIL until it is fixed (found by the harness on 2026-12-05).
+// A player who reads the dream office briefing card for a few seconds never gets the opening
+// dialogue: the sim clock runs during Briefing, `trigger_check_system` skips every phase but
+// InMission, and `AtTick(5)` matches only the exact tick, so tick 5 passes unseen.
+// (crates/cc_sim/src/campaign/triggers.rs, owned by the lifecycle stream.)
+Scenario(
+    args: ["--demo", "dream", "office"],
+    timeout_secs: 120,
+    steps: [
+        WaitUntil(LoadingDone, 900),
+        WaitUntil(TextVisible("BEGIN MISSION"), 10),
+        // Read the briefing like a person would.
+        Wait(3),
+        Click(UiText("BEGIN MISSION")),
+        WaitUntil(Phase(InMission), 5),
+        WaitUntil(DialogueActive, 10),
+        Shot("opening_dialogue"),
+    ],
+)

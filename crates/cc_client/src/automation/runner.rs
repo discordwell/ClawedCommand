@@ -513,6 +513,21 @@ fn send_key(world: &mut World, key_code: KeyCode, state: ButtonState) {
     send_keyboard(world, key_code, logical_key, text, state);
 }
 
+/// Punctuation keys of a US keyboard and the character each types unshifted.
+const PUNCTUATION: [(KeyCode, char); 11] = [
+    (KeyCode::Slash, '/'),
+    (KeyCode::Minus, '-'),
+    (KeyCode::Equal, '='),
+    (KeyCode::Comma, ','),
+    (KeyCode::Period, '.'),
+    (KeyCode::Semicolon, ';'),
+    (KeyCode::Quote, '\''),
+    (KeyCode::BracketLeft, '['),
+    (KeyCode::BracketRight, ']'),
+    (KeyCode::Backslash, '\\'),
+    (KeyCode::Backquote, '`'),
+];
+
 fn send_char(world: &mut World, c: char, state: ButtonState) {
     let key_code = match c {
         ' ' => KeyCode::Space,
@@ -520,7 +535,11 @@ fn send_char(world: &mut World, c: char, state: ButtonState) {
             key_code_from_name(&format!("Key{}", c.to_ascii_uppercase())).unwrap()
         }
         c if c.is_ascii_digit() => key_code_from_name(&format!("Digit{c}")).unwrap(),
-        _ => KeyCode::Unidentified(NativeKeyCode::Unidentified),
+        c => PUNCTUATION
+            .iter()
+            .find(|(_, p)| *p == c)
+            .map(|(k, _)| *k)
+            .unwrap_or(KeyCode::Unidentified(NativeKeyCode::Unidentified)),
     };
     let logical = if c == ' ' {
         Key::Space
@@ -579,6 +598,9 @@ fn logical_key(code: KeyCode) -> (Key, Option<String>) {
         KeyCode::F11 => Key::F11,
         KeyCode::F12 => Key::F12,
         _ => {
+            if let Some((_, c)) = PUNCTUATION.iter().find(|(k, _)| *k == code) {
+                return (Key::Character(c.to_string().into()), Some(c.to_string()));
+            }
             let name = format!("{code:?}");
             let ch = name
                 .strip_prefix("Key")
@@ -779,6 +801,7 @@ mod tests {
         assert!(matches!(logical_key(KeyCode::Space), (Key::Space, Some(t)) if t == " "));
         assert!(matches!(logical_key(KeyCode::Enter), (Key::Enter, None)));
         assert!(matches!(logical_key(KeyCode::F12), (Key::F12, None)));
+        assert!(matches!(logical_key(KeyCode::Slash), (Key::Character(c), Some(t)) if c == "/" && t == "/"));
         assert!(matches!(logical_key(KeyCode::ShiftLeft), (Key::Unidentified(_), None)));
     }
 }
