@@ -236,7 +236,12 @@
     ],
     briefing_text: "Running battle south through collapsing terrain. The ground opens behind you and the enemy presses from the north. Reach Croak territory before the world swallows the path. Ringtail will hold the crossing.",
     debrief_text: "The swamplands close around Kelpie like a dark embrace. Behind them, the bridge is gone, buried under lava and rubble. Ringtail's last stand echoes in the silence. The raccoons held the line.",
-    next_mission: Fixed("act5_m1_grotto_assembly"),
+    // Le Chat offers "You Are a Cat" here, once (story/canon_bible.md, Placement).
+    next_mission: Branching(
+        flag: "yaac_complete",
+        on_true: "act5_m1_grotto_assembly",
+        on_false: "you_are_a_cat",
+    ),
     mutators: [
         LavaRise(
             interval_ticks: 30,
