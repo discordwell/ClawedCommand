@@ -47,24 +47,24 @@ pub fn base_stats(kind: UnitKind) -> UnitBaseStats {
         UnitKind::Chonk => UnitBaseStats {
             health: Fixed::from_bits(300 << 16), // 300
             speed: Fixed::from_bits(5242),       // 0.08
-            damage: Fixed::from_bits(12 << 16),  // 12
+            damage: Fixed::from_bits(15 << 16),  // 15 (was 12, balance 2026-12)
             range: Fixed::from_bits(1 << 16),    // 1
             attack_speed: 20,
             attack_type: AttackType::Melee,
             food_cost: 150,
-            gpu_cost: 25,
+            gpu_cost: 10, // was 25 (balance 2026-12)
             supply_cost: 3,
             train_time: 120,
         },
         UnitKind::FlyingFox => UnitBaseStats {
-            health: Fixed::from_bits(80 << 16), // 80 (was 50)
-            speed: Fixed::from_bits(14745),     // 0.225
-            damage: Fixed::from_bits(10 << 16), // 10 (was 6), DPS 8.3
-            range: Fixed::from_bits(2 << 16),   // 2
-            attack_speed: 12,
+            health: Fixed::from_bits(110 << 16), // 110 (was 80, balance 2026-12)
+            speed: Fixed::from_bits(14745),      // 0.225
+            damage: Fixed::from_bits(12 << 16),  // 12 (was 10, balance 2026-12)
+            range: Fixed::from_bits(2 << 16),    // 2
+            attack_speed: 10,                    // was 12 (balance 2026-12)
             attack_type: AttackType::Ranged,
-            food_cost: 100,
-            gpu_cost: 25,
+            food_cost: 75, // was 100 (balance 2026-12)
+            gpu_cost: 30,  // was 25 (balance 2026-12)
             supply_cost: 2,
             train_time: 80,
         },
@@ -83,24 +83,24 @@ pub fn base_stats(kind: UnitKind) -> UnitBaseStats {
         UnitKind::Yowler => UnitBaseStats {
             health: Fixed::from_bits(90 << 16), // 90
             speed: Fixed::from_bits(9175),      // 0.14
-            damage: Fixed::from_bits(5 << 16),  // 5
+            damage: Fixed::from_bits(8 << 16),  // 8 (was 5, balance 2026-12)
             range: Fixed::from_bits(4 << 16),   // 4
             attack_speed: 15,
             attack_type: AttackType::Ranged,
-            food_cost: 100,
-            gpu_cost: 50,
+            food_cost: 75, // was 100 (balance 2026-12)
+            gpu_cost: 50,  // was 50 (balance 2026-12)
             supply_cost: 2,
             train_time: 100,
         },
         UnitKind::Mouser => UnitBaseStats {
-            health: Fixed::from_bits(75 << 16), // 75 (was 55)
+            health: Fixed::from_bits(75 << 16), // 75 (was 75, balance 2026-12)
             speed: Fixed::from_bits(13107),     // 0.20
             damage: Fixed::from_bits(10 << 16), // 10
             range: Fixed::from_bits(1 << 16),   // 1
             attack_speed: 8,
             attack_type: AttackType::Melee,
-            food_cost: 75,
-            gpu_cost: 25,
+            food_cost: 60, // was 75 (balance 2026-12)
+            gpu_cost: 30,  // was 25 (balance 2026-12)
             supply_cost: 1,
             train_time: 60,
         },
@@ -111,8 +111,8 @@ pub fn base_stats(kind: UnitKind) -> UnitBaseStats {
             range: Fixed::from_bits(2 << 16),    // 2
             attack_speed: 30,
             attack_type: AttackType::Ranged,
-            food_cost: 200,
-            gpu_cost: 50,
+            food_cost: 125, // was 200 (balance 2026-12)
+            gpu_cost: 100,  // was 50 (balance 2026-12)
             supply_cost: 3,
             train_time: 150,
         },
@@ -123,8 +123,8 @@ pub fn base_stats(kind: UnitKind) -> UnitBaseStats {
             range: Fixed::from_bits(1 << 16),   // 1
             attack_speed: 25,
             attack_type: AttackType::Melee,
-            food_cost: 125,
-            gpu_cost: 50,
+            food_cost: 75, // was 125 (balance 2026-12)
+            gpu_cost: 75,  // was 50 (balance 2026-12)
             supply_cost: 2,
             train_time: 100,
         },
@@ -505,11 +505,11 @@ pub fn base_stats(kind: UnitKind) -> UnitBaseStats {
             train_time: 35,
         },
         UnitKind::Swarmer => UnitBaseStats {
-            health: Fixed::from_bits(70 << 16), // 70 (was 45)
+            health: Fixed::from_bits(40 << 16), // 40 (was 70, balance 2026-12)
             speed: Fixed::from_bits(13107),     // 0.20 (was 0.15)
-            damage: Fixed::from_bits(7 << 16),  // 7 (was 5)
+            damage: Fixed::from_bits(4 << 16),  // 4 (was 7, balance 2026-12)
             range: Fixed::from_bits(1 << 16),   // 1
-            attack_speed: 6,                    // was 8 (DPS 1.17)
+            attack_speed: 9,                    // was 6 (balance 2026-12)
             attack_type: AttackType::Melee,
             food_cost: 40,
             gpu_cost: 0,
@@ -517,9 +517,9 @@ pub fn base_stats(kind: UnitKind) -> UnitBaseStats {
             train_time: 30,
         },
         UnitKind::Gnawer => UnitBaseStats {
-            health: Fixed::from_bits(55 << 16), // 55
+            health: Fixed::from_bits(65 << 16), // 65 (was 55, balance 2026-12)
             speed: Fixed::from_bits(6553),      // 0.10
-            damage: Fixed::from_bits(6 << 16),  // 6
+            damage: Fixed::from_bits(7 << 16),  // 7 (was 6, balance 2026-12)
             range: Fixed::from_bits(1 << 16),   // 1
             attack_speed: 12,
             attack_type: AttackType::Melee,
@@ -529,14 +529,14 @@ pub fn base_stats(kind: UnitKind) -> UnitBaseStats {
             train_time: 45,
         },
         UnitKind::Shrieker => UnitBaseStats {
-            health: Fixed::from_bits(45 << 16), // 45
+            health: Fixed::from_bits(40 << 16), // 40 (was 45, balance 2026-12)
             speed: Fixed::from_bits(9175),      // 0.14
-            damage: Fixed::from_bits(8 << 16),  // 8
+            damage: Fixed::from_bits(6 << 16),  // 6 (was 8, balance 2026-12)
             range: Fixed::from_bits(3 << 16),   // 3
             attack_speed: 10,
             attack_type: AttackType::Ranged,
-            food_cost: 55,
-            gpu_cost: 0,
+            food_cost: 45, // was 55 (balance 2026-12)
+            gpu_cost: 25,  // was 0 (balance 2026-12)
             supply_cost: 1,
             train_time: 40,
         },
@@ -555,24 +555,24 @@ pub fn base_stats(kind: UnitKind) -> UnitBaseStats {
         UnitKind::Sparks => UnitBaseStats {
             health: Fixed::from_bits(50 << 16), // 50 (was 40)
             speed: Fixed::from_bits(11141),     // 0.17
-            damage: Fixed::from_bits(10 << 16), // 10 (was 7)
+            damage: Fixed::from_bits(8 << 16),  // 8 (was 10, balance 2026-12)
             range: Fixed::from_bits(4 << 16),   // 4 (was 2)
             attack_speed: 10,                   // was 12 (DPS 1.0)
             attack_type: AttackType::Ranged,
-            food_cost: 60,
+            food_cost: 70, // was 60 (balance 2026-12)
             gpu_cost: 0,
             supply_cost: 1,
             train_time: 50, // gpu 15→0
         },
         UnitKind::Quillback => UnitBaseStats {
-            health: Fixed::from_bits(200 << 16), // 200
+            health: Fixed::from_bits(250 << 16), // 250 (was 200, balance 2026-12)
             speed: Fixed::from_bits(3932),       // 0.06
-            damage: Fixed::from_bits(10 << 16),  // 10
+            damage: Fixed::from_bits(14 << 16),  // 14 (was 10, balance 2026-12)
             range: Fixed::from_bits(1 << 16),    // 1
             attack_speed: 18,
             attack_type: AttackType::Melee,
-            food_cost: 100,
-            gpu_cost: 15,
+            food_cost: 70, // was 100 (balance 2026-12)
+            gpu_cost: 40,  // was 15 (balance 2026-12)
             supply_cost: 2,
             train_time: 80,
         },
@@ -583,19 +583,19 @@ pub fn base_stats(kind: UnitKind) -> UnitBaseStats {
             range: Fixed::from_bits(4 << 16),   // 4
             attack_speed: 14,
             attack_type: AttackType::Ranged,
-            food_cost: 70,
-            gpu_cost: 30,
+            food_cost: 50, // was 70 (balance 2026-12)
+            gpu_cost: 40,  // was 30 (balance 2026-12)
             supply_cost: 2,
             train_time: 65,
         },
         UnitKind::Plaguetail => UnitBaseStats {
-            health: Fixed::from_bits(60 << 16), // 60
+            health: Fixed::from_bits(50 << 16), // 50 (was 60, balance 2026-12)
             speed: Fixed::from_bits(7209),      // 0.11
-            damage: Fixed::from_bits(10 << 16), // 10 (was 6)
+            damage: Fixed::from_bits(7 << 16),  // 7 (was 10, balance 2026-12)
             range: Fixed::from_bits(4 << 16),   // 4 (was 2)
             attack_speed: 12,
             attack_type: AttackType::Ranged,
-            food_cost: 45,
+            food_cost: 60, // was 45 (balance 2026-12)
             gpu_cost: 0,
             supply_cost: 1,
             train_time: 40,

@@ -665,7 +665,7 @@ pub fn ability_def(id: AbilityId) -> AbilityDef {
         AbilityId::SonicBarrage => AbilityDef {
             id,
             activation: Activated,
-            cooldown_ticks: 150, // 15s
+            cooldown_ticks: 200, // 20s (was 15s, balance 2026-12)
             gpu_cost: 0,
             duration_ticks: 10,               // 1s channel
             range: Fixed::from_bits(8 << 16), // 8 tiles

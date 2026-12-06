@@ -29,9 +29,9 @@ use cc_core::tuning::{
     HAIRBALL_DURATION_TICKS, LIMB_TOSS_DAMAGE, QUILL_BURST_DAMAGE, QUILL_BURST_RADIUS,
     REGURGITATE_DAMAGE, SALVAGE_TURRET_DAMAGE, SCORCHED_EARTH_DAMAGE, SCORCHED_EARTH_RADIUS,
     SEISMIC_SLAM_STUN_TICKS, SHAPED_CHARGE_BUILDING_MULT, SHAPED_CHARGE_DAMAGE,
-    SHAPED_CHARGE_RADIUS, SHORT_CIRCUIT_SILENCE_TICKS, SILENT_STRIKE_DAMAGE, SONIC_SPIT_STUN_TICKS,
-    TALON_DIVE_DAMAGE, TALON_DIVE_RADIUS, VENOMSTRIKE_DAMAGE, VENOMSTRIKE_WATERLOGGED_TICKS,
-    WRECK_BALL_DAMAGE, WRECK_BALL_RADIUS,
+    SHAPED_CHARGE_RADIUS, SHORT_CIRCUIT_SILENCE_TICKS, SILENT_STRIKE_DAMAGE, SONIC_BARRAGE_DAMAGE,
+    SONIC_SPIT_STUN_TICKS, TALON_DIVE_DAMAGE, TALON_DIVE_RADIUS, VENOMSTRIKE_DAMAGE,
+    VENOMSTRIKE_WATERLOGGED_TICKS, WRECK_BALL_DAMAGE, WRECK_BALL_RADIUS,
 };
 
 fn owner_matches_issuer(owner: Option<&Owner>, issuer_player_id: Option<u8>) -> bool {
@@ -965,7 +965,7 @@ pub fn process_commands(
                                         target_pos,
                                         range: def.range,
                                         width: FIXED_ONE, // 1-tile wide
-                                        damage: Fixed::from_num(20),
+                                        damage: SONIC_BARRAGE_DAMAGE,
                                         building_multiplier: FIXED_ONE,
                                         source_owner: owner_player_id,
                                     });

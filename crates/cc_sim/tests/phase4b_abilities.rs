@@ -436,6 +436,8 @@ fn test_dream_siege_ramps_damage() {
     let target = spawn_unit(&mut world, GridPos::new(6, 5), 1, UnitKind::Chonk);
     world.get_mut::<Health>(target).unwrap().current = Fixed::from_num(5000);
     world.get_mut::<Health>(target).unwrap().max = Fixed::from_num(5000);
+    // A harmless target: damage to the Catnapper resets the ramp under test.
+    world.get_mut::<AttackStats>(target).unwrap().damage = Fixed::ZERO;
     issue_attack(&mut world, &[catnapper], target);
     run_ticks(&mut world, &mut schedule, 35);
     let hp_after_first = world.get::<Health>(target).unwrap().current;

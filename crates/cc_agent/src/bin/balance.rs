@@ -67,7 +67,7 @@ mod harness_main {
             armies: String,
             #[arg(long, default_value = "1-10")]
             seeds: String,
-            /// Army value in food, counting 1 GPU as 2 food and 1 supply as 8 food.
+            /// Army value in food, counting 1 GPU as 1 food and 1 supply as 8 food.
             #[arg(long, default_value_t = 1500)]
             budget: u32,
             #[arg(long, default_value_t = 3000)]
@@ -177,8 +177,11 @@ mod harness_main {
             };
             let faction = faction(&tag("faction").expect("strategy needs -- @faction:"));
             let mut profile = faction_personality(faction);
-            // The plan script decides when to attack; the FSM keeps producing.
-            profile.attack_threshold = 999;
+            // The FSM leaves BuildUp at half this army size and only builds
+            // tech in MidGame, so the threshold paces its tech. The plan
+            // script overrides its attack orders for every free unit.
+            profile.attack_threshold =
+                tag("attack_at").map_or(16, |v| v.parse().expect("attack_at"));
             profile.chaos_factor = 0;
             if let Some(mix) = tag("mix") {
                 profile.unit_preferences = mix
@@ -215,7 +218,7 @@ mod harness_main {
     /// Effective cost of a unit in food.
     fn unit_value(kind: UnitKind) -> u32 {
         let s = base_stats(kind);
-        s.food_cost + 2 * s.gpu_cost + 8 * s.supply_cost
+        s.food_cost + s.gpu_cost + 8 * s.supply_cost
     }
 
     #[derive(Clone)]

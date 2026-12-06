@@ -19,6 +19,9 @@ local PUSH_TICK = knob("push_tick", 99999)  -- push at this tick regardless
 local FALLBACK_RATIO = knob("fallback_ratio", 0.6) -- abandon a push below this
 local HOLD_DIST = knob("hold_dist", 8)      -- rally this far from our HQ toward theirs
 local SIEGE = knob("siege", false)          -- deploy siege toggles near static enemies
+local TECH_BUILDING = knob("tech_building", nil) -- build one of these...
+local TECH_UNITS = knob("tech_units", nil)       -- ...and train these from it, in turn
+local TECH_TICK = knob("tech_tick", 900)         -- not before this tick
 
 local ENGAGE = 3
 local STEP = 5
@@ -37,6 +40,44 @@ local their_buildings = ctx:enemy_buildings() or {}
 local function d2(ax, ay, bx, by)
     local dx, dy = ax - bx, ay - by
     return dx * dx + dy * dy
+end
+
+-- Tech: the FSM lieutenant only builds the basics, so the plan builds the
+-- strategy's tech building and keeps it producing.
+if TECH_BUILDING and TECH_UNITS and ctx:tick() >= TECH_TICK then
+    local hq, tech
+    for _, b in ipairs(my_buildings) do
+        if HQ[b.kind] then hq = b end
+        if b.kind == TECH_BUILDING then tech = b end
+    end
+    if not tech and hq and ctx:can_afford(TECH_BUILDING) then
+        local last = ctx:blackboard_get("tech_ordered_at") or -1000
+        if ctx:tick() - last >= 300 then
+            local w, h = ctx:map_size()
+            local sx = (hq.x * 2 < w) and 1 or -1
+            local sy = (hq.y * 2 < h) and 1 or -1
+            local spots = { {4, 0}, {0, 4}, {4, 4}, {6, 2}, {2, 6}, {-3, 5}, {5, -3}, {7, 7} }
+            local try = (ctx:blackboard_get("tech_tries") or 0) % #spots + 1
+            ctx:blackboard_set("tech_tries", try)
+            for _, u in ipairs(mine) do
+                if WORKER[u.kind] then
+                    local spot = spots[try]
+                    ctx:build(u.id, TECH_BUILDING, hq.x + sx * spot[1], hq.y + sy * spot[2])
+                    ctx:blackboard_set("tech_ordered_at", ctx:tick())
+                    break
+                end
+            end
+        end
+    elseif tech and not tech.under_construction and not tech.producing then
+        local kinds = {}
+        for k in string.gmatch(TECH_UNITS, "[^,]+") do table.insert(kinds, k) end
+        local n = ctx:blackboard_get("tech_trained") or 0
+        local kind = kinds[n % #kinds + 1]
+        if ctx:can_afford(kind) then
+            ctx:train(tech.id, kind)
+            ctx:blackboard_set("tech_trained", n + 1)
+        end
+    end
 end
 
 -- Strength by the square law: total HP times total damage per tick.
@@ -84,11 +125,8 @@ if not home then home = { x = cx, y = cy } end
 
 -- Engaged units belong to the micro script.
 local function engaged(u)
-    local r = u.range + ENGAGE
-    for _, e in ipairs(enemies) do
-        if d2(u.x, u.y, e.x, e.y) <= r * r then return true end
-    end
-    return false
+    local near = ctx:enemies_in_range(u.x, u.y, u.range + ENGAGE)
+    return near ~= nil and #near > 0
 end
 local free = {}
 for _, u in ipairs(army) do
@@ -102,10 +140,8 @@ if SIEGE then
             if SIEGE_TOGGLE[ab.id] and ab.ready then
                 local key = "siege_" .. u.id
                 local on = ctx:blackboard_get(key) == true
-                local near = false
-                for _, e in ipairs(enemies) do
-                    if d2(u.x, u.y, e.x, e.y) <= (u.range * 1.6) ^ 2 then near = true end
-                end
+                local around = ctx:enemies_in_range(u.x, u.y, u.range * 1.6)
+                local near = around ~= nil and #around > 0
                 if near ~= on then
                     ctx:ability(u.id, ab.slot, "self")
                     ctx:blackboard_set(key, near)

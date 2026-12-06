@@ -32,23 +32,20 @@ end
 for _, u in ipairs(mine) do
     if not WORKER[u.kind] then
         local reach = u.range + ENGAGE
-        local reach2 = reach * reach
         local range2 = (u.range + 0.5) * (u.range + 0.5)
         local best, best_score = nil, nil
         local nearest, nearest_d = nil, nil
         local close_melee, crowd = nil, 0
-        for _, e in ipairs(enemies) do
+        for _, e in ipairs(ctx:enemies_in_range(u.x, u.y, reach) or {}) do
             local d = d2(u, e)
-            if d <= reach2 then
-                if not nearest_d or d < nearest_d then nearest, nearest_d = e, d end
-                if d <= 4 then crowd = crowd + 1 end
-                if d <= 2.25 and e.attack_type == "Melee" then close_melee = e end
-                if d <= range2 then
-                    -- Hits to kill, ties broken by the enemy's damage output.
-                    local score = math.ceil(e.hp / math.max(u.damage, 1)) * 100
-                        - e.damage * 10 / math.max(e.attack_speed, 1)
-                    if not best_score or score < best_score then best, best_score = e, score end
-                end
+            if not nearest_d or d < nearest_d then nearest, nearest_d = e, d end
+            if d <= 4 then crowd = crowd + 1 end
+            if d <= 2.25 and e.attack_type == "Melee" then close_melee = e end
+            if d <= range2 then
+                -- Hits to kill, ties broken by the enemy's damage output.
+                local score = math.ceil(e.hp / math.max(u.damage, 1)) * 100
+                    - e.damage * 10 / math.max(e.attack_speed, 1)
+                if not best_score or score < best_score then best, best_score = e, score end
             end
         end
 

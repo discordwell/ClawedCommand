@@ -148,6 +148,11 @@ pub const SHORT_CIRCUIT_SILENCE_TICKS: u32 = 30;
 /// SonicSpit (Shrieker/The Clawed): AoE stun duration (ticks).
 pub const SONIC_SPIT_STUN_TICKS: u32 = 15;
 
+/// SonicBarrage (Shrieker/The Clawed): damage to every enemy in the line.
+/// Was 20; a free 20-damage line on every Shrieker made Shrieker packs beat
+/// every army of equal value (balance 2026-12).
+pub const SONIC_BARRAGE_DAMAGE: Fixed = Fixed::from_bits(10 << 16);
+
 /// DeepBore (SeekerTunneler/Seekers): long-range bore AoE damage.
 pub const DEEP_BORE_DAMAGE: Fixed = Fixed::from_bits(20 << 16);
 
