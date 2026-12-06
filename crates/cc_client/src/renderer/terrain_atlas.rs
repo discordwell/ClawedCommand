@@ -10,7 +10,7 @@ pub struct TerrainAtlas {
     pub base_atlas: Option<Handle<TextureAtlasLayout>>,
     pub base_image: Option<Handle<Image>>,
     /// Transition overlay atlases per terrain type. None = skip overlays.
-    pub transition_atlases: [Option<TransitionAtlasEntry>; 15],
+    pub transition_atlases: [Option<TransitionAtlasEntry>; TerrainType::ALL.len()],
     /// Whether real art is loaded (false = fallback to colored rects).
     pub art_loaded: bool,
 }

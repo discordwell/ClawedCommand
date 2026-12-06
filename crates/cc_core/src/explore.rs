@@ -63,6 +63,9 @@ pub struct ExploreScene {
     /// Camera zoom (orthographic scale); smaller is closer.
     #[serde(default)]
     pub camera_zoom: Option<f32>,
+    /// Keep the RTS fog of war. Off by default: the player sees the whole place.
+    #[serde(default)]
+    pub fog_of_war: bool,
     /// Portrait key for the briefing card.
     #[serde(default)]
     pub portrait: Option<String>,
@@ -645,6 +648,7 @@ impl ExploreRuntime {
             walk_speed: default_walk_speed(),
             camera_follow: false,
             camera_zoom: None,
+            fog_of_war: false,
             portrait: None,
             clock: None,
             hud: None,

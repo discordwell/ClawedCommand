@@ -190,6 +190,7 @@ fn explore_lifecycle(
     asset_server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
+    mut fog: Option<ResMut<crate::renderer::fog::FogOfWar>>,
 ) {
     let key = mission_key(&campaign);
     if key == state.mission_key {
@@ -206,7 +207,11 @@ fn explore_lifecycle(
         return;
     }
     let mission = campaign.current_mission.as_ref().expect("key != 0");
-    match scenes.get(&mission.id) {
+    let scene = scenes.get(&mission.id);
+    if let Some(fog) = fog.as_mut() {
+        fog.enabled = scene.is_none_or(|s| s.fog_of_war);
+    }
+    match scene {
         Some(scene) => {
             state.runtime = Some(ExploreRuntime::from_arc(Arc::clone(scene)));
             state.is_scene = true;
@@ -411,6 +416,8 @@ fn explore_tick(
                 });
             }
             ExploreOutput::Dialogue(lines) => {
+                // The dialogue box takes over from lines over heads.
+                state.says.clear();
                 dialogue.push_lines(&lines);
                 state.dialogue_open = true;
             }
@@ -425,6 +432,7 @@ fn explore_tick(
                     .as_ref()
                     .map(|r| r.resolve_portraits(&lines))
                     .unwrap_or(lines);
+                state.says.clear();
                 dialogue.push_lines(&lines);
                 state.dialogue_open = true;
             }

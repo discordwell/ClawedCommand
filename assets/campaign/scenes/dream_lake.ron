@@ -8,6 +8,7 @@
     hero: KellFisher,
     walk_speed: 2.5,
     camera_zoom: Some(0.8),
+    fog_of_war: true,  // the lake is dense fog
     portrait: Some("portrait_kell_fisher"),
     speakers: {
         "Cmdr. Kell Fisher": "portrait_kell_fisher",

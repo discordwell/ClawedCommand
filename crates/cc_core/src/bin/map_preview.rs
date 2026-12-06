@@ -187,7 +187,7 @@ fn main() {
     println!("Written to: {}", output_path);
 
     // Also output terrain stats
-    let mut counts = [0u32; 15];
+    let mut counts = [0u32; TerrainType::ALL.len()];
     for &(t, _) in &map_def.tiles {
         if (t as usize) < counts.len() {
             counts[t as usize] += 1;
