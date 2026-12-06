@@ -26,6 +26,8 @@ pub struct WhisperTranscriber {
     #[cfg(feature = "voice")]
     state: WhisperState,
     gpu: bool,
+    /// Beam width; `None` decodes greedily.
+    beam_size: Option<i32>,
 }
 
 impl WhisperTranscriber {
@@ -47,7 +49,13 @@ impl WhisperTranscriber {
             _ctx: ctx,
             state,
             gpu,
+            beam_size: None,
         })
+    }
+
+    /// Decode with beam search of this width (`None`: greedy).
+    pub fn set_beam_size(&mut self, beam_size: Option<i32>) {
+        self.beam_size = beam_size;
     }
 
     #[cfg(not(feature = "voice"))]
@@ -65,7 +73,14 @@ impl WhisperTranscriber {
     /// empty.
     #[cfg(feature = "voice")]
     pub fn transcribe(&mut self, audio: &[f32], prompt: &str) -> Result<String, String> {
-        let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
+        let strategy = match self.beam_size {
+            Some(beam_size) => SamplingStrategy::BeamSearch {
+                beam_size,
+                patience: -1.0,
+            },
+            None => SamplingStrategy::Greedy { best_of: 1 },
+        };
+        let mut params = FullParams::new(strategy);
         params.set_language(Some("en"));
         params.set_n_threads(4);
         params.set_single_segment(true);

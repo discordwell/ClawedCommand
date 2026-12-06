@@ -447,6 +447,8 @@ const RTS_PHRASES: &[(&[&str], &[&str])] = &[
     (&["pullback"], &["retreat"]),
     (&["back", "off"], &["retreat"]),
     (&["get", "back"], &["retreat"]),
+    (&["go", "back"], &["retreat"]),
+    (&["come", "back"], &["retreat"]),
     (&["run", "away"], &["retreat"]),
     (&["withdraw"], &["retreat"]),
     (&["hold", "position"], &["hold"]),
@@ -465,6 +467,8 @@ const RTS_PHRASES: &[(&[&str], &[&str])] = &[
     (&["open", "fire"], &["attack"]),
     (&["fire"], &["attack"]),
     (&["control", "group"], &["group"]),
+    // Whisper writes the name for the verb: "mousers, Scott west".
+    (&["scott"], &["scout"]),
 ];
 
 /// Words Whisper writes for a spoken control-group number right after "group".
@@ -514,11 +518,17 @@ impl ParsedVoiceCommand {
     /// the verb is a unit name we failed to hear; an unknown word after it
     /// matters when nothing else names the units. Guessing "all units" in
     /// either case would send the wrong army.
+    ///
+    /// Commands that never use the unit selection (gather, build, research)
+    /// cannot widen, so stray words do not stop them; "train" still needs
+    /// its object, or a misheard unit would train a worker.
     pub fn unheard_word(&self) -> Option<&str> {
-        if let Some(word) = &self.unknown_subject {
+        let selection_matters = self.action.is_none_or(uses_unit_selection);
+        if selection_matters && let Some(word) = &self.unknown_subject {
             return Some(word);
         }
-        if self.unit_filter.is_none() && self.selector.is_none() {
+        let object_matters = selection_matters || self.action == Some(AgentAction::Train);
+        if object_matters && self.unit_filter.is_none() && self.selector.is_none() {
             return self.unknown_object.as_deref();
         }
         None
@@ -596,6 +606,20 @@ fn ability_words(id: AbilityId) -> String {
         out.extend(c.to_lowercase());
     }
     out
+}
+
+/// True for commands that act on the units the player named.
+fn uses_unit_selection(action: AgentAction) -> bool {
+    !matches!(
+        action,
+        AgentAction::Gather
+            | AgentAction::Build
+            | AgentAction::Train
+            | AgentAction::Research
+            | AgentAction::Cancel
+            | AgentAction::Rally
+            | AgentAction::Deselect
+    )
 }
 
 fn direction_word(dir: DirectionKind) -> &'static str {

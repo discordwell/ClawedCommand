@@ -36,26 +36,23 @@ fn capitalize(word: &str) -> String {
         .map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect())
 }
 
-/// Whisper prompt for an RTS mission: the faction's unit names, then sample
-/// commands in the shape players say them. Measured on TTS clips, a prompt
-/// like this took tiny.en from 21/48 to 37/48 correct commands.
+/// Verbs and phrases the RTS parser knows, for the Whisper prompt.
+const RTS_ORDERS: &str = "attack, retreat, fall back, pull back, hold, stop, charge, move, \
+     scout, patrol, siege, gather, build, train, research, select, set group, zoomies";
+
+/// Whisper prompt for an RTS mission: the vocabulary as lists (the faction's
+/// unit names, the orders, directions, group numbers). On the 48-clip TTS
+/// set it took tiny.en from 27 to 41 correct commands (VOICE.md).
 pub fn rts_prompt(faction: Faction) -> String {
-    let roster = faction_roster(faction);
-    let names: Vec<String> = roster
+    let names: Vec<String> = faction_roster(faction)
         .iter()
         .filter(|k| UNIT_NAMES.iter().any(|(_, n)| unit_name_matches(*n, **k)))
         .map(|k| capitalize(unit_word(*k)))
         .collect();
-    let fmap = faction_map(faction);
-    let combat = roster
-        .iter()
-        .find(|k| !k.is_worker())
-        .map_or("unit", |k| unit_word(*k));
     format!(
-        "Commands for units: {}. All attack. Retreat. Fall back. Hold. Stop. Charge. \
-         Workers gather. Build a {}. Train a {combat}. Zoomies. Group one. Set group two.",
+        "Units: {}. Orders: {RTS_ORDERS}. Build a {}. North, south, east, west. Group one, two, three.",
         names.join(", "),
-        fmap.barracks.display_name().to_lowercase(),
+        faction_map(faction).barracks.display_name().to_lowercase(),
     )
 }
 
@@ -146,7 +143,7 @@ mod tests {
     #[test]
     fn catgpt_prompt_names_its_units_and_barracks() {
         let prompt = rts_prompt(Faction::CatGpt);
-        for word in ["Pawdler", "Hisser", "Chonk", "Catnapper", "cat tree", "Group one"] {
+        for word in ["Pawdler", "Hisser", "Chonk", "Catnapper", "cat tree", "fall back", "Group one"] {
             assert!(prompt.contains(word), "{word} missing from {prompt}");
         }
     }

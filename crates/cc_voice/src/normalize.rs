@@ -113,6 +113,10 @@ pub fn stem_candidates(word: &str) -> Vec<String> {
     if let Some(s) = word.strip_suffix('s') {
         push(s.to_string());
     }
+    // "trainer" -> "train"; only reached for words that are not keywords.
+    if let Some(s) = word.strip_suffix("er") {
+        push(s.to_string());
+    }
     for suffix in ["ing", "ed"] {
         if let Some(s) = word.strip_suffix(suffix) {
             push(s.to_string());
