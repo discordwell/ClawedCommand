@@ -20,6 +20,9 @@ crossbeam-channel = { workspace = true, optional = true }
 
 log = { workspace = true }
 
+[dev-dependencies]
+ron = { workspace = true }
+
 # Whisper on the GPU through Metal on macOS (about 5x faster than CPU).
 [target.'cfg(target_os = "macos")'.dependencies]
 whisper-rs = { workspace = true, optional = true, features = ["metal"] }

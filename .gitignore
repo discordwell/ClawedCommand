@@ -10,7 +10,6 @@ wet_tests/
 .env
 dist/
 .venv/
-training/voice/tts_data/
 
 # Whisper GGML models (too large for git)
 assets/voice/*.bin

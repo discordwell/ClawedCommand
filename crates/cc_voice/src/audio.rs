@@ -148,6 +148,9 @@ mod live {
         pub consumer: ringbuf::HeapCons<f32>,
         /// Set when a finite source (files) has pushed its last sample.
         pub finished: Arc<AtomicBool>,
+        /// Set by the consumer once it is ready to listen. File input waits
+        /// for it, so its delay counts from "voice ready", not from launch.
+        pub start: Arc<AtomicBool>,
         /// What the HUD calls this source: "microphone", "file a.wav".
         pub label: String,
     }
@@ -210,6 +213,7 @@ mod live {
         Ok(AudioFeed {
             consumer,
             finished: Arc::new(AtomicBool::new(false)),
+            start: Arc::new(AtomicBool::new(true)),
             label: name,
         })
     }
@@ -231,6 +235,8 @@ mod live {
         let (mut producer, consumer) = HeapRb::<f32>::new(RING_BUFFER_CAPACITY).split();
         let finished = Arc::new(AtomicBool::new(false));
         let done = finished.clone();
+        let start_flag = Arc::new(AtomicBool::new(false));
+        let go = start_flag.clone();
         let label = paths
             .iter()
             .filter_map(|p| p.file_name())
@@ -240,6 +246,9 @@ mod live {
         std::thread::Builder::new()
             .name("voice-file-feed".into())
             .spawn(move || {
+                while !go.load(Ordering::Acquire) {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
                 let block = SAMPLE_RATE / 50; // 20 ms
                 let start = std::time::Instant::now();
                 let mut sent = 0usize;
@@ -265,6 +274,7 @@ mod live {
         Ok(AudioFeed {
             consumer,
             finished,
+            start: start_flag,
             label: format!("file {label}"),
         })
     }

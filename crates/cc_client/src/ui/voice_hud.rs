@@ -166,7 +166,7 @@ fn spawn_voice_hud(mut commands: Commands) {
                 left: Val::Px(10.0),
                 // Above the minimap (10 px margin + 200 px tall).
                 bottom: Val::Px(220.0),
-                max_width: Val::Px(460.0),
+                max_width: Val::Px(640.0),
                 padding: UiRect::axes(Val::Px(8.0), Val::Px(5.0)),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(2.0),
@@ -195,7 +195,11 @@ fn spawn_voice_hud(mut commands: Commands) {
                     },
                     BackgroundColor(Color::srgb(0.5, 0.5, 0.5)),
                 ));
-                row.spawn(line(VoiceHudLine::Status, 13.0, Color::srgb(0.85, 0.85, 0.85)));
+                // One line: wrapped text in a row outgrows the panel.
+                row.spawn((
+                    line(VoiceHudLine::Status, 13.0, Color::srgb(0.85, 0.85, 0.85)),
+                    TextLayout::new_with_no_wrap(),
+                ));
             });
             root.spawn(line(VoiceHudLine::Heard, 14.0, Color::WHITE));
             root.spawn(line(VoiceHudLine::Mission, 13.0, Color::srgb(1.0, 0.85, 0.4)));

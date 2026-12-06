@@ -179,6 +179,7 @@ fn inference_loop(
     let _ = tx.send(PipelineEvent::Ready {
         gpu: transcriber.uses_gpu(),
     });
+    feed.start.store(true, Ordering::Release);
 
     let mut endpointer = Endpointer::new(silence_ms);
     let mut chunk = vec![0.0f32; CHUNK_SAMPLES];

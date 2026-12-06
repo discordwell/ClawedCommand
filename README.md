@@ -10,9 +10,9 @@ Light comedic tone. Mechanically serious.
 
 ## What Makes This Different
 
-**Hybrid control.** You can click-to-move like any RTS, *or* open Construct Mode and describe what you want in plain English. The AI generates a Lua combat script, binds it to a voice keyword, and you shout "focus fire!" during battle to execute it. Both input paths flow through the same deterministic command system — player commands always override AI suggestions.
+**Hybrid control.** You can click-to-move like any RTS, *or* open Construct Mode and describe what you want in plain English. The AI generates a Lua combat script that runs during battle; binding scripts to spoken phrases ("focus fire!") is planned, not built. Both input paths flow through the same deterministic command system — player commands always override AI suggestions.
 
-**Voice commands.** Push-to-talk triggers an on-device keyword classifier (TC-ResNet8, 119 classes, runs in a background thread with zero frame impact). Recognized keywords execute bound Lua scripts instantly.
+**Voice commands.** Hold `` ` `` and yell "hissers attack", "fall back" or "set group two". On-device Whisper (Metal on macOS) turns speech into text in well under a tenth of a second, and the game tells you what it heard and what it did. See [VOICE.md](VOICE.md).
 
 **AI that learns.** 49 generations of automated arena matches evolved the combat scripts from 0% to 95% win rate. The best strategies (centroid focus fire, conditional kiting, terrain-aware retreat) are baked into starter scripts that ship with the game.
 
@@ -36,7 +36,7 @@ crates/
 ├── cc_core      Engine-agnostic types: components, commands, coords, map, terrain, fixed-point math
 ├── cc_sim       Bevy ECS simulation: 18-system FixedUpdate chain at 10Hz, deterministic lockstep
 ├── cc_client    Bevy app: isometric renderer, input handling, full HUD, camera, VFX
-├── cc_voice     On-device voice recognition: Silero VAD + TC-ResNet8 classifier (ONNX)
+├── cc_voice     On-device voice commands: mic or WAV input, energy endpointing, Whisper, command parser
 ├── cc_agent     AI layer: Lua runtime (mlua), ScriptContext API, LLM client, MCP tools, arena trainer
 └── cc_harness   Headless sim wrapper + MCP server (35 tools via rmcp) for testing and AI training
 ```
@@ -71,14 +71,15 @@ The AI operates as a **code generator above the runtime**, not an in-loop decisi
 2. Local LLM (Qwen3-Coder-30B-A3B via Ollama) generates a Lua script
 3. Script executes via `ScriptContext` with a 500-point compute budget
 4. Available primitives: 25+ query methods, 15+ command methods, 20 composable behaviors
-5. Scripts persist in a library, bindable to voice keywords
+5. Scripts persist in a library (their `-- Intents:` voice metadata is stored but not yet dispatched)
 
 ### Voice Pipeline
 
-Three-thread architecture (audio capture → VAD → classification), entirely on-device:
-- **VAD**: Silero v5 (2.3MB ONNX) detects speech segments
-- **Classifier**: TC-ResNet8 (262K params, 1MB ONNX), 99.8% validation accuracy
-- **Push-to-talk**: V key, with visual feedback on the HUD
+Entirely on-device, off the main thread: microphone (cpal) → energy-gate endpointing
+(push-to-talk or open mic) → Whisper base.en via whisper.cpp, prompted with the active
+scene's vocabulary → a command parser that forgives plurals, digits, synonyms and misheard
+unit names → game commands. A panel above the minimap shows what it heard and what it did.
+Details, measurements and the test hooks are in [VOICE.md](VOICE.md).
 
 ## Campaign
 
@@ -101,6 +102,14 @@ Mission definitions are RON files in `assets/campaign/` with inline maps, hero s
 Server Racks increase your AI action rate cap. Destroying enemy racks degrades their AI.
 
 ## Running
+
+Voice control needs a speech model once per checkout (148 MB, gitignored):
+
+```bash
+scripts/fetch_voice_model.sh
+```
+
+Without it the game runs normally and the voice panel says how to turn voice on.
 
 ```bash
 # Standard game
@@ -127,7 +136,8 @@ cargo run -p cc_client -- --demo match        # AI mirror match
 | Shift+H | Hold position |
 | Esc | Deselect all |
 | Q / W / E / R | Train units |
-| V (hold) | Push-to-talk |
+| `` ` `` (hold) | Push-to-talk voice command |
+| Shift+`` ` `` | Toggle open mic |
 | Scroll wheel | Zoom |
 | WASD / edge scroll | Pan camera |
 
@@ -184,7 +194,9 @@ Previous fine-tuning was done on Devstral Small 2 (24B) with LoRA. Now using Qwe
 
 ### Voice Model
 
-TC-ResNet8 trained via knowledge distillation from a larger teacher model. 2975 synthetic TTS samples, 119 keyword classes. Pipeline in `training/voice/`.
+No training: voice uses the stock Whisper base.en model plus a per-scene vocabulary prompt.
+`scripts/voice_clips.sh` and the `voice_bench` example score models and prompts on a 48-clip
+TTS set (results in [VOICE.md](VOICE.md)).
 
 ## Asset Pipeline
 
@@ -208,7 +220,7 @@ TC-ResNet8 trained via knowledge distillation from a larger teacher model. 2975 
 - **Fixed-point math**: `fixed` crate (`FixedI32<U16>`)
 - **Scripting**: mlua (Luau sandbox)
 - **AI inference**: Qwen3-Coder-30B-A3B via Ollama (OpenAI-compatible API)
-- **Voice**: ONNX Runtime (Silero VAD + TC-ResNet8)
+- **Voice**: whisper.cpp via whisper-rs (Metal on macOS)
 - **Audio capture**: cpal
 - **MCP server**: rmcp 0.17
 - **Map format**: RON

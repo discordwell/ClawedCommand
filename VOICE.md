@@ -1,371 +1,204 @@
-# Voice Command System
+# Voice Commands
 
-> Players vibecode Lua agent scripts and command them by voice during gameplay. Voice-commanded units receive temporary command-specific buffs, making voice a core game mechanic — not just a convenience input.
+Hold a key, yell "hissers attack", and the hissers attack. Speech recognition runs on your
+machine (Whisper through whisper.cpp, on the GPU on macOS). The game shows what it heard and
+what it did with it.
 
----
+## Setup
 
-## Overview
+One command per checkout. It downloads the Whisper base.en model (148 MB) into
+`assets/voice/`, checks its sha256, and does nothing if the model is already there:
 
-The voice command system has three interlocking layers:
-
-1. **Construct Mode** — In-game LLM-powered Lua scripting environment
-2. **Voice Input Pipeline** — Push-to-talk speech recognition with tiered intent classification
-3. **Command Buffs** — Temporary stat bonuses on voice-commanded units
-
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                     CONSTRUCT MODE (Pre-game / Mid-mission)     │
-│                                                                 │
-│  Player ──(natural language)──► LLM ──► Lua Script              │
-│  "build me a script that grabs the nearest idle builder         │
-│   and constructs whatever building I name"                      │
-│                                                                 │
-│  Scripts saved to player's script library                       │
-│  Scripts declare which voice intents they handle                │
-└──────────────────────────────┬──────────────────────────────────┘
-                               │
-                               ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                     VOICE INPUT PIPELINE (During gameplay)       │
-│                                                                 │
-│  [Push-to-Talk Key] ──► [Speech-to-Text] ──► [Intent Classify]  │
-│                                                      │          │
-│                              ┌────────────────────────┤          │
-│                              ▼                        ▼          │
-│                     Tier 1: Keyword Match    Tier 3: LLM     │
-│                     (<50ms, exact)           Agent (1-3s,        │
-│                              │               complex strategy)   │
-│                              ▼                        │          │
-│                     Tier 2: Fuzzy Match               │          │
-│                     (~100ms, tolerant)                 │          │
-│                              │                        │          │
-│                              ▼                        ▼          │
-│                     ┌─────────────────────────────────┐          │
-│                     │  Matched Lua Script Execution   │          │
-│                     │  (WASM sandbox, MCP tool access) │          │
-│                     └────────────┬────────────────────┘          │
-│                                  │                               │
-└──────────────────────────────────┼───────────────────────────────┘
-                                   │
-                                   ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                     COMMAND BUFF SYSTEM                          │
-│                                                                 │
-│  Voice-triggered commands apply temporary buffs:                │
-│    Attack  → damage buff       Retreat → speed/armor buff       │
-│    Build   → construction speed  Patrol → vision range buff     │
-│    Gather  → gathering speed     Hold   → defense buff          │
-│                                                                 │
-│  Buff applied to all units touched by the script execution      │
-│  Duration: N ticks (tunable per command type)                   │
-└─────────────────────────────────────────────────────────────────┘
+```bash
+scripts/fetch_voice_model.sh            # base.en, the default
+scripts/fetch_voice_model.sh tiny.en    # 78 MB, a little less robust (see Measurements)
 ```
 
----
+Model files are gitignored. Without a model the game runs normally and the voice panel says
+`Voice off: no speech model. Run scripts/fetch_voice_model.sh`. If only tiny.en is present,
+the game uses it. No other native library is needed.
 
-## Construct Mode
+## Talking to the game
 
-The in-game scripting environment where players create and edit their Lua agent scripts using an LLM.
+| Key | What it does |
+|---|---|
+| `` ` `` (hold) | Push-to-talk: speak while holding, let go when done |
+| Shift + `` ` `` | Toggle open mic: speech is picked up without a key |
 
-### Player Experience
+Backquote is bound to nothing else in the game (V is the Strait satellite scan, A pans the
+camera, Tab opens Construct Mode, 1-4 and F are taken), sits top-left under the hand that rests
+on WASD, and is the usual console and push-to-talk key. It does nothing while the `/` prompt
+has the keyboard.
 
-1. Player enters construct mode (hotkey or menu)
-2. Chat-style interface appears — player describes what they want in natural language
-3. LLM generates a Lua script targeting the game's MCP tool API
-4. Player can test, tweak, rename, and save the script
-5. Player binds the script to a voice intent (or the script declares its own intent bindings)
+The voice panel sits above the minimap:
 
-### When It's Available
+| Panel | Meaning |
+|---|---|
+| grey dot, ``Hold ` to talk`` | Ready, push-to-talk |
+| green dot, `Listening...` | Recording |
+| amber dot, `Thinking...` | Whisper is working |
+| `heard: "hissers attack" -> Hissers: attack` | What it heard and the command it became (6 s) |
+| `heard: "blorps stop" -> didn't catch "blorps"` | Heard words, no command |
+| `didn't catch that` | Nothing usable was said |
+| red dot, `Voice off: <reason>. <fix>` | Voice cannot work this session, and how to fix it |
 
-- **Pre-mission:** Full access, no time pressure. Build your script loadout.
-- **Mid-mission:** Available but risky — the game doesn't pause. Strategic tradeoff: spend time vibecoding a new script vs. managing units manually.
+Each command also drops a golden sonar ping where the units are headed. Attack, charge and
+siege give the commanded units a golden +50% speed buff for 15 s; another such command
+refreshes it, it never stacks.
 
-### Script Structure
+## What you can say in a mission
 
-Scripts are Lua modules that declare their intent bindings and implement a handler:
+The grammar is `[who] verb [what] [direction]`. Words can come in any order; extra words
+("okay", "now", "please") are ignored.
 
-```lua
--- build_nearest.lua
--- Voice intent: "build"
--- Description: Finds the nearest idle builder within the player's base
--- and constructs the requested building type.
+| Say | Does |
+|---|---|
+| `attack`, `siege`, `charge [north]` | Attack-move toward the enemy (or the direction) |
+| `retreat`, `fall back`, `pull back`, `go back`, `withdraw` | Move to your HQ |
+| `move`, `go`, `scout`, `patrol` `[north/south/east/west]` | Move (directions are screen-relative) |
+| `flank [direction]` | Move to the side |
+| `hold`, `hold position`, `hold the line`, `defend`, `guard` | Hold position |
+| `stop`, `halt` | Stop |
+| `build a cat tree` (or barracks, tower, refinery, ...) | Nearest worker builds near the cursor |
+| `train a hisser` (`train` alone: a worker) | Queue at a building that makes it |
+| `zoomies`, `use loaf`, ... | Self-cast ability on the named units |
+| `workers gather` | All workers gather at the deposit nearest the cursor |
+| `research damage` / `health` / `speed` | Queue the faction's upgrade |
+| `select all hissers`, `deselect` | Selection |
+| `set group two` / `set group 2`, then `group two` | Assign, then recall a control group |
+| `abort` | Cancel production at the nearest building |
 
-return {
-    intents = { "build" },
+**Who**: unit names for every faction (`hissers`, `chonks`, `nibblets`, `bandits`... plurals and
+possessives work), `all`/`everyone`, `army` (non-workers), `workers`, `idle`, `selected`,
+`nearby` (10 tiles of the cursor). With no "who", the command goes to all your units.
 
-    handle = function(ctx, args)
-        local building_type = args.target  -- e.g. "power plant"
+**Forgiveness**: number words and digits are the same ("group 1" = "group one"; after "group",
+"to" and "for" count as 2 and 4). Misheard unit names are matched by edit distance against the
+units you have and the catGPT roster ("hisers" -> hisser, "cat napper" -> catnapper, "chunks" -> chonk).
 
-        -- Query idle builders inside base perimeter
-        local builders = ctx:get_units({
-            type = "worker",
-            status = "idle",
-            near = ctx:get_buildings({ type = "command_center" })[1].position,
-            radius = 30
-        })
+**Safety rule**: a word in front of the verb that names nothing is a unit name we failed to
+hear, so the command does nothing and the panel says `didn't catch "<word>"`. A misheard name
+never widens a command to all units. A unit name you have none of does nothing either.
 
-        if #builders == 0 then
-            ctx:notify("No idle builders available")
-            return
-        end
-
-        -- Pick closest builder to a valid build site
-        local site = ctx:find_build_site(building_type)
-        if not site then
-            ctx:notify("No valid site for " .. building_type)
-            return
-        end
-
-        local closest = ctx:nearest(builders, site)
-        ctx:move_units({ closest.id }, site)
-        ctx:build(building_type, site)
-        ctx:notify("Building " .. building_type .. " with " .. closest.name)
-    end
-}
-```
-
-### Script API
-
-Scripts access the game through a context object (`ctx`) that wraps the MCP tool layer:
-
-| Method | Description |
-|--------|-------------|
-| `ctx:get_units(filter)` | Query own units by type, status, location, radius |
-| `ctx:get_buildings(filter)` | Query own buildings |
-| `ctx:get_visible_enemies()` | Visible enemy units and buildings |
-| `ctx:get_resources()` | Current resource counts |
-| `ctx:get_map_info(region)` | Terrain data for a region |
-| `ctx:move_units(ids, target)` | Issue move command |
-| `ctx:attack_units(ids, target)` | Issue attack command |
-| `ctx:build(type, position)` | Place a building |
-| `ctx:train_unit(building, type)` | Queue unit production |
-| `ctx:set_rally_point(building, pos)` | Set rally point |
-| `ctx:patrol(ids, waypoints)` | Set patrol route |
-| `ctx:gather_resource(workers, deposit)` | Send workers to gather |
-| `ctx:find_build_site(building_type)` | Find valid placement near base |
-| `ctx:nearest(units, position)` | Return unit closest to position |
-| `ctx:notify(message)` | Show HUD notification to player |
-
-Scripts run in the WASM sandbox (Wasmtime) with resource limits — bounded execution time, bounded memory, no filesystem or network access.
-
-### Starter Scripts
-
-Players begin with a basic set of scripts to learn from and use immediately:
-
-- **basic_attack.lua** — Attack-move selected units toward a target
-- **basic_retreat.lua** — Pull selected units back toward command center
-- **basic_build.lua** — Build a named structure with the nearest idle worker
-- **basic_gather.lua** — Send idle workers to the nearest resource deposit
-- **basic_train.lua** — Queue a unit type at the appropriate production building
-
-These are intentionally simple. The game encourages players to improve them or build new ones in construct mode.
-
----
-
-## Voice Input Pipeline
-
-### Speech-to-Text
-
-**Primary: Web Speech API**
-- Free, zero dependencies, ~200-500ms latency for short phrases
-- Works on Chromium browsers (Chrome, Edge, Opera) — the expected target for Bevy WASM builds
-- Push-to-talk mode avoids timeout issues and false positives from game audio
-- `interimResults: true` allows showing partial transcription on the HUD as the player speaks
-
-**Fallback: Browser-local Whisper (Transformers.js)**
-- `whisper-tiny.en` model, ~40MB quantized, runs entirely in-browser via WASM/WebGPU
-- Cross-browser (any browser with WebAssembly support)
-- Works offline — no server dependency
-- Higher latency (~0.5-1.5s for short clips) but acceptable for push-to-talk flow
-- Loaded on demand, only if Web Speech API is unavailable
-
-**Production consideration: Picovoice Rhino**
-- Audio-to-intent engine — skips transcription entirely, goes from audio straight to structured intent
-- Extremely fast and accurate for constrained vocabularies
-- Free tier: 3 active users/month. Paid: starts at $6K/year.
-- Worth evaluating once the command vocabulary stabilizes. Define a context grammar matching the game's intents and Rhino outputs `{intent: "build", slots: {target: "power plant"}}` directly from audio.
-
-### Intent Classification
-
-Once speech is transcribed to text, a tiered pipeline maps it to a script intent:
-
-**Tier 1 — Keyword/Regex Match (<50ms)**
-
-Fast exact matching against known command vocabulary. Handles the common case.
+## How it works
 
 ```
-"build a power plant"   → intent: build,   target: "power plant"
-"attack the north base" → intent: attack,  target: "north base"
-"retreat"               → intent: retreat, target: null
-"hold position"         → intent: hold,    target: null
+mic (cpal, 16 kHz mono)  ─┐
+WAV files (test input)   ─┴─► ring buffer ─► endpointer ─► Whisper ─► VoiceCommandEvent
+                                             (inference thread)            │
+                                                                           ▼
+                        VoiceScene::Rts  ─► RTS parser (intent.rs) ─► GameCommands
+                        Explore / Strait ─► scene grammar (grammar.rs) ─► VoiceIntent
+                        Off (menus)      ─► nothing
+                                  every consumer ─► VoiceOutcome ─► VoiceStatus ─► HUD
 ```
 
-Synonym lists map variations to canonical intents:
-- attack, strike, hit, engage, fire → `attack`
-- retreat, fall back, pull back, withdraw → `retreat`
-- build, construct, place, make → `build`
-- move, go, advance, march → `move`
+- **Endpointing** (`endpoint.rs`): an energy gate marks 32 ms chunks as speech when they are
+  9 dB over the noise floor (the 10th percentile of the last 3 s). Push-to-talk sends the press
+  plus 200 ms before and 250 ms after, trimmed to the speech. Open mic opens on speech and closes
+  after 500 ms of quiet. There is no VAD model and no ONNX Runtime; the old Silero VAD crashed
+  the game at launch whenever its dylib was missing.
+- **Whisper** (`transcriber.rs`): one model and one decoder state for the session, greedy
+  decoding, on Metal on macOS. Each utterance is prompted with the active scene's vocabulary
+  (unit names, orders, directions); that prompt is the biggest accuracy lever measured.
+- **Model path** (`config.rs`): Bevy's asset root (the same place sprites load from), so the
+  working directory does not matter. `CC_VOICE_MODEL` overrides it.
+- **Failures**: no model, no microphone, or a model that will not load each become
+  `Availability::Unavailable { reason, fix }` on the HUD. Nothing in voice can stop the game.
 
-**Tier 2 — Fuzzy Match (~100ms)**
+## Scenes and grammars
 
-Catches speech recognition errors using Levenshtein distance. "Atack" → "attack", "retreet" → "retreat". Also normalizes verb forms ("attacking" → "attack") using lightweight NLP.
+`VoiceScene` (`Off`, `Rts`, `Explore`, `Strait`) says who listens. The client sets it from the
+campaign state each frame: menus and briefings are `Off`, dream office and lake are `Explore`,
+the Strait and its prelude are `Strait`, other missions are `Rts`. RTS commands act only in
+`Rts`, so voice no longer walks Kell around the dream office.
 
-**Tier 3 — LLM Agent (1-3s)**
-
-Unrecognized commands fall through to the existing LLM chat agent. This handles complex, multi-step strategic instructions that don't map to a single script:
-
-- "Send cavalry to flank from the north while infantry holds the bridge"
-- "Set up a defensive perimeter around the refinery with overlapping fields of fire"
-
-These get processed through the full agent pipeline (LLM → MCP tool calls → command queue) as designed in the core architecture.
-
-### Contextual Narrowing
-
-Following EndWar's design, the intent classifier narrows its search space based on game state:
-
-- If units are selected → bias toward unit commands (attack, move, patrol, hold)
-- If a building is selected → bias toward production commands (train, set rally, cancel)
-- If in build mode → bias toward building types
-- If no selection → bias toward global commands (select all, group commands)
-
-This reduces ambiguity and improves recognition accuracy.
-
----
-
-## Command Buff System
-
-Voice commands apply temporary stat buffs to all units touched by the script execution. This is the core incentive for using voice over clicking.
-
-### Buff Types
-
-| Voice Intent | Buff | Effect | Rationale |
-|-------------|------|--------|-----------|
-| Attack | Damage | +X% damage for N ticks | Inspired assault |
-| Retreat | Speed + Armor | +X% move speed, +Y% damage resist | Disciplined withdrawal |
-| Build | Construction Speed | +X% build rate | Focused effort |
-| Gather | Gather Rate | +X% resource income | Motivated workers |
-| Patrol | Vision Range | +X% sight radius | Heightened alertness |
-| Hold Position | Defense | +X% damage resist, +Y% range | Dug-in bonus |
-| Move | Speed | +X% move speed | Double-time march |
-
-### ECS Representation
+Other scenes register phrases and read `VoiceIntent { scene, intent, slots, text }` messages.
+Matching uses the same tokenizer, stems and fuzziness as the RTS parser, and the registered
+words become the Whisper prompt while that scene is active. The full example is the doc
+comment at the top of `crates/cc_voice/src/grammar.rs`:
 
 ```rust
-#[derive(Component)]
-struct VoiceCommandBuff {
-    buff_type: BuffType,
-    magnitude: FixedPoint,    // Percentage modifier
-    remaining_ticks: u32,     // Countdown to expiration
-    source_intent: String,    // Which voice command triggered this
-}
-
-enum BuffType {
-    Damage,
-    Speed,
-    Armor,
-    ConstructionSpeed,
-    GatherRate,
-    VisionRange,
-    Defense,
-}
+grammars
+    .scene(VoiceScene::Strait)
+    .slot("sector", &[("north", &["north", "top"]), ("south", &["south", "bottom"])])
+    .intent("scan", &["scan", "satellite scan", "scan {sector}"])
+    .intent("deploy", &["deploy {number} drones"]);
+// "scan the top" -> VoiceIntent { intent: "scan", slots: [("sector", "north")], .. }
 ```
 
-A new `voice_buff_system` runs each tick to:
-1. Apply active buff modifiers to relevant stat calculations
-2. Decrement `remaining_ticks`
-3. Remove expired buffs
+The voice panel only shows in scenes that listen (RTS missions, and scenes with a grammar).
 
-### Balance Considerations
+## Voice-only missions
 
-- **Buff duration and magnitude are tunable per command type.** Start conservative and adjust based on playtesting.
-- **Cooldown or charge system** prevents spam. Options:
-  - Global cooldown: one voice command every N seconds
-  - Per-intent cooldown: each command type has its own cooldown
-  - Charge-based: accumulate charges over time, spend one per voice command
-- **The "touch all units" exploit is intentional.** A player who writes a script that briefly touches every unit to apply a shallow buff is spending their voice command cooldown on a broad, shallow bonus instead of a deep targeted one. This is a valid strategic tradeoff.
-- **Multiplayer:** Script complexity limits (execution time, instruction count) prevent scripts from becoming an unfair advantage through sheer computational power. The buff system itself is deterministic and reproducible.
+`act3_m12_rexs_truth` uses `VoiceOnlyControl` (mouse and keyboard off). With voice ready the
+panel says ``Voice-only mission: hold ` and give your orders.`` With voice unavailable the game
+turns mouse and keyboard back on and says
+`Voice-only mission, but voice is off: mouse and keyboard stay on.`
 
----
+## Testing voice without a microphone
 
-## Integration with Existing Architecture
+| Variable | Effect |
+|---|---|
+| `CC_VOICE_INPUT=file:a.wav,b.wav` | Play WAV files into the pipeline instead of the mic (open-mic endpointing, real time, 0.8 s of silence around each file) |
+| `CC_VOICE_INPUT_DELAY=3` | Seconds between "voice ready" and the first file |
+| `CC_VOICE_MODEL=tiny.en` or `=/path/model.bin` | Pick a model |
+| `CC_VOICE_OPEN_MIC=1` | Start in open-mic mode |
 
-### New Crate: `cc_voice`
-
-```
-crates/
-├── cc_voice/
-│   ├── src/
-│   │   ├── speech.rs        # Speech-to-text abstraction (Web Speech API + Whisper fallback)
-│   │   ├── intent.rs        # Tiered intent classification pipeline
-│   │   ├── lua_runtime.rs   # Lua script execution within WASM sandbox
-│   │   ├── buff.rs          # VoiceCommandBuff component and voice_buff_system
-│   │   ├── construct.rs     # Construct mode UI state and LLM integration
-│   │   └── lib.rs
-│   └── Cargo.toml
+```bash
+CC_VOICE_INPUT=file:$PWD/crates/cc_voice/tests/fixtures/hissers_attack.wav \
+  CC_VOICE_INPUT_DELAY=3 cargo run -p cc_client -- --demo canyon
 ```
 
-### Construct Mode UI: `cc_client`
+Tests in `crates/cc_voice`:
 
-Construct mode extends the client UI with:
-- Script editor panel (code display with syntax highlighting)
-- LLM chat interface (reuses agent chat UI patterns)
-- Script library browser (list saved scripts, rename, delete, duplicate)
-- Intent binding configuration (map intents to scripts)
-- Test runner (simulate a voice command against current game state)
+- `tests/voice_e2e.rs` feeds three checked-in TTS clips through the real `VoicePlugin`
+  threads (file feed, endpointer, Whisper, parser) and asserts the GameCommands. It skips with
+  a message when no model is present.
+- `tests/voice_intent.rs` drives `voice_intent_system` with text, including regressions for
+  plural names, misheard names, digit groups, retreat synonyms and buff stacking.
+- `tests/voice_only_mission.rs` loads act3_m12 and checks the fallback.
+- Unit tests cover the tokenizer, endpointer, grammar matcher, WAV reader and config.
 
-### Command Flow Integration
+Text injection for other harnesses: write `cc_voice::events::VoiceCommandEvent { text }`.
 
-Voice commands feed into the same `GameCommand` queue as player clicks and the LLM agent:
+## Measurements
 
+`scripts/voice_clips.sh <dir>` builds 48 clips with macOS `say` and sox: the 24 commands in
+`crates/cc_voice/bench/commands.tsv`, two clips each, over four voices (Samantha US, Daniel
+GB, Karen AU, Moira IE) and four conditions, 12 clips each: normal rate, fast (280 wpm),
+shouted (pitch +2 semitones, driven into soft clipping) and noisy (pink noise about 11 dB under
+the speech). The `voice_bench` example runs each clip through the game's endpointer and
+Whisper code, parses it as a catGPT player's command, and counts a clip correct only when it
+becomes exactly the intended command:
+
+```bash
+cargo run -p cc_voice --example voice_bench -- <dir> assets/voice/ggml-base.en.bin
 ```
-Voice Input ──► Intent Classifier ──► Lua Script ──► GameCommand queue ──► ECS
-                                           │
-                                           ▼
-                                    VoiceCommandBuff applied
-                                    to touched units
-```
 
-Player click commands still override voice-script commands for the same units (player always has final say, consistent with existing architecture).
+Measured 2026-12-05 on an M4 Max, Metal, while other builds kept the load average at 70-150:
 
-### Processing Order Update
+| Model | Prompt | Correct | normal | fast | shouted | noisy | Transcribe median / p90 |
+|---|---|---|---|---|---|---|---|
+| base.en | vocabulary lists (shipped) | **43/48** | 12 | 11 | 10 | 10 | 66 / 106 ms |
+| base.en | example sentences | 42/48 | 12 | 10 | 11 | 9 | 82 / 113 ms |
+| base.en | none | 33/48 | 9 | 9 | 7 | 8 | 44 / 67 ms |
+| tiny.en | vocabulary lists | **43/48** | 12 | 11 | 9 | 11 | 34 / 81 ms |
+| tiny.en | example sentences | 39/48 | 12 | 11 | 8 | 8 | 35 / 65 ms |
+| tiny.en | none | 31/48 | 12 | 6 | 7 | 6 | 25 / 47 ms |
 
-The `voice_buff_system` slots into the existing tick order after `ai_command_system`:
+On a harsher shout (pitch +3 semitones, heavy compression and overdrive) base.en got 7/12
+shouted clips and tiny.en 4/12 (39/48 and 37/48 overall). base.en is the default: it holds up
+better on yelling, and on Metal its extra cost is tens of milliseconds next to the 250 ms
+push-to-talk tail. Beam search (width 5) gave the same results as greedy decoding. Model load
+is about 0.3 s once Metal kernels are compiled; the first launch after a build compiles them,
+which took about 6 s in the game client under load.
 
-1. `input_system` — player commands
-2. `ai_command_system` — LLM agent commands
-3. **`voice_script_system`** — voice-triggered Lua script commands
-4. **`voice_buff_system`** — apply/tick/expire voice command buffs
-5. `production_system` — build queues, unit spawning
-6. _(remaining systems unchanged)_
+These are TTS voices. Real yelled and accented speech has not been scored yet.
 
----
+## Not built yet
 
-## Technology Recommendations
-
-| Component | Recommended | Fallback | Notes |
-|-----------|-------------|----------|-------|
-| Speech-to-text | Web Speech API | Whisper.js (Transformers.js) | Primary is free + fast; fallback adds ~40MB for offline/cross-browser |
-| Intent classification | Keyword/regex + fuzzy match | LLM agent (Tier 3) | Fast path handles 80%+ of commands; LLM handles the rest |
-| Script language | Lua | — | LLMs generate good Lua, players can hand-edit, classic game scripting choice |
-| Lua runtime | `rlua` or `mlua` (Rust Lua bindings) in WASM sandbox | — | Integrates with existing Wasmtime sandbox architecture |
-| Audio-to-intent (production) | Picovoice Rhino | — | Evaluate once command vocab stabilizes; replaces STT + Tier 1/2 classification in one step |
-
----
-
-## Design Precedents
-
-**Tom Clancy's EndWar (2008)** — 70-word vocabulary with hierarchical, composable commands (`Unit 1 → attack → hostile 2`). Key insight: narrow the recognition space based on current selection context. Players could play the entire game voice-only.
-
-**Radio General (2020)** — RTS where you radio orders to units. Recognition errors feel like radio static and miscommunication — the game's fiction absorbs imperfect recognition gracefully. ClawedCommand could adopt a similar approach where garbled commands produce partial or degraded script execution rather than failure.
-
-**Warkestra (2024)** — Hybrid voice + mouse/keyboard control. Players speak troop commands while using mouse for character movement. Closest existing precedent to ClawedCommand's vision.
-
----
-
-## Open Questions
-
-- **Construct mode LLM:** Does the construct mode LLM use the same LLM model as the agent, or a separate code-generation-focused model? A code model may produce better Lua.
-- **Script sharing:** Can players share scripts? Import from a marketplace? This is listed in Phase 6 of the main architecture but has implications for the script format and sandboxing.
-- **Voice feedback:** Should the game acknowledge commands with synthesized speech (Web Speech Synthesis API)? Or is HUD text + unit response animation sufficient?
-- **Buff stacking:** Can multiple voice command buffs stack on the same unit? If so, is there a cap?
-- **Native client:** If ClawedCommand ships a native (non-WASM) client, the Web Speech API isn't available. The Whisper fallback covers this, but the native path should be planned.
+- Binding Lua scripts to spoken phrases (scripts' `-- Intents:` metadata is stored, not dispatched).
+- Explore and Strait consumers: their scenes register grammars next; nothing listens there yet.
+- Per-command buffs (only the attack speed buff exists).
+- Scoring real recorded human commands; an Info.plist microphone description for a bundled app.

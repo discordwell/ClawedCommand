@@ -21,7 +21,7 @@ pub enum VoiceInput {
     Files {
         paths: Vec<PathBuf>,
         realtime: bool,
-        /// Silence before the first file, in seconds.
+        /// Silence before the first file, in seconds after the model loads.
         delay_secs: f32,
     },
 }
@@ -64,7 +64,8 @@ impl VoiceConfig {
     /// - `CC_VOICE_MODEL`: a model name (`tiny.en`, `base.en`) or a path to a
     ///   ggml `.bin` file.
     /// - `CC_VOICE_INPUT=file:a.wav,b.wav`: play WAV files instead of the mic.
-    /// - `CC_VOICE_INPUT_DELAY=<seconds>`: silence before the first file.
+    /// - `CC_VOICE_INPUT_DELAY=<seconds>`: silence between "voice ready" and
+    ///   the first file.
     /// - `CC_VOICE_OPEN_MIC=1`: start in open-mic mode.
     pub fn from_env() -> Self {
         Self::from_vars(|key| std::env::var(key).ok())

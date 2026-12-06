@@ -1976,30 +1976,6 @@ mod tests {
     }
 
     #[test]
-    fn test_all_labels_file_keywords_classified() {
-        // Load labels.txt directly — single source of truth for vocabulary.
-        // This catches drift between config.yaml/labels.txt and classify_keyword.
-        let labels_text = include_str!("../../../assets/voice/labels.txt");
-        let labels: Vec<&str> = labels_text.lines().filter(|l| !l.is_empty()).collect();
-        assert_eq!(
-            labels.len(),
-            119,
-            "labels.txt should have exactly 119 entries"
-        );
-
-        for label in &labels {
-            let role = classify_keyword(label);
-            // Every label must have an explicit match arm. Unrecognized means
-            // the label fell through to the `other` fallback — a bug.
-            assert_ne!(
-                role,
-                KeywordRole::Unrecognized,
-                "Label '{label}' hit the fallback branch — add it to classify_keyword"
-            );
-        }
-    }
-
-    #[test]
     fn workers_army_selectors_are_faction_agnostic() {
         // Regression: the Workers/Army voice selectors must use UnitKind::is_worker()
         // so they resolve correctly for every faction — not only the catGPT Pawdler.
