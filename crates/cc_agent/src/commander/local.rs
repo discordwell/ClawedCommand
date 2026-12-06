@@ -20,6 +20,26 @@ pub const INSTRUCTIONS: &str = "You control the cat army in ClawedCommand. \
 Call get_situation first. Use the ids it gives. Give one order at a time. \
 Then call wait to let the game run, and get_situation again.";
 
+/// The registry tools a small model gets: few enough to choose between, each
+/// one order or one prepackaged behavior. (An 8B model with all 33 spent
+/// minutes reading the tool list before its first call.)
+pub const LOCAL_TOOLS: [&str; 14] = [
+    "get_units",
+    "get_visible_enemies",
+    "move_units",
+    "attack_units",
+    "attack_move_group",
+    "focus_fire",
+    "kite_squad",
+    "retreat_wounded",
+    "stop",
+    "hold_position",
+    "train_unit",
+    "gather_resource",
+    "assign_idle_workers",
+    "build",
+];
+
 /// A worked example call for each tool a small model uses most.
 fn example(name: &str) -> Option<&'static str> {
     Some(match name {
@@ -66,6 +86,7 @@ pub fn tools() -> Vec<ToolSpec> {
         ToolRegistry::build_default()
             .tool_definitions_for_tier(ToolTier::Advanced)
             .into_iter()
+            .filter(|d| LOCAL_TOOLS.contains(&d.name.as_str()))
             .map(|d| ToolSpec {
                 description: describe(&d.name, &d.description),
                 name: d.name,

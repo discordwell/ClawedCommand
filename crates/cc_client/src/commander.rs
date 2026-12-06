@@ -125,6 +125,15 @@ impl Plugin for CommanderPlugin {
         }
 
         if let Some(args) = &self.mcp {
+            // A small local model takes seconds per call and has no time
+            // tool: the game waits for it, moving only on `wait`.
+            if args.profile == Profile::Local {
+                app.insert_resource(CommanderSession {
+                    player_id: LOCAL_PLAYER,
+                    mode: TimeMode::Paused,
+                    ..default()
+                });
+            }
             let commander = Commander::new(host, args.profile);
             // CC_MCP_TOKEN keeps one token across launches, so a client
             // configured once (`claude mcp add ...`) keeps working.
