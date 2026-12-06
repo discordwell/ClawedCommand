@@ -845,7 +845,11 @@ fn plural_unit_name_commands_only_that_kind() {
         tick(&mut world, &mut schedule);
         let cmds = drain_commands(&mut world);
         assert_eq!(cmds.len(), 1, "{text}");
-        assert_eq!(unit_ids_of(&cmds[0]), vec![id(hisser)], "{text}: only the hisser");
+        assert_eq!(
+            unit_ids_of(&cmds[0]),
+            vec![id(hisser)],
+            "{text}: only the hisser"
+        );
     }
 }
 
@@ -1006,12 +1010,20 @@ fn lead_in_words_still_address_everyone() {
         want.sort_by_key(|e| e.0);
         assert_eq!(ids, want, "{text:?}: all own units");
     }
-    for text in ["the hissers attack", "those hissers, retreat", "okay my hissers attack"] {
+    for text in [
+        "the hissers attack",
+        "those hissers, retreat",
+        "okay my hissers attack",
+    ] {
         say(&mut world, text);
         tick(&mut world, &mut schedule);
         let cmds = drain_commands(&mut world);
         assert_eq!(cmds.len(), 1, "{text:?}: {cmds:?}");
-        assert_eq!(unit_ids_of(&cmds[0]), vec![id(hisser)], "{text:?}: only the hisser");
+        assert_eq!(
+            unit_ids_of(&cmds[0]),
+            vec![id(hisser)],
+            "{text:?}: only the hisser"
+        );
     }
 }
 
@@ -1024,7 +1036,11 @@ fn group_number_commands_only_that_group() {
     let enemy = spawn_owned_unit(&mut world, GridPos::new(50, 50), 1, UnitKind::Chonk);
     world.resource_mut::<ControlGroups>().groups[1] = vec![id(first), id(chonk), id(enemy)];
 
-    for text in ["group one attack", "group 1, attack", "control group one fall back"] {
+    for text in [
+        "group one attack",
+        "group 1, attack",
+        "control group one fall back",
+    ] {
         say(&mut world, text);
         tick(&mut world, &mut schedule);
         let cmds = drain_commands(&mut world);
@@ -1033,7 +1049,12 @@ fn group_number_commands_only_that_group() {
         ids.sort_by_key(|e| e.0);
         let mut want = vec![id(first), id(chonk)];
         want.sort_by_key(|e| e.0);
-        assert_eq!(ids, want, "{text:?}: group 1's own units, not {:?}", id(second));
+        assert_eq!(
+            ids,
+            want,
+            "{text:?}: group 1's own units, not {:?}",
+            id(second)
+        );
     }
 
     // A unit name narrows the group.
@@ -1066,7 +1087,11 @@ fn spoken_and_written_group_numbers_are_the_same() {
     let (mut world, mut schedule) = make_voice_sim(GameMap::new(32, 32));
     spawn_owned_unit(&mut world, GridPos::new(5, 5), 0, UnitKind::Hisser);
 
-    for (text, want) in [("set group 2", 2), ("set group two", 2), ("Set group to.", 2)] {
+    for (text, want) in [
+        ("set group 2", 2),
+        ("set group two", 2),
+        ("Set group to.", 2),
+    ] {
         say(&mut world, text);
         tick(&mut world, &mut schedule);
         let cmds = drain_commands(&mut world);

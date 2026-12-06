@@ -10,7 +10,10 @@ use cc_voice::scene::{VoiceOnlyMission, voice_only_fallback};
 use cc_voice::status::{Availability, VoiceOff, VoiceStatus};
 
 fn m12_world(availability: Availability) -> World {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/campaign/act3_m12_rexs_truth.ron");
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/campaign/act3_m12_rexs_truth.ron"
+    );
     let mission: cc_core::mission::MissionDefinition =
         ron::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let mut campaign = CampaignState::default();
@@ -25,7 +28,10 @@ fn m12_world(availability: Availability) -> World {
         &mut MutatorState::default(),
         &mut FogState::default(),
     );
-    assert!(!restrictions.mouse_keyboard_enabled, "m12 starts voice-only");
+    assert!(
+        !restrictions.mouse_keyboard_enabled,
+        "m12 starts voice-only"
+    );
 
     let mut world = World::new();
     world.insert_resource(campaign);
@@ -48,7 +54,11 @@ fn run(world: &mut World) {
 fn without_voice_m12_gives_back_mouse_and_keyboard() {
     let mut world = m12_world(Availability::Unavailable(VoiceOff::NoModel));
     run(&mut world);
-    assert!(world.resource::<ControlRestrictions>().mouse_keyboard_enabled);
+    assert!(
+        world
+            .resource::<ControlRestrictions>()
+            .mouse_keyboard_enabled
+    );
     assert_eq!(
         *world.resource::<VoiceOnlyMission>(),
         VoiceOnlyMission {
@@ -65,7 +75,11 @@ fn with_voice_m12_stays_voice_only() {
         gpu: true,
     });
     run(&mut world);
-    assert!(!world.resource::<ControlRestrictions>().mouse_keyboard_enabled);
+    assert!(
+        !world
+            .resource::<ControlRestrictions>()
+            .mouse_keyboard_enabled
+    );
     assert_eq!(
         *world.resource::<VoiceOnlyMission>(),
         VoiceOnlyMission {
@@ -79,5 +93,9 @@ fn with_voice_m12_stays_voice_only() {
 fn while_the_model_loads_m12_waits() {
     let mut world = m12_world(Availability::Starting);
     run(&mut world);
-    assert!(!world.resource::<ControlRestrictions>().mouse_keyboard_enabled);
+    assert!(
+        !world
+            .resource::<ControlRestrictions>()
+            .mouse_keyboard_enabled
+    );
 }

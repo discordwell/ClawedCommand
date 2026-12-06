@@ -71,7 +71,10 @@ impl VoiceScene {
     pub fn from_campaign(campaign: &CampaignState) -> Self {
         Self::for_mission(
             campaign.phase,
-            campaign.current_mission.as_ref().map(|m| m.mutators.as_slice()),
+            campaign
+                .current_mission
+                .as_ref()
+                .map(|m| m.mutators.as_slice()),
         )
     }
 
@@ -186,10 +189,12 @@ impl SceneGrammar {
         for phrase in phrases {
             let tokens = phrase
                 .split_whitespace()
-                .flat_map(|word| match word.strip_prefix('{').and_then(|w| w.strip_suffix('}')) {
-                    Some(slot) => vec![PhraseToken::Slot(slot.to_string())],
-                    None => tokenize(word).into_iter().map(PhraseToken::Word).collect(),
-                })
+                .flat_map(
+                    |word| match word.strip_prefix('{').and_then(|w| w.strip_suffix('}')) {
+                        Some(slot) => vec![PhraseToken::Slot(slot.to_string())],
+                        None => tokenize(word).into_iter().map(PhraseToken::Word).collect(),
+                    },
+                )
                 .collect();
             self.phrases.push(Phrase {
                 intent: intent.to_string(),
@@ -259,7 +264,11 @@ impl SceneGrammar {
         best.map(|(_, m)| m)
     }
 
-    fn match_phrase(&self, phrase: &Phrase, tokens: &[String]) -> Option<(u32, Vec<(String, String)>)> {
+    fn match_phrase(
+        &self,
+        phrase: &Phrase,
+        tokens: &[String],
+    ) -> Option<(u32, Vec<(String, String)>)> {
         let required = phrase
             .tokens
             .iter()
@@ -414,8 +423,14 @@ mod tests {
     #[test]
     fn number_slot_takes_digits_and_words() {
         let g = strait();
-        assert_eq!(g.match_text("deploy three drones").unwrap().slot("number"), Some("3"));
-        assert_eq!(g.match_text("Deploy 4 drones.").unwrap().slot("number"), Some("4"));
+        assert_eq!(
+            g.match_text("deploy three drones").unwrap().slot("number"),
+            Some("3")
+        );
+        assert_eq!(
+            g.match_text("Deploy 4 drones.").unwrap().slot("number"),
+            Some("4")
+        );
         assert_eq!(g.match_text("launch two").unwrap().intent, "deploy");
     }
 
@@ -429,7 +444,10 @@ mod tests {
 
     #[test]
     fn filler_words_in_a_phrase_are_optional() {
-        assert_eq!(strait().match_text("use exploit").unwrap().intent, "exploit");
+        assert_eq!(
+            strait().match_text("use exploit").unwrap().intent,
+            "exploit"
+        );
     }
 
     #[test]
@@ -441,7 +459,15 @@ mod tests {
     #[test]
     fn vocabulary_lists_words_without_fillers_or_slots() {
         let vocab = strait().vocabulary();
-        for w in ["scan", "satellite", "deploy", "drones", "exploit", "north", "top"] {
+        for w in [
+            "scan",
+            "satellite",
+            "deploy",
+            "drones",
+            "exploit",
+            "north",
+            "top",
+        ] {
             assert!(vocab.contains(&w.to_string()), "missing {w}: {vocab:?}");
         }
         assert!(!vocab.contains(&"the".to_string()));
@@ -457,9 +483,13 @@ mod tests {
                 scene_type,
             }]
         };
-        let scene = |phase, mutators: &[MissionMutator]| VoiceScene::for_mission(phase, Some(mutators));
+        let scene =
+            |phase, mutators: &[MissionMutator]| VoiceScene::for_mission(phase, Some(mutators));
         assert_eq!(scene(CampaignPhase::InMission, &[]), VoiceScene::Rts);
-        assert_eq!(VoiceScene::for_mission(CampaignPhase::Inactive, None), VoiceScene::Rts);
+        assert_eq!(
+            VoiceScene::for_mission(CampaignPhase::Inactive, None),
+            VoiceScene::Rts
+        );
         assert_eq!(scene(CampaignPhase::Briefing, &[]), VoiceScene::Off);
         assert_eq!(scene(CampaignPhase::Debriefing, &[]), VoiceScene::Off);
         assert_eq!(
@@ -471,7 +501,10 @@ mod tests {
             VoiceScene::Explore
         );
         assert_eq!(
-            scene(CampaignPhase::InMission, &dream(DreamSceneType::StraitPrelude)),
+            scene(
+                CampaignPhase::InMission,
+                &dream(DreamSceneType::StraitPrelude)
+            ),
             VoiceScene::Strait
         );
     }
@@ -513,6 +546,9 @@ mod tests {
             .drain()
             .collect();
         assert_eq!(outcomes[0].result, Ok("deploy 3".to_string()));
-        assert_eq!(outcomes[1].result, Err(crate::events::NOT_CAUGHT.to_string()));
+        assert_eq!(
+            outcomes[1].result,
+            Err(crate::events::NOT_CAUGHT.to_string())
+        );
     }
 }

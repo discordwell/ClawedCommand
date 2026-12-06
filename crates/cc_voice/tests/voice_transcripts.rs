@@ -23,7 +23,10 @@ fn breadth(command: &str) -> u8 {
 fn recorded_transcripts_never_widen_and_keep_parsing() {
     let mut problems = Vec::new();
     let mut rows = 0;
-    for line in HEARD.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()) {
+    for line in HEARD
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
+    {
         let mut cols = line.split('\t');
         let (Some(heard), Some(intended), Some(verdict)) = (cols.next(), cols.next(), cols.next())
         else {

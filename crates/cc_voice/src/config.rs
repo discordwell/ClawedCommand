@@ -78,7 +78,9 @@ impl VoiceConfig {
                 config.model_file = format!("ggml-{model}.bin");
             }
         }
-        if let Some(files) = var("CC_VOICE_INPUT").and_then(|v| v.strip_prefix("file:").map(str::to_string)) {
+        if let Some(files) =
+            var("CC_VOICE_INPUT").and_then(|v| v.strip_prefix("file:").map(str::to_string))
+        {
             config.input = VoiceInput::Files {
                 paths: files
                     .split(',')
@@ -124,7 +126,11 @@ impl VoiceConfig {
             .collect();
         others.sort_by_key(|p| {
             let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-            (!name.contains("base.en"), !name.contains("tiny.en"), name.to_string())
+            (
+                !name.contains("base.en"),
+                !name.contains("tiny.en"),
+                name.to_string(),
+            )
         });
         others.into_iter().next()
     }

@@ -26,7 +26,9 @@ const MANIFEST: &str = include_str!("../bench/commands.tsv");
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (Some(clip_dir), Some(model)) = (args.first(), args.get(1)) else {
-        eprintln!("usage: voice_bench <clip_dir> <model.bin> [--no-prompt] [--beam N] [--prompt TEXT]");
+        eprintln!(
+            "usage: voice_bench <clip_dir> <model.bin> [--no-prompt] [--beam N] [--prompt TEXT]"
+        );
         std::process::exit(2);
     };
     let no_prompt = args.iter().any(|a| a == "--no-prompt");
@@ -113,12 +115,21 @@ fn main() {
             "{name}\t{}\t{ms_total}\t{}\t{}\t{want}",
             if ok { "yes" } else { "NO" },
             heard.join(" | "),
-            if became.is_empty() { "(nothing)".into() } else { became.join(" | ") },
+            if became.is_empty() {
+                "(nothing)".into()
+            } else {
+                became.join(" | ")
+            },
         );
     }
 
     latencies.sort_unstable();
-    let pct = |p: usize| latencies.get(latencies.len() * p / 100).copied().unwrap_or(0);
+    let pct = |p: usize| {
+        latencies
+            .get(latencies.len() * p / 100)
+            .copied()
+            .unwrap_or(0)
+    };
     println!();
     println!(
         "model {model} gpu={} load={load_ms}ms beam={beam:?} prompt={prompt:?}",

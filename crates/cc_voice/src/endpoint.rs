@@ -371,7 +371,10 @@ mod tests {
         }
         assert_eq!(false_alarms, 0, "steady noise is not speech");
         assert!(gate.is_speech(&tone(-15.0)), "speech 17 dB over the noise");
-        assert!(!gate.is_speech(&tone(-30.0)), "2 dB over the noise is not speech");
+        assert!(
+            !gate.is_speech(&tone(-30.0)),
+            "2 dB over the noise is not speech"
+        );
     }
 
     #[test]
@@ -450,7 +453,10 @@ mod tests {
                 events.push(e);
             }
         }
-        assert_eq!(events, vec![EndpointEvent::Started, EndpointEvent::NoSpeech]);
+        assert_eq!(
+            events,
+            vec![EndpointEvent::Started, EndpointEvent::NoSpeech]
+        );
     }
 
     #[test]

@@ -17,7 +17,8 @@ pub fn read_wav_16k_mono(path: &Path) -> Result<Vec<f32>, String> {
         return Err(fail("not a RIFF/WAVE file"));
     }
     let u16_at = |i: usize| u16::from_le_bytes([bytes[i], bytes[i + 1]]);
-    let u32_at = |i: usize| u32::from_le_bytes([bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]]);
+    let u32_at =
+        |i: usize| u32::from_le_bytes([bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]]);
 
     let mut format: Option<(u16, usize, u32, u16)> = None;
     let mut data: Option<&[u8]> = None;
@@ -161,9 +162,7 @@ mod live {
     /// the process, and the callback runs on cpal's own audio thread.
     pub fn start_capture() -> Result<AudioFeed, String> {
         let host = cpal::default_host();
-        let device = host
-            .default_input_device()
-            .ok_or("no microphone found")?;
+        let device = host.default_input_device().ok_or("no microphone found")?;
         let name = device.name().unwrap_or_else(|_| "microphone".into());
         let default_config = device
             .default_input_config()

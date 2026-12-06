@@ -35,12 +35,17 @@ pub struct PipelineControl {
 /// Messages from the inference thread.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PipelineEvent {
-    Ready { gpu: bool },
+    Ready {
+        gpu: bool,
+    },
     /// The model would not load (the thread logs why).
     Failed,
     Started,
     Transcribing,
-    Transcript { text: String, ms: u32 },
+    Transcript {
+        text: String,
+        ms: u32,
+    },
     NoSpeech,
 }
 
@@ -248,7 +253,9 @@ pub fn voice_keys(
 ) {
     let Some(pipeline) = pipeline else { return };
     let control = &pipeline.control;
-    control.enabled.store(*scene != VoiceScene::Off, Ordering::Relaxed);
+    control
+        .enabled
+        .store(*scene != VoiceScene::Off, Ordering::Relaxed);
     if status.mode == MicMode::File {
         return;
     }
@@ -387,7 +394,10 @@ mod tests {
         world.insert_resource(VoiceScene::Off);
         run_keys(&mut world);
         assert!(!control.ptt_held.load(Ordering::Relaxed));
-        assert!(!control.enabled.load(Ordering::Relaxed), "menus record nothing");
+        assert!(
+            !control.enabled.load(Ordering::Relaxed),
+            "menus record nothing"
+        );
     }
 
     #[test]

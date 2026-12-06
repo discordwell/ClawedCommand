@@ -101,12 +101,17 @@ pub struct HudView {
 /// Compose the HUD text. `now` is `Time::elapsed_secs`.
 pub fn hud_view(status: &VoiceStatus, mission: VoiceOnlyMission, key: &str, now: f32) -> HudView {
     let (dot, line) = match (&status.availability, status.activity) {
-        (Availability::Unavailable(off), _) => {
-            (MicDot::Off, format!("Voice off: {}. {}", off.reason(), off.fix()))
-        }
+        (Availability::Unavailable(off), _) => (
+            MicDot::Off,
+            format!("Voice off: {}. {}", off.reason(), off.fix()),
+        ),
         (Availability::Starting, _) => (MicDot::Idle, "Voice: loading...".into()),
-        (Availability::Ready { .. }, Activity::Listening) => (MicDot::Listening, "Listening...".into()),
-        (Availability::Ready { .. }, Activity::Transcribing) => (MicDot::Thinking, "Thinking...".into()),
+        (Availability::Ready { .. }, Activity::Listening) => {
+            (MicDot::Listening, "Listening...".into())
+        }
+        (Availability::Ready { .. }, Activity::Transcribing) => {
+            (MicDot::Thinking, "Thinking...".into())
+        }
         (Availability::Ready { .. }, Activity::Idle) => (
             MicDot::Idle,
             match status.mode {
@@ -126,8 +131,12 @@ pub fn hud_view(status: &VoiceStatus, mission: VoiceOnlyMission, key: &str, now:
             (Err(reason), false) => (format!("heard: \"{}\" -> {reason}", h.text), false),
         });
     let mission = match (mission.active, mission.fallback) {
-        (true, true) => Some("Voice-only mission, but voice is off: mouse and keyboard stay on.".into()),
-        (true, false) => Some(format!("Voice-only mission: hold {key} and give your orders.")),
+        (true, true) => {
+            Some("Voice-only mission, but voice is off: mouse and keyboard stay on.".into())
+        }
+        (true, false) => Some(format!(
+            "Voice-only mission: hold {key} and give your orders."
+        )),
         (false, _) => None,
     };
     HudView {
@@ -207,7 +216,11 @@ fn spawn_voice_hud(mut commands: Commands) {
                 ));
             });
             root.spawn(line(VoiceHudLine::Heard, 14.0, Color::WHITE));
-            root.spawn(line(VoiceHudLine::Mission, 13.0, Color::srgb(1.0, 0.85, 0.4)));
+            root.spawn(line(
+                VoiceHudLine::Mission,
+                13.0,
+                Color::srgb(1.0, 0.85, 0.4),
+            ));
         });
 }
 
@@ -363,7 +376,10 @@ mod tests {
             view.heard,
             Some(("heard: \"hissers attack\" -> Hissers: attack".into(), true))
         );
-        assert_eq!(hud_view(&status, VoiceOnlyMission::default(), "`", 20.0).heard, None);
+        assert_eq!(
+            hud_view(&status, VoiceOnlyMission::default(), "`", 20.0).heard,
+            None
+        );
     }
 
     #[test]
@@ -382,9 +398,15 @@ mod tests {
     fn listening_and_thinking_light_the_dot() {
         let mut status = ready();
         status.activity = Activity::Listening;
-        assert_eq!(hud_view(&status, VoiceOnlyMission::default(), "`", 0.0).dot, MicDot::Listening);
+        assert_eq!(
+            hud_view(&status, VoiceOnlyMission::default(), "`", 0.0).dot,
+            MicDot::Listening
+        );
         status.activity = Activity::Transcribing;
-        assert_eq!(hud_view(&status, VoiceOnlyMission::default(), "`", 0.0).dot, MicDot::Thinking);
+        assert_eq!(
+            hud_view(&status, VoiceOnlyMission::default(), "`", 0.0).dot,
+            MicDot::Thinking
+        );
     }
 
     #[test]

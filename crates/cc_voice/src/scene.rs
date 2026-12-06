@@ -143,7 +143,15 @@ mod tests {
     #[test]
     fn catgpt_prompt_names_its_units_and_barracks() {
         let prompt = rts_prompt(Faction::CatGpt);
-        for word in ["Pawdler", "Hisser", "Chonk", "Catnapper", "cat tree", "fall back", "Group one"] {
+        for word in [
+            "Pawdler",
+            "Hisser",
+            "Chonk",
+            "Catnapper",
+            "cat tree",
+            "fall back",
+            "Group one",
+        ] {
             assert!(prompt.contains(word), "{word} missing from {prompt}");
         }
     }
@@ -166,7 +174,10 @@ mod tests {
 
     #[test]
     fn grammar_prompt_lists_words() {
-        assert_eq!(grammar_prompt(&["scan".into(), "deploy".into()]), "scan, deploy.");
+        assert_eq!(
+            grammar_prompt(&["scan".into(), "deploy".into()]),
+            "scan, deploy."
+        );
         assert_eq!(grammar_prompt(&[]), "");
     }
 }

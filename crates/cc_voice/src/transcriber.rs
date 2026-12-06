@@ -7,7 +7,9 @@
 use std::path::Path;
 
 #[cfg(feature = "voice")]
-use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters, WhisperState};
+use whisper_rs::{
+    FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters, WhisperState,
+};
 
 use crate::endpoint::SAMPLE_RATE;
 

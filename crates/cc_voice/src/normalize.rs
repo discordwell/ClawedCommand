@@ -148,7 +148,9 @@ pub fn edit_distance(a: &str, b: &str) -> usize {
     for i in 1..=n {
         for j in 1..=m {
             let cost = usize::from(a[i - 1] != b[j - 1]);
-            let mut best = (d[i - 1][j] + 1).min(d[i][j - 1] + 1).min(d[i - 1][j - 1] + cost);
+            let mut best = (d[i - 1][j] + 1)
+                .min(d[i][j - 1] + 1)
+                .min(d[i - 1][j - 1] + cost);
             if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
                 best = best.min(d[i - 2][j - 2] + 1);
             }
@@ -225,7 +227,10 @@ mod tests {
     fn tokenize_strips_punctuation_and_apostrophes() {
         assert_eq!(tokenize("Hisser's, ATTACK!"), vec!["hissers", "attack"]);
         assert_eq!(tokenize("  all   attack. "), vec!["all", "attack"]);
-        assert_eq!(tokenize("mouser\u{2019}s scout west"), vec!["mousers", "scout", "west"]);
+        assert_eq!(
+            tokenize("mouser\u{2019}s scout west"),
+            vec!["mousers", "scout", "west"]
+        );
     }
 
     #[test]

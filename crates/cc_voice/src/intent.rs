@@ -496,7 +496,9 @@ const LEAD_IN_WORDS: &[&str] = &[
 const COPULAS: &[&str] = &["is", "are", "was", "were"];
 
 /// Words that address all of the player's units ("guys", "troops").
-const GROUP_NOUNS: &[&str] = &["guys", "units", "unit", "troops", "team", "squad", "cats", "kitties"];
+const GROUP_NOUNS: &[&str] = &[
+    "guys", "units", "unit", "troops", "team", "squad", "cats", "kitties",
+];
 
 /// Words that point at units named right after them ("the hissers", "you
 /// guys", "those chonks"). In front of the verb with no name after them,
@@ -588,7 +590,9 @@ impl ParsedVoiceCommand {
     pub fn scope_label(&self) -> String {
         let units = |all: &str| self.unit_filter.map_or(all.to_string(), unit_group_label);
         if self.selects_control_group() {
-            let group = self.group_number.map_or("Group".into(), |n| format!("Group {n}"));
+            let group = self
+                .group_number
+                .map_or("Group".into(), |n| format!("Group {n}"));
             return match self.unit_filter {
                 Some(kind) => format!("{group} {}", unit_group_label(kind).to_lowercase()),
                 None => group,
@@ -781,7 +785,9 @@ pub fn parse_voice_command(text: &str, roster: &[UnitKind]) -> ParsedVoiceComman
         if let Some(action) = verb {
             match (result.action, verb_word) {
                 (Some(first), Some(first_word)) if first != action => {
-                    result.unknown_subject.get_or_insert_with(|| first_word.to_string());
+                    result
+                        .unknown_subject
+                        .get_or_insert_with(|| first_word.to_string());
                     result.action = Some(action);
                     verb_word = Some(token);
                 }
@@ -790,7 +796,9 @@ pub fn parse_voice_command(text: &str, roster: &[UnitKind]) -> ParsedVoiceComman
                     result.action = Some(action);
                     verb_word = Some(token);
                     if let Some(word) = dangling_determiner.take() {
-                        result.unknown_subject.get_or_insert_with(|| word.to_string());
+                        result
+                            .unknown_subject
+                            .get_or_insert_with(|| word.to_string());
                     }
                 }
             }
@@ -845,7 +853,9 @@ pub fn parse_voice_command(text: &str, roster: &[UnitKind]) -> ParsedVoiceComman
                 }
                 Subject::Passes => {}
                 Subject::Stops => {
-                    result.unknown_subject.get_or_insert_with(|| token.to_string());
+                    result
+                        .unknown_subject
+                        .get_or_insert_with(|| token.to_string());
                 }
             }
             previous = subject;
@@ -856,7 +866,9 @@ pub fn parse_voice_command(text: &str, roster: &[UnitKind]) -> ParsedVoiceComman
                 _ => false,
             };
             if stray {
-                result.unknown_object.get_or_insert_with(|| token.to_string());
+                result
+                    .unknown_object
+                    .get_or_insert_with(|| token.to_string());
             }
         }
     }
@@ -1234,8 +1246,17 @@ fn select_by_worker_role(
 /// The world a voice command reads: units, buildings, map and cursor.
 #[derive(SystemParam)]
 pub struct VoiceWorld<'w, 's> {
-    all_units:
-        Query<'w, 's, (Entity, &'static cc_core::components::UnitType, &'static Position, &'static Owner), Without<Dead>>,
+    all_units: Query<
+        'w,
+        's,
+        (
+            Entity,
+            &'static cc_core::components::UnitType,
+            &'static Position,
+            &'static Owner,
+        ),
+        Without<Dead>,
+    >,
     selected_units: Query<
         'w,
         's,
@@ -1289,7 +1310,10 @@ pub fn voice_intent_system(
             continue;
         }
         if restrictions.as_ref().is_some_and(|r| !r.voice_enabled) {
-            outcomes.write(VoiceOutcome::refused(&event.text, "voice is off in this mission"));
+            outcomes.write(VoiceOutcome::refused(
+                &event.text,
+                "voice is off in this mission",
+            ));
             continue;
         }
         log::info!("Voice text: \"{}\"", event.text);
@@ -1305,7 +1329,11 @@ pub fn voice_intent_system(
 
         match resolve_voice_command(&parsed, &world, &mut cmd_queue, &mut voice_override) {
             Ok(Resolved::Queued) => {}
-            Ok(Resolved::Command { command, entities, unit_ids }) => {
+            Ok(Resolved::Command {
+                command,
+                entities,
+                unit_ids,
+            }) => {
                 // Extract target position for the sonar-ping VFX
                 let ping_target = match &command {
                     GameCommand::Move { target, .. }
@@ -1393,7 +1421,11 @@ fn resolve_voice_command(
             .iter()
             .filter(|(_, _, _, owner)| owner.player_id == 0)
     };
-    let of_kind = |kind: UnitKind| parsed.unit_filter.is_none_or(|f| unit_name_matches(f, kind));
+    let of_kind = |kind: UnitKind| {
+        parsed
+            .unit_filter
+            .is_none_or(|f| unit_name_matches(f, kind))
+    };
 
     let (entities, unit_ids): (Vec<Entity>, Vec<EntityId>) = match parsed.selector {
         Some(SelectorKind::Group) if parsed.selects_control_group() => {
@@ -1447,15 +1479,17 @@ fn resolve_voice_command(
             | AgentAction::Deselect
     );
     if needs_units && unit_ids.is_empty() {
-        return Err(format!("no {} to command", parsed.scope_label().to_lowercase()));
+        return Err(format!(
+            "no {} to command",
+            parsed.scope_label().to_lowercase()
+        ));
     }
 
     let enemy_centroid = compute_enemy_centroid(&w.all_units);
     let mw = w.map_res.map.width;
     let mh = w.map_res.map.height;
-    let command = |command: Option<GameCommand>| {
-        command.ok_or_else(|| "can't do that here".to_string())
-    };
+    let command =
+        |command: Option<GameCommand>| command.ok_or_else(|| "can't do that here".to_string());
 
     let command = match action {
         AgentAction::Attack | AgentAction::Siege => {
@@ -1537,11 +1571,9 @@ fn resolve_voice_command(
                 let Ok(slots) = w.ability_query.get(entity) else {
                     continue;
                 };
-                if let Some(slot_idx) = slots
-                    .slots
-                    .iter()
-                    .position(|slot| slot.id == ability_id && slot.cooldown_remaining == 0 && !slot.active)
-                {
+                if let Some(slot_idx) = slots.slots.iter().position(|slot| {
+                    slot.id == ability_id && slot.cooldown_remaining == 0 && !slot.active
+                }) {
                     cmd_queue.push_sourced(
                         Some(0),
                         cc_core::commands::CommandSource::VoiceCommand,
@@ -1612,8 +1644,8 @@ fn resolve_voice_command(
             let category = parsed.upgrade.ok_or("research what?")?;
             let faction = infer_player_faction(&w.player_buildings);
             let fmap = faction_map(faction);
-            let upgrade = resolve_upgrade(faction, category)
-                .ok_or("your faction has no such upgrade")?;
+            let upgrade =
+                resolve_upgrade(faction, category).ok_or("your faction has no such upgrade")?;
             let building = w
                 .player_buildings
                 .iter()
@@ -1884,10 +1916,22 @@ mod tests {
     fn test_classify_other_faction_units_name_their_units() {
         // Every faction's units are in UnitKind now. These used to be
         // Ignored, which sent "nibblet attack" to every unit.
-        assert_eq!(classify_keyword("nibblet"), KeywordRole::UnitName(UnitKind::Nibblet));
-        assert_eq!(classify_keyword("corvus"), KeywordRole::UnitName(UnitKind::CorvusRex));
-        assert_eq!(classify_keyword("gulper"), KeywordRole::UnitName(UnitKind::Gulper));
-        assert_eq!(classify_keyword("titan"), KeywordRole::UnitName(UnitKind::HeapTitan));
+        assert_eq!(
+            classify_keyword("nibblet"),
+            KeywordRole::UnitName(UnitKind::Nibblet)
+        );
+        assert_eq!(
+            classify_keyword("corvus"),
+            KeywordRole::UnitName(UnitKind::CorvusRex)
+        );
+        assert_eq!(
+            classify_keyword("gulper"),
+            KeywordRole::UnitName(UnitKind::Gulper)
+        );
+        assert_eq!(
+            classify_keyword("titan"),
+            KeywordRole::UnitName(UnitKind::HeapTitan)
+        );
     }
 
     #[test]
