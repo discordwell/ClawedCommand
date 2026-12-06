@@ -566,9 +566,19 @@ fn strait_input(
     mut orders: ResMut<StraitCommands>,
     state: Res<StraitState>,
     drones: Query<(&StraitDrone, &StraitPos), Without<AlliedDrone>>,
+    rts_mode: Option<ResMut<crate::input::InputMode>>,
 ) {
     // The strait owns the mouse while it runs.
     consumed.0 = true;
+    // Typing into the AI prompt is not a strait order. The RTS keys G and M
+    // flip the RTS click mode; there are no RTS units here, so undo it.
+    if let Some(mut rts_mode) = rts_mode {
+        match *rts_mode {
+            crate::input::InputMode::Prompt => return,
+            crate::input::InputMode::Normal => {}
+            _ => *rts_mode = crate::input::InputMode::Normal,
+        }
+    }
     let alive: Vec<(u32, StraitPos)> = drones.iter().filter(|(d, _)| d.alive).map(|(d, p)| (d.drone_id, *p)).collect();
     input.selected.retain(|id| alive.iter().any(|(a, _)| a == id));
     if state.mission_complete {
