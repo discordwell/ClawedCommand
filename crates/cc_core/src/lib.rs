@@ -3,6 +3,7 @@ pub mod building_stats;
 pub mod commands;
 pub mod components;
 pub mod coords;
+pub mod explore;
 pub mod hero;
 pub mod map;
 pub mod map_format;
