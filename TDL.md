@@ -228,3 +228,8 @@
 - [ ] Priority sprites: phone, bed, couch, TV, coffee machine, vending, gym rack (existing 3 need repositioning check)
 - [ ] Secondary: SCIF door, server rack, pool table, arcade, chapel pew, helicopter, humvee
 - [ ] Tertiary: bulletin board, water fountain, medical cabinet, locker, menu board, washing machine, etc.
+
+## From Visual Polish (2026-12-05)
+
+- [ ] Regenerate the 34 unit walk/attack sheets removed for broken art, then run `tools/reslice_unit_sheets.py` on them (the unit shows its idle sprite in that state until then): bandit_attack, broodmother_attack, cragback_attack, delver_attack, dumpster_diver_attack, dusktalon_walk, dustclaw_attack, embermaw_walk, gnawer_walk, grease_monkey_walk, gulper_walk, gutripper_attack, heap_titan_attack, heap_titan_walk, ironhide_attack, leapfrog_attack, magpike_walk, magpyre_walk, mech_commander_walk, mouser_attack, murder_scrounger_attack, nibblet_walk, nuisance_walk, patch_possum_attack, pawdler_attack, pawdler_walk, plaguetail_walk, sparks_attack, sparks_walk, swarmer_attack, swarmer_walk, tunneler_walk, wardenmother_walk, wrecker_walk.
+- [ ] Portrait art for Le Chat, Claudeus Maximus, Deepseek and Grok (prompts in `tools/asset_pipeline/generated_prompts_portraits.md`; the earlier `ai_*` files showed other characters and were removed). Add each to `assets/portraits/portraits.ron`; until then dialogue shows the speaker's initial.
