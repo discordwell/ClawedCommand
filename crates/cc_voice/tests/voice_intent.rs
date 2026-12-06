@@ -1292,3 +1292,25 @@ fn full_unit_names_and_plural_labels() {
         );
     }
 }
+
+/// Words that made no command name the closest one on the HUD.
+#[test]
+fn no_command_names_the_closest_one() {
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(32, 32));
+    spawn_owned_unit(&mut world, GridPos::new(5, 5), 0, UnitKind::Hisser);
+    for (text, want) in [
+        ("Full bag.", "didn't catch that. Try \"fall back\""),
+        ("Hole position.", "didn't catch that. Try \"hold position\""),
+        ("make me a sandwich", "didn't catch that"),
+    ] {
+        say(&mut world, text);
+        tick(&mut world, &mut schedule);
+        assert!(drain_commands(&mut world).is_empty(), "{text:?}");
+        let outcomes: Vec<VoiceOutcome> = world
+            .resource_mut::<Messages<VoiceOutcome>>()
+            .drain()
+            .collect();
+        assert_eq!(outcomes.len(), 1, "{text:?}: {outcomes:?}");
+        assert_eq!(outcomes[0].result, Err(want.to_string()), "{text:?}");
+    }
+}

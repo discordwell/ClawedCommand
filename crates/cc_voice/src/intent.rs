@@ -27,7 +27,9 @@ use cc_sim::resources::{ControlGroups, MapResource};
 
 use crate::events::{NOT_CAUGHT, VoiceCommandEvent, VoiceOutcome, VoicePingRequest};
 use crate::grammar::VoiceScene;
-use crate::normalize::{apply_phrases, closest_word, is_filler, stem_candidates, tokenize};
+use crate::normalize::{
+    apply_phrases, closest_phrase, closest_word, is_filler, stem_candidates, tokenize,
+};
 
 // ---------------------------------------------------------------------------
 // Keyword classification
@@ -547,6 +549,35 @@ const GROUP_NUMBER_HOMOPHONES: &[(&str, u8)] = &[
     ("free", 3),
     ("for", 4),
     ("fore", 4),
+];
+
+/// Commands to suggest when the words made no command: "didn't catch that.
+/// Try "fall back"". The bench's command set, with every order and direction.
+pub const RTS_EXAMPLES: &[&str] = &[
+    "all attack",
+    "hissers attack",
+    "chonks hold the line",
+    "retreat",
+    "fall back",
+    "pull back",
+    "stop",
+    "hold position",
+    "move north",
+    "move south",
+    "move east",
+    "move west",
+    "workers gather",
+    "build a cat tree",
+    "train a hisser",
+    "zoomies",
+    "group one",
+    "set group two",
+    "research damage",
+    "charge",
+    "catnappers siege",
+    "mousers scout west",
+    "select all hissers",
+    "army attack",
 ];
 
 /// The catGPT roster: the units [`parse_voice_text`] guesses misheard names for.
@@ -1459,7 +1490,12 @@ pub fn voice_intent_system(
             }
             Err(reason) => {
                 log::info!("Voice command \"{}\" did nothing: {reason}", event.text);
-                outcomes.write(VoiceOutcome::refused(&event.text, reason));
+                outcomes.write(if reason == NOT_CAUGHT {
+                    let hint = closest_phrase(&event.text, RTS_EXAMPLES.iter().copied());
+                    VoiceOutcome::not_caught_try(&event.text, hint)
+                } else {
+                    VoiceOutcome::refused(&event.text, reason)
+                });
                 continue;
             }
         }
@@ -1489,6 +1525,10 @@ fn resolve_voice_command(
     cmd_queue: &mut cc_sim::resources::CommandQueue,
     voice_override: &mut cc_sim::resources::VoiceOverride,
 ) -> Result<Resolved, String> {
+    // No verb at all: name the closest command rather than a stray word.
+    if parsed.action.is_none() && !parsed.is_group_recall() {
+        return Err(NOT_CAUGHT.into());
+    }
     if let Some(word) = parsed.unheard_word() {
         return Err(format!("didn't catch \"{word}\""));
     }

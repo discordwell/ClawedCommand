@@ -16,19 +16,25 @@
 //!         .intent("deploy", &["deploy {number} drones", "launch {number}"]);
 //! }
 //!
-//! fn strait_voice(mut intents: MessageReader<VoiceIntent>) {
+//! fn strait_voice(
+//!     mut intents: MessageReader<VoiceIntent>,
+//!     mut outcomes: MessageWriter<VoiceOutcome>,
+//! ) {
 //!     for intent in intents.read() {
-//!         match intent.intent.as_str() {
+//!         // Say on the HUD what the words did: one outcome per intent.
+//!         let did = match intent.intent.as_str() {
 //!             // "scan the north" -> slot("sector") == Some("north")
-//!             "scan" => { let _sector = intent.slot("sector"); }
+//!             "scan" => format!("Scanning {}", intent.slot("sector").unwrap_or("here")),
 //!             // "deploy three drones" -> slot("number") == Some("3")
-//!             "deploy" => { let _count = intent.slot("number"); }
-//!             _ => {}
-//!         }
+//!             "deploy" => format!("Deploying {}", intent.slot("number").unwrap_or("1")),
+//!             _ => continue,
+//!         };
+//!         outcomes.write(VoiceOutcome::understood(&intent.text, did));
 //!     }
 //! }
+//! # use cc_voice::events::VoiceOutcome;
 //! # let mut app = App::new();
-//! # app.init_resource::<VoiceGrammars>().add_message::<VoiceIntent>();
+//! # app.init_resource::<VoiceGrammars>().add_message::<VoiceIntent>().add_message::<VoiceOutcome>();
 //! # app.add_systems(Startup, register_strait_voice).add_systems(Update, strait_voice);
 //! # app.update();
 //! # let grammars = app.world().resource::<VoiceGrammars>();
@@ -39,7 +45,13 @@
 //!
 //! Matching uses the same tokenizer, stems and edit-distance tolerance as the
 //! RTS parser (see [`crate::normalize`]), and every registered word feeds the
-//! Whisper prompt while its scene is active.
+//! Whisper prompt while its scene is active. A scene whose words come from
+//! data (an explore scene's people and places) builds a [`SceneGrammar`] and
+//! swaps it in with [`VoiceGrammars::set`].
+//!
+//! The router writes the [`VoiceIntent`]; whoever acts on it writes the one
+//! [`VoiceOutcome`] the HUD shows. Words that match nothing get a
+//! "didn't catch that" outcome naming the closest phrase.
 
 use std::collections::HashMap;
 
@@ -49,7 +61,7 @@ use cc_core::mutator::{DreamSceneType, MissionMutator};
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 
 use crate::events::{VoiceCommandEvent, VoiceOutcome};
-use crate::normalize::{MatchQuality, is_filler, match_word, tokenize};
+use crate::normalize::{MatchQuality, closest_phrase, is_filler, match_word, tokenize};
 
 /// Which consumer the next voice command goes to.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -136,6 +148,16 @@ impl VoiceGrammars {
     pub fn get(&self, scene: VoiceScene) -> Option<&SceneGrammar> {
         self.scenes.get(&scene)
     }
+
+    /// Replace the grammar for `scene` (a scene built from data).
+    pub fn set(&mut self, scene: VoiceScene, grammar: SceneGrammar) {
+        self.scenes.insert(scene, grammar);
+    }
+
+    /// Forget the grammar for `scene`.
+    pub fn remove(&mut self, scene: VoiceScene) {
+        self.scenes.remove(&scene);
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -147,6 +169,8 @@ enum PhraseToken {
 #[derive(Debug, Clone)]
 struct Phrase {
     intent: String,
+    /// As registered, for "Try ..." hints.
+    text: String,
     tokens: Vec<PhraseToken>,
 }
 
@@ -154,6 +178,8 @@ struct Phrase {
 #[derive(Debug, Clone)]
 struct SlotValue {
     canonical: String,
+    /// Each way of saying it as registered ("Rex", "Rex Harmon"), for hints.
+    said: Vec<String>,
     spoken: Vec<Vec<String>>,
 }
 
@@ -198,6 +224,7 @@ impl SceneGrammar {
                 .collect();
             self.phrases.push(Phrase {
                 intent: intent.to_string(),
+                text: phrase.to_string(),
                 tokens,
             });
         }
@@ -211,6 +238,7 @@ impl SceneGrammar {
             .iter()
             .map(|(canonical, spoken)| SlotValue {
                 canonical: canonical.to_string(),
+                said: spoken.iter().map(|s| s.to_string()).collect(),
                 spoken: spoken.iter().map(|s| tokenize(s)).collect(),
             })
             .collect();
@@ -239,6 +267,51 @@ impl SceneGrammar {
             }
         }
         words
+    }
+
+    /// Every phrase with its slots filled in, once per way of saying each
+    /// slot value ("talk to Rex", "talk to Rex Harmon"), for hints.
+    /// `{number}` shows as 2.
+    pub fn examples(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        for phrase in &self.phrases {
+            let mut filled = vec![String::new()];
+            for word in phrase.text.split_whitespace() {
+                let slot = word.strip_prefix('{').and_then(|w| w.strip_suffix('}'));
+                let choices: Vec<String> = match slot {
+                    Some(name) => match self.slots.get(name) {
+                        Some(values) => values.iter().flat_map(|v| v.said.clone()).collect(),
+                        None => vec!["2".to_string()],
+                    },
+                    None => vec![word.to_string()],
+                };
+                filled = filled
+                    .iter()
+                    .flat_map(|head| {
+                        choices.iter().map(move |c| {
+                            if head.is_empty() {
+                                c.clone()
+                            } else {
+                                format!("{head} {c}")
+                            }
+                        })
+                    })
+                    .take(400)
+                    .collect();
+            }
+            for example in filled {
+                if !out.contains(&example) {
+                    out.push(example);
+                }
+            }
+        }
+        out
+    }
+
+    /// The example closest to words that matched nothing, for a hint.
+    pub fn suggest(&self, text: &str) -> Option<String> {
+        let examples = self.examples();
+        closest_phrase(text, examples.iter().map(String::as_str)).map(str::to_string)
     }
 
     /// The best phrase for `text`, if one matches. A phrase matches when its
@@ -338,8 +411,10 @@ impl SceneGrammar {
     }
 }
 
-/// Send each voice command in a grammar scene to [`VoiceIntent`], and say on
-/// the HUD what it became. The RTS scene has its own parser.
+/// Send each voice command in a grammar scene to [`VoiceIntent`]. The
+/// scene's consumer says on the HUD what it did; words that match nothing
+/// get "didn't catch that" with the closest phrase. The RTS scene has its own
+/// parser.
 pub fn route_voice_intents(
     scene: Res<VoiceScene>,
     grammars: Res<VoiceGrammars>,
@@ -356,16 +431,9 @@ pub fn route_voice_intents(
             }
             VoiceScene::Explore | VoiceScene::Strait => {}
         }
-        let hit = grammars
-            .get(*scene)
-            .and_then(|grammar| grammar.match_text(&event.text));
-        match hit {
+        let grammar = grammars.get(*scene);
+        match grammar.and_then(|g| g.match_text(&event.text)) {
             Some(hit) => {
-                let label = std::iter::once(hit.intent.clone())
-                    .chain(hit.slots.iter().map(|(_, v)| v.clone()))
-                    .collect::<Vec<_>>()
-                    .join(" ");
-                outcomes.write(VoiceOutcome::understood(&event.text, label));
                 intents.write(VoiceIntent {
                     scene: *scene,
                     intent: hit.intent,
@@ -374,7 +442,8 @@ pub fn route_voice_intents(
                 });
             }
             None => {
-                outcomes.write(VoiceOutcome::not_caught(&event.text));
+                let hint = grammar.and_then(|g| g.suggest(&event.text));
+                outcomes.write(VoiceOutcome::not_caught_try(&event.text, hint.as_deref()));
             }
         }
     }
@@ -541,14 +610,66 @@ mod tests {
                 text: "Deploy three drones!".into(),
             }]
         );
+        // The match goes to the scene, which reports what it did; the miss
+        // is reported here, with the closest phrase when one is close.
         let outcomes: Vec<VoiceOutcome> = world
             .resource_mut::<Messages<VoiceOutcome>>()
             .drain()
             .collect();
-        assert_eq!(outcomes[0].result, Ok("deploy 3".to_string()));
         assert_eq!(
-            outcomes[1].result,
-            Err(crate::events::NOT_CAUGHT.to_string())
+            outcomes,
+            vec![VoiceOutcome::refused(
+                "make coffee",
+                crate::events::NOT_CAUGHT
+            )]
         );
+
+        world.write_message(VoiceCommandEvent {
+            text: "employ three drones".into(),
+        });
+        schedule.run(&mut world);
+        let outcomes: Vec<VoiceOutcome> = world
+            .resource_mut::<Messages<VoiceOutcome>>()
+            .drain()
+            .collect();
+        assert_eq!(
+            outcomes[0].result,
+            Err("didn't catch that. Try \"deploy 2 drones\"".to_string())
+        );
+    }
+
+    #[test]
+    fn examples_fill_slots_with_each_value() {
+        let g = strait();
+        let examples = g.examples();
+        for want in [
+            "scan",
+            "scan north",
+            "scan south",
+            "deploy 2 drones",
+            "pulse exploit",
+        ] {
+            assert!(
+                examples.iter().any(|e| e == want),
+                "{want} missing from {examples:?}"
+            );
+        }
+        assert_eq!(g.suggest("scam the bottom").as_deref(), Some("scan bottom"));
+    }
+
+    #[test]
+    fn set_replaces_a_scene_grammar() {
+        let mut grammars = VoiceGrammars::default();
+        grammars
+            .scene(VoiceScene::Explore)
+            .intent("old", &["old words"]);
+        let mut fresh = SceneGrammar::default();
+        fresh.intent("new", &["new words"]);
+        grammars.set(VoiceScene::Explore, fresh);
+        let g = grammars.get(VoiceScene::Explore).unwrap();
+        assert!(g.match_text("old words").is_none());
+        assert_eq!(g.match_text("new words").unwrap().intent, "new");
+        grammars.remove(VoiceScene::Explore);
+        assert!(grammars.get(VoiceScene::Explore).is_none());
     }
 }

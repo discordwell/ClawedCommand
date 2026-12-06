@@ -219,9 +219,70 @@ pub fn closest_word<'a, T: Copy>(spoken: &str, vocabulary: &'a [(&'a str, T)]) -
         .map(|(_, value)| value)
 }
 
+/// How alike a heard token and a phrase word are, from 0 (nothing alike) to
+/// 1 (the same word or a stem of it).
+fn word_likeness(heard: &str, word: &str) -> f32 {
+    if match_word(heard, word).is_some_and(|q| q >= MatchQuality::Stem) {
+        return 1.0;
+    }
+    let longest = heard.chars().count().max(word.chars().count()).max(1);
+    1.0 - edit_distance(heard, word).min(longest) as f32 / longest as f32
+}
+
+/// The candidate phrase that best explains words nothing understood, for a
+/// "didn't catch that. Try ..." hint. Fillers aside, each phrase word is
+/// compared with the heard word most like it and each heard word with the
+/// phrase word most like it; the phrase with the best average of the two,
+/// if at least one half, wins. Ties go to the earlier phrase. `None` when no
+/// phrase is close.
+pub fn closest_phrase<'a>(
+    heard: &str,
+    candidates: impl IntoIterator<Item = &'a str>,
+) -> Option<&'a str> {
+    let heard: Vec<String> = tokenize(heard)
+        .into_iter()
+        .filter(|t| !is_filler(t))
+        .collect();
+    if heard.is_empty() {
+        return None;
+    }
+    let mut best: Option<(f32, &str)> = None;
+    for candidate in candidates {
+        let words: Vec<String> = tokenize(candidate)
+            .into_iter()
+            .filter(|t| !is_filler(t))
+            .collect();
+        if words.is_empty() {
+            continue;
+        }
+        let coverage = |of: &[String], by: &[String]| {
+            of.iter()
+                .map(|a| by.iter().map(|b| word_likeness(b, a)).fold(0.0, f32::max))
+                .sum::<f32>()
+                / of.len() as f32
+        };
+        let score = (coverage(&words, &heard) + coverage(&heard, &words)) / 2.0;
+        if score >= 0.5 && best.is_none_or(|(b, _)| score > b) {
+            best = Some((score, candidate));
+        }
+    }
+    best.map(|(_, phrase)| phrase)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn closest_phrase_names_the_command_that_was_nearly_said() {
+        let phrases = ["fall back", "hold position", "talk to Rex", "attack"];
+        assert_eq!(closest_phrase("Full bag.", phrases), Some("fall back"));
+        assert_eq!(closest_phrase("hold posit", phrases), Some("hold position"));
+        assert_eq!(closest_phrase("chalk to Rex", phrases), Some("talk to Rex"));
+        assert_eq!(closest_phrase("make me a sandwich", phrases), None);
+        assert_eq!(closest_phrase("", phrases), None);
+        assert_eq!(closest_phrase("the", phrases), None);
+    }
 
     #[test]
     fn tokenize_strips_punctuation_and_apostrophes() {
