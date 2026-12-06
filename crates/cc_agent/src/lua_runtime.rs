@@ -1760,6 +1760,18 @@ pub fn execute_script_with_context_tiered(
                     strait_table.set("launch_all_boats", f)?;
                 }
 
+                // ctx.strait:hold_boats()
+                {
+                    let cell = &ctx_cell;
+                    let f = scope.create_function(|_, _self: LuaValue| {
+                        cell.borrow_mut()
+                            .strait_commands
+                            .push(crate::strait_bindings::StraitCommand::HoldBoats);
+                        Ok(())
+                    })?;
+                    strait_table.set("hold_boats", f)?;
+                }
+
                 // ctx.strait:set_patriot_mode(missiles_only)
                 {
                     let cell = &ctx_cell;

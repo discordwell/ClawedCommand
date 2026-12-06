@@ -1817,7 +1817,7 @@ mod tests {
         } else {
             panic!("Expected inline map");
         }
-        assert_eq!(mission.dialogue.len(), 13);
+        assert_eq!(mission.dialogue.len(), 11);
         mission.validate().expect("dream_strait validation failed");
 
         // Pre-mission scene: the briefing renders Kell clearing the C2 floor and

@@ -6,7 +6,12 @@
 //! These bindings are registered conditionally when the current mission
 //! is a Strait dream sequence.
 
-use cc_core::strait::{ComputeAllocation, DroneMode, PatriotMode, ZeroDayState, ZeroDayType};
+use bevy::prelude::*;
+use cc_core::strait::{ComputeAllocation, DroneMode, MissileState, PatriotMode, ShaheedTarget, ZeroDayState, ZeroDayType};
+use cc_sim::strait_sim::{
+    AlliedDrone, StraitAaDrone, StraitConfigRes, StraitDrone, StraitLauncher, StraitMissile, StraitPos,
+    StraitShaheed, StraitSoldier, StraitState, StraitTanker, StraitVision,
+};
 
 /// Strait-specific state snapshot passed into Lua closures.
 /// Captures the current state at the time of script execution.
@@ -103,30 +108,119 @@ pub struct MissileInfo {
     pub progress: f32,
 }
 
-/// Commands produced by strait Lua bindings, to be applied back to ECS.
-#[derive(Debug, Clone)]
-pub enum StraitCommand {
-    // -- Existing --
-    SetPatrol { drone_id: u32, waypoints: Vec<(i32, i32)> },
-    SetSatelliteFocal { x: i32, y: i32 },
-    AllocateCompute(ComputeAllocation),
-    BuildZeroDay(ZeroDayType),
-    DeployZeroDay { exploit_type: ZeroDayType, target_x: i32, target_y: i32 },
+/// Orders from Lua; the same type every other input source uses.
+pub use cc_core::strait::StraitCommand;
 
-    // -- V2: drone commands --
-    DroneBomb { drone_id: u32, target_x: i32, target_y: i32 },
-    DroneGuardBase { drone_id: u32 },
-    DroneMoveTo { drone_id: u32, x: i32, y: i32 },
+/// Snapshot the running strait sim for a script. Ground enemies appear only
+/// where the player has vision, the same rule the client draws by; hidden
+/// launchers show only under the satellite. Missiles and flying shaheeds are
+/// radar tracks and always appear. `None` when no strait sim is running.
+pub fn snapshot_from_world(world: &mut World) -> Option<StraitSnapshot> {
+    let config = world.get_resource::<StraitConfigRes>()?.0.clone();
 
-    // -- V2: logistics --
-    CallAirstrike { x: i32, y: i32 },
-    RebuildDrone,
+    let drone_positions = world
+        .query_filtered::<(&StraitDrone, &StraitPos), Without<AlliedDrone>>()
+        .iter(world)
+        .map(|(d, p)| DroneInfo {
+            id: d.drone_id,
+            x: p.x,
+            y: p.y,
+            alive: d.alive,
+            mode: drone_mode_string(&d.mode).to_string(),
+            flare_cooldown: d.flare_cooldown,
+            bomb_ready: d.bomb_ready,
+        })
+        .collect();
 
-    // -- V2: convoy --
-    LaunchAllBoats,
+    let tanker_positions = world
+        .query::<(&StraitTanker, &StraitPos)>()
+        .iter(world)
+        .map(|(t, p)| TankerInfo {
+            index: t.tanker_index,
+            x: p.x,
+            y: p.y,
+            hp: t.hp,
+            arrived: t.arrived,
+            destroyed: t.destroyed,
+        })
+        .collect();
 
-    // -- V2: patriots --
-    SetPatriotMode { missiles_only: bool },
+    let vision = world.resource::<StraitVision>().clone();
+    let mut visible_enemies = Vec::new();
+    for (l, p) in world.query::<(&StraitLauncher, &StraitPos)>().iter(world) {
+        let hidden = l.phase == cc_core::strait::LauncherPhase::Hidden;
+        if vision.sees(p, hidden) {
+            let kind = if hidden { "launcher_hidden" } else { "launcher" };
+            visible_enemies.push(EnemyInfo { kind: kind.into(), x: p.x, y: p.y });
+        }
+    }
+    for (aa, p) in world.query::<(&StraitAaDrone, &StraitPos)>().iter(world) {
+        if aa.alive && vision.sees(p, false) {
+            visible_enemies.push(EnemyInfo { kind: "aa".into(), x: p.x, y: p.y });
+        }
+    }
+    for (_, p) in world.query::<(&StraitSoldier, &StraitPos)>().iter(world) {
+        if vision.sees(p, false) {
+            visible_enemies.push(EnemyInfo { kind: "soldier".into(), x: p.x, y: p.y });
+        }
+    }
+
+    let incoming_shaheeds = world
+        .query::<(&StraitShaheed, &StraitPos)>()
+        .iter(world)
+        .filter(|(s, p)| s.alive && (s.launch_delay == 0 || vision.sees(p, false)))
+        .map(|(s, p)| ShaheedInfo {
+            entity_id: s.entity_id,
+            x: p.x,
+            y: p.y,
+            target: match s.target {
+                ShaheedTarget::Base => "base".to_string(),
+                ShaheedTarget::Ship(idx) => format!("ship_{idx}"),
+            },
+        })
+        .collect();
+
+    let incoming_missiles = world
+        .query::<(&StraitMissile, &StraitPos)>()
+        .iter(world)
+        .filter_map(|(m, p)| match m.state {
+            MissileState::InFlight { target_x, target_y, progress, .. } => {
+                Some(MissileInfo { x: p.x, y: p.y, target_x, target_y, progress })
+            }
+            _ => None,
+        })
+        .collect();
+
+    let s = world.resource::<StraitState>();
+    Some(StraitSnapshot {
+        map_width: config.map_width,
+        map_height: config.map_height,
+        allocation: s.allocation,
+        satellite_focal: s.satellite_focal,
+        airstrike_charges: s.airstrike_charges,
+        airstrike_max_charges: config.airstrike_max_charges,
+        drone_rebuild_charges: s.drone_rebuild_charges,
+        drone_rebuild_max_charges: config.drone_rebuild_max_charges,
+        patriot_count: s.patriot_count,
+        patriot_mode: s.patriot_mode,
+        base_hp: s.base_hp,
+        convoy_hold: s.convoy_hold,
+        tankers_arrived: s.tankers_arrived,
+        tankers_destroyed: s.tankers_destroyed,
+        tankers_spawned: s.tankers_spawned,
+        total_tankers: config.total_tankers,
+        min_tankers_win: config.min_tankers_win,
+        max_tankers_lost: config.max_tankers_lost(),
+        drones_alive: s.drones_alive,
+        drone_positions,
+        zero_day_slot: s.zero_day_slot,
+        mission_tick: s.mission_tick,
+        mission_complete: s.mission_complete,
+        tanker_positions,
+        visible_enemies,
+        incoming_shaheeds,
+        incoming_missiles,
+    })
 }
 
 /// Parse a zero-day type from a string.

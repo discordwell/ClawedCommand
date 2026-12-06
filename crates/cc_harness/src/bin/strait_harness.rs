@@ -1,12 +1,13 @@
 //! Headless strait mission runner.
 //!
-//! Usage: cargo run --bin strait_harness -- <lua_script_path>
+//! Usage: cargo run --bin strait_harness -- <lua_script_path> [seed]
 //!
 //! Runs the strait sim with the given Lua script until mission completes
 //! or times out. Reports outcome and stats.
 
 use cc_core::strait::StraitConfig;
 use cc_harness::strait_headless::StraitHeadlessSim;
+use cc_sim::strait_sim::StraitOutcome;
 
 fn main() {
     env_logger::init();
@@ -22,11 +23,12 @@ fn main() {
         std::process::exit(1);
     });
 
-    let config = StraitConfig::default();
+    let seed = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(1);
+    let config = StraitConfig { seed, ..StraitConfig::default() };
     let mut sim = StraitHeadlessSim::new(config);
 
     println!("=== Strait Harness ===");
-    println!("Script: {}", script_path);
+    println!("Script: {} (seed {})", script_path, seed);
     println!();
 
     let script_interval = 10; // run script every 10 ticks
@@ -57,14 +59,8 @@ fn main() {
     println!("=== RESULT ===");
     println!("{}", sim.status_line());
     match sim.outcome() {
-        Some(cc_sim::strait_sim::StraitOutcome::Win { tankers_arrived, total }) => {
-            println!("WIN — {}/{} tankers arrived safely", tankers_arrived, total);
-        }
-        Some(cc_sim::strait_sim::StraitOutcome::Lose { reason }) => {
-            println!("LOSE — {}", reason);
-        }
-        None => {
-            println!("TIMEOUT — mission did not complete in {} ticks", max_ticks);
-        }
+        Some(outcome @ StraitOutcome::Win { .. }) => println!("WIN: {}", outcome.describe(sim.config())),
+        Some(outcome) => println!("LOSE: {}", outcome.describe(sim.config())),
+        None => println!("TIMEOUT: mission did not complete in {} ticks", max_ticks),
     }
 }
