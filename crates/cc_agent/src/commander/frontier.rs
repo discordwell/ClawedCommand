@@ -122,7 +122,7 @@ pub fn tools() -> Vec<ToolSpec> {
              building_done, building_lost, objective_done, mission_over, dialogue, choice, scene, \
              player_said (the human said something aloud that was not a unit order: it is meant for you), \
              hero_under_attack (a hero who must survive was hit), voice_order, script_triggered, script_error, said (a line over someone's head), interacted, \
-             interact_failed. Without since, continues from your last call. wait_ms (max 30000) waits \
+             interact_failed. Without since, continues from your last call (the first call starts at the beginning of the log). wait_ms (max 30000) waits \
              for the first new event.",
             json!({"type": "object", "properties": {
                 "since": {"type": "integer"},
@@ -890,7 +890,9 @@ fn events(host: &dyn GameHost, cursor: &EventCursor, args: &Value) -> ToolOutput
         let read = with_world(host, move |w| {
             ensure_resources(w);
             let log = w.resource::<CommanderEvents>();
-            let since = since.unwrap_or_else(|| log.cursor());
+            // A session's first call starts at the top of the log, as
+            // time(advance)'s new_events counts.
+            let since = since.unwrap_or(0);
             let (events, dropped) = log.since(since, max);
             let next = events.last().map_or(since, |e| e.seq + 1);
             (events, dropped, next)

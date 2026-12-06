@@ -137,6 +137,7 @@ pub fn lua_api() -> String {
          The blackboard and named squads (`ctx:squad_create`) are shared: your lieutenants, `command` lua and `query` \
          all see the same ones, and `command` lua can write them, so a flag set from command steers a lieutenant. \
          Enemy memory (`ctx:last_seen_enemies`) fills only inside lieutenants. \
+         `ctx:units_by_state` takes Idle, Moving, Attacking or Gathering; observe's attack_moving and fighting are both Attacking. \
          The sim runs 10 ticks per second; a lieutenant with every=5 runs twice a second. \
          The last order a unit gets wins: a lieutenant that re-orders every unit every run overrides your direct commands.\n\n\
          ## Every ctx function\n{all}\n\
