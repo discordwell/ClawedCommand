@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use bevy::prelude::*;
@@ -37,6 +37,9 @@ pub struct PersistentCampaignState {
     pub ponderer_fragment_found: bool,
     pub ending_d_eligible: bool,
     pub flags: HashSet<String>,
+    /// Named counters that survive mission loads (e.g. "dream_strait.failures").
+    #[serde(default)]
+    pub counters: HashMap<String, i64>,
 }
 
 impl PersistentCampaignState {
@@ -90,6 +93,8 @@ pub struct CampaignState {
     pub completed_missions: HashSet<String>,
     /// Narrative flags set by triggers (for branching storylines).
     pub flags: HashSet<String>,
+    /// Mission counters set by scripts; cleared on mission load.
+    pub counters: HashMap<String, i64>,
     /// Total enemy kills in current mission.
     pub enemy_kill_count: u32,
     /// Trigger IDs that have already fired (for `once` triggers).
@@ -116,6 +121,7 @@ impl Default for CampaignState {
             current_mission: None,
             completed_missions: HashSet::new(),
             flags: HashSet::new(),
+            counters: HashMap::new(),
             enemy_kill_count: 0,
             fired_triggers: HashSet::new(),
             objective_status: Vec::new(),
@@ -144,6 +150,7 @@ impl CampaignState {
         self.enemy_kill_count = 0;
         self.fired_triggers.clear();
         self.flags.clear();
+        self.counters.clear();
         self.spawned_waves.clear();
         self.phase = CampaignPhase::Briefing;
         self.current_mission = Some(Arc::new(mission));
