@@ -53,6 +53,7 @@ pub struct RenderPlugin;
 
 impl Plugin for RenderPlugin {
     fn build(&self, app: &mut App) {
+        app.add_plugins(health_bars::HealthBarPlugin);
         app.init_resource::<terrain_atlas::TerrainAtlas>()
             .init_resource::<screenshot::ScreenshotConfig>()
             .init_resource::<fog::FogOfWar>()
@@ -114,9 +115,6 @@ impl Plugin for RenderPlugin {
                     buildings::sync_building_sprites,
                     buildings::render_placement_preview,
                     selection::render_selection_indicators.after(zoom_lod::detect_zoom_tier),
-                    health_bars::spawn_health_bars.run_if(zoom_lod::is_tactical),
-                    health_bars::update_health_bars.run_if(zoom_lod::is_tactical),
-                    health_bars::hide_dead_health_bars,
                     death::isolate_dead_material,
                     death::death_fade_system
                         .after(death::isolate_dead_material)
