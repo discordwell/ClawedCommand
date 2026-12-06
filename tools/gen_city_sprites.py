@@ -21,7 +21,7 @@ import math
 import os
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 CITY = ROOT / "assets/sprites/city"
@@ -397,19 +397,29 @@ def counter(c: Canvas, with_glass: bool):
         c.rect(gx - 3.5, gy - 12, gx + 3.5, gy, (200, 230, 245, 200), (120, 150, 170))
 
 
-def desk(c: Canvas, with_mug: bool):
+def desk(c: Canvas, mug: str | None):
+    """Felix's desk. mug: None, "edge" (the 009 mug at the desk's edge above the keyboard) or
+    "keys" (knocked over onto the Enter key, coffee across the keys, the monitor gone green)."""
     c.shadow(0.9, 0.6, 60)
     for x, y in ((-0.4, -0.25), (0.4, -0.25), (0.4, 0.25), (-0.4, 0.25)):
         px, py = (v / SS for v in c.p(x, y))
         c.rect(px - 1.5, py - 28, px + 1.5, py, rgb("3c3f46"))
     c.box(0, 0, 0.9, 0.55, 28, 3, rgb("d7d3cb"))
     c.box(0.05, -0.12, 0.36, 0.06, 31, 22, rgb("22252b"))  # monitor
-    c.face_rect_left(0.05, -0.12, 0.36, 0.06, 0.08, 0.92, 34, 51, rgb("3a6ea5"))
+    c.face_rect_left(0.05, -0.12, 0.36, 0.06, 0.08, 0.92, 34, 51, rgb("3fae6a") if mug == "keys" else rgb("3a6ea5"))
     c.box(0.05, 0.1, 0.4, 0.14, 31, 2, rgb("2e3138"))  # keyboard
-    if with_mug:
+    if mug == "edge":
         mx, my = (v / SS for v in c.p(0.18, 0.16, 33))
         c.rect(mx - 4, my - 12, mx + 4, my, WHITE, DARK)
         c.d.arc([(mx + 2) * SS, (my - 10) * SS, (mx + 9) * SS, (my - 3) * SS], -90, 90, fill=DARK, width=SS)
+    elif mug == "keys":
+        # Coffee across the right end of the keyboard, the mug on its side over Enter.
+        spill = [c.p(0.12, 0.06, 33.5), c.p(0.3, 0.07, 33.5), c.p(0.34, 0.2, 33.5), c.p(0.1, 0.19, 33.5)]
+        c.poly(spill, (92, 58, 34))
+        mx, my = (v / SS for v in c.p(0.2, 0.12, 34))
+        c.rect(mx - 7, my - 8, mx + 5, my, WHITE, DARK)
+        c.ellipse(mx + 6, my - 4, 2.5, 4, (238, 232, 222), DARK)
+        c.d.arc([(mx - 4) * SS, (my - 14) * SS, (mx + 3) * SS, (my - 6) * SS], 180, 360, fill=DARK, width=SS)
 
 
 def nap_pod(c: Canvas):
@@ -874,6 +884,44 @@ def card_ferry_leaving():
     vignette(img, 90).save(CARDS / "end_mediocracy.png")
 
 
+def card_mug_on_enter():
+    """Felix's keyboard from above: the 009 mug on its side, its weight on the Enter key,
+    coffee running out of its mouth across the keys, the monitor's edge gone green."""
+    img, d = card_canvas("cfcac0", "b9b3a8")
+    ink = (43, 42, 51)
+    d.rounded_rectangle([60, 150, 1220, 640], radius=26, fill=(46, 49, 56))
+    key = (70, 74, 82)
+    for row in range(5):
+        y = 180 + row * 88
+        for k in range(11):
+            x = 90 + k * 84
+            d.rounded_rectangle([x, y, x + 70, y + 70], radius=8, fill=key)
+    # Enter: tall, on the right, two rows high, with its return arrow.
+    d.rounded_rectangle([1020, 268, 1190, 426], radius=10, fill=(92, 96, 106))
+    d.line([(1150, 300), (1150, 380), (1070, 380)], fill=(200, 200, 205), width=8)
+    d.polygon([(1050, 380), (1078, 362), (1078, 398)], fill=(200, 200, 205))
+    # Coffee: puddles running left from the mug's mouth.
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    ld = ImageDraw.Draw(layer)
+    for cx, cy, rx, ry in ((870, 360, 90, 60), (790, 400, 80, 50), (720, 380, 60, 36), (840, 450, 70, 40), (660, 410, 40, 24)):
+        ld.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=(92, 56, 30, 225))
+    layer = layer.filter(ImageFilter.GaussianBlur(4))
+    img = img.convert("RGBA")
+    img.alpha_composite(layer)
+    d = ImageDraw.Draw(img)
+    # The mug on its side over Enter: mouth to the left, handle up.
+    d.arc([1010, 210, 1110, 300], 180, 360, fill=ink, width=12)
+    d.rounded_rectangle([940, 280, 1160, 410], radius=22, fill=(242, 237, 228), outline=ink, width=5)
+    d.ellipse([900, 276, 970, 414], fill=(226, 220, 210), outline=ink, width=5)
+    d.ellipse([914, 300, 956, 390], fill=(70, 42, 24))
+    font = ImageFont.load_default(size=58)
+    d.text((1062, 345), "009", fill=ink, font=font, anchor="mm")
+    # The edge of the monitor: green.
+    d.rectangle([0, 0, 1280, 70], fill=(30, 32, 38))
+    d.rectangle([380, 14, 900, 56], fill=(63, 174, 106))
+    vignette(img.convert("RGB"), 110).save(CARDS / "mug_on_enter.png")
+
+
 def card_perch():
     """The match cut: a grey cat in the sunny window of the Perch; Felix's mech passes behind."""
     img, d = card_canvas("2b2a30", "1c1b20")
@@ -977,6 +1025,7 @@ def cards():
     card_grass_eye_height()
     card_smoke_trail()
     card_ferry_leaving()
+    card_mug_on_enter()
     card_perch()
     card_striver_ad()
     card_bay_map()
@@ -1016,8 +1065,9 @@ def main():
         ("cat_tree", cat_tree),
         ("counter_glass", lambda c: counter(c, True)),
         ("counter", lambda c: counter(c, False)),
-        ("desk_mug", lambda c: desk(c, True)),
-        ("desk", lambda c: desk(c, False)),
+        ("desk_mug", lambda c: desk(c, "edge")),
+        ("desk_mug_on_keys", lambda c: desk(c, "keys")),
+        ("desk", lambda c: desk(c, None)),
         ("nap_pod", nap_pod),
         ("whiteboard", lambda c: whiteboard(c, False), 100),
         ("whiteboard_kf", lambda c: whiteboard(c, True), 100),

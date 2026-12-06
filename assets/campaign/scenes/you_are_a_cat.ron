@@ -140,9 +140,11 @@
             Show("mug"),
         ]),
         (id: "mug_falls", steps: [
+            // It lands on the Enter key. The send goes out; nobody pressed it.
             Hide("mug"),
             SetFlag("mug_down"),
-            Wait(0.8),
+            Wait(0.4),
+            Card(text: "", seconds: 2.0, image: "sprites/city/cards/mug_on_enter.png"),
             Dialogue([
                 (speaker: "Felix", text: "That was my mug."),
                 (speaker: "Lorraine", text: "It was close to the edge."),
@@ -400,7 +402,7 @@
         (pos: (x: 12, y: 4), sprite: Some("sprites/city/counter.png"), scale: 0.5, present: FlagSet("glass_down")),
         (pos: (x: 25, y: 13), sprite: Some("sprites/city/cafe_counter.png"), scale: 0.45),
         (pos: (x: 77, y: 3), sprite: Some("sprites/city/desk_mug.png"), scale: 0.5, present: Not(FlagSet("mug_down"))),
-        (pos: (x: 77, y: 3), sprite: Some("sprites/city/desk.png"), scale: 0.5, present: FlagSet("mug_down")),
+        (pos: (x: 77, y: 3), sprite: Some("sprites/city/desk_mug_on_keys.png"), scale: 0.5, present: FlagSet("mug_down")),
         (pos: (x: 74, y: 2), sprite: Some("sprites/city/screen_window.png"), scale: 0.5),
         (pos: (x: 62, y: 3), sprite: Some("sprites/city/nap_pod.png"), scale: 0.5),
         (pos: (x: 73, y: 7), sprite: Some("sprites/city/nap_pod.png"), scale: 0.5),

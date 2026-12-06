@@ -201,7 +201,9 @@ fn pass_one_runs_from_the_flat_through_the_pitch_to_the_nap() {
     assert_eq!((f.id.as_str(), f.prompt.as_str()), ("mug", "Knock It Off"));
     d.walk(76, 4);
     d.press("mug");
-    assert!(d.saw("Felix: That was my mug."));
+    let landed = d.seen.iter().position(|s| s == "CARD [sprites/city/cards/mug_on_enter.png]");
+    let felix = d.seen.iter().position(|s| s == "Felix: That was my mug.");
+    assert!(landed.is_some() && landed < felix, "the mug lands on the Enter key before Felix speaks: {:#?}", d.seen);
     assert_eq!(d.seen.iter().filter(|s| *s == "Lorraine: It was close to the edge.").count(), 2);
 
     // She walks out and finds the one planter with sun on it.
