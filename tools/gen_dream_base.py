@@ -260,6 +260,17 @@ for rid, (name, (x1, y1, x2, y2), _) in ROOMS.items():
         continue
     sign(x1 + 1, y1, name.upper())
 
+TABLE = (0.5, 0.4, 0.28)
+SEAT = (0.3, 0.3, 0.34)
+
+
+def blocks(xs, ys, color, label=""):
+    """Plain coloured blocks where there is no sprite yet (tables, seats)."""
+    for y in ys:
+        for x in xs:
+            sign(x, y, label, color)
+
+
 # Ops floor: rows of desks. Kell's desk (57, 27) is the interactable; the
 # desks around it are where the shifts sit (people are NPCs in the scene).
 OPS_DESK_XS = (41, 45, 49, 53, 61, 65, 69, 73)
@@ -267,57 +278,54 @@ OPS_DESK_YS = (19, 23, 27, 31, 34)
 for y in OPS_DESK_YS:
     for x in OPS_DESK_XS:
         prop(x, y, "sprites/dream/desk_pc.png")
-prop(57, 19, "sprites/dream/desk_pc.png")
-prop(57, 23, "sprites/dream/desk_pc.png")
-prop(57, 31, "sprites/dream/desk_pc.png")
-prop(57, 34, "sprites/dream/desk_pc.png")
+for y in (19, 23, 31, 34):
+    prop(57, y, "sprites/dream/desk_pc.png")
 # C2 floor: a wall of screens and the consoles facing it.
 grid(range(80, 103, 3), (17,), "sprites/dream/tv_set.png", 0.4)
 grid(range(82, 101, 4), (24, 28), "sprites/dream/desk_pc.png", 0.35, DIM)
-# Break room: a second couch and a table (the TV, fridge and coffee machine
-# are props in the scene).
-prop(26, 25, "sprites/dream/couch.png", 0.3, DIM)
-prop(29, 20, "sprites/dream/mess_table.png", 0.3)
+# Break room: a second couch and a table.
+prop(26, 25, "sprites/dream/couch.png", 0.35, DIM)
+blocks((29,), (20,), TABLE)
 # Vending nook: a row of machines, all but one empty.
 prop(34, 29, "sprites/dream/vending_machine.png", 0.35, DIM)
 prop(26, 33, "sprites/dream/vending_machine.png", 0.35, DIM)
 # Comms room: the switchboard desks.
 grid((29, 32), (3,), "sprites/dream/desk_pc.png", 0.3, DIM)
-# Briefing room: chairs facing the map.
-grid(range(37, 46, 2), (8, 10), "sprites/dream/bench_outdoor.png", 0.25, DIM)
+# Briefing room: seats facing the map.
+blocks(range(37, 46, 2), (8, 10), SEAT)
 # CO's office.
 prop(55, 4, "sprites/dream/desk_pc.png", 0.4)
 prop(49, 10, "sprites/dream/couch.png", 0.3)
 # SCIF.
 grid((61, 67), (4, 9), "sprites/dream/desk_pc.png", 0.3, DIM)
 # Server room: racks in rows.
-grid(range(73, 103, 4), (4, 7), "sprites/dream/server_rack.png", 0.35)
-# Medical.
-grid(range(81, 103, 5), (60,), "sprites/dream/bed_bunk.png", 0.3, (0.9, 0.95, 1.0, 1.0))
-# Armory and supply.
-grid((46, 51), (59, 61), "sprites/dream/ammo_crate.png", 0.3)
-prop(55, 60, "sprites/dream/supply_shelf.png", 0.3)
+grid(range(73, 103, 4), (4, 7), "sprites/dream/server_rack.png", 0.4)
+# Medical: beds.
+grid(range(81, 103, 5), (60,), "sprites/dream/bunk_bed.png", 0.3, (0.9, 0.95, 1.0, 1.0))
+# Armory and supply: weapon lockers, shelves.
+grid((46, 51), (59, 61), "sprites/dream/locker.png", 0.3, DIM)
+blocks((55, 58), (60,), (0.5, 0.45, 0.35), "SHELF")
 # Chapel: pews.
-grid(range(64, 75, 3), (58, 60), "sprites/dream/chapel_pew.png", 0.3)
+grid(range(64, 75, 3), (60,), "sprites/dream/chapel_pew.png", 0.3)
 # Rec room.
 prop(72, 43, "sprites/dream/arcade_cabinet.png", 0.35, DIM)
 # Laundry and lockers.
-grid((36, 41), (59,), "sprites/dream/washing_machine.png", 0.3)
+blocks((36, 41), (59,), (0.8, 0.82, 0.85), "WASHER")
 grid((26, 31), (60,), "sprites/dream/locker.png", 0.3)
 # Gym.
-grid((27, 37), (48,), "sprites/dream/gym_rack.png", 0.3)
+grid((27, 37), (48,), "sprites/dream/gym_rack.png", 0.35)
 # Mess hall: tables in rows.
-grid(range(44, 61, 5), (44, 47), "sprites/dream/mess_table.png", 0.35)
+blocks(range(44, 61, 5), (44, 47), TABLE)
 # Barracks: bunks in rows.
-grid(range(82, 103, 4), (43, 48), "sprites/dream/bed_bunk.png", 0.3)
-# Courtyard.
-prop(16, 31, "sprites/dream/bench_outdoor.png", 0.35)
+grid(range(82, 103, 4), (43, 48), "sprites/dream/bunk_bed.png", 0.35)
+# Courtyard: a second bench.
+blocks((6,), (35,), (0.45, 0.35, 0.25), "BENCH")
 # Motor pool.
-grid((4, 10), (43,), "sprites/dream/humvee.png", 0.35, DIM)
+blocks((4, 10), (43,), (0.4, 0.42, 0.3), "HUMVEE")
 # Patriot battery: one launcher marker per pad.
 for px, py in [(5, 66), (11, 66), (5, 71), (11, 71)]:
     sign(px + 1, py + 1, "M903", (0.42, 0.45, 0.32))
-# Drone hangar: airframes on the stands and the wrecks they came from.
+# Drone hangar: the wrecks the airframes came from.
 for x in (34, 40, 48):
     sign(x, 72, "WRECK", (0.3, 0.3, 0.3))
 # Pump house: pipes and the new install.

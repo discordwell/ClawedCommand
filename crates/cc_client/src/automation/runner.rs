@@ -15,7 +15,7 @@ use bevy::ui::UiGlobalTransform;
 use bevy::window::PrimaryWindow;
 
 use cc_core::components::{Dead, HeroIdentity, Owner, Position};
-use cc_core::coords::{WorldPos, world_to_screen};
+use cc_core::coords::{GridPos, WorldPos, world_to_screen};
 use cc_core::math::Fixed;
 use cc_sim::resources::MapResource;
 
@@ -46,6 +46,8 @@ pub struct Runner {
     step_start_wall: Instant,
     /// Where the current click step aims, resolved on its first frame.
     click_at: Option<Vec2>,
+    /// A `WalkTo` in progress.
+    walk: Option<Walk>,
     /// Logical cursor position injected this frame; `clear_injected_cursor` removes it in
     /// `PostUpdate`, so bevy_winit's `changed_windows` (in `Last`) never sees it and never warps
     /// the real OS cursor.
@@ -103,6 +105,7 @@ impl Runner {
             step_start_game: 0.0,
             step_start_wall: Instant::now(),
             click_at: None,
+            walk: None,
             cursor: None,
             ending: None,
             exit_sent: false,
@@ -143,6 +146,7 @@ impl Runner {
                 self.step_frame = 0;
                 self.step_start_frame = self.frame + 1;
                 self.click_at = None;
+                self.walk = None;
             }
             Progress::Failed { message, observed } => self.fail(world, message, observed),
         }
@@ -255,6 +259,7 @@ impl Runner {
                 }
             }
             Step::Click(target) => self.click(world, target, MouseButton::Left),
+            Step::WalkTo(x, y) => self.walk_to(world, GridPos::new(*x, *y), waited),
             Step::RightClick(target) => self.click(world, target, MouseButton::Right),
             Step::Voice(text) => send_voice(world, text),
             Step::Shot(name) => self.shot(world, name),
@@ -295,6 +300,71 @@ impl Runner {
                 Progress::Running
             }
             _ => done(format!("{button:?} at ({:.0}, {:.0})", pos.x, pos.y)),
+        }
+    }
+
+    /// One frame of a `WalkTo`: click toward the target along the shortest path, as a player
+    /// clicks a visible spot on the way, until the hero arrives.
+    fn walk_to(&mut self, world: &mut World, target: GridPos, waited: f64) -> Progress {
+        const ARRIVED: f32 = 1.5;
+        const BUDGET_SECS: f64 = 180.0;
+        let Some(hero) = explore_hero_tile(world) else {
+            return failed("WalkTo needs an explore scene hero", None);
+        };
+        let dist = (((hero.x - target.x).pow(2) + (hero.y - target.y).pow(2)) as f32).sqrt();
+        let walk = self.walk.get_or_insert_with(Walk::default);
+        if dist <= ARRIVED && walk.click_frame.is_none() {
+            return done(format!("at ({}, {}) after {} clicks", hero.x, hero.y, walk.clicks));
+        }
+        if waited > BUDGET_SECS {
+            return failed(
+                format!("hero still {dist:.1} tiles away after {BUDGET_SECS} game s and {} clicks", walk.clicks),
+                Some(format!("hero at ({}, {})", hero.x, hero.y)),
+            );
+        }
+        // A click in progress: hover, press, release.
+        if let Some(n) = walk.click_frame {
+            let pos = walk.aim.expect("aim set with the click");
+            self.cursor = Some(pos);
+            if n == 1 || n == 2 {
+                let state = if n == 1 { ButtonState::Pressed } else { ButtonState::Released };
+                if let Some(window) = primary_window(world) {
+                    world.write_message(MouseButtonInput { button: MouseButton::Left, state, window });
+                }
+            }
+            let walk = self.walk.as_mut().expect("set above");
+            walk.click_frame = if n >= 2 { None } else { Some(n + 1) };
+            return Progress::Running;
+        }
+        // The player waits while a script or a dialogue runs.
+        let can_move = world
+            .get_resource::<crate::explore::ExploreState>()
+            .is_some_and(|s| s.player_can_move())
+            && !world.get_resource::<crate::ui::dialogue::DialogueState>().is_some_and(|d| d.active);
+        let walk = self.walk.as_mut().expect("set above");
+        if walk.last_tile == Some(hero) {
+            walk.still_frames += 1;
+        } else {
+            walk.still_frames = 0;
+            walk.last_tile = Some(hero);
+        }
+        let reached_waypoint = walk.waypoint.is_some_and(|w| (w.x - hero.x).abs().max((w.y - hero.y).abs()) <= 1);
+        let needs_click = walk.waypoint.is_none() || reached_waypoint || walk.still_frames > 30;
+        if !can_move || !needs_click {
+            return Progress::Running;
+        }
+        match walk_waypoint(world, hero, target) {
+            Ok((tile, pos)) => {
+                let walk = self.walk.as_mut().expect("set above");
+                walk.waypoint = Some(tile);
+                walk.aim = Some(pos);
+                walk.click_frame = Some(0);
+                walk.still_frames = 0;
+                walk.clicks += 1;
+                self.cursor = Some(pos);
+                Progress::Running
+            }
+            Err(e) => failed(e, Some(format!("hero at ({}, {})", hero.x, hero.y))),
         }
     }
 
@@ -614,6 +684,54 @@ fn logical_key(code: KeyCode) -> (Key, Option<String>) {
         }
     };
     (named, None)
+}
+
+/// State of a `WalkTo` step.
+#[derive(Default)]
+struct Walk {
+    /// The tile last clicked.
+    waypoint: Option<GridPos>,
+    /// Where on screen that click lands.
+    aim: Option<Vec2>,
+    /// Frame within the click (hover, press, release), while one is in progress.
+    click_frame: Option<u8>,
+    last_tile: Option<GridPos>,
+    still_frames: u32,
+    clicks: u32,
+}
+
+/// The explore scene hero's tile.
+fn explore_hero_tile(world: &mut World) -> Option<GridPos> {
+    let hero = world.get_resource::<crate::explore::ExploreState>()?.hero?;
+    world.get::<Position>(hero).map(|p| p.world.to_grid())
+}
+
+/// The farthest tile of the shortest path to `target` that sits well inside the window (away
+/// from the HUD at the edges), and where on screen it is.
+fn walk_waypoint(world: &mut World, from: GridPos, target: GridPos) -> Result<(GridPos, Vec2), String> {
+    let path = {
+        let map = &world.resource::<MapResource>().map;
+        cc_sim::pathfinding::find_path_basic(map, from, target)
+            .ok_or_else(|| format!("no path from ({}, {}) to ({}, {})", from.x, from.y, target.x, target.y))?
+    };
+    let (w, h) = {
+        let mut windows = world.query_filtered::<&Window, With<PrimaryWindow>>();
+        let window = windows.single(world).map_err(|e| format!("no primary window: {e}"))?;
+        (window.width(), window.height())
+    };
+    let inside = |p: Vec2| p.x > w * 0.15 && p.x < w * 0.85 && p.y > h * 0.18 && p.y < h * 0.78;
+    let center = |t: GridPos| WorldPos {
+        x: Fixed::from_num(t.x as f32 + 0.5),
+        y: Fixed::from_num(t.y as f32 + 0.5),
+    };
+    for tile in path.iter().rev() {
+        if let Ok(pos) = world_to_viewport(world, center(*tile))
+            && inside(pos)
+        {
+            return Ok((*tile, pos));
+        }
+    }
+    Err("no tile of the path is on screen".into())
 }
 
 /// Resolves a click target to a logical window position, failing if it is not on screen.

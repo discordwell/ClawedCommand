@@ -1371,7 +1371,7 @@ pub fn reachable_tiles(map: &GameMap, start: GridPos) -> HashSet<GridPos> {
 }
 
 /// Check a scene against its mission and map. `asset_exists` takes a path
-/// under `assets/` ("portraits/x.png", "sprites/dream/tv.png").
+/// under `assets/` ("portraits/x.png", "sprites/dream/tv_set.png").
 pub fn validate_scene(
     scene: &ExploreScene,
     mission: &MissionDefinition,

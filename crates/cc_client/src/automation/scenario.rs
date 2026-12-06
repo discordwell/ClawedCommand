@@ -71,6 +71,10 @@ pub enum Step {
     TypeText(String),
     /// Hover the target, then press and release the left button.
     Click(Target),
+    /// Walk the explore hero to tile (x, y) the way a player does: click the farthest tile of
+    /// the shortest path that is on screen, wait until the hero gets there or stops, and click
+    /// again, until the hero stands within 1.5 tiles. Fails after 180 game seconds.
+    WalkTo(i32, i32),
     /// Hover the target, then press and release the right button.
     RightClick(Target),
     /// Deliver a transcribed voice command (`cc_voice::events::VoiceCommandEvent`).
@@ -211,6 +215,7 @@ mod tests {
                     RightClick(Screen(10.5, 20)),
                     Click(Hero(KellFisher)),
                     Click(Minimap(5, 6)),
+                    WalkTo(57, 28),
                     Voice("all hold"),
                     Shot("before"),
                     Assert(Not(DialogueActive)),
@@ -222,7 +227,7 @@ mod tests {
         assert_eq!(s.args, ["--demo", "dream", "office"]);
         assert_eq!(s.fixed_dt, Some(0.02));
         assert_eq!(s.timeout_secs, 90.0);
-        assert_eq!(s.steps.len(), 16);
+        assert_eq!(s.steps.len(), 17);
         assert!(matches!(
             &s.steps[0],
             Step::WaitUntil(Condition::All(c), t)

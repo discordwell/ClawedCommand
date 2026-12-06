@@ -74,7 +74,7 @@ The HUD template accepts these placeholders:
     pos: (x: 25, y: 11),
     prompt: "Look at the Photos",       // shown as "[F]  Look at the Photos"
     style: Muted,                       // Normal | Muted | Urgent | Disabled
-    sprite: "sprites/dream/photo_frame.png",   // or a marker:
+    sprite: "sprites/dream/bulletin_board.png",   // or a marker:
     // marker: (color: (0.4, 0.6, 0.3), label: "[TRACK]"),
     sprite_scale: 0.5,
     radius: 1,                          // default: the scene's interact_radius

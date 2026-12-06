@@ -41,6 +41,8 @@ pub enum Condition {
     SimTick(u64),
     /// A mission counter (explore scenes keep theirs here; unset = 0) compares true.
     Counter { name: String, op: cc_core::mission::CmpOp, value: i64 },
+    /// A persistent campaign counter (`"dream_strait.failures"`; unset = 0) compares true.
+    PersistentCounter { name: String, op: cc_core::mission::CmpOp, value: i64 },
     /// At least `at_least` living units of `player` carry this order.
     UnitsWith { player: u8, order: Order, at_least: u32 },
     Not(Box<Condition>),
@@ -149,6 +151,10 @@ impl Condition {
                     None => Observation::new(false, "no CampaignState"),
                 }
             }
+            Condition::PersistentCounter { name, op, value } => with_campaign(world, |c| {
+                let v = c.persistent.counter(name);
+                Observation::new(op.compare(v, *value), format!("persistent {name}={v}"))
+            }),
             Condition::SimTick(n) => match world.get_resource::<SimClock>() {
                 Some(c) => Observation::new(c.tick >= *n, format!("tick={}", c.tick)),
                 None => Observation::new(false, "no SimClock"),

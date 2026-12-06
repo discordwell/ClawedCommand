@@ -76,5 +76,5 @@ and add a unit test there.
 ## Files
 
 - `smoke_*.ron`: fast checks that must pass. `control_must_fail.ron` must fail.
-- `dream_office_tour.ron`: every dream office station (replaces `--demo dream-test`).
+- `dream_base_tour.ron`: all 26 rooms of the dream base, a prop in each, a few people.
 - `bug_*.ron`: a known bug; fails until it is fixed. The header says where.
