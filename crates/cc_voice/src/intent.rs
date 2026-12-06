@@ -1371,7 +1371,13 @@ pub fn voice_intent_system(
             }
             Err(reason) => {
                 log::info!("Voice command \"{}\" did nothing: {reason}", event.text);
-                outcomes.write(VoiceOutcome::refused(&event.text, reason));
+                // No verb: talk, not an order. An order we could not carry
+                // out ("selected attack" with nothing selected) is refused.
+                outcomes.write(if parsed.action.is_none() {
+                    VoiceOutcome::not_caught_because(&event.text, reason)
+                } else {
+                    VoiceOutcome::refused(&event.text, reason)
+                });
                 continue;
             }
         }

@@ -413,3 +413,82 @@ fn query_keeps_every_entry_of_a_mixed_table() {
     assert_eq!(r["mixed"]["1"], 10);
     assert_eq!(r["empty"], json!([]));
 }
+
+/// Found by the commander verifier: list_scripts said the manual starter
+/// scripts ran "every 5", so Claude removed them as if they were busy.
+#[test]
+fn list_scripts_says_manual_scripts_wait_for_a_trigger() {
+    let host = skirmish_host();
+    host.with_sim(|s| {
+        s.world_mut()
+            .resource_mut::<cc_agent::script_registry::ScriptRegistry>()
+            .register(cc_agent::events::library_registration(
+                include_str!("../../../assets/scripts/basic_attack.lua"),
+                "basic_attack",
+                0,
+            ))
+    });
+    let c = host.commander(Profile::Frontier);
+    let listed = ok(c.call("list_scripts", &json!({})));
+    let s = &listed["scripts"][0];
+    assert_eq!(s["name"], "basic_attack");
+    assert_eq!(s["manual"], true, "{s}");
+    assert!(s["every"].is_null(), "a manual script has no schedule: {s}");
+}
+
+/// Found by the commander verifier: a failing lua chunk returned an error
+/// while the batch orders beside it had already gone out.
+#[test]
+fn a_failing_command_lua_issues_nothing() {
+    let c = skirmish_host().commander(Profile::Frontier);
+    let e = err(c.call("command", &json!({
+        "orders": [{"do": "move", "units": "army", "x": 30, "y": 30}],
+        "lua": "error('oops')"
+    })));
+    assert!(e.contains("oops") && e.contains("Nothing was issued"), "{e}");
+    ok(c.call("time", &json!({"action": "advance", "ticks": 10})));
+    let obs = ok(c.call("observe", &json!({})));
+    assert!(
+        rows(&obs, "units").iter().all(|r| r[5] != "moving"),
+        "the batch must not have gone out: {obs}"
+    );
+}
+
+/// Found by the commander verifier: on:["enemy_spotted"] installed a
+/// lieutenant that never ran, and Lua errors named a Rust source file twice
+/// prefixed.
+#[test]
+fn install_script_checks_event_names_and_errors_name_the_chunk() {
+    let c = skirmish_host().commander(Profile::Frontier);
+    let out = ok(c.call("install_script", &json!({"name": "spot", "every": 0, "on": ["enemy_spotted"], "lua": "return 1"})));
+    assert_eq!(out["installed"]["on"], json!(["on_enemy_spotted"]), "bare names are accepted: {out}");
+    let e = err(c.call("install_script", &json!({"name": "x", "on": ["on_enemy_seen"], "lua": "return 1"})));
+    assert!(e.contains("on_enemy_seen") && e.contains("on_unit_died"), "{e}");
+
+    let e = err(c.call("query", &json!({"lua": "error('oops')"})));
+    assert!(!e.contains(".rs"), "no Rust path in a Lua error: {e}");
+    assert_eq!(e.matches("Lua error").count(), 1, "{e}");
+    assert!(e.contains("query:1:"), "{e}");
+    let e = err(c.call("install_script", &json!({"name": "micro", "lua": "local x = nil + 1"})));
+    assert!(e.contains("micro:1:"), "{e}");
+}
+
+/// Found by the commander verifier: observe ignored a mission's dense fog.
+#[test]
+fn dense_fog_shortens_the_commanders_sight() {
+    use cc_core::components::UnitKind;
+    use cc_core::coords::GridPos;
+    use cc_sim::campaign::mutator_state::FogState;
+    let host = HeadlessHost::new(HeadlessSim::new(32, 32));
+    host.with_sim(|s| {
+        s.spawn_unit(UnitKind::Chonk, GridPos::new(5, 5), 0);
+        s.spawn_unit(UnitKind::Chonk, GridPos::new(11, 5), 1);
+    });
+    let c = host.commander(Profile::Frontier);
+    let enemies = |c: &Commander| rows(&ok(c.call("observe", &json!({}))), "enemies").len();
+    assert_eq!(enemies(&c), 1, "6 tiles off, in sight");
+    host.with_sim(|s| s.world_mut().insert_resource(FogState { vision_reduction: 3, currently_clear: false }));
+    assert_eq!(enemies(&c), 0, "dense fog hides it");
+    host.with_sim(|s| s.world_mut().insert_resource(FogState { vision_reduction: 3, currently_clear: true }));
+    assert_eq!(enemies(&c), 1, "the fog lifted");
+}

@@ -13,7 +13,7 @@ use super::host::{GameHost, with_world};
 use super::session::{CommanderSession, ensure_resources};
 use super::{ToolOutput, ToolSpec};
 use crate::mcp_tools;
-use crate::snapshot::{GameStateSnapshot, snapshot_from_world};
+use crate::snapshot::{GameStateSnapshot, visible_snapshot};
 use crate::tool_tier::{ToolRegistry, ToolTier};
 
 pub const INSTRUCTIONS: &str = "You control the cat army in ClawedCommand. \
@@ -123,7 +123,7 @@ pub fn call(host: &dyn GameHost, cursor: &EventCursor, name: &str, args: &Value)
             return match with_world(host, |w| {
                 ensure_resources(w);
                 let player = w.resource::<CommanderSession>().player_id;
-                situation(&snapshot_from_world(w, player).fog_filtered())
+                situation(&visible_snapshot(w, player))
             }) {
                 Ok(text) => ToolOutput::text(text),
                 Err(e) => ToolOutput::error(e),
@@ -182,7 +182,7 @@ pub fn call(host: &dyn GameHost, cursor: &EventCursor, name: &str, args: &Value)
 fn run_registry_tool(world: &mut World, name: &str, args: &Value) -> Result<Value, String> {
     ensure_resources(world);
     let player = world.resource::<CommanderSession>().player_id;
-    let snap = snapshot_from_world(world, player).fog_filtered();
+    let snap = visible_snapshot(world, player);
     let map = &world.resource::<MapResource>().map;
     let (result, cmds) =
         mcp_tools::execute_tool_on_map(name, args, player, Some(&snap), Some(map), ToolTier::Advanced);

@@ -11,7 +11,7 @@ use cc_sim::campaign::state::CampaignState;
 use super::ResourceSpec;
 use super::host::{GameHost, with_world};
 use super::session::{CommanderSession, ensure_resources};
-use crate::snapshot::snapshot_from_world;
+use crate::snapshot::visible_snapshot;
 
 const LUA_PROMPT: &str = include_str!("../../../../training/data/system_prompt_v2.txt");
 /// The bindings themselves: every `// ctx:` signature comment in the runtime
@@ -62,7 +62,7 @@ pub fn read(host: &dyn GameHost, uri: &str) -> Result<String, String> {
         "cc://units" => with_world(host, |w| {
             ensure_resources(w);
             let player = w.resource::<CommanderSession>().player_id;
-            let snap = snapshot_from_world(w, player).fog_filtered();
+            let snap = visible_snapshot(w, player);
             // Yours and what you have seen first, then every other kind.
             let mut units: Vec<String> = Vec::new();
             let mut buildings: Vec<String> = Vec::new();

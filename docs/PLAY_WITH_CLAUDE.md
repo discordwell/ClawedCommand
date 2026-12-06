@@ -119,7 +119,9 @@ Ollama).
 
 ## 6. Small local models
 
-`--mcp-profile local` serves narrow typed tools instead: `get_situation`,
-`wait`, `move_units`, `attack_units`, `focus_fire`, `kite_squad` and about
-thirty more, each with a worked example, short answers, and errors that show
-the call that would have worked.
+`--mcp-profile local` serves 16 narrow typed tools instead: `get_situation`,
+`wait`, `get_units`, `get_visible_enemies`, `move_units`, `attack_units`,
+`attack_move_group`, `focus_fire`, `kite_squad`, `retreat_wounded`, `stop`,
+`hold_position`, `train_unit`, `gather_resource`, `assign_idle_workers` and
+`build`. Each has a worked example, short answers, and errors that show the
+call that would have worked.

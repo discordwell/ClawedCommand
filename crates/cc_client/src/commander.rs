@@ -533,8 +533,8 @@ fn encode_png(image: &Image) -> Result<Vec<u8>, String> {
     Ok(out.into_inner())
 }
 
-/// Voice: unit orders the grammar understood already acted. Other speech
-/// runs any lieutenant that lists a phrase in it among its intents, and,
+/// Voice: unit orders the grammar understood already acted, and orders it
+/// refused stay refused. Words with no order in them run any lieutenant that lists a phrase in it among its intents, and,
 /// while an outside commander is connected, reaches it as "player said".
 #[cfg(feature = "native")]
 fn voice_to_commander(
@@ -553,6 +553,11 @@ fn voice_to_commander(
         }
         if let Ok(did) = &outcome.result {
             events.push(clock.tick, "voice_order", json!({"said": text, "did": did}));
+            continue;
+        }
+        // A refused order ("no hissers to command", "voice is off in this
+        // mission") stays refused: it must not fall through to scripts.
+        if !outcome.free_speech {
             continue;
         }
         let fired = scripts_for_speech(&registry, text);
@@ -611,6 +616,54 @@ mod tests {
         assert_eq!(scripts_for_speech(&registry, "everyone FALL BACK"), vec!["regroup"]);
         assert!(scripts_for_speech(&registry, "fallback").is_empty(), "whole words only");
         assert!(scripts_for_speech(&registry, "rally").is_empty());
+    }
+
+    /// Found by the commander verifier: "selected attack" with nothing
+    /// selected was refused by the grammar, fell through as free speech, and
+    /// the starter basic_attack (intent "attack") sent the whole army.
+    #[cfg(feature = "native")]
+    #[test]
+    fn refused_voice_orders_run_no_scripts() {
+        use cc_voice::events::VoiceOutcome;
+        let mut world = World::new();
+        let mut registry = ScriptRegistry::default();
+        registry.register(cc_agent::events::library_registration(
+            include_str!("../../../assets/scripts/basic_attack.lua"),
+            "basic_attack",
+            LOCAL_PLAYER,
+        ));
+        world.insert_resource(registry);
+        world.insert_resource(CommanderLink { serving: true });
+        world.insert_resource(SimClock::default());
+        world.init_resource::<ManualScriptTriggers>();
+        world.init_resource::<CommanderEvents>();
+        world.init_resource::<cc_voice::status::VoiceStatus>();
+        world.init_resource::<Messages<VoiceOutcome>>();
+        let mut schedule = Schedule::default();
+        schedule.add_systems(voice_to_commander);
+
+        let mut say = |world: &mut World, outcome: VoiceOutcome| {
+            world.resource_mut::<Messages<VoiceOutcome>>().write(outcome);
+            schedule.run(world);
+            let fired = std::mem::take(&mut world.resource_mut::<ManualScriptTriggers>().triggered);
+            let (events, _) = world.resource::<CommanderEvents>().since(0, 100);
+            let kinds: Vec<String> = events.iter().map(|e| e.kind.clone()).collect();
+            *world.resource_mut::<CommanderEvents>() = CommanderEvents::default();
+            (fired, kinds)
+        };
+
+        let refused = VoiceOutcome::refused("selected attack", "no selected to command");
+        assert_eq!(say(&mut world, refused), (vec![], vec![]));
+        let voice_off = VoiceOutcome::refused("attack", "voice is off in this mission");
+        assert_eq!(say(&mut world, voice_off), (vec![], vec![]));
+        let talk = VoiceOutcome::not_caught("we attack at dawn");
+        assert_eq!(
+            say(&mut world, talk),
+            (
+                vec!["basic_attack".to_string()],
+                vec!["script_triggered".to_string(), "player_said".to_string()]
+            )
+        );
     }
 
     #[test]

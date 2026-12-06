@@ -31,14 +31,15 @@ pub fn execute_script_with_context_tiered(
     ctx: &mut ScriptContext,
     tier: ToolTier,
 ) -> Result<Vec<GameCommand>, LuaScriptError> {
-    run_script(source, ctx, tier, INSTRUCTION_LIMIT).map(|(commands, _)| commands)
+    run_script("script", source, ctx, tier, INSTRUCTION_LIMIT).map(|(commands, _)| commands)
 }
 
 /// Execute a Lua script with an explicit instruction limit. Returns the
 /// commands it issued and what the chunk returned, as JSON (`null` when it
 /// returned nothing). A value JSON cannot hold (a function) comes back as its
-/// `tostring`.
+/// `tostring`. `name` labels the chunk in error messages ("micro:3: ...").
 pub fn run_script(
+    name: &str,
     source: &str,
     ctx: &mut ScriptContext,
     tier: ToolTier,
@@ -2263,7 +2264,7 @@ pub fn run_script(
         });
 
         // Execute script
-        let value: LuaValue = lua.load(source).eval()?;
+        let value: LuaValue = lua.load(source).set_name(format!("={name}")).eval()?;
         returned = lua_to_json(value);
 
         Ok(())

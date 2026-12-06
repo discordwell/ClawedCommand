@@ -282,7 +282,7 @@ pub fn script_runner_system(
             }
 
             let tier = script.tier.unwrap_or_else(|| tool_states.tier_for(player_id));
-            match lua_runtime::run_script(&script.source, &mut ctx, tier, script.instruction_limit.unwrap_or(lua_runtime::INSTRUCTION_LIMIT))
+            match lua_runtime::run_script(&script.name, &script.source, &mut ctx, tier, script.instruction_limit.unwrap_or(lua_runtime::INSTRUCTION_LIMIT))
                 .map(|(commands, _)| commands)
             {
                 Ok(commands) => {

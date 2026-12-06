@@ -410,14 +410,31 @@ pub fn snapshot_from_world(world: &mut World, player_id: u8) -> GameStateSnapsho
     )
 }
 
-/// Chebyshev sight radius of a unit and of a building, in tiles.
+/// Chebyshev sight radius of a unit and of a building, in tiles: the script
+/// API's sight (`ctx:is_visible`, enemy memory) and the commander's.
 pub const SIGHT_RANGE_UNIT: i32 = 8;
 pub const SIGHT_RANGE_BUILDING: i32 = 6;
 
+/// Tiles of sight a mission's dense fog takes away right now (0 when clear).
+pub fn sight_loss(world: &World) -> i32 {
+    world
+        .get_resource::<cc_sim::campaign::mutator_state::FogState>()
+        .filter(|f| !f.currently_clear)
+        .map_or(0, |f| f.vision_reduction as i32)
+}
+
+/// What `player_id` could see now: the snapshot, fog filtered, with dense fog
+/// shrinking every sight radius.
+pub fn visible_snapshot(world: &mut World, player_id: u8) -> GameStateSnapshot {
+    let loss = sight_loss(world);
+    snapshot_from_world(world, player_id).fog_filtered(loss)
+}
+
 impl GameStateSnapshot {
-    /// Whether any living own unit or own building sees `pos`.
-    pub fn sees(&self, pos: GridPos) -> bool {
-        let near = |p: GridPos, r: i32| (p.x - pos.x).abs().max((p.y - pos.y).abs()) <= r;
+    /// Whether any living own unit or own building sees `pos`, with each
+    /// sight radius shortened by `sight_loss` tiles.
+    pub fn sees(&self, pos: GridPos, sight_loss: i32) -> bool {
+        let near = |p: GridPos, r: i32| (p.x - pos.x).abs().max((p.y - pos.y).abs()) <= r - sight_loss;
         self.my_units
             .iter()
             .any(|u| !u.is_dead && near(u.pos, SIGHT_RANGE_UNIT))
@@ -429,13 +446,16 @@ impl GameStateSnapshot {
 
     /// The snapshot a player could see: enemy units and buildings outside every
     /// own unit's and building's sight are dropped. Deposits stay (the map is known).
-    pub fn fog_filtered(mut self) -> Self {
+    pub fn fog_filtered(mut self, sight_loss: i32) -> Self {
         let enemy_units = std::mem::take(&mut self.enemy_units);
         let enemy_buildings = std::mem::take(&mut self.enemy_buildings);
-        self.enemy_units = enemy_units.into_iter().filter(|u| self.sees(u.pos)).collect();
+        self.enemy_units = enemy_units
+            .into_iter()
+            .filter(|u| self.sees(u.pos, sight_loss))
+            .collect();
         self.enemy_buildings = enemy_buildings
             .into_iter()
-            .filter(|b| self.sees(b.pos))
+            .filter(|b| self.sees(b.pos, sight_loss))
             .collect();
         self
     }

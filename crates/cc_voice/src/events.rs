@@ -18,6 +18,10 @@ pub struct VoiceOutcome {
     /// `Ok(summary)` of the command it became ("Hissers: attack"), or
     /// `Err(reason)` it did nothing ("didn't catch that").
     pub result: Result<String, String>,
+    /// True when the words held no order the grammar knows (no verb): talk,
+    /// not a refused order. Only these reach intent scripts and a connected
+    /// commander; a refused order ("no hissers to command") stays refused.
+    pub free_speech: bool,
 }
 
 impl VoiceOutcome {
@@ -25,6 +29,7 @@ impl VoiceOutcome {
         Self {
             text: text.to_string(),
             result: Ok(summary.into()),
+            free_speech: false,
         }
     }
 
@@ -32,11 +37,21 @@ impl VoiceOutcome {
         Self {
             text: text.to_string(),
             result: Err(reason.into()),
+            free_speech: false,
         }
     }
 
     pub fn not_caught(text: &str) -> Self {
-        Self::refused(text, NOT_CAUGHT)
+        Self::not_caught_because(text, NOT_CAUGHT)
+    }
+
+    /// Words with no order in them, with what the HUD should say
+    /// (`didn't catch "word"`).
+    pub fn not_caught_because(text: &str, reason: impl Into<String>) -> Self {
+        Self {
+            free_speech: true,
+            ..Self::refused(text, reason)
+        }
     }
 }
 

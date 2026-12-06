@@ -20,12 +20,12 @@ use super::session::{
     ensure_resources,
 };
 use super::{ToolOutput, ToolSpec, require};
-use crate::events::ScriptRegistration;
+use crate::events::{ActivationMode, ScriptRegistration};
 use crate::lua_runtime;
 use crate::runner::{ManualScriptTriggers, PlayerScriptState};
 use crate::script_context::{ComputeBudget, ScriptContext};
 use crate::script_registry::ScriptRegistry;
-use crate::snapshot::{GameStateSnapshot, UnitSnapshot, snapshot_from_world};
+use crate::snapshot::{GameStateSnapshot, UnitSnapshot, snapshot_from_world, visible_snapshot};
 use crate::tool_tier::ToolTier;
 
 /// Query budget for one `query` call (a lieutenant gets 500 per run).
@@ -52,7 +52,9 @@ pub fn tools() -> Vec<ToolSpec> {
         ToolSpec::new(
             "observe",
             "What you can see now: time, scene, objectives, resources, your units and buildings, visible enemies, \
-             deposits, open dialogue or choice, the explore scene. Unit rows are [id, kind, x, y, hp%, state]. \
+             deposits, open dialogue or choice, the explore scene. Unit rows are [id, kind, x, y, hp%, state, hero]. \
+             Sight: 8 tiles around each of your units and 6 around buildings (square; the same as ctx:is_visible), \
+             less in a mission's dense fog. That is wider than the fog drawn on the player's screen. \
              States: idle, moving, attack_moving, fighting, gathering. The hero column names heroes and \
              says which must survive. lieutenants lists the scripts running for you. \
              map=true adds a terrain map (one char per tile or block; legend included).",
@@ -109,7 +111,8 @@ pub fn tools() -> Vec<ToolSpec> {
         ),
         ToolSpec::new(
             "list_scripts",
-            "The lieutenants running for your side: name, schedule, events, intents, enabled. \
+            "The lieutenants installed for your side: name, schedule (every N ticks), events, intents, enabled. \
+             manual:true means it runs only when triggered: command run_script, or the player saying one of its intents. \
              Give name to also get that script's Lua source.",
             json!({"type": "object", "properties": {"name": {"type": "string"}}}),
         ),
@@ -271,7 +274,7 @@ fn clock(tick: u64) -> String {
 /// What the commander's player can see, compact.
 pub fn observe(world: &mut World, with_map: bool) -> Value {
     let player = player(world);
-    let snap = snapshot_from_world(world, player).fog_filtered();
+    let snap = visible_snapshot(world, player);
     let heroes = hero_tags(world);
     let tag = |id: u64| heroes.iter().find(|(h, _)| *h == id).map(|(_, t)| t.clone());
     let session = world.resource::<CommanderSession>().clone();
@@ -492,12 +495,13 @@ fn ascii_map(world: &World, snap: &GameStateSnapshot) -> Value {
 /// changed in them back (command does; query is read-only).
 fn run_lua(
     world: &mut World,
+    chunk: &str,
     lua: &str,
     budget: u32,
     keep: bool,
 ) -> Result<(Vec<GameCommand>, Value, u32), String> {
     let player = player(world);
-    let snap = snapshot_from_world(world, player).fog_filtered();
+    let snap = visible_snapshot(world, player);
     let mut state = world.remove_resource::<PlayerScriptState>();
     let blackboard = state
         .as_ref()
@@ -518,7 +522,7 @@ fn run_lua(
         )
         .with_squads(&mut squads);
         ctx.budget = ComputeBudget::new(budget);
-        lua_runtime::run_script(lua, &mut ctx, ToolTier::Advanced, QUERY_INSTRUCTIONS)
+        lua_runtime::run_script(chunk, lua, &mut ctx, ToolTier::Advanced, QUERY_INSTRUCTIONS)
             .map(|(cmds, value)| (cmds, value, ctx.budget.remaining(), ctx.take_blackboard()))
     };
     let result = run.map(|(cmds, value, left, blackboard)| {
@@ -531,11 +535,11 @@ fn run_lua(
     if let Some(state) = state {
         world.insert_resource(state);
     }
-    result.map_err(|e| format!("Lua error: {e}. The ctx API is in resource cc://lua-api."))
+    result.map_err(|e| format!("{e}. The ctx API is in resource cc://lua-api."))
 }
 
 fn query(world: &mut World, lua: &str) -> Result<Value, String> {
-    let (cmds, value, left) = run_lua(world, lua, QUERY_BUDGET, false)?;
+    let (cmds, value, left) = run_lua(world, "query", lua, QUERY_BUDGET, false)?;
     let mut out = json!({"result": value, "budget_left": left});
     if !cmds.is_empty() {
         out["note"] = json!(format!(
@@ -722,22 +726,24 @@ fn command(world: &mut World, args: &Value) -> Result<Value, String> {
             }
         }
     }
+    let mut out = json!({"issued": issued});
+    // The Lua chunk runs first: if it fails, nothing in the call is issued.
+    if let Some(lua) = args.get("lua").and_then(Value::as_str) {
+        let (lua_cmds, value, left) = run_lua(world, "command", lua, LIEUTENANT_BUDGET, true)
+            .map_err(|e| format!("{e} Nothing was issued, orders included."))?;
+        out["lua_orders"] = json!(lua_cmds.len());
+        out["lua_result"] = value;
+        out["budget_left"] = json!(left);
+        cmds.extend(lua_cmds);
+    } else if args.get("orders").is_none() {
+        return Err("give 'orders' (a list) or 'lua'. Example: {\"orders\":[{\"do\":\"attack_move\",\"units\":\"army\",\"x\":40,\"y\":12}]}".into());
+    }
     push_orders(world, player, cmds);
     if !run_now.is_empty() {
         world
             .get_resource_or_insert_with(ManualScriptTriggers::default)
             .triggered
             .extend(run_now);
-    }
-    let mut out = json!({"issued": issued});
-    if let Some(lua) = args.get("lua").and_then(Value::as_str) {
-        let (lua_cmds, value, left) = run_lua(world, lua, LIEUTENANT_BUDGET, true)?;
-        out["lua_orders"] = json!(lua_cmds.len());
-        out["lua_result"] = value;
-        out["budget_left"] = json!(left);
-        push_orders(world, player, lua_cmds);
-    } else if args.get("orders").is_none() {
-        return Err("give 'orders' (a list) or 'lua'. Example: {\"orders\":[{\"do\":\"attack_move\",\"units\":\"army\",\"x\":40,\"y\":12}]}".into());
     }
     if !errors.is_empty() {
         out["errors"] = json!(errors);
@@ -761,13 +767,17 @@ fn install_script(world: &mut World, args: &Value, campaign_tiers: bool) -> Resu
     let player = player(world);
 
     // Check it once against the world as it is; its orders are dropped.
-    run_lua(world, &lua, LIEUTENANT_BUDGET, false)
+    run_lua(world, &name, &lua, LIEUTENANT_BUDGET, false)
         .map_err(|e| format!("not installed: {e}"))?;
 
     let mut reg = ScriptRegistration::from_source(&lua, &name, player);
     reg.name = name.clone();
     if let Some(on) = args.get("on").and_then(Value::as_array) {
-        reg.events = on.iter().filter_map(Value::as_str).map(String::from).collect();
+        reg.events = on
+            .iter()
+            .filter_map(Value::as_str)
+            .map(script_event)
+            .collect::<Result<_, _>>()?;
     }
     match args.get("every").and_then(Value::as_u64) {
         Some(0) => reg.events.retain(|e| e != "on_tick"),
@@ -807,11 +817,27 @@ fn install_script(world: &mut World, args: &Value, campaign_tiers: bool) -> Resu
     Ok(json!({"installed": summary, "replaced": replaced}))
 }
 
+/// The script event a name means: `on_enemy_spotted`, or `enemy_spotted`.
+fn script_event(name: &str) -> Result<String, String> {
+    let full = if name.starts_with("on_") { name.to_string() } else { format!("on_{name}") };
+    if crate::events::EVENT_NAMES.contains(&full.as_str()) {
+        Ok(full)
+    } else {
+        Err(format!(
+            "not installed: no event '{name}'. on takes {:?} (on_tick: use every)",
+            crate::events::EVENT_NAMES
+        ))
+    }
+}
+
 fn script_summary(s: &ScriptRegistration) -> Value {
+    // A manual script runs only when triggered, whatever events it lists.
+    let manual = s.activation_mode == ActivationMode::Manual;
     json!({
         "name": s.name,
-        "every": if s.listens_for("on_tick") { Some(s.tick_interval) } else { None },
-        "on": s.events.iter().filter(|e| *e != "on_tick").collect::<Vec<_>>(),
+        "manual": manual,
+        "every": if !manual && s.listens_for("on_tick") { Some(s.tick_interval) } else { None },
+        "on": if manual { vec![] } else { s.events.iter().filter(|e| *e != "on_tick").collect::<Vec<_>>() },
         "intents": s.intents,
         "units": s.unit_filter.as_ref().map(|k| k.iter().map(|k| k.to_string()).collect::<Vec<_>>()),
         "enabled": s.enabled,

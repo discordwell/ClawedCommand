@@ -245,6 +245,7 @@ pub fn commander_watch_system(world: &mut World) {
     }
     world.resource_mut::<WatchState>().looked_at = Some(tick);
     let player = world.resource::<CommanderSession>().player_id;
+    let loss = crate::snapshot::sight_loss(world);
     let full = snapshot_from_world(world, player);
     let alive_enemies: HashSet<u64> = full
         .enemy_units
@@ -252,7 +253,7 @@ pub fn commander_watch_system(world: &mut World) {
         .filter(|u| !u.is_dead)
         .map(|u| u.id.0)
         .collect();
-    let now = full.fog_filtered();
+    let now = full.fog_filtered(loss);
 
     let must_survive: Vec<(u64, String)> = {
         let mut q = world.query::<(Entity, &cc_core::components::HeroIdentity)>();

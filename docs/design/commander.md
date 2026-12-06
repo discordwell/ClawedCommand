@@ -42,7 +42,7 @@ The agent layer was tuned for a weak local model. What changed:
 
 | Before | Now | Why |
 |---|---|---|
-| Harness tools saw every enemy | `observe`, `query`, `command` and the event log use a fog-filtered snapshot | A commander should see what a player sees. |
+| Harness tools saw every enemy | `observe`, `query`, `command` and the event log use a fog-filtered snapshot: the script API's sight (8 tiles around units, 6 around buildings, square), shortened by a mission's dense fog | A commander should see what a player sees. It uses the script API's rule rather than the drawn fog (a radius-5 circle around units) so that `observe` and `ctx:is_visible` agree. Lieutenants still see every enemy, as the player's own scripts always have. |
 | 61 one-call-per-fact tools | 12 broad tools: `observe` returns the whole visible state in compact rows; `query` runs Lua for anything else | A strong model reads one dense answer faster than it makes twenty calls. |
 | Lua budget 500, 10k instructions, Basic tier until ServerRacks | A commander's lieutenants: 2000 points, 100k instructions, Advanced tier; `query`: 5000 points | The budget kept a weak model's scripts from running away; it also stopped a strong author's scripts from finishing a loop over the army. |
 | Tiers gate everything | Tiers still gate the in-game assistant's lieutenants (`Commander::with_campaign_tiers`) and the player's own scripts | Tiers are a campaign progression mechanic, not a cap on an outside commander. |

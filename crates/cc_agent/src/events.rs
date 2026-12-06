@@ -309,6 +309,15 @@ pub fn detect_events(
 }
 
 /// Map a ScriptEvent to its event name string (matches what scripts register for).
+/// Every event a script can listen for (`@events`, install_script `on`).
+pub const EVENT_NAMES: [&str; 5] = [
+    "on_tick",
+    "on_enemy_spotted",
+    "on_unit_attacked",
+    "on_unit_idle",
+    "on_unit_died",
+];
+
 pub fn event_name(event: &ScriptEvent) -> &'static str {
     match event {
         ScriptEvent::Tick => "on_tick",

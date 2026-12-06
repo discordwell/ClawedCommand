@@ -1166,3 +1166,53 @@ fn rts_commands_only_act_in_rts_scenes() {
     tick(&mut world, &mut schedule);
     assert_eq!(drain_commands(&mut world).len(), 1);
 }
+
+/// Found by the commander verifier: "selected attack" with nothing selected
+/// was refused by the grammar, then treated as free speech, so the starter
+/// basic_attack (intent "attack") sent the whole army. A refused order is not
+/// talk; only words with no order in them are.
+#[test]
+fn refused_orders_are_not_free_speech() {
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(32, 32));
+    spawn_owned_unit(&mut world, GridPos::new(5, 5), 0, UnitKind::Chonk);
+
+    for text in ["selected attack", "hissers attack", "good morning how are you", "all attack"] {
+        say(&mut world, text);
+    }
+    tick(&mut world, &mut schedule);
+    let outcomes: Vec<VoiceOutcome> = world
+        .resource_mut::<Messages<VoiceOutcome>>()
+        .drain()
+        .collect();
+    let kinds: Vec<(&str, bool, bool)> = outcomes
+        .iter()
+        .map(|o| (o.text.as_str(), o.result.is_ok(), o.free_speech))
+        .collect();
+    assert_eq!(
+        kinds,
+        vec![
+            ("selected attack", false, false),
+            ("hissers attack", false, false),
+            ("good morning how are you", false, true),
+            ("all attack", true, false),
+        ]
+    );
+}
+
+#[test]
+fn voice_off_missions_refuse_rather_than_chat() {
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(32, 32));
+    world.insert_resource(cc_sim::campaign::mutator_state::ControlRestrictions {
+        voice_enabled: false,
+        ..Default::default()
+    });
+    say(&mut world, "everyone attack");
+    say(&mut world, "hello there");
+    tick(&mut world, &mut schedule);
+    let outcomes: Vec<VoiceOutcome> = world
+        .resource_mut::<Messages<VoiceOutcome>>()
+        .drain()
+        .collect();
+    assert_eq!(outcomes.len(), 2);
+    assert!(outcomes.iter().all(|o| o.result.is_err() && !o.free_speech), "{outcomes:?}");
+}
