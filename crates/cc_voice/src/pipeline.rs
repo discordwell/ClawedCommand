@@ -14,10 +14,10 @@ use std::sync::{Arc, Mutex};
 
 use bevy::prelude::*;
 
-use crate::config::{FETCH_HINT, VoiceAssetRoot, VoiceConfig, VoiceInput};
+use crate::config::{VoiceAssetRoot, VoiceConfig, VoiceInput};
 use crate::events::{VoiceCommandEvent, VoiceOutcome};
 use crate::grammar::VoiceScene;
-use crate::status::{Activity, Availability, Heard, MicMode, VoiceStatus};
+use crate::status::{Activity, Availability, Heard, MicMode, VoiceOff, VoiceStatus};
 
 /// Shared between Bevy and the inference thread.
 #[derive(Debug, Default)]
@@ -36,7 +36,8 @@ pub struct PipelineControl {
 #[derive(Debug, Clone, PartialEq)]
 pub enum PipelineEvent {
     Ready { gpu: bool },
-    Failed(String),
+    /// The model would not load (the thread logs why).
+    Failed,
     Started,
     Transcribing,
     Transcript { text: String, ms: u32 },
@@ -71,10 +72,7 @@ pub fn start_voice_pipeline(
             .clone()
             .unwrap_or_else(|| root.0.join("voice").join(&config.model_file));
         log::warn!("Voice off: no Whisper model at {}", looked.display());
-        status.availability = Availability::Unavailable {
-            reason: "no speech model".into(),
-            fix: FETCH_HINT.into(),
-        };
+        status.availability = Availability::Unavailable(VoiceOff::NoModel);
         return;
     };
     status.mode = match (&config.input, config.start_in_open_mic) {
@@ -104,10 +102,10 @@ fn start_inference(
         Ok(feed) => feed,
         Err(reason) => {
             log::warn!("Voice off: {reason}");
-            status.availability = Availability::Unavailable {
-                reason,
-                fix: "Connect a microphone and restart".into(),
-            };
+            status.availability = Availability::Unavailable(match config.input {
+                VoiceInput::Microphone => VoiceOff::NoMicrophone,
+                VoiceInput::Files { .. } => VoiceOff::BadTestAudio,
+            });
             return;
         }
     };
@@ -125,10 +123,8 @@ fn start_inference(
         .name("voice-inference".into())
         .spawn(move || inference_loop(feed, model, thread_control, tx, silence_ms));
     if let Err(e) = spawned {
-        status.availability = Availability::Unavailable {
-            reason: format!("could not start: {e}"),
-            fix: "Restart the game".into(),
-        };
+        log::error!("Voice off: could not start the inference thread: {e}");
+        status.availability = Availability::Unavailable(VoiceOff::CouldNotStart);
         return;
     }
     commands.insert_resource(VoicePipeline {
@@ -144,10 +140,7 @@ fn start_inference(
     _model: PathBuf,
     status: &mut VoiceStatus,
 ) {
-    status.availability = Availability::Unavailable {
-        reason: "this build has no voice support".into(),
-        fix: "Build with the voice feature".into(),
-    };
+    status.availability = Availability::Unavailable(VoiceOff::NotBuilt);
 }
 
 /// The inference thread: load Whisper, then endpoint and transcribe until
@@ -167,7 +160,7 @@ fn inference_loop(
         Ok(t) => t,
         Err(e) => {
             log::error!("Voice off: {e}");
-            let _ = tx.send(PipelineEvent::Failed(e));
+            let _ = tx.send(PipelineEvent::Failed);
             return;
         }
     };
@@ -296,11 +289,9 @@ pub fn poll_pipeline(
                     .unwrap_or_default();
                 status.availability = Availability::Ready { model, gpu };
             }
-            PipelineEvent::Failed(reason) => {
-                status.availability = Availability::Unavailable {
-                    reason,
-                    fix: format!("{FETCH_HINT} to get a fresh copy"),
-                };
+            // The inference thread logged the details.
+            PipelineEvent::Failed => {
+                status.availability = Availability::Unavailable(VoiceOff::ModelWontLoad);
             }
             PipelineEvent::Started => status.activity = Activity::Listening,
             PipelineEvent::Transcribing => status.activity = Activity::Transcribing,

@@ -66,19 +66,25 @@ The grammar is `[who] verb [what] [direction]`. Words can come in any order; ext
 | `research damage` / `health` / `speed` | Queue the faction's upgrade |
 | `select all hissers`, `deselect` | Selection |
 | `set group two` / `set group 2`, then `group two` | Assign, then recall a control group |
+| `group two attack`, `group 1 hissers fall back` | Order only that control group's units |
 | `abort` | Cancel production at the nearest building |
 
 **Who**: unit names for every faction (`hissers`, `chonks`, `nibblets`, `bandits`... plurals and
-possessives work), `all`/`everyone`, `army` (non-workers), `workers`, `idle`, `selected`,
-`nearby` (10 tiles of the cursor). With no "who", the command goes to all your units.
+possessives work), `all`/`everyone`/`guys`/`troops`, `army` (non-workers), `workers`, `idle`,
+`selected`, `nearby` (10 tiles of the cursor), `group <n>`. With no "who", the command goes to
+all your units.
 
 **Forgiveness**: number words and digits are the same ("group 1" = "group one"; after "group",
 "to" and "for" count as 2 and 4). Misheard unit names are matched by edit distance against the
 units you have and the catGPT roster ("hisers" -> hisser, "cat napper" -> catnapper, "chunks" -> chonk).
 
-**Safety rule**: a word in front of the verb that names nothing is a unit name we failed to
-hear, so the command does nothing and the panel says `didn't catch "<word>"`. A misheard name
-never widens a command to all units. A unit name you have none of does nothing either.
+**Safety rule**: in front of the verb, a word must name units or be a lead-in (`hey`, `okay`,
+`please`, `uh`, `now`, `let's`). Anything else is a unit name we failed to hear, so the command
+does nothing and the panel says `didn't catch "<word>"`. That covers pronouns and small words
+Whisper writes for a name ("hissers attack" comes back as "This is attack."), and a determiner
+with no name after it ("yowlers attack" as "your attack"); "the hissers" and "you guys" still
+work. A misheard name never widens a command to all units. A unit name you have none of, or an
+empty control group, does nothing either.
 
 ## How it works
 
@@ -104,7 +110,8 @@ WAV files (test input)   ─┴─► ring buffer ─► endpointer ─► Whisp
 - **Model path** (`config.rs`): Bevy's asset root (the same place sprites load from), so the
   working directory does not matter. `CC_VOICE_MODEL` overrides it.
 - **Failures**: no model, no microphone, or a model that will not load each become
-  `Availability::Unavailable { reason, fix }` on the HUD. Nothing in voice can stop the game.
+  `Availability::Unavailable(VoiceOff::..)`: one short HUD line with the reason and the fix
+  (paths and driver errors go to the log). Nothing in voice can stop the game.
 
 ## Scenes and grammars
 

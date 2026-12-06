@@ -20,6 +20,11 @@ use crate::input::InputMode;
 /// How long the "heard" line stays up, in seconds.
 const HEARD_SECS: f32 = 6.0;
 
+/// Panel width, and the characters of 13 px monospace status text that fit
+/// on its one no-wrap line beside the dot (about 7.7 px each).
+const PANEL_WIDTH_PX: f32 = 640.0;
+pub const STATUS_LINE_MAX_CHARS: usize = 76;
+
 pub struct VoiceHudPlugin;
 
 impl Plugin for VoiceHudPlugin {
@@ -96,8 +101,8 @@ pub struct HudView {
 /// Compose the HUD text. `now` is `Time::elapsed_secs`.
 pub fn hud_view(status: &VoiceStatus, mission: VoiceOnlyMission, key: &str, now: f32) -> HudView {
     let (dot, line) = match (&status.availability, status.activity) {
-        (Availability::Unavailable { reason, fix }, _) => {
-            (MicDot::Off, format!("Voice off: {reason}. {fix}"))
+        (Availability::Unavailable(off), _) => {
+            (MicDot::Off, format!("Voice off: {}. {}", off.reason(), off.fix()))
         }
         (Availability::Starting, _) => (MicDot::Idle, "Voice: loading...".into()),
         (Availability::Ready { .. }, Activity::Listening) => (MicDot::Listening, "Listening...".into()),
@@ -166,7 +171,7 @@ fn spawn_voice_hud(mut commands: Commands) {
                 left: Val::Px(10.0),
                 // Above the minimap (10 px margin + 200 px tall).
                 bottom: Val::Px(220.0),
-                max_width: Val::Px(640.0),
+                max_width: Val::Px(PANEL_WIDTH_PX),
                 padding: UiRect::axes(Val::Px(8.0), Val::Px(5.0)),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(2.0),
@@ -285,7 +290,7 @@ fn update_voice_hud(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cc_voice::status::Heard;
+    use cc_voice::status::{Heard, VoiceOff};
 
     fn ready() -> VoiceStatus {
         VoiceStatus {
@@ -300,10 +305,7 @@ mod tests {
     #[test]
     fn missing_model_says_how_to_fix_it() {
         let status = VoiceStatus {
-            availability: Availability::Unavailable {
-                reason: "no speech model".into(),
-                fix: "Run scripts/fetch_voice_model.sh".into(),
-            },
+            availability: Availability::Unavailable(VoiceOff::NoModel),
             ..VoiceStatus::default()
         };
         let view = hud_view(&status, VoiceOnlyMission::default(), "`", 0.0);
@@ -311,6 +313,32 @@ mod tests {
         assert_eq!(
             view.status,
             "Voice off: no speech model. Run scripts/fetch_voice_model.sh"
+        );
+    }
+
+    /// A model that will not load once put its full path and Whisper's error
+    /// on this line, which ran off the screen and hid the fix.
+    #[test]
+    fn every_voice_off_line_fits_the_panel() {
+        for off in VoiceOff::ALL {
+            let status = VoiceStatus {
+                availability: Availability::Unavailable(off),
+                ..VoiceStatus::default()
+            };
+            let line = hud_view(&status, VoiceOnlyMission::default(), "`", 0.0).status;
+            assert!(
+                line.chars().count() <= STATUS_LINE_MAX_CHARS,
+                "{off:?}: {line:?} is wider than the panel"
+            );
+            assert!(!line.contains(".."), "{off:?}: {line:?}");
+        }
+        let status = VoiceStatus {
+            availability: Availability::Unavailable(VoiceOff::ModelWontLoad),
+            ..VoiceStatus::default()
+        };
+        assert_eq!(
+            hud_view(&status, VoiceOnlyMission::default(), "`", 0.0).status,
+            "Voice off: speech model won't load. Run scripts/fetch_voice_model.sh"
         );
     }
 

@@ -7,7 +7,7 @@ use cc_sim::campaign::mutator_state::{ControlRestrictions, FogState, MutatorStat
 use cc_sim::campaign::mutator_systems::mutator_init;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_voice::scene::{VoiceOnlyMission, voice_only_fallback};
-use cc_voice::status::{Availability, VoiceStatus};
+use cc_voice::status::{Availability, VoiceOff, VoiceStatus};
 
 fn m12_world(availability: Availability) -> World {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/campaign/act3_m12_rexs_truth.ron");
@@ -46,10 +46,7 @@ fn run(world: &mut World) {
 
 #[test]
 fn without_voice_m12_gives_back_mouse_and_keyboard() {
-    let mut world = m12_world(Availability::Unavailable {
-        reason: "no speech model".into(),
-        fix: "Run scripts/fetch_voice_model.sh".into(),
-    });
+    let mut world = m12_world(Availability::Unavailable(VoiceOff::NoModel));
     run(&mut world);
     assert!(world.resource::<ControlRestrictions>().mouse_keyboard_enabled);
     assert_eq!(

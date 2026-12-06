@@ -8,9 +8,6 @@ use bevy::prelude::*;
 /// the tiny.en / base.en measurements behind the choice.
 pub const DEFAULT_MODEL_FILE: &str = "ggml-base.en.bin";
 
-/// The command that downloads a model, as the HUD tells the player.
-pub const FETCH_HINT: &str = "Run scripts/fetch_voice_model.sh";
-
 /// Where audio comes from.
 #[derive(Debug, Clone, PartialEq)]
 pub enum VoiceInput {

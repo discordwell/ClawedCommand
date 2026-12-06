@@ -10,7 +10,58 @@ pub enum Availability {
     /// Listening is possible. `gpu`: Whisper runs on Metal.
     Ready { model: String, gpu: bool },
     /// Voice is off for this session.
-    Unavailable { reason: String, fix: String },
+    Unavailable(VoiceOff),
+}
+
+/// Why voice is off. The HUD shows a short reason and the fix on one line;
+/// paths and driver errors go to the log, never on screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VoiceOff {
+    /// No Whisper model under `assets/voice/` (or at `CC_VOICE_MODEL`).
+    NoModel,
+    /// The model file is there but Whisper rejects it (truncated, corrupt).
+    ModelWontLoad,
+    /// No input device, or it refused the stream.
+    NoMicrophone,
+    /// The `CC_VOICE_INPUT=file:` audio could not be read.
+    BadTestAudio,
+    /// The inference thread could not start.
+    CouldNotStart,
+    /// Built without the `voice` feature.
+    NotBuilt,
+}
+
+impl VoiceOff {
+    pub const ALL: [VoiceOff; 6] = [
+        VoiceOff::NoModel,
+        VoiceOff::ModelWontLoad,
+        VoiceOff::NoMicrophone,
+        VoiceOff::BadTestAudio,
+        VoiceOff::CouldNotStart,
+        VoiceOff::NotBuilt,
+    ];
+
+    pub fn reason(self) -> &'static str {
+        match self {
+            VoiceOff::NoModel => "no speech model",
+            VoiceOff::ModelWontLoad => "speech model won't load",
+            VoiceOff::NoMicrophone => "no working microphone",
+            VoiceOff::BadTestAudio => "test audio unreadable",
+            VoiceOff::CouldNotStart => "could not start",
+            VoiceOff::NotBuilt => "this build has no voice",
+        }
+    }
+
+    pub fn fix(self) -> &'static str {
+        match self {
+            // A re-run replaces a file that fails its checksum.
+            VoiceOff::NoModel | VoiceOff::ModelWontLoad => "Run scripts/fetch_voice_model.sh",
+            VoiceOff::NoMicrophone => "Connect a microphone and restart",
+            VoiceOff::BadTestAudio => "Check the CC_VOICE_INPUT paths",
+            VoiceOff::CouldNotStart => "Restart the game",
+            VoiceOff::NotBuilt => "Build with the voice feature",
+        }
+    }
 }
 
 /// How the player talks to the game.
