@@ -31,7 +31,9 @@ def main():
             fmt = lambda v: "-" if v is None else f"{v:.2f}"
             print(f"| {f} | {fmt(b)} | {fmt(a)} |")
     print()
-    print(f"Games: {before['games']} before, {after['games']} after. "
+    distinct = lambda s: s.get("distinct_games", "?")
+    print(f"Games: {before['games']} before ({distinct(before)} distinct), "
+          f"{after['games']} after ({distinct(after)} distinct). "
           f"Draws or timeouts: {before['timeouts_or_draws']} before, "
           f"{after['timeouts_or_draws']} after. Player 0 won "
           f"{before['p0_win_share']:.0%} / {after['p0_win_share']:.0%} of decided games.")

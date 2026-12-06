@@ -4,7 +4,7 @@
 -- @faction: catGPT
 -- @mix: Hisser:2,Chonk:1,Catnapper:2
 -- @workers: 5
--- Intent: Counter-turtle: Catnapper siege naps outrange a held line, then the army walks in.
+-- Intent: Counter-turtle: research Siege Training for Catnappers that outrange a held line, and commit by tick 3500.
 
 ctx:blackboard_set("posture", "timing")
 ctx:blackboard_set("push_ratio", 1.0)

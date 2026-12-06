@@ -33,6 +33,7 @@ mod harness_main {
         Strategy, bot, faction, league_config, play_league_match, script_phase, strong_dir,
     };
     use cc_core::components::{Faction, UnitKind};
+    use cc_core::map_gen::MapTemplate;
     use cc_core::unit_stats::base_stats;
     use cc_sim::ai::fsm::faction_personality;
     use cc_sim::harness::MatchOutcome;
@@ -55,6 +56,9 @@ mod harness_main {
             strategies: String,
             #[arg(long, default_value = "1-20")]
             seeds: String,
+            /// Map layout: valley (skirmish) or crossroads.
+            #[arg(long, default_value = "valley", value_parser = parse_map)]
+            map: MapTemplate,
             #[arg(long, default_value_t = 6000)]
             max_ticks: u64,
             #[arg(long, default_value_t = 8)]
@@ -100,6 +104,8 @@ mod harness_main {
             p1: String,
             #[arg(long, default_value_t = 1)]
             seed: u64,
+            #[arg(long, default_value = "valley", value_parser = parse_map)]
+            map: MapTemplate,
             #[arg(long, default_value_t = 250)]
             every: u64,
             #[arg(long, default_value_t = 6000)]
@@ -112,6 +118,7 @@ mod harness_main {
             Mode::League {
                 strategies,
                 seeds,
+                map,
                 max_ticks,
                 threads,
                 out,
@@ -120,7 +127,7 @@ mod harness_main {
                     .iter()
                     .map(|s| Strategy::load(s))
                     .collect();
-                league(&strategies, &parse_seeds(&seeds), max_ticks, threads, out);
+                league(&strategies, &parse_seeds(&seeds), map, max_ticks, threads, out);
             }
             Mode::Fights {
                 armies,
@@ -153,12 +160,14 @@ mod harness_main {
                 p0,
                 p1,
                 seed,
+                map,
                 every,
                 max_ticks,
             } => trace(
                 &Strategy::load(&p0),
                 &Strategy::load(&p1),
                 seed,
+                map,
                 every,
                 max_ticks,
             ),
@@ -174,6 +183,14 @@ mod harness_main {
             .map(|p| p.trim().to_string())
             .filter(|p| !p.is_empty())
             .collect()
+    }
+
+    fn parse_map(s: &str) -> Result<MapTemplate, String> {
+        match s {
+            "valley" => Ok(MapTemplate::Valley),
+            "crossroads" => Ok(MapTemplate::Crossroads),
+            _ => Err(format!("unknown map '{s}' (valley or crossroads)")),
+        }
     }
 
     /// `1-20` or `1,5,9`.
@@ -318,6 +335,7 @@ mod harness_main {
     fn league(
         strategies: &[Strategy],
         seeds: &[u64],
+        map: MapTemplate,
         max_ticks: u64,
         threads: usize,
         out: Option<PathBuf>,
@@ -344,7 +362,7 @@ mod harness_main {
                 (&a.name, if a_is_p0 { 0 } else { 1 }),
                 &b.name,
                 seed,
-                play_league_match(p0, p1, seed, max_ticks),
+                play_league_match(p0, p1, seed, map, max_ticks),
             )
         });
         let names: Vec<String> = strategies.iter().map(|s| s.name.clone()).collect();
@@ -479,7 +497,14 @@ mod harness_main {
         report(&names, &factions, &rows, out);
     }
 
-    fn trace(p0: &Strategy, p1: &Strategy, seed: u64, every: u64, max_ticks: u64) {
+    fn trace(
+        p0: &Strategy,
+        p1: &Strategy,
+        seed: u64,
+        map: MapTemplate,
+        every: u64,
+        max_ticks: u64,
+    ) {
         let config = ArenaConfig {
             seed,
             max_ticks,
@@ -489,7 +514,7 @@ mod harness_main {
                 bot(1, p1.faction, p1.profile.clone()),
             ],
             scripts: [p0.scripts.clone(), p1.scripts.clone()],
-            ..league_config(seed)
+            ..league_config(seed, map)
         };
         let result = run_arena_match(&config);
         println!("{} (P0) vs {} (P1), seed {seed}", p0.name, p1.name);
@@ -707,6 +732,10 @@ mod harness_main {
             }
             let json = serde_json::json!({ "summary": summary, "rows": rows });
             std::fs::write(&path, serde_json::to_string_pretty(&json).unwrap()).unwrap();
+            // The summary alone, small enough to commit: x.json -> x.summary.json.
+            let summary_path = path.with_extension("summary.json");
+            let json = serde_json::json!({ "summary": summary });
+            std::fs::write(&summary_path, serde_json::to_string_pretty(&json).unwrap()).unwrap();
             println!("\nWrote {}", path.display());
         }
     }

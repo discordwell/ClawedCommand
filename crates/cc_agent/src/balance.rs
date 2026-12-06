@@ -95,13 +95,16 @@ impl Strategy {
 
 /// The sim is deterministic, so a seed only matters through what it
 /// changes. Map noise alone rarely reaches the bases or the lanes, and
-/// most seeds replayed the same game. So the seed also picks the map
-/// layout and offsets each player's script timing.
-pub fn league_config(seed: u64) -> ArenaConfig {
-    let templates = [MapTemplate::Valley, MapTemplate::Crossroads];
+/// most seeds replayed the same game. So the seed also offsets each
+/// player's script timing, which makes nearly every game distinct.
+///
+/// Leagues play Valley, the layout skirmish uses. Crossroads is a check
+/// only: it gives player 0 about two thirds of decided games, and the
+/// client never generates it.
+pub fn league_config(seed: u64, map: MapTemplate) -> ArenaConfig {
     ArenaConfig {
         seed,
-        map_template: templates[(seed % templates.len() as u64) as usize],
+        map_template: map,
         script_phase: script_phase(seed),
         ..Default::default()
     }
@@ -126,8 +129,14 @@ pub fn bot(player_id: u8, faction: Faction, profile: AiPersonalityProfile) -> Bo
     }
 }
 
-/// Play one league match between two strategies on `seed`'s map.
-pub fn play_league_match(p0: &Strategy, p1: &Strategy, seed: u64, max_ticks: u64) -> ArenaResult {
+/// Play one league match between two strategies on `seed`'s `map`.
+pub fn play_league_match(
+    p0: &Strategy,
+    p1: &Strategy,
+    seed: u64,
+    map: MapTemplate,
+    max_ticks: u64,
+) -> ArenaResult {
     run_arena_match(&ArenaConfig {
         max_ticks,
         bots: [
@@ -135,6 +144,104 @@ pub fn play_league_match(p0: &Strategy, p1: &Strategy, seed: u64, max_ticks: u64
             bot(1, p1.faction, p1.profile.clone()),
         ],
         scripts: [p0.scripts.clone(), p1.scripts.clone()],
-        ..league_config(seed)
+        ..league_config(seed, map)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cc_sim::harness::MatchOutcome;
+
+    /// Mean score of each entrant against each other entrant over `seeds`,
+    /// both sides: `scores[a][b]`.
+    fn mini_league(entrants: &[Strategy], seeds: &[u64], max_ticks: u64) -> Vec<Vec<f64>> {
+        let mut jobs = Vec::new();
+        for a in 0..entrants.len() {
+            for b in (a + 1)..entrants.len() {
+                for &seed in seeds {
+                    jobs.push((a, b, seed, true));
+                    jobs.push((a, b, seed, false));
+                }
+            }
+        }
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let results = std::sync::Mutex::new(Vec::new());
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| {
+                    loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(&(a, b, seed, a_is_p0)) = jobs.get(i) else {
+                            break;
+                        };
+                        let (p0, p1) = if a_is_p0 { (a, b) } else { (b, a) };
+                        let result =
+                            play_league_match(
+                                &entrants[p0],
+                                &entrants[p1],
+                                seed,
+                                MapTemplate::Valley,
+                                max_ticks,
+                            );
+                        let a_player = if a_is_p0 { 0 } else { 1 };
+                        let a_score = match result.outcome {
+                            MatchOutcome::Victory { winner, .. } if winner == a_player => 1.0,
+                            MatchOutcome::Victory { .. } => 0.0,
+                            _ => 0.5,
+                        };
+                        results.lock().unwrap().push((a, b, a_score));
+                    }
+                });
+            }
+        });
+        let n = entrants.len();
+        let mut sum = vec![vec![0.0; n]; n];
+        let mut games = vec![vec![0u32; n]; n];
+        for (a, b, s) in results.into_inner().unwrap() {
+            sum[a][b] += s;
+            sum[b][a] += 1.0 - s;
+            games[a][b] += 1;
+            games[b][a] += 1;
+        }
+        (0..n)
+            .map(|a| {
+                (0..n)
+                    .map(|b| sum[a][b] / games[a][b].max(1) as f64)
+                    .collect()
+            })
+            .collect()
+    }
+
+    /// Before the December 2026 pass, clawed/ranged and clawed/swarm won
+    /// every game against every strategy of the other factions. A strategy
+    /// with a winning record against every other entrant is that bug back.
+    #[test]
+    fn no_strategy_beats_every_other_entrant() {
+        let strategies = [
+            "clawed/ranged.lua",
+            "clawed/swarm.lua",
+            "catgpt/hold.lua",
+            "murder/hold.lua",
+            "llama/timing.lua",
+        ];
+        let entrants: Vec<Strategy> = strategies
+            .iter()
+            .map(|s| Strategy::load(strong_dir().join(s).to_str().unwrap()))
+            .collect();
+        let scores = mini_league(&entrants, &[1, 2], 6000);
+        for (a, row) in scores.iter().enumerate() {
+            let beats_all = row.iter().enumerate().all(|(b, &s)| b == a || s > 0.5);
+            assert!(
+                !beats_all,
+                "{} has a winning record against every other entrant: {:?}",
+                entrants[a].name,
+                entrants
+                    .iter()
+                    .zip(row)
+                    .map(|(e, s)| format!("{} {s:.2}", e.name))
+                    .collect::<Vec<_>>()
+            );
+        }
+    }
 }

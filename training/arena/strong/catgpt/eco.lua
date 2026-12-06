@@ -4,7 +4,7 @@
 -- @faction: catGPT
 -- @mix: Hisser:2,Chonk:2,FlyingFox:1
 -- @workers: 7
--- Intent: Seven-worker economy into one large late push.
+-- Intent: Thirteen-worker economy into one large late push (the FSM trains 7, the plan the rest).
 
 ctx:blackboard_set("posture", "hold")
 ctx:blackboard_set("push_ratio", 1.4)
