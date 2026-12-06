@@ -36,25 +36,33 @@
         ]),
         (id: "two_boats", steps: [
             MoveHero(to: (x: 93, y: 20), wait: true),
-            // Each side's one winning argument plays even if she walked past them.
+            // Each side's lines she has not heard yet play here, so both winning arguments are in
+            // before the choice. Talk count 0: both lines; 1: the winning line; 2+: nothing.
             If(when: TimesSeen(id: "dev", op: Lt, value: 1), then: [Dialogue([
                 (speaker: "Dev", text: "There's a seat with your name on it. I put your name on it. That's how seats work now."),
+            ])]),
+            If(when: TimesSeen(id: "dev", op: Lt, value: 2), then: [Dialogue([
                 (speaker: "Dev", text: "Somebody has to hold it, Lorraine. You want the people who did the reading."),
             ])]),
             If(when: TimesSeen(id: "marguerite", op: Lt, value: 1), then: [Dialogue([
                 (speaker: "Marguerite", text: "I've never won anything. I assumed it was a scam. I brought a sandwich in case it's not."),
+            ])]),
+            If(when: TimesSeen(id: "marguerite", op: Lt, value: 2), then: [Dialogue([
                 (speaker: "Marguerite", text: "What would I even tell it? I've got a sister in Daly City. I'd say don't touch Daly City. Then I suppose everybody's got a sister."),
             ])]),
             // Lorraine's phone buzzes.
             Busy(seconds: 1.2, label: "Buzz"),
             Choice(id: "yaac_boats", prompt: "Le Chat: Two boats! Which one gets me?", options: [
                 (id: "earned", label: "The ones who earned it.", effects: [
+                    // A replay the other way replaces the first answer.
                     SetPersistentFlag("yaac_rockets"),
+                    ClearPersistentFlag("yaac_weapon"),
                     SetPersistentFlag("yaac_complete"),
                     PlayCutscene("meritocracy"),
                 ]),
                 (id: "daly", label: "The ones with a sister in Daly City.", effects: [
                     SetPersistentFlag("yaac_weapon"),
+                    ClearPersistentFlag("yaac_rockets"),
                     SetPersistentFlag("yaac_complete"),
                     PlayCutscene("mediocracy"),
                 ]),

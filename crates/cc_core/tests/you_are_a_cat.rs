@@ -295,6 +295,56 @@ fn the_ones_with_a_sister_in_daly_city_get_the_folding_table() {
     assert!(!d.saw("MERITOCRACY"));
 }
 
+/// A player who talks to each side once at the pier has heard only their opening lines. The
+/// winning line still plays before the choice, or option 2 names a sister nobody mentioned.
+#[test]
+fn each_sides_winning_line_plays_before_the_choice_after_one_chat() {
+    let mut d = Driver::new("you_are_a_cat_3", MemoryStore::default());
+    d.walk(88, 19);
+    d.press("dev");
+    d.walk(88, 22);
+    d.press("marguerite");
+    assert!(d.saw("Dev: There's a seat with your name on it."));
+    assert!(d.saw("Marguerite: I've never won anything."));
+    d.walk(93, 20);
+    d.run(5.0);
+    let choice = d.seen.iter().position(|s| s.starts_with("CHOICE")).expect("the choice comes up");
+    let before = &d.seen[..choice];
+    let heard = |needle: &str| before.iter().any(|s| s.contains(needle));
+    assert!(heard("Somebody has to hold it, Lorraine."), "{before:#?}");
+    assert!(heard("I've got a sister in Daly City."), "{before:#?}");
+    assert_eq!(before.iter().filter(|s| s.contains("There's a seat with your name")).count(), 1, "no line twice");
+}
+
+/// Le Chat invites a replay ("Want to hear it the other way?"). The second pick must replace the
+/// first, so the coda plays the version the player chose last.
+#[test]
+fn replaying_the_other_way_replaces_the_first_branch() {
+    let mut first = MemoryStore::default();
+    first.set_persistent_flag("yaac_weapon", true);
+    first.set_persistent_flag("yaac_complete", true);
+    let mut d = Driver::new("you_are_a_cat_3", first);
+    d.pick = 0;
+    d.walk(93, 20);
+    d.run(40.0);
+    assert!(d.store.persistent_flag("yaac_rockets"));
+    assert!(!d.store.persistent_flag("yaac_weapon"), "the earlier branch's flag is cleared");
+
+    let mut coda = Driver::new("you_are_a_cat_coda", d.store);
+    coda.run(40.0);
+    assert!(coda.saw("Pete: I got references."), "{:#?}", coda.seen);
+    assert!(!coda.saw("striver"));
+
+    let mut first = MemoryStore::default();
+    first.set_persistent_flag("yaac_rockets", true);
+    let mut d = Driver::new("you_are_a_cat_3", first);
+    d.pick = 1;
+    d.walk(93, 20);
+    d.run(40.0);
+    assert!(d.store.persistent_flag("yaac_weapon"));
+    assert!(!d.store.persistent_flag("yaac_rockets"), "the earlier branch's flag is cleared");
+}
+
 #[test]
 fn the_coda_plays_the_scene_for_the_branch_chosen() {
     let mut weapon = MemoryStore::default();
