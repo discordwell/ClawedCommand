@@ -855,9 +855,16 @@ pub fn parse_voice_command(text: &str, roster: &[UnitKind]) -> ParsedVoiceComman
                 // scout": the second verb is part of the object.
                 (Some(first), Some(_)) if takes_object(first) => {
                     if first == AgentAction::Train && action == AgentAction::Scout {
-                        let scout = roster.iter().find(|k| SCOUT_UNITS.contains(k));
-                        if let Some(kind) = scout {
-                            result.unit_filter.get_or_insert(*kind);
+                        // No scout on this roster: train nothing, not a worker.
+                        match roster.iter().find(|k| SCOUT_UNITS.contains(k)) {
+                            Some(kind) => {
+                                result.unit_filter.get_or_insert(*kind);
+                            }
+                            None => {
+                                result
+                                    .unknown_object
+                                    .get_or_insert_with(|| token.to_string());
+                            }
                         }
                     }
                     object_hint.get_or_insert(action);
@@ -973,15 +980,17 @@ pub fn parse_voice_command(text: &str, roster: &[UnitKind]) -> ParsedVoiceComman
         }
     }
 
-    if result.upgrade.is_none() && result.action == Some(AgentAction::Research) {
-        if let Some(AgentAction::Attack | AgentAction::Charge | AgentAction::Siege) = object_hint {
-            result.upgrade = Some(UpgradeCategory::Damage);
-        }
+    if result.upgrade.is_none()
+        && result.action == Some(AgentAction::Research)
+        && let Some(AgentAction::Attack | AgentAction::Charge | AgentAction::Siege) = object_hint
+    {
+        result.upgrade = Some(UpgradeCategory::Damage);
     }
-    if result.building.is_none() && result.action == Some(AgentAction::Build) {
-        if let Some(AgentAction::Guard | AgentAction::Defend) = object_hint {
-            result.building = Some(BuildingKind::Tower);
-        }
+    if result.building.is_none()
+        && result.action == Some(AgentAction::Build)
+        && let Some(AgentAction::Guard | AgentAction::Defend) = object_hint
+    {
+        result.building = Some(BuildingKind::Tower);
     }
     result
 }

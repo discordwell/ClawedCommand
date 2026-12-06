@@ -1273,6 +1273,10 @@ fn verbs_inside_an_object_keep_the_first_verb() {
     for text in ["Hold attack.", "go attack", "Build attack."] {
         assert_eq!(parse_voice_text(text).describe(), None, "{text:?}");
     }
+    // A roster with no scout trains nothing, not a worker.
+    let mice = [UnitKind::Nibblet, UnitKind::Swarmer, UnitKind::Shrieker];
+    let parsed = cc_voice::intent::parse_voice_command("train a scout", &mice);
+    assert_eq!(parsed.unheard_word(), Some("scout"), "{parsed:?}");
 }
 
 /// Full unit names parse, and labels read right ("Mechs", not "Meches").
