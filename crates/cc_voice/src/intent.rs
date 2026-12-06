@@ -254,7 +254,13 @@ pub fn unit_word(kind: UnitKind) -> &'static str {
 pub fn unit_group_label(kind: UnitKind) -> String {
     let name = unit_word(kind);
     let mut label = capitalize(name);
-    if name.ends_with('x') || name.ends_with('s') || name.ends_with("sh") || name.ends_with("ch") {
+    // "mech" ends in a hard ch: "Mechs", not "Meches".
+    if name != "mech"
+        && (name.ends_with('x')
+            || name.ends_with('s')
+            || name.ends_with("sh")
+            || name.ends_with("ch"))
+    {
         label.push_str("es");
     } else {
         label.push('s');
@@ -323,7 +329,8 @@ pub fn classify_keyword(keyword: &str) -> KeywordRole {
         "speed" | "paws" | "wings" | "mucus" => KeywordRole::Upgrade(UpgradeCategory::Speed),
 
         // Selectors
-        "all" | "screen" => KeywordRole::Selector(SelectorKind::All),
+        // "everyone" is "all" with nobody left to name; see SELECTORS_WANTING_A_NAME.
+        "all" | "screen" | "everyone" => KeywordRole::Selector(SelectorKind::All),
         "selected" => KeywordRole::Selector(SelectorKind::Selected),
         "group" => KeywordRole::Selector(SelectorKind::Group),
         "army" => KeywordRole::Selector(SelectorKind::Army),
@@ -345,7 +352,7 @@ pub fn classify_keyword(keyword: &str) -> KeywordRole {
         // Conjunctions
         "and" => KeywordRole::Conjunction(ConjunctionKind::And),
         "with" => KeywordRole::Conjunction(ConjunctionKind::With),
-        "except" => KeywordRole::Conjunction(ConjunctionKind::Except),
+        "except" | "but" => KeywordRole::Conjunction(ConjunctionKind::Except),
         "not" => KeywordRole::Conjunction(ConjunctionKind::Not),
 
         // Directions
@@ -460,9 +467,17 @@ const RTS_PHRASES: &[(&[&str], &[&str])] = &[
     (&["stand", "ground"], &["hold"]),
     (&["halt"], &["stop"]),
     (&["freeze"], &["stop"]),
-    (&["everyone"], &["all"]),
-    (&["everybody"], &["all"]),
-    (&["all", "units"], &["all"]),
+    (&["everybody"], &["everyone"]),
+    (&["all", "units"], &["everyone"]),
+    (&["all", "of", "them"], &["everyone"]),
+    (&["all", "of", "you"], &["everyone"]),
+    // Full names of units players call by one word.
+    (&["flying", "fox"], &["fox"]),
+    (&["flying", "foxes"], &["foxes"]),
+    (&["mech", "commander"], &["mech"]),
+    (&["mech", "commanders"], &["mechs"]),
+    (&["ferret", "sapper"], &["sapper"]),
+    (&["ferret", "sappers"], &["sappers"]),
     (&["go"], &["move"]),
     (&["head"], &["move"]),
     (&["engage"], &["attack"]),
@@ -505,6 +520,22 @@ const GROUP_NOUNS: &[&str] = &[
 /// the name was misheard: "yowlers attack" comes back as "your attack".
 const DETERMINERS: &[&str] = &[
     "a", "an", "the", "my", "our", "your", "you", "this", "that", "these", "those", "every",
+];
+
+/// Selector words that, after the verb, are usually followed by a unit name
+/// ("attack with all chonks", "select all hissers", "idle mousers"). An
+/// unknown word right after one is that name misheard, so the order stops
+/// instead of reaching every unit. "everyone" and "all units" name nobody
+/// further and never wait.
+const SELECTORS_WANTING_A_NAME: &[&str] = &["all", "screen", "idle", "nearby", "selected"];
+
+/// The scout of each faction that has one, for "train a scout" ("scout" is
+/// also a verb).
+const SCOUT_UNITS: &[UnitKind] = &[
+    UnitKind::Mouser,
+    UnitKind::Sentinel,
+    UnitKind::Dustclaw,
+    UnitKind::DeadDropUnit,
 ];
 
 /// Words Whisper writes for a spoken control-group number right after "group".
@@ -754,6 +785,11 @@ pub fn parse_voice_command(text: &str, roster: &[UnitKind]) -> ParsedVoiceComman
     let mut dangling_determiner: Option<&str> = None;
     let mut named = false;
     let mut previous = Subject::Passes;
+    // After the verb: "all", "idle"... still waiting for the name after it.
+    let mut selector_wants_name = false;
+    // A verb inside the object of build / research ("build a guard tower",
+    // "research attack speed"), used when nothing else names the object.
+    let mut object_hint: Option<AgentAction> = None;
     let mut i = 0;
     while i < tokens.len() {
         let token = tokens[i].as_str();
@@ -784,6 +820,17 @@ pub fn parse_voice_command(text: &str, roster: &[UnitKind]) -> ParsedVoiceComman
         };
         if let Some(action) = verb {
             match (result.action, verb_word) {
+                // "research attack damage", "build a guard tower", "train a
+                // scout": the second verb is part of the object.
+                (Some(first), Some(_)) if takes_object(first) => {
+                    if first == AgentAction::Train && action == AgentAction::Scout {
+                        let scout = roster.iter().find(|k| SCOUT_UNITS.contains(k));
+                        if let Some(kind) = scout {
+                            result.unit_filter.get_or_insert(*kind);
+                        }
+                    }
+                    object_hint.get_or_insert(action);
+                }
                 (Some(first), Some(first_word)) if first != action => {
                     result
                         .unknown_subject
@@ -839,6 +886,7 @@ pub fn parse_voice_command(text: &str, roster: &[UnitKind]) -> ParsedVoiceComman
         }
 
         if verb.is_some() {
+            selector_wants_name = false;
             continue;
         }
         if result.action.is_none() {
@@ -870,10 +918,50 @@ pub fn parse_voice_command(text: &str, roster: &[UnitKind]) -> ParsedVoiceComman
                     .unknown_object
                     .get_or_insert_with(|| token.to_string());
             }
+            // "attack with all <misheard name>": the name is missing, so the
+            // command must not fall back to "all".
+            if selector_wants_name && stray && !GROUP_NOUNS.contains(&token) {
+                result
+                    .unknown_subject
+                    .get_or_insert_with(|| token.to_string());
+            }
+            // "attack with everyone except the hissers" has no exclusion to
+            // give; without this it commanded only the hissers.
+            if role == KeywordRole::Conjunction(ConjunctionKind::Except) {
+                result
+                    .unknown_subject
+                    .get_or_insert_with(|| token.to_string());
+            }
+            let waits = matches!(role, KeywordRole::Unrecognized)
+                && (is_filler(token) || DETERMINERS.contains(&token));
+            selector_wants_name = if matches!(role, KeywordRole::Selector(_)) {
+                SELECTORS_WANTING_A_NAME.contains(&token)
+            } else {
+                selector_wants_name && waits
+            };
         }
     }
 
+    if result.upgrade.is_none() && result.action == Some(AgentAction::Research) {
+        if let Some(AgentAction::Attack | AgentAction::Charge | AgentAction::Siege) = object_hint {
+            result.upgrade = Some(UpgradeCategory::Damage);
+        }
+    }
+    if result.building.is_none() && result.action == Some(AgentAction::Build) {
+        if let Some(AgentAction::Guard | AgentAction::Defend) = object_hint {
+            result.building = Some(BuildingKind::Tower);
+        }
+    }
     result
+}
+
+/// Verbs whose object names a thing, not units: a verb after them is part of
+/// that object ("build a guard tower"), not a second order.
+fn takes_object(action: AgentAction) -> bool {
+    matches!(
+        action,
+        AgentAction::Build | AgentAction::Train | AgentAction::Research
+    )
 }
 
 /// What a word in front of the verb says about who the command is for.

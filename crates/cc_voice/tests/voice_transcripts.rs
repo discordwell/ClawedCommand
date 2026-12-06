@@ -7,15 +7,45 @@ use cc_voice::intent::parse_voice_text;
 
 const HEARD: &str = include_str!("../bench/heard.tsv");
 
-/// How many units a command addresses, from its HUD description: every unit,
-/// the army, or fewer (a kind, a group, the workers, a build order).
+/// How many units a command addresses, from its HUD description in any of
+/// its forms ("All units: attack", "Select all units", "All units -> group
+/// 1", "Idle units: hold"): every unit, the army, a set of any kind (idle,
+/// nearby, selected), or fewer (a kind, a group, the workers, a build order).
 fn breadth(command: &str) -> u8 {
-    if command.starts_with("All units") {
-        2
-    } else if command.starts_with("Army") {
-        1
-    } else {
-        0
+    let scope = command
+        .strip_prefix("Select ")
+        .or_else(|| command.split_once(" -> group ").map(|(scope, _)| scope))
+        .or_else(|| command.split_once(": ").map(|(scope, _)| scope))
+        .unwrap_or("")
+        .to_lowercase();
+    match scope.as_str() {
+        "all units" => 3,
+        "army" => 2,
+        "idle units" | "nearby units" | "selected" => 1,
+        _ => 0,
+    }
+}
+
+#[test]
+fn breadth_reads_every_description_form() {
+    for (command, want) in [
+        ("All units: attack", 3),
+        ("Select all units", 3),
+        ("All units -> group 1", 3),
+        ("Army: move north", 2),
+        ("Select army", 2),
+        ("Idle units: hold", 1),
+        ("Nearby units: attack", 1),
+        ("Select selected", 1),
+        ("Hissers: attack", 0),
+        ("Select hissers", 0),
+        ("Select group 1", 0),
+        ("Group 2 hissers: retreat", 0),
+        ("Workers: gather", 0),
+        ("Build barracks", 0),
+        ("Train worker", 0),
+    ] {
+        assert_eq!(breadth(command), want, "{command}");
     }
 }
 
