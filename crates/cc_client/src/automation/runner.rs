@@ -262,6 +262,7 @@ impl Runner {
             Step::WalkTo(x, y) => self.walk_to(world, GridPos::new(*x, *y), waited),
             Step::RightClick(target) => self.click(world, target, MouseButton::Right),
             Step::Voice(text) => send_voice(world, text),
+            Step::StraitPolicy(level) => start_strait_policy(world, *level),
             Step::Shot(name) => self.shot(world, name),
             Step::Log(msg) => done(msg.clone()),
         }
@@ -684,6 +685,22 @@ fn logical_key(code: KeyCode) -> (Key, Option<String>) {
         }
     };
     (named, None)
+}
+
+#[cfg(feature = "native")]
+fn start_strait_policy(world: &mut World, level: usize) -> Progress {
+    match super::strait_autopilot::StraitAutopilot::new(level) {
+        Ok(pilot) => {
+            world.insert_resource(pilot);
+            done(format!("the level-{level} policy plays the Strait"))
+        }
+        Err(e) => failed(e, None),
+    }
+}
+
+#[cfg(not(feature = "native"))]
+fn start_strait_policy(_world: &mut World, _level: usize) -> Progress {
+    failed("StraitPolicy needs the native feature (cc_agent)", None)
 }
 
 /// State of a `WalkTo` step.

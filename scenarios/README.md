@@ -54,13 +54,23 @@ Steps: `WaitUntil(cond, game_secs)`, `Assert(cond)`, `Wait(game_secs)`, `WaitFra
 `Click(target)`, `RightClick(target)`, `Voice("all attack")`, `Shot("name")`, `Log("...")`.
 Keys are Bevy `KeyCode` names.
 
+`WalkTo(x, y)` walks an explore scene's hero to a tile the way a player does: it clicks the
+farthest tile of the shortest path that is well inside the window, waits for the hero to get
+there or stop, and clicks again until the hero is within 1.5 tiles (180 game seconds at most).
+Use it instead of `Click(Grid(..))` when the target is off screen (the camera follows the hero).
+
+`StraitPolicy(level)` hands the Strait to the hint-ladder policy that knows the first `level`
+hints (0 = the naive player, 5 = every hint; `docs/design/strait_hints.md`). It plays every
+Strait attempt from then on with the player's own gestures, while later steps wait and check.
+
 Targets: `Grid(x, y)` (tile center through the game camera), `UiText("...")` (the button whose
 visible text contains it), `Screen(x, y)` (logical px in the 1280x720 window), `Hero(KellFisher)`,
 `Minimap(x, y)` (click there to pan the camera to a tile). A target off screen fails the step.
 
 Conditions: `LoadingDone`, `Phase(InMission)`, `MissionId("...")`, `Flag("...")`,
 `PersistentFlag("...")`, `DialogueActive`, `DialogueContains("...")`, `TextVisible("...")`,
-`HeroNear(hero, x, y, radius)`, `SimTick(n)`, `UnitsWith(player: 0, order: Holding, at_least: 3)`
+`HeroNear(hero, x, y, radius)`, `SimTick(n)`, `Counter(name: "work_sessions", op: Ge, value: 3)`,
+`PersistentCounter(name: "dream_strait.failures", op: Eq, value: 1)`, `UnitsWith(player: 0, order: Holding, at_least: 3)`
 (orders: `Moving`, `AttackMoving`, `Attacking`, `Holding`, `Idle`, `Any`), `Not(c)`, `All([..])`,
 `Any([..])`.
 
@@ -77,4 +87,8 @@ and add a unit test there.
 
 - `smoke_*.ron`: fast checks that must pass. `control_must_fail.ron` must fail.
 - `dream_base_tour.ron`: all 26 rooms of the dream base, a prop in each, a few people.
+- `dream_first_pass.ron`: the dream played straight: rant, twenty sessions with the forced
+  drinks and workouts, pass-out, lake, Prelude, the Strait's C2 briefing.
+- `dream_strait_loop.ron`: two Strait failures, two wakes, two hints, the C2 console back in.
+- `dream_strait_win.ron`: a won Strait continues to the next campaign mission.
 - `bug_*.ron`: a known bug; fails until it is fixed. The header says where.

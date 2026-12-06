@@ -40,7 +40,7 @@ A loop takes two to five minutes if the player goes straight back, longer if the
 
 ## The base, room by room
 
-Each room says one thing about Kell or the war. The map is the existing 96x64 base; the C2 floor, the Patriot battery, the drone hangar and the pump house are new.
+Each room says one thing about Kell or the war. The map is a 112x84 base written by `tools/gen_dream_base.py` (run it with `--rooms` for the room table); the scene is `assets/campaign/scenes/dream_office.ron`.
 
 | Room | What it says |
 |---|---|
@@ -64,7 +64,7 @@ Each room says one thing about Kell or the war. The map is the existing 96x64 ba
 | **Courtyard, track** | The smokers, the bench, the flag at half-staff. |
 | **Motor pool, helipad** | Fuel rationed. Transport's problem. |
 | **Gate** | Henderson by day, Dobbs by night. Nobody comes in. |
-| **Patriot battery** | Twenty-five interceptors. Resupply overdue. |
+| **Patriot battery** | Fourteen interceptors. Resupply overdue. |
 | **Drone hangar** | Two airframes built from four crashes. |
 | **Pump house, river** | The Millstone River pump station. Engineers in and out all week. Later, a bench, warm light, a second door. |
 
@@ -136,7 +136,7 @@ Format: **`id`** · room · [prompt]. Then Kell's line, and any variants. 71 int
   - first: "Twelve tankers in the queue. Same twelve as yesterday."
   - repeat: "Three hundred klicks of coastline. Every klick of it shooting."
 - **`patriot_display`** · [Check Air Defense]
-  - first: "Twenty-five interceptors on the board. The number only goes one way."
+  - first: "Fourteen interceptors on the board. The number only goes one way."
   - `f >= 4`: "The system shoots at anything that flies. It doesn't care what anything costs."
 
 ### Break room
@@ -301,7 +301,7 @@ Format: **`id`** · room · [prompt]. Then Kell's line, and any variants. 71 int
 ### Patriot battery
 
 - **`patriot_launchers`** · [Look at the Battery]
-  - first: "Four launchers. Twenty-five shots between them. The resupply was due last month."
+  - first: "Four launchers. Fourteen shots between them. The resupply was due last month."
   - repeat: "Bell talks to them. I've heard her."
 
 ### Drone hangar
@@ -339,7 +339,7 @@ Kell's colleague, and the only one who still talks to him. Rex Solstice's human 
 
 ### Pete
 
-Army, attached to the base. Did all that PT to get into Delta Force. Believes several things. Owns **`kill_soldiers`**.
+Army, attached to the base. Did all that PT to get into Delta Force. Believes several things. Owns the soldiers part of **`the_shore`**.
 
 - Where: gym 06-10 and 16-18, break room 12-16 and 20-22, barracks after 22.
 - "Sir. You ever notice nobody on this base has a grandfather? Think about it."
@@ -372,7 +372,7 @@ Gate guard, 08-22.
 
 ### Pvt. Dobbs
 
-Gate guard, 22-08. Reads paperbacks about old wars. Owns **`kill_launchers`**.
+Gate guard, 22-08. Reads paperbacks about old wars. Owns the launchers part of **`the_shore`**.
 
 - "Evening, sir. Book's about a war that ended. I like knowing how it goes."
 - "Guy in this book hunts missile trucks in the desert. Thirty years ago. Same desert, give or take."
@@ -381,7 +381,7 @@ Gate guard, 22-08. Reads paperbacks about old wars. Owns **`kill_launchers`**.
 
 ### Lt. Park
 
-Ran Bravo in the Prelude and pushed past the centerline. Stiff around Kell since. Owns **`airstrikes`**.
+Ran Bravo in the Prelude and pushed past the centerline. Stiff around Kell since. Owns the airstrikes part of **`the_shore`**.
 
 - Where: ops floor 06-18, mess hall 18-20.
 - "Sir."
@@ -391,7 +391,7 @@ Ran Bravo in the Prelude and pushed past the centerline. Stiff around Kell since
 
 ### Lt. Ortiz
 
-Ran Charlie in the Prelude. Chased a thermal hit on the north shore. Owns **`ready_bombs`**.
+Ran Charlie in the Prelude. Chased a thermal hit on the north shore. Owns **`guard_the_base`**.
 
 - Where: ops floor 08-20, break room 20-22.
 - "Thermal ghost on the north shore again. Every time I look, it's gone."
@@ -401,7 +401,7 @@ Ran Charlie in the Prelude. Chased a thermal hit on the north shore. Owns **`rea
 
 ### Lt. Vance
 
-Ran Delta in the Prelude and lost his lance one bird at a time. Owns **`swarm_aa`**.
+Ran Delta in the Prelude and lost his lance one bird at a time. Owns the swarm part of **`swarm_aa`**.
 
 - Where: ops floor 16-02, courtyard 02-06 (smoking).
 - "Eleven down. I counted them again in my sleep."
@@ -414,14 +414,14 @@ Ran Delta in the Prelude and lost his lance one bird at a time. Owns **`swarm_aa
 Runs the Patriot battery. Owns **`patriots_for_missiles`**.
 
 - Where: Patriot battery 06-18, mess hall 18-20.
-- "Battery's up, sir. Twenty-five ready. Resupply was due last month."
+- "Battery's up, sir. Fourteen ready. Resupply was due last month."
 - "The system's not picky. It shoots whatever comes over. I'm picky."
 - `f >= 6`: "I named them. Don't tell anyone."
 - Hint, see **Hints**.
 
 ### Gunny Pruitt
 
-Drone hangar chief. Owns **`rebuild_drones`**.
+Drone hangar chief. Owns the rebuild part of **`swarm_aa`**.
 
 - Where: drone hangar, any hour.
 - "Two airframes in the bay, Commander. Built out of four that crashed."
@@ -452,6 +452,10 @@ Medical officer.
 - "Steak's been off the menu since May, Commander. Nobody announced it."
 - "Mystery's chicken. Don't tell anyone."
 - `f >= 4`: "Cooking for forty. Thirty showed up."
+
+## On a loop
+
+The loop is the night before the 0600 convoy (03:40, day 4). The people who know a hint are up for it: Park and Ortiz at their desks, the Colonel on the C2 floor, Bell at the battery, Dobbs at the gate, Pete in the barracks, Vance smoking in the courtyard, Pruitt in the hangar. Background people leave the base one by one as `f` grows (each has its own threshold), and one ops desk empties per two failures.
 
 ## The ops floor by the clock
 
@@ -505,183 +509,150 @@ Replaces the text in `dream_lake.ron`. Claude of the Lake should feel like the c
 
 **First pass.** The briefing in `dream_strait.ron` stands as written. Its last line is the operator's: "I am assuming direct control." **[OP 2026-05-02]**
 
-**On a loop (`f` 1-7).** The same beat, shorter. Kell walks onto the floor from his desk.
+**On a loop (`f` 1-5).** The same beat, shorter, played on the base's C2 floor; the Strait then opens without its briefing. Kell walks onto the floor from his desk.
 
 > **KELL:** All other stations, off your consoles. Lt. Harmon stays. The rest of you, clear the floor.
 > **KELL:** I am assuming direct control. **[OP 2026-05-02]**
 
-**Optional, `f >= 8`** (every trick told). He keeps the people he spent the night ignoring. The operator line is unchanged.
+**`f >= 6`** (every trick told). He keeps the people he spent the night ignoring. The operator line is unchanged.
 
 > **KELL:** Harmon stays. Park, Ortiz, Vance. You stay too. Everyone else, clear the floor.
 > **KELL:** I am assuming direct control. **[OP 2026-05-02]**
 
 ## Hints
 
-The tricks for beating the Strait, in the order Rex gives them. Taken from the V2 trick ladder in this run's Strait mapping report (`docs/design/strait_hints.md` did not exist yet). **The order may change. Every slot is keyed by trick name**, so reordering is a table edit.
+The tricks for beating the Strait, in the order Rex gives them. Measured with the headless policy (`docs/design/strait_hints.md`): each hint raises the win rate (0, 23, 27, 37, 43, 97 percent at 30 seeds). The words below are copied from `assets/data/strait_hints.ron`, which is the source; the scene quotes it and a test checks they match. **Every slot is keyed by hint name**, so reordering is a table edit there.
 
-Each trick has three levels:
+The first hint teaches three tricks because no single trick wins a game: the soldiers on the beach and the missile trucks each sink five tankers on their own.
+
+Each hint has three levels:
 
 - **vague**: what its owner says before Rex has given it. A player who explores early gets a nudge.
 - **clear**: what Rex says at the desk on the wake that gives it.
-- **explicit**: what its owner says once Rex has given it. Also Rex's reminder for `f >= 9`.
+- **explicit**: what its owner says once Rex has given it. Names the controls.
 
-The **HUD tip** is system text, not dialogue. It may name controls. Show it in the Strait itself once the trick has been given.
+The **HUD tip** is system text, not dialogue. It names the controls the policy uses and shows in the Strait once the hint has been given.
 
-| # | Trick | Owner | Rex gives it at |
+| # | Hint | Owners | Rex gives it at |
 |---|---|---|---|
-| 1 | `kill_soldiers` | Pete | `f == 1` |
-| 2 | `kill_launchers` | Dobbs | `f == 2` |
-| 3 | `launch_window` | The Colonel | `f == 3` |
-| 4 | `patriots_for_missiles` | SSgt. Bell | `f == 4` |
-| 5 | `swarm_aa` | Lt. Vance | `f == 5` |
-| 6 | `airstrikes` | Lt. Park | `f == 6` |
-| 7 | `rebuild_drones` | Gunny Pruitt | `f == 7` |
-| 8 | `ready_bombs` | Lt. Ortiz | `f == 8` |
+| 1 | `the_shore` | Pete, Dobbs, Park | `f == 1` |
+| 2 | `launch_window` | Colonel | `f == 2` |
+| 3 | `patriots_for_missiles` | Bell | `f == 3` |
+| 4 | `guard_the_base` | Ortiz | `f == 4` |
+| 5 | `swarm_aa` | Vance, Pruitt | `f == 5` |
 
-### `kill_soldiers`
+### `the_shore`
 
+- **clear** (Rex): "Your birds flew right over the shore. Whatever sank those tankers was standing on it. Bomb the beach. And the trucks that fired the missiles. You had airstrikes all night."
 - **vague** (Pete): "Boats don't sink from the sky, sir. They sink from the beach."
-- **clear** (Rex): "Your birds fly right over the shore. Whatever sank those tankers was standing on it. Bomb the beach."
-- **explicit** (Pete): "The soldiers walk down to the lane and wait for the boats. Bomb them on the walk, before the tankers get there."
-- **HUD tip:** Ground soldiers wait beside the shipping lane and shoot passing tankers. Only bombs and airstrikes kill them.
-
-### `kill_launchers`
-
+- **explicit** (Pete): "Four birds to a stretch, sir. Box them, press P, click one end of the north shore, then the other. Four groups, end to end. A red cross shows up, you press B on it."
 - **vague** (Dobbs): "Guy in my book says you don't hunt the missile. You hunt the truck."
-- **clear** (Rex): "The launchers hide, roll out, set up, fire, and run. Setting up is the only time they hold still."
-- **explicit** (Dobbs): "Hit the launchers while they're setting up. Or put an airstrike on the pads before they ever come out. An airstrike doesn't care if they're hidden."
-- **HUD tip:** Launchers are exposed while setting up. Airstrikes hit them even when hidden.
+- **explicit** (Dobbs): "When a missile goes up, press O and click where the trail starts. The satellite sees the truck even when it hides. Then bomb it, or call the airstrike."
+- **vague** (Park): "We had airstrikes on the board the whole watch. Nobody touched them."
+- **explicit** (Park): "Press X and click the launch pad. Airstrikes don't need a drone overhead. You get three, and they come back."
+- **HUD tip:** SHORE: Box 4 drones, P, click two points along the north shore; make 4 groups. B on a red cross. O where a trail starts, then X on the pad.
 
 ### `launch_window`
 
-- **vague** (Colonel): "A convoy that never sails has already lost, Commander."
-- **clear** (Rex): "While those tankers sit in port, everything they've got comes at the base. You can't hold them forever."
-- **explicit** (Colonel): "Thin out the coast. Then send every tanker at once. If you wait for perfect, they grind the base down first."
-- **HUD tip:** While the convoy waits, every missile and suicide drone targets your base.
+- **clear** (Rex): "You sailed them into a shore that was still shooting. Hold them in port till it goes quiet. Then send them all."
+- **vague** (Colonel): "A convoy that sails into fire has already lost, Commander."
+- **explicit** (Colonel): "Don't press Enter at the start. Clear the shore. When no trail has gone up and no soldier has shown for half a minute, launch. Never later than five minutes in."
+- **HUD tip:** WAIT: Don't press Enter at once. Launch when no trail or soldier has shown for 30 seconds, and by 5:00 at the latest.
 
 ### `patriots_for_missiles`
 
-- **vague** (Bell): "Twenty-five interceptors, sir. Nobody's making more."
 - **clear** (Rex): "The battery shot at everything that came over. Including the cheap stuff. Then the missiles came."
-- **explicit** (Bell): "Set the Patriots to missiles only. Park a couple of drones over the base. They'll eat the suicide drones for free."
-- **HUD tip:** Patriots don't come back. Set them to missiles only and keep drones guarding the base.
+- **vague** (Bell): "Fourteen interceptors, sir. Nobody's making more."
+- **explicit** (Bell): "Press M first thing, sir. The Patriots go to missiles only. Let the drones handle the cheap stuff."
+- **HUD tip:** PATRIOTS: Press M at the start. Patriots then fire only at missiles. They don't come back.
+
+### `guard_the_base`
+
+- **clear** (Rex): "The suicide drones went for the base and the battery shot itself empty. Leave three birds at home."
+- **vague** (Ortiz): "We all flew north. Nobody stayed home."
+- **explicit** (Ortiz): "Box three drones and press G. They sit over Dubai and knock the suicide drones down before they reach the battery."
+- **HUD tip:** GUARD: Box 3 drones, G. They park over Dubai and shoot down the shaheeds.
 
 ### `swarm_aa`
 
+- **clear** (Rex): "You sent them in one at a time. Like Vance did. One AA site can kill one bird. It can't hold three. And Pruitt's got birds in the bay. Ask him."
 - **vague** (Vance): "I keep thinking about how we went in."
-- **clear** (Rex): "You sent them in one at a time. Like Vance did. One AA site can kill one bird. It can't hold three."
-- **explicit** (Vance): "Never send a bird near AA alone. Three together, flares ready. Then bomb the site."
-- **HUD tip:** Three or more drones with flares ready overwhelm one AA site.
-
-### `airstrikes`
-
-- **vague** (Park): "We had airstrikes on the board the whole watch. Nobody touched them."
-- **clear** (Rex): "You were saving the airstrikes. For what? They come back."
-- **explicit** (Park): "Airstrikes don't need eyes. Spend them on the launch pads and on AA that bunches up. You get three, and they recharge."
-- **HUD tip:** Airstrikes have 3 charges that recharge. They hit hidden targets.
-
-### `rebuild_drones`
-
+- **explicit** (Vance): "Three birds at once, sir. Box the three nearest with a bomb ready, press B, click the red diamond."
 - **vague** (Pruitt): "Two airframes in the bay, Commander. Nobody's asked for them."
-- **clear** (Rex): "You fought the back half one-handed. Pruitt's got birds in the bay. Ask him."
-- **explicit** (Pruitt): "Lose a bird, call for another. I can push two out, and the parts come back. Don't fight the whole night short."
-- **HUD tip:** Rebuild lost drones. 2 charges that recharge.
-
-### `ready_bombs`
-
-- **vague** (Ortiz): "I kept sending birds on runs with nothing in the rack."
-- **clear** (Rex): "You sent birds that had just dropped. Nothing left to drop. Send the loaded ones."
-- **explicit** (Ortiz): "Check which birds have a bomb ready before you send them. And don't pull a bird off a run halfway. Let it finish."
-- **HUD tip:** Bombs reload after each drop. Send drones whose bomb is ready.
+- **explicit** (Pruitt): "Lose a bird, press R. I push one out. Two in the bay, and the parts come back."
+- **HUD tip:** AA: Box the 3 nearest drones with a bomb ready, B on the red diamond. R rebuilds a lost drone (2 charges).
 
 ## Wake-up scenes
 
 Every wake opens the same way: `SESSION 19/20 | Day 4 | 03:40`. *[Kell's head comes off the desk. The ops floor, night. The board is quiet. Rex at the next desk.]*
 
-Kell's first line can follow how he lost:
+Kell's first line can follow how he lost (`dream_strait.last_loss`):
 
 - tankers sunk: "The tankers. They were burning. Right in the lane."
 - base destroyed: "They hit the base. Not the boats. The base."
-- out of time: "They never sailed. I never let them sail."
+- base destroyed before a tanker sailed: "They never sailed. I never let them sail."
 
 Kell's arc across the wakes: he goes from dismissing Rex, to arguing, to listening, to asking. Nobody says so.
 
-### Wake 1: it was all a dream (`kill_soldiers`)
+### Wake 1: it was all a dream (`the_shore`)
 
 > **REX:** Kell. Hey. Kell. You were out.
 > **KELL:** *(loss line)*
-> **REX:** What tankers? Convoy's not till 0600.
+> **REX:** Convoy's not till 0600, Kell.
 > **KELL:** ...
-> **REX:** It was a dream, Kell. You've been up three days.
-> **KELL:** Little men on the beach. Right by the lane. I flew over them all night.
-> **REX:** Your birds fly right over the shore. Whatever sank those tankers was standing on it. Bomb the beach.
+> **REX:** It was a dream. You've been up three days.
+> **KELL:** Little men on the beach. Right by the lane. Missiles out of nowhere. I flew over all of it, all night.
+> **REX:** *(clear line of `the_shore`)*
 > **KELL:** I'd have seen that.
 > **REX:** You'd have seen it if you'd looked down.
 > **KELL:** Not interested. **[OP 2026-04-06]**
 > **REX:** *(to himself)* Never are.
 
-### Wake 2 (`kill_launchers`)
+### Wake 2 (`launch_window`)
 
 > **REX:** You're doing it again. The twitch.
-> **KELL:** Missiles. Out of nowhere. Every time I looked, the shore was empty.
-> **REX:** The launchers hide, roll out, set up, fire, and run. Setting up is the only time they hold still.
-> **KELL:** I know how a launcher works, Rex.
-> **REX:** Sure. You know how everything works.
-
-### Wake 3 (`launch_window`)
-
 > **KELL:** *(loss line)*
-> **REX:** Let me guess. You kept the tankers in port till it was safe.
-> **KELL:** It was never safe.
-> **REX:** While those tankers sit in port, everything they've got comes at the base. You can't hold them forever.
+> **REX:** Let me guess. You sent them the minute you sat down.
+> **KELL:** I know how a convoy works, Rex.
+> **REX:** Sure. You know how everything works.
+> **REX:** *(clear line of `launch_window`)*
 > **KELL:** ...Fine.
 
-### Wake 4 (`patriots_for_missiles`)
+### Wake 3 (`patriots_for_missiles`)
 
 > **KELL:** Ran out of Patriots. Halfway through. On drones you could knock down with a broom.
-> **REX:** The battery shot at everything that came over. Including the cheap stuff. Then the missiles came.
+> **REX:** *(clear line of `patriots_for_missiles`)*
 > **KELL:** Noted.
 > **REX:** *(looks up)* Noted?
+
+### Wake 4 (`guard_the_base`)
+
+> **KELL:** *(loss line)*
+> **REX:** Who was watching the base?
+> **KELL:** The Patriots.
+> **REX:** *(clear line of `guard_the_base`)*
+> **KELL:** Three birds doing nothing.
+> **REX:** Three birds keeping you alive.
+> **KELL:** ...Three.
 
 ### Wake 5 (`swarm_aa`)
 
 > **KELL:** They took my birds. One at a time.
-> **REX:** You sent them in one at a time. Like Vance did. One AA site can kill one bird. It can't hold three.
+> **REX:** *(clear line of `swarm_aa`)*
 > **KELL:** I'm not Vance.
 > **REX:** No. Vance learned it in one night.
-> **KELL:** *(a long pause)* Threes.
-
-### Wake 6 (`airstrikes`)
-
-> **KELL:** *(loss line)*
-> **REX:** How many airstrikes did you use?
-> **KELL:** I was saving them.
-> **REX:** You were saving the airstrikes. For what? They come back.
-> **KELL:** ...For when it mattered.
-> **REX:** Kell. It mattered.
-
-### Wake 7 (`rebuild_drones`)
-
-> **KELL:** Ran out of birds before I ran out of night.
-> **REX:** You fought the back half one-handed. Pruitt's got birds in the bay. Ask him.
-> **KELL:** I don't ask Pruitt for things.
-> **REX:** You don't ask anybody for things. Ask him.
-
-### Wake 8 (`ready_bombs`)
-
-> **KELL:** I sent them in. They had nothing to drop.
-> **REX:** You sent birds that had just dropped. Nothing left to drop. Send the loaded ones.
-> **KELL:** *(he doesn't argue. Then:)* Anything else?
+> **KELL:** *(a long pause)* ...Threes.
+> **KELL:** Anything else?
 > **REX:** *(He stares at Kell.)* You've never asked me that.
 > **REX:** That's everything I've got.
 
-### Wake 9 and after (every trick told)
+### Wake 6 and after (every trick told)
 
 > **REX:** Again?
 > **KELL:** Tell me again.
-> **REX:** Soldiers on the beach. Launchers while they set up. Don't sit in port. Patriots for missiles. Threes, never singles. Spend the airstrikes. Rebuild what you lose. Send the loaded ones.
+> **REX:** Soldiers on the beach. Launchers when they set up. Spend the airstrikes. Hold the convoy till the shore's quiet. Patriots for missiles. Three birds at home. Threes against the AA. Rebuild what you lose.
 > **KELL:** Again.
-> **REX:** *(repeats the explicit line for the trick the last run failed on, if the Strait can tell; else the list again)*
+> **REX:** *(the explicit line for how the last run was lost: the launch window if the base fell before they sailed, the guard if the base fell, else Pete's shore line)*
 
 ## The Kell and Pete coda
 

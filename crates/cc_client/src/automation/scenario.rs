@@ -77,6 +77,10 @@ pub enum Step {
     WalkTo(i32, i32),
     /// Hover the target, then press and release the right button.
     RightClick(Target),
+    /// Hand the Strait to the hint-ladder policy that knows the first `level` hints (0 = the
+    /// naive player, 5 = every hint). It plays every Strait attempt from here on, with the
+    /// player's own gestures, while later steps wait and check.
+    StraitPolicy(usize),
     /// Deliver a transcribed voice command (`cc_voice::events::VoiceCommandEvent`).
     Voice(String),
     /// Save the next rendered frame as `<out>/<name>.png`.

@@ -248,6 +248,19 @@ These effects only work in explore scenes, and mission validation rejects them
 in `triggers`: `Hide`, `Show`, `MoveNpc`, `MoveHero`, `SayAs`,
 `PlayCutscene`, `AdvanceClock`.
 
+## Briefings that change
+
+A mission can show another briefing while a condition holds, read from campaign
+flags and counters. The first variant that holds wins; an empty `text` skips the
+briefing screen. The dream base and the Strait skip theirs once Kell has failed
+the Strait:
+
+```ron
+briefing_variants: [
+    (when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1)),
+],
+```
+
 ## Operator text
 
 Wherever the operator wrote a line, keep it exactly as written. Mark it with
