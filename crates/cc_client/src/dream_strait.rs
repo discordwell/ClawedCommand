@@ -22,7 +22,6 @@ use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::campaign::triggers::DialogueEvent;
 use cc_sim::strait_sim::*;
 
-/// The minimap reads this to pick its DEFCON palette.
 pub use cc_sim::strait_sim::StraitState;
 
 // ---------------------------------------------------------------------------
@@ -527,7 +526,11 @@ fn strait_hud(
                 color.0 = lost_color;
                 format!(
                     "CONVOY {}    THROUGH {}/{}    LOST {}/{}    AT SEA {}    WAITING {}",
-                    if state.convoy_hold { "HELD" } else { "SAILING" },
+                    match (state.outcome, state.convoy_hold) {
+                        (Some(_), _) => "ENDED",
+                        (None, true) => "HELD",
+                        (None, false) => "SAILING",
+                    },
                     state.tankers_arrived,
                     config.min_tankers_win,
                     state.tankers_destroyed,
@@ -955,8 +958,9 @@ fn strait_draw(
 // ---------------------------------------------------------------------------
 
 /// Prelude beats fire on what happens on the board, not on a clock:
-/// opening [0,1,2]; allies push [3,4]; first ally down [5,6]; six down [7,8];
-/// eleven down, the convoy scrubs [9,10].
+/// opening [0,1,2]; allies push [3,4]; first ally down [5,6]; twelve down,
+/// Rex's "Eleven down. Twelve." [7,8]; thirteen down or the end, the convoy
+/// scrubs [9,10].
 fn strait_prelude_dialogue(
     state: Res<StraitState>,
     mut beats: ResMut<PreludeBeats>,
@@ -981,8 +985,8 @@ fn strait_prelude_dialogue(
     say(&mut beats.opening, state.mission_tick >= 5, &[0, 1, 2]);
     say(&mut beats.push, state.allies_pushing, &[3, 4]);
     say(&mut beats.first_loss, lost >= 1, &[5, 6]);
-    say(&mut beats.cascade, lost >= 6, &[7, 8]);
-    say(&mut beats.scrub, lost >= 11 || state.mission_complete, &[9, 10]);
+    say(&mut beats.cascade, lost >= 12 || state.mission_complete, &[7, 8]);
+    say(&mut beats.scrub, lost >= 13 || state.mission_complete, &[9, 10]);
 }
 
 // ---------------------------------------------------------------------------
@@ -1145,9 +1149,8 @@ mod tests {
         assert!(!app.world().resource::<StraitState>().convoy_hold, "a second Enter launches the convoy");
     }
 
-    /// Leaving the strait for any other mission removes the sim, so the
-    /// DEFCON minimap (keyed on `StraitState`) turns off, and puts the camera
-    /// back where the strait found it.
+    /// Leaving the strait for any other mission removes the sim and puts the
+    /// camera back where the strait found it.
     #[test]
     fn other_missions_have_no_strait_state() {
         let mut app = app();
@@ -1169,5 +1172,32 @@ mod tests {
         assert!(app.world().get_resource::<StraitState>().is_none());
         assert_eq!(*app.world().get::<Transform>(cam).unwrap(), before, "camera restored");
         assert_eq!(scale(&app), scale_before, "zoom restored");
+    }
+
+    /// Regression: the strait hides the minimap, but its click handler still
+    /// read the bottom-left corner. A click there moved the camera to the iso
+    /// map, off the strait board, with no way back.
+    #[test]
+    fn a_click_where_the_hidden_minimap_sits_keeps_the_board_framed() {
+        use crate::renderer::minimap::{MinimapClickConsumed, MinimapNode, minimap_click};
+        let mut app = app();
+        let cam = app.world_mut().spawn((Camera2d, Transform::default())).id();
+        app.world_mut().spawn((MinimapNode, Visibility::Inherited));
+        let mut window = Window::default(); // 1280x720
+        window.set_cursor_position(Some(Vec2::new(100.0, 690.0))); // inside the minimap rect
+        app.world_mut().spawn(window);
+        app.insert_resource(ButtonInput::<MouseButton>::default())
+            .init_resource::<MinimapClickConsumed>()
+            .insert_resource(cc_sim::resources::MapResource { map: cc_core::map::GameMap::new(300, 60) })
+            .add_systems(Update, minimap_click.after(strait_lifecycle));
+
+        enter(&mut app, mission(include_str!("../../../assets/campaign/dream_strait.ron")));
+        app.update();
+        let framed = *app.world().get::<Transform>(cam).unwrap();
+        app.world_mut().resource_mut::<ButtonInput<MouseButton>>().press(MouseButton::Left);
+        app.update();
+        let after = *app.world().get::<Transform>(cam).unwrap();
+        assert_eq!(after.translation, framed.translation, "camera left the board");
+        assert!(!app.world().resource::<MinimapClickConsumed>().0, "the click reaches the strait");
     }
 }
