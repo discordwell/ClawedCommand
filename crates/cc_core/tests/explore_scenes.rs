@@ -143,7 +143,7 @@ fn the_lake_ends_only_after_claude_speaks_and_gives_the_sword() {
     at(&mut rt, &mut store, (10, 11));
     let outs = rt.take_outputs();
     assert!(
-        outs.contains(&ExploreOutput::MissionDialogue(vec![0, 1, 2, 3, 4])),
+        outs.contains(&ExploreOutput::MissionDialogue(vec![0, 1, 2, 3, 4, 5])),
         "{outs:?}"
     );
     for _ in 0..50 {
@@ -156,6 +156,13 @@ fn the_lake_ends_only_after_claude_speaks_and_gives_the_sword() {
         hero_pos: Some(GridPos::new(10, 11)),
         npc_pos: &npcs,
     };
+    rt.dialogue_closed(&mut c);
+    // The card, then the last two lines.
+    for _ in 0..40 {
+        rt.tick(0.1, &mut c);
+    }
+    assert!(rt.take_outputs().contains(&ExploreOutput::MissionDialogue(vec![6, 7])));
+    assert!(!c.store.persistent_flag("code_sword_acquired"), "waits for the last lines");
     rt.dialogue_closed(&mut c);
     for _ in 0..40 {
         rt.tick(0.1, &mut c);

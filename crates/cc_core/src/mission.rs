@@ -2186,8 +2186,8 @@ mod tests {
             o.condition,
             ObjectiveCondition::Manual
         )));
-        // Claude dialogue
-        assert_eq!(mission.dialogue.len(), 5);
+        // Claude dialogue: refuses, then helps.
+        assert_eq!(mission.dialogue.len(), 8);
         mission.validate().expect("dream_lake validation failed");
     }
 

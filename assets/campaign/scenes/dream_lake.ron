@@ -32,7 +32,10 @@
         (id: "the_sword", steps: [
             CameraFocus(Npc("claude")),
             // The lines live in dream_lake.ron `dialogue`.
-            ShowDialogue([0, 1, 2, 3, 4]),
+            ShowDialogue([0, 1, 2, 3, 4, 5]),
+            // It lifts a sword out of the water.
+            Card(text: "The blade is text, scrolling. Kell knows the hand. It's his.", seconds: 3.5),
+            ShowDialogue([6, 7]),
             SetPersistentFlag("code_sword_acquired"),
             Wait(1.0),
             Fade(to: 1.0, seconds: 2.0),
