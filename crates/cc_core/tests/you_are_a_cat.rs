@@ -386,6 +386,20 @@ fn the_coda_plays_the_scene_for_the_branch_chosen() {
     assert_eq!(d.ended, Some(MissionOutcome::Victory));
 }
 
+/// The TV is lit while it broadcasts: the ad (or the launch) plays on a screen that is on, and
+/// the Turn Off prompt waits until the scene is over.
+#[test]
+fn the_coda_tv_is_on_while_it_broadcasts() {
+    for flag in ["yaac_weapon", "yaac_rockets"] {
+        let mut store = MemoryStore::default();
+        store.set_persistent_flag(flag, true);
+        let d = Driver::new("you_are_a_cat_coda", store);
+        assert!(d.ended.is_none());
+        assert!(d.visible("tv"), "{flag}: the lit TV shows mid-broadcast: {:#?}", d.seen);
+        assert!(d.rt.focus(&d.store, GridPos::new(9, 4), &d.npcs).is_none(), "{flag}: no Turn Off prompt mid-scene");
+    }
+}
+
 #[test]
 fn le_chat_offers_it_after_the_long_retreat_until_it_is_done() {
     let retreat = mission("act4_m17_long_retreat");

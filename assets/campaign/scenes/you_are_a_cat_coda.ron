@@ -28,6 +28,8 @@
     cutscenes: [
         (id: "opening", steps: [
             SetCounter("session", 14),
+            // The TV is on when the scene opens: the news loop, then whatever it airs.
+            SetFlag("tv_on"),
             Wait(1.5),
             If(when: PersistentFlag("yaac_weapon"),
                then: [PlayCutscene("strays")],
@@ -71,7 +73,8 @@
                 (speaker: "Pete", text: "It knows your name, sir."),
                 (speaker: "Cmdr. Kell Fisher", text: "Everything knows my name. I'm in a database."),
             ]),
-            SetFlag("tv_on"),
+            // Only now can he turn it off.
+            SetFlag("tv_switch"),
         ]),
         // After MERITOCRACY: the same room, shorter. The TV shows the launch.
         (id: "launch", steps: [
@@ -108,9 +111,10 @@
     ],
 
     interactables: [
+        // The lit TV while tv_on; the Turn Off prompt only once the strays scene has ended.
         (id: "tv", pos: (x: 9, y: 3), prompt: "Turn Off the TV", sprite: Some("sprites/dream/tv_set.png"),
          sprite_scale: 0.45, present: FlagSet("tv_on"),
-         responses: [(effects: [
+         responses: [(when: FlagSet("tv_switch"), effects: [
             ClearFlag("tv_on"),
             Say("I have a spot. It's a desk."),
             Wait(2.5),
@@ -125,7 +129,7 @@
     ],
 
     decor: [
-        // The TV while it is off (the interactable shows while it runs).
+        // The TV while it is off (the interactable is the lit TV).
         (pos: (x: 9, y: 3), sprite: Some("sprites/dream/tv_set.png"), scale: 0.45, present: Not(FlagSet("tv_on")), tint: Some((0.6, 0.6, 0.6, 1.0))),
         // BEGIN GENERATED DECOR (tools/gen_you_are_a_cat.py --write)
         (pos: (x: 5, y: 3), sprite: Some("sprites/dream/vending_machine.png"), scale: 0.4),
