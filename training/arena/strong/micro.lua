@@ -14,6 +14,8 @@ local SELF_AOE = {
 }
 -- Targeted abilities and their cast range.
 local TARGETED = { SonicBarrage = 8, DeathOmen = 10 }
+-- Self buffs cast as soon as an enemy is in reach.
+local SELF_BUFF = { Inflate = true }
 -- Auras that should simply be on.
 local AURA_ON = { HarmonicResonance = true }
 
@@ -55,6 +57,8 @@ for _, u in ipairs(mine) do
                 if ab.ready and not cast then
                     local r = SELF_AOE[ab.id]
                     if r and crowd >= 2 and nearest_d <= r * r then
+                        ctx:ability(u.id, ab.slot, "self"); cast = true
+                    elseif SELF_BUFF[ab.id] then
                         ctx:ability(u.id, ab.slot, "self"); cast = true
                     elseif TARGETED[ab.id] and nearest_d <= TARGETED[ab.id] ^ 2 then
                         ctx:ability(u.id, ab.slot, "position", nearest.x, nearest.y); cast = true

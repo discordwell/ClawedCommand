@@ -22,7 +22,10 @@ local SIEGE = knob("siege", false)          -- deploy siege toggles near static 
 local TECH_BUILDING = knob("tech_building", nil) -- build one of these...
 local TECH_UNITS = knob("tech_units", nil)       -- ...and train these from it, in turn
 local TECH_TICK = knob("tech_tick", 900)         -- not before this tick
+local RESEARCH_BUILDING = knob("research_building", nil) -- build one of these...
+local RESEARCH = knob("research", nil)                   -- ...and research this in it
 local WORKERS = knob("workers", 10)              -- keep this many workers (the FSM stops at 6)
+local DEFEND = knob("defend_radius", 12)         -- free army answers enemies this near home
 
 local ENGAGE = 3
 local STEP = 5
@@ -30,7 +33,7 @@ local WORKER = { Pawdler = true, Nibblet = true, Delver = true,
     MurderScrounger = true, Scrounger = true, Ponderer = true }
 local HQ = { TheBox = true, TheBurrow = true, TheSett = true, TheParliament = true,
     TheDumpster = true, TheGrotto = true }
-local SIEGE_TOGGLE = { SiegeNap = true, JunkMortarMode = true }
+local SIEGE_TOGGLE = { SiegeNap = true, JunkMortarMode = true, Entrench = true }
 local WORKER_OF = { TheBox = "Pawdler", TheBurrow = "Nibblet", TheSett = "Delver",
     TheParliament = "MurderScrounger", TheDumpster = "Scrounger", TheGrotto = "Ponderer" }
 
@@ -61,32 +64,53 @@ do
 end
 
 -- Tech: the FSM lieutenant only builds the basics, so the plan builds the
--- strategy's tech building and keeps it producing.
+-- strategy's tech building and keeps it producing, and researches the
+-- upgrade a tech unit needs (Catnapper needs SiegeTraining).
+local function find_building(kind)
+    for _, b in ipairs(my_buildings) do
+        if b.kind == kind then return b end
+    end
+end
+
+local function order_building(kind, hq)
+    if not ctx:can_afford(kind) then return end
+    local key = "ordered_" .. kind
+    local last = ctx:blackboard_get(key) or -1000
+    if ctx:tick() - last < 300 then return end
+    local w, h = ctx:map_size()
+    local sx = (hq.x * 2 < w) and 1 or -1
+    local sy = (hq.y * 2 < h) and 1 or -1
+    local spots = { {4, 0}, {0, 4}, {4, 4}, {6, 2}, {2, 6}, {-3, 5}, {5, -3}, {7, 7} }
+    local tries_key = "tries_" .. kind
+    local try = (ctx:blackboard_get(tries_key) or 0) % #spots + 1
+    ctx:blackboard_set(tries_key, try)
+    for _, u in ipairs(mine) do
+        if WORKER[u.kind] then
+            local spot = spots[try]
+            ctx:build(u.id, kind, hq.x + sx * spot[1], hq.y + sy * spot[2])
+            ctx:blackboard_set(key, ctx:tick())
+            return
+        end
+    end
+end
+
 if TECH_BUILDING and TECH_UNITS and ctx:tick() >= TECH_TICK then
-    local hq, tech
+    local hq
     for _, b in ipairs(my_buildings) do
         if HQ[b.kind] then hq = b end
-        if b.kind == TECH_BUILDING then tech = b end
     end
-    if not tech and hq and ctx:can_afford(TECH_BUILDING) then
-        local last = ctx:blackboard_get("tech_ordered_at") or -1000
-        if ctx:tick() - last >= 300 then
-            local w, h = ctx:map_size()
-            local sx = (hq.x * 2 < w) and 1 or -1
-            local sy = (hq.y * 2 < h) and 1 or -1
-            local spots = { {4, 0}, {0, 4}, {4, 4}, {6, 2}, {2, 6}, {-3, 5}, {5, -3}, {7, 7} }
-            local try = (ctx:blackboard_get("tech_tries") or 0) % #spots + 1
-            ctx:blackboard_set("tech_tries", try)
-            for _, u in ipairs(mine) do
-                if WORKER[u.kind] then
-                    local spot = spots[try]
-                    ctx:build(u.id, TECH_BUILDING, hq.x + sx * spot[1], hq.y + sy * spot[2])
-                    ctx:blackboard_set("tech_ordered_at", ctx:tick())
-                    break
-                end
-            end
-        end
-    elseif tech and not tech.under_construction and not tech.producing then
+    local tech = find_building(TECH_BUILDING)
+    local lab = RESEARCH_BUILDING and find_building(RESEARCH_BUILDING)
+    if not tech then
+        if hq then order_building(TECH_BUILDING, hq) end
+    elseif RESEARCH and not lab then
+        if hq then order_building(RESEARCH_BUILDING, hq) end
+    end
+    if RESEARCH and lab and not lab.under_construction then
+        -- The sim drops this when the upgrade is queued, done or unaffordable.
+        ctx:research(lab.id, RESEARCH)
+    end
+    if tech and not tech.under_construction and not tech.producing then
         local kinds = {}
         for k in string.gmatch(TECH_UNITS, "[^,]+") do table.insert(kinds, k) end
         local n = ctx:blackboard_get("tech_trained") or 0
@@ -177,7 +201,7 @@ for _, u in ipairs(free) do table.insert(ids, u.id) end
 local raider, raider_d
 for _, e in ipairs(foes) do
     local d = d2(e.x, e.y, home.x, home.y)
-    if d <= 12 * 12 and (not raider_d or d < raider_d) then raider, raider_d = e, d end
+    if d <= DEFEND * DEFEND and (not raider_d or d < raider_d) then raider, raider_d = e, d end
 end
 if raider then
     ctx:attack_move(ids, raider.x, raider.y)
