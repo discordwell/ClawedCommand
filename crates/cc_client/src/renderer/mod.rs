@@ -1,5 +1,7 @@
 pub mod anim_assets;
 pub mod animation;
+#[cfg(test)]
+mod asset_checks;
 pub mod autotile;
 pub mod box_select;
 pub mod building_anim_assets;
