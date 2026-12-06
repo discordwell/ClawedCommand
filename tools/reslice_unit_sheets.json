@@ -1,0 +1,14 @@
+{
+  "bandit_attack": {"action": "reject", "reason": "lower body is a dithered ghost"},
+  "dustclaw_attack": {"action": "reject", "reason": "figures are fragments cut at the old frame edges"},
+  "embermaw_walk": {"action": "reject", "reason": "dithered dust ghost under a different creature than the idle"},
+  "ferret_sapper_walk": {"action": "reject", "reason": "the back half of a black cat, not the ferret"},
+  "ironhide_attack": {"action": "reject", "reason": "dithered ghost pixels around the figure"},
+  "jaycaller_attack": {"action": "reject", "reason": "wings cut straight in two of the three whole poses"},
+  "mech_commander_walk": {"action": "reject", "reason": "loose mech parts and a washed-out ghost"},
+  "murder_scrounger_attack": {"action": "reject", "reason": "a different bird than the idle and walk, cut along its back"},
+  "patch_possum_attack": {"action": "reject", "reason": "lower body is a dithered ghost"},
+  "scrounger_attack": {"action": "reject", "reason": "dithered debris under every frame and cut slivers beside it"},
+  "tunneler_walk": {"action": "reject", "reason": "black letterbox bars baked into every frame"},
+  "murder_scrounger_walk": {"frames": [1, 2, 3, 2]}
+}

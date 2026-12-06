@@ -12,6 +12,7 @@ pub mod dialogue;
 pub mod game_over;
 pub mod notifications;
 pub mod pause_menu;
+pub mod portraits;
 pub mod resource_bar;
 pub mod unit_info;
 pub mod world_map;

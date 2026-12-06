@@ -1913,6 +1913,7 @@ dependencies = [
  "ron",
  "serde",
  "serde_json",
+ "ttf-parser",
  "wasm-bindgen",
 ]
 

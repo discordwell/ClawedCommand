@@ -1,0 +1,21 @@
+// Dialogue portrait keys (the `portrait` field of a mission's DialogueLine) and the image in
+// assets/portraits/ each one shows. A key not listed here shows the speaker's initial on a
+// colored tile (crates/cc_client/src/ui/portraits.rs).
+//
+// No art yet, so they get the tile: portrait_le_chat, portrait_claudeus,
+// portrait_claudeus_maximus, portrait_deepseek, portrait_grok, portrait_claude_lake.
+// Prompts for the AI avatars are in tools/asset_pipeline/generated_prompts_portraits.md.
+{
+    "portrait_kelpie": "hero_kelpie.png",
+    "portrait_felix_nine": "hero_felix_nine.png",
+    "portrait_thimble": "hero_thimble.png",
+    "portrait_mother_granite": "hero_mother_granite.png",
+    "portrait_rex_solstice": "hero_rex_solstice.png",
+    "portrait_king_ringtail": "hero_king_ringtail.png",
+    "portrait_the_eternal": "hero_the_eternal.png",
+    "portrait_patches": "hero_patches.png",
+    "portrait_gemineye": "ai_gemineye.png",
+    "portrait_llhama": "ai_llhama.png",
+    "portrait_kell_fisher": "portrait_kell_fisher.png",
+    "portrait_rex_human": "portrait_rex_human.png",
+}

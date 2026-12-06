@@ -18,6 +18,10 @@ ron = { workspace = true }
 serde = { workspace = true }
 serde_json = "1"
 
+[dev-dependencies]
+# Reads glyph coverage of the bundled UI font in tests.
+ttf-parser = "0.25"
+
 [[example]]
 name = "poc_3d"
 required-features = []
