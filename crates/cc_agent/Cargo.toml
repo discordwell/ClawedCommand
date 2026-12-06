@@ -48,3 +48,8 @@ tokio = { version = "1", features = ["rt", "macros"] }
 name = "arena"
 path = "src/bin/arena.rs"
 required-features = ["harness"]
+
+[[bin]]
+name = "balance"
+path = "src/bin/balance.rs"
+required-features = ["harness"]

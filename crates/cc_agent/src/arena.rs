@@ -114,6 +114,9 @@ pub struct ArenaConfig {
     pub extra_spawns: Vec<(u8, UnitKind, u32)>,
     /// If > 0, dump GameStateSnapshot JSON every N ticks to output_path/snapshots/.
     pub snapshot_interval: u64,
+    /// Spawn each player's HQ, workers and the map's deposits. Off for pure
+    /// army fights, where only `extra_spawns` take the field.
+    pub starting_entities: bool,
 }
 
 impl Default for ArenaConfig {
@@ -141,6 +144,7 @@ impl Default for ArenaConfig {
             script_budget: 500,
             extra_spawns: Vec::new(),
             snapshot_interval: 0,
+            starting_entities: true,
         }
     }
 }
@@ -168,6 +172,15 @@ pub struct PlayerArenaStats {
     pub damage_dealt: f64,
     pub damage_taken: f64,
     pub resources_gathered: u32,
+    /// Units fielded (spawned or trained) and lost, by unit kind.
+    pub by_kind: std::collections::BTreeMap<String, KindStats>,
+}
+
+/// How many units of one kind a player fielded and lost.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct KindStats {
+    pub fielded: u32,
+    pub lost: u32,
 }
 
 /// A key moment during the match.
@@ -186,6 +199,8 @@ pub struct ArenaStats {
     prev_unit_counts: [u32; 2],
     prev_building_counts: [u32; 2],
     first_combat_recorded: bool,
+    /// Living units seen at the last update, for per-kind accounting.
+    living: std::collections::HashMap<Entity, (u8, UnitKind)>,
 }
 
 // ---------------------------------------------------------------------------
@@ -370,18 +385,43 @@ fn make_arena_sim(
     world.insert_resource(ArenaStats::default());
 
     // Spawn starting entities for each player
-    for (player_id, spawn_pos) in &spawn_positions {
+    for (player_id, spawn_pos) in spawn_positions.iter().filter(|_| config.starting_entities) {
         let faction = config.bots[*player_id as usize].faction;
         spawn_starting_entities(world, *player_id, *spawn_pos, faction, map_def);
     }
 
-    // Spawn extra combat units near each player's HQ
+    // Spawn extra combat units near each player's HQ, in a block that grows
+    // toward the map centre so the symmetric map gives both armies the same
+    // ground.
     for (player_id, kind, count) in &config.extra_spawns {
         if let Some((_, base_pos)) = spawn_positions.iter().find(|(pid, _)| pid == player_id) {
-            for i in 0..*count {
-                // Spread units in a grid around the HQ
-                let dx = (i % 6) as i32 - 2;
-                let dy = (i / 6) as i32 + 2;
+            let base_pos = &if *player_id == 1 && !config.starting_entities {
+                let p0 = spawn_positions.iter().find(|(pid, _)| *pid == 0).unwrap().1;
+                GridPos::new(
+                    map_def.width as i32 - 1 - p0.x,
+                    map_def.height as i32 - 1 - p0.y,
+                )
+            } else {
+                *base_pos
+            };
+            let sx = if base_pos.x * 2 < map_def.width as i32 {
+                1
+            } else {
+                -1
+            };
+            let sy = if base_pos.y * 2 < map_def.height as i32 {
+                1
+            } else {
+                -1
+            };
+            let placed = world
+                .query_filtered::<&Owner, With<UnitType>>()
+                .iter(world)
+                .filter(|o| o.player_id == *player_id)
+                .count() as u32;
+            for i in placed..placed + *count {
+                let dx = sx * ((i % 6) as i32 - 2);
+                let dy = sy * ((i / 6) as i32 + 2);
                 let pos = GridPos::new(base_pos.x + dx, base_pos.y + dy);
                 spawn_combat_unit(world, pos, *player_id, *kind);
             }
@@ -412,6 +452,7 @@ fn make_arena_sim(
         stats.prev_unit_counts = unit_counts;
         stats.prev_building_counts = building_counts;
     }
+    update_kind_stats(world);
 
     app
 }
@@ -420,7 +461,39 @@ fn make_arena_sim(
 // Stats tracking
 // ---------------------------------------------------------------------------
 
+/// Count units fielded and lost by kind since the last call.
+fn update_kind_stats(world: &mut World) {
+    let now: std::collections::HashMap<Entity, (u8, UnitKind)> = world
+        .query_filtered::<(Entity, &Owner, &UnitType), Without<Dead>>()
+        .iter(world)
+        .filter(|(_, owner, _)| owner.player_id < 2)
+        .map(|(e, owner, unit)| (e, (owner.player_id, unit.kind)))
+        .collect();
+    let mut stats = world.resource_mut::<ArenaStats>();
+    let stats = &mut *stats;
+    for (e, (player, kind)) in &now {
+        if !stats.living.contains_key(e) {
+            let entry = stats.players[*player as usize]
+                .by_kind
+                .entry(kind.to_string())
+                .or_default();
+            entry.fielded += 1;
+        }
+    }
+    for (e, (player, kind)) in &stats.living {
+        if !now.contains_key(e) {
+            let entry = stats.players[*player as usize]
+                .by_kind
+                .entry(kind.to_string())
+                .or_default();
+            entry.lost += 1;
+        }
+    }
+    stats.living = now;
+}
+
 fn update_arena_stats(world: &mut World) {
+    update_kind_stats(world);
     let mut unit_counts = [0u32; 2];
     let mut building_counts = [0u32; 2];
 
@@ -535,13 +608,9 @@ pub fn run_arena_match(config: &ArenaConfig) -> ArenaResult {
                                 .and_then(|s| s.to_str())
                                 .unwrap_or("unnamed")
                                 .to_string();
-                            scripts_loaded[player_idx].push(name.clone());
-                            all_registrations.push(ScriptRegistration::new(
-                                name,
-                                src,
-                                vec!["on_tick".to_string()],
-                                player_id,
-                            ));
+                            let reg = ScriptRegistration::from_source(&src, &name, player_id);
+                            scripts_loaded[player_idx].push(reg.name.clone());
+                            all_registrations.push(reg);
                         }
                     }
                     ScriptSource::Inline { name, source } => {

@@ -213,6 +213,7 @@ fn main() {
             scripts: [p0_scripts.clone(), p1_scripts.clone()],
             script_budget: 500,
             extra_spawns,
+            starting_entities: true,
         };
 
         print!("Seed {seed}: ");
