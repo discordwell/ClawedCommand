@@ -1,0 +1,404 @@
+{
+ "summary": {
+  "faction_score": {
+   "The Clawed": 0.5319444444444444,
+   "catGPT": 0.46805555555555556
+  },
+  "games": 2720,
+  "kinds": {
+   "The Clawed": {
+    "Gnawer": {
+     "fielded": 8000,
+     "lost": 6062
+    },
+    "Plaguetail": {
+     "fielded": 6080,
+     "lost": 3825
+    },
+    "Quillback": {
+     "fielded": 5760,
+     "lost": 4387
+    },
+    "Shrieker": {
+     "fielded": 9600,
+     "lost": 7024
+    },
+    "Sparks": {
+     "fielded": 6080,
+     "lost": 3415
+    },
+    "Swarmer": {
+     "fielded": 9920,
+     "lost": 7494
+    },
+    "Whiskerwitch": {
+     "fielded": 2240,
+     "lost": 1665
+    }
+   },
+   "catGPT": {
+    "Catnapper": {
+     "fielded": 1920,
+     "lost": 1595
+    },
+    "Chonk": {
+     "fielded": 4160,
+     "lost": 1725
+    },
+    "FerretSapper": {
+     "fielded": 2880,
+     "lost": 2876
+    },
+    "FlyingFox": {
+     "fielded": 3520,
+     "lost": 2617
+    },
+    "Hisser": {
+     "fielded": 7360,
+     "lost": 4758
+    },
+    "Mouser": {
+     "fielded": 4480,
+     "lost": 3607
+    },
+    "Nuisance": {
+     "fielded": 5760,
+     "lost": 4104
+    },
+    "Yowler": {
+     "fielded": 1600,
+     "lost": 1241
+    }
+   }
+  },
+  "matrix": {
+   "The Clawed/Gnawer": {
+    "The Clawed/Plaguetail": 0.35,
+    "The Clawed/Quillback": 0.5,
+    "The Clawed/Quillback+Shrieker": 0.35,
+    "The Clawed/Shrieker": 0.1,
+    "The Clawed/Shrieker+Whiskerwitch": 0.3,
+    "The Clawed/Sparks": 0.05,
+    "The Clawed/Swarmer": 1.0,
+    "catGPT/Catnapper": 0.55,
+    "catGPT/Chonk": 0.9,
+    "catGPT/Chonk+Hisser": 0.3,
+    "catGPT/FerretSapper": 1.0,
+    "catGPT/FlyingFox": 0.9,
+    "catGPT/Hisser": 0.0,
+    "catGPT/Hisser+Yowler": 0.35,
+    "catGPT/Mouser": 1.0,
+    "catGPT/Nuisance": 0.9
+   },
+   "The Clawed/Plaguetail": {
+    "The Clawed/Gnawer": 0.65,
+    "The Clawed/Quillback": 0.85,
+    "The Clawed/Quillback+Shrieker": 0.8,
+    "The Clawed/Shrieker": 0.8,
+    "The Clawed/Shrieker+Whiskerwitch": 1.0,
+    "The Clawed/Sparks": 0.05,
+    "The Clawed/Swarmer": 0.9,
+    "catGPT/Catnapper": 1.0,
+    "catGPT/Chonk": 0.4,
+    "catGPT/Chonk+Hisser": 0.2,
+    "catGPT/FerretSapper": 1.0,
+    "catGPT/FlyingFox": 0.0,
+    "catGPT/Hisser": 0.5,
+    "catGPT/Hisser+Yowler": 0.8,
+    "catGPT/Mouser": 0.5,
+    "catGPT/Nuisance": 0.55
+   },
+   "The Clawed/Quillback": {
+    "The Clawed/Gnawer": 0.5,
+    "The Clawed/Plaguetail": 0.15,
+    "The Clawed/Quillback+Shrieker": 0.7,
+    "The Clawed/Shrieker": 0.5,
+    "The Clawed/Shrieker+Whiskerwitch": 0.775,
+    "The Clawed/Sparks": 0.0,
+    "The Clawed/Swarmer": 0.1,
+    "catGPT/Catnapper": 0.5,
+    "catGPT/Chonk": 0.5,
+    "catGPT/Chonk+Hisser": 0.1,
+    "catGPT/FerretSapper": 1.0,
+    "catGPT/FlyingFox": 0.4,
+    "catGPT/Hisser": 0.0,
+    "catGPT/Hisser+Yowler": 0.0,
+    "catGPT/Mouser": 0.6,
+    "catGPT/Nuisance": 0.5
+   },
+   "The Clawed/Quillback+Shrieker": {
+    "The Clawed/Gnawer": 0.65,
+    "The Clawed/Plaguetail": 0.2,
+    "The Clawed/Quillback": 0.3,
+    "The Clawed/Shrieker": 0.5,
+    "The Clawed/Shrieker+Whiskerwitch": 0.875,
+    "The Clawed/Sparks": 0.0,
+    "The Clawed/Swarmer": 0.55,
+    "catGPT/Catnapper": 0.9,
+    "catGPT/Chonk": 0.0,
+    "catGPT/Chonk+Hisser": 0.3,
+    "catGPT/FerretSapper": 1.0,
+    "catGPT/FlyingFox": 0.05,
+    "catGPT/Hisser": 0.1,
+    "catGPT/Hisser+Yowler": 0.0,
+    "catGPT/Mouser": 0.25,
+    "catGPT/Nuisance": 0.05
+   },
+   "The Clawed/Shrieker": {
+    "The Clawed/Gnawer": 0.9,
+    "The Clawed/Plaguetail": 0.2,
+    "The Clawed/Quillback": 0.5,
+    "The Clawed/Quillback+Shrieker": 0.5,
+    "The Clawed/Shrieker+Whiskerwitch": 1.0,
+    "The Clawed/Sparks": 1.0,
+    "The Clawed/Swarmer": 1.0,
+    "catGPT/Catnapper": 1.0,
+    "catGPT/Chonk": 0.0,
+    "catGPT/Chonk+Hisser": 0.0,
+    "catGPT/FerretSapper": 1.0,
+    "catGPT/FlyingFox": 0.9,
+    "catGPT/Hisser": 0.9,
+    "catGPT/Hisser+Yowler": 0.35,
+    "catGPT/Mouser": 1.0,
+    "catGPT/Nuisance": 0.65
+   },
+   "The Clawed/Shrieker+Whiskerwitch": {
+    "The Clawed/Gnawer": 0.7,
+    "The Clawed/Plaguetail": 0.0,
+    "The Clawed/Quillback": 0.225,
+    "The Clawed/Quillback+Shrieker": 0.125,
+    "The Clawed/Shrieker": 0.0,
+    "The Clawed/Sparks": 0.0,
+    "The Clawed/Swarmer": 0.45,
+    "catGPT/Catnapper": 0.8,
+    "catGPT/Chonk": 0.0,
+    "catGPT/Chonk+Hisser": 0.1,
+    "catGPT/FerretSapper": 1.0,
+    "catGPT/FlyingFox": 0.0,
+    "catGPT/Hisser": 0.0,
+    "catGPT/Hisser+Yowler": 0.0,
+    "catGPT/Mouser": 0.5,
+    "catGPT/Nuisance": 0.65
+   },
+   "The Clawed/Sparks": {
+    "The Clawed/Gnawer": 0.95,
+    "The Clawed/Plaguetail": 0.95,
+    "The Clawed/Quillback": 1.0,
+    "The Clawed/Quillback+Shrieker": 1.0,
+    "The Clawed/Shrieker": 0.0,
+    "The Clawed/Shrieker+Whiskerwitch": 1.0,
+    "The Clawed/Swarmer": 0.65,
+    "catGPT/Catnapper": 1.0,
+    "catGPT/Chonk": 0.0,
+    "catGPT/Chonk+Hisser": 0.0,
+    "catGPT/FerretSapper": 1.0,
+    "catGPT/FlyingFox": 0.95,
+    "catGPT/Hisser": 1.0,
+    "catGPT/Hisser+Yowler": 1.0,
+    "catGPT/Mouser": 0.95,
+    "catGPT/Nuisance": 0.5
+   },
+   "The Clawed/Swarmer": {
+    "The Clawed/Gnawer": 0.0,
+    "The Clawed/Plaguetail": 0.1,
+    "The Clawed/Quillback": 0.9,
+    "The Clawed/Quillback+Shrieker": 0.45,
+    "The Clawed/Shrieker": 0.0,
+    "The Clawed/Shrieker+Whiskerwitch": 0.55,
+    "The Clawed/Sparks": 0.35,
+    "catGPT/Catnapper": 0.5,
+    "catGPT/Chonk": 0.9,
+    "catGPT/Chonk+Hisser": 0.2,
+    "catGPT/FerretSapper": 1.0,
+    "catGPT/FlyingFox": 1.0,
+    "catGPT/Hisser": 0.5,
+    "catGPT/Hisser+Yowler": 0.5,
+    "catGPT/Mouser": 1.0,
+    "catGPT/Nuisance": 0.35
+   },
+   "catGPT/Catnapper": {
+    "The Clawed/Gnawer": 0.45,
+    "The Clawed/Plaguetail": 0.0,
+    "The Clawed/Quillback": 0.5,
+    "The Clawed/Quillback+Shrieker": 0.1,
+    "The Clawed/Shrieker": 0.0,
+    "The Clawed/Shrieker+Whiskerwitch": 0.2,
+    "The Clawed/Sparks": 0.0,
+    "The Clawed/Swarmer": 0.5,
+    "catGPT/Chonk": 0.0,
+    "catGPT/Chonk+Hisser": 0.0,
+    "catGPT/FerretSapper": 0.95,
+    "catGPT/FlyingFox": 0.0,
+    "catGPT/Hisser": 0.0,
+    "catGPT/Hisser+Yowler": 0.0,
+    "catGPT/Mouser": 0.5,
+    "catGPT/Nuisance": 0.4
+   },
+   "catGPT/Chonk": {
+    "The Clawed/Gnawer": 0.1,
+    "The Clawed/Plaguetail": 0.6,
+    "The Clawed/Quillback": 0.5,
+    "The Clawed/Quillback+Shrieker": 1.0,
+    "The Clawed/Shrieker": 1.0,
+    "The Clawed/Shrieker+Whiskerwitch": 1.0,
+    "The Clawed/Sparks": 1.0,
+    "The Clawed/Swarmer": 0.1,
+    "catGPT/Catnapper": 1.0,
+    "catGPT/Chonk+Hisser": 0.8,
+    "catGPT/FerretSapper": 1.0,
+    "catGPT/FlyingFox": 0.5,
+    "catGPT/Hisser": 1.0,
+    "catGPT/Hisser+Yowler": 0.95,
+    "catGPT/Mouser": 0.5,
+    "catGPT/Nuisance": 0.0
+   },
+   "catGPT/Chonk+Hisser": {
+    "The Clawed/Gnawer": 0.7,
+    "The Clawed/Plaguetail": 0.8,
+    "The Clawed/Quillback": 0.9,
+    "The Clawed/Quillback+Shrieker": 0.7,
+    "The Clawed/Shrieker": 1.0,
+    "The Clawed/Shrieker+Whiskerwitch": 0.9,
+    "The Clawed/Sparks": 1.0,
+    "The Clawed/Swarmer": 0.8,
+    "catGPT/Catnapper": 1.0,
+    "catGPT/Chonk": 0.2,
+    "catGPT/FerretSapper": 1.0,
+    "catGPT/FlyingFox": 0.45,
+    "catGPT/Hisser": 1.0,
+    "catGPT/Hisser+Yowler": 1.0,
+    "catGPT/Mouser": 0.8,
+    "catGPT/Nuisance": 0.2
+   },
+   "catGPT/FerretSapper": {
+    "The Clawed/Gnawer": 0.0,
+    "The Clawed/Plaguetail": 0.0,
+    "The Clawed/Quillback": 0.0,
+    "The Clawed/Quillback+Shrieker": 0.0,
+    "The Clawed/Shrieker": 0.0,
+    "The Clawed/Shrieker+Whiskerwitch": 0.0,
+    "The Clawed/Sparks": 0.0,
+    "The Clawed/Swarmer": 0.0,
+    "catGPT/Catnapper": 0.05,
+    "catGPT/Chonk": 0.0,
+    "catGPT/Chonk+Hisser": 0.0,
+    "catGPT/FlyingFox": 0.0,
+    "catGPT/Hisser": 0.0,
+    "catGPT/Hisser+Yowler": 0.0,
+    "catGPT/Mouser": 0.0,
+    "catGPT/Nuisance": 0.0
+   },
+   "catGPT/FlyingFox": {
+    "The Clawed/Gnawer": 0.1,
+    "The Clawed/Plaguetail": 1.0,
+    "The Clawed/Quillback": 0.6,
+    "The Clawed/Quillback+Shrieker": 0.95,
+    "The Clawed/Shrieker": 0.1,
+    "The Clawed/Shrieker+Whiskerwitch": 1.0,
+    "The Clawed/Sparks": 0.05,
+    "The Clawed/Swarmer": 0.0,
+    "catGPT/Catnapper": 1.0,
+    "catGPT/Chonk": 0.5,
+    "catGPT/Chonk+Hisser": 0.55,
+    "catGPT/FerretSapper": 1.0,
+    "catGPT/Hisser": 0.1,
+    "catGPT/Hisser+Yowler": 1.0,
+    "catGPT/Mouser": 0.0,
+    "catGPT/Nuisance": 0.45
+   },
+   "catGPT/Hisser": {
+    "The Clawed/Gnawer": 1.0,
+    "The Clawed/Plaguetail": 0.5,
+    "The Clawed/Quillback": 1.0,
+    "The Clawed/Quillback+Shrieker": 0.9,
+    "The Clawed/Shrieker": 0.1,
+    "The Clawed/Shrieker+Whiskerwitch": 1.0,
+    "The Clawed/Sparks": 0.0,
+    "The Clawed/Swarmer": 0.5,
+    "catGPT/Catnapper": 1.0,
+    "catGPT/Chonk": 0.0,
+    "catGPT/Chonk+Hisser": 0.0,
+    "catGPT/FerretSapper": 1.0,
+    "catGPT/FlyingFox": 0.9,
+    "catGPT/Hisser+Yowler": 0.7,
+    "catGPT/Mouser": 0.9,
+    "catGPT/Nuisance": 0.85
+   },
+   "catGPT/Hisser+Yowler": {
+    "The Clawed/Gnawer": 0.65,
+    "The Clawed/Plaguetail": 0.2,
+    "The Clawed/Quillback": 1.0,
+    "The Clawed/Quillback+Shrieker": 1.0,
+    "The Clawed/Shrieker": 0.65,
+    "The Clawed/Shrieker+Whiskerwitch": 1.0,
+    "The Clawed/Sparks": 0.0,
+    "The Clawed/Swarmer": 0.5,
+    "catGPT/Catnapper": 1.0,
+    "catGPT/Chonk": 0.05,
+    "catGPT/Chonk+Hisser": 0.0,
+    "catGPT/FerretSapper": 1.0,
+    "catGPT/FlyingFox": 0.0,
+    "catGPT/Hisser": 0.3,
+    "catGPT/Mouser": 0.3,
+    "catGPT/Nuisance": 0.65
+   },
+   "catGPT/Mouser": {
+    "The Clawed/Gnawer": 0.0,
+    "The Clawed/Plaguetail": 0.5,
+    "The Clawed/Quillback": 0.4,
+    "The Clawed/Quillback+Shrieker": 0.75,
+    "The Clawed/Shrieker": 0.0,
+    "The Clawed/Shrieker+Whiskerwitch": 0.5,
+    "The Clawed/Sparks": 0.05,
+    "The Clawed/Swarmer": 0.0,
+    "catGPT/Catnapper": 0.5,
+    "catGPT/Chonk": 0.5,
+    "catGPT/Chonk+Hisser": 0.2,
+    "catGPT/FerretSapper": 1.0,
+    "catGPT/FlyingFox": 1.0,
+    "catGPT/Hisser": 0.1,
+    "catGPT/Hisser+Yowler": 0.7,
+    "catGPT/Nuisance": 0.0
+   },
+   "catGPT/Nuisance": {
+    "The Clawed/Gnawer": 0.1,
+    "The Clawed/Plaguetail": 0.45,
+    "The Clawed/Quillback": 0.5,
+    "The Clawed/Quillback+Shrieker": 0.95,
+    "The Clawed/Shrieker": 0.35,
+    "The Clawed/Shrieker+Whiskerwitch": 0.35,
+    "The Clawed/Sparks": 0.5,
+    "The Clawed/Swarmer": 0.65,
+    "catGPT/Catnapper": 0.6,
+    "catGPT/Chonk": 1.0,
+    "catGPT/Chonk+Hisser": 0.8,
+    "catGPT/FerretSapper": 1.0,
+    "catGPT/FlyingFox": 0.55,
+    "catGPT/Hisser": 0.15,
+    "catGPT/Hisser+Yowler": 0.35,
+    "catGPT/Mouser": 1.0
+   }
+  },
+  "p0_win_share": 0.45986745213549335,
+  "score": {
+   "The Clawed/Gnawer": 0.534375,
+   "The Clawed/Plaguetail": 0.625,
+   "The Clawed/Quillback": 0.3953125,
+   "The Clawed/Quillback+Shrieker": 0.3578125,
+   "The Clawed/Shrieker": 0.68125,
+   "The Clawed/Shrieker+Whiskerwitch": 0.284375,
+   "The Clawed/Sparks": 0.746875,
+   "The Clawed/Swarmer": 0.51875,
+   "catGPT/Catnapper": 0.225,
+   "catGPT/Chonk": 0.690625,
+   "catGPT/Chonk+Hisser": 0.778125,
+   "catGPT/FerretSapper": 0.003125,
+   "catGPT/FlyingFox": 0.525,
+   "catGPT/Hisser": 0.646875,
+   "catGPT/Hisser+Yowler": 0.51875,
+   "catGPT/Mouser": 0.3875,
+   "catGPT/Nuisance": 0.58125
+  },
+  "timeouts_or_draws": 4
+ }
+}

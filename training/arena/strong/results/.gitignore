@@ -1,0 +1,3 @@
+# Full per-game rows are large; regenerate with ../run_all.sh. Summaries are kept.
+*.json
+!*.summary.json
