@@ -1,0 +1,24 @@
+# Explore-scene and Strait phrases for scripts/voice_scene_clips.sh and the
+# scene_voice_bench example (crates/cc_client/examples). Columns: id, scene
+# (office = the dream office walking, choice = a two-option choice open,
+# dialogue = the dialogue box open, strait = the Strait), the phrase spoken,
+# and the intent and slots it must become (intent, then slot=value pairs).
+# id	scene	spoken phrase	expected
+e01	office	talk to Rex	talk person=rex
+e02	office	speak to Doc	talk person=medic
+e03	office	use the vending machine	use thing=vending
+e04	office	go to the armory	go thing=armory
+e05	office	look at the photos	use thing=photos
+e06	office	talk to the chaplain	talk person=chaplain
+e07	dialogue	next	next
+e08	choice	option two	choose option=2
+e09	choice	yes	choose option=1
+s01	strait	select all drones	select group=all
+s02	strait	launch the convoy	launch
+s03	strait	bomb the launcher	bomb target=launcher
+s04	strait	airstrike	airstrike
+s05	strait	guard the base	guard
+s06	strait	patriots missiles only	patriots patriots=missiles
+s07	strait	rebuild a drone	rebuild
+s08	strait	hold the convoy	hold
+s09	strait	satellite	satellite

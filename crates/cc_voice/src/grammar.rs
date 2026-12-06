@@ -187,7 +187,8 @@ struct SlotValue {
 #[derive(Debug, Clone, Default)]
 pub struct SceneGrammar {
     phrases: Vec<Phrase>,
-    slots: HashMap<String, Vec<SlotValue>>,
+    /// In the order defined, so the Whisper prompt is the same every run.
+    slots: Vec<(String, Vec<SlotValue>)>,
 }
 
 /// A phrase that matched, before it becomes a [`VoiceIntent`].
@@ -242,11 +243,21 @@ impl SceneGrammar {
                 spoken: spoken.iter().map(|s| tokenize(s)).collect(),
             })
             .collect();
-        self.slots.insert(name.to_string(), values);
+        match self.slots.iter_mut().find(|(n, _)| n == name) {
+            Some((_, old)) => *old = values,
+            None => self.slots.push((name.to_string(), values)),
+        }
         self
     }
 
-    /// Every word this grammar can match, for the Whisper prompt.
+    fn slot_values(&self, name: &str) -> Option<&Vec<SlotValue>> {
+        self.slots.iter().find(|(n, _)| n == name).map(|(_, v)| v)
+    }
+
+    /// Every word this grammar can match, for the Whisper prompt: slot
+    /// words in the order the slots were defined, then the phrase words.
+    /// Whisper keeps the end of a long prompt, so the verbs and the last
+    /// slot defined survive a cut.
     pub fn vocabulary(&self) -> Vec<String> {
         let mut words: Vec<String> = Vec::new();
         let mut add = |w: &String| {
@@ -254,16 +265,16 @@ impl SceneGrammar {
                 words.push(w.clone());
             }
         };
+        for (_, values) in &self.slots {
+            for value in values {
+                value.spoken.iter().flatten().for_each(&mut add);
+            }
+        }
         for phrase in &self.phrases {
             for token in &phrase.tokens {
                 if let PhraseToken::Word(w) = token {
                     add(w);
                 }
-            }
-        }
-        for values in self.slots.values() {
-            for value in values {
-                value.spoken.iter().flatten().for_each(&mut add);
             }
         }
         words
@@ -279,7 +290,7 @@ impl SceneGrammar {
             for word in phrase.text.split_whitespace() {
                 let slot = word.strip_prefix('{').and_then(|w| w.strip_suffix('}'));
                 let choices: Vec<String> = match slot {
-                    Some(name) => match self.slots.get(name) {
+                    Some(name) => match self.slot_values(name) {
                         Some(values) => values.iter().flat_map(|v| v.said.clone()).collect(),
                         None => vec!["2".to_string()],
                     },
@@ -385,12 +396,14 @@ impl SceneGrammar {
         let first = tokens.first()?;
         match token {
             PhraseToken::Word(word) => match_word(first, word).map(|q| (q, 1, None)),
-            PhraseToken::Slot(name) if name == "number" && !self.slots.contains_key(name) => first
-                .parse::<u32>()
-                .ok()
-                .map(|n| (MatchQuality::Exact, 1, Some(n.to_string()))),
+            PhraseToken::Slot(name) if name == "number" && self.slot_values(name).is_none() => {
+                first
+                    .parse::<u32>()
+                    .ok()
+                    .map(|n| (MatchQuality::Exact, 1, Some(n.to_string())))
+            }
             PhraseToken::Slot(name) => {
-                let values = self.slots.get(name)?;
+                let values = self.slot_values(name)?;
                 values
                     .iter()
                     .flat_map(|v| v.spoken.iter().map(move |s| (v, s)))
