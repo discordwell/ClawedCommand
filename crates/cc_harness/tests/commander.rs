@@ -548,13 +548,30 @@ fn the_first_events_call_returns_what_advance_counted() {
     let c = skirmish_host().commander(Profile::Frontier);
     ok(c.call("command", &json!({"orders": [{"do": "attack_move", "units": "army", "x": 34, "y": 34}]})));
     let adv = ok(c.call("time", &json!({"action": "advance", "ticks": 600})));
-    let counted = adv["new_events"].as_u64().unwrap();
+    let counted = adv["unread"].as_u64().unwrap();
     assert!(counted > 0, "{adv}");
     let ev = ok(c.call("events", &json!({"max": 200})));
     assert_eq!(ev["events"].as_array().unwrap().len() as u64, counted, "{adv} {ev}");
     let adv = ok(c.call("time", &json!({"action": "advance", "ticks": 50, "until": []})));
     let ev = ok(c.call("events", &json!({"max": 200})));
-    assert_eq!(ev["events"].as_array().unwrap().len() as u64, adv["new_events"].as_u64().unwrap());
+    assert_eq!(ev["events"].as_array().unwrap().len() as u64, adv["unread"].as_u64().unwrap());
+}
+
+/// Found by Claude replaying the canyon in fix round 2: a 250-tick advance
+/// that logged nothing said new_events 18, the events still unread from
+/// earlier advances. new_events counts what the advance itself logged.
+#[test]
+fn new_events_counts_only_what_the_advance_logged() {
+    let c = skirmish_host().commander(Profile::Frontier);
+    ok(c.call("command", &json!({"orders": [{"do": "attack_move", "units": "army", "x": 34, "y": 34}]})));
+    let first = ok(c.call("time", &json!({"action": "advance", "ticks": 600})));
+    assert!(first["new_events"].as_u64().unwrap() > 0, "{first}");
+    ok(c.call("command", &json!({"orders": [{"do": "stop", "units": "all"}]})));
+    let obs = |c: &Commander| ok(c.call("observe", &json!({})))["events_cursor"].as_u64().unwrap();
+    let before = obs(&c);
+    let second = ok(c.call("time", &json!({"action": "advance", "ticks": 1, "until": []})));
+    assert_eq!(second["new_events"].as_u64().unwrap(), obs(&c) - before, "{second}");
+    assert!(second["unread"].as_u64().unwrap() >= first["new_events"].as_u64().unwrap(), "{second}");
 }
 
 /// A host whose frame loop runs time, as the live client does: `step` is

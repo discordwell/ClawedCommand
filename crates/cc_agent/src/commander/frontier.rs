@@ -80,6 +80,7 @@ pub fn tools() -> Vec<ToolSpec> {
              run_script {script} (run a lieutenant once now). \
              units is a list of ids or a selector: \"all\", \"army\" (non-workers), \"workers\", \"idle\", or a kind (\"Hisser\"). \
              Optional lua: a one-shot Lua chunk whose ctx orders are applied (budget 2000). \
+             Returns issued (orders from the list) and lua_orders (orders the chunk gave). \
              Example: {\"orders\":[{\"do\":\"attack_move\",\"units\":\"army\",\"x\":40,\"y\":12}]}",
             json!({"type": "object", "properties": {
                 "orders": {"type": "array", "items": {"type": "object"}},
@@ -165,7 +166,8 @@ pub fn tools() -> Vec<ToolSpec> {
              (in pause mode the sim runs that far and stops; in realtime you wait that long). It stops early on \
              any event kind listed in until (default: hero_under_attack, under_attack, enemy_spotted, units_lost, \
              building_lost, choice, objective_done, mission_over, player_said). A list you give replaces the default \
-             but always keeps hero_under_attack; [] never stops early. \
+             but always keeps hero_under_attack; [] never stops early. It returns new_events (logged during this advance) \
+             and unread (logged since your last events call: what events without since returns). \
              speed {speed: 0.25-8} for realtime; an advance in pause mode runs at 1x (10 ticks a second).",
             json!({"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["status", "realtime", "pause", "advance", "speed"]},
@@ -911,7 +913,7 @@ fn events(host: &dyn GameHost, cursor: &EventCursor, args: &Value) -> ToolOutput
             ensure_resources(w);
             let log = w.resource::<CommanderEvents>();
             // A session's first call starts at the top of the log, as
-            // time(advance)'s new_events counts.
+            // time(advance)'s unread counts.
             let since = since.unwrap_or(0);
             let (events, dropped) = log.since(since, max);
             let next = events.last().map_or(since, |e| e.seq + 1);
@@ -1275,7 +1277,15 @@ fn advance(host: &dyn GameHost, cursor: &EventCursor, ticks: u64, until: &[Strin
     match with_world(host, move |w| {
         let (tick, next) = read(w);
         let s = w.resource::<CommanderSession>().clone();
-        json!({"tick": tick, "clock": clock(tick), "mode": s.mode, "new_events": next.saturating_sub(since)})
+        // new_events: what this advance logged. unread: what an events call
+        // without since returns (everything since your last events call).
+        json!({
+            "tick": tick,
+            "clock": clock(tick),
+            "mode": s.mode,
+            "new_events": next.saturating_sub(start_cursor),
+            "unread": next.saturating_sub(since),
+        })
     }) {
         Ok(mut v) => {
             if let Some(kind) = stopped_by {
