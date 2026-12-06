@@ -64,6 +64,9 @@ pub enum Step {
     Key(KeyName),
     /// Hold a key down for this many frames.
     HoldKey(KeyName, u32),
+    /// Press and release a key until the condition holds, at most this many presses
+    /// (`PressUntil(Space, Not(DialogueActive), 40)` reads through a dialogue).
+    PressUntil(KeyName, Condition, u32),
     /// Type characters, one key press and release per character.
     TypeText(String),
     /// Hover the target, then press and release the left button.
@@ -201,6 +204,7 @@ mod tests {
                     Wait(0.5),
                     Key(KeyF),
                     HoldKey(ArrowUp, 20),
+                    PressUntil(Space, Not(DialogueActive), 40),
                     TypeText("all attack"),
                     Click(UiText("BEGIN MISSION")),
                     Click(Grid(47, 30)),
@@ -218,7 +222,7 @@ mod tests {
         assert_eq!(s.args, ["--demo", "dream", "office"]);
         assert_eq!(s.fixed_dt, Some(0.02));
         assert_eq!(s.timeout_secs, 90.0);
-        assert_eq!(s.steps.len(), 15);
+        assert_eq!(s.steps.len(), 16);
         assert!(matches!(
             &s.steps[0],
             Step::WaitUntil(Condition::All(c), t)
@@ -226,8 +230,12 @@ mod tests {
         ));
         assert!(matches!(s.steps[3], Step::Key(KeyName(KeyCode::KeyF))));
         assert!(matches!(s.steps[4], Step::HoldKey(KeyName(KeyCode::ArrowUp), 20)));
-        assert!(matches!(&s.steps[6], Step::Click(Target::UiText(t)) if t == "BEGIN MISSION"));
-        assert!(matches!(s.steps[9], Step::Click(Target::Hero(HeroId::KellFisher))));
+        assert!(matches!(
+            &s.steps[5],
+            Step::PressUntil(KeyName(KeyCode::Space), Condition::Not(_), 40)
+        ));
+        assert!(matches!(&s.steps[7], Step::Click(Target::UiText(t)) if t == "BEGIN MISSION"));
+        assert!(matches!(s.steps[10], Step::Click(Target::Hero(HeroId::KellFisher))));
     }
 
     #[test]

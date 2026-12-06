@@ -1,0 +1,17 @@
+// Canyon battle smoke: the demo mission loads into play, the simulation runs, the player's
+// formation script sends the cats forward, and both armies are on the field.
+Scenario(
+    args: ["--demo", "canyon", "1"],
+    timeout_secs: 180,
+    steps: [
+        WaitUntil(LoadingDone, 900),
+        Assert(All([Phase(InMission), MissionId("demo_canyon")])),
+        WaitUntil(SimTick(100), 30),
+        Assert(All([
+            UnitsWith(player: 0, order: AttackMoving, at_least: 10),
+            UnitsWith(player: 1, order: Any, at_least: 10),
+        ])),
+        Assert(TextVisible("Supply:")),
+        Shot("canyon"),
+    ],
+)

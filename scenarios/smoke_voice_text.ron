@@ -1,0 +1,25 @@
+// Voice smoke: after the voice demo's scripted orders end (pull-back at tick 230), spoken
+// commands change what the player's units are doing. Voice text skips the microphone and
+// Whisper and goes straight to the intent parser, as a transcript would.
+Scenario(
+    args: ["--demo", "voice"],
+    timeout_secs: 180,
+    steps: [
+        WaitUntil(LoadingDone, 900),
+        WaitUntil(SimTick(240), 60),
+        // Pan to the cats' rally point the way a player would: click it on the minimap.
+        Click(Minimap(6, 15)),
+        Assert(Not(UnitsWith(player: 0, order: Holding, at_least: 1))),
+        Shot("01_before_voice"),
+        Voice("all hold"),
+        WaitUntil(UnitsWith(player: 0, order: Holding, at_least: 3), 2),
+        Shot("02_holding"),
+        Voice("all attack"),
+        WaitUntil(All([
+            UnitsWith(player: 0, order: AttackMoving, at_least: 3),
+            Not(UnitsWith(player: 0, order: Holding, at_least: 1)),
+        ]), 2),
+        Wait(2),
+        Shot("03_attacking"),
+    ],
+)

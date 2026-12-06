@@ -55,6 +55,8 @@ pub enum Order {
     Holding,
     /// None of the above.
     Idle,
+    /// Any order, idle included: counts every living unit.
+    Any,
 }
 
 /// Result of evaluating a condition: whether it holds, and the values it looked at.
@@ -154,7 +156,7 @@ impl Condition {
                         continue;
                     }
                     total += 1;
-                    if order_of(&unit) == *order {
+                    if *order == Order::Any || order_of(&unit) == *order {
                         matching += 1;
                     }
                 }
@@ -402,6 +404,8 @@ mod tests {
         assert_eq!(o.observed, "player 0: 1 of 2 units Holding");
         assert!(eval(&mut w, "UnitsWith(player: 0, order: Idle, at_least: 1)").holds);
         assert!(eval(&mut w, "UnitsWith(player: 1, order: Holding, at_least: 1)").holds);
+        assert!(eval(&mut w, "UnitsWith(player: 0, order: Any, at_least: 2)").holds);
+        assert!(!eval(&mut w, "UnitsWith(player: 0, order: Any, at_least: 3)").holds);
     }
 
     #[test]

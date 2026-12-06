@@ -211,6 +211,31 @@ impl Runner {
                     Progress::Running
                 }
             }
+            Step::PressUntil(KeyName(code), cond, max_presses) => {
+                // Three frames per press: check (and press), release, let the game react.
+                match f % 3 {
+                    0 => {
+                        let o = cond.eval(world);
+                        let presses = f / 3;
+                        if o.holds {
+                            done(format!("{presses} presses: {}", o.observed))
+                        } else if presses >= *max_presses {
+                            failed(
+                                format!("condition still false after {presses} presses"),
+                                Some(o.observed),
+                            )
+                        } else {
+                            send_key(world, *code, ButtonState::Pressed);
+                            Progress::Running
+                        }
+                    }
+                    1 => {
+                        send_key(world, *code, ButtonState::Released);
+                        Progress::Running
+                    }
+                    _ => Progress::Running,
+                }
+            }
             Step::TypeText(text) => {
                 let chars: Vec<char> = text.chars().collect();
                 let i = (f / 2) as usize;
@@ -301,9 +326,10 @@ impl Runner {
         take_shot(world, shot.clone());
         let step = self.scenario.steps.get(self.step).cloned();
         eprintln!(
-            "[scenario] step {} FAILED (frame {}): {step:?}: {message}{}",
+            "[scenario] step {} FAILED (frame {}): {}: {message}{}",
             self.step,
             self.frame,
+            step.as_ref().map(|s| format!("{s:?}")).unwrap_or_default(),
             observed
                 .as_ref()
                 .map(|o| format!(" (observed: {o})"))
