@@ -2,8 +2,8 @@
 
 An explore scene is a mission the player walks instead of commands. They play
 one hero, walk with WASD or a left click, and press **F** at props and people.
-The Kell dream office and the lake are explore scenes. So is the test fixture
-`test_explore_choice`.
+The Kell dream office and the lake are explore scenes, and so is "You Are a Cat"
+(`you_are_a_cat`, `_2`, `_3`, `_coda`). So is the test fixture `test_explore_choice`.
 
 You can add or change any line, prop, person or cutscene in RON. You do not
 need to touch Rust.

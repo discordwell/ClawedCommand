@@ -403,7 +403,7 @@
         (pos: (x: 77, y: 3), sprite: Some("sprites/city/desk.png"), scale: 0.5, present: FlagSet("mug_down")),
         (pos: (x: 74, y: 2), sprite: Some("sprites/city/screen_window.png"), scale: 0.5),
         (pos: (x: 62, y: 3), sprite: Some("sprites/city/nap_pod.png"), scale: 0.5),
-        (pos: (x: 76, y: 6), sprite: Some("sprites/city/nap_pod.png"), scale: 0.5),
+        (pos: (x: 73, y: 7), sprite: Some("sprites/city/nap_pod.png"), scale: 0.5),
         (pos: (x: 61, y: 15), sprite: Some("sprites/city/planter.png"), scale: 0.4),
         (pos: (x: 66, y: 16), sprite: Some("sprites/city/planter.png"), scale: 0.4),
         (pos: (x: 77, y: 15), sprite: Some("sprites/city/planter.png"), scale: 0.4),

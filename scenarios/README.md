@@ -78,3 +78,5 @@ and add a unit test there.
 - `smoke_*.ron`: fast checks that must pass. `control_must_fail.ron` must fail.
 - `dream_office_tour.ron`: every dream office station (replaces `--demo dream-test`).
 - `bug_*.ron`: a known bug; fails until it is fixed. The header says where.
+- `yaac_*.ron`: "You Are a Cat": pass 1 (flat to the mug), pass 2 (a vet, the fragments), both
+  pier branches end to end through the coda, and a tour of the city.
