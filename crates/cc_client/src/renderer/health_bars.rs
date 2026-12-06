@@ -312,8 +312,16 @@ mod tests {
                 (size - expected).abs().max_element() < 1e-3,
                 "parent scale {scale}: bar is {size} in world space, expected {expected}"
             );
-            let unit_pos = app.world().get::<GlobalTransform>(unit).unwrap().translation();
-            let bar_pos = app.world().get::<GlobalTransform>(bg).unwrap().translation();
+            let unit_pos = app
+                .world()
+                .get::<GlobalTransform>(unit)
+                .unwrap()
+                .translation();
+            let bar_pos = app
+                .world()
+                .get::<GlobalTransform>(bg)
+                .unwrap()
+                .translation();
             let rise = bar_pos.y - unit_pos.y;
             let expected_rise = bar_layout(Some(&UnitType { kind }), None).y_offset;
             assert!(
@@ -349,7 +357,12 @@ mod tests {
             .single(app.world())
             .unwrap();
         let size = world_size(&app, bg);
-        assert!((size - Vec2::new(30.0, BUILDING_BAR_HEIGHT)).abs().max_element() < 1e-3);
+        assert!(
+            (size - Vec2::new(30.0, BUILDING_BAR_HEIGHT))
+                .abs()
+                .max_element()
+                < 1e-3
+        );
     }
 
     #[test]
@@ -370,8 +383,8 @@ mod tests {
 
     #[test]
     fn fit_cancels_parent_lean() {
-        let parent = Transform::from_rotation(Quat::from_rotation_z(0.06))
-            .with_scale(Vec3::splat(0.25));
+        let parent =
+            Transform::from_rotation(Quat::from_rotation_z(0.06)).with_scale(Vec3::splat(0.25));
         let world = parent.mul_transform(fit_to_parent(&parent, Vec3::new(0.0, 12.0, 0.0)));
         assert!(world.rotation.angle_between(Quat::IDENTITY) < 1e-4);
         assert!((world.translation - Vec3::new(0.0, 12.0, 0.0)).length() < 1e-3);

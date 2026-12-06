@@ -74,9 +74,9 @@ const TILE_COLORS: [[u8; 3]; 7] = [
 
 /// A stable color per name (FNV-1a, so it does not change between builds).
 fn tile_color(name: &str) -> [u8; 3] {
-    let hash = name
-        .bytes()
-        .fold(0x811c_9dc5_u32, |h, b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193));
+    let hash = name.bytes().fold(0x811c_9dc5_u32, |h, b| {
+        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+    });
     TILE_COLORS[hash as usize % TILE_COLORS.len()]
 }
 
@@ -88,6 +88,7 @@ const BORDER: usize = 3;
 const LETTER_RGB: [u8; 3] = [240, 232, 210];
 
 /// 5x7 pixel letters, one string of 7 rows per glyph.
+#[rustfmt::skip]
 fn glyph(letter: char) -> [&'static str; 7] {
     match letter {
         'A' => [".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"],
@@ -242,9 +243,18 @@ mod tests {
 
     #[test]
     fn keys_map_to_the_character_art() {
-        assert_eq!(resolve("portrait_kelpie"), Portrait::File("hero_kelpie.png"));
-        assert_eq!(resolve("portrait_the_eternal"), Portrait::File("hero_the_eternal.png"));
-        assert_eq!(resolve("portrait_gemineye"), Portrait::File("ai_gemineye.png"));
+        assert_eq!(
+            resolve("portrait_kelpie"),
+            Portrait::File("hero_kelpie.png")
+        );
+        assert_eq!(
+            resolve("portrait_the_eternal"),
+            Portrait::File("hero_the_eternal.png")
+        );
+        assert_eq!(
+            resolve("portrait_gemineye"),
+            Portrait::File("ai_gemineye.png")
+        );
     }
 
     #[test]
@@ -253,8 +263,14 @@ mod tests {
             panic!("Le Chat has no art yet");
         };
         assert_eq!(letter, 'L');
-        assert_eq!(resolve("portrait_le_chat"), Portrait::Initial { letter, color });
-        assert!(matches!(resolve("portrait_claude_lake"), Portrait::Initial { letter: 'C', .. }));
+        assert_eq!(
+            resolve("portrait_le_chat"),
+            Portrait::Initial { letter, color }
+        );
+        assert!(matches!(
+            resolve("portrait_claude_lake"),
+            Portrait::Initial { letter: 'C', .. }
+        ));
     }
 
     #[test]

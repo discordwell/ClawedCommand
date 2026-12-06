@@ -60,7 +60,11 @@ fn every_png_under_assets_is_complete() {
             Some(format!("{}: {err}", path.display()))
         })
         .collect();
-    assert!(broken.is_empty(), "truncated or corrupt PNGs:\n{}", broken.join("\n"));
+    assert!(
+        broken.is_empty(),
+        "truncated or corrupt PNGs:\n{}",
+        broken.join("\n")
+    );
 }
 
 #[test]
@@ -77,7 +81,11 @@ fn png_structure_rejects_a_truncated_file() {
 fn unit_sheet_frames_each_hold_their_own_figure() {
     const FRAME: u32 = 128;
     let mut sheets = Vec::new();
-    files_under(Path::new(&format!("{ASSETS}/sprites/units")), "png", &mut sheets);
+    files_under(
+        Path::new(&format!("{ASSETS}/sprites/units")),
+        "png",
+        &mut sheets,
+    );
     sheets.retain(|p| {
         let name = p.file_stem().unwrap().to_string_lossy();
         name.ends_with("_walk") || name.ends_with("_attack")

@@ -30,7 +30,10 @@ mod tests {
 
     /// Every character in the campaign mission files (dialogue, briefings, objectives).
     fn campaign_text_chars() -> Vec<char> {
-        let dir = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/campaign"));
+        let dir = std::path::Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/campaign"
+        ));
         let mut chars: Vec<char> = std::fs::read_dir(dir)
             .expect("assets/campaign exists")
             .filter_map(|entry| {
@@ -75,6 +78,9 @@ mod tests {
             .into_iter()
             .filter(|&c| c != ' ' && face.glyph_index(c).is_none())
             .collect();
-        assert!(missing.is_empty(), "default font has no glyph for: {missing:?}");
+        assert!(
+            missing.is_empty(),
+            "default font has no glyph for: {missing:?}"
+        );
     }
 }
