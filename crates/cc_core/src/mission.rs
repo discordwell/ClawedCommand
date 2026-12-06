@@ -2004,10 +2004,12 @@ mod tests {
                 ..
             }
         )));
-        // HeroReachesPos objective
-        assert!(mission.objectives.iter().any(|o| matches!(
+        // Regression: a HeroReachesPos objective ended the mission on the same
+        // tick Kell reached Claude, before her dialogue could play. The
+        // explore scene completes this objective after the dialogue.
+        assert!(mission.objectives.iter().all(|o| matches!(
             o.condition,
-            ObjectiveCondition::HeroReachesPos { .. }
+            ObjectiveCondition::Manual
         )));
         // Claude dialogue
         assert_eq!(mission.dialogue.len(), 5);

@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Generate the expanded dream office map (96x64) for dream_office.ron.
 
+Usage:
+    python3 tools/gen_dream_office_v2.py            # print the map section
+    python3 tools/gen_dream_office_v2.py --write    # rewrite the map in
+                                                    # assets/campaign/dream_office.ron
+
 96x64 military operations base with:
 - West outdoor: parking lot, guard gate, courtyard, motor pool, helipad
 - North wing: comms, briefing, CO office, SCIF (new), server room (new)
@@ -70,10 +75,7 @@ fill(1, 55, 14, 62, C)
 # Motor pool road access
 fill(1, 53, 14, 55, R)
 
-# Helipad (south, large concrete pad)
-fill(16, 55, 40, 62, C)
-# Helipad markings (road stripes for visual contrast)
-fill(24, 57, 32, 61, R)
+# Helipad: placed after the south wing (below) so the gym cannot cover it.
 
 # Main entrance corridor (col 14-16, connects parking to building)
 fill(14, 2, 16, 55, C)
@@ -145,6 +147,10 @@ vwall(44, 10, 18, doors=[14])  # medical | corridor
 
 # East wing walls
 vwall(78, 10, 42, doors=[11, 16, 25, 35])
+# East wing hallways: the ops-centre doors at y=25 and y=35 open onto these,
+# which reach the supply closet (and through it the armory) and the chapel.
+fill(79, 25, 83, 26, C)
+fill(79, 35, 83, 36, C)
 hwall(12, 79, 92)  # top of armory (server room above)
 hwall(22, 79, 92, doors=[87])  # armory | supply closet
 hwall(30, 83, 92, doors=[87])  # supply | chapel
@@ -206,6 +212,12 @@ vwall(82, 46, 62, doors=[50, 58])  # mess | sleep/barracks
 hwall(46, 55, 92, doors=[60, 72, 85])
 hwall(56, 55, 92, doors=[60, 72, 85])
 
+# Helipad (south, concrete pad east of the locker room). The locker room door
+# at (46, 56) and the south corridor door at (48, 42) both lead here.
+fill(47, 43, 50, 50, C)   # walkway from the south corridor
+fill(47, 50, 54, 62, C)   # pad
+fill(49, 53, 52, 59, R)   # markings
+
 # ==================================================================
 # Ensure borders are DryWall
 # ==================================================================
@@ -222,38 +234,57 @@ for y in range(H):
 # Output — RON format
 # ==================================================================
 
-print(f"        width: {W},")
-print(f"        height: {H},")
-print("        tiles: [")
-for y in range(H):
-    row_str = ", ".join(tiles[y])
-    # Row comments
+def section_comment(y):
     if y <= 1:
-        c = "// north perimeter"
-    elif y <= 7:
-        c = "// north wing: guard | comms | briefing | CO | SCIF"
-    elif y <= 9:
-        c = "// north corridor"
-    elif y <= 11:
-        c = "// break room | medical | corridor | server room"
-    elif y <= 17:
-        c = "// break room | medical | corridor | armory"
-    elif y <= 39:
-        c = "// OPS CENTER + cross corridor + east wing"
-    elif y <= 41:
-        c = "// south corridor"
-    elif y <= 51:
-        c = "// rec room | laundry | vending | mess hall"
-    elif y <= 59:
-        c = "// gym | lockers | mess | barracks"
-    else:
-        c = "// south perimeter"
-    print(f"            {row_str}, {c}")
-print("        ],")
-print("        elevation: [")
+        return "// north perimeter"
+    if y <= 7:
+        return "// north wing: guard | comms | briefing | CO | SCIF"
+    if y <= 9:
+        return "// north corridor"
+    if y <= 11:
+        return "// break room | medical | corridor | server room"
+    if y <= 17:
+        return "// break room | medical | corridor | armory"
+    if y <= 39:
+        return "// OPS CENTER + cross corridor + east wing"
+    if y <= 41:
+        return "// south corridor"
+    if y <= 51:
+        return "// rec room | laundry | helipad walk | vending | mess hall"
+    if y <= 59:
+        return "// gym | lockers | helipad | mess | barracks"
+    return "// south perimeter"
+
+
+lines = [f"        width: {W},", f"        height: {H},", "        tiles: ["]
 for y in range(H):
-    print(f"            {','.join(['0'] * W)},")
-print("        ],")
+    lines.append(f"            {', '.join(tiles[y])}, {section_comment(y)}")
+lines.append("        ],")
+lines.append("        elevation: [")
+for y in range(H):
+    lines.append(f"            {','.join(['0'] * W)},")
+lines.append("        ],")
+map_section = "\n".join(lines)
+
+import sys
+if "--write" in sys.argv:
+    import pathlib
+    import re
+    ron = pathlib.Path(__file__).resolve().parent.parent / "assets/campaign/dream_office.ron"
+    text = ron.read_text()
+    new, n = re.subn(
+        r"(    map: Inline\(\n).*?(\n    \),\n    player_setup:)",
+        lambda m: m.group(1) + map_section + "\n" + m.group(2),
+        text,
+        count=1,
+        flags=re.S,
+    )
+    assert n == 1, "map section not found"
+    ron.write_text(new)
+    print(f"wrote {ron}")
+    sys.exit(0)
+
+print(map_section)
 
 # ==================================================================
 # Reference info
@@ -296,7 +327,7 @@ print("""
 // New:
 //   SitOnBench:       (8, 50)  — courtyard bench
 //   CheckVehicles:    (8, 58)  — motor pool
-//   LookAtHelicopter: (28, 58) — helipad
+//   LookAtHelicopter: (50, 56) — helipad
 //   EnterScif:        (72, 5)  — SCIF door
 //   CheckServers:     (85, 7)  — server room
 //   UseMicrowave:     (20, 12) — break room

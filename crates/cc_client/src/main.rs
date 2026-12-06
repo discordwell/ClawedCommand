@@ -2,7 +2,7 @@ use bevy::asset::AssetPlugin;
 use bevy::prelude::*;
 #[cfg(any(feature = "native", feature = "wasm-agent"))]
 use cc_agent::AgentPlugin;
-use cc_client::{cutscene, dream, dream_test, input, loading, renderer, setup, showcase, ui, voice_demo};
+use cc_client::{cutscene, dream, explore, input, loading, renderer, setup, showcase, ui, voice_demo};
 use cc_sim::SimPlugin;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 #[cfg(feature = "native")]
@@ -22,10 +22,8 @@ enum DemoMode {
     Voice,
     /// AI mirror match — two scripted AI armies fight each other.
     Match,
-    /// Dream sequence (Kell Fisher office or lake).
+    /// Dream sequence (office, lake, strait, prelude) or any mission id.
     Dream(String),
-    /// Dream sequence with automated test driver (no keyboard needed).
-    DreamTest,
 }
 
 /// Parse `--demo <mode>` from CLI args.
@@ -58,7 +56,6 @@ fn parse_demo_mode() -> Option<DemoMode> {
                 Some("voice") => DemoMode::Voice,
                 Some("match") => DemoMode::Match,
                 Some("4") => DemoMode::Match,
-                Some("dream-test") => DemoMode::DreamTest,
                 Some("dream") => {
                     let scene = args
                         .get(i + 2)
@@ -129,11 +126,6 @@ fn main() {
         Some(DemoMode::Dream(scene)) => {
             setup_dream(&mut app, scene);
         }
-        Some(DemoMode::DreamTest) => {
-            setup_dream(&mut app, "office");
-            app.insert_resource(dream_test::DreamTestDriver::default());
-            app.add_systems(Update, dream_test::dream_test_driver_system);
-        }
         None => {
             // No demo mode — show campaign menu on startup
             app.insert_resource(ui::campaign_menu::CampaignMenuOpen(true));
@@ -145,6 +137,7 @@ fn main() {
         .add_plugins(input::InputPlugin)
         .add_plugins(ui::UiPlugin)
         .add_plugins(dream::DreamPlugin)
+        .add_plugins(explore::ExplorePlugin)
         .add_plugins(loading::LoadingPlugin)
         .add_systems(
             PreStartup,
@@ -327,7 +320,9 @@ fn setup_dream(app: &mut App, scene: &str) {
         "lake" => "dream_lake",
         "strait" => "dream_strait",
         "prelude" => "dream_strait_prelude",
-        _ => "dream_office",
+        "office" => "dream_office",
+        // Any other name is a mission id, e.g. `--demo dream test_explore_choice`.
+        other => other,
     };
     eprintln!("Dream sequence: {ron_name}");
 

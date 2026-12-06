@@ -157,7 +157,7 @@ fn load_campaign_missions(mut available: ResMut<campaign_menu::AvailableMissions
         if path.extension().is_some_and(|ext| ext == "ron") {
             // Skip demo files
             let filename = path.file_stem().unwrap_or_default().to_string_lossy();
-            if filename.starts_with("demo_") {
+            if filename.starts_with("demo_") || filename.starts_with("test_") {
                 continue;
             }
 

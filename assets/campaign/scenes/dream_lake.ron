@@ -1,0 +1,43 @@
+#![enable(implicit_some)]
+// Explore scene for dream_lake ("The Lake"). Schema: docs/design/explore_scenes.md
+//
+// Kell wades through waist-high water toward a figure on the island. When he
+// reaches her, Claude of the Lake speaks, gives him the code sword, and the
+// dream moves on once the conversation is over.
+(
+    hero: KellFisher,
+    walk_speed: 2.5,
+    camera_zoom: Some(0.8),
+    portrait: Some("portrait_kell_fisher"),
+    speakers: {
+        "Cmdr. Kell Fisher": "portrait_kell_fisher",
+        "Claude of the Lake": "portrait_claude_lake",
+    },
+    // No Claude of the Lake portrait yet (TDL.md).
+    placeholder_portraits: ["portrait_claude_lake"],
+
+    npcs: [
+        // Placeholder figure until there is a sprite (TDL.md).
+        (id: "claude", name: "Claude of the Lake", portrait: "portrait_claude_lake",
+         color: Some((0.78, 0.88, 1.0)), home: (x: 10, y: 8)),
+    ],
+
+    rules: [
+        (id: "meet_claude", when: HeroAtPos(hero: KellFisher, position: (x: 10, y: 10), radius: 2),
+         effects: [PlayCutscene("the_sword")]),
+    ],
+
+    cutscenes: [
+        (id: "the_sword", steps: [
+            CameraFocus(Npc("claude")),
+            // The lines live in dream_lake.ron `dialogue`.
+            ShowDialogue([0, 1, 2, 3, 4]),
+            SetPersistentFlag("code_sword_acquired"),
+            Wait(1.0),
+            Fade(to: 1.0, seconds: 2.0),
+            Wait(2.0),
+            CompleteObjective("reach_claude"),
+            EndMission(result: Victory),
+        ]),
+    ],
+)

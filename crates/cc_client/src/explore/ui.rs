@@ -1,0 +1,847 @@
+//! Explore scene visuals: props, NPC figures, the F prompt with a target
+//! ring, speech lines over heads, busy bar, HUD, clock tint, fade, title
+//! cards and the choice prompt.
+
+use bevy::ecs::system::SystemParam;
+use bevy::prelude::*;
+
+use cc_core::components::Position;
+use cc_core::coords::{WorldPos, depth_z};
+use cc_core::explore::{ExploreScene, Marker, PromptStyle, day_night_tint};
+use cc_core::mutator::is_dream_mission;
+use cc_sim::campaign::state::{CampaignPhase, CampaignState};
+
+use super::npc::ExploreNpc;
+use super::{ExploreEntity, ExploreScenes, ExploreState, iso, is_explore_mission};
+use crate::renderer::minimap::MinimapNode;
+use crate::ui::ability_bar::AbilityBarRoot;
+use crate::ui::agent_chat::AgentChatRoot;
+use crate::ui::build_menu::BuildMenuRoot;
+use crate::ui::building_info::BuildingInfoRoot;
+use crate::ui::command_card::CommandCardRoot;
+use crate::ui::resource_bar::ResourceBarRoot;
+use crate::ui::unit_info::UnitInfoRoot;
+
+#[derive(Component)]
+pub struct ExploreProp {
+    pub id: String,
+}
+
+#[derive(Component)]
+pub struct ExploreDecor(pub usize);
+
+#[derive(Component)]
+pub struct FocusRing;
+
+#[derive(Component)]
+pub struct PromptNode;
+#[derive(Component)]
+pub struct PromptText;
+#[derive(Component)]
+pub struct BusyNode;
+#[derive(Component)]
+pub struct BusyLabel;
+#[derive(Component)]
+pub struct BusyFill;
+#[derive(Component)]
+pub struct HudText;
+#[derive(Component)]
+pub struct TintOverlay;
+#[derive(Component)]
+pub struct FadeOverlay;
+#[derive(Component)]
+pub struct CardNode;
+#[derive(Component)]
+pub struct CardText;
+#[derive(Component)]
+pub struct ChoiceRoot;
+#[derive(Component)]
+pub struct ChoicePromptText;
+#[derive(Component)]
+pub struct ChoiceButton(pub usize);
+#[derive(Component)]
+pub struct SayNode(pub usize);
+
+const SAY_SLOTS: usize = 6;
+const SAY_WIDTH: f32 = 340.0;
+
+fn marker_color(m: &Marker) -> Color {
+    Color::srgb(m.color.0, m.color.1, m.color.2)
+}
+
+fn spawn_marker(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<ColorMaterial>,
+    pos: Vec3,
+    marker: &Marker,
+    extra: impl Bundle,
+) {
+    let color = marker_color(marker);
+    commands
+        .spawn((
+            ExploreEntity,
+            Mesh2d(meshes.add(Rectangle::new(14.0, 14.0))),
+            MeshMaterial2d(materials.add(ColorMaterial::from_color(color))),
+            Transform::from_translation(pos),
+            Visibility::default(),
+            extra,
+        ))
+        .with_children(|p| {
+            p.spawn((
+                Text2d::new(marker.label.clone()),
+                TextColor(Color::WHITE),
+                TextFont {
+                    font_size: 10.0,
+                    ..default()
+                },
+                Transform::from_xyz(0.0, 14.0, 0.5),
+            ));
+        });
+}
+
+/// Props, decor, NPC figures and the focus ring.
+pub fn spawn_scene(
+    commands: &mut Commands,
+    scene: &ExploreScene,
+    asset_server: &AssetServer,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<ColorMaterial>,
+) {
+    for it in &scene.interactables {
+        let world = WorldPos::from_grid(it.pos);
+        let p = iso(world);
+        let z = depth_z(world) - 1.0;
+        let sprite = it
+            .sprite
+            .as_ref()
+            .filter(|s| crate::renderer::asset_exists_on_disk(s));
+        match sprite {
+            Some(path) => {
+                commands.spawn((
+                    ExploreEntity,
+                    ExploreProp { id: it.id.clone() },
+                    Sprite {
+                        image: asset_server.load(path.clone()),
+                        ..default()
+                    },
+                    Transform::from_xyz(p.x, p.y + 8.0, z).with_scale(Vec3::splat(it.sprite_scale)),
+                    Visibility::default(),
+                ));
+            }
+            None => {
+                let marker = it.marker.clone().unwrap_or(Marker {
+                    color: (0.55, 0.55, 0.6),
+                    label: it.prompt.clone(),
+                });
+                spawn_marker(
+                    commands,
+                    meshes,
+                    materials,
+                    Vec3::new(p.x, p.y, z),
+                    &marker,
+                    ExploreProp { id: it.id.clone() },
+                );
+            }
+        }
+    }
+
+    for (i, d) in scene.decor.iter().enumerate() {
+        let world = WorldPos::from_grid(d.pos);
+        let p = iso(world);
+        let z = depth_z(world) - 1.0;
+        let sprite = d
+            .sprite
+            .as_ref()
+            .filter(|s| crate::renderer::asset_exists_on_disk(s));
+        if let Some(path) = sprite {
+            let tint = d.tint.map(|t| Color::srgba(t.0, t.1, t.2, t.3)).unwrap_or(Color::WHITE);
+            commands.spawn((
+                ExploreEntity,
+                ExploreDecor(i),
+                Sprite {
+                    image: asset_server.load(path.clone()),
+                    color: tint,
+                    ..default()
+                },
+                Transform::from_xyz(p.x, p.y + 6.0, z).with_scale(Vec3::splat(d.scale)),
+                Visibility::default(),
+            ));
+        } else if let Some(marker) = &d.marker {
+            spawn_marker(commands, meshes, materials, Vec3::new(p.x, p.y, z), marker, ExploreDecor(i));
+        }
+    }
+
+    let body = meshes.add(Capsule2d::new(5.0, 12.0));
+    let head = meshes.add(Circle::new(4.5));
+    let shadow = meshes.add(Ellipse::new(9.0, 4.0));
+    let skin = materials.add(ColorMaterial::from_color(Color::srgb(0.86, 0.70, 0.56)));
+    let shadow_mat = materials.add(ColorMaterial::from_color(Color::srgba(0.0, 0.0, 0.0, 0.35)));
+    for (i, npc) in scene.npcs.iter().enumerate() {
+        let sprite = npc
+            .sprite
+            .as_ref()
+            .filter(|s| crate::renderer::asset_exists_on_disk(s));
+        let (r, g, b) = npc.color.unwrap_or((0.42, 0.47, 0.33));
+        let uniform = materials.add(ColorMaterial::from_color(Color::srgb(r, g, b)));
+        commands
+            .spawn((
+                ExploreEntity,
+                ExploreNpc::new(npc, i as u64 + scene.seed + 1),
+                Transform::default(),
+                Visibility::default(),
+            ))
+            .with_children(|p| {
+                p.spawn((
+                    Mesh2d(shadow.clone()),
+                    MeshMaterial2d(shadow_mat.clone()),
+                    Transform::from_xyz(0.0, 0.0, -0.01),
+                ));
+                match sprite {
+                    Some(path) => {
+                        p.spawn((
+                            Sprite {
+                                image: asset_server.load(path.clone()),
+                                ..default()
+                            },
+                            Transform::from_xyz(0.0, 20.0, 0.0).with_scale(Vec3::splat(npc.sprite_scale)),
+                        ));
+                    }
+                    None => {
+                        p.spawn((
+                            Mesh2d(body.clone()),
+                            MeshMaterial2d(uniform.clone()),
+                            Transform::from_xyz(0.0, 11.0, 0.0),
+                        ));
+                        p.spawn((
+                            Mesh2d(head.clone()),
+                            MeshMaterial2d(skin.clone()),
+                            Transform::from_xyz(0.0, 26.0, 0.01),
+                        ));
+                    }
+                }
+                if npc.name.is_empty() {
+                    return;
+                }
+                p.spawn((
+                    Text2d::new(npc.name.clone()),
+                    TextColor(Color::srgba(0.95, 0.95, 0.85, 0.9)),
+                    TextFont {
+                        font_size: 11.0,
+                        ..default()
+                    },
+                    Transform::from_xyz(0.0, if sprite.is_some() { 52.0 } else { 40.0 }, 40.0),
+                ));
+            });
+    }
+
+    commands.spawn((
+        ExploreEntity,
+        FocusRing,
+        Mesh2d(meshes.add(Annulus::new(13.0, 16.0))),
+        MeshMaterial2d(materials.add(ColorMaterial::from_color(Color::srgba(1.0, 0.95, 0.5, 0.85)))),
+        Transform::from_xyz(0.0, 0.0, 30.0).with_scale(Vec3::new(1.6, 0.8, 1.0)),
+        Visibility::Hidden,
+    ));
+}
+
+fn full_screen() -> Node {
+    Node {
+        position_type: PositionType::Absolute,
+        left: Val::Px(0.0),
+        top: Val::Px(0.0),
+        right: Val::Px(0.0),
+        bottom: Val::Px(0.0),
+        ..default()
+    }
+}
+
+/// UI nodes shared by scenes and the bare runner.
+pub fn spawn_overlays(commands: &mut Commands) {
+    // Clock tint and fade sit under the HUD and dialogue.
+    commands.spawn((ExploreEntity, TintOverlay, full_screen(), BackgroundColor(Color::NONE), ZIndex(5)));
+    commands.spawn((ExploreEntity, FadeOverlay, full_screen(), BackgroundColor(Color::NONE), ZIndex(40)));
+
+    // Prompt: bottom centre, above the dialogue box.
+    commands
+        .spawn((
+            ExploreEntity,
+            PromptNode,
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(0.0),
+                right: Val::Px(0.0),
+                bottom: Val::Px(150.0),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            Visibility::Hidden,
+            ZIndex(30),
+        ))
+        .with_children(|p| {
+            p.spawn((
+                Node {
+                    padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
+                    border_radius: BorderRadius::all(Val::Px(6.0)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.02, 0.02, 0.05, 0.82)),
+            ))
+            .with_children(|p| {
+                p.spawn((
+                    PromptText,
+                    Text::new(""),
+                    TextColor(Color::WHITE),
+                    TextFont {
+                        font_size: 18.0,
+                        ..default()
+                    },
+                ));
+            });
+        });
+
+    // Busy bar.
+    commands
+        .spawn((
+            ExploreEntity,
+            BusyNode,
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(0.0),
+                right: Val::Px(0.0),
+                bottom: Val::Px(150.0),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: Val::Px(4.0),
+                ..default()
+            },
+            Visibility::Hidden,
+            ZIndex(30),
+        ))
+        .with_children(|p| {
+            p.spawn((
+                BusyLabel,
+                Text::new(""),
+                TextColor(Color::srgb(0.95, 0.92, 0.8)),
+                TextFont {
+                    font_size: 16.0,
+                    ..default()
+                },
+            ));
+            p.spawn((
+                Node {
+                    width: Val::Px(260.0),
+                    height: Val::Px(10.0),
+                    border_radius: BorderRadius::all(Val::Px(5.0)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.7)),
+            ))
+            .with_children(|p| {
+                p.spawn((
+                    BusyFill,
+                    Node {
+                        width: Val::Percent(0.0),
+                        height: Val::Percent(100.0),
+                        border_radius: BorderRadius::all(Val::Px(5.0)),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgb(0.95, 0.8, 0.35)),
+                ));
+            });
+        });
+
+    // HUD, top right.
+    commands.spawn((
+        ExploreEntity,
+        HudText,
+        Node {
+            position_type: PositionType::Absolute,
+            top: Val::Px(8.0),
+            right: Val::Px(14.0),
+            padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
+            border_radius: BorderRadius::all(Val::Px(4.0)),
+            ..default()
+        },
+        Text::new(""),
+        TextColor(Color::srgb(0.95, 0.93, 0.75)),
+        TextFont {
+            font_size: 15.0,
+            ..default()
+        },
+        TextLayout::new_with_justify(Justify::Right),
+        BackgroundColor(Color::NONE),
+        ZIndex(20),
+    ));
+
+    // Speech lines over heads.
+    for i in 0..SAY_SLOTS {
+        commands
+            .spawn((
+                ExploreEntity,
+                SayNode(i),
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: Val::Px(SAY_WIDTH),
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                },
+                Visibility::Hidden,
+                ZIndex(28),
+            ))
+            .with_children(|p| {
+                p.spawn((
+                    Node {
+                        padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
+                        max_width: Val::Px(SAY_WIDTH),
+                        border_radius: BorderRadius::all(Val::Px(6.0)),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.03, 0.03, 0.06, 0.86)),
+                ))
+                .with_children(|p| {
+                    p.spawn((
+                        Text::new(""),
+                        TextColor(Color::srgb(0.98, 0.95, 0.85)),
+                        TextFont {
+                            font_size: 15.0,
+                            ..default()
+                        },
+                        TextLayout::new_with_justify(Justify::Center),
+                    ));
+                });
+            });
+    }
+
+    // Title card.
+    commands
+        .spawn((
+            ExploreEntity,
+            CardNode,
+            Node {
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                padding: UiRect::all(Val::Px(60.0)),
+                ..full_screen()
+            },
+            BackgroundColor(Color::BLACK),
+            Visibility::Hidden,
+            ZIndex(60),
+        ))
+        .with_children(|p| {
+            p.spawn((
+                CardText,
+                Text::new(""),
+                TextColor(Color::WHITE),
+                TextFont {
+                    font_size: 34.0,
+                    ..default()
+                },
+                TextLayout::new_with_justify(Justify::Center),
+            ));
+        });
+
+    // Choice prompt.
+    commands
+        .spawn((
+            ExploreEntity,
+            ChoiceRoot,
+            Node {
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..full_screen()
+            },
+            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.45)),
+            Visibility::Hidden,
+            ZIndex(55),
+        ))
+        .with_children(|p| {
+            p.spawn((
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(10.0),
+                    padding: UiRect::all(Val::Px(24.0)),
+                    width: Val::Px(560.0),
+                    border_radius: BorderRadius::all(Val::Px(10.0)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.05, 0.05, 0.09, 0.96)),
+            ))
+            .with_children(|p| {
+                p.spawn((
+                    ChoicePromptText,
+                    Text::new(""),
+                    TextColor(Color::WHITE),
+                    TextFont {
+                        font_size: 20.0,
+                        ..default()
+                    },
+                    Node {
+                        margin: UiRect::bottom(Val::Px(8.0)),
+                        ..default()
+                    },
+                ));
+                for i in 0..9 {
+                    p.spawn((
+                        ChoiceButton(i),
+                        Button,
+                        Node {
+                            padding: UiRect::axes(Val::Px(14.0), Val::Px(10.0)),
+                            border_radius: BorderRadius::all(Val::Px(6.0)),
+                            display: Display::None,
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgba(0.15, 0.15, 0.22, 1.0)),
+                    ))
+                    .with_children(|p| {
+                        p.spawn((
+                            Text::new(""),
+                            TextColor(Color::srgb(0.95, 0.95, 0.95)),
+                            TextFont {
+                                font_size: 17.0,
+                                ..default()
+                            },
+                        ));
+                    });
+                }
+                p.spawn((
+                    Text::new("[1-9] or click to choose   [Up/Down + Enter]"),
+                    TextColor(Color::srgb(0.6, 0.6, 0.65)),
+                    TextFont {
+                        font_size: 11.0,
+                        ..default()
+                    },
+                ));
+            });
+        });
+}
+
+const DIGITS: [KeyCode; 9] = [
+    KeyCode::Digit1,
+    KeyCode::Digit2,
+    KeyCode::Digit3,
+    KeyCode::Digit4,
+    KeyCode::Digit5,
+    KeyCode::Digit6,
+    KeyCode::Digit7,
+    KeyCode::Digit8,
+    KeyCode::Digit9,
+];
+
+/// Keyboard and mouse for the choice prompt.
+pub fn choice_input(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut state: ResMut<ExploreState>,
+    buttons: Query<(&Interaction, &ChoiceButton), Changed<Interaction>>,
+) {
+    let Some(choice) = state.choice.as_mut() else {
+        return;
+    };
+    let n = choice.options.len();
+    let mut pick = None;
+    for (i, key) in DIGITS.iter().enumerate().take(n) {
+        if keys.just_pressed(*key) {
+            pick = Some(i);
+        }
+    }
+    if keys.just_pressed(KeyCode::ArrowDown) || keys.just_pressed(KeyCode::KeyS) {
+        choice.selected = (choice.selected + 1) % n;
+    }
+    if keys.just_pressed(KeyCode::ArrowUp) || keys.just_pressed(KeyCode::KeyW) {
+        choice.selected = (choice.selected + n - 1) % n;
+    }
+    if keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::NumpadEnter) {
+        pick = Some(choice.selected);
+    }
+    for (interaction, button) in buttons.iter() {
+        match interaction {
+            Interaction::Pressed if button.0 < n => pick = Some(button.0),
+            Interaction::Hovered if button.0 < n => choice.selected = button.0,
+            _ => {}
+        }
+    }
+    if pick.is_some() {
+        state.choice_pick = pick;
+    }
+}
+
+fn style_color(style: PromptStyle) -> Color {
+    match style {
+        PromptStyle::Normal => Color::WHITE,
+        PromptStyle::Muted => Color::srgb(0.86, 0.76, 0.56),
+        PromptStyle::Urgent => Color::srgb(1.0, 0.88, 0.25),
+        PromptStyle::Disabled => Color::srgb(0.55, 0.55, 0.55),
+    }
+}
+
+/// Entity lookups for the explore UI (read-only, so they never conflict with
+/// the component writers in [`update_explore_ui`]).
+#[derive(SystemParam)]
+pub struct ExploreUiMarks<'w, 's> {
+    props: Query<'w, 's, (Entity, &'static ExploreProp)>,
+    decor: Query<'w, 's, (Entity, &'static ExploreDecor)>,
+    ring: Query<'w, 's, Entity, With<FocusRing>>,
+    prompt_node: Query<'w, 's, Entity, With<PromptNode>>,
+    prompt_text: Query<'w, 's, Entity, With<PromptText>>,
+    busy_node: Query<'w, 's, Entity, With<BusyNode>>,
+    busy_label: Query<'w, 's, Entity, With<BusyLabel>>,
+    busy_fill: Query<'w, 's, Entity, With<BusyFill>>,
+    hud: Query<'w, 's, Entity, With<HudText>>,
+    tint: Query<'w, 's, Entity, With<TintOverlay>>,
+    fade: Query<'w, 's, Entity, With<FadeOverlay>>,
+    card_node: Query<'w, 's, Entity, With<CardNode>>,
+    card_text: Query<'w, 's, Entity, With<CardText>>,
+    choice_root: Query<'w, 's, Entity, With<ChoiceRoot>>,
+    choice_prompt: Query<'w, 's, Entity, With<ChoicePromptText>>,
+    choice_buttons: Query<'w, 's, (Entity, &'static ChoiceButton, &'static Children)>,
+    say_nodes: Query<'w, 's, (Entity, &'static SayNode, &'static Children)>,
+    children: Query<'w, 's, &'static Children>,
+}
+
+/// Component writers for the explore UI.
+#[derive(SystemParam)]
+pub struct ExploreUiWriters<'w, 's> {
+    vis: Query<'w, 's, &'static mut Visibility>,
+    text: Query<'w, 's, &'static mut Text>,
+    color: Query<'w, 's, &'static mut TextColor>,
+    bg: Query<'w, 's, &'static mut BackgroundColor>,
+    node: Query<'w, 's, &'static mut Node>,
+    transform: Query<'w, 's, &'static mut Transform, With<FocusRing>>,
+}
+
+impl ExploreUiWriters<'_, '_> {
+    fn show(&mut self, e: Entity, on: bool) {
+        if let Ok(mut v) = self.vis.get_mut(e) {
+            let want = if on { Visibility::Inherited } else { Visibility::Hidden };
+            if *v != want {
+                *v = want;
+            }
+        }
+    }
+    fn text(&mut self, e: Entity, s: &str) {
+        if let Ok(mut t) = self.text.get_mut(e)
+            && t.0 != s
+        {
+            t.0 = s.to_string();
+        }
+    }
+    fn color(&mut self, e: Entity, c: Color) {
+        if let Ok(mut t) = self.color.get_mut(e) {
+            t.0 = c;
+        }
+    }
+    fn bg(&mut self, e: Entity, c: Color) {
+        if let Ok(mut b) = self.bg.get_mut(e) {
+            b.0 = c;
+        }
+    }
+}
+
+/// Push the explore state into every UI node and world marker.
+pub fn update_explore_ui(
+    state: Res<ExploreState>,
+    campaign: Res<CampaignState>,
+    window: Single<&Window>,
+    camera: Single<(&Camera, &GlobalTransform), With<Camera2d>>,
+    heroes: Query<&Position>,
+    npcs: Query<&ExploreNpc>,
+    m: ExploreUiMarks,
+    mut w: ExploreUiWriters,
+) {
+    let Some(runtime) = state.runtime.as_ref() else {
+        return;
+    };
+
+    // Focus ring and prop visibility.
+    for ring in m.ring.iter() {
+        w.show(ring, state.focus.is_some());
+        if let Some(f) = &state.focus
+            && let Ok(mut t) = w.transform.get_mut(ring)
+        {
+            let p = iso(WorldPos::from_grid(f.pos));
+            t.translation.x = p.x;
+            t.translation.y = p.y;
+        }
+    }
+    for (e, prop) in m.props.iter() {
+        w.show(e, runtime.is_visible(&prop.id, &*campaign, None));
+    }
+    for (e, decor) in m.decor.iter() {
+        w.show(e, runtime.decor_visible(decor.0, &*campaign));
+    }
+
+    // Prompt.
+    let show_prompt = state.focus.is_some() && state.busy.is_none();
+    for e in m.prompt_node.iter() {
+        w.show(e, show_prompt);
+    }
+    if let Some(f) = &state.focus {
+        for e in m.prompt_text.iter() {
+            w.text(e, &format!("[F]  {}", f.prompt));
+            w.color(e, style_color(f.style));
+        }
+    }
+
+    // Busy bar.
+    for e in m.busy_node.iter() {
+        w.show(e, state.busy.is_some());
+    }
+    if let Some((label, total, left)) = &state.busy {
+        for e in m.busy_label.iter() {
+            w.text(e, &format!("{label}..."));
+        }
+        let pct = if *total > 0.0 { (1.0 - left / total).clamp(0.0, 1.0) } else { 1.0 };
+        for e in m.busy_fill.iter() {
+            if let Ok(mut node) = w.node.get_mut(e) {
+                node.width = Val::Percent(pct * 100.0);
+            }
+        }
+    }
+
+    // HUD.
+    let hud = runtime.hud_text(&*campaign);
+    for e in m.hud.iter() {
+        w.text(e, hud.as_deref().unwrap_or(""));
+        w.bg(
+            e,
+            if hud.is_some() { Color::srgba(0.0, 0.0, 0.0, 0.55) } else { Color::NONE },
+        );
+    }
+
+    // Clock tint, fade, card.
+    let tint = match runtime.scene().clock.as_ref() {
+        Some(c) if c.tint && state.is_scene => day_night_tint(runtime.hour),
+        _ => (0.0, 0.0, 0.0, 0.0),
+    };
+    for e in m.tint.iter() {
+        w.bg(e, Color::srgba(tint.0, tint.1, tint.2, tint.3));
+    }
+    for e in m.fade.iter() {
+        w.bg(e, Color::srgba(0.0, 0.0, 0.0, state.fade_alpha));
+    }
+    let card_alpha = state
+        .card
+        .as_ref()
+        .map(|(_, total, left)| ((total - left) / 0.4).min(left / 0.4).clamp(0.0, 1.0))
+        .unwrap_or(0.0);
+    for e in m.card_node.iter() {
+        w.show(e, state.card.is_some());
+        w.bg(e, Color::srgba(0.0, 0.0, 0.0, card_alpha.max(state.fade_alpha)));
+    }
+    if let Some((text, ..)) = &state.card {
+        for e in m.card_text.iter() {
+            w.text(e, text);
+            w.color(e, Color::srgba(1.0, 1.0, 1.0, card_alpha));
+        }
+    }
+
+    // Choice.
+    for e in m.choice_root.iter() {
+        w.show(e, state.choice.is_some());
+    }
+    if let Some(choice) = &state.choice {
+        for e in m.choice_prompt.iter() {
+            w.text(e, &choice.prompt);
+        }
+        for (e, button, children) in m.choice_buttons.iter() {
+            let label = choice.options.get(button.0);
+            if let Ok(mut node) = w.node.get_mut(e) {
+                node.display = if label.is_some() { Display::Flex } else { Display::None };
+            }
+            if let Some(label) = label {
+                w.bg(
+                    e,
+                    if button.0 == choice.selected {
+                        Color::srgba(0.32, 0.30, 0.16, 1.0)
+                    } else {
+                        Color::srgba(0.15, 0.15, 0.22, 1.0)
+                    },
+                );
+                if let Some(child) = children.first() {
+                    w.text(*child, &format!("{}.  {label}", button.0 + 1));
+                }
+            }
+        }
+    }
+
+    // Speech lines over heads.
+    let (cam, cam_t) = *camera;
+    let width = window.width();
+    for (e, slot, children) in m.say_nodes.iter() {
+        let i = slot.0;
+        let placed = state.says.get(i).map(|b| {
+            let anchor = match &b.who {
+                None => state.hero.and_then(|h| heroes.get(h).ok()).map(|p| iso(p.world)),
+                Some(id) => npcs.iter().find(|n| &n.id == id).map(|n| n.screen_pos()),
+            };
+            let text = match &b.who {
+                None => format!("\"{}\"", b.text),
+                Some(_) => format!("{}: \"{}\"", b.speaker, b.text),
+            };
+            match anchor.and_then(|a| cam.world_to_viewport(cam_t, a.extend(0.0) + Vec3::Y * 44.0).ok()) {
+                Some(vp) => (
+                    (vp.x - SAY_WIDTH / 2.0).clamp(8.0, (width - SAY_WIDTH - 8.0).max(8.0)),
+                    (vp.y - 70.0 - i as f32 * 46.0).max(8.0),
+                    text,
+                ),
+                // Off screen or no anchor: bottom centre.
+                None => ((width - SAY_WIDTH) / 2.0, window.height() - 230.0, text),
+            }
+        });
+        w.show(e, placed.is_some());
+        if let Some((x, y, text)) = placed {
+            if let Ok(mut node) = w.node.get_mut(e) {
+                node.left = Val::Px(x);
+                node.top = Val::Px(y);
+            }
+            if let Some(panel) = children.first()
+                && let Ok(kids) = m.children.get(*panel)
+                && let Some(leaf) = kids.first()
+            {
+                w.text(*leaf, &text);
+            }
+        }
+    }
+}
+
+/// Hide the RTS HUD, AI panel and minimap in explore scenes and dream
+/// missions, from the briefing on; restore it afterwards.
+pub fn hide_rts_ui(
+    campaign: Res<CampaignState>,
+    scenes: Res<ExploreScenes>,
+    mut hidden: Local<bool>,
+    mut roots: Query<
+        &mut Visibility,
+        Or<(
+            With<ResourceBarRoot>,
+            With<BuildMenuRoot>,
+            With<CommandCardRoot>,
+            With<AbilityBarRoot>,
+            With<UnitInfoRoot>,
+            With<BuildingInfoRoot>,
+            With<AgentChatRoot>,
+            With<MinimapNode>,
+        )>,
+    >,
+) {
+    let special = matches!(campaign.phase, CampaignPhase::Briefing | CampaignPhase::InMission)
+        && (is_explore_mission(&campaign, &scenes)
+            || campaign
+                .current_mission
+                .as_ref()
+                .is_some_and(|m| is_dream_mission(&m.mutators)));
+    if special {
+        // Enforce every frame: other systems may show these panels again.
+        for mut vis in roots.iter_mut() {
+            if *vis != Visibility::Hidden {
+                *vis = Visibility::Hidden;
+            }
+        }
+        *hidden = true;
+    } else if *hidden {
+        *hidden = false;
+        for mut vis in roots.iter_mut() {
+            *vis = Visibility::Inherited;
+        }
+    }
+}

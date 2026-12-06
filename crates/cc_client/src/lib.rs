@@ -8,7 +8,7 @@ pub const LOCAL_PLAYER: u8 = 0;
 pub mod cutscene;
 pub mod dream;
 pub mod dream_strait;
-pub mod dream_test;
+pub mod explore;
 pub mod input;
 pub mod loading;
 pub mod renderer;
