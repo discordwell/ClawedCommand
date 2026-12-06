@@ -927,3 +927,21 @@ fn voice_buff_refreshes_instead_of_stacking() {
         .count();
     assert_eq!(speed_buffs, 1, "three attack calls, one buff: {effects:?}");
 }
+
+#[test]
+fn rts_commands_only_act_in_rts_scenes() {
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(32, 32));
+    spawn_owned_unit(&mut world, GridPos::new(5, 5), 0, UnitKind::Chonk);
+
+    // In the dream office Kell is a player-0 unit; RTS voice must not move him.
+    for scene in [VoiceScene::Explore, VoiceScene::Strait, VoiceScene::Off] {
+        world.insert_resource(scene);
+        say(&mut world, "all attack");
+        tick(&mut world, &mut schedule);
+        assert!(drain_commands(&mut world).is_empty(), "{scene:?}");
+    }
+    world.insert_resource(VoiceScene::Rts);
+    say(&mut world, "all attack");
+    tick(&mut world, &mut schedule);
+    assert_eq!(drain_commands(&mut world).len(), 1);
+}

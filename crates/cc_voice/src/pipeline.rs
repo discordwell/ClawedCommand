@@ -338,3 +338,79 @@ pub fn record_outcomes(
         });
     }
 }
+
+#[cfg(all(test, feature = "voice"))]
+mod tests {
+    use super::*;
+
+    fn world_with_pipeline() -> (World, Arc<PipelineControl>) {
+        let control = Arc::new(PipelineControl::default());
+        let (_tx, rx) = crossbeam_channel::unbounded();
+        let mut world = World::new();
+        world.insert_resource(VoicePipeline {
+            control: control.clone(),
+            events: rx,
+        });
+        world.insert_resource(ButtonInput::<KeyCode>::default());
+        world.insert_resource(VoiceConfig::default());
+        world.insert_resource(VoiceScene::Rts);
+        world.insert_resource(VoiceStatus::default());
+        world.init_resource::<VoiceKeysBlocked>();
+        (world, control)
+    }
+
+    fn press(world: &mut World, keys: &[KeyCode]) {
+        let mut input = world.resource_mut::<ButtonInput<KeyCode>>();
+        input.reset_all();
+        for key in keys {
+            input.press(*key);
+        }
+    }
+
+    fn run_keys(world: &mut World) {
+        let mut schedule = Schedule::default();
+        schedule.add_systems(voice_keys);
+        schedule.run(world);
+    }
+
+    #[test]
+    fn holding_backquote_holds_push_to_talk() {
+        let (mut world, control) = world_with_pipeline();
+        press(&mut world, &[KeyCode::Backquote]);
+        run_keys(&mut world);
+        assert!(control.ptt_held.load(Ordering::Relaxed));
+        press(&mut world, &[]);
+        run_keys(&mut world);
+        assert!(!control.ptt_held.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn typing_in_a_prompt_or_a_menu_never_opens_the_mic() {
+        let (mut world, control) = world_with_pipeline();
+        world.resource_mut::<VoiceKeysBlocked>().0 = true;
+        press(&mut world, &[KeyCode::Backquote]);
+        run_keys(&mut world);
+        assert!(!control.ptt_held.load(Ordering::Relaxed));
+
+        world.resource_mut::<VoiceKeysBlocked>().0 = false;
+        world.insert_resource(VoiceScene::Off);
+        run_keys(&mut world);
+        assert!(!control.ptt_held.load(Ordering::Relaxed));
+        assert!(!control.enabled.load(Ordering::Relaxed), "menus record nothing");
+    }
+
+    #[test]
+    fn shift_backquote_toggles_open_mic() {
+        let (mut world, control) = world_with_pipeline();
+        press(&mut world, &[KeyCode::ShiftLeft, KeyCode::Backquote]);
+        run_keys(&mut world);
+        assert_eq!(world.resource::<VoiceStatus>().mode, MicMode::OpenMic);
+        assert!(control.open_mic.load(Ordering::Relaxed));
+        assert!(!control.ptt_held.load(Ordering::Relaxed));
+
+        press(&mut world, &[KeyCode::ShiftLeft, KeyCode::Backquote]);
+        run_keys(&mut world);
+        assert_eq!(world.resource::<VoiceStatus>().mode, MicMode::PushToTalk);
+        assert!(!control.open_mic.load(Ordering::Relaxed));
+    }
+}

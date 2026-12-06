@@ -475,4 +475,44 @@ mod tests {
             VoiceScene::Strait
         );
     }
+
+    #[test]
+    fn router_sends_grammar_scene_commands_to_voice_intents() {
+        let mut world = World::new();
+        let mut grammars = VoiceGrammars::default();
+        grammars
+            .scene(VoiceScene::Strait)
+            .intent("deploy", &["deploy {number} drones"]);
+        world.insert_resource(grammars);
+        world.insert_resource(VoiceScene::Strait);
+        world.init_resource::<Messages<VoiceCommandEvent>>();
+        world.init_resource::<Messages<VoiceIntent>>();
+        world.init_resource::<Messages<VoiceOutcome>>();
+        for text in ["Deploy three drones!", "make coffee"] {
+            world.write_message(VoiceCommandEvent { text: text.into() });
+        }
+        let mut schedule = Schedule::default();
+        schedule.add_systems(route_voice_intents);
+        schedule.run(&mut world);
+
+        let intents: Vec<VoiceIntent> = world
+            .resource_mut::<Messages<VoiceIntent>>()
+            .drain()
+            .collect();
+        assert_eq!(
+            intents,
+            vec![VoiceIntent {
+                scene: VoiceScene::Strait,
+                intent: "deploy".into(),
+                slots: vec![("number".into(), "3".into())],
+                text: "Deploy three drones!".into(),
+            }]
+        );
+        let outcomes: Vec<VoiceOutcome> = world
+            .resource_mut::<Messages<VoiceOutcome>>()
+            .drain()
+            .collect();
+        assert_eq!(outcomes[0].result, Ok("deploy 3".to_string()));
+        assert_eq!(outcomes[1].result, Err(crate::events::NOT_CAUGHT.to_string()));
+    }
 }
