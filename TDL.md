@@ -16,7 +16,6 @@
 
 - [ ] Lorraine hero sprite (`assets/sprites/heroes/lorraine_idle.png`, `_walk.png`) and portrait (`portrait_lorraine.png`). Until then she renders as the MechCommander fallback
 - [ ] NPC sprites for the office soldiers: they are coloured placeholder figures now
-- [ ] Running track sprite (`assets/sprites/dream/running_track.png`): "Go for a Run" uses a marker
 
 ## From Strait Dream Sequence (DEFCON Interlude)
 
@@ -235,6 +234,4 @@
 - [ ] Portrait art for Le Chat, Claudeus Maximus, Deepseek and Grok (prompts in `tools/asset_pipeline/generated_prompts_portraits.md`; the earlier `ai_*` files showed other characters and were removed). Add each to `assets/portraits/portraits.ron`; until then dialogue shows the speaker's initial.
 
 ## Dream base art (2026-12-06, dreambase stream)
-- [ ] Sprites for the props that show a labelled marker today: phone, framed photo, printout, sticky note, Bronze Star, ammo crates, supply shelves, pool table, card and Risk tables, mess tables, chow line, washers, mirror, scale, memorial wall, bench, flagpole, water fountain, humvee, helicopter, base gate, Patriot launchers, drone airframes and wrecks, pumps, the river bank. The old files with these names showed other objects or nothing; they were removed or renamed to what they show.
-- [ ] Bigger room signs: the marker label is 10 px (explore engine `spawn_marker`).
-
+- [ ] Painted art for the dream base props that `tools/draw_dream_props.py` draws from flat-shaded boxes (humvee, helicopter, Patriot launchers, drone airframes, pumps, washers, mess tables, door frames and the rest). They read at a glance but are plainer than the painted sprites beside them. A painted replacement keeps the file name and the anchor (tile centre 12 px below the image centre at scale 0.5).

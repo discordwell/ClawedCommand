@@ -78,6 +78,32 @@ fn spawn_marker(
     extra: impl Bundle,
 ) {
     let color = marker_color(marker);
+    if marker.sign {
+        // A room sign: the label on a plate, big enough to read at a glance.
+        const SIZE: f32 = 15.0;
+        let width = marker.label.chars().count() as f32 * SIZE * 0.62 + 14.0;
+        commands
+            .spawn((
+                ExploreEntity,
+                Mesh2d(meshes.add(Rectangle::new(width, SIZE + 9.0))),
+                MeshMaterial2d(materials.add(ColorMaterial::from_color(color.with_alpha(0.9)))),
+                Transform::from_translation(pos + Vec3::new(0.0, 22.0, 0.0)),
+                Visibility::default(),
+                extra,
+            ))
+            .with_children(|p| {
+                p.spawn((
+                    Text2d::new(marker.label.clone()),
+                    TextColor(Color::srgb(0.95, 0.93, 0.86)),
+                    TextFont {
+                        font_size: SIZE,
+                        ..default()
+                    },
+                    Transform::from_xyz(0.0, 0.0, 0.5),
+                ));
+            });
+        return;
+    }
     commands
         .spawn((
             ExploreEntity,
@@ -133,6 +159,7 @@ pub fn spawn_scene(
                 let marker = it.marker.clone().unwrap_or(Marker {
                     color: (0.55, 0.55, 0.6),
                     label: it.prompt.clone(),
+                    sign: false,
                 });
                 spawn_marker(
                     commands,

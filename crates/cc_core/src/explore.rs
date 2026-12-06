@@ -138,11 +138,15 @@ pub enum PromptStyle {
     Disabled,
 }
 
-/// Fallback look for a prop with no sprite.
+/// Fallback look for a prop with no sprite, or a sign.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Marker {
     pub color: (f32, f32, f32),
     pub label: String,
+    /// Draw the label large on a plate of `color` (a room sign) instead of
+    /// small over a square.
+    #[serde(default)]
+    pub sign: bool,
 }
 
 /// Something the hero can press F at.

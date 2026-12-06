@@ -144,6 +144,17 @@ Use decor for props that do nothing: a sprite or marker with an optional
 (pos: (x: 56, y: 30), sprite: "sprites/dream/desk_pc.png", scale: 0.35, tint: (0.6, 0.6, 0.6, 0.8)),
 ```
 
+A marker with `sign: true` draws its label large on a plate of its colour, for
+room signs:
+
+```ron
+(pos: (x: 26, y: 16), marker: (color: (0.18, 0.2, 0.24), label: "BREAK ROOM", sign: true)),
+```
+
+The dream base's furniture is drawn by `tools/draw_dream_props.py` (boxes and
+cylinders projected to the game's view, used at `scale: 0.5`) and placed by
+`tools/gen_dream_base.py`.
+
 ## Rules
 
 Rules are checked every frame.

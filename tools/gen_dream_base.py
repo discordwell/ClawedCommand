@@ -9,7 +9,8 @@ Usage:
 Writes:
 - the `map: Inline(...)` section of assets/campaign/dream_office.ron;
 - the block between `// BEGIN GENERATED DECOR` and `// END GENERATED DECOR`
-  in assets/campaign/scenes/dream_office.ron (furniture and room signs).
+  in assets/campaign/scenes/dream_office.ron (furniture, door frames and room
+  signs). Furniture with no painted sprite is drawn by tools/draw_dream_props.py.
 
 Interactables and people are written by hand in the scene file. The check
 reads their positions back and fails when a room has no interactable, a room
@@ -77,13 +78,14 @@ def room(rid, name, rect, floor):
 DOORS = []
 
 
-def door(x, y, horizontal):
+def door(x, y, horizontal, kind=""):
     """A two-tile door. `horizontal`: the gap runs along x (a door in a
-    horizontal wall), else along y."""
+    horizontal wall), else along y. `kind`: "" (a plain wooden frame),
+    "exit" (out of the main building) or "scif"."""
     cells = [(x, y), (x + 1, y)] if horizontal else [(x, y), (x, y + 1)]
     for cx, cy in cells:
         tiles[cy][cx] = DOOR
-    DOORS.append(((x, y), horizontal))
+    DOORS.append(((x, y), horizontal, kind))
 
 
 # ---------------------------------------------------------------- outdoors
@@ -101,7 +103,11 @@ for y in range(15, 38):
 fill(8, 24, 14, 29, C)  # smokers' slab
 room("motor_pool", "Motor pool and helipad", (1, 40, 21, 63), C)
 fill(4, 52, 15, 61, R)  # helipad
-fill(8, 55, 11, 58, C)  # the H
+# The H in pale paving, big enough to show round the helicopter.
+fill(6, 53, 8, 60, "Sidewalk")
+fill(11, 53, 13, 60, "Sidewalk")
+fill(8, 56, 11, 57, "Sidewalk")
+fill(1, 41, 21, 42, R)  # the vehicle row's lane
 
 # East path down to the river.
 fill(105, 1, 111, 77, G)
@@ -115,6 +121,8 @@ for px, py in [(5, 66), (11, 66), (5, 71), (11, 71)]:
 # Drone hangar: a walled shed.
 fill(29, 64, 55, 76, D)
 room("hangar", "Drone hangar", (30, 65, 54, 75), M)
+for y in (66, 74):  # painted bay lines
+    fill(31, y, 53, y + 1, C)
 door(29, 69, False)
 door(41, 64, True)
 # Pump house: a small walled station on the bank.
@@ -163,15 +171,15 @@ room("chapel", "Chapel and memorial wall", (61, 54, 77, 62), T)
 room("medical", "Medical", (78, 54, 104, 62), L)
 
 # Doors out of the building.
-door(21, 13, False)  # top of the west hall, onto the gate road
-door(21, 26, False)  # courtyard
-door(21, 45, False)  # motor pool
-door(22, 62, True)   # south yard
-door(104, 38, False)  # east path
+door(21, 13, False, "exit")  # top of the west hall, onto the gate road
+door(21, 26, False, "exit")  # courtyard
+door(21, 45, False, "exit")  # motor pool
+door(22, 62, True, "exit")   # south yard
+door(104, 38, False, "exit")  # east path
 
 # North rooms onto the north corridor (wall y 12).
 for x in (29, 40, 52, 63, 86):
-    door(x, 12, True)
+    door(x, 12, True, "scif" if x == 63 else "")
 # Middle rooms onto the north corridor (wall y 15).
 for x in (30, 44, 68, 89):
     door(x, 15, True)
@@ -234,12 +242,19 @@ def room_of(x, y):
 
 
 # ------------------------------------------------------------------ decor
-# Furniture and signs: (x, y, sprite or None, scale, tint, marker label).
+# Furniture and signs: (x, y, sprite or None, scale, tint, sign label).
+# Sprites drawn by tools/draw_dream_props.py are drawn at scale 0.5.
 DECOR = []
+DRAWN = 0.5
 
 
 def prop(x, y, sprite, scale=0.35, tint=None):
     DECOR.append((x, y, sprite, scale, tint, None))
+
+
+def drawn(x, y, name):
+    """A prop drawn by tools/draw_dream_props.py."""
+    prop(x, y, f"sprites/dream/{name}.png", DRAWN)
 
 
 def sign(x, y, label, color=(0.18, 0.2, 0.24)):
@@ -260,15 +275,9 @@ for rid, (name, (x1, y1, x2, y2), _) in ROOMS.items():
         continue
     sign(x1 + 1, y1, name.upper())
 
-TABLE = (0.5, 0.4, 0.28)
-SEAT = (0.3, 0.3, 0.34)
-
-
-def blocks(xs, ys, color, label=""):
-    """Plain coloured blocks where there is no sprite yet (tables, seats)."""
-    for y in ys:
-        for x in xs:
-            sign(x, y, label, color)
+# A door frame on every door, so a gap in the wall reads as a way through.
+for (x, y), horizontal, kind in DOORS:
+    drawn(x, y, ("doorframe_u" if horizontal else "doorframe_v") + (f"_{kind}" if kind else ""))
 
 
 # Ops floor: rows of desks. Kell's desk (57, 27) is the interactable; the
@@ -285,14 +294,16 @@ grid(range(80, 103, 4), (17,), "sprites/dream/briefing_map.png", 0.35, DIM)
 grid(range(82, 101, 4), (24, 28), "sprites/dream/desk_pc.png", 0.35, DIM)
 # Break room: a second couch and a table.
 prop(26, 25, "sprites/dream/couch.png", 0.35, DIM)
-blocks((29,), (20,), TABLE)
+drawn(29, 20, "side_table")
 # Vending nook: a row of machines, all but one empty.
 prop(34, 29, "sprites/dream/vending_machine.png", 0.35, DIM)
 prop(26, 33, "sprites/dream/vending_machine.png", 0.35, DIM)
 # Comms room: the switchboard desks.
 grid((29, 32), (3,), "sprites/dream/desk_pc.png", 0.3, DIM)
 # Briefing room: seats facing the map.
-blocks(range(37, 46, 2), (8, 10), SEAT)
+for y in (8, 10):
+    for x in range(37, 46, 2):
+        drawn(x, y, "chair")
 # CO's office.
 prop(55, 4, "sprites/dream/desk_pc.png", 0.4)
 prop(49, 10, "sprites/dream/couch.png", 0.3)
@@ -304,33 +315,43 @@ grid(range(73, 103, 4), (4, 7), "sprites/dream/server_rack.png", 0.4)
 grid(range(81, 103, 5), (60,), "sprites/dream/bunk_bed.png", 0.3, (0.9, 0.95, 1.0, 1.0))
 # Armory and supply: weapon lockers, shelves.
 grid((46, 51), (59, 61), "sprites/dream/locker.png", 0.3, DIM)
-blocks((55, 58), (60,), (0.5, 0.45, 0.35), "SHELF")
+for x in (55, 58):
+    drawn(x, 60, "shelf")
 # Chapel: pews.
 grid(range(64, 75, 3), (60,), "sprites/dream/chapel_pew.png", 0.3)
 # Rec room.
 prop(72, 43, "sprites/dream/arcade_cabinet.png", 0.35, DIM)
 # Laundry and lockers.
-blocks((36, 41), (59,), (0.8, 0.82, 0.85), "WASHER")
+for x in (35, 36, 41, 42):  # two pairs of washers along the back wall
+    drawn(x, 60, "washer")
 grid((26, 31), (60,), "sprites/dream/locker.png", 0.3)
 # Gym.
 grid((27, 37), (48,), "sprites/dream/gym_rack.png", 0.35)
 # Mess hall: tables in rows.
-blocks(range(44, 61, 5), (44, 47), TABLE)
+for y in (44, 47):
+    for x in range(44, 61, 5):
+        if (x, y) != (59, 47):  # the hot sauce table stands there
+            drawn(x, y, "mess_table")
 # Barracks: bunks in rows.
 grid(range(82, 103, 4), (43, 48), "sprites/dream/bunk_bed.png", 0.35)
 # Courtyard: a second bench.
-blocks((6,), (35,), (0.45, 0.35, 0.25), "BENCH")
+drawn(6, 35, "bench")
 # Motor pool.
-blocks((4, 10), (43,), (0.4, 0.42, 0.3), "HUMVEE")
+for x in (3, 11, 15):
+    drawn(x, 44, "humvee")
+drawn(18, 48, "ammo_crates")
 # Patriot battery: one launcher marker per pad.
 for px, py in [(5, 66), (11, 66), (5, 71), (11, 71)]:
-    sign(px + 1, py + 1, "M903", (0.42, 0.45, 0.32))
+    drawn(px + 1, py + 1, "m903_launcher")
 # Drone hangar: the wrecks the airframes came from.
-for x in (34, 40, 48):
-    sign(x, 72, "WRECK", (0.3, 0.3, 0.3))
+for x in (34, 48):
+    drawn(x, 72, "drone_wreck")
+drawn(49, 68, "drone_airframe")
+drawn(32, 72, "ammo_crates")
 # Pump house: pipes and the new install.
-sign(76, 67, "PUMP 1", (0.25, 0.4, 0.55))
-sign(76, 71, "PUMP 2", (0.25, 0.4, 0.55))
+drawn(76, 67, "pump")
+drawn(76, 71, "pump")
+drawn(84, 67, "shelf")
 
 # ------------------------------------------------------------------ output
 
@@ -356,7 +377,7 @@ def decor_section(taken):
         if label is not None:
             r, g, b = tint
             out.append(
-                f'        (pos: (x: {x}, y: {y}), marker: (color: ({r}, {g}, {b}), label: "{label}")),'
+                f'        (pos: (x: {x}, y: {y}), marker: (color: ({r}, {g}, {b}), label: "{label}", sign: true)),'
             )
         else:
             t = f", tint: ({tint[0]}, {tint[1]}, {tint[2]}, {tint[3]})" if tint else ""
@@ -380,7 +401,7 @@ def check(scene_text):
         cells = [(x, y) for x in range(x1, x2) for y in range(y1, y2) if passable(x, y)]
         if not any(c in reach for c in cells):
             errors.append(f"room {name} cannot be reached from Kell's desk")
-    for (x, y), horizontal in DOORS:
+    for (x, y), horizontal, _ in DOORS:
         if (x, y) not in reach:
             errors.append(f"door at ({x}, {y}) cannot be reached")
     positions = scene_positions(scene_text)
@@ -395,9 +416,17 @@ def check(scene_text):
     for rid, (name, _, _) in ROOMS.items():
         if rid not in rooms_with_props:
             errors.append(f"room {name} has no interactable")
-    for x, y, *_ in DECOR:
+    taken = {(x, y) for kind, _, x, y in positions if kind == "pos"}
+    for x, y, sprite, scale, *_ in DECOR:
         if not (0 <= x < W and 0 <= y < H) or tiles[y][x] in (D,):
             errors.append(f"decor at ({x}, {y}) sits in a wall")
+        # A drawn prop beside an interactable hides it; people sit and sleep
+        # beside furniture on purpose.
+        if sprite is None or (x, y) in taken or "doorframe" in sprite or not scale == DRAWN:
+            continue
+        for kind, pid, px, py in positions:
+            if kind == "pos" and max(abs(px - x), abs(py - y)) <= 1:
+                errors.append(f"decor {sprite} at ({x}, {y}) crowds {pid} at ({px}, {py})")
     return errors
 
 

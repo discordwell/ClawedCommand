@@ -16,6 +16,15 @@ LADDER_SINGLES=1 ./target/debug/strait_ladder 30   # also each hint on its own
 ./target/debug/strait_ladder 30 patriot_range=120.0   # try a tuning change
 ```
 
+The guard test plays the same 30 seeds per level and fails if a hint stops
+raising the win rate or the table below drifts. It is ignored by default
+because it plays 180 games; run it after any change to the Strait's config,
+sim or policy, and update the table and the test's `DOCUMENTED` together:
+
+```sh
+cargo test -p cc_harness --test strait_ladder -- --ignored
+```
+
 `cc_agent::strait_policy::HumanPolicy` plays like a person: it sees only what the
 player sees (ground units need drone or satellite vision; missiles and flying
 shaheeds are radar tracks), decides every 1.5 seconds, and makes at most two

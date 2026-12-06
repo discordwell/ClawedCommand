@@ -41,7 +41,7 @@ Scenario(
         WaitUntil(TextVisible("watching the lights blinking"), 5),
         Shot("04_server_room"),
         // SCIF.
-        WalkTo(63, 9),
+        WalkTo(63, 13),
         WaitUntil(TextVisible("[F]  Enter the SCIF"), 5),
         Key(KeyF),
         WaitUntil(TextVisible("I don't have the time"), 5),
