@@ -538,9 +538,8 @@ mod tests {
 
     #[test]
     fn shipped_campaign_has_one_interlude_entry() {
-        let missions: Vec<MissionDefinition> = crate::mission_loader::all_mission_ids()
+        let missions: Vec<MissionDefinition> = crate::mission_loader::campaign_mission_ids()
             .into_iter()
-            .filter(|id| !id.starts_with("demo_"))
             .map(|id| crate::mission_loader::load_mission_definition(&id).unwrap())
             .collect();
         let columns = build_world_map(&missions, &HashSet::new(), false);

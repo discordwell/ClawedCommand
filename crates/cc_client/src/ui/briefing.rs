@@ -261,6 +261,7 @@ pub fn update_briefing(
     >,
     asset_server: Res<AssetServer>,
     mut portraits: ResMut<PortraitHandles>,
+    scenes: Option<Res<crate::explore::ExploreScenes>>,
 ) {
     let show = campaign.phase == CampaignPhase::Briefing;
 
@@ -346,7 +347,12 @@ pub fn update_briefing(
 
     // Portrait
     if let Ok((mut img, _)) = portrait_q.single_mut() {
-        let key = faction_hero_portrait(act);
+        // Explore scenes name their own portrait (Kell, not the act's hero).
+        let scene_portrait = scenes
+            .as_ref()
+            .and_then(|sc| sc.get(&mission.id))
+            .and_then(|sc| sc.portrait.clone());
+        let key = scene_portrait.unwrap_or_else(|| faction_hero_portrait(act).to_string());
         let handle = portraits
             .handles
             .entry(key.to_string())

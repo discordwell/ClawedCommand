@@ -146,10 +146,7 @@ impl Plugin for UiPlugin {
 /// Startup system: load every campaign mission (demos excluded) for the
 /// world map, through the same loader the start-mission path uses.
 fn load_campaign_missions(mut available: ResMut<campaign_menu::AvailableMissions>) {
-    for id in crate::mission_loader::all_mission_ids() {
-        if id.starts_with("demo_") {
-            continue;
-        }
+    for id in crate::mission_loader::campaign_mission_ids() {
         match crate::mission_loader::load_mission_definition(&id) {
             Ok(mission) => available.missions.push(mission),
             Err(e) => warn!("Skipping mission: {e}"),

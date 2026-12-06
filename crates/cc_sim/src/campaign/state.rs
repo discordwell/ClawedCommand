@@ -38,7 +38,8 @@ pub struct PersistentCampaignState {
     pub ponderer_fragment_found: bool,
     pub ending_d_eligible: bool,
     pub flags: HashSet<String>,
-    /// Named integer counters (e.g. `"dream_strait.failures"`).
+    /// Named integer counters that survive mission loads (e.g. `"dream_strait.failures"`).
+    #[serde(default)]
     pub counters: HashMap<String, i64>,
     /// Bumped on every flag or counter change, so the client knows to save.
     #[serde(skip)]
@@ -59,6 +60,22 @@ impl PersistentCampaignState {
     /// Current value of a counter (0 if never set).
     pub fn counter(&self, name: &str) -> i64 {
         self.counters.get(name).copied().unwrap_or(0)
+    }
+
+    /// Remove a flag. Returns whether it was set.
+    pub fn clear_flag(&mut self, flag: &str) -> bool {
+        let removed = self.flags.remove(flag);
+        if removed {
+            self.revision += 1;
+        }
+        removed
+    }
+
+    /// Set a counter to `value`.
+    pub fn set_counter(&mut self, name: &str, value: i64) {
+        if self.counters.insert(name.to_string(), value) != Some(value) {
+            self.revision += 1;
+        }
     }
 
     /// Add `delta` to a counter and return the new value.
@@ -118,6 +135,8 @@ pub struct CampaignState {
     pub completed_missions: HashSet<String>,
     /// Narrative flags set by triggers (for branching storylines).
     pub flags: HashSet<String>,
+    /// Mission counters set by scripts; cleared on mission load.
+    pub counters: HashMap<String, i64>,
     /// Total enemy kills in current mission.
     pub enemy_kill_count: u32,
     /// Trigger IDs that have already fired (for `once` triggers).
@@ -149,6 +168,7 @@ impl Default for CampaignState {
             current_mission: None,
             completed_missions: HashSet::new(),
             flags: HashSet::new(),
+            counters: HashMap::new(),
             enemy_kill_count: 0,
             fired_triggers: HashSet::new(),
             objective_status: Vec::new(),
@@ -190,6 +210,7 @@ impl CampaignState {
         self.enemy_kill_count = 0;
         self.fired_triggers.clear();
         self.flags.clear();
+        self.counters.clear();
         self.spawned_waves.clear();
         self.last_mission_result = None;
         self.last_failure_reason = None;

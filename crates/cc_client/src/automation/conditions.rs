@@ -39,6 +39,8 @@ pub enum Condition {
     HeroNear(HeroId, i32, i32, f32),
     /// The simulation has reached this tick.
     SimTick(u64),
+    /// A mission counter (explore scenes keep theirs here; unset = 0) compares true.
+    Counter { name: String, op: cc_core::mission::CmpOp, value: i64 },
     /// At least `at_least` living units of `player` carry this order.
     UnitsWith { player: u8, order: Order, at_least: u32 },
     Not(Box<Condition>),
@@ -137,6 +139,15 @@ impl Condition {
                     .map(|(gx, gy, d)| format!("({gx},{gy}) dist {d:.1}"))
                     .collect();
                 Observation::new(holds, format!("{hero:?} at [{}]", at.join(", ")))
+            }
+            Condition::Counter { name, op, value } => {
+                match world.get_resource::<cc_sim::campaign::state::CampaignState>() {
+                    Some(c) => {
+                        let v = c.counters.get(name).copied().unwrap_or(0);
+                        Observation::new(op.compare(v, *value), format!("{name}={v}"))
+                    }
+                    None => Observation::new(false, "no CampaignState"),
+                }
             }
             Condition::SimTick(n) => match world.get_resource::<SimClock>() {
                 Some(c) => Observation::new(c.tick >= *n, format!("tick={}", c.tick)),

@@ -315,7 +315,7 @@ fn failure_without_route_resolves_to_none() {
 #[test]
 fn persistent_counter_condition_fires_at_threshold() {
     let (mut world, mut schedule) = make_sim();
-    let triggers = r#"(id: "hint", condition: PersistentCounterAtLeast(name: "strait.failures", value: 2),
+    let triggers = r#"(id: "hint", condition: PersistentCounter(name: "strait.failures", op: Ge, value: 2),
                        actions: [SetFlag("hinted")], once: true),"#;
     let mission = mission_ron("office", GOAL_PLUS_HERO_DIED, triggers, "");
 

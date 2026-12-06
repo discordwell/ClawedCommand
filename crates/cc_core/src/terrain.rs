@@ -25,6 +25,11 @@ pub enum TerrainType {
     CarpetTile = 12,
     MetalGrate = 13,
     DryWall = 14,
+    // -- City (explore scenes) --
+    /// Pale paving slabs beside roads.
+    Sidewalk = 15,
+    /// Wooden planks: piers, old flats.
+    Boardwalk = 16,
 }
 
 impl TerrainType {
@@ -46,6 +51,8 @@ impl TerrainType {
             Self::CarpetTile => FIXED_ONE,              // 1.0x
             Self::MetalGrate => Fixed::from_bits(72089),// 1.1x
             Self::DryWall => FIXED_ZERO,                // impassable
+            Self::Sidewalk => Fixed::from_bits(55705),  // 0.85x
+            Self::Boardwalk => FIXED_ONE,               // 1.0x
         }
     }
 
@@ -93,6 +100,8 @@ impl TerrainType {
             Self::CarpetTile => 6,
             Self::MetalGrate => 7,
             Self::DryWall => 9,
+            Self::Sidewalk => 5,
+            Self::Boardwalk => 6,
         }
     }
 
@@ -114,12 +123,14 @@ impl TerrainType {
             12 => Some(Self::CarpetTile),
             13 => Some(Self::MetalGrate),
             14 => Some(Self::DryWall),
+            15 => Some(Self::Sidewalk),
+            16 => Some(Self::Boardwalk),
             _ => None,
         }
     }
 
     /// All terrain type variants.
-    pub const ALL: [TerrainType; 15] = [
+    pub const ALL: [TerrainType; 17] = [
         Self::Grass,
         Self::Dirt,
         Self::Sand,
@@ -135,6 +146,8 @@ impl TerrainType {
         Self::CarpetTile,
         Self::MetalGrate,
         Self::DryWall,
+        Self::Sidewalk,
+        Self::Boardwalk,
     ];
 }
 
@@ -163,6 +176,8 @@ impl std::str::FromStr for TerrainType {
             "CarpetTile" => Ok(Self::CarpetTile),
             "MetalGrate" => Ok(Self::MetalGrate),
             "DryWall" => Ok(Self::DryWall),
+            "Sidewalk" => Ok(Self::Sidewalk),
+            "Boardwalk" => Ok(Self::Boardwalk),
             _ => Err(()),
         }
     }
@@ -345,6 +360,8 @@ mod tests {
         assert!(TerrainType::CarpetTile.base_passable());
         assert!(TerrainType::MetalGrate.base_passable());
         assert!(!TerrainType::DryWall.base_passable());
+        assert!(TerrainType::Sidewalk.base_passable());
+        assert!(TerrainType::Boardwalk.base_passable());
     }
 
     #[test]

@@ -1,12 +1,13 @@
+use bevy::ecs::message::Messages;
 use bevy::prelude::*;
 
 use cc_core::components::{Dead, Health, HeroIdentity, Owner, Position, UnitType};
-use cc_core::mission::{DialogueLine, TriggerAction, TriggerCondition};
+use cc_core::mission::{DialogueLine, MissionOutcome, TriggerAction, TriggerCondition};
 
 use crate::resources::SimClock;
 
 use super::mutator_state::MutatorState;
-use super::state::{CampaignPhase, CampaignState, count_hostile_units};
+use super::state::{CampaignPhase, CampaignState, MissionResult, count_hostile_units};
 use super::wave_spawner::WaveTracker;
 
 /// Message: dialogue lines to display.
@@ -19,6 +20,13 @@ pub struct DialogueEvent {
 #[derive(Message)]
 pub struct TriggerFiredEvent {
     pub trigger_id: String,
+}
+
+/// Message: presentation effects from a trigger (Say, Dialogue, Choice, Card,
+/// Fade, CameraFocus, Busy, Wait...) for the client's script runner, in order.
+#[derive(Message)]
+pub struct ScriptEffectEvent {
+    pub effects: Vec<TriggerAction>,
 }
 
 /// Message: an objective was completed by a trigger action.
@@ -36,6 +44,8 @@ pub fn trigger_check_system(
     mut dialogue_writer: MessageWriter<DialogueEvent>,
     mut trigger_writer: MessageWriter<TriggerFiredEvent>,
     mut objective_writer: MessageWriter<ObjectiveCompleteEvent>,
+    // Optional so sim-only worlds without a client runner still tick.
+    mut script_writer: Option<ResMut<Messages<ScriptEffectEvent>>>,
     heroes: Query<(&HeroIdentity, &Position, &Owner, &Health, Has<Dead>)>,
     enemies: Query<(&Owner, Has<Dead>), With<UnitType>>,
     wave_tracker: Res<WaveTracker>,
@@ -78,47 +88,39 @@ pub fn trigger_check_system(
             continue;
         };
 
-        for action in &trigger.actions {
-            match action {
-                TriggerAction::ShowDialogue(indices) => {
-                    let lines: Vec<DialogueLine> = indices
-                        .iter()
-                        .filter_map(|&idx| mission.dialogue.get(idx).cloned())
-                        .collect();
-                    if !lines.is_empty() {
-                        dialogue_writer.write(DialogueEvent { lines });
-                    }
-                }
-                TriggerAction::SpawnWave(wave_id) => {
-                    // Mark wave as pending spawn — actual spawning handled by mission loader
-                    campaign.spawned_waves.insert(wave_id.clone());
-                }
-                TriggerAction::SetFlag(flag) => {
-                    campaign.flags.insert(flag.clone());
-                }
-                TriggerAction::CompleteObjective(obj_id) => {
-                    objective_writer.write(ObjectiveCompleteEvent {
-                        objective_id: obj_id.clone(),
-                    });
-                }
-                TriggerAction::PanCamera(_pos) => {
-                    // Camera panning is handled by the client — we just fire the trigger event
-                }
-                TriggerAction::SetPersistentFlag(flag) => {
-                    campaign.persistent.set_flag(flag.clone());
-                }
-                TriggerAction::ToggleMutator {
-                    mutator_index,
-                    active,
-                } => {
-                    if *mutator_index < mutator_state.active.len() {
-                        mutator_state.active[*mutator_index] = *active;
-                    }
-                }
-                TriggerAction::SetTerrain { .. } | TriggerAction::AreaDamage { .. } => {
-                    // TODO: implement terrain/damage actions (needs MapResource + Commands)
-                }
-            }
+        let mut sink = ActionSink {
+            campaign: &mut campaign,
+            mutator_state: &mut mutator_state,
+            dialogues: Vec::new(),
+            objectives: Vec::new(),
+            forward: Vec::new(),
+        };
+        sink.apply(&trigger.actions, &mission, &|c, campaign| {
+            evaluate_condition(
+                c,
+                clock.tick,
+                campaign,
+                &heroes,
+                living_enemies,
+                &wave_tracker,
+            )
+        });
+        let ActionSink {
+            dialogues,
+            objectives,
+            forward,
+            ..
+        } = sink;
+        for lines in dialogues {
+            dialogue_writer.write(DialogueEvent { lines });
+        }
+        for objective_id in objectives {
+            objective_writer.write(ObjectiveCompleteEvent { objective_id });
+        }
+        if !forward.is_empty()
+            && let Some(writer) = script_writer.as_mut()
+        {
+            writer.write(ScriptEffectEvent { effects: forward });
         }
 
         // Mark trigger as fired
@@ -130,6 +132,92 @@ pub fn trigger_check_system(
             trigger_id: trigger_id.clone(),
         });
     }
+}
+
+struct ActionSink<'a> {
+    campaign: &'a mut CampaignState,
+    mutator_state: &'a mut MutatorState,
+    dialogues: Vec<Vec<DialogueLine>>,
+    objectives: Vec<String>,
+    /// Presentation effects for the client, in order.
+    forward: Vec<TriggerAction>,
+}
+
+impl ActionSink<'_> {
+    fn apply(
+        &mut self,
+        actions: &[TriggerAction],
+        mission: &cc_core::mission::MissionDefinition,
+        eval: &dyn Fn(&TriggerCondition, &CampaignState) -> bool,
+    ) {
+        for action in actions {
+            if cc_core::explore::apply_store_effect(action, self.campaign) {
+                continue;
+            }
+            match action {
+                TriggerAction::ShowDialogue(indices) => {
+                    let lines: Vec<DialogueLine> = indices
+                        .iter()
+                        .filter_map(|&idx| mission.dialogue.get(idx).cloned())
+                        .collect();
+                    if !lines.is_empty() {
+                        self.dialogues.push(lines);
+                    }
+                }
+                TriggerAction::SpawnWave(wave_id) => {
+                    // Mark wave as pending spawn — actual spawning handled by mission loader
+                    self.campaign.spawned_waves.insert(wave_id.clone());
+                }
+                TriggerAction::CompleteObjective(obj_id) => {
+                    self.objectives.push(obj_id.clone());
+                }
+                TriggerAction::ToggleMutator {
+                    mutator_index,
+                    active,
+                } => {
+                    if *mutator_index < self.mutator_state.active.len() {
+                        self.mutator_state.active[*mutator_index] = *active;
+                    }
+                }
+                TriggerAction::SetTerrain { .. } | TriggerAction::AreaDamage { .. } => {
+                    // TODO: implement terrain/damage actions (needs MapResource + Commands)
+                }
+                TriggerAction::If {
+                    when,
+                    then,
+                    otherwise,
+                } => {
+                    let branch = if eval(when, self.campaign) { then } else { otherwise };
+                    self.apply(branch, mission, eval);
+                }
+                TriggerAction::EndMission { result, reason } => {
+                    end_mission(self.campaign, *result, reason);
+                    return;
+                }
+                // Everything else is presentation: the client runs it.
+                other => self.forward.push(other.clone()),
+            }
+        }
+    }
+}
+
+/// End the current mission with a result. Victory also records the mission
+/// as completed.
+pub fn end_mission(campaign: &mut CampaignState, result: MissionOutcome, reason: &str) {
+    match result {
+        MissionOutcome::Victory => {
+            campaign.last_mission_result = Some(MissionResult::Victory);
+            campaign.last_failure_reason = None;
+            if let Some(id) = campaign.current_mission.as_ref().map(|m| m.id.clone()) {
+                campaign.completed_missions.insert(id);
+            }
+        }
+        MissionOutcome::Failure => {
+            campaign.last_mission_result = Some(MissionResult::Failure);
+            campaign.last_failure_reason = (!reason.is_empty()).then(|| reason.to_string());
+        }
+    }
+    campaign.phase = CampaignPhase::Debriefing;
 }
 
 /// Recursively evaluate a trigger condition.
@@ -201,11 +289,21 @@ fn evaluate_condition(
 
         TriggerCondition::PersistentFlag(flag) => campaign.persistent.has_flag(flag),
 
-        TriggerCondition::PersistentCounterAtLeast { name, value } => {
-            campaign.persistent.counter(name) >= *value
-        }
-
         TriggerCondition::HazardLevel { .. } => false, // TODO: implement hazard level tracking
+        TriggerCondition::Always => true,
+        TriggerCondition::Not(inner) => {
+            !evaluate_condition(inner, tick, campaign, heroes, living_enemies, wave_tracker)
+        }
+        TriggerCondition::Counter { name, op, value } => {
+            op.compare(campaign.counters.get(name).copied().unwrap_or(0), *value)
+        }
+        // Persistent counters include "<mission_id>.failures", bumped on every failure.
+        TriggerCondition::PersistentCounter { name, op, value } => {
+            op.compare(campaign.persistent.counter(name), *value)
+        }
+        // Explore-only; MissionDefinition::validate rejects them in triggers.
+        TriggerCondition::TimesSeen { .. } | TriggerCondition::HourBetween { .. } => false,
+        TriggerCondition::Chance(percent) => cc_core::explore::chance_roll(0, tick, *percent),
         TriggerCondition::Periodic {
             interval_ticks,
             offset_ticks,

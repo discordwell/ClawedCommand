@@ -11,6 +11,7 @@ pub mod background;
 pub mod cutscene;
 pub mod dream;
 pub mod dream_strait;
+pub mod explore;
 pub mod input;
 pub mod loading;
 pub mod mission_loader;

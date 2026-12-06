@@ -5,7 +5,7 @@ use cc_agent::AgentPlugin;
 use cc_client::mission_loader::{
     MissionEntry, MissionLoaderPlugin, MissionRequest, MissionSource, PendingMissionRequest,
 };
-use cc_client::{cutscene, dream, input, loading, renderer, setup, showcase, ui, voice_demo};
+use cc_client::{cutscene, dream, explore, input, loading, renderer, setup, showcase, ui, voice_demo};
 use cc_sim::SimPlugin;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 #[cfg(feature = "native")]
@@ -25,7 +25,7 @@ enum DemoMode {
     Voice,
     /// AI mirror match — two scripted AI armies fight each other.
     Match,
-    /// Dream sequence (Kell Fisher office or lake).
+    /// Dream sequence (office, lake, strait, prelude) or any mission id.
     Dream(String),
     /// `--mission <id> [--no-briefing]`: start any campaign mission directly.
     Mission { id: String, skip_briefing: bool },
@@ -181,6 +181,7 @@ fn main() {
         .add_plugins(input::InputPlugin)
         .add_plugins(ui::UiPlugin)
         .add_plugins(dream::DreamPlugin)
+        .add_plugins(explore::ExplorePlugin)
         .add_plugins(loading::LoadingPlugin)
         .add_systems(
             PreStartup,
@@ -362,7 +363,9 @@ fn setup_dream(app: &mut App, scene: &str) {
         "lake" => "dream_lake",
         "strait" => "dream_strait",
         "prelude" => "dream_strait_prelude",
-        _ => "dream_office",
+        "office" => "dream_office",
+        // Any other name is a mission id, e.g. `--demo dream test_explore_choice`.
+        other => other,
     };
     eprintln!("Dream sequence: {ron_name}");
 

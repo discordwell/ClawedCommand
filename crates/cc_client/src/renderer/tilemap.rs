@@ -313,5 +313,19 @@ fn terrain_base_color(terrain: TerrainType, x: i32, y: i32) -> Color {
                 Color::srgb(0.87, 0.85, 0.82)
             }
         }
+        TerrainType::Sidewalk => {
+            if checker {
+                Color::srgb(0.76, 0.75, 0.72)
+            } else {
+                Color::srgb(0.79, 0.78, 0.75)
+            }
+        }
+        TerrainType::Boardwalk => {
+            if checker {
+                Color::srgb(0.57, 0.43, 0.29)
+            } else {
+                Color::srgb(0.60, 0.45, 0.30)
+            }
+        }
     }
 }

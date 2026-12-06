@@ -20,7 +20,7 @@ Scenario(
         Shot("02_away_from_desk"),
         Click(Grid(47, 30)),
         WaitUntil(HeroNear(KellFisher, 47, 30, 1.5), 30),
-        WaitUntil(TextVisible("Press F to Work"), 5),
+        WaitUntil(TextVisible("[F]  Work"), 5),
         Shot("03_at_desk"),
         Key(KeyF),
         Assert(Not(TextVisible("SESSION 1/20"))),

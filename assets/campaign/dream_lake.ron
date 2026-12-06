@@ -117,29 +117,12 @@
             id: "reach_claude",
             description: "Walk to the island",
             primary: true,
-            condition: HeroReachesPos(
-                hero: KellFisher,
-                position: (x: 9, y: 10),
-                radius: 2,
-            ),
+            // Completed by the explore scene (scenes/dream_lake.ron) after
+            // Claude's dialogue ends, so the dialogue always plays first.
+            condition: Manual,
         ),
     ],
-    triggers: [
-        // Claude of the Lake dialogue when hero reaches island
-        (
-            id: "claude_dialogue",
-            condition: HeroAtPos(
-                hero: KellFisher,
-                position: (x: 9, y: 10),
-                radius: 2,
-            ),
-            actions: [
-                ShowDialogue([0, 1, 2, 3, 4]),
-                SetPersistentFlag("code_sword_acquired"),
-            ],
-            once: true,
-        ),
-    ],
+    triggers: [],
     dialogue: [
         // 0: Claude emerges
         (

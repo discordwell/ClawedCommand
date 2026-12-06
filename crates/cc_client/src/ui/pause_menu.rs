@@ -552,45 +552,6 @@ mod tests {
         );
     }
 
-    /// Regression: the office FSM ran on wall time behind PAUSED, so a work
-    /// session (and the pass-out) finished under the menu.
-    #[test]
-    fn dream_office_freezes_under_the_pause_menu() {
-        use crate::dream::{DreamOfficeState, OfficeAction, OfficePhase};
-        let mut app = dream_app("dream_office");
-        app.init_asset::<TextureAtlasLayout>()
-            .add_plugins(crate::dream::DreamPlugin);
-        {
-            let mut office = app.world_mut().resource_mut::<DreamOfficeState>();
-            office.initialized = true;
-            office.phase = OfficePhase::ActionInProgress;
-            office.current_action = Some(OfficeAction::Work);
-            office.action_timer = 1.0;
-        }
-        app.update();
-        tap_frame(&mut app, KeyCode::Escape);
-        assert!(app.world().resource::<PauseMenuOpen>().0, "menu open");
-        for _ in 0..120 {
-            app.update();
-        }
-        let office = app.world().resource::<DreamOfficeState>();
-        assert_eq!(
-            office.work_sessions, 0,
-            "a work session finished under the menu"
-        );
-        assert_eq!(office.phase, OfficePhase::ActionInProgress);
-
-        tap_frame(&mut app, KeyCode::Escape);
-        for _ in 0..120 {
-            app.update();
-        }
-        assert_eq!(
-            app.world().resource::<DreamOfficeState>().work_sessions,
-            1,
-            "resumed"
-        );
-    }
-
     /// Regression: the click on a pause button stayed a live left press, so
     /// game input running after the menu closed acted on it (Kell walked to
     /// the button's spot, or a drag-select started), and its release was a

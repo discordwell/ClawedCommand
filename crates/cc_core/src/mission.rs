@@ -279,7 +279,7 @@ pub struct ScriptedTrigger {
 }
 
 /// Conditions that activate a trigger.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum TriggerCondition {
     /// Fires at a specific tick.
     AtTick(u64),
@@ -311,9 +311,6 @@ pub enum TriggerCondition {
     },
     /// Fires when a persistent campaign flag is set.
     PersistentFlag(String),
-    /// Fires when a persistent campaign counter is at least `value`
-    /// (e.g. `name: "dream_strait.failures"`, counted on every mission failure).
-    PersistentCounterAtLeast { name: String, value: i64 },
     /// Fires when a hazard reaches a certain level.
     HazardLevel { hazard_type: String, level: u32 },
     /// Fires periodically at fixed intervals.
@@ -321,10 +318,82 @@ pub enum TriggerCondition {
         interval_ticks: u64,
         offset_ticks: u64,
     },
+    /// Always true. The default `when` of a response or rule.
+    Always,
+    /// True when the inner condition is false.
+    Not(Box<TriggerCondition>),
+    /// Compares a mission counter (reset when a mission loads; unset = 0).
+    Counter { name: String, op: CmpOp, value: i64 },
+    /// Compares a persistent campaign counter (survives mission loads; unset = 0).
+    PersistentCounter { name: String, op: CmpOp, value: i64 },
+    /// Explore scenes only: compares how many times the player has used an
+    /// interactable or talked to an NPC, counted before the current use.
+    TimesSeen { id: String, op: CmpOp, value: i64 },
+    /// Explore scenes with a clock only: the hour is in `[from, to)`. When
+    /// `from > to` the range wraps past midnight (e.g. 22 to 6).
+    HourBetween { from: f32, to: f32 },
+    /// True `percent`% of the time, from a deterministic per-mission roll.
+    Chance(u32),
+}
+
+/// Comparison operator for counter conditions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CmpOp {
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+}
+
+impl CmpOp {
+    pub fn compare(self, lhs: i64, rhs: i64) -> bool {
+        match self {
+            CmpOp::Eq => lhs == rhs,
+            CmpOp::Ne => lhs != rhs,
+            CmpOp::Lt => lhs < rhs,
+            CmpOp::Le => lhs <= rhs,
+            CmpOp::Gt => lhs > rhs,
+            CmpOp::Ge => lhs >= rhs,
+        }
+    }
+}
+
+/// How a mission ends when a script says so.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MissionOutcome {
+    Victory,
+    Failure,
+}
+
+/// What the camera looks at after `CameraFocus`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum FocusTarget {
+    /// Back to following the scene's hero.
+    Hero,
+    /// An explore NPC by id.
+    Npc(String),
+    /// An explore interactable by id.
+    Interactable(String),
+    /// A fixed tile.
+    Pos(GridPos),
+}
+
+/// One option of a `Choice` prompt.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ChoiceOption {
+    /// Short id; choosing sets the flag `<choice id>.<option id>`.
+    pub id: String,
+    /// The text the player picks.
+    pub label: String,
+    /// Effects that run after the option is picked.
+    #[serde(default)]
+    pub effects: Vec<TriggerAction>,
 }
 
 /// Actions performed when a trigger fires.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum TriggerAction {
     /// Show dialogue lines (by indices into mission dialogue array).
     ShowDialogue(Vec<usize>),
@@ -351,6 +420,115 @@ pub enum TriggerAction {
         radius: u32,
         damage: u32,
     },
+    /// One line spoken by the scene's hero, shown over their head.
+    Say(String),
+    /// One line spoken by an explore NPC (by id), shown over their head.
+    SayAs { who: String, text: String },
+    /// Multi-line conversation in the dialogue box. Scripts wait until the
+    /// player closes it.
+    Dialogue(Vec<DialogueLine>),
+    /// A prompt with options. Scripts wait for the pick. Picking sets the
+    /// mission and persistent flag `<id>.<option id>`, then runs the option's effects.
+    Choice {
+        id: String,
+        prompt: String,
+        options: Vec<ChoiceOption>,
+    },
+    /// Clear a mission flag.
+    ClearFlag(String),
+    /// Clear a persistent campaign flag.
+    ClearPersistentFlag(String),
+    /// Add to a mission counter (negative to subtract).
+    AddCounter(String, i64),
+    /// Set a mission counter.
+    SetCounter(String, i64),
+    /// Add to a persistent campaign counter.
+    AddPersistentCounter(String, i64),
+    /// Set a persistent campaign counter.
+    SetPersistentCounter(String, i64),
+    /// Move an explore scene's clock forward by this many hours.
+    AdvanceClock(f32),
+    /// The hero is busy: a progress bar with a label, no movement, for this long.
+    Busy { seconds: f32, label: String },
+    /// Pause the script.
+    Wait(f32),
+    /// Run an explore cutscene by id. It blocks free movement until done.
+    PlayCutscene(String),
+    /// Hide an explore interactable or NPC by id.
+    Hide(String),
+    /// Show an explore interactable or NPC by id.
+    Show(String),
+    /// Walk an explore NPC to a tile. With `wait`, the script waits for arrival.
+    MoveNpc {
+        npc: String,
+        to: GridPos,
+        #[serde(default)]
+        wait: bool,
+    },
+    /// Walk the scene's hero to a tile. With `wait`, the script waits for arrival.
+    MoveHero {
+        to: GridPos,
+        #[serde(default)]
+        wait: bool,
+    },
+    /// Point the camera at something until the next `CameraFocus`.
+    CameraFocus(FocusTarget),
+    /// Fade the screen toward black: `to` is the final opacity (0 clear, 1 black).
+    Fade { to: f32, seconds: f32 },
+    /// A full-screen title card with centred text.
+    Card { text: String, seconds: f32 },
+    /// End the mission now.
+    EndMission {
+        result: MissionOutcome,
+        #[serde(default)]
+        reason: String,
+    },
+    /// Run `then` when `when` holds, otherwise `otherwise`.
+    If {
+        when: TriggerCondition,
+        then: Vec<TriggerAction>,
+        #[serde(default)]
+        otherwise: Vec<TriggerAction>,
+    },
+}
+
+impl TriggerAction {
+    /// Visit this action and every action nested inside it (If branches,
+    /// Choice options), depth first.
+    pub fn visit<'a>(&'a self, f: &mut dyn FnMut(&'a TriggerAction)) {
+        f(self);
+        match self {
+            TriggerAction::If {
+                then, otherwise, ..
+            } => {
+                for a in then.iter().chain(otherwise) {
+                    a.visit(f);
+                }
+            }
+            TriggerAction::Choice { options, .. } => {
+                for a in options.iter().flat_map(|o| &o.effects) {
+                    a.visit(f);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+impl TriggerCondition {
+    /// Visit this condition and every nested condition, depth first.
+    pub fn visit<'a>(&'a self, f: &mut dyn FnMut(&'a TriggerCondition)) {
+        f(self);
+        match self {
+            TriggerCondition::All(cs) | TriggerCondition::Any(cs) => {
+                for c in cs {
+                    c.visit(f);
+                }
+            }
+            TriggerCondition::Not(c) => c.visit(f),
+            _ => {}
+        }
+    }
 }
 
 /// What mission comes after this one.
@@ -404,22 +582,26 @@ impl NextMission {
 // ---------------------------------------------------------------------------
 
 /// A single line of dialogue.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DialogueLine {
     /// Speaker name (e.g. "Kelpie", "Le Chat").
     pub speaker: String,
     /// The dialogue text.
     pub text: String,
     /// Voice style affects rendering.
+    #[serde(default)]
     pub voice_style: VoiceStyle,
-    /// Portrait asset key (e.g. "portrait_kelpie"). Empty string = no portrait.
+    /// Portrait asset key (e.g. "portrait_kelpie"). Empty string = no portrait;
+    /// explore scenes fill it from their `speakers` table.
+    #[serde(default)]
     pub portrait: String,
 }
 
 /// How dialogue is rendered/styled.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum VoiceStyle {
     /// Normal character speech.
+    #[default]
     Normal,
     /// AI voice — rendered with distortion/static effect.
     AiVoice,
@@ -480,7 +662,24 @@ impl MissionDefinition {
         // Single pass over triggers: check dialogue indices, wave refs, objective refs,
         // and mutator index bounds.
         for trigger in &self.triggers {
+            let mut nested = Vec::new();
             for action in &trigger.actions {
+                action.visit(&mut |a| nested.push(a));
+            }
+            let mut conditions = Vec::new();
+            trigger.condition.visit(&mut |c| conditions.push(c));
+            for c in conditions {
+                if matches!(
+                    c,
+                    TriggerCondition::TimesSeen { .. } | TriggerCondition::HourBetween { .. }
+                ) {
+                    errors.push(format!(
+                        "Trigger '{}' uses {:?}, which only works in explore scenes",
+                        trigger.id, c
+                    ));
+                }
+            }
+            for action in nested {
                 match action {
                     TriggerAction::ShowDialogue(indices) => {
                         for &idx in indices {
@@ -520,11 +719,39 @@ impl MissionDefinition {
                             ));
                         }
                     }
+                    TriggerAction::PlayCutscene(_)
+                    | TriggerAction::Hide(_)
+                    | TriggerAction::Show(_)
+                    | TriggerAction::MoveNpc { .. }
+                    | TriggerAction::MoveHero { .. }
+                    | TriggerAction::SayAs { .. }
+                    | TriggerAction::AdvanceClock(_) => {
+                        errors.push(format!(
+                            "Trigger '{}' uses {:?}, which only works in explore scenes",
+                            trigger.id, action
+                        ));
+                    }
                     TriggerAction::SetFlag(_)
                     | TriggerAction::PanCamera(_)
                     | TriggerAction::SetPersistentFlag(_)
                     | TriggerAction::SetTerrain { .. }
-                    | TriggerAction::AreaDamage { .. } => {}
+                    | TriggerAction::AreaDamage { .. }
+                    | TriggerAction::Say(_)
+                    | TriggerAction::Dialogue(_)
+                    | TriggerAction::Choice { .. }
+                    | TriggerAction::ClearFlag(_)
+                    | TriggerAction::ClearPersistentFlag(_)
+                    | TriggerAction::AddCounter(..)
+                    | TriggerAction::SetCounter(..)
+                    | TriggerAction::AddPersistentCounter(..)
+                    | TriggerAction::SetPersistentCounter(..)
+                    | TriggerAction::Busy { .. }
+                    | TriggerAction::Wait(_)
+                    | TriggerAction::CameraFocus(_)
+                    | TriggerAction::Fade { .. }
+                    | TriggerAction::Card { .. }
+                    | TriggerAction::EndMission { .. }
+                    | TriggerAction::If { .. } => {}
                 }
             }
         }
@@ -1901,10 +2128,12 @@ mod tests {
                 ..
             }
         )));
-        // HeroReachesPos objective
-        assert!(mission.objectives.iter().any(|o| matches!(
+        // Regression: a HeroReachesPos objective ended the mission on the same
+        // tick Kell reached Claude, before her dialogue could play. The
+        // explore scene completes this objective after the dialogue.
+        assert!(mission.objectives.iter().all(|o| matches!(
             o.condition,
-            ObjectiveCondition::HeroReachesPos { .. }
+            ObjectiveCondition::Manual
         )));
         // Claude dialogue
         assert_eq!(mission.dialogue.len(), 5);

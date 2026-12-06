@@ -28,7 +28,7 @@ use cc_sim::resources::{
 };
 
 use crate::cutscene::CutsceneCamera;
-use crate::dream::{DreamEntity, DreamOfficeState};
+use crate::dream::DreamEntity;
 use crate::dream_strait::StraitInput;
 use crate::input::InputMode;
 use crate::renderer::{fog, minimap, props, projectiles, rally_flag, tilemap, vfx, voice_ping};
@@ -130,6 +130,15 @@ pub fn load_mission_definition(id: &str) -> Result<MissionDefinition, String> {
 }
 
 /// Every mission file in the campaign directory (demos included), sorted by id.
+/// The missions a player can reach: every id except the `demo_` and `test_`
+/// fixtures.
+pub fn campaign_mission_ids() -> Vec<String> {
+    all_mission_ids()
+        .into_iter()
+        .filter(|id| !id.starts_with("demo_") && !id.starts_with("test_"))
+        .collect()
+}
+
 pub fn all_mission_ids() -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(campaign_dir()) else {
         return Vec::new();
@@ -454,7 +463,7 @@ fn reset_session_resources(world: &mut World, ai_player: Option<u8>) {
     reset_if_present::<DebriefState>(world);
     reset_if_present::<BriefingTypewriter>(world);
     reset_if_present::<ActTitleTimer>(world);
-    reset_if_present::<DreamOfficeState>(world);
+    // Explore scenes rebuild their own state per mission (explore::explore_lifecycle).
     // The Strait resets its own sim per attempt (dream_strait::strait_lifecycle).
     reset_if_present::<StraitInput>(world);
     reset_if_present::<InputMode>(world);
@@ -584,7 +593,6 @@ mod tests {
             .init_resource::<fog::FogOfWar>()
             .init_resource::<DialogueState>()
             .init_resource::<DebriefState>()
-            .init_resource::<DreamOfficeState>()
             .init_resource::<crate::renderer::zoom_lod::ZoomTier>()
             .insert_resource(crate::setup::TeamMaterials {
                 player: Handle::default(),
@@ -622,7 +630,9 @@ mod tests {
     fn every_campaign_mission_starts_clean_back_to_back() {
         let mut app = headless_app();
         let ids = all_mission_ids();
-        assert_eq!(ids.len(), 30, "expected 30 mission files, found {ids:?}");
+        for must in ["prologue", "act1_m1_pond_defense", "act5_m5_epilogue", "dream_office", "dream_strait"] {
+            assert!(ids.iter().any(|id| id == must), "{must} missing from {ids:?}");
+        }
 
         let mut previous: HashSet<Entity> = HashSet::new();
         for id in &ids {
@@ -699,13 +709,11 @@ mod tests {
     }
 
     /// The briefing freezes the clock, so the prologue's AtTick(1) opening
-    /// and the office's AtTick(5) Rex/Kell conversation play after BEGIN.
+    /// plays after BEGIN. (The office's opening is an explore cutscene now;
+    /// scenarios/bug_opening_dialogue_after_briefing.ron covers it.)
     #[test]
     fn opening_dialogue_plays_after_the_briefing() {
-        for (id, trigger, ticks) in [
-            ("prologue", "opening_dialogue", 1),
-            ("dream_office", "opening_dialogue", 5),
-        ] {
+        for (id, trigger, ticks) in [("prologue", "opening_dialogue", 1)] {
             let mut app = headless_app();
             app.world_mut()
                 .resource_mut::<PendingMissionRequest>()

@@ -1,0 +1,28 @@
+// Regression (lifecycle round 1): the office kept running behind the pause menu, so a work
+// session (and the pass-out) finished under PAUSED. Start a work session at the desk, pause at
+// once, wait, and the session must not have finished; unpause and it does.
+Scenario(
+    args: ["--demo", "dream", "office"],
+    timeout_secs: 240,
+    steps: [
+        WaitUntil(LoadingDone, 900),
+        WaitUntil(TextVisible("BEGIN MISSION"), 10),
+        Click(UiText("BEGIN MISSION")),
+        WaitUntil(Phase(InMission), 5),
+        WaitUntil(SimTick(6), 5),
+        PressUntil(Space, Not(DialogueActive), 40),
+        Click(Grid(47, 30)),
+        WaitUntil(HeroNear(KellFisher, 47, 30, 1.5), 30),
+        WaitUntil(TextVisible("[F]  Work"), 5),
+        Key(KeyF),
+        WaitFrames(2),
+        Key(Escape),
+        WaitUntil(TextVisible("PAUSED"), 2),
+        Wait(6),
+        Assert(Counter(name: "work_sessions", op: Eq, value: 0)),
+        Shot("01_paused_mid_session"),
+        Key(Escape),
+        WaitUntil(Counter(name: "work_sessions", op: Eq, value: 1), 6),
+        Shot("02_session_done_after_unpause"),
+    ],
+)

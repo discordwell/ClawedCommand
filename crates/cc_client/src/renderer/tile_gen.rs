@@ -11,7 +11,7 @@ const TILE_H: usize = 32;
 #[derive(Resource)]
 pub struct ProceduralTiles {
     /// One image handle per TerrainType (indexed by `terrain as usize`).
-    pub terrain: [Handle<Image>; 15],
+    pub terrain: [Handle<Image>; TerrainType::ALL.len()],
     /// Second water variant for animation.
     pub water_alt: Handle<Image>,
     /// Second shallows variant for animation.
@@ -20,7 +20,7 @@ pub struct ProceduralTiles {
 
 /// Generate procedural terrain tile images at startup.
 pub fn generate_terrain_tiles(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
-    let mut handles: Vec<Handle<Image>> = Vec::with_capacity(15);
+    let mut handles: Vec<Handle<Image>> = Vec::with_capacity(TerrainType::ALL.len());
 
     for terrain in TerrainType::ALL {
         let img = generate_tile_image(terrain, 0);
@@ -31,23 +31,7 @@ pub fn generate_terrain_tiles(mut commands: Commands, mut images: ResMut<Assets<
     let shallows_alt = images.add(generate_tile_image(TerrainType::Shallows, 1));
 
     commands.insert_resource(ProceduralTiles {
-        terrain: [
-            handles[0].clone(),
-            handles[1].clone(),
-            handles[2].clone(),
-            handles[3].clone(),
-            handles[4].clone(),
-            handles[5].clone(),
-            handles[6].clone(),
-            handles[7].clone(),
-            handles[8].clone(),
-            handles[9].clone(),
-            handles[10].clone(),
-            handles[11].clone(),
-            handles[12].clone(),
-            handles[13].clone(),
-            handles[14].clone(),
-        ],
+        terrain: handles.try_into().expect("one tile per TerrainType"),
         water_alt,
         shallows_alt,
     });
@@ -331,6 +315,31 @@ fn terrain_pixel(terrain: TerrainType, px: usize, py: usize, variant: u8) -> (u8
                 clamp_u8(base_b as i16 + variation + panel_line + baseboard + top_edge),
             )
         }
+        TerrainType::Sidewalk => {
+            // Square paving slabs with dark joints every 16px.
+            let joint = if px.is_multiple_of(16) || py.is_multiple_of(16) {
+                -26i16
+            } else {
+                0
+            };
+            let variation = ((noise as i16) - 128) / 14;
+            (
+                clamp_u8(196 + variation + joint),
+                clamp_u8(192 + variation + joint),
+                clamp_u8(184 + variation + joint),
+            )
+        }
+        TerrainType::Boardwalk => {
+            // Planks running across the tile, seams every 8px, staggered butt joints.
+            let seam = if py.is_multiple_of(8) { -34i16 } else { 0 };
+            let butt = if (px + (py / 8) * 13) % 40 == 0 { -28i16 } else { 0 };
+            let grain = ((fine as i16) - 128) / 9;
+            (
+                clamp_u8(150 + grain + seam + butt),
+                clamp_u8(112 + grain + seam + butt),
+                clamp_u8(74 + grain / 2 + seam + butt),
+            )
+        }
     }
 }
 
@@ -394,6 +403,21 @@ mod tests {
             let img = generate_tile_image(terrain, 0);
             assert_eq!(img.width(), TILE_W as u32);
             assert_eq!(img.height(), TILE_H as u32);
+        }
+    }
+
+    #[test]
+    fn every_terrain_gets_a_tile_handle() {
+        // Regression: the handle table was a hand-written array of 15, so a
+        // map with the 16th terrain (Sidewalk) panicked while spawning tiles.
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Image>()
+            .add_systems(Update, generate_terrain_tiles);
+        app.update();
+        let tiles = app.world().resource::<ProceduralTiles>();
+        for terrain in TerrainType::ALL {
+            assert!(tiles.terrain.get(terrain as usize).is_some(), "{terrain:?}");
         }
     }
 }

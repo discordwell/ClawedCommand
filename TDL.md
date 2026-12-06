@@ -12,6 +12,12 @@
 - [x] Post-dream "code sword IRL" mission (Lua scripting in-game) — implemented as "The Strait" DEFCON-style drone warfare interlude
 - [ ] Office prop sprites (polish pass): desk, vending machine, gym equipment, phone, bed, food, people
 
+## From the explore engine (bf/explore)
+
+- [ ] Lorraine hero sprite (`assets/sprites/heroes/lorraine_idle.png`, `_walk.png`) and portrait (`portrait_lorraine.png`). Until then she renders as the MechCommander fallback
+- [ ] NPC sprites for the office soldiers: they are coloured placeholder figures now
+- [ ] Running track sprite (`assets/sprites/dream/running_track.png`): "Go for a Run" uses a marker
+
 ## From Strait Dream Sequence (DEFCON Interlude)
 
 - [ ] DEFCON map background — dark navy, glowing coastline contours (or generated from terrain data)
