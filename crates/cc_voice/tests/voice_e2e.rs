@@ -13,7 +13,7 @@ use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::*;
 use cc_core::coords::{GridPos, WorldPos};
 use cc_core::map::GameMap;
-use cc_sim::resources::{CommandQueue, MapResource, VoiceOverride};
+use cc_sim::resources::{CommandQueue, ControlGroups, MapResource, VoiceOverride};
 use cc_voice::events::VoiceOutcome;
 use cc_voice::status::Availability;
 use cc_voice::{VoiceAssetRoot, VoiceConfig, VoiceInput, VoicePlugin, VoiceScene, VoiceStatus};
@@ -81,6 +81,7 @@ fn tts_clips_become_commands_through_the_real_pipeline() {
         ..VoiceConfig::default()
     });
     app.insert_resource(CommandQueue::default())
+        .insert_resource(ControlGroups::default())
         .insert_resource(VoiceOverride::default())
         .insert_resource(MapResource {
             map: GameMap::new(64, 64),

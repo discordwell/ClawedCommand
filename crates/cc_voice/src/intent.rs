@@ -3,9 +3,10 @@
 //! Voice grammar: `[unit_selector]* [agent_command] [object] [direction]?`
 //! ("hissers attack", "move north", "build a cat tree", "set group two").
 //!
-//! The default target is all of the player's units. An unknown word in front
-//! of the verb is a unit name we failed to hear, so the command does nothing
-//! rather than widen to every unit.
+//! The default target is all of the player's units. A word in front of the
+//! verb that names no units and is no lead-in ("hey", "okay") is a unit name
+//! we failed to hear, so the command does nothing rather than widen to every
+//! unit.
 use bevy::ecs::system::SystemParam;
 use bevy::ecs::world::EntityWorldMut;
 use bevy::prelude::*;
@@ -21,7 +22,7 @@ use cc_core::components::{
 use cc_core::coords::GridPos;
 use cc_core::status_effects::{StatusEffectId, StatusEffects, StatusInstance};
 use cc_sim::ai::fsm::{FactionMap, faction_map};
-use cc_sim::resources::MapResource;
+use cc_sim::resources::{ControlGroups, MapResource};
 
 use crate::events::{NOT_CAUGHT, VoiceCommandEvent, VoiceOutcome, VoicePingRequest};
 use crate::grammar::VoiceScene;
@@ -467,8 +468,28 @@ const RTS_PHRASES: &[(&[&str], &[&str])] = &[
     (&["open", "fire"], &["attack"]),
     (&["fire"], &["attack"]),
     (&["control", "group"], &["group"]),
+    (&["come", "on"], &[]),
     // Whisper writes the name for the verb: "mousers, Scott west".
     (&["scott"], &["scout"]),
+];
+
+/// Words that may open a command without naming anyone: greetings,
+/// hesitations, politeness ("hey", "uh", "please", "now"). Any other word in
+/// front of the verb has to name units, or the command stops.
+const LEAD_IN_WORDS: &[&str] = &[
+    "hey", "yo", "okay", "ok", "alright", "right", "yeah", "please", "now", "uh", "um", "uhh",
+    "umm", "er", "oh", "well", "so", "then", "just", "quick", "quickly", "fast", "lets", "let",
+    "come", "get",
+];
+
+/// Words that address all of the player's units ("guys", "troops").
+const GROUP_NOUNS: &[&str] = &["guys", "units", "unit", "troops", "team", "squad", "cats", "kitties"];
+
+/// Words that point at units named right after them ("the hissers", "you
+/// guys", "those chonks"). In front of the verb with no name after them,
+/// the name was misheard: "yowlers attack" comes back as "your attack".
+const DETERMINERS: &[&str] = &[
+    "a", "an", "the", "my", "our", "your", "you", "this", "that", "these", "those", "every",
 ];
 
 /// Words Whisper writes for a spoken control-group number right after "group".
@@ -507,7 +528,8 @@ pub struct ParsedVoiceCommand {
     pub ability: Option<AbilityId>,
     pub upgrade: Option<UpgradeCategory>,
     pub group_number: Option<u8>,
-    /// First unknown word before the verb: a unit name we failed to hear.
+    /// First word before the verb that names nobody: a unit name we failed
+    /// to hear. See [`parse_voice_command`].
     pub unknown_subject: Option<String>,
     /// First unknown word after the verb.
     pub unknown_object: Option<String>,
@@ -541,9 +563,22 @@ impl ParsedVoiceCommand {
             && self.group_number.is_some()
     }
 
+    /// True when "group N" picks the units ("group one attack"), not when it
+    /// is the group being assigned ("set group one").
+    pub fn selects_control_group(&self) -> bool {
+        self.selector == Some(SelectorKind::Group) && self.action != Some(AgentAction::SetGroup)
+    }
+
     /// Who the command addresses, for the HUD: "Hissers", "All units", "Army".
     pub fn scope_label(&self) -> String {
         let units = |all: &str| self.unit_filter.map_or(all.to_string(), unit_group_label);
+        if self.selects_control_group() {
+            let group = self.group_number.map_or("Group".into(), |n| format!("Group {n}"));
+            return match self.unit_filter {
+                Some(kind) => format!("{group} {}", unit_group_label(kind).to_lowercase()),
+                None => group,
+            };
+        }
         match self.selector {
             Some(SelectorKind::Selected) => "Selected".into(),
             Some(SelectorKind::Workers) => "Workers".into(),
@@ -676,6 +711,13 @@ pub fn parse_voice_text(text: &str) -> ParsedVoiceCommand {
 /// ("hissers" -> "hisser"). Unknown words get a fuzzy match against the unit
 /// names in `roster` ("hisers" -> hisser), alone or joined with the next word
 /// ("cat napper" -> catnapper). Keeps the first word of each role.
+///
+/// In front of the verb, a word must name units (a unit name, a selector
+/// such as "army" or "group 2", a group noun such as "guys") or be a lead-in
+/// ("hey", "okay", "please"). Anything else, including a pronoun, a
+/// building, or a determiner with no name after it, is a unit name Whisper
+/// got wrong ("hissers attack" heard as "This is attack."), recorded in
+/// `unknown_subject` so the command stops instead of reaching every unit.
 pub fn parse_voice_command(text: &str, roster: &[UnitKind]) -> ParsedVoiceCommand {
     let tokens = apply_phrases(&tokenize(text), RTS_PHRASES);
     let fuzzy_names: Vec<(&str, UnitKind)> = UNIT_NAMES
@@ -685,9 +727,12 @@ pub fn parse_voice_command(text: &str, roster: &[UnitKind]) -> ParsedVoiceComman
         .collect();
 
     let mut result = ParsedVoiceCommand::default();
+    // A determiner in front of the verb still waiting for the name it points at.
+    let mut dangling_determiner: Option<&str> = None;
     let mut i = 0;
     while i < tokens.len() {
         let token = tokens[i].as_str();
+        let before_verb = result.action.is_none();
         let homophone = (i > 0 && tokens[i - 1] == "group")
             .then(|| GROUP_NUMBER_HOMOPHONES.iter().find(|(w, _)| *w == token))
             .flatten();
@@ -713,15 +758,20 @@ pub fn parse_voice_command(text: &str, roster: &[UnitKind]) -> ParsedVoiceComman
             }
             KeywordRole::UnitName(kind) => {
                 result.unit_filter.get_or_insert(kind);
+                dangling_determiner = None;
             }
             KeywordRole::Selector(sel) => {
                 result.selector.get_or_insert(sel);
+                dangling_determiner = None;
             }
             KeywordRole::Direction(dir) => {
                 result.direction.get_or_insert(dir);
             }
             KeywordRole::Building(bk) => {
                 result.building.get_or_insert(bk);
+                if before_verb {
+                    result.unknown_subject.get_or_insert_with(|| token.to_string());
+                }
             }
             KeywordRole::Ability(id) => {
                 result.ability.get_or_insert(id);
@@ -730,6 +780,9 @@ pub fn parse_voice_command(text: &str, roster: &[UnitKind]) -> ParsedVoiceComman
             }
             KeywordRole::Upgrade(cat) => {
                 result.upgrade.get_or_insert(cat);
+                if before_verb {
+                    result.unknown_subject.get_or_insert_with(|| token.to_string());
+                }
             }
             KeywordRole::GroupNumber(n) => {
                 result.group_number.get_or_insert(n);
@@ -737,17 +790,29 @@ pub fn parse_voice_command(text: &str, roster: &[UnitKind]) -> ParsedVoiceComman
             // "cancel" throws away everything said before it.
             KeywordRole::Meta(MetaAction::Cancel) => {
                 result = ParsedVoiceCommand::default();
+                dangling_determiner = None;
             }
-            KeywordRole::Unrecognized if !is_filler(token) && token.parse::<u32>().is_err() => {
-                let slot = if result.action.is_none() {
-                    &mut result.unknown_subject
-                } else {
-                    &mut result.unknown_object
-                };
-                slot.get_or_insert_with(|| token.to_string());
+            KeywordRole::Unrecognized if token.parse::<u32>().is_ok() => {}
+            KeywordRole::Unrecognized if before_verb => {
+                if GROUP_NOUNS.contains(&token) {
+                    dangling_determiner = None;
+                } else if DETERMINERS.contains(&token) {
+                    dangling_determiner.get_or_insert(token);
+                } else if !LEAD_IN_WORDS.contains(&token) {
+                    result.unknown_subject.get_or_insert_with(|| token.to_string());
+                }
+            }
+            KeywordRole::Unrecognized if !is_filler(token) => {
+                result.unknown_object.get_or_insert_with(|| token.to_string());
             }
             // Conjunctions, other meta words, ignored words, fillers.
             _ => {}
+        }
+        if before_verb
+            && result.action.is_some()
+            && let Some(word) = dangling_determiner.take()
+        {
+            result.unknown_subject.get_or_insert_with(|| word.to_string());
         }
     }
 
@@ -1107,6 +1172,7 @@ pub struct VoiceWorld<'w, 's> {
         )>,
     >,
     player_buildings: Query<'w, 's, (Entity, &'static Position, &'static Owner, &'static Building)>,
+    control_groups: Res<'w, ControlGroups>,
     map_res: Res<'w, MapResource>,
     cursor_grid: Res<'w, CursorGridPos>,
     status_query: Query<'w, 's, Option<&'static StatusEffects>, Without<Dead>>,
@@ -1242,6 +1308,20 @@ fn resolve_voice_command(
     let of_kind = |kind: UnitKind| parsed.unit_filter.is_none_or(|f| unit_name_matches(f, kind));
 
     let (entities, unit_ids): (Vec<Entity>, Vec<EntityId>) = match parsed.selector {
+        Some(SelectorKind::Group) if parsed.selects_control_group() => {
+            let group = parsed.group_number.ok_or("which group?")?;
+            let members = w
+                .control_groups
+                .groups
+                .get(group as usize)
+                .map_or(&[][..], Vec::as_slice);
+            own_units()
+                .filter(|(e, ut, _, _)| {
+                    of_kind(ut.kind) && members.contains(&EntityId(e.to_bits()))
+                })
+                .map(|(e, _, _, _)| (e, EntityId(e.to_bits())))
+                .unzip()
+        }
         Some(SelectorKind::Selected) => w
             .selected_units
             .iter()
