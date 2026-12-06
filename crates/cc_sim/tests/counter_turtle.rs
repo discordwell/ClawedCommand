@@ -409,35 +409,31 @@ fn grease_monkey_junk_mortar_immobilizes() {
 }
 
 /// Target acquisition uses range_multiplier for scan radius.
-/// Catnapper base range = 2. Without SiegeNap, can't reach at dist 2.5.
-/// With SiegeNap (×1.43 → effective ~2.86), should acquire.
+/// Catnapper base range = 4 (balance 2026-12). Without SiegeNap it can't reach
+/// an enemy at distance 5; with SiegeNap (x1.43 -> ~5.72) it acquires.
 #[test]
 fn range_multiplier_target_acquisition() {
     let (mut world, mut schedule) = make_sim();
     let catnapper = spawn_unit(&mut world, GridPos::new(10, 10), 0, UnitKind::Catnapper);
 
-    // First, verify the catnapper CANNOT acquire an enemy at distance ~2.24 without siege nap
-    // Place enemy at (12, 11) → dist = sqrt(4+1) = 2.24. Base range 2, so 2.24 > 2 → no acquire
-    // Actually let's use dist exactly > 2 but < 2.86
-    // Enemy at (10+2, 10+1) = (12, 11): dist_sq = 4+1 = 5, range_sq = 4: 5 > 4 → no acquire
-    let enemy = spawn_unit(&mut world, GridPos::new(12, 11), 1, UnitKind::Chonk);
+    // Enemy at (15, 10): dist_sq 25 > range_sq 16, so no acquire yet.
+    let enemy = spawn_unit(&mut world, GridPos::new(15, 10), 1, UnitKind::Chonk);
 
-    // Run without SiegeNap — should NOT acquire (dist 2.24 > range 2)
     run_ticks(&mut world, &mut schedule, 3);
     let has_target_before = world.get::<AttackTarget>(catnapper).is_some();
     assert!(
         !has_target_before,
-        "Catnapper should NOT acquire target at dist 2.24 with base range 2"
+        "Catnapper should NOT acquire target at dist 5 with base range 4"
     );
 
-    // Now activate SiegeNap (effective range ~2.86, 2.86² = 8.18 > 5)
+    // Now activate SiegeNap (effective range ~5.72, 5.72^2 = 32.7 > 25)
     issue_ability(&mut world, catnapper, 2);
     run_ticks(&mut world, &mut schedule, 3);
 
     let has_target_after = world.get::<AttackTarget>(catnapper).is_some();
     assert!(
         has_target_after,
-        "Siege-napping Catnapper should acquire target at dist 2.24 (effective range ~2.86)"
+        "Siege-napping Catnapper should acquire target at dist 5 (effective range ~5.72)"
     );
     let _ = enemy;
 }
