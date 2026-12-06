@@ -65,7 +65,10 @@ fn play(path: &str, objective: GridPos, max_ticks: u64) -> Run {
         .run_system_once(mission_setup_system)
         .expect("mission setup");
     app.world_mut().resource_mut::<CampaignState>().phase = CampaignPhase::InMission;
-    let mut seen = [std::collections::HashSet::new(), std::collections::HashSet::new()];
+    let mut seen = [
+        std::collections::HashSet::new(),
+        std::collections::HashSet::new(),
+    ];
     let mut tick = 0;
     while tick < max_ticks {
         step(&mut app);

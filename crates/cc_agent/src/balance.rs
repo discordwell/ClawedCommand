@@ -176,14 +176,13 @@ mod tests {
                             break;
                         };
                         let (p0, p1) = if a_is_p0 { (a, b) } else { (b, a) };
-                        let result =
-                            play_league_match(
-                                &entrants[p0],
-                                &entrants[p1],
-                                seed,
-                                MapTemplate::Valley,
-                                max_ticks,
-                            );
+                        let result = play_league_match(
+                            &entrants[p0],
+                            &entrants[p1],
+                            seed,
+                            MapTemplate::Valley,
+                            max_ticks,
+                        );
                         let a_player = if a_is_p0 { 0 } else { 1 };
                         let a_score = match result.outcome {
                             MatchOutcome::Victory { winner, .. } if winner == a_player => 1.0,
@@ -213,15 +212,17 @@ mod tests {
             .collect()
     }
 
-    /// Before the December 2026 pass, clawed/ranged and clawed/swarm won
-    /// every game against every strategy of the other factions. A strategy
-    /// with a winning record against every other entrant is that bug back.
+    /// Before the December 2026 pass the Clawed won about 0.95 of their
+    /// games against every other faction on the skirmish map, and
+    /// clawed/ranged had a winning record against every other strategy.
+    /// Either coming back is a balance bug.
     #[test]
-    fn no_strategy_beats_every_other_entrant() {
+    fn no_faction_or_strategy_dominates() {
         let strategies = [
             "clawed/ranged.lua",
             "clawed/swarm.lua",
             "catgpt/hold.lua",
+            "seekers/hold.lua",
             "murder/hold.lua",
             "llama/timing.lua",
         ];
@@ -230,17 +231,36 @@ mod tests {
             .map(|s| Strategy::load(strong_dir().join(s).to_str().unwrap()))
             .collect();
         let scores = mini_league(&entrants, &[1, 2], 6000);
+        for (e, row) in entrants.iter().zip(&scores) {
+            let row: Vec<String> = row.iter().map(|s| format!("{s:.2}")).collect();
+            println!("{:<16} {row:?}", e.name);
+        }
+
+        let mut faction: std::collections::BTreeMap<&str, (f64, u32)> = Default::default();
+        for (a, row) in scores.iter().enumerate() {
+            for (b, &s) in row.iter().enumerate() {
+                if entrants[a].faction != entrants[b].faction {
+                    let f = faction.entry(entrants[a].faction.as_str()).or_default();
+                    f.0 += s;
+                    f.1 += 1;
+                }
+            }
+        }
+        for (f, (sum, n)) in faction {
+            let mean = sum / n as f64;
+            println!("{f} {mean:.2}");
+            assert!(
+                mean <= 0.8,
+                "{f} scores {mean:.2} against the other factions"
+            );
+        }
+
         for (a, row) in scores.iter().enumerate() {
             let beats_all = row.iter().enumerate().all(|(b, &s)| b == a || s > 0.5);
             assert!(
                 !beats_all,
-                "{} has a winning record against every other entrant: {:?}",
-                entrants[a].name,
-                entrants
-                    .iter()
-                    .zip(row)
-                    .map(|(e, s)| format!("{} {s:.2}", e.name))
-                    .collect::<Vec<_>>()
+                "{} has a winning record against every other entrant",
+                entrants[a].name
             );
         }
     }

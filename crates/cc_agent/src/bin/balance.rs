@@ -127,7 +127,14 @@ mod harness_main {
                     .iter()
                     .map(|s| Strategy::load(s))
                     .collect();
-                league(&strategies, &parse_seeds(&seeds), map, max_ticks, threads, out);
+                league(
+                    &strategies,
+                    &parse_seeds(&seeds),
+                    map,
+                    max_ticks,
+                    threads,
+                    out,
+                );
             }
             Mode::Fights {
                 armies,
