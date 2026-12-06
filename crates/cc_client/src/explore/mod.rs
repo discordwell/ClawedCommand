@@ -11,13 +11,14 @@
 mod npc;
 mod ui;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
 use bevy::prelude::*;
 
 use cc_core::commands::{EntityId, GameCommand};
-use cc_core::components::{HeroIdentity, MovementSpeed, Owner, Position, Selected};
+use cc_core::components::{HeroIdentity, MoveTarget, MovementSpeed, Owner, Path, Position, Selected};
+use cc_core::map::GameMap;
 use cc_core::coords::{GridPos, WorldPos, world_to_screen};
 use cc_core::explore::{
     Ctx, ExploreOutput, ExploreRuntime, ExploreScene, Focus, ScriptStore,
@@ -84,7 +85,58 @@ pub struct SayBubble {
     pub who: Option<String>,
     pub speaker: String,
     pub text: String,
+    /// Seconds until it shows: a later line from the same speaker in the
+    /// same tick waits for the one before it.
+    pub delay: f32,
     pub left: f32,
+}
+
+impl SayBubble {
+    pub fn shown(&self) -> bool {
+        self.delay <= 0.0
+    }
+}
+
+/// Add a line over someone's head. A line replaces what that speaker was
+/// saying, except one from the same tick (`said_this_tick`), which queues
+/// behind it so both are read.
+fn push_say(
+    says: &mut Vec<SayBubble>,
+    said_this_tick: &mut Vec<Option<String>>,
+    who: Option<String>,
+    speaker: String,
+    text: String,
+) {
+    let delay = if said_this_tick.contains(&who) {
+        says.iter()
+            .filter(|b| b.who == who)
+            .map(|b| b.delay.max(0.0) + b.left)
+            .fold(0.0, f32::max)
+    } else {
+        says.retain(|b| b.who != who);
+        said_this_tick.push(who.clone());
+        0.0
+    };
+    let left = (2.0 + text.chars().count() as f32 * 0.06).clamp(3.0, 8.0);
+    says.push(SayBubble {
+        who,
+        speaker,
+        text,
+        delay,
+        left,
+    });
+}
+
+/// Run the timers of lines over heads.
+fn tick_says(says: &mut Vec<SayBubble>, dt: f32) {
+    for b in says.iter_mut() {
+        if b.shown() {
+            b.left -= dt;
+        } else {
+            b.delay -= dt;
+        }
+    }
+    says.retain(|b| b.left > 0.0);
 }
 
 /// An open choice prompt.
@@ -271,12 +323,12 @@ pub fn screen_dir_to_grid(up: bool, down: bool, left: bool, right: bool) -> (i32
 }
 
 fn explore_hero_keys(
+    mut commands: Commands,
     keys: Res<ButtonInput<KeyCode>>,
     mut state: ResMut<ExploreState>,
     dialogue: Res<DialogueState>,
     heroes: Query<&Position>,
     map: Res<cc_sim::resources::MapResource>,
-    mut queue: ResMut<CommandQueue>,
 ) {
     if !state.player_can_move() || dialogue.active {
         state.last_step_target = None;
@@ -289,43 +341,76 @@ fn explore_hero_keys(
         return;
     };
     let p = |k: KeyCode| keys.pressed(k);
-    let (dx, dy) = screen_dir_to_grid(
+    let dir = screen_dir_to_grid(
         p(KeyCode::KeyW) || p(KeyCode::ArrowUp),
         p(KeyCode::KeyS) || p(KeyCode::ArrowDown),
         p(KeyCode::KeyA) || p(KeyCode::ArrowLeft),
         p(KeyCode::KeyD) || p(KeyCode::ArrowRight),
     );
-    let here = pos.world.to_grid();
-    if (dx, dy) == (0, 0) {
-        if let Some(_) = state.last_step_target.take() {
-            queue.push(GameCommand::Move {
-                unit_ids: vec![EntityId::from_entity(hero)],
-                target: here,
-            });
+    let target = if dir == (0, 0) {
+        // Released: stop on the nearest tile.
+        if state.last_step_target.take().is_none() {
+            return;
         }
-        return;
-    }
-    // Aim two tiles ahead; slide along walls when the straight step is blocked.
-    let candidates = [(dx, dy), (dx, 0), (0, dy)];
-    let target = candidates
-        .iter()
-        .filter(|(x, y)| (*x, *y) != (0, 0))
+        let nearest = nearest_tile(pos.world);
+        if map.map.is_passable(nearest) { nearest } else { pos.world.to_grid() }
+    } else {
+        let Some(t) = wasd_target(&map.map, pos.world, dir) else {
+            return;
+        };
+        if state.last_step_target == Some(t) {
+            return;
+        }
+        state.last_step_target = Some(t);
+        t
+    };
+    // Steer the hero straight at the target, not through the sim's per-tile
+    // path. Each waypoint the sim reaches costs part of a tick, and walking
+    // screen-down reached one per tile while other keys did not, so S was a
+    // fifth slower.
+    commands.entity(hero).insert((
+        MoveTarget {
+            target: WorldPos::from_grid(target),
+        },
+        Path {
+            waypoints: VecDeque::from([target]),
+        },
+    ));
+}
+
+/// The tile the hero stands closest to.
+fn nearest_tile(p: WorldPos) -> GridPos {
+    let half = Fixed::from_num(0.5);
+    WorldPos::new(p.x + half, p.y + half).to_grid()
+}
+
+/// Where WASD steers the hero: two tiles ahead along the line it can walk
+/// straight, sliding along a wall when the straight way is blocked.
+fn wasd_target(map: &GameMap, from: WorldPos, (dx, dy): (i32, i32)) -> Option<GridPos> {
+    // The nearest tile, not the floored one: flooring moves the target early
+    // on falling axes only, which bent diagonal walks into a zigzag.
+    let here = nearest_tile(from);
+    [(dx, dy), (dx, 0), (0, dy)]
+        .into_iter()
+        .filter(|d| *d != (0, 0))
         .find_map(|(x, y)| {
-            [2, 1].into_iter().find_map(|n| {
-                let t = GridPos::new(here.x + x * n, here.y + y * n);
-                let step = GridPos::new(here.x + x, here.y + y);
-                (map.map.is_passable(step) && map.map.is_passable(t)).then_some(t)
-            })
-        });
-    if let Some(target) = target
-        && state.last_step_target != Some(target)
-    {
-        state.last_step_target = Some(target);
-        queue.push(GameCommand::Move {
-            unit_ids: vec![EntityId::from_entity(hero)],
-            target,
-        });
-    }
+            [2, 1]
+                .into_iter()
+                .map(|n| GridPos::new(here.x + x * n, here.y + y * n))
+                .find(|t| straight_way_clear(map, from, *t))
+        })
+}
+
+/// Every tile the straight line from `from` to `to` crosses is passable.
+fn straight_way_clear(map: &GameMap, from: WorldPos, to: GridPos) -> bool {
+    let (fx, fy) = (from.x.to_num::<f32>(), from.y.to_num::<f32>());
+    let (tx, ty) = (to.x as f32, to.y as f32);
+    let steps = ((tx - fx).abs().max((ty - fy).abs()) * 8.0).ceil().max(1.0) as i32;
+    (0..=steps).all(|i| {
+        let t = i as f32 / steps as f32;
+        let g = GridPos::new((fx + (tx - fx) * t).floor() as i32, (fy + (ty - fy) * t).floor() as i32);
+        map.is_passable(g)
+    })
 }
 
 /// Feed input and world facts to the runtime and collect its outputs.
@@ -403,17 +488,11 @@ fn explore_tick(
     let outputs = runtime.take_outputs();
     state.runtime = Some(runtime);
 
+    let mut said_this_tick = Vec::new();
     for out in outputs {
         match out {
             ExploreOutput::Say { who, speaker, text } => {
-                state.says.retain(|b| b.who != who);
-                let left = (2.0 + text.chars().count() as f32 * 0.06).clamp(3.0, 8.0);
-                state.says.push(SayBubble {
-                    who,
-                    speaker,
-                    text,
-                    left,
-                });
+                push_say(&mut state.says, &mut said_this_tick, who, speaker, text);
             }
             ExploreOutput::Dialogue(lines) => {
                 // The dialogue box takes over from lines over heads.
@@ -496,10 +575,7 @@ fn explore_tick(
 
     // Timers for presentation.
     let dt = time.delta_secs();
-    for b in state.says.iter_mut() {
-        b.left -= dt;
-    }
-    state.says.retain(|b| b.left > 0.0);
+    tick_says(&mut state.says, dt);
     if let Some((_, _, left)) = state.busy.as_mut() {
         *left -= dt;
     }
@@ -590,6 +666,104 @@ mod tests {
         // Up + right on screen is straight along -y on the grid.
         assert_eq!(screen_dir_to_grid(true, false, false, true), (0, -1));
         assert_eq!(screen_dir_to_grid(true, true, false, false), (0, 0));
+    }
+
+    /// Grid tiles walked in `ticks` sim ticks with one key held, on open
+    /// ground, at 3.5 tiles/s.
+    fn walked(key: KeyCode, ticks: usize) -> f32 {
+        use cc_core::components::Velocity;
+        let mut app = App::new();
+        app.insert_resource(cc_sim::resources::MapResource {
+            map: GameMap::new(64, 64),
+        });
+        app.init_resource::<DialogueState>();
+        // The sim's command step too, for steering that goes through commands.
+        app.init_resource::<CommandQueue>()
+            .init_resource::<cc_sim::resources::SimClock>()
+            .init_resource::<cc_sim::resources::ControlGroups>()
+            .init_resource::<cc_sim::resources::PlayerResources>()
+            .init_resource::<cc_sim::resources::VoiceOverride>();
+        let mut keys = ButtonInput::<KeyCode>::default();
+        keys.press(key);
+        app.insert_resource(keys);
+        let start = WorldPos::from_grid(GridPos::new(32, 32));
+        let hero = app
+            .world_mut()
+            .spawn((
+                Position { world: start },
+                Velocity {
+                    dx: Fixed::ZERO,
+                    dy: Fixed::ZERO,
+                },
+                MovementSpeed {
+                    speed: Fixed::from_num(0.35),
+                },
+            ))
+            .id();
+        app.insert_resource(ExploreState {
+            runtime: Some(ExploreRuntime::bare()),
+            is_scene: true,
+            hero: Some(hero),
+            ..default()
+        });
+        // One update is one sim tick.
+        app.add_systems(
+            Update,
+            (
+                explore_hero_keys,
+                cc_sim::systems::command_system::process_commands,
+                cc_sim::systems::movement_system::movement_system,
+            )
+                .chain(),
+        );
+        for _ in 0..ticks {
+            app.update();
+        }
+        let end = app.world().get::<Position>(hero).unwrap().world;
+        let (dx, dy) = ((end.x - start.x).to_num::<f32>(), (end.y - start.y).to_num::<f32>());
+        (dx * dx + dy * dy).sqrt()
+    }
+
+    #[test]
+    fn every_walk_key_walks_at_the_same_speed() {
+        let d: Vec<f32> = [KeyCode::KeyW, KeyCode::KeyA, KeyCode::KeyS, KeyCode::KeyD]
+            .into_iter()
+            .map(|k| walked(k, 40))
+            .collect();
+        // 40 ticks at 0.35 a tick: about 14 tiles, minus the first tick's start.
+        for v in &d {
+            assert!(*v > 12.5, "walked too little: {d:?}");
+        }
+        let (lo, hi) = d.iter().fold((f32::MAX, 0.0f32), |(l, h), v| (l.min(*v), h.max(*v)));
+        assert!(hi - lo < 0.5, "keys walk at different speeds: {d:?}");
+    }
+
+    #[test]
+    fn two_lines_from_one_speaker_in_a_tick_are_both_shown_in_order() {
+        let mut says = Vec::new();
+        let mut tick = Vec::new();
+        push_say(&mut says, &mut tick, None, "Kell".into(), "The folding table.".into());
+        push_say(&mut says, &mut tick, None, "Kell".into(), "The ferries are boarding.".into());
+        push_say(&mut says, &mut tick, Some("rex".into()), "Rex".into(), "Morning.".into());
+        let shown = |says: &Vec<SayBubble>| -> Vec<String> {
+            says.iter().filter(|b| b.shown()).map(|b| b.text.clone()).collect()
+        };
+        assert_eq!(shown(&says), ["The folding table.", "Morning."]);
+        let mut seen = vec![shown(&says)];
+        for _ in 0..200 {
+            tick_says(&mut says, 0.1);
+            seen.push(shown(&says));
+        }
+        assert!(seen.iter().any(|s| s.iter().any(|t| t == "The ferries are boarding.")));
+        assert!(seen.iter().all(|s| s.len() <= 2), "one line per speaker at a time: {seen:?}");
+        assert!(says.is_empty());
+
+        // A line from a later tick replaces the speaker's current line.
+        let mut tick = Vec::new();
+        push_say(&mut says, &mut tick, None, "Kell".into(), "My unit.".into());
+        let mut tick = Vec::new();
+        push_say(&mut says, &mut tick, None, "Kell".into(), "Again.".into());
+        assert_eq!(shown(&says), ["Again."]);
     }
 
     #[test]

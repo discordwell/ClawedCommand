@@ -223,9 +223,11 @@ pub fn spawn_scene(
                 if npc.name.is_empty() {
                     return;
                 }
+                // A dark tag keeps the name legible over white walls and props.
                 p.spawn((
-                    Text2d::new(npc.name.clone()),
-                    TextColor(Color::srgba(0.95, 0.95, 0.85, 0.9)),
+                    Text2d::new(format!(" {} ", npc.name)),
+                    TextColor(Color::srgba(0.97, 0.97, 0.88, 1.0)),
+                    TextBackgroundColor(Color::srgba(0.02, 0.02, 0.05, 0.72)),
                     TextFont {
                         font_size: 11.0,
                         ..default()
@@ -769,7 +771,7 @@ pub fn update_explore_ui(
     let width = window.width();
     for (e, slot, children) in m.say_nodes.iter() {
         let i = slot.0;
-        let placed = state.says.get(i).map(|b| {
+        let placed = state.says.iter().filter(|b| b.shown()).nth(i).map(|b| {
             let anchor = match &b.who {
                 None => state.hero.and_then(|h| heroes.get(h).ok()).map(|p| iso(p.world)),
                 Some(id) => npcs.iter().find(|n| &n.id == id).map(|n| n.screen_pos()),
@@ -804,14 +806,36 @@ pub fn update_explore_ui(
     }
 }
 
-/// Hide the RTS HUD, AI panel and minimap in explore scenes and dream
-/// missions, from the briefing on; restore it afterwards.
+/// Which HUD panels a mission hides.
+#[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum HudHiding {
+    #[default]
+    None,
+    /// Other dream missions (the Strait): the RTS panels, once, on entering
+    /// the mission. The AI AGENT panel and the minimap stay.
+    Dream,
+    /// Explore scenes, from the briefing on: everything, every frame.
+    Explore,
+}
+
+impl HudHiding {
+    fn hides(self, extra: bool) -> bool {
+        match self {
+            HudHiding::None => false,
+            HudHiding::Dream => !extra,
+            HudHiding::Explore => true,
+        }
+    }
+}
+
+/// Hide the RTS HUD, AI panel and minimap in explore scenes, and the RTS
+/// HUD alone in other dream missions; restore them afterwards.
 pub fn hide_rts_ui(
     campaign: Res<CampaignState>,
     scenes: Res<ExploreScenes>,
-    mut hidden: Local<bool>,
+    mut prev: Local<HudHiding>,
     mut roots: Query<
-        &mut Visibility,
+        (&mut Visibility, Has<AgentChatRoot>, Has<MinimapNode>),
         Or<(
             With<ResourceBarRoot>,
             With<BuildMenuRoot>,
@@ -824,24 +848,81 @@ pub fn hide_rts_ui(
         )>,
     >,
 ) {
-    let special = matches!(campaign.phase, CampaignPhase::Briefing | CampaignPhase::InMission)
-        && (is_explore_mission(&campaign, &scenes)
-            || campaign
-                .current_mission
-                .as_ref()
-                .is_some_and(|m| is_dream_mission(&m.mutators)));
-    if special {
-        // Enforce every frame: other systems may show these panels again.
-        for mut vis in roots.iter_mut() {
+    let mode = hud_hiding(&campaign, &scenes);
+    if mode != *prev {
+        for (mut vis, agent, minimap) in roots.iter_mut() {
+            let extra = agent || minimap;
+            if mode.hides(extra) {
+                *vis = Visibility::Hidden;
+            } else if prev.hides(extra) {
+                *vis = Visibility::Inherited;
+            }
+        }
+        *prev = mode;
+    } else if mode == HudHiding::Explore {
+        // Enforce every frame: selection shows the command card again.
+        for (mut vis, _, _) in roots.iter_mut() {
             if *vis != Visibility::Hidden {
                 *vis = Visibility::Hidden;
             }
         }
-        *hidden = true;
-    } else if *hidden {
-        *hidden = false;
-        for mut vis in roots.iter_mut() {
-            *vis = Visibility::Inherited;
+    }
+}
+
+pub fn hud_hiding(campaign: &CampaignState, scenes: &ExploreScenes) -> HudHiding {
+    let dream = campaign
+        .current_mission
+        .as_ref()
+        .is_some_and(|m| is_dream_mission(&m.mutators));
+    match campaign.phase {
+        CampaignPhase::Briefing | CampaignPhase::InMission if is_explore_mission(campaign, scenes) => {
+            HudHiding::Explore
         }
+        CampaignPhase::InMission if dream => HudHiding::Dream,
+        _ => HudHiding::None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+
+    fn mission(file: &str) -> Arc<cc_core::mission::MissionDefinition> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/campaign").join(file);
+        Arc::new(ron::from_str(&std::fs::read_to_string(path).unwrap()).unwrap())
+    }
+
+    /// (resource bar, AI AGENT panel, minimap) visibility after each phase.
+    fn run(file: &str, phases: &[CampaignPhase]) -> Vec<(Visibility, Visibility, Visibility)> {
+        let mut app = App::new();
+        app.insert_resource(ExploreScenes::default());
+        app.add_systems(Startup, super::super::load_explore_scenes);
+        app.insert_resource(CampaignState {
+            current_mission: Some(mission(file)),
+            ..default()
+        });
+        app.add_systems(Update, hide_rts_ui);
+        let bar = app.world_mut().spawn((ResourceBarRoot, Visibility::Inherited)).id();
+        let chat = app.world_mut().spawn((AgentChatRoot, Visibility::Inherited)).id();
+        let map = app.world_mut().spawn((MinimapNode, Visibility::Inherited)).id();
+        let mut out = Vec::new();
+        for phase in phases {
+            app.world_mut().resource_mut::<CampaignState>().phase = *phase;
+            app.update();
+            let vis = |e| *app.world().get::<Visibility>(e).unwrap();
+            out.push((vis(bar), vis(chat), vis(map)));
+        }
+        out
+    }
+
+    #[test]
+    fn the_strait_keeps_its_minimap_and_ai_panel() {
+        use Visibility::{Hidden as H, Inherited as I};
+        let phases = [CampaignPhase::Briefing, CampaignPhase::InMission, CampaignPhase::Debriefing];
+        // A dream mission with no scene: only the RTS panels go, and only in the mission.
+        assert_eq!(run("dream_strait_prelude.ron", &phases), vec![(I, I, I), (H, I, I), (I, I, I)]);
+        // An explore scene hides everything from the briefing on.
+        assert_eq!(run("dream_office.ron", &phases), vec![(H, H, H), (H, H, H), (I, I, I)]);
     }
 }
