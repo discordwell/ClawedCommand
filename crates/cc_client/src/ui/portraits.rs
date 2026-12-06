@@ -1,8 +1,9 @@
 //! Dialogue portraits: turns a `DialogueLine::portrait` key into an image.
 //!
 //! `assets/portraits/portraits.ron` maps each key to a file in `assets/portraits/`. A key with
-//! no entry is a character without art yet; it gets the first letter of its name on a colored
-//! tile, so a speaker is never an empty grey box.
+//! no entry is a character without art yet; it gets the initials of its name (up to two) on a
+//! colored tile, so a speaker is never an empty grey box and Le Chat ("LC") does not read as
+//! Lorraine ("L").
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -26,8 +27,8 @@ fn manifest() -> &'static HashMap<String, String> {
 pub enum Portrait {
     /// A file in `assets/portraits/`.
     File(&'static str),
-    /// No art: this letter on a tile of this sRGB color.
-    Initial { letter: char, color: [u8; 3] },
+    /// No art: these initials (one or two letters) on a tile of this sRGB color.
+    Initial { letters: String, color: [u8; 3] },
 }
 
 /// Resolve a dialogue portrait key such as `portrait_kelpie`.
@@ -37,12 +38,26 @@ pub fn resolve(key: &str) -> Portrait {
     }
     let name = key.strip_prefix("portrait_").unwrap_or(key);
     Portrait::Initial {
-        letter: name
-            .chars()
-            .find(char::is_ascii_alphabetic)
-            .map_or('?', |c| c.to_ascii_uppercase()),
+        letters: initials(name),
         color: tile_color(name),
     }
+}
+
+/// The first letter of up to two words of a key name: `le_chat` -> "LC", `lorraine` -> "L".
+/// A trailing `human` is a variant tag (`felix_human` is Felix before), not a word of the name.
+fn initials(name: &str) -> String {
+    let words: Vec<&str> = name.split('_').filter(|w| !w.is_empty()).collect();
+    let words = match words.as_slice() {
+        [rest @ .., "human"] if !rest.is_empty() => rest,
+        all => all,
+    };
+    let letters: String = words
+        .iter()
+        .filter_map(|w| w.chars().find(char::is_ascii_alphabetic))
+        .take(2)
+        .map(|c| c.to_ascii_uppercase())
+        .collect();
+    if letters.is_empty() { "?".to_string() } else { letters }
 }
 
 /// Image handle for a portrait key: loads the file, or draws the initial tile, on first use.
@@ -56,7 +71,7 @@ pub fn portrait_image(
         .entry(key.to_string())
         .or_insert_with(|| match resolve(key) {
             Portrait::File(file) => server.load(format!("portraits/{file}")),
-            Portrait::Initial { letter, color } => server.add(initial_tile(letter, color)),
+            Portrait::Initial { letters, color } => server.add(initial_tile(&letters, color)),
         })
         .clone()
 }
@@ -82,8 +97,9 @@ fn tile_color(name: &str) -> [u8; 3] {
 
 /// Tile edge in pixels; the dialogue box draws portraits at 96x96.
 const TILE: usize = 96;
-/// Size of one font pixel on the tile.
+/// Size of one font pixel on the tile: one letter, or each of two.
 const CELL: usize = 8;
+const CELL_PAIR: usize = 6;
 const BORDER: usize = 3;
 const LETTER_RGB: [u8; 3] = [240, 232, 210];
 
@@ -125,16 +141,20 @@ fn shade(rgb: [u8; 3], factor: f32) -> [u8; 3] {
     rgb.map(|c| (f32::from(c) * factor).round().clamp(0.0, 255.0) as u8)
 }
 
-/// Draw `letter` in 5x7 pixel type on a bordered tile of `color`.
-fn initial_tile(letter: char, color: [u8; 3]) -> Image {
-    let rows = glyph(letter);
+/// Draw `letters` (one or two) in 5x7 pixel type, centred, on a bordered tile of `color`.
+fn initial_tile(letters: &str, color: [u8; 3]) -> Image {
+    let glyphs: Vec<[&str; 7]> = letters.chars().take(2).map(glyph).collect();
+    let cell = if glyphs.len() > 1 { CELL_PAIR } else { CELL };
+    // Each glyph is 5 cells wide with one cell between glyphs.
+    let cols = glyphs.len() * 6 - 1;
     let inked = |x: usize, y: usize| -> bool {
-        let (left, top) = ((TILE - 5 * CELL) / 2, (TILE - 7 * CELL) / 2);
+        let (left, top) = ((TILE - cols * cell) / 2, (TILE - 7 * cell) / 2);
         if x < left || y < top {
             return false;
         }
-        let (col, row) = ((x - left) / CELL, (y - top) / CELL);
-        row < 7 && col < 5 && rows[row].as_bytes()[col] == b'#'
+        let (col, row) = ((x - left) / cell, (y - top) / cell);
+        let (g, gc) = (col / 6, col % 6);
+        row < 7 && g < glyphs.len() && gc < 5 && glyphs[g][row].as_bytes()[gc] == b'#'
     };
     let border = shade(color, 1.4);
     let shadow = shade(color, 0.45);
@@ -258,25 +278,44 @@ mod tests {
     }
 
     #[test]
-    fn missing_art_gets_the_speakers_initial() {
-        let Portrait::Initial { letter, color } = resolve("portrait_le_chat") else {
+    fn missing_art_gets_the_speakers_initials() {
+        let Portrait::Initial { letters, color } = resolve("portrait_le_chat") else {
             panic!("Le Chat has no art yet");
         };
-        assert_eq!(letter, 'L');
+        assert_eq!(letters, "LC");
         assert_eq!(
             resolve("portrait_le_chat"),
-            Portrait::Initial { letter, color }
+            Portrait::Initial { letters, color }
         );
-        assert!(matches!(
-            resolve("portrait_claude_lake"),
-            Portrait::Initial { letter: 'C', .. }
-        ));
+        let letters_of = |key: &str| match resolve(key) {
+            Portrait::Initial { letters, .. } => letters,
+            Portrait::File(f) => panic!("{key} has art {f}"),
+        };
+        assert_eq!(letters_of("portrait_claude_lake"), "CL");
+        assert_eq!(letters_of("portrait_felix_human"), "F", "human is a variant tag");
+    }
+
+    /// Regression: Le Chat and Lorraine both showed an "L" tile, so the two speakers of the
+    /// You Are a Cat vet scenes read alike.
+    #[test]
+    fn speakers_who_share_a_first_letter_get_different_tiles() {
+        // The tile colors differ anyway; the letterforms must too.
+        let ink = |key: &str| -> Vec<bool> {
+            let Portrait::Initial { letters, color } = resolve(key) else {
+                panic!("{key} has art");
+            };
+            let data = initial_tile(&letters, color).data.unwrap();
+            data.chunks(4).map(|p| p[..3] == LETTER_RGB).collect()
+        };
+        let (a, b) = (ink("portrait_le_chat"), ink("portrait_lorraine"));
+        let differing = a.iter().zip(&b).filter(|(p, q)| p != q).count();
+        assert!(differing > 400, "only {differing} letter pixels differ");
     }
 
     #[test]
     fn initial_tile_draws_the_letter_over_the_tile() {
         let color = [46, 110, 120];
-        let image = initial_tile('L', color);
+        let image = initial_tile("L", color);
         let data = image.data.as_ref().unwrap();
         assert_eq!(data.len(), TILE * TILE * 4);
         let pixel = |x: usize, y: usize| -> [u8; 3] {
