@@ -140,21 +140,12 @@ pub fn is_dream_strait_active(campaign: Res<CampaignState>) -> bool {
 // ---------------------------------------------------------------------------
 
 pub fn register_strait_systems(app: &mut App) {
+    add_strait_input(app);
     app.add_plugins(StraitSimPlugin)
-        .init_resource::<StraitMouseConsumed>()
         .init_resource::<StraitSession>()
-        .init_resource::<StraitInput>()
         .init_resource::<Coastline>()
         .init_resource::<FxQueue>()
         .init_resource::<PreludeBeats>()
-        .add_systems(
-            PreUpdate,
-            (
-                strait_reset_consumed,
-                strait_input.run_if(resource_exists::<StraitState>.and(is_dream_strait_active)),
-            )
-                .chain(),
-        )
         .add_systems(
             Update,
             (
@@ -169,6 +160,20 @@ pub fn register_strait_systems(app: &mut App) {
     if let Ok(mode) = std::env::var("CC_STRAIT_DEMO") {
         demo::register(app, &mode);
     }
+}
+
+fn add_strait_input(app: &mut App) {
+    app.init_resource::<StraitMouseConsumed>().init_resource::<StraitInput>().add_systems(
+        PreUpdate,
+        (
+            strait_reset_consumed,
+            strait_input.run_if(resource_exists::<StraitState>.and(is_dream_strait_active)),
+        )
+            .chain()
+            // Read this frame's input, never the previous frame's: the Enter
+            // that closed the briefing must not reach the convoy.
+            .after(bevy::input::InputSystems),
+    );
 }
 
 /// Unattended runs for screenshots: the ladder policy plays the real client.
@@ -1077,6 +1082,54 @@ mod tests {
         let s = app.world().resource::<StraitState>();
         assert!(!s.mission_complete);
         assert_eq!(s.tankers_destroyed, 0);
+    }
+
+    /// Regression: the Enter that dismissed the briefing was still
+    /// `just_pressed` when the strait input first ran, so every player who
+    /// pressed Enter to begin launched the convoy on the first frame.
+    #[test]
+    fn enter_on_the_briefing_does_not_launch_the_convoy() {
+        use bevy::input::ButtonState;
+        use bevy::input::keyboard::{Key, KeyboardInput};
+
+        let mut app = app();
+        app.add_plugins(bevy::input::InputPlugin)
+            .init_resource::<crate::ui::briefing::BriefingTypewriter>()
+            // Worst case: the briefing hands over in the same frame the
+            // strait starts.
+            .add_systems(Update, crate::ui::briefing::briefing_input_system.before(strait_lifecycle));
+        add_strait_input(&mut app);
+        app.world_mut().spawn(Window::default());
+        app.world_mut().spawn(Camera2d);
+        enter(&mut app, mission(include_str!("../../../assets/campaign/dream_strait.ron")));
+        app.world_mut().resource_mut::<CampaignState>().phase = CampaignPhase::Briefing;
+        app.update();
+
+        let press_enter = |app: &mut App| {
+            for state in [ButtonState::Pressed, ButtonState::Released] {
+                app.world_mut().write_message(KeyboardInput {
+                    key_code: KeyCode::Enter,
+                    logical_key: Key::Enter,
+                    state,
+                    text: None,
+                    repeat: false,
+                    window: Entity::PLACEHOLDER,
+                });
+                app.update();
+            }
+            for _ in 0..30 {
+                app.update();
+            }
+        };
+        press_enter(&mut app);
+        assert_eq!(app.world().resource::<CampaignState>().phase, CampaignPhase::InMission, "Enter began the mission");
+        let s = app.world().resource::<StraitState>();
+        assert!(s.convoy_hold, "the convoy still waits for its own Enter");
+        assert_eq!(s.tankers_spawned, 0);
+
+        // The next Enter is the convoy's.
+        press_enter(&mut app);
+        assert!(!app.world().resource::<StraitState>().convoy_hold, "a second Enter launches the convoy");
     }
 
     /// Leaving the strait for any other mission removes the sim, so the
