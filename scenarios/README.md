@@ -49,6 +49,11 @@ Scenario(
 )
 ```
 
+Voice: `voice_files: ["crates/cc_voice/tests/fixtures/talk_to_rex_daniel.wav"]` plays WAVs (paths
+from the repo root) into the voice pipeline in place of the microphone, starting
+`voice_delay_secs` after voice is ready; use `fixed_dt: None`, since voice runs on wall time.
+`Voice("text")` skips the audio and injects what Whisper would have written.
+
 Steps: `WaitUntil(cond, game_secs)`, `Assert(cond)`, `Wait(game_secs)`, `WaitFrames(n)`,
 `Key(KeyF)`, `HoldKey(ArrowUp, frames)`, `PressUntil(key, cond, max_presses)`, `TypeText("...")`,
 `Click(target)`, `RightClick(target)`, `Voice("all attack")`, `Shot("name")`, `Log("...")`.

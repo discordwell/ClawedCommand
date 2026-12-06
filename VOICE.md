@@ -30,7 +30,8 @@ camera, Tab opens Construct Mode, 1-4 and F are taken), sits top-left under the 
 on WASD, and is the usual console and push-to-talk key. It does nothing while the `/` prompt
 has the keyboard.
 
-The voice panel sits above the minimap:
+The voice panel sits above the minimap (in the Strait, under the status lines). Voice is
+off under the pause menu and in menus and briefings; the panel hides there.
 
 | Panel | Meaning |
 |---|---|
@@ -39,6 +40,8 @@ The voice panel sits above the minimap:
 | amber dot, `Thinking...` | Whisper is working |
 | `heard: "hissers attack" -> Hissers: attack` | What it heard and the command it became (6 s) |
 | `heard: "blorps stop" -> didn't catch "blorps"` | Heard words, no command |
+| `heard: "Full bag." -> didn't catch that. Try "fall back"` | Nothing matched; the closest command the scene knows |
+| `heard: "talk to Dobbs" -> Pvt. Dobbs isn't here` | Understood, but the scene can't do it now, and why |
 | `didn't catch that` | Nothing usable was said |
 | red dot, `Voice off: <reason>. <fix>` | Voice cannot work this session, and how to fix it |
 
@@ -91,9 +94,81 @@ counts: "hissers and chonks attack" sends the hissers.
 yowlers and pawdlers, so "let's attack" is refused; say "attack". A second, different verb means
 the first was a misheard name ("pawdlers gather" heard as "Hold. Let's gather."): the first verb
 counts as an unheard name and the second is the order. "Hold your fire", "stop moving", "cease
-fire" and "attack move" are single orders. A misheard name never widens a command to all units;
-`tests/voice_transcripts.rs` holds every Whisper transcript the benches recorded to that. A unit
-name you have none of, or an empty control group, does nothing either.
+fire" and "attack move" are single orders. After `build`, `train` and `research` a verb is part
+of the object, not a second order: "research attack damage", "upgrade attack speed", "build a
+guard tower" (a defense tower) and "train a scout" (your faction's scout: mouser, sentinel,
+dustclaw, dead drop) all work.
+
+After the verb the same rule holds: `all`, `idle`, `nearby` or `selected` followed by a word that
+names nobody is a name we failed to hear ("attack with all chonks" heard as "Attack with all
+shots.", "select all hissers" as "Select all hisons."), so the command does nothing. `everyone`,
+`everybody`, `all units`, `all of them` and a bare `all` ("select all", "attack with everyone
+now") still mean every unit. `except` or `but` anywhere stops a unit command: there is no
+exclusion, and "everyone attack except the hissers" used to send only the hissers. A misheard
+name never widens a command; `tests/voice_transcripts.rs` holds every Whisper transcript the
+benches recorded to that, measuring breadth from every description form ("Select all units",
+"All units -> group 1", "Idle units: hold"). One known case widens on purpose and stays out of
+that corpus: a repeated verb with no name. "Charge, charge." charges with everyone, because that
+is how people yell, though once tiny.en wrote it for "chonks charge". A unit name you have none
+of, or an empty control group, does nothing either.
+
+Full names work too: "flying foxes", "mech commander", "ferret sappers".
+
+## What you can say in an explore scene
+
+Any mission with a scene file in `assets/campaign/scenes/` (the dream office, the lake, a
+special mission) listens with a grammar built from that scene's data, so new people, props and
+places need no code. Their names feed the Whisper prompt.
+
+| Say | Does |
+|---|---|
+| `talk to Rex`, `speak with Doc`, `chat with the chaplain`, `ask Rex`, or just `Rex` | Walk next to that person and talk, as F there would (even if a prop is closer) |
+| `use the vending machine`, `look at the photos`, `check the armory`, a prop's prompt (`get energy drink`, `work out`), or just its name | Walk to it and use it |
+| `go to the break room`, `walk to the armory`, `head to Rex`, `find Doc` | Walk there without using anything |
+| `use`, `use it`, `interact`, `talk`, `look` | Use whatever F would use right now |
+| `stop`, `wait`, `stay` | Stop walking |
+| `next`, `continue`, `skip` | Next dialogue line (closes after the last) |
+| `one`, `option two`, `the second one`, `yes`, `no`, or a word from an option | Pick from an open choice. On a two-option choice whose options are not yes and no, yes is the first and no the second |
+| `pause` | Open the pause menu |
+
+A person is named by their full name, their id, and every word of their name no one else in the
+scene shares: "Rex" and "Harmon" name Lt. Rex Harmon, but "Lt" names nobody while Lt. Park is
+there too. Props work the same way from their prompt and id. Places come from the scene's
+optional `places` list, plus every prop and person:
+
+```ron
+places: [(name: "break room", pos: (x: 20, y: 12), aliases: ["kitchen"])],
+```
+
+While a choice is open the scene hears only choices and `pause`; while the dialogue box is open,
+only `next` and `pause`. Someone who is not there (off shift, hidden) is refused:
+`Pvt. Dobbs isn't here`. A person who wanders off while Kell walks over is followed twice more.
+
+## What you can say in the Strait
+
+Every phrase makes the orders its key or click makes, so voice plays the game the hint ladder
+measures.
+
+| Say | Does | Key |
+|---|---|---|
+| `select all`, `select all drones`, `all drones` | Select every drone | Q |
+| `select four drones` | Select that many, drones not guarding the base first | drag |
+| `select the guards`, `select the patrols` | Select drones guarding the base, or the rest | drag |
+| `deselect`, `cancel`, `never mind` | Clear the selection and any click mode | Esc |
+| `bomb`, `bomb the launcher`, `bomb the soldiers`, or just `launcher` / `soldiers` | Selected drones bomb the nearest target you can see (with nothing selected, the ready drone nearest a target goes). Nothing in sight: arms the bomb click | B, click |
+| `airstrike`, `air strike the launcher` | Strike the seen launcher or soldiers nearest the satellite's focus (hidden launchers under the satellite count). Nothing seen: arms the airstrike click | X, click |
+| `launch`, `launch the convoy`, `send the tankers`, `sail` | Send the convoy | Enter |
+| `hold`, `hold the convoy`, `wait` | Hold the tankers in port | Enter |
+| `guard the base`, `defend the base` | Selected drones guard Dubai (nothing selected: the three nearest the base) | G |
+| `patriots missiles only`, `missiles only` / `patriots auto`, `patriots all targets` | Patriot mode | M |
+| `rebuild`, `rebuild a drone` | Rebuild a drone | R |
+| `satellite`, `scan` | Arm the satellite click | O |
+| `next`, `continue` | Next dialogue line | Space |
+| `pause` | Open the pause menu | Esc |
+
+A target named alone is a bomb order, so "launcher" never launches the convoy. Convoy,
+airstrike, guard, Patriot, rebuild and satellite orders are refused in the prelude, as their keys
+are.
 
 ## How it works
 
@@ -131,8 +206,14 @@ the Strait and its prelude are `Strait`, other missions are `Rts`. RTS commands 
 
 Other scenes register phrases and read `VoiceIntent { scene, intent, slots, text }` messages.
 Matching uses the same tokenizer, stems and fuzziness as the RTS parser, and the registered
-words become the Whisper prompt while that scene is active. The full example is the doc
-comment at the top of `crates/cc_voice/src/grammar.rs`:
+words become the Whisper prompt while that scene is active (slot words first, in the order the
+slots were defined, then the phrase words: Whisper keeps the end of a long prompt). A scene
+built from data swaps its grammar in with `VoiceGrammars::set`; the explore scenes rebuild theirs
+when the scene, the open choice or the dialogue box changes. The router writes the intent and
+the scene's consumer writes the one `VoiceOutcome` the panel shows; words that match nothing get
+`didn't catch that. Try "<closest phrase>"` from the router. The consumers live in
+`crates/cc_client/src/voice_scenes/`. The full example is the doc comment at the top of
+`crates/cc_voice/src/grammar.rs`:
 
 ```rust
 grammars
@@ -180,6 +261,17 @@ Tests in `crates/cc_voice`:
 - Unit tests cover the tokenizer, endpointer, grammar matcher, WAV reader and config.
 
 Text injection for other harnesses: write `cc_voice::events::VoiceCommandEvent { text }`.
+
+Scenarios (see `scenarios/README.md`) can play WAVs with `voice_files: [...]` and
+`voice_delay_secs`, or inject text with a `Voice("...")` step. `voice_wav_talk_to_rex.ron` and
+`voice_wav_strait.ron` play checked-in `say` clips from `crates/cc_voice/tests/fixtures/`.
+
+The explore and Strait grammars have their own clips and bench:
+
+```bash
+scripts/voice_scene_clips.sh /tmp/scene_clips     # bench/scene_commands.tsv, 3 voices + a shout
+cargo run -p cc_client --example scene_voice_bench -- /tmp/scene_clips assets/voice/ggml-base.en.bin
+```
 
 ## Measurements
 
@@ -230,14 +322,34 @@ So the 40/48 target holds on the tuning voices only; held-out voices get 35-41 w
 (115/144) and 33-38 with tiny.en (108/144). Transcription took a median 37-39 ms (base.en)
 and 22-25 ms (tiny.en). Every miss on the held-out sets is a refusal (`didn't catch`) or
 an order for the same units without its direction ("Mouser, scout, list." -> Mousers:
-scout); none sends more units than were named. Most misses are Whisper hearing a different
-phrase ("We're together." for "workers gather" in the robotic Ralph voice).
+scout); none sends more units than were named. (Until 2026-12-06 one did: Kathy's shouted
+"Select all hisons." selected every unit. The parser now refuses it, and the corpus test, which
+could not see that form, now measures it.) Most misses are Whisper hearing a different phrase
+("We're together." for "workers gather" in the robotic Ralph voice).
+
+**Scene grammars.** The 18 phrases in `bench/scene_commands.tsv` (office walking, an open
+choice, the dialogue box, the Strait), spoken by Samantha, Daniel and Karen plus a shouted
+Samantha, through base.en with each scene's own prompt, measured 2026-12-06:
+
+| Scene | Correct |
+|---|---|
+| Strait | 36/36 |
+| Office (people, props, places) | 21/24 |
+| Choice | 8/8 |
+| Dialogue | 4/4 |
+| All (normal / shouted) | 69/72 (53/54 / 16/18) |
+
+The misses: a shouted "talk to Rex" heard as "talk to ex" (becomes "use what F would"), "Speak
+to dog." (refused with `Try "speak to doc"`), and a shouted "go to the armory" heard as "Go to
+the honoree." (refused).
 
 These are TTS voices. Real yelled and accented speech has not been scored yet.
 
 ## Not built yet
 
 - Binding Lua scripts to spoken phrases (scripts' `-- Intents:` metadata is stored, not dispatched).
-- Explore and Strait consumers: their scenes register grammars next; nothing listens there yet.
+- `pause` by voice in RTS missions (the explore scenes and the Strait have it), and `resume` by
+  voice: voice is off under the pause menu.
+- Drone patrols by voice in the Strait ("patrol the north shore"): patrols take two clicks.
 - Per-command buffs (only the attack speed buff exists).
 - Scoring real recorded human commands; an Info.plist microphone description for a bundled app.

@@ -56,8 +56,13 @@ fails with a readable list when:
     decor: [...],
     cutscenes: [...],
     rules: [...],
+    places: [(name: "break room", pos: (x: 20, y: 12), aliases: ["kitchen"])],  // for voice
 )
 ```
+
+`places` names rooms and landmarks for voice ("go to the break room"); each `pos` must be
+reachable from the hero spawn. People and props are places already. VOICE.md lists what the
+player can say in a scene.
 
 The HUD template accepts these placeholders:
 

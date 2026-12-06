@@ -1314,3 +1314,20 @@ fn no_command_names_the_closest_one() {
         assert_eq!(outcomes[0].result, Err(want.to_string()), "{text:?}");
     }
 }
+
+/// A verb said twice is a yell, not a misheard name: it orders everyone.
+/// (Documented in VOICE.md as the one deliberate widening.)
+#[test]
+fn a_repeated_verb_is_a_yell() {
+    use cc_voice::intent::parse_voice_text;
+    for (text, want) in [
+        ("Charge, charge!", "All units: charge"),
+        ("attack attack attack", "All units: attack"),
+    ] {
+        assert_eq!(
+            parse_voice_text(text).describe().as_deref(),
+            Some(want),
+            "{text:?}"
+        );
+    }
+}
