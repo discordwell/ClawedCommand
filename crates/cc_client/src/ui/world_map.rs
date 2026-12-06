@@ -558,4 +558,141 @@ mod tests {
             .collect();
         assert_eq!(unlocked, ["prologue", "act2_rat_kings_maze"]);
     }
+
+    /// Real UI layout and real hit-testing: the shipped world map in a
+    /// 1280x752 window at 2x (the client's size), the hidden title screen
+    /// behind it, Bevy's UiPlugin focus system, and a mouse click at the
+    /// centre of every node. Each click must start the mission under the
+    /// cursor and nothing else.
+    #[test]
+    fn clicking_a_node_starts_that_mission() {
+        use bevy::window::{PrimaryWindow, WindowResolution};
+
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_plugins(AssetPlugin {
+                file_path: "../../assets".to_string(),
+                ..default()
+            })
+            .add_plugins(bevy::window::WindowPlugin {
+                primary_window: Some(Window {
+                    resolution: WindowResolution::new(2560, 1504).with_scale_factor_override(2.0),
+                    ..default()
+                }),
+                exit_condition: bevy::window::ExitCondition::DontExit,
+                close_when_requested: false,
+                ..default()
+            })
+            .add_plugins(bevy::input::InputPlugin)
+            .add_plugins(bevy::image::ImagePlugin::default())
+            .add_plugins(bevy::image::TextureAtlasPlugin)
+            .add_plugins(bevy::camera::CameraPlugin)
+            .init_asset::<Mesh>()
+            .add_plugins(bevy::text::TextPlugin)
+            .add_plugins(bevy::picking::DefaultPickingPlugins)
+            .add_plugins(bevy::ui::UiPlugin)
+            .init_resource::<CampaignState>()
+            .init_resource::<PendingMissionRequest>()
+            .init_resource::<AvailableMissions>()
+            .add_systems(Startup, (spawn_world_map, crate::ui::campaign_menu::spawn_campaign_menu))
+            .add_systems(Update, (update_world_map, world_map_interaction).chain());
+        // bevy_render normally fills in the camera's target; there is no
+        // renderer here, so give it the window's size directly.
+        let mut camera = Camera::default();
+        camera.computed.target_info = Some(bevy::camera::RenderTargetInfo {
+            physical_size: UVec2::new(2560, 1504),
+            scale_factor: 2.0,
+        });
+        app.world_mut().spawn((Camera2d, camera));
+        {
+            let mut available = app.world_mut().resource_mut::<AvailableMissions>();
+            for id in crate::mission_loader::all_mission_ids() {
+                if !id.starts_with("demo_") {
+                    available
+                        .missions
+                        .push(crate::mission_loader::load_mission_definition(&id).unwrap());
+                }
+            }
+            available
+                .missions
+                .sort_by(|a, b| a.act.cmp(&b.act).then(a.mission_index.cmp(&b.mission_index)));
+        }
+        // Every mission completed, so every node is clickable.
+        let all: Vec<String> = app
+            .world()
+            .resource::<AvailableMissions>()
+            .missions
+            .iter()
+            .map(|m| m.id.clone())
+            .collect();
+        {
+            let mut campaign = app.world_mut().resource_mut::<CampaignState>();
+            campaign.phase = CampaignPhase::WorldMap;
+            campaign.completed_missions.extend(all);
+        }
+        for _ in 0..3 {
+            app.update();
+        }
+
+        let mut q = app.world_mut().query::<(
+            &MissionNode,
+            &bevy::ui::ComputedNode,
+            &bevy::ui::UiGlobalTransform,
+        )>();
+        let nodes: Vec<(String, bool, Vec2, Vec2)> = q
+            .iter(app.world())
+            .map(|(n, c, t)| (n.mission_id.clone(), n.unlocked, t.translation, c.size()))
+            .collect();
+        assert!(nodes.len() > 20, "world map laid out: {nodes:?}");
+        // No two nodes overlap.
+        for (i, a) in nodes.iter().enumerate() {
+            assert!(a.3.x > 10.0 && a.3.y > 10.0, "{} has no size", a.0);
+            for b in &nodes[i + 1..] {
+                let apart = (a.2 - b.2).abs();
+                assert!(
+                    apart.x * 2.0 >= a.3.x + b.3.x || apart.y * 2.0 >= a.3.y + b.3.y,
+                    "{} overlaps {}",
+                    a.0,
+                    b.0
+                );
+            }
+        }
+
+        let unlocked: Vec<_> = nodes.iter().filter(|n| n.1).cloned().collect();
+        assert_eq!(unlocked.len(), nodes.len(), "all unlocked");
+        for (id, _, centre, _) in unlocked {
+            // ComputedNode works in physical pixels, the same space as
+            // the physical cursor position.
+            let window = {
+                let mut wq = app
+                    .world_mut()
+                    .query_filtered::<Entity, With<PrimaryWindow>>();
+                wq.single(app.world()).unwrap()
+            };
+            app.world_mut()
+                .get_mut::<Window>(window)
+                .unwrap()
+                .set_physical_cursor_position(Some(centre.as_dvec2()));
+            app.update();
+            let mouse = |state| bevy::input::mouse::MouseButtonInput {
+                button: MouseButton::Left,
+                state,
+                window,
+            };
+            app.world_mut()
+                .write_message(mouse(bevy::input::ButtonState::Pressed));
+            app.update();
+            let request = app.world_mut().resource_mut::<PendingMissionRequest>().0.take();
+            match request {
+                Some(MissionRequest::Start {
+                    source: crate::mission_loader::MissionSource::Id(started),
+                    ..
+                }) => assert_eq!(started, id, "clicked {id}"),
+                other => panic!("clicked {id}, got {other:?}"),
+            }
+            app.world_mut()
+                .write_message(mouse(bevy::input::ButtonState::Released));
+            app.update();
+        }
+    }
 }
