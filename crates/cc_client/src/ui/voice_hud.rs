@@ -14,7 +14,6 @@ use cc_voice::scene::VoiceOnlyMission;
 use cc_voice::status::{Activity, Availability, MicMode};
 use cc_voice::{VoiceConfig, VoiceGrammars, VoiceScene, VoiceSet, VoiceStatus};
 
-use super::campaign_menu::CampaignMenuOpen;
 use crate::input::InputMode;
 
 /// How long the "heard" line stays up, in seconds.
@@ -43,14 +42,11 @@ impl Plugin for VoiceHudPlugin {
 /// scene the campaign is in.
 fn route_voice_scene(
     campaign: Option<Res<CampaignState>>,
-    menu: Option<Res<CampaignMenuOpen>>,
     mut scene: ResMut<VoiceScene>,
 ) {
-    let next = if menu.is_some_and(|m| m.0) {
-        VoiceScene::Off
-    } else {
-        campaign.map_or(VoiceScene::Rts, |c| VoiceScene::from_campaign(&c))
-    };
+    // The title screen, world map and briefings are campaign phases, which
+    // `from_campaign` maps to Off.
+    let next = campaign.map_or(VoiceScene::Rts, |c| VoiceScene::from_campaign(&c));
     if *scene != next {
         info!("Voice scene: {next:?}");
         *scene = next;

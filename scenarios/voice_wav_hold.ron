@@ -1,0 +1,19 @@
+// Voice end to end: a spoken WAV goes through endpointing, Whisper and the intent parser,
+// and the cats hold. Needs the Whisper model (scripts/fetch_voice_model.sh) and
+// CC_VOICE_INPUT=file:<a wav of "all hold"> CC_VOICE_INPUT_DELAY=<secs>. Real time, since
+// the voice thread runs on wall time.
+Scenario(
+    args: ["--demo", "voice"],
+    fixed_dt: None,
+    timeout_secs: 180,
+    steps: [
+        WaitUntil(LoadingDone, 900),
+        WaitUntil(SimTick(240), 60),
+        Click(Minimap(6, 15)),
+        Assert(Not(UnitsWith(player: 0, order: Holding, at_least: 1))),
+        Shot("01_before_voice"),
+        WaitUntil(UnitsWith(player: 0, order: Holding, at_least: 3), 40),
+        Wait(1),
+        Shot("02_heard_and_holding"),
+    ],
+)
