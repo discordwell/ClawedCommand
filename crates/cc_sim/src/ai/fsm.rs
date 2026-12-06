@@ -1768,16 +1768,20 @@ fn wounded_units(
 ) -> Vec<Entity> {
     army.iter()
         .filter(|&&e| {
-            if let Ok(health) = health_query.get(e)
-                && health.max > Fixed::ZERO
-            {
-                let pct = (health.current * Fixed::from_num(100)) / health.max;
-                return pct < Fixed::from_num(threshold_pct);
-            }
-            false
+            health_query
+                .get(e)
+                .is_ok_and(|health| is_wounded(health, threshold_pct))
         })
         .copied()
         .collect()
+}
+
+/// Below `threshold_pct` percent of max HP. Divides before comparing: the
+/// fixed-point type tops out near 32768, so `current * 100` overflowed for
+/// any unit above 327 HP (a panic in debug builds, garbage in release).
+fn is_wounded(health: &Health, threshold_pct: u32) -> bool {
+    health.max > Fixed::ZERO
+        && health.current / health.max < Fixed::from_num(threshold_pct) / Fixed::from_num(100)
 }
 
 /// Compute the centroid (average position) of a set of army entities.
@@ -2110,6 +2114,20 @@ fn issue_defend_commands(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Regression: `current * 100` overflowed the fixed-point type for units
+    /// above 327 HP and panicked the AI in debug builds.
+    #[test]
+    fn wounded_check_handles_high_hp_units() {
+        let hp = |current: i32, max: i32| Health {
+            current: Fixed::from_num(current),
+            max: Fixed::from_num(max),
+        };
+        assert!(!is_wounded(&hp(600, 600), 30));
+        assert!(is_wounded(&hp(150, 600), 30));
+        assert!(!is_wounded(&hp(200, 600), 30));
+        assert!(!is_wounded(&hp(10, 0), 30));
+    }
 
     #[test]
     fn ai_phase_transitions() {
