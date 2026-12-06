@@ -24,8 +24,10 @@ pub fn upgrade_stats(upgrade: UpgradeType) -> UpgradeBaseStats {
         },
         UpgradeType::SiegeTraining => UpgradeBaseStats {
             research_time: 250, // 25s
-            food_cost: 200,
-            gpu_cost: 100,
+            // balance 2026-12: was 200 food / 100 GPU. Measured economies never
+            // held 200 spare food, so no game ever fielded a Catnapper.
+            food_cost: 75,
+            gpu_cost: 200,
         },
         UpgradeType::MechPrototype => UpgradeBaseStats {
             research_time: 400, // 40s
