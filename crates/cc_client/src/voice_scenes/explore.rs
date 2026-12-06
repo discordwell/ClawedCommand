@@ -33,11 +33,18 @@ pub enum Listening {
 
 /// Ordinal words for choice options.
 const ORDINALS: &[&str] = &["first", "second", "third", "fourth", "fifth", "sixth"];
+/// Ways of saying yes and no to a choice.
+const YES: &[&str] = &["yes", "yeah", "yep", "sure"];
+const NO: &[&str] = &["no", "nope", "nah"];
 
 /// Each entry's ways of being named: its full names, plus every word of them
-/// that no other entry shares. "Rex" names Lt. Rex Harmon, but "Lt" names
-/// nobody when Lt. Park is there too. Entries are `(id, names)`.
-fn spoken_forms(entries: &[(String, Vec<String>)]) -> Vec<(String, Vec<String>)> {
+/// that no other entry shares and that is not one of the grammar's command
+/// words. "Rex" names Lt. Rex Harmon, but "Lt" names nobody when Lt. Park is
+/// there too, and "use" never names the microwave. Entries are `(id, names)`.
+fn spoken_forms(
+    entries: &[(String, Vec<String>)],
+    commands: &[String],
+) -> Vec<(String, Vec<String>)> {
     let words_of = |names: &[String]| -> Vec<String> {
         let mut words: Vec<String> = names
             .iter()
@@ -63,7 +70,8 @@ fn spoken_forms(entries: &[(String, Vec<String>)]) -> Vec<(String, Vec<String>)>
             }
             for word in words {
                 let shared = all.iter().filter(|other| other.contains(word)).count() > 1;
-                if !shared && !forms.iter().any(|f| f.eq_ignore_ascii_case(word)) {
+                let taken = commands.contains(word);
+                if !shared && !taken && !forms.iter().any(|f| f.eq_ignore_ascii_case(word)) {
                     forms.push(word.clone());
                 }
             }
@@ -83,76 +91,56 @@ fn add_slot(grammar: &mut SceneGrammar, name: &str, values: &[(String, Vec<Strin
     grammar.slot(name, &slices);
 }
 
+/// Each option of a choice by number (`"1"`), with its label, its number
+/// said several ways, its ordinal, and yes or no where they fit.
+fn option_names(options: &[String]) -> Vec<(String, Vec<String>)> {
+    let first_word_in = |label: &str, words: &[&str]| {
+        tokenize(label)
+            .first()
+            .is_some_and(|w| words.contains(&w.as_str()))
+    };
+    let says_yes_or_no = options
+        .iter()
+        .any(|l| first_word_in(l, YES) || first_word_in(l, NO));
+    options
+        .iter()
+        .enumerate()
+        .map(|(i, label)| {
+            let n = (i + 1).to_string();
+            let mut names = vec![label.clone(), n.clone(), format!("option {n}"), format!("number {n}")];
+            names.extend(ORDINALS.get(i).map(|o| o.to_string()));
+            // Options that say yes or no take its synonyms; on any other
+            // two-option choice the first is yes and the second no.
+            let yes_or_no: &[&str] = match (says_yes_or_no, options.len(), i) {
+                (true, ..) if first_word_in(label, YES) => YES,
+                (true, ..) if first_word_in(label, NO) => NO,
+                (false, 2, 0) => YES,
+                (false, 2, 1) => NO,
+                _ => &[],
+            };
+            names.extend(yes_or_no.iter().map(|w| w.to_string()));
+            (n, names)
+        })
+        .collect()
+}
+
 /// The grammar for `scene` in its current state.
 pub fn explore_grammar(scene: &ExploreScene, listening: &Listening) -> SceneGrammar {
     let mut g = SceneGrammar::default();
-    match listening {
+    // Phrases first: the names built from data leave the command words alone.
+    let slots: Vec<(&str, Vec<(String, Vec<String>)>)> = match listening {
         Listening::Choice(options) => {
-            let labels: Vec<(String, Vec<String>)> = options
-                .iter()
-                .enumerate()
-                .map(|(i, label)| ((i + 1).to_string(), vec![label.clone()]))
-                .collect();
-            let mut values = spoken_forms(&labels);
-            let says_yes_or_no = options.iter().any(|l| {
-                tokenize(l)
-                    .first()
-                    .is_some_and(|w| matches!(w.as_str(), "yes" | "no" | "yeah" | "nope"))
-            });
-            for (i, (n, forms)) in values.iter_mut().enumerate() {
-                forms.extend([n.clone(), format!("option {n}"), format!("number {n}")]);
-                if let Some(ordinal) = ORDINALS.get(i) {
-                    forms.push(ordinal.to_string());
-                }
-                // A yes-or-no question: the first option is yes, the second no.
-                if options.len() == 2 && !says_yes_or_no {
-                    let words: &[&str] = if i == 0 {
-                        &["yes", "yeah", "yep", "sure"]
-                    } else {
-                        &["no", "nope", "nah"]
-                    };
-                    forms.extend(words.iter().map(|w| w.to_string()));
-                }
-            }
-            add_slot(&mut g, "option", &values);
             g.intent(
                 "choose",
                 &["{option}", "pick {option}", "choose {option}", "i choose {option}"],
             );
+            vec![("option", option_names(options))]
         }
         Listening::Dialogue => {
             g.intent("next", &["next", "continue", "skip", "next line", "go on"]);
+            Vec::new()
         }
         Listening::Walk => {
-            let things: Vec<(String, Vec<String>)> = scene
-                .interactables
-                .iter()
-                .map(|it| {
-                    let mut names = vec![it.prompt.clone(), it.id.replace('_', " ")];
-                    names.extend(it.responses.iter().filter_map(|r| r.prompt.clone()));
-                    (it.id.clone(), names)
-                })
-                .collect();
-            let people: Vec<(String, Vec<String>)> = scene
-                .npcs
-                .iter()
-                .filter(|n| !n.name.is_empty())
-                .map(|n| (n.id.clone(), vec![n.name.clone(), n.id.replace('_', " ")]))
-                .collect();
-            let places: Vec<(String, Vec<String>)> = scene
-                .places
-                .iter()
-                .enumerate()
-                .map(|(i, p)| {
-                    let mut names = vec![p.name.clone()];
-                    names.extend(p.aliases.iter().cloned());
-                    (i.to_string(), names)
-                })
-                .collect();
-            // Later slots keep their words if a long prompt is cut short.
-            add_slot(&mut g, "thing", &spoken_forms(&things));
-            add_slot(&mut g, "place", &spoken_forms(&places));
-            add_slot(&mut g, "person", &spoken_forms(&people));
             // A bare name is the most likely wish: talk to a person, use a
             // thing, walk to a place. Earlier intents win ties.
             g.intent(
@@ -194,11 +182,47 @@ pub fn explore_grammar(scene: &ExploreScene, listening: &Listening) -> SceneGram
                     "find {person}",
                 ],
             )
-            .intent("interact", &["interact", "use", "use it", "use this", "talk", "look"])
+            // Said alone, or "talk to <a name we didn't catch>" would use
+            // whatever is in focus.
+            .intent_alone(
+                "interact",
+                &["interact", "use", "use it", "use this", "talk", "talk to him", "talk to her", "look"],
+            )
             .intent("stop", &["stop", "halt", "wait", "stay"]);
+            let things = scene
+                .interactables
+                .iter()
+                .map(|it| {
+                    let mut names = vec![it.prompt.clone(), it.id.replace('_', " ")];
+                    names.extend(it.responses.iter().filter_map(|r| r.prompt.clone()));
+                    (it.id.clone(), names)
+                })
+                .collect();
+            let places = scene
+                .places
+                .iter()
+                .enumerate()
+                .map(|(i, p)| {
+                    let mut names = vec![p.name.clone()];
+                    names.extend(p.aliases.iter().cloned());
+                    (i.to_string(), names)
+                })
+                .collect();
+            let people = scene
+                .npcs
+                .iter()
+                .filter(|n| !n.name.is_empty())
+                .map(|n| (n.id.clone(), vec![n.name.clone(), n.id.replace('_', " ")]))
+                .collect();
+            // Later slots keep their words if a long prompt is cut short.
+            vec![("thing", things), ("place", places), ("person", people)]
         }
-    }
+    };
     g.intent("pause", &["pause", "pause the game"]);
+    let commands = g.command_words();
+    for (name, entries) in slots {
+        add_slot(&mut g, name, &spoken_forms(&entries, &commands));
+    }
     g
 }
 
@@ -559,6 +583,8 @@ pub fn voice_walk_arrive(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cc_voice::events::VoiceCommandEvent;
+    use cc_voice::grammar::route_voice_intents;
 
     fn office() -> ExploreScene {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -668,23 +694,22 @@ mod tests {
         world.init_resource::<ButtonInput<MouseButton>>();
         world.init_resource::<PauseMenuOpen>();
         world.init_resource::<GameState>();
+        world.insert_resource(VoiceScene::Explore);
+        world.init_resource::<VoiceGrammars>();
+        world.init_resource::<Messages<VoiceCommandEvent>>();
         world.init_resource::<Messages<VoiceIntent>>();
         world.init_resource::<Messages<VoiceOutcome>>();
         let mut schedule = Schedule::default();
-        schedule.add_systems((explore_voice, voice_walk_arrive).chain());
+        schedule.add_systems(
+            (sync_explore_grammar, route_voice_intents, explore_voice, voice_walk_arrive).chain(),
+        );
         (world, schedule, kell)
     }
 
-    /// Say `text` through the grammar the scene listens with right now.
+    /// Say `text` as Whisper would hand it over: through the router and the
+    /// grammar the scene listens with right now.
     fn say(world: &mut World, schedule: &mut Schedule, text: &str) -> Result<String, String> {
-        let now = listening(world.resource::<ExploreState>(), world.resource::<DialogueState>());
-        let m = explore_grammar(&office(), &now).match_text(text).expect(text);
-        world.write_message(VoiceIntent {
-            scene: VoiceScene::Explore,
-            intent: m.intent,
-            slots: m.slots,
-            text: text.into(),
-        });
+        world.write_message(VoiceCommandEvent { text: text.into() });
         schedule.run(world);
         world
             .resource_mut::<Messages<VoiceOutcome>>()
@@ -762,6 +787,84 @@ mod tests {
         assert!(world.resource::<PauseMenuOpen>().0);
     }
 
+    /// Regression (wave-2 voicewire verifier): with the desk in focus, a
+    /// bare "use" walked Kell to the microwave ("use" was a word only the
+    /// microwave's prompt had), and "talk to" a name the scene lacks fell back
+    /// to F's action: "Talk to ex." (a shouted "talk to Rex") started a work
+    /// session.
+    #[test]
+    fn a_bare_verb_uses_the_focus_and_an_unknown_name_does_nothing() {
+        let beside_desk = GridPos::new(46, 30);
+        let (mut world, mut schedule, _) = office_world(beside_desk);
+        let focus = {
+            let campaign = world.resource::<CampaignState>();
+            let state = world.resource::<ExploreState>();
+            let runtime = state.runtime.as_ref().unwrap();
+            runtime.focus(&*campaign, beside_desk, &Default::default())
+        };
+        assert_eq!(focus.as_ref().map(|f| f.prompt.as_str()), Some("Work"));
+        world.resource_mut::<ExploreState>().focus = focus;
+
+        for text in [
+            "Talk to ex.",
+            "talk to Lorraine",
+            "talk to Bob",
+            "talk to the corporal",
+            "look at the moon",
+            "use the toaster",
+        ] {
+            let did = say(&mut world, &mut schedule, text);
+            assert!(
+                did.as_ref().is_err_and(|e| e.starts_with(cc_voice::events::NOT_CAUGHT)),
+                "{text:?}: {did:?}"
+            );
+            let state = world.resource::<ExploreState>();
+            assert_eq!((state.interact_request.as_deref(), state.walk_to), (None, None), "{text:?}");
+        }
+        assert_eq!(
+            say(&mut world, &mut schedule, "Talk to ex."),
+            Err("didn't catch that. Try \"talk to rex\"".into())
+        );
+
+        for text in ["use", "Use.", "look", "talk", "interact", "use it", "talk to him"] {
+            assert_eq!(say(&mut world, &mut schedule, text), Ok("Work".into()), "{text:?}");
+            let mut state = world.resource_mut::<ExploreState>();
+            assert_eq!(state.interact_request.take().as_deref(), Some("desk"), "{text:?}");
+            assert_eq!(state.walk_to, None, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn hints_name_a_command_the_player_nearly_said() {
+        let g = explore_grammar(&office(), &Listening::Walk);
+        assert_eq!(g.suggest("Talk to ex.").as_deref(), Some("talk to rex"));
+        assert_eq!(g.suggest("Speak to dog.").as_deref(), Some("speak to doc"));
+        // One word a little like one name is no hint ("reyes", "phone", "moore" before).
+        for text in ["yes", "go home", "Go to the honoree."] {
+            assert_eq!(g.suggest(text), None, "{text:?}");
+        }
+        // Nothing here is like the moon: no "look at Work", and the bare verb
+        // that would use what F would is no hint for a sentence.
+        for text in ["use the toaster", "look at the moon", "talk to Lorraine"] {
+            assert_eq!(g.suggest(text), None, "{text:?}");
+        }
+        // No hint says a word twice ("use use", "look at Look at the Photos" before).
+        for example in g.examples() {
+            let words: Vec<String> = tokenize(&example).into_iter().filter(|w| !is_filler(w)).collect();
+            let repeats = words.iter().enumerate().any(|(i, w)| words[..i].contains(w));
+            assert!(!repeats, "{example:?}");
+        }
+    }
+
+    #[test]
+    fn yes_and_no_have_their_synonyms_when_the_options_say_them() {
+        let options = vec!["Yes.".to_string(), "No.".to_string()];
+        let g = explore_grammar(&office(), &Listening::Choice(options));
+        for (text, want) in [("yes", "1"), ("yeah", "1"), ("yep", "1"), ("no", "2"), ("nope", "2"), ("nah", "2")] {
+            assert_eq!(hit(&g, text), ("choose".into(), slot("option", want)), "{text:?}");
+        }
+    }
+
     #[test]
     fn approach_stands_beside_the_target_on_a_reachable_tile() {
         let mut map = GameMap::new(16, 16);
@@ -774,4 +877,5 @@ mod tests {
         // Already in reach: stay put.
         assert_eq!(approach(&map, GridPos::new(6, 5), GridPos::new(5, 5), 1), Some(GridPos::new(6, 5)));
     }
+
 }

@@ -61,7 +61,9 @@ use cc_core::mutator::{DreamSceneType, MissionMutator};
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 
 use crate::events::{VoiceCommandEvent, VoiceOutcome};
-use crate::normalize::{MatchQuality, closest_phrase, is_filler, match_word, tokenize};
+use crate::normalize::{
+    MatchQuality, is_filler, match_word, phrase_likeness, tokenize, word_likeness,
+};
 
 /// Which consumer the next voice command goes to.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -172,6 +174,9 @@ struct Phrase {
     /// As registered, for "Try ..." hints.
     text: String,
     tokens: Vec<PhraseToken>,
+    /// Matches only an utterance that says nothing else (see
+    /// [`SceneGrammar::intent_alone`]).
+    alone: bool,
 }
 
 /// One slot value: the canonical word and every token sequence that says it.
@@ -213,6 +218,17 @@ impl SceneGrammar {
     /// given to [`SceneGrammar::slot`], or the built-in `{number}`, which
     /// takes digits and number words ("3", "three").
     pub fn intent(&mut self, intent: &str, phrases: &[&str]) -> &mut Self {
+        self.add_phrases(intent, phrases, false)
+    }
+
+    /// Register phrases for `intent` that match only when nothing but filler
+    /// words is said with them. A bare verb that acts on whatever is at hand
+    /// ("use", "talk") must not swallow "talk to <a name we didn't catch>".
+    pub fn intent_alone(&mut self, intent: &str, phrases: &[&str]) -> &mut Self {
+        self.add_phrases(intent, phrases, true)
+    }
+
+    fn add_phrases(&mut self, intent: &str, phrases: &[&str], alone: bool) -> &mut Self {
         for phrase in phrases {
             let tokens = phrase
                 .split_whitespace()
@@ -227,6 +243,7 @@ impl SceneGrammar {
                 intent: intent.to_string(),
                 text: phrase.to_string(),
                 tokens,
+                alone,
             });
         }
         self
@@ -270,10 +287,23 @@ impl SceneGrammar {
                 value.spoken.iter().flatten().for_each(&mut add);
             }
         }
+        self.command_words().iter().for_each(&mut add);
+        words
+    }
+
+    /// The words the phrases themselves say, fillers aside: the scene's
+    /// command words ("talk", "use", "pause"). A slot built from data should
+    /// not take one of them as a name on its own, or "use" would name the one
+    /// prop whose prompt says "Use the Microwave".
+    pub fn command_words(&self) -> Vec<String> {
+        let mut words: Vec<String> = Vec::new();
         for phrase in &self.phrases {
             for token in &phrase.tokens {
-                if let PhraseToken::Word(w) = token {
-                    add(w);
+                if let PhraseToken::Word(w) = token
+                    && !is_filler(w)
+                    && !words.contains(w)
+                {
+                    words.push(w.clone());
                 }
             }
         }
@@ -286,31 +316,7 @@ impl SceneGrammar {
     pub fn examples(&self) -> Vec<String> {
         let mut out = Vec::new();
         for phrase in &self.phrases {
-            let mut filled = vec![String::new()];
-            for word in phrase.text.split_whitespace() {
-                let slot = word.strip_prefix('{').and_then(|w| w.strip_suffix('}'));
-                let choices: Vec<String> = match slot {
-                    Some(name) => match self.slot_values(name) {
-                        Some(values) => values.iter().flat_map(|v| v.said.clone()).collect(),
-                        None => vec!["2".to_string()],
-                    },
-                    None => vec![word.to_string()],
-                };
-                filled = filled
-                    .iter()
-                    .flat_map(|head| {
-                        choices.iter().map(move |c| {
-                            if head.is_empty() {
-                                c.clone()
-                            } else {
-                                format!("{head} {c}")
-                            }
-                        })
-                    })
-                    .take(400)
-                    .collect();
-            }
-            for example in filled {
+            for example in self.filled(phrase) {
                 if !out.contains(&example) {
                     out.push(example);
                 }
@@ -319,10 +325,92 @@ impl SceneGrammar {
         out
     }
 
-    /// The example closest to words that matched nothing, for a hint.
+    /// `phrase` with its slots filled in every way, skipping fillings that
+    /// say a word twice ("look at Look at the Photos").
+    fn filled(&self, phrase: &Phrase) -> Vec<String> {
+        let mut filled = vec![String::new()];
+        for word in phrase.text.split_whitespace() {
+            let slot = word.strip_prefix('{').and_then(|w| w.strip_suffix('}'));
+            let choices: Vec<String> = match slot {
+                Some(name) => match self.slot_values(name) {
+                    Some(values) => values.iter().flat_map(|v| v.said.clone()).collect(),
+                    None => vec!["2".to_string()],
+                },
+                None => vec![word.to_string()],
+            };
+            filled = filled
+                .iter()
+                .flat_map(|head| {
+                    choices.iter().map(move |c| {
+                        if head.is_empty() {
+                            c.clone()
+                        } else {
+                            format!("{head} {c}")
+                        }
+                    })
+                })
+                .take(400)
+                .collect();
+        }
+        filled.retain(|example| {
+            let words: Vec<String> = tokenize(example)
+                .into_iter()
+                .filter(|w| !is_filler(w))
+                .collect();
+            !words
+                .iter()
+                .enumerate()
+                .any(|(i, w)| words[..i].contains(w))
+        });
+        filled
+    }
+
+    /// The example closest to words that matched nothing (see
+    /// [`phrase_likeness`]), for a hint. A hint must earn its place:
+    /// - every word heard, numbers aside, is at least 0.6 like one of its
+    ///   words (see [`word_likeness`]: "ex" and "rex" are, "toaster" and
+    ///   "water" are not);
+    /// - it scores one half if the player said one of its command words
+    ///   ("talk to ex"), or three quarters if not, so "yes" does not suggest
+    ///   "talk to Reyes";
+    /// - a phrase that must be said alone is no hint for a longer utterance.
+    ///
+    /// Of two equal hints, the one with fewer words wins ("use water" over
+    /// "use Get Water"), then the earlier.
     pub fn suggest(&self, text: &str) -> Option<String> {
-        let examples = self.examples();
-        closest_phrase(text, examples.iter().map(String::as_str)).map(str::to_string)
+        let content = |t: &str| -> Vec<String> {
+            tokenize(t).into_iter().filter(|w| !is_filler(w)).collect()
+        };
+        let heard_tokens = tokenize(text);
+        let heard = content(text);
+        let commands = self.command_words();
+        let mut best: Option<(f32, usize, String)> = None;
+        for phrase in &self.phrases {
+            for example in self.filled(phrase) {
+                let words = content(&example);
+                if phrase.alone && words.len() < heard.len() {
+                    continue;
+                }
+                let explains_each = heard
+                    .iter()
+                    .filter(|h| h.parse::<u32>().is_err())
+                    .all(|h| words.iter().any(|w| word_likeness(h, w) >= 0.6));
+                let said_its_command = words
+                    .iter()
+                    .filter(|w| commands.contains(w))
+                    .any(|w| heard_tokens.iter().any(|h| match_word(h, w).is_some()));
+                let floor = if said_its_command { 0.5 } else { 0.75 };
+                let score = phrase_likeness(text, &example);
+                let length = tokenize(&example).len();
+                let better = best
+                    .as_ref()
+                    .is_none_or(|(b, len, _)| score > *b || (score == *b && length < *len));
+                if explains_each && score >= floor && better {
+                    best = Some((score, length, example));
+                }
+            }
+        }
+        best.map(|(.., example)| example)
     }
 
     /// The best phrase for `text`, if one matches. A phrase matches when its
@@ -361,6 +449,7 @@ impl SceneGrammar {
         let mut score = 0u32;
         let mut slots = Vec::new();
         let mut pos = 0usize;
+        let mut used = vec![false; tokens.len()];
         for token in &phrase.tokens {
             let optional = required > 0 && matches!(token, PhraseToken::Word(w) if is_filler(w));
             let found = (pos..tokens.len()).find_map(|start| {
@@ -377,11 +466,19 @@ impl SceneGrammar {
                     if let (PhraseToken::Slot(name), Some(value)) = (token, value) {
                         slots.push((name.clone(), value));
                     }
+                    used[start..start + width].fill(true);
                     pos = start + width;
                 }
                 None if optional => {}
                 None => return None,
             }
+        }
+        let leftover = tokens
+            .iter()
+            .zip(&used)
+            .any(|(t, used)| !used && !is_filler(t));
+        if phrase.alone && leftover {
+            return None;
         }
         Some((score, slots))
     }
@@ -668,6 +765,34 @@ mod tests {
             );
         }
         assert_eq!(g.suggest("scam the bottom").as_deref(), Some("scan bottom"));
+    }
+
+    #[test]
+    fn an_alone_phrase_matches_only_with_nothing_else_said() {
+        let mut g = SceneGrammar::default();
+        g.slot("person", &[("rex", &["Rex"])])
+            .intent("talk", &["talk to {person}"])
+            .intent_alone("interact", &["talk", "use it"]);
+        assert_eq!(g.match_text("Talk.").unwrap().intent, "interact");
+        assert_eq!(g.match_text("okay, use it now").unwrap().intent, "interact");
+        assert_eq!(g.match_text("talk to Rex").unwrap().intent, "talk");
+        // A name we didn't catch is not a bare "talk".
+        assert!(g.match_text("Talk to ex.").is_none());
+        assert_eq!(g.suggest("Talk to ex.").as_deref(), Some("talk to Rex"));
+        assert_eq!(g.command_words(), vec!["talk", "use"]);
+    }
+
+    #[test]
+    fn a_bare_name_is_a_hint_only_when_close() {
+        let mut g = SceneGrammar::default();
+        g.slot("person", &[("reyes", &["Reyes"])])
+            .intent("talk", &["talk to {person}", "{person}"]);
+        assert_eq!(g.suggest("yes"), None);
+        assert_eq!(g.suggest("Rayes.").as_deref(), Some("Reyes"));
+        assert_eq!(
+            g.suggest("chalk to Reyes").as_deref(),
+            Some("talk to Reyes")
+        );
     }
 
     #[test]

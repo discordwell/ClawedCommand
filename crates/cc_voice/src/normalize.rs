@@ -221,7 +221,7 @@ pub fn closest_word<'a, T: Copy>(spoken: &str, vocabulary: &'a [(&'a str, T)]) -
 
 /// How alike a heard token and a phrase word are, from 0 (nothing alike) to
 /// 1 (the same word or a stem of it).
-fn word_likeness(heard: &str, word: &str) -> f32 {
+pub fn word_likeness(heard: &str, word: &str) -> f32 {
     if match_word(heard, word).is_some_and(|q| q >= MatchQuality::Stem) {
         return 1.0;
     }
@@ -229,39 +229,43 @@ fn word_likeness(heard: &str, word: &str) -> f32 {
     1.0 - edit_distance(heard, word).min(longest) as f32 / longest as f32
 }
 
+/// The non-filler words of `text`, tokenized.
+fn content_words(text: &str) -> Vec<String> {
+    tokenize(text)
+        .into_iter()
+        .filter(|t| !is_filler(t))
+        .collect()
+}
+
+/// How well `phrase` explains words nothing understood, from 0 to 1.
+/// Fillers aside, each phrase word is compared with the heard word most like
+/// it and each heard word with the phrase word most like it; the score is the
+/// average of the two.
+pub fn phrase_likeness(heard: &str, phrase: &str) -> f32 {
+    let (heard, words) = (content_words(heard), content_words(phrase));
+    if heard.is_empty() || words.is_empty() {
+        return 0.0;
+    }
+    let coverage = |of: &[String], by: &[String]| {
+        of.iter()
+            .map(|a| by.iter().map(|b| word_likeness(b, a)).fold(0.0, f32::max))
+            .sum::<f32>()
+            / of.len() as f32
+    };
+    (coverage(&words, &heard) + coverage(&heard, &words)) / 2.0
+}
+
 /// The candidate phrase that best explains words nothing understood, for a
-/// "didn't catch that. Try ..." hint. Fillers aside, each phrase word is
-/// compared with the heard word most like it and each heard word with the
-/// phrase word most like it; the phrase with the best average of the two,
-/// if at least one half, wins. Ties go to the earlier phrase. `None` when no
-/// phrase is close.
+/// "didn't catch that. Try ..." hint: the best [`phrase_likeness`], if at
+/// least one half. Ties go to the earlier phrase. `None` when no phrase is
+/// close.
 pub fn closest_phrase<'a>(
     heard: &str,
     candidates: impl IntoIterator<Item = &'a str>,
 ) -> Option<&'a str> {
-    let heard: Vec<String> = tokenize(heard)
-        .into_iter()
-        .filter(|t| !is_filler(t))
-        .collect();
-    if heard.is_empty() {
-        return None;
-    }
     let mut best: Option<(f32, &str)> = None;
     for candidate in candidates {
-        let words: Vec<String> = tokenize(candidate)
-            .into_iter()
-            .filter(|t| !is_filler(t))
-            .collect();
-        if words.is_empty() {
-            continue;
-        }
-        let coverage = |of: &[String], by: &[String]| {
-            of.iter()
-                .map(|a| by.iter().map(|b| word_likeness(b, a)).fold(0.0, f32::max))
-                .sum::<f32>()
-                / of.len() as f32
-        };
-        let score = (coverage(&words, &heard) + coverage(&heard, &words)) / 2.0;
+        let score = phrase_likeness(heard, candidate);
         if score >= 0.5 && best.is_none_or(|(b, _)| score > b) {
             best = Some((score, candidate));
         }

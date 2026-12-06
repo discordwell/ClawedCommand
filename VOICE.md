@@ -125,15 +125,17 @@ places need no code. Their names feed the Whisper prompt.
 | `talk to Rex`, `speak with Doc`, `chat with the chaplain`, `ask Rex`, or just `Rex` | Walk next to that person and talk, as F there would (even if a prop is closer) |
 | `use the vending machine`, `look at the photos`, `check the armory`, a prop's prompt (`get energy drink`, `work out`), or just its name | Walk to it and use it |
 | `go to the break room`, `walk to the armory`, `head to Rex`, `find Doc` | Walk there without using anything |
-| `use`, `use it`, `interact`, `talk`, `look` | Use whatever F would use right now |
+| `use`, `use it`, `interact`, `talk`, `talk to him`, `look`, said alone | Use whatever F would use right now. With anything else said ("talk to Lorraine", "look at the moon") they do nothing, so a name the scene doesn't have never sets off whatever is in focus |
 | `stop`, `wait`, `stay` | Stop walking |
 | `next`, `continue`, `skip` | Next dialogue line (closes after the last) |
-| `one`, `option two`, `the second one`, `yes`, `no`, or a word from an option | Pick from an open choice. On a two-option choice whose options are not yes and no, yes is the first and no the second |
+| `one`, `option two`, `the second one`, `yes`, `no`, or a word from an option | Pick from an open choice. An option that says yes or no also takes `yeah`, `yep`, `sure` or `nope`, `nah`; on a two-option choice whose options say neither, yes is the first and no the second |
 | `pause` | Open the pause menu |
 
 A person is named by their full name, their id, and every word of their name no one else in the
 scene shares: "Rex" and "Harmon" name Lt. Rex Harmon, but "Lt" names nobody while Lt. Park is
-there too. Props work the same way from their prompt and id. Places come from the scene's
+there too. Props work the same way from their prompt and id, except that a command word never
+names anything on its own: "use" does not name the microwave because only its prompt says "Use
+the Microwave". Places come from the scene's
 optional `places` list, plus every prop and person:
 
 ```ron
@@ -211,7 +213,12 @@ slots were defined, then the phrase words: Whisper keeps the end of a long promp
 built from data swaps its grammar in with `VoiceGrammars::set`; the explore scenes rebuild theirs
 when the scene, the open choice or the dialogue box changes. The router writes the intent and
 the scene's consumer writes the one `VoiceOutcome` the panel shows; words that match nothing get
-`didn't catch that. Try "<closest phrase>"` from the router. The consumers live in
+`didn't catch that. Try "<closest phrase>"` from the router. A hint has to be close: every word
+heard is like one of its words ("ex" and "rex", not "moon" and "work"), and a hint whose command
+word the player did not say needs a closer match, so "yes" never suggests "talk to Reyes". With no
+close phrase the panel says just `didn't catch that`. `SceneGrammar::intent_alone` registers
+phrases that match only when nothing but filler words is said with them (the explore scenes' bare
+"use" and "talk"). The consumers live in
 `crates/cc_client/src/voice_scenes/`. The full example is the doc comment at the top of
 `crates/cc_voice/src/grammar.rs`:
 
@@ -339,9 +346,10 @@ Samantha, through base.en with each scene's own prompt, measured 2026-12-06:
 | Dialogue | 4/4 |
 | All (normal / shouted) | 69/72 (53/54 / 16/18) |
 
-The misses: a shouted "talk to Rex" heard as "talk to ex" (becomes "use what F would"), "Speak
-to dog." (refused with `Try "speak to doc"`), and a shouted "go to the armory" heard as "Go to
-the honoree." (refused).
+The misses are all refusals: a shouted "talk to Rex" heard as "Talk to ex." (`Try "talk to
+rex"`; until fix round 1 it used whatever F would), "Speak to dog." (`Try "speak to doc"`), and a
+shouted "go to the armory" heard as "Go to the honoree." (`didn't catch that`). Rerun after the
+fix: still 69/72.
 
 These are TTS voices. Real yelled and accented speech has not been scored yet.
 

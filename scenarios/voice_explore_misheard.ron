@@ -1,0 +1,32 @@
+// Regression (wave-2 voicewire verifier): at Kell's desk with [F] Work in focus, a name the office
+// doesn't know does nothing, and a bare "use" does what F would. Before the fix "Talk to ex." (a
+// shouted "talk to Rex" as Whisper wrote it on the scene bench) worked a session, and "use" walked
+// Kell off to the microwave. Text voice (the Voice step), so no Whisper model is needed.
+Scenario(
+    args: ["--demo", "dream", "office"],
+    fixed_dt: None,
+    timeout_secs: 180,
+    steps: [
+        WaitUntil(LoadingDone, 900),
+        WaitUntil(TextVisible("BEGIN MISSION"), 30),
+        Click(UiText("BEGIN MISSION")),
+        WaitUntil(Phase(InMission), 10),
+        WaitUntil(DialogueActive, 10),
+        PressUntil(Space, Not(DialogueActive), 40),
+        WaitUntil(TextVisible("[F]  Work"), 5),
+        Assert(TextVisible("SESSION 0/20")),
+        Voice("Talk to ex."),
+        WaitUntil(TextVisible("heard: \"Talk to ex.\" -> didn't catch that. Try \"talk to rex\""), 3),
+        // Long enough for a work session to have started and finished.
+        Wait(4),
+        Assert(TextVisible("SESSION 0/20")),
+        Assert(TextVisible("[F]  Work")),
+        Shot("01_talk_to_ex_does_nothing"),
+        Voice("use"),
+        WaitUntil(TextVisible("heard: \"use\" -> Work"), 3),
+        Shot("02_bare_use_works_the_desk"),
+        WaitUntil(TextVisible("SESSION 1/20"), 10),
+        Assert(TextVisible("[F]  Work")),
+        Shot("03_one_session_done"),
+    ],
+)
