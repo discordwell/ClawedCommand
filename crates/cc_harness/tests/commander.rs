@@ -231,6 +231,11 @@ fn resources_hold_the_api_units_and_briefing() {
     let units = c.read_resource("cc://units").unwrap();
     assert!(units.contains("| Hisser |"));
     assert!(units.contains("| CatTree |"));
+    // Found by Claude playing the canyon: enemy kinds it had not met were missing.
+    assert!(units.contains("| Quillback |"), "every faction's units are listed");
+    let rows: Vec<&str> = units.lines().filter(|l| l.starts_with("| ") && !l.starts_with("| unit") && !l.starts_with("| building")).collect();
+    let unique: std::collections::BTreeSet<&str> = rows.iter().map(|l| l.split('|').nth(1).unwrap()).collect();
+    assert_eq!(unique.len(), rows.len(), "no kind listed twice");
     assert!(c.read_resource("cc://briefing").unwrap().contains("skirmish"));
     assert!(c.read_resource("cc://nope").is_err());
 }
@@ -302,4 +307,74 @@ fn http_transport_requires_the_token() {
     assert!(good.contains("\"observe\""));
     let note = post("Authorization: Bearer s3cret\r\n", r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#);
     assert!(note.starts_with("HTTP/1.1 202"));
+}
+
+/// Found by Claude playing the canyon: ids read back through query came
+/// back as floats (`8589924912.0`), which are no longer valid ids.
+#[test]
+fn query_returns_ids_as_integers() {
+    let c = skirmish_host().commander(Profile::Frontier);
+    let obs = ok(c.call("observe", &json!({})));
+    let first = rows(&obs, "units")[0][0].clone();
+    let out = ok(c.call("query", &json!({"lua": "return ctx:my_units()[1].id"})));
+    assert_eq!(out["result"], first, "{out}");
+    assert!(out["result"].is_u64());
+}
+
+/// Found by Claude playing the canyon: a blackboard value set from command
+/// was gone by the next query, so a commander could not steer a lieutenant.
+#[test]
+fn command_lua_shares_the_blackboard_with_lieutenants() {
+    let c = skirmish_host().commander(Profile::Frontier);
+    ok(c.call("command", &json!({"lua": "ctx:blackboard_set('push', 1)"})));
+    let out = ok(c.call("query", &json!({"lua": "return ctx:blackboard_get('push')"})));
+    assert_eq!(out["result"], 1, "{out}");
+    // A lieutenant sees it and answers through the blackboard.
+    ok(c.call("install_script", &json!({"name": "echo", "every": 1,
+        "lua": "if ctx:blackboard_get('push') == 1 then ctx:blackboard_set('seen', 7) end"})));
+    ok(c.call("time", &json!({"action": "advance", "ticks": 3})));
+    let out = ok(c.call("query", &json!({"lua": "return ctx:blackboard_get('seen')"})));
+    assert_eq!(out["result"], 7, "{out}");
+    // query cannot write it.
+    ok(c.call("query", &json!({"lua": "ctx:blackboard_set('push', 2)"})));
+    let out = ok(c.call("query", &json!({"lua": "return ctx:blackboard_get('push')"})));
+    assert_eq!(out["result"], 1);
+}
+
+#[test]
+fn claude_assistant_answers_tool_calls_through_the_core() {
+    use cc_agent::commander::assistant::{answer_tool_calls, api_tools};
+    let c = skirmish_host().commander(Profile::Frontier);
+    let tools = api_tools(&c);
+    assert!(tools.as_array().unwrap().iter().any(|t| t["name"] == "install_script" && t["input_schema"].is_object()));
+    let turn = vec![
+        json!({"type": "text", "text": "Looking."}),
+        json!({"type": "tool_use", "id": "toolu_1", "name": "observe", "input": {}}),
+        json!({"type": "tool_use", "id": "toolu_2", "name": "query", "input": {"lua": "return ctx:nope("}}),
+    ];
+    let reply = answer_tool_calls(&c, &turn).unwrap();
+    assert_eq!(reply["role"], "user");
+    let results = reply["content"].as_array().unwrap();
+    assert_eq!(results.len(), 2, "every tool_use gets a result in one message");
+    assert_eq!(results[0]["tool_use_id"], "toolu_1");
+    assert_eq!(results[0]["is_error"], false);
+    assert!(results[0]["content"][0]["text"].as_str().unwrap().contains("\"units\""));
+    assert_eq!(results[1]["is_error"], true);
+    assert!(answer_tool_calls(&c, &[json!({"type": "text", "text": "done"})]).is_none());
+}
+
+#[test]
+fn lieutenant_source_and_run_on_demand() {
+    let c = skirmish_host().commander(Profile::Frontier);
+    ok(c.call("install_script", &json!({"name": "ping", "every": 0, "on": ["on_unit_died"],
+        "lua": "ctx:blackboard_set('pinged', (ctx:blackboard_get('pinged') or 0) + 1)"})));
+    let listed = ok(c.call("list_scripts", &json!({"name": "ping"})));
+    assert!(listed["source"].as_str().unwrap().contains("pinged"));
+    assert!(listed["scripts"][0]["every"].is_null(), "events only");
+    let out = ok(c.call("command", &json!({"orders": [{"do": "run_script", "script": "ping"}, {"do": "run_script", "script": "nope"}]})));
+    assert_eq!(out["issued"], 1);
+    assert!(out["errors"][0]["error"].as_str().unwrap().contains("list_scripts"));
+    ok(c.call("time", &json!({"action": "advance", "ticks": 2})));
+    let got = ok(c.call("query", &json!({"lua": "return ctx:blackboard_get('pinged')"})));
+    assert_eq!(got["result"], 1, "ran exactly once: {got}");
 }

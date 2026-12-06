@@ -149,7 +149,7 @@ pub fn init_wasm_agent(mut commands: Commands) {
 fn build_client(config: &LlmConfig) -> Box<dyn LlmClient> {
     match &config.backend {
         LlmBackend::WebLlm => Box::new(WebLlmClient::new(config.model.clone())),
-        LlmBackend::OpenAiCompatible | LlmBackend::Anthropic => {
+        LlmBackend::OpenAiCompatible | LlmBackend::Anthropic | LlmBackend::Claude => {
             Box::new(OpenAiCompatibleClient::new(
                 config.base_url.clone(),
                 config.api_key.clone(),

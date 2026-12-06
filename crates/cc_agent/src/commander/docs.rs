@@ -17,6 +17,21 @@ const LUA_PROMPT: &str = include_str!("../../../../training/data/system_prompt_v
 /// The bindings themselves: every `// ctx:` signature comment in the runtime
 /// is listed, so the reference cannot miss a function the game has.
 const LUA_RUNTIME: &str = include_str!("../lua_runtime.rs");
+/// Every unit and building kind, read from their `FromStr` arms, so the
+/// stats table covers enemy factions a player has not met yet.
+const COMPONENTS: &str = include_str!("../../../cc_core/src/components.rs");
+
+/// The quoted names in the `FromStr` impl for `type_name`.
+fn kind_names(type_name: &str) -> Vec<String> {
+    let start = format!("impl std::str::FromStr for {type_name}");
+    let Some(body) = COMPONENTS.split_once(&start).map(|(_, b)| b) else {
+        return Vec::new();
+    };
+    let body = body.split("\nimpl ").next().unwrap_or(body);
+    body.lines()
+        .filter_map(|l| l.trim().strip_prefix('"')?.split_once('"').map(|(n, _)| n.to_string()))
+        .collect()
+}
 
 pub fn resources() -> Vec<ResourceSpec> {
     vec![
@@ -48,17 +63,24 @@ pub fn read(host: &dyn GameHost, uri: &str) -> Result<String, String> {
             ensure_resources(w);
             let player = w.resource::<CommanderSession>().player_id;
             let snap = snapshot_from_world(w, player).fog_filtered();
-            let mut units: BTreeSet<String> = BTreeSet::new();
-            let mut buildings: BTreeSet<String> = BTreeSet::new();
+            // Yours and what you have seen first, then every other kind.
+            let mut units: Vec<String> = Vec::new();
+            let mut buildings: Vec<String> = Vec::new();
             for u in snap.my_units.iter().chain(&snap.enemy_units) {
-                units.insert(u.kind.to_string());
+                units.push(u.kind.to_string());
             }
             for b in snap.my_buildings.iter().chain(&snap.enemy_buildings) {
-                buildings.insert(b.kind.to_string());
+                buildings.push(b.kind.to_string());
                 for k in building_stats(b.kind).can_produce {
-                    units.insert(k.to_string());
+                    units.push(k.to_string());
                 }
             }
+            units.extend(kind_names("UnitKind"));
+            buildings.extend(kind_names("BuildingKind"));
+            let mut seen = BTreeSet::new();
+            units.retain(|k| seen.insert(k.clone()));
+            let mut seen = BTreeSet::new();
+            buildings.retain(|k| seen.insert(k.clone()));
             unit_table(&units, &buildings)
         }),
         "cc://briefing" => with_world(host, |w| match w.get_resource::<CampaignState>() {
@@ -111,8 +133,10 @@ pub fn lua_api() -> String {
         "# ctx API for query, command(lua) and lieutenants\n\n\
          A chunk sees `ctx`. Queries cost budget points (query: 5000 per call; a commander's lieutenant: 2000 per run). \
          Orders are free. `return` a value from a query chunk to get it back as JSON. \
-         Lieutenants keep state between runs with `ctx:blackboard_get(key)` / `ctx:blackboard_set(key, value)`, \
-         and share named squads (`ctx:squad_create`) and enemy memory (`ctx:last_seen_enemies`). \
+         Lieutenants keep state between runs with `ctx:blackboard_get(key)` / `ctx:blackboard_set(key, value)`. \
+         The blackboard and named squads (`ctx:squad_create`) are shared: your lieutenants, `command` lua and `query` \
+         all see the same ones, and `command` lua can write them, so a flag set from command steers a lieutenant. \
+         Enemy memory (`ctx:last_seen_enemies`) fills only inside lieutenants. \
          The sim runs 10 ticks per second; a lieutenant with every=5 runs twice a second. \
          The last order a unit gets wins: a lieutenant that re-orders every unit every run overrides your direct commands.\n\n\
          ## Every ctx function\n{all}\n\
@@ -121,7 +145,7 @@ pub fn lua_api() -> String {
     )
 }
 
-fn unit_table(units: &BTreeSet<String>, buildings: &BTreeSet<String>) -> String {
+fn unit_table(units: &[String], buildings: &[String]) -> String {
     let mut s = String::from(
         "# Units\n\nRange and speed in tiles (speed per tick); attack interval in ticks (10 per second).\n\n\
          | unit | hp | damage | range | attack every | speed | food | gpu | supply | train ticks |\n|---|---|---|---|---|---|---|---|---|---|\n",

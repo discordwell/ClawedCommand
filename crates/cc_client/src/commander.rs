@@ -13,6 +13,7 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 
+use cc_agent::commander::assistant::{AssistantLink, ClaudeAssistant};
 use cc_agent::commander::events::{CommanderEvents, reset_watch};
 use cc_agent::commander::host::{ChannelHost, ScreenshotRequests, run_host_jobs};
 use cc_agent::commander::mcp;
@@ -121,6 +122,10 @@ impl Plugin for CommanderPlugin {
             voice_to_commander.after(cc_voice::pipeline::record_outcomes),
         );
 
+        if let Some(assistant) = claude_assistant(&host) {
+            app.insert_resource(assistant);
+        }
+
         if let Some(args) = &self.mcp {
             let commander = Commander::new(host, args.profile);
             match mcp::serve_http(commander, args.port, mcp::new_token()) {
@@ -149,6 +154,42 @@ impl Plugin for CommanderPlugin {
             }
         }
     }
+}
+
+/// `CLAWED_LLM_BACKEND=claude`: the in-game AI agent runs on Claude through
+/// this tool core, by API key (`CLAWED_API_KEY` or `ANTHROPIC_API_KEY`) or,
+/// with no key, by `claude -p` against a private MCP endpoint of the game.
+fn claude_assistant(host: &Arc<ChannelHost>) -> Option<ClaudeAssistant> {
+    let backend = std::env::var("CLAWED_LLM_BACKEND").ok()?;
+    if !backend.eq_ignore_ascii_case("claude") {
+        return None;
+    }
+    let commander = Commander::new(host.clone(), Profile::Frontier).with_campaign_tiers();
+    let key = ["CLAWED_API_KEY", "ANTHROPIC_API_KEY"]
+        .iter()
+        .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()));
+    let link = match key {
+        Some(api_key) => AssistantLink::Api {
+            api_key,
+            model: std::env::var("CLAWED_LLM_MODEL")
+                .unwrap_or_else(|_| cc_agent::commander::assistant::DEFAULT_MODEL.into()),
+        },
+        None => match mcp::serve_http(commander.clone(), 0, mcp::new_token()) {
+            Ok(ep) => AssistantLink::Cli {
+                mcp_config: json!({"mcpServers": {"clawed-command": {
+                    "type": "http",
+                    "url": ep.url,
+                    "headers": {"Authorization": format!("Bearer {}", ep.token)},
+                }}})
+                .to_string(),
+            },
+            Err(e) => {
+                eprintln!("AI agent on Claude: no MCP endpoint ({e})");
+                return None;
+            }
+        },
+    };
+    Some(ClaudeAssistant { commander, link })
 }
 
 /// Run or hold the sim as the session asks: real time at a speed, or the

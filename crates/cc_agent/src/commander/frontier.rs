@@ -22,6 +22,7 @@ use super::session::{
 use super::{ToolOutput, ToolSpec, require};
 use crate::events::ScriptRegistration;
 use crate::lua_runtime;
+use crate::runner::{ManualScriptTriggers, PlayerScriptState};
 use crate::script_context::{ComputeBudget, ScriptContext};
 use crate::script_registry::ScriptRegistry;
 use crate::snapshot::{GameStateSnapshot, UnitSnapshot, snapshot_from_world};
@@ -52,6 +53,7 @@ pub fn tools() -> Vec<ToolSpec> {
             "observe",
             "What you can see now: time, scene, objectives, resources, your units and buildings, visible enemies, \
              deposits, open dialogue or choice, the explore scene. Unit rows are [id, kind, x, y, hp%, state]. \
+             States: idle, moving, attack_moving, fighting, gathering. \
              map=true adds a terrain map (one char per tile or block; legend included).",
             json!({"type": "object", "properties": {
                 "map": {"type": "boolean", "description": "Add an ASCII terrain map."}
@@ -71,7 +73,8 @@ pub fn tools() -> Vec<ToolSpec> {
             "Give orders now. orders is a list; each has 'do' plus fields: \
              move|attack_move {units, x, y}; attack {units, target}; stop|hold {units}; gather {units, deposit}; \
              build {unit, building, x, y}; train {building, unit, count?}; ability {unit, slot, x?, y?, target?}; \
-             research {building, upgrade}; rally {building, x, y}; cancel {building}. \
+             research {building, upgrade}; rally {building, x, y}; cancel {building}; \
+             run_script {script} (run a lieutenant once now). \
              units is a list of ids or a selector: \"all\", \"army\" (non-workers), \"workers\", \"idle\", or a kind (\"Hisser\"). \
              Optional lua: a one-shot Lua chunk whose ctx orders are applied (budget 2000). \
              Example: {\"orders\":[{\"do\":\"attack_move\",\"units\":\"army\",\"x\":40,\"y\":12}]}",
@@ -85,8 +88,10 @@ pub fn tools() -> Vec<ToolSpec> {
             "Install (or replace) a Lua lieutenant that runs inside the game: every `every` ticks (default 5) \
              and/or on events (on_enemy_spotted, on_unit_attacked, on_unit_idle, on_unit_died). \
              It sees the same ctx API as query, at Advanced tier, budget 2000 per run. \
-             intents are phrases that run it when the player says them. units limits it to some kinds. \
-             The script is checked once against the current state before it is installed.",
+             intents are phrases the human player may say aloud (voice) that run it at once; you can run it \
+             yourself with command run_script. units limits it to some kinds. \
+             Lieutenants, command lua and query share one blackboard (ctx:blackboard_get/set): set a flag \
+             from command to steer a lieutenant. The script is checked once against the current state before it is installed.",
             json!({"type": "object", "properties": {
                 "name": {"type": "string"},
                 "lua": {"type": "string"},
@@ -103,14 +108,16 @@ pub fn tools() -> Vec<ToolSpec> {
         ),
         ToolSpec::new(
             "list_scripts",
-            "The lieutenants running for your side: name, schedule, events, intents, enabled.",
-            json!({"type": "object", "properties": {}}),
+            "The lieutenants running for your side: name, schedule, events, intents, enabled. \
+             Give name to also get that script's Lua source.",
+            json!({"type": "object", "properties": {"name": {"type": "string"}}}),
         ),
         ToolSpec::new(
             "events",
             "What happened since a cursor: under_attack, units_lost, units_ready, enemy_spotted, enemies_killed, \
-             building_done, building_lost, objective_done, mission_over, dialogue, choice, scene, player_said, \
-             script_error, interacted. Without since, continues from your last call. wait_ms (max 30000) waits \
+             building_done, building_lost, objective_done, mission_over, dialogue, choice, scene, \
+             player_said (the human said something aloud that was not a unit order: it is meant for you), \
+             voice_order, script_triggered, script_error, interacted. Without since, continues from your last call. wait_ms (max 30000) waits \
              for the first new event.",
             json!({"type": "object", "properties": {
                 "since": {"type": "integer"},
@@ -159,7 +166,13 @@ pub fn tools() -> Vec<ToolSpec> {
     ]
 }
 
-pub fn call(host: &dyn GameHost, cursor: &EventCursor, name: &str, args: &Value) -> ToolOutput {
+pub fn call(
+    host: &dyn GameHost,
+    cursor: &EventCursor,
+    campaign_tiers: bool,
+    name: &str,
+    args: &Value,
+) -> ToolOutput {
     let result = match name {
         "observe" => {
             let map = args.get("map").and_then(Value::as_bool).unwrap_or(false);
@@ -178,7 +191,7 @@ pub fn call(host: &dyn GameHost, cursor: &EventCursor, name: &str, args: &Value)
         }
         "install_script" => {
             let args = args.clone();
-            with_world(host, move |w| install_script(w, &args))
+            with_world(host, move |w| install_script(w, &args, campaign_tiers))
         }
         "remove_script" => match require(args, "name", "{\"name\": \"focus_fire\"}") {
             Ok(n) => {
@@ -187,7 +200,10 @@ pub fn call(host: &dyn GameHost, cursor: &EventCursor, name: &str, args: &Value)
             }
             Err(e) => return ToolOutput::error(e),
         },
-        "list_scripts" => with_world(host, |w| Ok(list_scripts(w))),
+        "list_scripts" => {
+            let name = args.get("name").and_then(Value::as_str).map(String::from);
+            with_world(host, move |w| list_scripts(w, name.as_deref()))
+        }
         "events" => return events(host, cursor, args),
         "screenshot" => {
             return match host.screenshot() {
@@ -228,8 +244,10 @@ fn hp_pct(u: &UnitSnapshot) -> i64 {
 fn state_of(u: &UnitSnapshot) -> &'static str {
     if u.is_gathering {
         "gathering"
-    } else if u.in_combat || u.is_attacking {
-        "attacking"
+    } else if u.in_combat {
+        "fighting"
+    } else if u.is_attacking {
+        "attack_moving"
     } else if u.is_moving {
         "moving"
     } else {
@@ -426,25 +444,55 @@ fn ascii_map(world: &World, snap: &GameStateSnapshot) -> Value {
 // query and command
 // ---------------------------------------------------------------------------
 
-/// Run a Lua chunk with ctx over the fog-honest view. Returns (orders, value).
+/// Run a Lua chunk with ctx over the fog-honest view, sharing the player's
+/// blackboard and squads with its lieutenants. `keep` writes what the chunk
+/// changed in them back (command does; query is read-only).
 fn run_lua(
     world: &mut World,
     lua: &str,
     budget: u32,
+    keep: bool,
 ) -> Result<(Vec<GameCommand>, Value, u32), String> {
     let player = player(world);
     let snap = snapshot_from_world(world, player).fog_filtered();
-    let map = &world.resource::<MapResource>().map;
-    let mut ctx = ScriptContext::new(&snap, map, player, FactionId::for_player(player));
-    ctx.budget = ComputeBudget::new(budget);
-    let (cmds, value) = lua_runtime::run_script(lua, &mut ctx, ToolTier::Advanced, QUERY_INSTRUCTIONS)
-        .map_err(|e| format!("Lua error: {e}. The ctx API is in resource cc://lua-api."))?;
-    let left = ctx.budget.remaining();
-    Ok((cmds, value, left))
+    let mut state = world.remove_resource::<PlayerScriptState>();
+    let blackboard = state
+        .as_ref()
+        .and_then(|s| s.blackboards.get(&player).cloned())
+        .unwrap_or_default();
+    let mut squads = state
+        .as_ref()
+        .and_then(|s| s.squads.get(&player).cloned())
+        .unwrap_or_default();
+    let run = {
+        let map = &world.resource::<MapResource>().map;
+        let mut ctx = ScriptContext::new_with_blackboard(
+            &snap,
+            map,
+            player,
+            FactionId::for_player(player),
+            blackboard,
+        )
+        .with_squads(&mut squads);
+        ctx.budget = ComputeBudget::new(budget);
+        lua_runtime::run_script(lua, &mut ctx, ToolTier::Advanced, QUERY_INSTRUCTIONS)
+            .map(|(cmds, value)| (cmds, value, ctx.budget.remaining(), ctx.take_blackboard()))
+    };
+    let result = run.map(|(cmds, value, left, blackboard)| {
+        if keep && let Some(state) = state.as_mut() {
+            state.blackboards.insert(player, blackboard);
+            state.squads.insert(player, squads);
+        }
+        (cmds, value, left)
+    });
+    if let Some(state) = state {
+        world.insert_resource(state);
+    }
+    result.map_err(|e| format!("Lua error: {e}. The ctx API is in resource cc://lua-api."))
 }
 
 fn query(world: &mut World, lua: &str) -> Result<Value, String> {
-    let (cmds, value, left) = run_lua(world, lua, QUERY_BUDGET)?;
+    let (cmds, value, left) = run_lua(world, lua, QUERY_BUDGET, false)?;
     let mut out = json!({"result": value, "budget_left": left});
     if !cmds.is_empty() {
         out["note"] = json!(format!(
@@ -590,6 +638,7 @@ fn parse_order(snap: &GameStateSnapshot, order: &Value) -> Result<Vec<GameComman
         }
         "rally" => vec![GameCommand::SetRallyPoint { building: own_building(snap, id(order, "building")?)?, target: pos()? }],
         "cancel" => vec![GameCommand::CancelQueue { building: own_building(snap, id(order, "building")?)? }],
+        "run_script" => return Err("run_script is handled before parsing".into()),
         other => return Err(format!("unknown order '{other}'")),
     })
 }
@@ -607,8 +656,20 @@ fn command(world: &mut World, args: &Value) -> Result<Value, String> {
     let mut issued = 0usize;
     let mut errors = Vec::new();
     let mut cmds = Vec::new();
+    let mut run_now = Vec::new();
     if let Some(orders) = args.get("orders").and_then(Value::as_array) {
         for (i, order) in orders.iter().enumerate() {
+            if order.get("do").and_then(Value::as_str) == Some("run_script") {
+                match order.get("script").and_then(Value::as_str) {
+                    Some(name) if world.resource::<ScriptRegistry>().find_for(player, name).is_some() => {
+                        run_now.push(name.to_string());
+                        issued += 1;
+                    }
+                    Some(name) => errors.push(json!({"order": i, "error": format!("no script '{name}' (see list_scripts)")})),
+                    None => errors.push(json!({"order": i, "error": "run_script needs 'script', a lieutenant's name"})),
+                }
+                continue;
+            }
             match parse_order(&snap, order) {
                 Ok(c) => {
                     issued += c.len();
@@ -619,9 +680,15 @@ fn command(world: &mut World, args: &Value) -> Result<Value, String> {
         }
     }
     push_orders(world, player, cmds);
+    if !run_now.is_empty() {
+        world
+            .get_resource_or_insert_with(ManualScriptTriggers::default)
+            .triggered
+            .extend(run_now);
+    }
     let mut out = json!({"issued": issued});
     if let Some(lua) = args.get("lua").and_then(Value::as_str) {
-        let (lua_cmds, value, left) = run_lua(world, lua, LIEUTENANT_BUDGET)?;
+        let (lua_cmds, value, left) = run_lua(world, lua, LIEUTENANT_BUDGET, true)?;
         out["lua_orders"] = json!(lua_cmds.len());
         out["lua_result"] = value;
         out["budget_left"] = json!(left);
@@ -639,7 +706,7 @@ fn command(world: &mut World, args: &Value) -> Result<Value, String> {
 // Lieutenants
 // ---------------------------------------------------------------------------
 
-fn install_script(world: &mut World, args: &Value) -> Result<Value, String> {
+fn install_script(world: &mut World, args: &Value, campaign_tiers: bool) -> Result<Value, String> {
     let name = require(args, "name", "{\"name\":\"micro\",\"lua\":\"...\",\"every\":3}")?
         .as_str()
         .ok_or("name must be a string")?
@@ -651,7 +718,7 @@ fn install_script(world: &mut World, args: &Value) -> Result<Value, String> {
     let player = player(world);
 
     // Check it once against the world as it is; its orders are dropped.
-    run_lua(world, &lua, LIEUTENANT_BUDGET)
+    run_lua(world, &lua, LIEUTENANT_BUDGET, false)
         .map_err(|e| format!("not installed: {e}"))?;
 
     let mut reg = ScriptRegistration::from_source(&lua, &name, player);
@@ -684,9 +751,11 @@ fn install_script(world: &mut World, args: &Value) -> Result<Value, String> {
             .map(|s| s.to_lowercase())
             .collect();
     }
-    reg.tier = Some(ToolTier::Advanced);
-    reg.budget = Some(LIEUTENANT_BUDGET);
-    reg.instruction_limit = Some(LIEUTENANT_INSTRUCTIONS);
+    if !campaign_tiers {
+        reg.tier = Some(ToolTier::Advanced);
+        reg.budget = Some(LIEUTENANT_BUDGET);
+        reg.instruction_limit = Some(LIEUTENANT_INSTRUCTIONS);
+    }
     let summary = script_summary(&reg);
     let mut registry = world.resource_mut::<ScriptRegistry>();
     let replaced = registry.find_for(player, &name).is_some();
@@ -722,10 +791,17 @@ fn remove_script(world: &mut World, name: &str) -> Result<Value, String> {
     Ok(json!({"removed": name}))
 }
 
-fn list_scripts(world: &mut World) -> Value {
+fn list_scripts(world: &mut World, name: Option<&str>) -> Result<Value, String> {
     let player = player(world);
     let registry = world.resource::<ScriptRegistry>();
-    json!({"scripts": registry.scripts_for_player(player).iter().map(|s| script_summary(s)).collect::<Vec<_>>()})
+    let mut out = json!({"scripts": registry.scripts_for_player(player).iter().map(|s| script_summary(s)).collect::<Vec<_>>()});
+    if let Some(name) = name {
+        let script = registry
+            .find_for(player, name)
+            .ok_or_else(|| format!("no script '{name}'"))?;
+        out["source"] = json!(script.source);
+    }
+    Ok(out)
 }
 
 // ---------------------------------------------------------------------------

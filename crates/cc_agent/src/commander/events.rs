@@ -194,11 +194,12 @@ pub fn diff_events(
         ));
     }
 
-    // Visible enemies that died.
+    // Visible enemies that died. A dead body can linger (the client fades it
+    // out), so only one that was alive last look counts.
     let killed: Vec<&UnitSnapshot> = prev
         .enemy_units
         .iter()
-        .filter(|u| !alive_enemies.contains(&u.id.0))
+        .filter(|u| !u.is_dead && !alive_enemies.contains(&u.id.0))
         .collect();
     if !killed.is_empty() {
         out.push((
@@ -292,6 +293,25 @@ pub fn reset_watch(world: &mut World) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_fixtures::{make_snapshot, make_unit};
+
+    /// Found by Claude playing the canyon: one Quillback death was reported
+    /// 13 times, once per look while its body faded out.
+    #[test]
+    fn a_lingering_body_is_killed_once() {
+        let mine = make_unit(1, cc_core::components::UnitKind::Hisser, 10, 10, 0);
+        let enemy = make_unit(2, cc_core::components::UnitKind::Chonk, 12, 10, 1);
+        let mut corpse = enemy.clone();
+        corpse.is_dead = true;
+        let alive_look = make_snapshot(vec![mine.clone()], vec![enemy]);
+        let dead_look = make_snapshot(vec![mine], vec![corpse]);
+        let mut seen = HashSet::new();
+        let none = HashSet::new();
+        let first = diff_events(&alive_look, &dead_look, &none, &mut seen);
+        assert_eq!(first.iter().filter(|(k, _)| *k == "enemies_killed").count(), 1);
+        let again = diff_events(&dead_look, &dead_look, &none, &mut seen);
+        assert!(again.iter().all(|(k, _)| *k != "enemies_killed"), "{again:?}");
+    }
 
     #[test]
     fn since_returns_only_newer_events_and_flags_drops() {

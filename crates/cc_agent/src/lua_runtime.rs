@@ -2276,10 +2276,11 @@ pub fn run_script(
     Ok((ctx.take_commands(), returned))
 }
 
-/// A Lua value as JSON. Empty tables become `[]`; values JSON cannot hold
-/// become their `tostring`.
+/// A Lua value as JSON. Empty tables become `[]`; whole numbers become JSON
+/// integers (Lua numbers are floats, and an id read back as `8589924912.0`
+/// is no longer the id); values JSON cannot hold become their `tostring`.
 fn lua_to_json(lua: &Lua, value: LuaValue) -> serde_json::Value {
-    match &value {
+    let json = match &value {
         LuaValue::Nil => serde_json::Value::Null,
         LuaValue::Table(t) if t.is_empty() => serde_json::Value::Array(vec![]),
         _ => lua
@@ -2287,6 +2288,20 @@ fn lua_to_json(lua: &Lua, value: LuaValue) -> serde_json::Value {
             .unwrap_or_else(|_| {
                 serde_json::Value::String(value.to_string().unwrap_or_else(|_| "<value>".into()))
             }),
+    };
+    integral_numbers(json)
+}
+
+fn integral_numbers(v: serde_json::Value) -> serde_json::Value {
+    use serde_json::Value;
+    match v {
+        Value::Number(n) => match n.as_f64() {
+            Some(f) if f.fract() == 0.0 && f.abs() < 9.007e15 && n.is_f64() => Value::from(f as i64),
+            _ => Value::Number(n),
+        },
+        Value::Array(a) => Value::Array(a.into_iter().map(integral_numbers).collect()),
+        Value::Object(o) => Value::Object(o.into_iter().map(|(k, v)| (k, integral_numbers(v))).collect()),
+        other => other,
     }
 }
 

@@ -50,7 +50,7 @@ Be efficient — issue only necessary commands. You have limited GPU budget per 
 /// Build the LLM client from config.
 fn build_client(config: &LlmConfig) -> Box<dyn LlmClient> {
     match config.backend {
-        LlmBackend::OpenAiCompatible | LlmBackend::Anthropic => {
+        LlmBackend::OpenAiCompatible | LlmBackend::Anthropic | LlmBackend::Claude => {
             Box::new(OpenAiCompatibleClient::new(
                 config.base_url.clone(),
                 config.api_key.clone(),
@@ -269,7 +269,11 @@ async fn process_request(
 
 /// Spawn the LLM runner as a background tokio task.
 /// Returns the tokio JoinHandle (can be ignored — runs until channel closes).
-pub fn spawn_llm_runner(config: LlmConfig, channels: AgentChannels) -> std::thread::JoinHandle<()> {
+pub fn spawn_llm_runner(
+    config: LlmConfig,
+    channels: AgentChannels,
+    assistant: Option<crate::commander::assistant::ClaudeAssistant>,
+) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -283,10 +287,31 @@ pub fn spawn_llm_runner(config: LlmConfig, channels: AgentChannels) -> std::thre
                 token_tx,
             } = channels;
 
+            // Claude backend: every request runs through the commander tool core.
+            if let Some(assistant) = assistant {
+                while let Ok(request) = request_rx.recv() {
+                    let (content, error) = match assistant.run(&request.prompt).await {
+                        Ok(text) => (text, None),
+                        Err(e) => (String::new(), Some(e)),
+                    };
+                    let response = AgentResponse {
+                        content,
+                        commands: vec![],
+                        error,
+                        source: request.source,
+                        player_id: request.player_id,
+                    };
+                    if response_tx.send(response).is_err() {
+                        break;
+                    }
+                }
+                return;
+            }
+
             // Build a single concrete client and derive both the trait object and
             // the streaming reference from it, avoiding duplicate reqwest::Client instances.
             match config.backend {
-                LlmBackend::OpenAiCompatible | LlmBackend::Anthropic | LlmBackend::Fallback => {
+                LlmBackend::OpenAiCompatible | LlmBackend::Anthropic | LlmBackend::Fallback | LlmBackend::Claude => {
                     let client = OpenAiCompatibleClient::new(
                         config.base_url.clone(),
                         config.api_key.clone(),
@@ -344,10 +369,11 @@ pub fn startup_llm_runner(
     config: Res<LlmConfig>,
     mut channels_res: ResMut<LlmRunnerChannels>,
     mut agent_status: ResMut<AgentStatus>,
+    assistant: Option<Res<crate::commander::assistant::ClaudeAssistant>>,
 ) {
     if let Some(channels) = channels_res.0.take() {
         let config = config.clone();
-        spawn_llm_runner(config, channels);
+        spawn_llm_runner(config, channels, assistant.map(|a| a.clone()));
         *agent_status = AgentStatus::Ready;
         log::info!("LLM runner thread spawned");
     } else {
@@ -549,7 +575,7 @@ mod tests {
         let config = LlmConfig::default(); // Mock backend
         let (bridge, channels) = AgentBridge::new();
 
-        let _handle = spawn_llm_runner(config, channels);
+        let _handle = spawn_llm_runner(config, channels, None);
 
         // Send a request through the bridge
         bridge
@@ -584,7 +610,7 @@ mod tests {
         let config = LlmConfig::default();
         let (bridge, channels) = AgentBridge::new();
 
-        let _handle = spawn_llm_runner(config, channels);
+        let _handle = spawn_llm_runner(config, channels, None);
 
         let snap = GameStateSnapshot {
             tick: 42,
@@ -629,7 +655,7 @@ mod tests {
         let config = LlmConfig::default(); // Mock backend
         let (bridge, channels) = AgentBridge::new();
 
-        let _handle = spawn_llm_runner(config, channels);
+        let _handle = spawn_llm_runner(config, channels, None);
 
         // Send a Prompt request — routes through same LLM path as ConstructMode
         bridge

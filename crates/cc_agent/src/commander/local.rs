@@ -110,11 +110,11 @@ pub fn call(host: &dyn GameHost, cursor: &EventCursor, name: &str, args: &Value)
         }
         "wait" => {
             let ticks = args.get("ticks").and_then(Value::as_u64).unwrap_or(30).clamp(1, 300);
-            let advanced = frontier::call(host, cursor, "time", &json!({"action": "advance", "ticks": ticks}));
+            let advanced = frontier::call(host, cursor, false, "time", &json!({"action": "advance", "ticks": ticks}));
             if advanced.is_error {
                 return advanced;
             }
-            let events = frontier::call(host, cursor, "events", &json!({"max": 10}));
+            let events = frontier::call(host, cursor, false, "events", &json!({"max": 10}));
             return match events.first_json() {
                 Some(v) => {
                     let lines: Vec<String> = v["events"]

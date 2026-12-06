@@ -34,35 +34,54 @@ pub fn is_claude_installed() -> bool {
 /// Invoke `claude -p` with the given prompt and system prompt.
 /// Blocks until the subprocess completes (run on background thread).
 pub fn invoke_claude_cli(prompt: &str, system_prompt: &str) -> Result<String, ClaudeCliError> {
+    run_claude(claude_args(prompt, system_prompt, None))
+}
+
+/// Invoke `claude -p` with one MCP server (JSON in `--mcp-config` form) as
+/// its only tools: the in-game assistant driving the game's own tool core.
+pub fn invoke_claude_cli_with_mcp(
+    prompt: &str,
+    system_prompt: &str,
+    mcp_config: &str,
+) -> Result<String, ClaudeCliError> {
+    run_claude(claude_args(prompt, system_prompt, Some(mcp_config)))
+}
+
+/// The arguments for one `claude -p` run.
+pub fn claude_args(prompt: &str, system_prompt: &str, mcp_config: Option<&str>) -> Vec<String> {
+    let mut args: Vec<String> = vec![
+        "-p".into(),
+        prompt.into(),
+        "--system-prompt".into(),
+        system_prompt.into(),
+        "--output-format".into(),
+        "text".into(),
+    ];
+    if let Some(config) = mcp_config {
+        args.extend([
+            "--mcp-config".into(),
+            config.into(),
+            "--strict-mcp-config".into(),
+            "--allowedTools".into(),
+            "mcp__clawed-command".into(),
+        ]);
+    }
+    args
+}
+
+fn run_claude(args: Vec<String>) -> Result<String, ClaudeCliError> {
     if !is_claude_installed() {
         return Err(ClaudeCliError::NotInstalled);
     }
-
-    // Strip Claude Code nesting-detection env vars so the child `claude -p`
-    // process doesn't refuse to start when the game is launched from a CC session.
-    let claude_env_vars: Vec<String> = std::env::vars()
-        .filter_map(|(k, _)| {
-            if k.starts_with("CLAUDE_") {
-                Some(k)
-            } else {
-                None
-            }
-        })
-        .collect();
-
     let mut cmd = Command::new("claude");
-    cmd.arg("-p")
-        .arg(prompt)
-        .arg("--system-prompt")
-        .arg(system_prompt)
-        .arg("--output-format")
-        .arg("text")
+    cmd.args(&args)
+        .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped());
-
-    for var in &claude_env_vars {
-        cmd.env_remove(var);
-    }
+        .stderr(std::process::Stdio::piped())
+        // A game started from a Claude Code session must not look like a
+        // nested session to the child (CLAUDECODE is the marker it checks);
+        // the account variables stay so the child can sign in.
+        .env_remove("CLAUDECODE");
 
     let mut child = cmd.spawn().map_err(ClaudeCliError::SpawnFailed)?;
 
@@ -121,50 +140,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn is_claude_installed_returns_bool() {
-        // Just verify it doesn't panic — result depends on system
-        let _installed = is_claude_installed();
-    }
-
-    #[test]
-    fn invoke_claude_cli_not_installed() {
-        // If claude is installed this test won't trigger the NotInstalled path,
-        // but we verify the function doesn't panic either way.
-        let result = invoke_claude_cli("test", "test");
-        match result {
-            Err(ClaudeCliError::NotInstalled) => {} // Expected on systems without claude
-            Ok(_) => {}                             // Claude is installed, got a response
-            Err(_) => {}                            // Some other error is acceptable
-        }
-    }
-
-    #[test]
-    fn strips_claude_env_vars_for_child_process() {
-        // Simulate being inside a Claude Code session
-        // SAFETY: Single-threaded test, no concurrent env access
-        unsafe {
-            std::env::set_var("CLAUDE_CODE_TEST_MARKER", "1");
-        }
-        let vars: Vec<String> = std::env::vars()
-            .filter_map(|(k, _)| {
-                if k.starts_with("CLAUDE_") {
-                    Some(k)
-                } else {
-                    None
-                }
-            })
-            .collect();
-        assert!(
-            vars.contains(&"CLAUDE_CODE_TEST_MARKER".to_string()),
-            "Test env var should be present"
-        );
-        // invoke_claude_cli should not panic even with CLAUDE_ vars set.
-        // The actual stripping happens inside the function — we verify it
-        // doesn't error out due to nesting detection.
-        let _result = invoke_claude_cli("echo test", "test");
-        // SAFETY: Single-threaded test, no concurrent env access
-        unsafe {
-            std::env::remove_var("CLAUDE_CODE_TEST_MARKER");
-        }
+    fn mcp_runs_get_only_the_game_tools() {
+        let args = claude_args("attack", "sys", Some("{\"mcpServers\":{}}"));
+        let at = |flag: &str| args.iter().position(|a| a == flag).unwrap();
+        assert_eq!(args[at("-p") + 1], "attack");
+        assert_eq!(args[at("--mcp-config") + 1], "{\"mcpServers\":{}}");
+        assert!(args.contains(&"--strict-mcp-config".to_string()));
+        assert_eq!(args[at("--allowedTools") + 1], "mcp__clawed-command");
+        assert!(!claude_args("x", "y", None).contains(&"--mcp-config".to_string()));
     }
 }

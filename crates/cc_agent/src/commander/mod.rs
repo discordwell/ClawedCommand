@@ -12,6 +12,7 @@
 //!   functions over `&mut World`.
 //! - [`mcp`] speaks JSON-RPC MCP over stdio or Streamable HTTP.
 
+pub mod assistant;
 pub mod docs;
 pub mod events;
 pub mod frontier;
@@ -143,6 +144,10 @@ pub struct ResourceSpec {
 pub struct Commander {
     pub host: Arc<dyn GameHost>,
     pub profile: Profile,
+    /// Lieutenants this commander installs follow the player's campaign
+    /// tool tier (the in-game assistant) instead of running at Advanced
+    /// (an outside commander).
+    pub campaign_tiers: bool,
     cursor: Arc<frontier::EventCursor>,
 }
 
@@ -151,8 +156,16 @@ impl Commander {
         Self {
             host,
             profile,
+            campaign_tiers: false,
             cursor: Arc::new(std::sync::Mutex::new(None)),
         }
+    }
+
+    /// The in-game assistant's commander: its lieutenants unlock behaviors
+    /// with the campaign, as the player's own scripts do.
+    pub fn with_campaign_tiers(mut self) -> Self {
+        self.campaign_tiers = true;
+        self
     }
 
     pub fn tools(&self) -> Vec<ToolSpec> {
@@ -173,7 +186,7 @@ impl Commander {
             return self.host.sandbox(args);
         }
         match self.profile {
-            Profile::Frontier => frontier::call(&*self.host, &self.cursor, name, args),
+            Profile::Frontier => frontier::call(&*self.host, &self.cursor, self.campaign_tiers, name, args),
             Profile::Local => local::call(&*self.host, &self.cursor, name, args),
         }
     }
