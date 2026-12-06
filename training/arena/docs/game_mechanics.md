@@ -11,17 +11,20 @@
 
 ## Unit Stats
 
+catGPT units, rendered from `crates/cc_core/src/unit_stats.rs` (December 2026 balance pass).
+The test `mechanics_doc_tests` fails when this page drifts from the data and prints the table to paste.
+
 | Unit | HP | Speed | Dmg | Range | AtkSpd | Type | Food | GPU | Supply | Train |
 |------|-----|-------|-----|-------|--------|------|------|-----|--------|-------|
 | Pawdler | 60 | 0.12 | 4 | 1 | 15 | Melee | 50 | 0 | 1 | 50 |
 | Nuisance | 80 | 0.18 | 8 | 1 | 10 | Melee | 75 | 0 | 1 | 60 |
-| Chonk | 300 | 0.08 | 12 | 1 | 20 | Melee | 150 | 25 | 3 | 120 |
-| FlyingFox | 50 | 0.225 | 6 | 2 | 12 | Ranged | 100 | 25 | 2 | 80 |
-| Hisser | 70 | 0.12 | 14 | 5 | 12 | Ranged | 100 | 0 | 2 | 80 |
-| Yowler | 90 | 0.14 | 5 | 4 | 15 | Ranged | 100 | 50 | 2 | 100 |
-| Mouser | 55 | 0.20 | 10 | 1 | 8 | Melee | 75 | 25 | 1 | 60 |
-| Catnapper | 120 | 0.06 | 25 | 2 | 30 | Ranged | 200 | 50 | 3 | 150 |
-| FerretSapper | 65 | 0.17 | 20 | 1 | 25 | Melee | 125 | 50 | 2 | 100 |
+| Chonk | 300 | 0.08 | 15 | 1 | 20 | Melee | 150 | 10 | 3 | 120 |
+| FlyingFox | 110 | 0.225 | 12 | 2 | 10 | Ranged | 90 | 20 | 2 | 80 |
+| Hisser | 70 | 0.12 | 12 | 5 | 13 | Ranged | 100 | 0 | 2 | 80 |
+| Yowler | 90 | 0.14 | 8 | 4 | 15 | Ranged | 75 | 50 | 2 | 100 |
+| Mouser | 75 | 0.20 | 10 | 1 | 8 | Melee | 70 | 25 | 1 | 60 |
+| Catnapper | 120 | 0.06 | 25 | 4 | 30 | Ranged | 75 | 150 | 3 | 150 |
+| FerretSapper | 65 | 0.17 | 20 | 1 | 25 | Melee | 75 | 75 | 2 | 100 |
 | MechCommander | 500 | 0.10 | 18 | 3 | 15 | Ranged | 400 | 200 | 6 | 250 |
 
 - **Speed**: Grid cells per tick. Nuisance (0.18) is fast; Chonk (0.08) is slow.
@@ -32,11 +35,11 @@
 - **Pawdler**: Worker. Gathers resources, builds. Weak in combat.
 - **Nuisance**: Basic melee fighter. Fast, cheap, decent damage.
 - **Chonk**: Tank. Massive HP, slow, high damage. Absorbs punishment.
-- **FlyingFox**: Fast air harasser. Low HP, ranged, best speed.
-- **Hisser**: Ranged DPS. Best range (5), high damage (14), fragile.
+- **FlyingFox**: Fast air harasser. Ranged, best speed.
+- **Hisser**: Ranged DPS. Best range (5), high damage (12), fragile.
 - **Yowler**: Support. Medium range, low damage. (Abilities TBD)
 - **Mouser**: Stealth assassin. Fast attack speed (8 ticks), fragile.
-- **Catnapper**: Siege. Highest single-hit damage (25), very slow fire/move.
+- **Catnapper**: Siege. Highest single-hit damage (25), very slow fire/move. Needs the Siege Training upgrade (Scratching Post) before a Server Rack can train it; Siege Nap deploys it for range x1.43.
 - **FerretSapper**: Demolition. High melee damage (20), moderate HP.
 - **MechCommander**: Hero unit. 500 HP, ranged, very expensive.
 
@@ -44,14 +47,14 @@
 | Unit | DPS |
 |------|-----|
 | Mouser | 12.5 |
-| Hisser | 11.7 |
-| Nuisance | 8.0 |
-| Catnapper | 8.3 |
-| FerretSapper | 8.0 |
+| FlyingFox | 12.0 |
 | MechCommander | 12.0 |
-| Chonk | 6.0 |
-| FlyingFox | 5.0 |
-| Yowler | 3.3 |
+| Hisser | 9.2 |
+| Catnapper | 8.3 |
+| Nuisance | 8.0 |
+| FerretSapper | 8.0 |
+| Chonk | 7.5 |
+| Yowler | 5.3 |
 | Pawdler | 2.7 |
 
 ## Buildings
