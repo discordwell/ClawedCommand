@@ -21,7 +21,7 @@ use cc_sim::ai::fsm::AiState;
 use cc_sim::campaign::mutator_state::{ControlRestrictions, FogState, MutatorState};
 use cc_sim::campaign::mutator_systems::mutator_init;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
-use cc_sim::campaign::wave_spawner::{WaveTracker, mission_setup_system};
+use cc_sim::campaign::wave_spawner::{MissionStarted, WaveTracker, mission_setup_system};
 use cc_sim::resources::{
     CombatStats, CommandQueue, ControlGroups, GameState, MapResource, PlayerResourceState,
     PlayerResources, SimClock, SimRng, SpawnPositions, VoiceOverride,
@@ -444,6 +444,7 @@ fn reset_session_resources(world: &mut World, ai_player: Option<u8>) {
     world.insert_resource(SimRng::default());
     world.insert_resource(CombatStats::default());
     world.insert_resource(WaveTracker::default());
+    world.insert_resource(MissionStarted::default());
     world.insert_resource(AiState {
         player_id: ai_player.unwrap_or(1),
         ..Default::default()
@@ -584,7 +585,14 @@ mod tests {
             .init_resource::<fog::FogOfWar>()
             .init_resource::<DialogueState>()
             .init_resource::<DebriefState>()
-            .init_resource::<DreamOfficeState>();
+            .init_resource::<DreamOfficeState>()
+            .init_resource::<crate::renderer::zoom_lod::ZoomTier>()
+            .insert_resource(crate::setup::TeamMaterials {
+                player: Handle::default(),
+                enemy: Handle::default(),
+                selected: Handle::default(),
+                outline: Handle::default(),
+            });
         app.world_mut().spawn((
             Camera2d,
             Transform::default(),
@@ -675,6 +683,13 @@ mod tests {
             want.sort_by_key(|(h, p)| (format!("{h:?}"), *p));
             assert_eq!(heroes, want, "{id}: heroes and owners");
 
+            if matches!(mission.map, MissionMap::Generated { .. }) {
+                assert!(
+                    count::<With<cc_core::components::ResourceDeposit>>(world) > 0,
+                    "{id}: a generated map brings its resource deposits"
+                );
+            }
+
             let survivors: Vec<_> = previous
                 .iter()
                 .filter(|e| world.get_entity(**e).is_ok())
@@ -745,6 +760,62 @@ mod tests {
         let campaign = world.resource::<CampaignState>();
         assert_eq!(campaign.phase, CampaignPhase::Briefing, "no act card on restart");
         assert!(campaign.fired_triggers.is_empty());
+    }
+
+    fn living_heroes(world: &mut World) -> Vec<(String, u8)> {
+        world
+            .query_filtered::<(&HeroIdentity, &Owner), Without<cc_core::components::Dead>>()
+            .iter(world)
+            .map(|(h, o)| (format!("{:?}", h.hero_id), o.player_id))
+            .collect()
+    }
+
+    /// Press NEW CAMPAIGN on the title screen through the real menu system.
+    fn press_new_campaign(app: &mut App) {
+        use crate::ui::campaign_menu::{TitleButton, update_campaign_menu};
+        let button = app
+            .world_mut()
+            .spawn((
+                TitleButton::NewCampaign,
+                Button,
+                Interaction::Pressed,
+                BackgroundColor(Color::BLACK),
+                Visibility::Inherited,
+            ))
+            .id();
+        app.world_mut().run_system_once(update_campaign_menu).unwrap();
+        app.world_mut().despawn(button);
+    }
+
+    /// Regression: NEW CAMPAIGN used to rewind the mission generation, so a
+    /// second run of the same mission matched the stale MissionStarted and
+    /// spawned no heroes.
+    #[test]
+    fn new_campaign_after_quit_to_title_spawns_the_setup() {
+        let mut app = headless_app();
+        app.world_mut().resource_mut::<CampaignState>().phase = CampaignPhase::MainMenu;
+        for id in ["prologue", "act1_m1_pond_defense"] {
+            let want = load_mission_definition(id).unwrap().player_setup.heroes.len();
+            for round in 0..2 {
+                press_new_campaign(&mut app);
+                assert_eq!(
+                    app.world().resource::<CampaignState>().phase,
+                    CampaignPhase::WorldMap
+                );
+                app.world_mut()
+                    .resource_mut::<PendingMissionRequest>()
+                    .set(MissionRequest::start_id(id));
+                app.update();
+                let heroes = living_heroes(app.world_mut());
+                assert_eq!(heroes.len(), want, "{id} round {round}: heroes {heroes:?}");
+                assert!(heroes.iter().all(|(_, owner)| *owner == 0), "{heroes:?}");
+
+                app.world_mut()
+                    .resource_mut::<PendingMissionRequest>()
+                    .set(MissionRequest::QuitToTitle);
+                app.update();
+            }
+        }
     }
 
     /// Quit to title leaves an empty world on the title screen.

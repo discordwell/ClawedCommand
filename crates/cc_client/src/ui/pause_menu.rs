@@ -116,8 +116,10 @@ fn is_playing(campaign: &CampaignState) -> bool {
 
 /// Esc opens and closes the menu when it has nothing else to cancel (build
 /// placement, attack-move, a Strait drone selection). F10 is the fog toggle.
+/// Runs before the game's input systems and consumes the Esc it acts on, so
+/// that press does not also deselect or cancel anything.
 pub fn pause_menu_toggle(
-    keys: Res<ButtonInput<KeyCode>>,
+    mut keys: ResMut<ButtonInput<KeyCode>>,
     campaign: Res<CampaignState>,
     input_mode: Res<InputMode>,
     strait_input: Option<Res<StraitInputState>>,
@@ -135,8 +137,15 @@ pub fn pause_menu_toggle(
     if !(keys.just_pressed(KeyCode::Escape) && esc_is_free) {
         return;
     }
+    keys.clear_just_pressed(KeyCode::Escape);
     open.0 = !open.0;
     set_paused(&mut game_state, open.0);
+}
+
+/// Run condition: game input (hotkeys, mouse orders) is live only while the
+/// pause menu is closed.
+pub fn pause_menu_closed(open: Option<Res<PauseMenuOpen>>) -> bool {
+    !open.is_some_and(|open| open.0)
 }
 
 fn set_paused(game_state: &mut GameState, paused: bool) {
@@ -247,6 +256,7 @@ pub fn hud_visibility(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cc_sim::resources::SimClock;
 
     fn world_with(phase: CampaignPhase) -> World {
         let mut world = World::new();
@@ -293,6 +303,92 @@ mod tests {
         press(&mut world, KeyCode::Escape);
         world.run_system_once(pause_menu_toggle).unwrap();
         assert!(!world.resource::<PauseMenuOpen>().0);
+    }
+
+    /// The real native wiring: SimPlugin, the game's InputPlugin and the two
+    /// Update systems that own GameState's pause (this menu and the prompt
+    /// overlay). Ordering comes from the plugins, not from the test.
+    fn native_app() -> App {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_plugins(cc_sim::SimPlugin)
+            .add_plugins(crate::input::InputPlugin)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<crate::renderer::minimap::MinimapClickConsumed>()
+            .init_resource::<cc_agent::construct_mode::ConstructModeState>()
+            .init_resource::<PauseMenuOpen>()
+            .init_resource::<crate::ui::prompt_overlay::ScriptManagerExpanded>()
+            .add_systems(
+                Update,
+                (
+                    pause_menu_toggle,
+                    crate::ui::prompt_overlay::prompt_overlay_visibility,
+                ),
+            );
+        app.world_mut().resource_mut::<CampaignState>().phase = CampaignPhase::InMission;
+        app
+    }
+
+    fn tap(app: &mut App, key: KeyCode) {
+        press(app.world_mut(), key);
+        app.world_mut().run_schedule(Update);
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keys.release_all();
+        keys.clear();
+    }
+
+    /// Regression: the prompt overlay set Paused back to Playing every frame,
+    /// so the sim kept running under the PAUSED menu.
+    #[test]
+    fn pause_menu_keeps_the_sim_frozen() {
+        let mut app = native_app();
+        tap(&mut app, KeyCode::Escape);
+        for _ in 0..5 {
+            app.world_mut().run_schedule(Update);
+        }
+        let before = app.world().resource::<SimClock>().tick;
+        for _ in 0..20 {
+            app.world_mut().run_schedule(FixedUpdate);
+        }
+        assert!(app.world().resource::<PauseMenuOpen>().0, "menu open");
+        assert_eq!(*app.world().resource::<GameState>(), GameState::Paused);
+        assert_eq!(app.world().resource::<SimClock>().tick, before, "clock moved");
+
+        tap(&mut app, KeyCode::Escape);
+        assert!(!app.world().resource::<PauseMenuOpen>().0, "Esc closes the menu");
+        app.world_mut().run_schedule(FixedUpdate);
+        assert_eq!(app.world().resource::<SimClock>().tick, before + 1, "resumed");
+    }
+
+    /// Regression: with no order between the two Esc readers, one Esc could
+    /// both cancel build placement and open the menu, and the Esc that opened
+    /// or closed the menu also deselected everything.
+    #[test]
+    fn one_escape_does_one_thing() {
+        let mut app = native_app();
+        app.insert_resource(InputMode::BuildPlacement {
+            kind: cc_core::components::BuildingKind::TheBox,
+        });
+        tap(&mut app, KeyCode::Escape);
+        assert_eq!(*app.world().resource::<InputMode>(), InputMode::Normal);
+        assert!(!app.world().resource::<PauseMenuOpen>().0, "build Esc opened the menu");
+
+        app.world_mut()
+            .resource_mut::<cc_sim::resources::CommandQueue>()
+            .commands
+            .clear();
+        tap(&mut app, KeyCode::Escape);
+        assert!(app.world().resource::<PauseMenuOpen>().0);
+        tap(&mut app, KeyCode::Escape);
+        assert!(!app.world().resource::<PauseMenuOpen>().0);
+        assert!(
+            app.world()
+                .resource::<cc_sim::resources::CommandQueue>()
+                .commands
+                .is_empty(),
+            "the menu's Esc also issued game commands"
+        );
     }
 
     #[test]

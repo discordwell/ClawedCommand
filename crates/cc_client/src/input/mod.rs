@@ -63,7 +63,9 @@ impl Plugin for InputPlugin {
                     keyboard::handle_keyboard,
                 )
                     .chain()
-                    .after(crate::renderer::minimap::minimap_click),
+                    .after(crate::renderer::minimap::minimap_click)
+                    .after(crate::ui::pause_menu::pause_menu_toggle)
+                    .run_if(crate::ui::pause_menu::pause_menu_closed),
             );
     }
 }

@@ -176,10 +176,7 @@ pub fn update_campaign_menu(
 
     match pressed {
         Some(TitleButton::NewCampaign) => {
-            *campaign = CampaignState {
-                phase: CampaignPhase::WorldMap,
-                ..default()
-            };
+            campaign.start_new_campaign(CampaignPhase::WorldMap);
         }
         Some(TitleButton::Continue) => match campaign_save::load_campaign() {
             Ok(data) => {

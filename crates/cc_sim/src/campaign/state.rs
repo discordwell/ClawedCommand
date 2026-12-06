@@ -165,6 +165,17 @@ impl Default for CampaignState {
 }
 
 impl CampaignState {
+    /// Throw away all progress and open `phase` on a fresh campaign. The
+    /// mission generation keeps counting: spawners and the save system key on
+    /// it, so it must never repeat within one world.
+    pub fn start_new_campaign(&mut self, phase: CampaignPhase) {
+        *self = CampaignState {
+            phase,
+            mission_generation: self.mission_generation,
+            ..Default::default()
+        };
+    }
+
     /// Initialize campaign state from a mission definition.
     /// Preserves `persistent` and `completed_missions` across loads.
     pub fn load_mission(&mut self, mission: MissionDefinition) {

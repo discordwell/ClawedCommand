@@ -233,9 +233,12 @@ pub fn spawn_prompt_overlay(mut commands: Commands) {
     ));
 }
 
-/// Show/hide overlay based on InputMode, and toggle GameState pause.
+/// Show/hide overlay based on InputMode, and toggle GameState pause. The
+/// pause menu is the other pause source: closing the prompt never unpauses
+/// a game the pause menu holds.
 pub fn prompt_overlay_visibility(
     input_mode: Res<InputMode>,
+    pause_menu: Option<Res<super::pause_menu::PauseMenuOpen>>,
     mut game_state: ResMut<GameState>,
     mut root_vis: Query<&mut Visibility, With<PromptOverlayRoot>>,
     sidebar_expanded: Res<ScriptManagerExpanded>,
@@ -263,7 +266,10 @@ pub fn prompt_overlay_visibility(
     // Pause/unpause game based on prompt overlay state
     if show && *game_state == GameState::Playing {
         *game_state = GameState::Paused;
-    } else if !show && *game_state == GameState::Paused {
+    } else if !show
+        && *game_state == GameState::Paused
+        && !pause_menu.is_some_and(|open| open.0)
+    {
         *game_state = GameState::Playing;
     }
 }
