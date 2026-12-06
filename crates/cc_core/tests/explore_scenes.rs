@@ -416,6 +416,33 @@ fn the_base_empties_with_failures_and_the_ops_floor_follows_the_clock() {
     assert!(ops(8.0) >= 6 && ops(12.0) >= 6, "day shift");
     assert!(ops(20.0) < ops(12.0) && ops(0.5) < ops(20.0) && ops(4.0) == 0, "{} {} {}", ops(20.0), ops(0.5), ops(4.0));
     assert!(present(6, 12.0, "ops_") < ops(12.0), "a desk empties per two failures");
+
+    // What the player sees from Kell's desk: the day shift sits around him, the
+    // night shift further out (regression: the day shift sat off screen, so the
+    // floor looked fuller at 22:00 than at noon).
+    let near_desk = |f: i64, hour: f32| -> Vec<&str> {
+        let mut rt = ExploreRuntime::new(scene.clone());
+        rt.hour = hour;
+        let mut store = MemoryStore::default();
+        store.set_persistent_counter("dream_strait.failures", f);
+        scene
+            .npcs
+            .iter()
+            .filter(|n| (n.home.x - 57).abs() <= 8 && (n.home.y - 27).abs() <= 8)
+            .filter(|n| rt.is_visible(&n.id, &store, None))
+            .map(|n| n.id.as_str())
+            .collect()
+    };
+    let (noon, late) = (near_desk(0, 12.0), near_desk(0, 22.0));
+    assert!(near_desk(0, 8.0).len() >= 9, "Rex, Park, Ortiz and six more at 08:00: {:?}", near_desk(0, 8.0));
+    assert!(noon.len() > late.len() + 2, "noon {noon:?} should be fuller than 22:00 {late:?}");
+    // Failures empty the desks furthest from Kell first.
+    let dist = |id: &str| {
+        let n = scene.npcs.iter().find(|n| n.id == id).unwrap();
+        (n.home.x - 57).abs().max((n.home.y - 27).abs())
+    };
+    let day: Vec<i32> = (1..=6).map(|i| dist(&format!("ops_d{i}"))).collect();
+    assert!(day.windows(2).all(|w| w[1] <= w[0]), "ops_d1..d6 leave furthest first: {day:?}");
 }
 
 /// A straight first pass (work whenever allowed, walk to the drink or the
