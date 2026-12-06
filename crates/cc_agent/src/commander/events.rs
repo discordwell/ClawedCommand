@@ -306,100 +306,6 @@ pub fn reset_watch(world: &mut World) {
     world.insert_resource(WatchState::default());
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::test_fixtures::{make_snapshot, make_unit};
-
-    /// Found by Claude playing the canyon: one Quillback death was reported
-    /// 13 times, once per look while its body faded out.
-    #[test]
-    fn a_lingering_body_is_killed_once() {
-        let mine = make_unit(1, cc_core::components::UnitKind::Hisser, 10, 10, 0);
-        let enemy = make_unit(2, cc_core::components::UnitKind::Chonk, 12, 10, 1);
-        let mut corpse = enemy.clone();
-        corpse.is_dead = true;
-        let alive_look = make_snapshot(vec![mine.clone()], vec![enemy]);
-        let dead_look = make_snapshot(vec![mine], vec![corpse]);
-        let mut seen = HashSet::new();
-        let none = HashSet::new();
-        let first = diff_events(&alive_look, &dead_look, &none, &mut seen);
-        assert_eq!(first.iter().filter(|(k, _)| *k == "enemies_killed").count(), 1);
-        let again = diff_events(&dead_look, &dead_look, &none, &mut seen);
-        assert!(again.iter().all(|(k, _)| *k != "enemies_killed"), "{again:?}");
-    }
-
-    /// Found by Claude playing the prologue: the mission failed at tick 334,
-    /// the sim clock stopped there, and no mission_over was ever logged
-    /// because the watcher only ran on ticks divisible by 5.
-    #[test]
-    fn a_mission_end_on_an_odd_tick_is_reported() {
-        use cc_sim::campaign::state::MissionResult;
-        let mut world = World::new();
-        world.insert_resource(SimClock { tick: 334 });
-        let mut campaign = CampaignState::default();
-        campaign.current_mission = Some(std::sync::Arc::new(test_mission()));
-        world.insert_resource(campaign);
-        commander_watch_system(&mut world); // the first look
-        {
-            let mut c = world.resource_mut::<CampaignState>();
-            c.last_mission_result = Some(MissionResult::Failure);
-            c.last_failure_reason = Some("Kelpie has fallen.".into());
-            c.end_recorded = true;
-        }
-        commander_watch_system(&mut world); // same tick: the clock has stopped
-        let log = world.resource::<CommanderEvents>();
-        let over: Vec<_> = log.iter().filter(|e| e.kind == "mission_over").collect();
-        assert_eq!(over.len(), 1);
-        assert_eq!(over[0].data["result"], "failure");
-        assert_eq!(over[0].data["reason"], "Kelpie has fallen.");
-        commander_watch_system(&mut world);
-        assert_eq!(world.resource::<CommanderEvents>().iter().filter(|e| e.kind == "mission_over").count(), 1);
-    }
-
-    fn test_mission() -> cc_core::mission::MissionDefinition {
-        ron::from_str(include_str!("../../../../assets/campaign/prologue.ron")).expect("prologue parses")
-    }
-
-    /// Found by Claude retrying the prologue: the new attempt opened with
-    /// units_lost and enemies_killed carried over from the failed one.
-    #[test]
-    fn a_retry_starts_the_watch_over() {
-        let mut world = World::new();
-        world.insert_resource(SimClock { tick: 300 });
-        let mut campaign = CampaignState::default();
-        campaign.current_mission = Some(std::sync::Arc::new(test_mission()));
-        campaign.mission_generation = 1;
-        world.insert_resource(campaign);
-        commander_watch_system(&mut world);
-        world.resource_mut::<WatchState>().objectives_done.insert("x".into());
-        // Retry: a new generation, the clock back at 0.
-        world.resource_mut::<CampaignState>().mission_generation = 2;
-        world.resource_mut::<SimClock>().tick = 0;
-        commander_watch_system(&mut world);
-        let watch = world.resource::<WatchState>();
-        assert_eq!(watch.generation, 2);
-        assert!(watch.objectives_done.is_empty());
-        assert_eq!(watch.looked_at, Some(0));
-    }
-
-    #[test]
-    fn since_returns_only_newer_events_and_flags_drops() {
-        let mut log = CommanderEvents::default();
-        for i in 0..(LOG_CAP as u64 + 10) {
-            log.push(i, "tick", json!({}));
-        }
-        let (events, dropped) = log.since(0, 5);
-        assert!(dropped, "the first 10 fell off the log");
-        assert_eq!(events[0].seq, 10);
-        let (events, dropped) = log.since(log.cursor() - 2, 100);
-        assert!(!dropped);
-        assert_eq!(events.len(), 2);
-        let (events, _) = log.since(log.cursor(), 100);
-        assert!(events.is_empty());
-    }
-}
-
 /// Objectives done and the mission's end, checked on every call.
 fn report_campaign(world: &mut World, tick: u64) {
     let player = world.resource::<CommanderSession>().player_id;
@@ -439,4 +345,100 @@ fn report_campaign(world: &mut World, tick: u64) {
         }
     });
     push_all(world, tick, found);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_fixtures::{make_snapshot, make_unit};
+
+    /// Found by Claude playing the canyon: one Quillback death was reported
+    /// 13 times, once per look while its body faded out.
+    #[test]
+    fn a_lingering_body_is_killed_once() {
+        let mine = make_unit(1, cc_core::components::UnitKind::Hisser, 10, 10, 0);
+        let enemy = make_unit(2, cc_core::components::UnitKind::Chonk, 12, 10, 1);
+        let mut corpse = enemy.clone();
+        corpse.is_dead = true;
+        let alive_look = make_snapshot(vec![mine.clone()], vec![enemy]);
+        let dead_look = make_snapshot(vec![mine], vec![corpse]);
+        let mut seen = HashSet::new();
+        let none = HashSet::new();
+        let first = diff_events(&alive_look, &dead_look, &none, &mut seen);
+        assert_eq!(first.iter().filter(|(k, _)| *k == "enemies_killed").count(), 1);
+        let again = diff_events(&dead_look, &dead_look, &none, &mut seen);
+        assert!(again.iter().all(|(k, _)| *k != "enemies_killed"), "{again:?}");
+    }
+
+    /// Found by Claude playing the prologue: the mission failed at tick 334,
+    /// the sim clock stopped there, and no mission_over was ever logged
+    /// because the watcher only ran on ticks divisible by 5.
+    #[test]
+    fn a_mission_end_on_an_odd_tick_is_reported() {
+        use cc_sim::campaign::state::MissionResult;
+        let mut world = World::new();
+        world.insert_resource(SimClock { tick: 334 });
+        world.insert_resource(CampaignState {
+            current_mission: Some(std::sync::Arc::new(test_mission())),
+            ..Default::default()
+        });
+        commander_watch_system(&mut world); // the first look
+        {
+            let mut c = world.resource_mut::<CampaignState>();
+            c.last_mission_result = Some(MissionResult::Failure);
+            c.last_failure_reason = Some("Kelpie has fallen.".into());
+            c.end_recorded = true;
+        }
+        commander_watch_system(&mut world); // same tick: the clock has stopped
+        let log = world.resource::<CommanderEvents>();
+        let over: Vec<_> = log.iter().filter(|e| e.kind == "mission_over").collect();
+        assert_eq!(over.len(), 1);
+        assert_eq!(over[0].data["result"], "failure");
+        assert_eq!(over[0].data["reason"], "Kelpie has fallen.");
+        commander_watch_system(&mut world);
+        assert_eq!(world.resource::<CommanderEvents>().iter().filter(|e| e.kind == "mission_over").count(), 1);
+    }
+
+    fn test_mission() -> cc_core::mission::MissionDefinition {
+        ron::from_str(include_str!("../../../../assets/campaign/prologue.ron")).expect("prologue parses")
+    }
+
+    /// Found by Claude retrying the prologue: the new attempt opened with
+    /// units_lost and enemies_killed carried over from the failed one.
+    #[test]
+    fn a_retry_starts_the_watch_over() {
+        let mut world = World::new();
+        world.insert_resource(SimClock { tick: 300 });
+        world.insert_resource(CampaignState {
+            current_mission: Some(std::sync::Arc::new(test_mission())),
+            mission_generation: 1,
+            ..Default::default()
+        });
+        commander_watch_system(&mut world);
+        world.resource_mut::<WatchState>().objectives_done.insert("x".into());
+        // Retry: a new generation, the clock back at 0.
+        world.resource_mut::<CampaignState>().mission_generation = 2;
+        world.resource_mut::<SimClock>().tick = 0;
+        commander_watch_system(&mut world);
+        let watch = world.resource::<WatchState>();
+        assert_eq!(watch.generation, 2);
+        assert!(watch.objectives_done.is_empty());
+        assert_eq!(watch.looked_at, Some(0));
+    }
+
+    #[test]
+    fn since_returns_only_newer_events_and_flags_drops() {
+        let mut log = CommanderEvents::default();
+        for i in 0..(LOG_CAP as u64 + 10) {
+            log.push(i, "tick", json!({}));
+        }
+        let (events, dropped) = log.since(0, 5);
+        assert!(dropped, "the first 10 fell off the log");
+        assert_eq!(events[0].seq, 10);
+        let (events, dropped) = log.since(log.cursor() - 2, 100);
+        assert!(!dropped);
+        assert_eq!(events.len(), 2);
+        let (events, _) = log.since(log.cursor(), 100);
+        assert!(events.is_empty());
+    }
 }

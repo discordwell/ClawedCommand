@@ -288,8 +288,7 @@ fn mirror_view(
                 .map(|l| format!("{}: {}", l.speaker, l.text))
                 .collect(),
         });
-    if line.is_some() && line != view.dialogue {
-        let l = line.as_ref().unwrap();
+    if let Some(l) = line.as_ref().filter(|_| line != view.dialogue) {
         events.push(tick, "dialogue", json!({"speaker": l.speaker, "text": l.text, "lines_left": l.lines_left}));
     }
 
@@ -297,8 +296,7 @@ fn mirror_view(
         prompt: c.prompt.clone(),
         options: c.options.clone(),
     });
-    if choice.is_some() && choice != view.choice {
-        let c = choice.as_ref().unwrap();
+    if let Some(c) = choice.as_ref().filter(|_| choice != view.choice) {
         events.push(tick, "choice", json!({"prompt": c.prompt, "options": c.options}));
     }
 
