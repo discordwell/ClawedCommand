@@ -213,7 +213,9 @@ pub fn update_pause_menu(
     }
 }
 
-/// The RTS HUD and minimap show only while playing (mission or skirmish).
+/// The RTS HUD, minimap and dialogue box show only while playing (mission or
+/// skirmish), so a line left open when a mission ends does not sit under the
+/// debrief.
 /// Uses `Node::display`, so it composes with the dream's own `Visibility`
 /// hiding instead of fighting it.
 pub fn hud_visibility(
@@ -228,11 +230,12 @@ pub fn hud_visibility(
             With<super::unit_info::UnitInfoRoot>,
             With<super::building_info::BuildingInfoRoot>,
             With<MinimapNode>,
+            With<super::dialogue::DialogueRoot>,
         )>,
     >,
     #[cfg(any(feature = "native", feature = "wasm-agent"))] mut agent_panel: Query<
         &mut Node,
-        (With<super::agent_chat::AgentChatRoot>, Without<MinimapNode>, Without<super::resource_bar::ResourceBarRoot>, Without<super::build_menu::BuildMenuRoot>, Without<super::command_card::CommandCardRoot>, Without<super::ability_bar::AbilityBarRoot>, Without<super::unit_info::UnitInfoRoot>, Without<super::building_info::BuildingInfoRoot>),
+        (With<super::agent_chat::AgentChatRoot>, Without<MinimapNode>, Without<super::resource_bar::ResourceBarRoot>, Without<super::build_menu::BuildMenuRoot>, Without<super::command_card::CommandCardRoot>, Without<super::ability_bar::AbilityBarRoot>, Without<super::unit_info::UnitInfoRoot>, Without<super::building_info::BuildingInfoRoot>, Without<super::dialogue::DialogueRoot>),
     >,
 ) {
     let display = if is_playing(&campaign) {
@@ -389,6 +392,20 @@ mod tests {
                 .is_empty(),
             "the menu's Esc also issued game commands"
         );
+    }
+
+    /// A dialogue line still open when the mission ends hides under the
+    /// debrief, and shows again in play.
+    #[test]
+    fn dialogue_box_hides_outside_play() {
+        use bevy::ecs::system::RunSystemOnce;
+        let mut world = world_with(CampaignPhase::Debriefing);
+        let dialogue = world.spawn((super::super::dialogue::DialogueRoot, Node::default())).id();
+        world.run_system_once(hud_visibility).unwrap();
+        assert_eq!(world.get::<Node>(dialogue).unwrap().display, Display::None);
+        world.resource_mut::<CampaignState>().phase = CampaignPhase::InMission;
+        world.run_system_once(hud_visibility).unwrap();
+        assert_eq!(world.get::<Node>(dialogue).unwrap().display, Display::Flex);
     }
 
     #[test]
