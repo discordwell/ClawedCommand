@@ -1,0 +1,26 @@
+// Balance pass 2026-12 check: after the unit data changes the canyon battle between the cats and
+// the Clawed still plays and reads. The camera watches the Clawed march up the canyon, then the
+// cats' line where the armies meet; both sides are still standing as the march begins.
+Scenario(
+    args: ["--demo", "canyon", "1"],
+    timeout_secs: 240,
+    steps: [
+        WaitUntil(LoadingDone, 900),
+        Assert(All([Phase(InMission), MissionId("demo_canyon")])),
+        WaitUntil(SimTick(100), 30),
+        Click(Minimap(30, 18)),
+        WaitUntil(SimTick(250), 30),
+        Shot("t250"),
+        Assert(All([
+            UnitsWith(player: 0, order: Any, at_least: 5),
+            UnitsWith(player: 1, order: Any, at_least: 5),
+        ])),
+        Click(Minimap(18, 9)),
+        WaitUntil(SimTick(350), 30),
+        Shot("t350"),
+        WaitUntil(SimTick(450), 30),
+        Shot("t450"),
+        WaitUntil(SimTick(600), 30),
+        Shot("t600"),
+    ],
+)

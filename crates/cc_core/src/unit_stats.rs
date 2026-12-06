@@ -63,8 +63,8 @@ pub fn base_stats(kind: UnitKind) -> UnitBaseStats {
             range: Fixed::from_bits(2 << 16),    // 2
             attack_speed: 10,                    // was 12 (balance 2026-12)
             attack_type: AttackType::Ranged,
-            food_cost: 75, // was 100 (balance 2026-12)
-            gpu_cost: 30,  // was 25 (balance 2026-12)
+            food_cost: 90, // was 100 (balance 2026-12)
+            gpu_cost: 20,  // was 25 (balance 2026-12)
             supply_cost: 2,
             train_time: 80,
         },
@@ -99,8 +99,8 @@ pub fn base_stats(kind: UnitKind) -> UnitBaseStats {
             range: Fixed::from_bits(1 << 16),   // 1
             attack_speed: 8,
             attack_type: AttackType::Melee,
-            food_cost: 60, // was 75 (balance 2026-12)
-            gpu_cost: 30,  // was 25 (balance 2026-12)
+            food_cost: 70, // was 75 (balance 2026-12)
+            gpu_cost: 25,  // was 25 (balance 2026-12)
             supply_cost: 1,
             train_time: 60,
         },
@@ -143,9 +143,9 @@ pub fn base_stats(kind: UnitKind) -> UnitBaseStats {
         // --- The Murder (Corvids) ---
         UnitKind::MurderScrounger => UnitBaseStats {
             health: Fixed::from_bits(55 << 16), // 55
-            speed: Fixed::from_bits(9175),      // 0.14
-            damage: Fixed::from_bits(3 << 16),  // 3
-            range: Fixed::from_bits(1 << 16),   // 1
+            speed: Fixed::from_bits(8520), // 0.13 (was 0.14, balance 2026-12: worker speed is income)
+            damage: Fixed::from_bits(3 << 16), // 3
+            range: Fixed::from_bits(1 << 16), // 1
             attack_speed: 15,
             attack_type: AttackType::Melee,
             food_cost: 50,
@@ -264,7 +264,7 @@ pub fn base_stats(kind: UnitKind) -> UnitBaseStats {
         // --- Seekers of the Deep (Badgers) ---
         UnitKind::Delver => UnitBaseStats {
             health: Fixed::from_bits(50 << 16),
-            speed: Fixed::from_bits(6553),
+            speed: Fixed::from_bits(7864), // 0.12 (was 0.1, balance 2026-12: worker speed is income)
             damage: Fixed::from_bits(3 << 16),
             range: Fixed::from_bits(1 << 16),
             attack_speed: 18,
@@ -385,9 +385,9 @@ pub fn base_stats(kind: UnitKind) -> UnitBaseStats {
         // --- Croak (Axolotls) ---
         UnitKind::Ponderer => UnitBaseStats {
             health: Fixed::from_bits(55 << 16), // 55
-            speed: Fixed::from_bits(6553),      // 0.10
-            damage: Fixed::from_bits(3 << 16),  // 3
-            range: Fixed::from_bits(1 << 16),   // 1
+            speed: Fixed::from_bits(7864), // 0.12 (was 0.1, balance 2026-12: worker speed is income)
+            damage: Fixed::from_bits(3 << 16), // 3
+            range: Fixed::from_bits(1 << 16), // 1
             attack_speed: 18,
             attack_type: AttackType::Melee,
             food_cost: 50,
@@ -494,9 +494,9 @@ pub fn base_stats(kind: UnitKind) -> UnitBaseStats {
         // --- The Clawed (Mice) ---
         UnitKind::Nibblet => UnitBaseStats {
             health: Fixed::from_bits(40 << 16), // 40
-            speed: Fixed::from_bits(9830),      // 0.15
-            damage: Fixed::from_bits(3 << 16),  // 3
-            range: Fixed::from_bits(1 << 16),   // 1
+            speed: Fixed::from_bits(8520), // 0.13 (was 0.15, balance 2026-12: worker speed is income)
+            damage: Fixed::from_bits(3 << 16), // 3
+            range: Fixed::from_bits(1 << 16), // 1
             attack_speed: 15,
             attack_type: AttackType::Melee,
             food_cost: 30,
@@ -505,7 +505,7 @@ pub fn base_stats(kind: UnitKind) -> UnitBaseStats {
             train_time: 35,
         },
         UnitKind::Swarmer => UnitBaseStats {
-            health: Fixed::from_bits(40 << 16), // 40 (was 70, balance 2026-12)
+            health: Fixed::from_bits(45 << 16), // 45 (was 70, balance 2026-12)
             speed: Fixed::from_bits(13107),     // 0.20 (was 0.15)
             damage: Fixed::from_bits(4 << 16),  // 4 (was 7, balance 2026-12)
             range: Fixed::from_bits(1 << 16),   // 1
@@ -529,7 +529,7 @@ pub fn base_stats(kind: UnitKind) -> UnitBaseStats {
             train_time: 45,
         },
         UnitKind::Shrieker => UnitBaseStats {
-            health: Fixed::from_bits(40 << 16), // 40 (was 45, balance 2026-12)
+            health: Fixed::from_bits(36 << 16), // 36 (was 45, balance 2026-12)
             speed: Fixed::from_bits(9175),      // 0.14
             damage: Fixed::from_bits(6 << 16),  // 6 (was 8, balance 2026-12)
             range: Fixed::from_bits(3 << 16),   // 3
@@ -627,7 +627,7 @@ pub fn base_stats(kind: UnitKind) -> UnitBaseStats {
         // --- LLAMA (Raccoons) ---
         UnitKind::Scrounger => UnitBaseStats {
             health: Fixed::from_bits(55 << 16),
-            speed: Fixed::from_bits(7209),
+            speed: Fixed::from_bits(7864), // 0.12 (was 0.11, balance 2026-12: worker speed is income)
             damage: Fixed::from_bits(3 << 16),
             range: Fixed::from_bits(1 << 16),
             attack_speed: 15,

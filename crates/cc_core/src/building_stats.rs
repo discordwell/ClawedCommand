@@ -350,9 +350,9 @@ pub fn building_stats(kind: BuildingKind) -> BuildingBaseStats {
         },
         BuildingKind::CoreTap => BuildingBaseStats {
             health: Fixed::from_bits(300 << 16),
-            build_time: 150,
-            food_cost: 125,
-            gpu_cost: 100,
+            build_time: 120, // was 150 (balance 2026-12: tech parity)
+            food_cost: 100,  // was 125 (balance 2026-12: tech parity)
+            gpu_cost: 75,    // was 100 (balance 2026-12: tech parity)
             supply_provided: 0,
             can_produce: &[
                 UnitKind::SeekerTunneler,
