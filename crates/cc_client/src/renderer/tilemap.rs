@@ -327,5 +327,26 @@ fn terrain_base_color(terrain: TerrainType, x: i32, y: i32) -> Color {
                 Color::srgb(0.60, 0.45, 0.30)
             }
         }
+        TerrainType::Asphalt => {
+            if checker {
+                Color::srgb(0.27, 0.28, 0.30)
+            } else {
+                Color::srgb(0.29, 0.30, 0.32)
+            }
+        }
+        TerrainType::Steps => {
+            if checker {
+                Color::srgb(0.66, 0.65, 0.62)
+            } else {
+                Color::srgb(0.69, 0.68, 0.65)
+            }
+        }
+        TerrainType::Facade => {
+            if checker {
+                Color::srgb(0.75, 0.58, 0.62)
+            } else {
+                Color::srgb(0.78, 0.60, 0.64)
+            }
+        }
     }
 }

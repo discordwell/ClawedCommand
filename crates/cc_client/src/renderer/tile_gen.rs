@@ -340,6 +340,54 @@ fn terrain_pixel(terrain: TerrainType, px: usize, py: usize, variant: u8) -> (u8
                 clamp_u8(74 + grain / 2 + seam + butt),
             )
         }
+        TerrainType::Asphalt => {
+            // Dark tarmac with grit and a pale lane dash down the tile's long axis.
+            let grit = ((noise as i16) - 128) / 12;
+            let speck = if fine > 246 { 22i16 } else { 0 };
+            let on_axis = (py as i16 - 16).abs() <= 1;
+            let dash = on_axis && (px % 32) >= 8 && (px % 32) < 22;
+            if dash {
+                (214, 206, 170)
+            } else {
+                (
+                    clamp_u8(72 + grit + speck),
+                    clamp_u8(74 + grit + speck),
+                    clamp_u8(80 + grit + speck),
+                )
+            }
+        }
+        TerrainType::Steps => {
+            // Concrete treads: a bright nosing and a shadowed riser every 6px.
+            let band = py % 6;
+            let shade = match band {
+                0 => 26i16,
+                1 => 8,
+                5 => -30,
+                _ => 0,
+            };
+            let variation = ((noise as i16) - 128) / 16;
+            (
+                clamp_u8(170 + variation + shade),
+                clamp_u8(166 + variation + shade),
+                clamp_u8(158 + variation + shade),
+            )
+        }
+        TerrainType::Facade => {
+            // Painted clapboard: horizontal boards with a dark lap line every 4px,
+            // and white trim at the tile's crown.
+            let lap = if py % 4 == 3 { -34i16 } else { 0 };
+            let trim = py < 3;
+            let grain = ((fine as i16) - 128) / 20;
+            if trim {
+                (238, 232, 222)
+            } else {
+                (
+                    clamp_u8(204 + grain + lap),
+                    clamp_u8(156 + grain + lap),
+                    clamp_u8(166 + grain + lap),
+                )
+            }
+        }
     }
 }
 
