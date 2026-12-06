@@ -1,0 +1,30 @@
+// Dream office smoke: begin the mission from the briefing card, walk Kell away from his desk and
+// back by clicking map tiles, press F at the desk, and see one work session finish on the HUD.
+Scenario(
+    args: ["--demo", "dream", "office"],
+    timeout_secs: 240,
+    steps: [
+        WaitUntil(LoadingDone, 900),
+        WaitUntil(TextVisible("BEGIN MISSION"), 10),
+        Assert(Phase(Briefing)),
+        Shot("01_briefing"),
+        Click(UiText("BEGIN MISSION")),
+        WaitUntil(Phase(InMission), 5),
+        // The opening dialogue fires at tick 5, and only if the mission began before then (see
+        // bug_opening_dialogue_after_briefing.ron). Read through it if it is up.
+        WaitUntil(SimTick(6), 5),
+        PressUntil(Space, Not(DialogueActive), 40),
+        WaitUntil(TextVisible("SESSION 0/20"), 5),
+        Click(Grid(40, 34)),
+        WaitUntil(HeroNear(KellFisher, 40, 34, 1.5), 30),
+        Shot("02_away_from_desk"),
+        Click(Grid(47, 30)),
+        WaitUntil(HeroNear(KellFisher, 47, 30, 1.5), 30),
+        WaitUntil(TextVisible("Press F to Work"), 5),
+        Shot("03_at_desk"),
+        Key(KeyF),
+        Assert(Not(TextVisible("SESSION 1/20"))),
+        WaitUntil(TextVisible("SESSION 1/20"), 10),
+        Shot("04_after_work"),
+    ],
+)

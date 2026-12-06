@@ -16,6 +16,7 @@ cc_agent = { path = "../cc_agent", optional = true }
 bevy = { workspace = true }
 ron = { workspace = true }
 serde = { workspace = true }
+serde_json = "1"
 
 [[example]]
 name = "poc_3d"

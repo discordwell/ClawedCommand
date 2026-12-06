@@ -1,0 +1,12 @@
+// Control: this scenario must FAIL. It proves a false assertion stops the run with exit 1, a
+// FAIL_<step>.png, and a report naming the observed value (the canyon demo is never a dream).
+Scenario(
+    args: ["--demo", "canyon", "1"],
+    timeout_secs: 120,
+    steps: [
+        WaitUntil(LoadingDone, 900),
+        Assert(Phase(InMission)),
+        Assert(MissionId("dream_office")),
+        Log("unreachable: the assert above is false"),
+    ],
+)

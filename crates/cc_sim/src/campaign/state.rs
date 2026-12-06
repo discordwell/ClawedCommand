@@ -49,8 +49,8 @@ impl PersistentCampaignState {
     }
 }
 
-/// Campaign phase FSM.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Campaign phase FSM. Deserialize lets scenario files name a phase (`Phase(InMission)`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub enum CampaignPhase {
     /// No campaign active — normal skirmish mode.
     Inactive,

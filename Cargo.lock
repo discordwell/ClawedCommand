@@ -1918,6 +1918,7 @@ dependencies = [
  "objc2 0.6.4",
  "ron",
  "serde",
+ "serde_json",
  "wasm-bindgen",
 ]
 
