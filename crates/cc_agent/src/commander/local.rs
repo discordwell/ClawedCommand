@@ -131,7 +131,15 @@ pub fn call(host: &dyn GameHost, cursor: &EventCursor, name: &str, args: &Value)
         }
         "wait" => {
             let ticks = args.get("ticks").and_then(Value::as_u64).unwrap_or(30).clamp(1, 300);
-            let advanced = frontier::call(host, cursor, false, "time", &json!({"action": "advance", "ticks": ticks}));
+            // A steady cadence suits a small model: run the whole wait unless
+            // the mission ends (or a hero who must survive is hit).
+            let advanced = frontier::call(
+                host,
+                cursor,
+                false,
+                "time",
+                &json!({"action": "advance", "ticks": ticks, "until": ["mission_over"]}),
+            );
             if advanced.is_error {
                 return advanced;
             }

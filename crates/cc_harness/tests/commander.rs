@@ -258,8 +258,13 @@ fn local_profile_hand_holds() {
     let out = ok(c.call("move_units", &json!({"unit_ids": [mine, enemy_id], "x": 20, "y": 20})));
     assert_eq!(out["orders_given"], 1);
     assert_eq!(out["skipped_dead_or_not_yours"][0], enemy_id);
-    let waited = ok(c.call("wait", &json!({"ticks": 30})));
+    ok(c.call("attack_move_group", &json!({"unit_ids": [mine], "x": 34, "y": 34})));
+    let before = host.with_sim(|s| s.tick());
+    let waited = ok(c.call("wait", &json!({"ticks": 300})));
     assert!(waited.as_str().unwrap().starts_with("Time passed"));
+    // Found by the scripted local caller: wait stopped at every enemy sighting,
+    // so 25 waits of 50 ticks moved the game 35 seconds.
+    assert_eq!(host.with_sim(|s| s.tick()) - before, 300, "wait runs its whole length");
     assert!(err(c.call("fly", &json!({}))).contains("get_situation"));
 }
 
