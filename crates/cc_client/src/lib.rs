@@ -5,6 +5,7 @@
 /// Local player ID (TODO: make configurable for multiplayer).
 pub const LOCAL_PLAYER: u8 = 0;
 
+pub mod background;
 pub mod cutscene;
 pub mod dream;
 pub mod dream_strait;

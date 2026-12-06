@@ -30,6 +30,9 @@ name = "prelude_harness"
 path = "src/bin/prelude_harness.rs"
 required-features = ["native"]
 
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 bevy = { workspace = true, features = ["webgl2"] }
 getrandom = { version = "0.2", features = ["js"] }

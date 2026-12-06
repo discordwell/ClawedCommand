@@ -82,6 +82,10 @@ fn parse_demo_mode() -> Option<DemoMode> {
 
 fn main() {
     let mut app = App::new();
+    let background = cc_client::background::requested();
+    if background {
+        cc_client::background::install();
+    }
 
     #[cfg(not(target_arch = "wasm32"))]
     let demo_mode = parse_demo_mode();
@@ -92,6 +96,7 @@ fn main() {
                 primary_window: Some(Window {
                     title: "ClawedCommand".into(),
                     resolution: (1280u32, 720u32).into(),
+                    visible: !background,
                     #[cfg(target_arch = "wasm32")]
                     canvas: Some("#game-canvas".into()),
                     ..default()
