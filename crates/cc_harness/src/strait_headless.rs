@@ -112,3 +112,26 @@ impl StraitHeadlessSim {
         )
     }
 }
+
+/// Play one game to the end with a human-like policy deciding every
+/// `DECISION_TICKS` ticks, the same cadence the client demo uses.
+pub fn play(
+    config: StraitConfig,
+    mut policy: cc_agent::strait_policy::HumanPolicy,
+    max_ticks: u64,
+) -> (Option<StraitOutcome>, LossCauses) {
+    let mut sim = StraitHeadlessSim::new(config);
+    for _ in 0..max_ticks {
+        if sim.state().mission_tick % cc_agent::strait_policy::DECISION_TICKS == 0 {
+            let snap = sim.snapshot();
+            for cmd in policy.act(&snap) {
+                sim.order(cmd);
+            }
+        }
+        sim.advance(1);
+        if sim.is_complete() {
+            break;
+        }
+    }
+    (sim.outcome(), sim.state().lost_to)
+}

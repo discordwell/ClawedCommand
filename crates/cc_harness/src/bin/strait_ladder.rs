@@ -8,7 +8,9 @@
 use std::collections::BTreeMap;
 
 use cc_core::strait::StraitConfig;
-use cc_harness::strait_policy::{play, HumanPolicy, LADDER};
+use cc_agent::strait_policy::{HumanPolicy, LADDER};
+
+use cc_harness::strait_headless::play;
 use cc_sim::strait_sim::{LossCauses, StraitLoss, StraitOutcome};
 
 fn main() {
@@ -70,5 +72,26 @@ fn main() {
             sunk.soldiers,
             sunk.shaheeds
         );
+    }
+
+    // Each trick on its own, to check the ladder order.
+    println!();
+    println!("| Naive player plus only | Wins |");
+    println!("|---|---|");
+    for trick in LADDER {
+        let wins = std::thread::scope(|scope| {
+            let handles: Vec<_> = (1..=seeds)
+                .map(|seed| {
+                    let config = StraitConfig { seed, ..base.clone() };
+                    scope.spawn(move || play(config, HumanPolicy::with_tricks(&[trick]), 20_000).0)
+                })
+                .collect();
+            handles
+                .into_iter()
+                .map(|h| h.join().expect("seed thread"))
+                .filter(|o| matches!(o, Some(StraitOutcome::Win { .. })))
+                .count()
+        });
+        println!("| {trick:?} | {wins}/{seeds} |");
     }
 }

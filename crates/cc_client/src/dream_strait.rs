@@ -5,6 +5,12 @@
 //! This module only turns input into `StraitCommand`s and draws `StraitPos`
 //! entities. The board is drawn top-down (not isometric) so the whole 300 x 60
 //! strait fits one screen.
+//!
+//! Screenshot demo (native builds): `CC_STRAIT_DEMO=prelude|battle|win|lose`
+//! with `--demo dream prelude|strait` skips the briefing, lets the ladder
+//! policy play (`battle`/`win`: every trick; `lose`: the naive player) at 8x
+//! speed, saves one PNG to `CC_STRAIT_SHOT` (default `strait_<mode>.png`) and
+//! exits.
 
 use bevy::prelude::*;
 
@@ -153,6 +159,84 @@ pub fn register_strait_systems(app: &mut App) {
             )
                 .chain(),
         );
+
+    #[cfg(all(not(target_arch = "wasm32"), feature = "native"))]
+    if let Ok(mode) = std::env::var("CC_STRAIT_DEMO") {
+        demo::register(app, &mode);
+    }
+}
+
+/// Unattended runs for screenshots: the ladder policy plays the real client.
+#[cfg(all(not(target_arch = "wasm32"), feature = "native"))]
+mod demo {
+    use super::*;
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+    use cc_agent::strait_policy::{DECISION_TICKS, HumanPolicy, LADDER};
+
+    #[derive(Resource)]
+    struct Demo {
+        mode: String,
+        policy: HumanPolicy,
+        shot_at_frame: Option<u32>,
+        frame: u32,
+    }
+
+    pub fn register(app: &mut App, mode: &str) {
+        let level = if mode == "lose" { 0 } else { LADDER.len() };
+        app.insert_resource(Demo { mode: mode.to_string(), policy: HumanPolicy::at_level(level), shot_at_frame: None, frame: 0 })
+            .add_systems(FixedUpdate, demo_play.before(StraitSimSet).run_if(resource_exists::<StraitState>))
+            .add_systems(Update, demo_shoot);
+    }
+
+    fn demo_play(world: &mut World) {
+        if world.resource::<StraitState>().mission_tick % DECISION_TICKS != 0 {
+            return;
+        }
+        let Some(snap) = cc_agent::strait_bindings::snapshot_from_world(world) else { return };
+        let mut demo = world.resource_mut::<Demo>();
+        if demo.mode == "prelude" {
+            return;
+        }
+        let orders = demo.policy.act(&snap);
+        world.resource_mut::<StraitCommands>().0.extend(orders);
+    }
+
+    fn demo_shoot(
+        mut commands: Commands,
+        mut demo: ResMut<Demo>,
+        mut campaign: ResMut<CampaignState>,
+        mut time: ResMut<Time<Virtual>>,
+        state: Option<Res<StraitState>>,
+        tankers: Query<&StraitTanker>,
+        mut exit: MessageWriter<AppExit>,
+    ) {
+        demo.frame += 1;
+        if campaign.phase == CampaignPhase::Briefing {
+            campaign.phase = CampaignPhase::InMission;
+        }
+        if let Some(at) = demo.shot_at_frame {
+            if demo.frame >= at + 60 {
+                exit.write(AppExit::Success);
+            }
+            return;
+        }
+        let Some(state) = state else { return };
+        time.set_relative_speed(8.0);
+        let at_sea = tankers.iter().filter(|t| !t.arrived && !t.destroyed).count();
+        let ready = match demo.mode.as_str() {
+            "prelude" => state.allies_lost >= 3,
+            "battle" => at_sea >= 3 && state.mission_tick % 10 == 0,
+            "win" => matches!(state.outcome, Some(StraitOutcome::Win { .. })) && state.ticks_since_complete >= 8,
+            _ => matches!(state.outcome, Some(StraitOutcome::Lose(_))) && state.ticks_since_complete >= 8,
+        };
+        if ready {
+            time.set_relative_speed(0.0);
+            let path = std::env::var("CC_STRAIT_SHOT").unwrap_or_else(|_| format!("strait_{}.png", demo.mode));
+            info!("strait demo: {} at tick {} -> {path}", demo.mode, state.mission_tick);
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+            demo.shot_at_frame = Some(demo.frame);
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

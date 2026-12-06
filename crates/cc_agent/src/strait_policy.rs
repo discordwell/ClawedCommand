@@ -9,11 +9,8 @@
 //! Every level plays the naive game (launch early, escort the lane with the
 //! whole fleet) and adds the tricks of the ladder up to that level.
 
-use cc_agent::strait_bindings::{DroneInfo, EnemyInfo, StraitSnapshot};
-use cc_core::strait::{StraitCommand, StraitConfig};
-
-use crate::strait_headless::StraitHeadlessSim;
-use cc_sim::strait_sim::{LossCauses, StraitOutcome};
+use crate::strait_bindings::{DroneInfo, EnemyInfo, StraitSnapshot};
+use cc_core::strait::StraitCommand;
 
 /// A person needs about a second and a half to read the board and act.
 pub const DECISION_TICKS: u64 = 15;
@@ -59,8 +56,13 @@ const HUNTERS_PER_GROUP: usize = 4;
 impl HumanPolicy {
     /// The naive player plus the first `level` tricks of the ladder.
     pub fn at_level(level: usize) -> Self {
+        Self::with_tricks(&LADDER[..level])
+    }
+
+    /// The naive player plus exactly these tricks.
+    pub fn with_tricks(tricks: &[Trick]) -> Self {
         Self {
-            tricks: LADDER[..level].to_vec(),
+            tricks: tricks.to_vec(),
             escorted: false,
             launched: false,
             patriots_set: false,
@@ -77,12 +79,9 @@ impl HumanPolicy {
         self.tricks.contains(&t)
     }
 
-    /// Orders for this tick (empty between decisions).
+    /// Orders for one decision. Call it every [`DECISION_TICKS`] ticks.
     pub fn act(&mut self, snap: &StraitSnapshot) -> Vec<StraitCommand> {
         let t = snap.mission_tick;
-        if t % DECISION_TICKS != 0 {
-            return Vec::new();
-        }
         let mut out = Vec::new();
         let mut actions = 0usize;
         let alive: Vec<&DroneInfo> = snap.drone_positions.iter().filter(|d| d.alive).collect();
@@ -182,7 +181,7 @@ impl HumanPolicy {
                 let origin_x = m.x - (m.target_x - m.x) * m.progress / (1.0 - m.progress).max(0.01);
                 out.push(StraitCommand::SetSatelliteFocal { x: origin_x.round() as i32, y: 7 });
                 actions += 1;
-            } else if t % (DECISION_TICKS * 4) == 0 {
+            } else if (t / DECISION_TICKS) % 4 == 0 {
                 // Otherwise sweep the satellite along the shore.
                 self.sat_sweep = (self.sat_sweep + 1) % 8;
                 out.push(StraitCommand::SetSatelliteFocal { x: 20 + self.sat_sweep as i32 * 37, y: 6 });
@@ -234,22 +233,4 @@ impl HumanPolicy {
 
 fn dist2(ax: f32, ay: f32, bx: f32, by: f32) -> f32 {
     (ax - bx).powi(2) + (ay - by).powi(2)
-}
-
-/// Play one game to the end.
-pub fn play(config: StraitConfig, mut policy: HumanPolicy, max_ticks: u64) -> (Option<StraitOutcome>, LossCauses) {
-    let mut sim = StraitHeadlessSim::new(config);
-    for _ in 0..max_ticks {
-        if sim.state().mission_tick % DECISION_TICKS == 0 {
-            let snap = sim.snapshot();
-            for cmd in policy.act(&snap) {
-                sim.order(cmd);
-            }
-        }
-        sim.advance(1);
-        if sim.is_complete() {
-            break;
-        }
-    }
-    (sim.outcome(), sim.state().lost_to)
 }
