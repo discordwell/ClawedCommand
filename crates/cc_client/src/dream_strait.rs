@@ -39,11 +39,16 @@ const TANKER_BLUE: Color = Color::srgb(0.35, 0.6, 1.0);
 const SAT_CYAN: Color = Color::srgb(0.3, 0.9, 0.95);
 const DEFCON_BG: Color = Color::srgb(0.01, 0.012, 0.025);
 
+/// Where the board's center sits in world space: far from the hidden
+/// isometric map, so nothing else in the world draws over it.
+const BOARD_CENTER: Vec2 = Vec2::new(0.0, 20_000.0);
+
 fn to_screen(x: f32, y: f32) -> Vec2 {
-    Vec2::new((x - 150.0) * TILE, (30.0 - y) * TILE)
+    BOARD_CENTER + Vec2::new((x - 150.0) * TILE, (30.0 - y) * TILE)
 }
 
 fn from_screen(v: Vec2) -> (f32, f32) {
+    let v = v - BOARD_CENTER;
     (v.x / TILE + 150.0, 30.0 - v.y / TILE)
 }
 
@@ -201,8 +206,11 @@ mod demo {
         world.resource_mut::<StraitCommands>().0.extend(orders);
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn demo_shoot(
         mut commands: Commands,
+        window: Single<&Window>,
+        mut camera: Single<(&mut Transform, &mut Projection), With<Camera2d>>,
         mut demo: ResMut<Demo>,
         mut campaign: ResMut<CampaignState>,
         mut time: ResMut<Time<Virtual>>,
@@ -222,6 +230,10 @@ mod demo {
         }
         let Some(state) = state else { return };
         time.set_relative_speed(8.0);
+        // The unattended cursor may sit on a window edge and edge-pan the
+        // camera; hold the opening framing for the shot.
+        let (ref mut t, ref mut p) = *camera;
+        super::frame(t, p, Vec2::new(window.width(), window.height()));
         let at_sea = tankers.iter().filter(|t| !t.arrived && !t.destroyed).count();
         let ready = match demo.mode.as_str() {
             "prelude" => state.allies_lost >= 3,
@@ -340,13 +352,21 @@ fn frame_camera(world: &mut World) {
         .unwrap_or(Vec2::new(1280.0, 720.0));
     let mut q = world.query_filtered::<(&mut Transform, &mut Projection), With<Camera2d>>();
     for (mut t, mut p) in q.iter_mut(world) {
-        t.translation.x = 0.0;
-        t.translation.y = -10.0 * TILE;
-        if let Projection::Orthographic(ortho) = p.as_mut() {
-            let fit_w = (300.0 * TILE + 60.0) / win.x;
-            let fit_h = (60.0 * TILE + 300.0) / win.y;
-            ortho.scale = fit_w.max(fit_h).clamp(0.5, 3.5);
-        }
+        frame(&mut t, &mut p, win);
+    }
+}
+
+/// Center the board and fit its full width, leaving room above and below for
+/// the HUD and the legend.
+fn frame(t: &mut Transform, p: &mut Projection, win: Vec2) {
+    if let Projection::Orthographic(ortho) = p {
+        let fit_w = (300.0 * TILE + 60.0) / win.x;
+        let fit_h = (60.0 * TILE) / (win.y * 0.4);
+        ortho.scale = fit_w.max(fit_h).clamp(0.5, 3.5);
+        // Board center at 40% of the screen height: the HUD sits above it,
+        // the legend and the dialogue box below.
+        t.translation.x = BOARD_CENTER.x;
+        t.translation.y = BOARD_CENTER.y - 0.1 * win.y * ortho.scale;
     }
 }
 
@@ -408,29 +428,30 @@ fn spawn_hud(world: &mut World, scenario: StraitScenario) {
             StraitUi,
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Percent(38.0),
-                left: Val::Px(0.0),
-                right: Val::Px(0.0),
+                top: Val::Percent(30.0),
+                left: Val::Percent(20.0),
+                right: Val::Percent(20.0),
                 justify_content: JustifyContent::Center,
                 ..default()
             },
             ZIndex(31),
         ))
         .with_children(|p| {
-            p.spawn((HudLine::Banner, text(30.0, TERM_GREEN), TextLayout::new_with_justify(Justify::Center)));
+            p.spawn((
+                HudLine::Banner,
+                text(24.0, TERM_GREEN),
+                TextLayout::new_with_justify(Justify::Center),
+                Node { padding: UiRect::axes(Val::Px(18.0), Val::Px(10.0)), ..default() },
+                BackgroundColor(Color::NONE),
+            ));
         });
 
     let legend = match scenario {
         StraitScenario::Prelude => "\
-CLICK / DRAG  select    Q  all drones    RIGHT-CLICK  move
-P  patrol (click)    B  bomb (click)    ESC  cancel
-WASD  pan    + / -  zoom",
+CLICK/DRAG select   Q all drones   RIGHT-CLICK move   P patrol   B bomb   ESC cancel   WASD pan   +/- zoom",
         StraitScenario::Convoy => "\
-CLICK / DRAG  select    Q  all drones    RIGHT-CLICK  move
-P  patrol (click)    B  bomb (click)    G  guard base
-X  airstrike (click)    V  satellite (click)    M  Patriot mode
-R  rebuild drone    ENTER  launch / hold convoy    ESC  cancel
-WASD  pan    + / -  zoom",
+CLICK/DRAG select   Q all drones   RIGHT-CLICK move   P patrol   B bomb   G guard base   ESC cancel
+X airstrike   V satellite   M Patriot mode   R rebuild drone   ENTER launch/hold convoy   WASD pan   +/- zoom",
     };
     let key = match scenario {
         StraitScenario::Prelude => "green  Lance Alpha (yours)    amber  other lances    red  AA",
@@ -443,7 +464,7 @@ WASD  pan    + / -  zoom",
             StraitUi,
             Node {
                 position_type: PositionType::Absolute,
-                bottom: Val::Px(8.0),
+                top: Val::Percent(63.0),
                 left: Val::Px(8.0),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(4.0),
@@ -465,7 +486,7 @@ fn strait_hud(
     input: Res<StraitInput>,
     drones: Query<(&StraitDrone, Has<AlliedDrone>)>,
     tankers: Query<&StraitTanker>,
-    mut lines: Query<(&HudLine, &mut Text, &mut TextColor)>,
+    mut lines: Query<(&HudLine, &mut Text, &mut TextColor, Option<&mut BackgroundColor>)>,
 ) {
     let at_sea = tankers.iter().filter(|t| !t.arrived && !t.destroyed).count();
     let (mine, allies) = drones.iter().filter(|(d, _)| d.alive).fold((0, 0), |(m, a), (_, allied)| {
@@ -473,7 +494,9 @@ fn strait_hud(
     });
     let prelude = state.scenario == StraitScenario::Prelude;
 
-    for (line, mut text, mut color) in lines.iter_mut() {
+    for (line, mut text, mut color, bg) in lines.iter_mut() {
+        let mut banner_bg: Option<Color> = None;
+        let banner_bg = &mut banner_bg;
         let s = match line {
             HudLine::Convoy if prelude => format!(
                 "LANCE ALPHA {mine}/{}    OTHER LANCES {allies}/{}",
@@ -528,6 +551,7 @@ fn strait_hud(
             HudLine::Banner => match state.outcome {
                 None => String::new(),
                 Some(outcome) => {
+                    *banner_bg = Some(Color::srgba(0.0, 0.0, 0.0, 0.85));
                     color.0 = match outcome {
                         StraitOutcome::Win { .. } => TERM_GREEN,
                         _ => HOSTILE_RED,
@@ -543,6 +567,9 @@ fn strait_hud(
         };
         if text.0 != s {
             text.0 = s;
+        }
+        if let (Some(c), Some(mut bg)) = (*banner_bg, bg) {
+            bg.0 = c;
         }
     }
 }

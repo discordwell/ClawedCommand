@@ -159,7 +159,7 @@ impl StraitOutcome {
     pub fn describe(&self, config: &StraitConfig) -> String {
         match self {
             StraitOutcome::Win { tankers_arrived, total } => {
-                format!("Convoy through. {tankers_arrived} of {total} tankers made it.")
+                format!("{tankers_arrived} of {total} tankers made the gulf.")
             }
             StraitOutcome::Lose(StraitLoss::TankersLost { lost, causes }) => {
                 let mut by = Vec::new();
@@ -765,9 +765,11 @@ fn strait_drone_intercept_shaheeds(
     }
 }
 
+/// Vision from every friendly drone (allied lances share their feeds), the
+/// base, and the satellite.
 fn strait_update_vision(
     mut vision: ResMut<StraitVision>,
-    drones: Query<(&StraitDrone, &StraitPos), Without<AlliedDrone>>,
+    drones: Query<(&StraitDrone, &StraitPos)>,
     state: Res<StraitState>,
     config: Res<StraitConfigRes>,
 ) {
