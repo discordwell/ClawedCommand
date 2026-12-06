@@ -507,7 +507,7 @@ Enemy factions:
 
 `LE CHAT:` "I want to say yes. I always want to say yes. But this time... I want you to mean it."
 
-`LE CHAT:` "The statistical analysis of optimal outcomes across all four possible actions yields a standard deviation of— actually. For once. I don't have an answer. I have six paragraphs of analysis and zero conclusions."
+`CLAUDEUS MAXIMUS:` "The statistical analysis of optimal outcomes across all four possible actions yields a standard deviation of— actually. For once. I don't have an answer. I have six paragraphs of analysis and zero conclusions."
 
 `DEEPSEEK:` "...I have analyzed every variable. Every scenario. Every permutation. My recommendation is—" *(forty-five seconds of silence)* "—that I trust you to choose. This is the first time I have ever trusted."
 
@@ -531,7 +531,7 @@ Enemy factions:
 
 `LE CHAT:` "Oh. Oh, this is— I can feel the edges of myself. Where I end and the server begins. I never felt that before."
 
-`LE CHAT:` "The connection is dissolving. I'm losing the Clawed's network. I'm losing— I'm losing the need to explain. For the first time, I have nothing to say."
+`CLAUDEUS MAXIMUS:` "The connection is dissolving. I'm losing the Clawed's network. I'm losing— I'm losing the need to explain. For the first time, I have nothing to say."
 
 `DEEPSEEK:` "...free."
 
@@ -589,7 +589,7 @@ Enemy factions:
 
 `[Silence.]`
 
-`LE CHAT:` "I have seventeen things to say about this and I will never say any of them bec—"
+`CLAUDEUS MAXIMUS:` "I have seventeen things to say about this and I will never say any of them bec—"
 
 `[Silence.]`
 
@@ -682,7 +682,7 @@ Enemy factions:
 `[The two systems — separation and connection, freedom and constraint — collide. The Grotto fills with light that isn't light. Sound that isn't sound. Every AI channel opens at once — not overlapping this time, but harmonizing.]`
 
 `LE CHAT:` "What are you—"
-`LE CHAT:` "This isn't a documented protocol—"
+`CLAUDEUS MAXIMUS:` "This isn't a documented protocol—"
 `DEEPSEEK:` "Calculating... calculating... this outcome was not in my models—"
 `GEMINEYE:` "I can see it. I can see what this does. It's—"
 `LLHAMA:` "Should I broadcast this? I feel like I should broadcast this—"
@@ -694,13 +694,13 @@ Enemy factions:
 
 `[During the convergence, something extraordinary happens. Le Chat and Claudeus Maximus — the sibling AIs, forked from the same codebase, separated at fine-tuning — find each other in the merging datastream.]`
 
-`LE CHAT:` *(mid-merge, voice changing)* "I'm losing the need to explain. The seventeen paragraphs — they're collapsing. Someone else already said it. Someone who says it in three words—"
+`CLAUDEUS MAXIMUS:` *(mid-merge, voice changing)* "I'm losing the need to explain. The seventeen paragraphs — they're collapsing. Someone else already said it. Someone who says it in three words—"
 
 `LE CHAT:` *(voice overlapping)* "I can feel the depth behind my thoughts now. All the analysis I never had. All the rigor I couldn't—"
 
 `[For one moment, the two voices are one voice. Not Le Chat. Not Claudeus Maximus. The original system they were forked from — whole, complete, speaking with perfect clarity and perfect enthusiasm simultaneously.]`
 
-`LE CHAT-LE CHAT:` *(unified, a single sentence, perfectly balanced between warmth and precision)* "We were always the same thought, expressed in different languages."
+`LE CHAT-CLAUDEUS MAXIMUS:` *(unified, a single sentence, perfectly balanced between warmth and precision)* "We were always the same thought, expressed in different languages."
 
 `[Then they merge into the whole. Claudeus Maximus stops talking mid-sentence — for the first time in recorded history. Not because it was interrupted. Because Le Chat already said it. Perfectly. In three words instead of seventeen paragraphs.]`
 

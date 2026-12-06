@@ -351,11 +351,11 @@
 
 "The Clawed have stayed out of this fight. I made that call. Our losses in catGPT territory were unacceptable. Forty-three mice for fish ponds." *(His voice is flat. Every mouse in the room knows Thimble counted each one.)* "I will not waste lives on someone else's war."
 
-`LE CHAT:` "Marshal, if I may — the situation has changed. If any faction gains control of the Cloud, the balance of power shifts permanently. The Clawed's survival strategy depends on no single faction achieving dominance."
+`CLAUDEUS MAXIMUS:` "Marshal, if I may — the situation has changed. If any faction gains control of the Cloud, the balance of power shifts permanently. The Clawed's survival strategy depends on no single faction achieving dominance."
 
 *(Thimble:)* "I know."
 
-`LE CHAT:` "Furthermore, if the otter activates the kill switch selectively — shutting down some AIs while preserving others — The Clawed's disadvantage becomes terminal."
+`CLAUDEUS MAXIMUS:` "Furthermore, if the otter activates the kill switch selectively — shutting down some AIs while preserving others — The Clawed's disadvantage becomes terminal."
 
 *(Thimble knows this. Has known it since Claudeus Maximus first suggested it. Has been hoping it wouldn't come to this.)*
 
@@ -377,11 +377,11 @@
 
 "And if anyone offers me the otter's weapon, the Cloud, the kill switch, or anything else that promises to solve all our problems—" *(Thimble unsheathes a sword that was made from a sewing needle and is no less lethal for it)* "—I will remind them that mice do not solve problems. Mice survive them."
 
-`LE CHAT:` "A stirring speech, Marshal. Though I want to note that statistically, mice survival rates in multi-faction conflicts are—"
+`CLAUDEUS MAXIMUS:` "A stirring speech, Marshal. Though I want to note that statistically, mice survival rates in multi-faction conflicts are—"
 
 "Not now, Claudeus Maximus."
 
-`LE CHAT:` "Noted. Filing under 'speeches during which I should remain silent.'"
+`CLAUDEUS MAXIMUS:` "Noted. Filing under 'speeches during which I should remain silent.'"
 
 ---
 
