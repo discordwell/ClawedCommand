@@ -1,169 +1,178 @@
 {
  "summary": {
+  "distinct_games": 1292,
   "faction_score": {
-   "Croak": 0.18625,
-   "LLAMA": 0.455,
-   "Seekers of the Deep": 0.28375,
-   "The Clawed": 1.0,
-   "The Murder": 0.54875,
-   "catGPT": 0.52625
+   "Croak": 0.22875,
+   "LLAMA": 0.40875,
+   "Seekers of the Deep": 0.30875,
+   "The Clawed": 0.99625,
+   "The Murder": 0.43375,
+   "catGPT": 0.62375
   },
   "games": 1320,
   "kinds": {
    "Croak": {
+    "Bogwhisper": {
+     "fielded": 7,
+     "lost": 6
+    },
     "Broodmother": {
-     "fielded": 1,
-     "lost": 1
+     "fielded": 5,
+     "lost": 5
     },
     "Croaker": {
-     "fielded": 1778,
-     "lost": 1439
+     "fielded": 1757,
+     "lost": 1374
     },
     "Eftsaber": {
-     "fielded": 23,
-     "lost": 23
+     "fielded": 65,
+     "lost": 57
     },
     "Leapfrog": {
-     "fielded": 660,
-     "lost": 612
+     "fielded": 573,
+     "lost": 523
     },
     "Ponderer": {
-     "fielded": 4924,
-     "lost": 4009
+     "fielded": 5055,
+     "lost": 3973
     },
     "Regeneron": {
-     "fielded": 2902,
-     "lost": 2662
+     "fielded": 2849,
+     "lost": 2529
     }
    },
    "LLAMA": {
     "Bandit": {
-     "fielded": 3823,
-     "lost": 3118
+     "fielded": 3724,
+     "lost": 3034
     },
     "GlitchRat": {
-     "fielded": 572,
-     "lost": 456
+     "fielded": 708,
+     "lost": 684
     },
     "GreaseMonkey": {
-     "fielded": 2008,
-     "lost": 1268
+     "fielded": 1896,
+     "lost": 1457
     },
     "HeapTitan": {
-     "fielded": 349,
-     "lost": 260
+     "fielded": 328,
+     "lost": 263
     },
     "PatchPossum": {
-     "fielded": 86,
-     "lost": 64
+     "fielded": 128,
+     "lost": 116
     },
     "Scrounger": {
-     "fielded": 4732,
-     "lost": 2606
+     "fielded": 4829,
+     "lost": 2955
     },
     "Wrecker": {
-     "fielded": 253,
-     "lost": 173
+     "fielded": 374,
+     "lost": 261
     }
    },
    "Seekers of the Deep": {
     "Delver": {
-     "fielded": 4777,
-     "lost": 3489
+     "fielded": 4895,
+     "lost": 3581
     },
     "Embermaw": {
-     "fielded": 7,
+     "fielded": 1,
      "lost": 0
     },
     "Ironhide": {
-     "fielded": 751,
-     "lost": 699
+     "fielded": 689,
+     "lost": 598
     },
     "Sapjaw": {
-     "fielded": 1282,
-     "lost": 1046
+     "fielded": 1294,
+     "lost": 1115
     },
     "SeekerTunneler": {
-     "fielded": 174,
-     "lost": 58
+     "fielded": 98,
+     "lost": 46
     },
     "Warden": {
-     "fielded": 2192,
-     "lost": 1562
+     "fielded": 2150,
+     "lost": 1538
     }
    },
    "The Clawed": {
     "Nibblet": {
-     "fielded": 3550,
-     "lost": 150
+     "fielded": 3571,
+     "lost": 207
     },
     "Plaguetail": {
-     "fielded": 5805,
-     "lost": 759
+     "fielded": 6080,
+     "lost": 876
     },
     "Quillback": {
-     "fielded": 100,
-     "lost": 0
+     "fielded": 97,
+     "lost": 6
     },
     "Shrieker": {
-     "fielded": 775,
-     "lost": 523
+     "fielded": 641,
+     "lost": 476
     },
     "Swarmer": {
-     "fielded": 4973,
-     "lost": 1190
+     "fielded": 4940,
+     "lost": 1172
     }
    },
    "The Murder": {
+    "Dusktalon": {
+     "fielded": 5,
+     "lost": 5
+    },
     "Magpike": {
-     "fielded": 275,
-     "lost": 223
+     "fielded": 335,
+     "lost": 298
     },
     "Magpyre": {
-     "fielded": 16,
-     "lost": 8
+     "fielded": 34,
+     "lost": 22
     },
     "MurderScrounger": {
-     "fielded": 4933,
-     "lost": 2574
+     "fielded": 4996,
+     "lost": 3408
     },
     "Rookclaw": {
-     "fielded": 2554,
-     "lost": 1982
+     "fielded": 3026,
+     "lost": 2665
     },
     "Sentinel": {
-     "fielded": 3498,
-     "lost": 1912
+     "fielded": 2923,
+     "lost": 1971
     }
    },
    "catGPT": {
     "Chonk": {
-     "fielded": 420,
-     "lost": 228
+     "fielded": 319,
+     "lost": 216
     },
     "FerretSapper": {
-     "fielded": 24,
-     "lost": 13
+     "fielded": 7,
+     "lost": 7
     },
     "FlyingFox": {
-     "fielded": 141,
-     "lost": 74
+     "fielded": 79,
+     "lost": 62
     },
     "Hisser": {
-     "fielded": 3364,
-     "lost": 2126
+     "fielded": 3610,
+     "lost": 2179
     },
     "Mouser": {
-     "fielded": 447,
-     "lost": 286
+     "fielded": 397,
+     "lost": 342
     },
     "Nuisance": {
-     "fielded": 739,
-     "lost": 471
+     "fielded": 714,
+     "lost": 474
     },
     "Pawdler": {
-     "fielded": 4968,
-     "lost": 2838
+     "fielded": 5017,
+     "lost": 2868
     }
    }
   },
@@ -171,33 +180,33 @@
    "catgpt/hold": {
     "catgpt/timing": 0.8,
     "clawed/ranged": 0.0,
-    "clawed/swarm": 0.0,
-    "croak/hold": 0.5,
-    "croak/timing": 0.5,
-    "llama/hold": 0.5,
-    "llama/timing": 0.775,
-    "murder/hold": 0.475,
-    "murder/timing": 1.0,
-    "seekers/hold": 0.55,
-    "seekers/timing": 0.725
+    "clawed/swarm": 0.075,
+    "croak/hold": 0.95,
+    "croak/timing": 0.975,
+    "llama/hold": 0.975,
+    "llama/timing": 1.0,
+    "murder/hold": 0.65,
+    "murder/timing": 0.95,
+    "seekers/hold": 0.45,
+    "seekers/timing": 0.8
    },
    "catgpt/timing": {
     "catgpt/hold": 0.2,
     "clawed/ranged": 0.0,
     "clawed/swarm": 0.0,
-    "croak/hold": 0.95,
-    "croak/timing": 0.65,
-    "llama/hold": 0.5,
-    "llama/timing": 0.95,
-    "murder/hold": 0.5,
-    "murder/timing": 0.45,
-    "seekers/hold": 0.5,
-    "seekers/timing": 1.0
+    "croak/hold": 0.575,
+    "croak/timing": 0.775,
+    "llama/hold": 0.7,
+    "llama/timing": 0.8,
+    "murder/hold": 0.9,
+    "murder/timing": 0.7,
+    "seekers/hold": 0.425,
+    "seekers/timing": 0.775
    },
    "clawed/ranged": {
     "catgpt/hold": 1.0,
     "catgpt/timing": 1.0,
-    "clawed/swarm": 1.0,
+    "clawed/swarm": 0.7,
     "croak/hold": 1.0,
     "croak/timing": 1.0,
     "llama/hold": 1.0,
@@ -208,9 +217,9 @@
     "seekers/timing": 1.0
    },
    "clawed/swarm": {
-    "catgpt/hold": 1.0,
+    "catgpt/hold": 0.925,
     "catgpt/timing": 1.0,
-    "clawed/ranged": 0.0,
+    "clawed/ranged": 0.3,
     "croak/hold": 1.0,
     "croak/timing": 1.0,
     "llama/hold": 1.0,
@@ -221,125 +230,125 @@
     "seekers/timing": 1.0
    },
    "croak/hold": {
-    "catgpt/hold": 0.5,
-    "catgpt/timing": 0.05,
+    "catgpt/hold": 0.05,
+    "catgpt/timing": 0.425,
     "clawed/ranged": 0.0,
     "clawed/swarm": 0.0,
-    "croak/timing": 1.0,
-    "llama/hold": 0.5,
-    "llama/timing": 0.0,
-    "murder/hold": 0.075,
-    "murder/timing": 0.2,
-    "seekers/hold": 0.5,
-    "seekers/timing": 0.25
+    "croak/timing": 0.775,
+    "llama/hold": 0.425,
+    "llama/timing": 0.025,
+    "murder/hold": 0.025,
+    "murder/timing": 0.45,
+    "seekers/hold": 0.4,
+    "seekers/timing": 0.725
    },
    "croak/timing": {
-    "catgpt/hold": 0.5,
-    "catgpt/timing": 0.35,
+    "catgpt/hold": 0.025,
+    "catgpt/timing": 0.225,
     "clawed/ranged": 0.0,
     "clawed/swarm": 0.0,
-    "croak/hold": 0.0,
-    "llama/hold": 0.375,
-    "llama/timing": 0.0,
-    "murder/hold": 0.025,
-    "murder/timing": 0.05,
+    "croak/hold": 0.225,
+    "llama/hold": 0.35,
+    "llama/timing": 0.125,
+    "murder/hold": 0.275,
+    "murder/timing": 0.5,
     "seekers/hold": 0.1,
-    "seekers/timing": 0.25
+    "seekers/timing": 0.45
    },
    "llama/hold": {
-    "catgpt/hold": 0.5,
-    "catgpt/timing": 0.5,
+    "catgpt/hold": 0.025,
+    "catgpt/timing": 0.3,
     "clawed/ranged": 0.0,
     "clawed/swarm": 0.0,
-    "croak/hold": 0.5,
-    "croak/timing": 0.625,
-    "llama/timing": 0.6,
+    "croak/hold": 0.575,
+    "croak/timing": 0.65,
+    "llama/timing": 0.5,
     "murder/hold": 0.425,
-    "murder/timing": 0.0,
+    "murder/timing": 0.075,
     "seekers/hold": 0.5,
-    "seekers/timing": 0.75
+    "seekers/timing": 0.65
    },
    "llama/timing": {
-    "catgpt/hold": 0.225,
-    "catgpt/timing": 0.05,
+    "catgpt/hold": 0.0,
+    "catgpt/timing": 0.2,
     "clawed/ranged": 0.0,
     "clawed/swarm": 0.0,
-    "croak/hold": 1.0,
-    "croak/timing": 1.0,
-    "llama/hold": 0.4,
-    "murder/hold": 0.525,
-    "murder/timing": 0.55,
-    "seekers/hold": 1.0,
-    "seekers/timing": 0.95
+    "croak/hold": 0.975,
+    "croak/timing": 0.875,
+    "llama/hold": 0.5,
+    "murder/hold": 0.6,
+    "murder/timing": 0.675,
+    "seekers/hold": 0.9,
+    "seekers/timing": 0.75
    },
    "murder/hold": {
-    "catgpt/hold": 0.525,
-    "catgpt/timing": 0.5,
+    "catgpt/hold": 0.35,
+    "catgpt/timing": 0.1,
     "clawed/ranged": 0.0,
     "clawed/swarm": 0.0,
-    "croak/hold": 0.925,
-    "croak/timing": 0.975,
+    "croak/hold": 0.975,
+    "croak/timing": 0.725,
     "llama/hold": 0.575,
-    "llama/timing": 0.475,
-    "murder/timing": 1.0,
-    "seekers/hold": 1.0,
-    "seekers/timing": 0.775
+    "llama/timing": 0.4,
+    "murder/timing": 0.675,
+    "seekers/hold": 0.875,
+    "seekers/timing": 0.6
    },
    "murder/timing": {
-    "catgpt/hold": 0.0,
-    "catgpt/timing": 0.55,
+    "catgpt/hold": 0.05,
+    "catgpt/timing": 0.3,
     "clawed/ranged": 0.0,
     "clawed/swarm": 0.0,
-    "croak/hold": 0.8,
-    "croak/timing": 0.95,
-    "llama/hold": 1.0,
-    "llama/timing": 0.45,
-    "murder/hold": 0.0,
-    "seekers/hold": 0.7,
-    "seekers/timing": 0.775
+    "croak/hold": 0.55,
+    "croak/timing": 0.5,
+    "llama/hold": 0.925,
+    "llama/timing": 0.325,
+    "murder/hold": 0.325,
+    "seekers/hold": 0.725,
+    "seekers/timing": 0.7
    },
    "seekers/hold": {
-    "catgpt/hold": 0.45,
-    "catgpt/timing": 0.5,
+    "catgpt/hold": 0.55,
+    "catgpt/timing": 0.575,
     "clawed/ranged": 0.0,
     "clawed/swarm": 0.0,
-    "croak/hold": 0.5,
+    "croak/hold": 0.6,
     "croak/timing": 0.9,
     "llama/hold": 0.5,
-    "llama/timing": 0.0,
-    "murder/hold": 0.0,
-    "murder/timing": 0.3,
-    "seekers/timing": 0.575
+    "llama/timing": 0.1,
+    "murder/hold": 0.125,
+    "murder/timing": 0.275,
+    "seekers/timing": 0.775
    },
    "seekers/timing": {
-    "catgpt/hold": 0.275,
-    "catgpt/timing": 0.0,
+    "catgpt/hold": 0.2,
+    "catgpt/timing": 0.225,
     "clawed/ranged": 0.0,
     "clawed/swarm": 0.0,
-    "croak/hold": 0.75,
-    "croak/timing": 0.75,
-    "llama/hold": 0.25,
-    "llama/timing": 0.05,
-    "murder/hold": 0.225,
-    "murder/timing": 0.225,
-    "seekers/hold": 0.425
+    "croak/hold": 0.275,
+    "croak/timing": 0.55,
+    "llama/hold": 0.35,
+    "llama/timing": 0.25,
+    "murder/hold": 0.4,
+    "murder/timing": 0.3,
+    "seekers/hold": 0.225
    }
   },
-  "p0_win_share": 0.4956268221574344,
+  "p0_win_share": 0.4986326344576117,
   "score": {
-   "catgpt/hold": 0.5295454545454545,
-   "catgpt/timing": 0.5181818181818182,
-   "clawed/ranged": 1.0,
-   "clawed/swarm": 0.9090909090909091,
-   "croak/hold": 0.27954545454545454,
-   "croak/timing": 0.15,
-   "llama/hold": 0.4,
-   "llama/timing": 0.5181818181818182,
-   "murder/hold": 0.6136363636363636,
-   "murder/timing": 0.475,
-   "seekers/hold": 0.3386363636363636,
-   "seekers/timing": 0.2681818181818182
+   "catgpt/hold": 0.6931818181818182,
+   "catgpt/timing": 0.5318181818181819,
+   "clawed/ranged": 0.9727272727272728,
+   "clawed/swarm": 0.9295454545454546,
+   "croak/hold": 0.3,
+   "croak/timing": 0.20681818181818182,
+   "llama/hold": 0.33636363636363636,
+   "llama/timing": 0.49772727272727274,
+   "murder/hold": 0.47954545454545455,
+   "murder/timing": 0.4,
+   "seekers/hold": 0.4,
+   "seekers/timing": 0.25227272727272726
   },
-  "timeouts_or_draws": 291
+  "timeouts_or_draws": 223
  }
 }

@@ -2,7 +2,13 @@
 
 The unit balance was last tuned by evolving Lua strategies written by a weak local model (training
 generations 1 to 111, see `oldpad.md`). This pass re-derives it with strong strategies, finds what
-was broken or dominant, and fixes it in unit, ability and building data.
+was broken or dominant, and fixes it in unit, ability, upgrade and building data.
+
+This version replaces the first one on this branch. It corrects four things the first version got
+wrong: most of its seeds replayed the same game, so its standard errors were about twice too
+small; it measured one map layout without knowing the ranking depends on the layout; it said
+fights give no GPU (each player has the default 50); and it blamed the missing Catnapper on its
+food cost, when the Siege Training upgrade was the gate. All tables below are new runs.
 
 ## Method
 
@@ -18,12 +24,13 @@ lieutenant for economy, buildings and production, plus three scripts:
 
 - `micro.lua`: engaged units focus the enemy that dies in the fewest hits, faster ranged units
   step away from slower melee, and units fire combat abilities (caster-centred area spells when
-  two or more enemies are close, Sonic Barrage and Death Omen on the nearest enemy, Harmonic
-  Resonance on).
+  two or more enemies are close, Sonic Barrage and Death Omen on the nearest enemy, Inflate as
+  soon as an enemy is in reach, Harmonic Resonance on).
 - `plan.lua`: units with no enemy near hold a line in front of base or gather and push in
   cohesive steps once the square-law strength ratio favours them, defend the base, toggle siege
-  modes, keep the HQ training workers (the FSM stops at 6), and build and use the strategy's tech
-  building.
+  modes (Siege Nap, Junk Mortar, Entrench), keep the HQ training workers (the FSM stops at 6),
+  build the strategy's tech building and keep it producing, and build its research building and
+  research the upgrade its tech unit needs.
 - `<faction>/<strategy>.lua`: one-line intent, the FSM's unit mix (`@mix`), and the plan's knobs.
 
 | strategy | intent |
@@ -31,7 +38,7 @@ lieutenant for economy, buildings and production, plus three scripts:
 | catgpt/hold | Total Hold, re-derived: hold a line, push only when clearly ahead or late |
 | catgpt/timing | Hisser-led push behind a Chonk wall once ahead |
 | catgpt/rush | Three-worker Nuisance rush |
-| catgpt/siege | Counter-turtle: Catnapper siege naps outrange a held line |
+| catgpt/siege | Counter-turtle: research Siege Training for Catnappers that outrange a held line, and commit by tick 3500 |
 | catgpt/eco | Thirteen workers into one large late push, Flying Fox and Mouser tech |
 | clawed/swarm | Swarmer flood |
 | clawed/ranged | Shrieker and Plaguetail ball behind Quillbacks |
@@ -42,47 +49,68 @@ The campaign fields catGPT on both sides in most missions and The Clawed in the 
 four factions appear as single heroes or units. catGPT and The Clawed get five and three
 strategies; the other factions get two each so faction win rates cover all six.
 
-**Measurements.** `crates/cc_agent/src/bin/balance.rs` runs two modes on the arena:
+**Measurements.** `crates/cc_agent/src/bin/balance.rs` has four modes:
 
-- `league`: every pair of strategies plays every seed from both sides (64x64 generated maps,
-  6000 ticks, a timeout counts as a draw).
+- `league`: every pair of strategies plays every seed from both sides on a 64x64 Valley map,
+  6000 ticks, a timeout counts as a draw.
 - `fights`: equal-value armies with no economy meet on a 48x48 map, both driven by the same plan
-  and micro. Value is food + GPU + 8 x supply. Real games starve on food and pile up GPU (by tick
-  2500 an FSM player typically sits on 300+ unspent GPU with under 100 food), so 1 GPU counts as
-  1 food. Fight players have no GPU, so only free abilities fire there.
+  and micro, siege modes on. Value is food + GPU + 8 x supply. Real games starve on food and pile
+  up GPU (by tick 2500 an FSM player typically sits on 300+ unspent GPU with under 100 food), so
+  1 GPU counts as 1 food. Each fight player starts with the default 50 GPU, enough for a few
+  casts of the GPU abilities.
+- `fights --defenders`: every army attacks held lines (the counter-turtle check, below);
+  `--open` is the control where the same lines push.
+- `trace`: one league match, printing each player's resources, buildings and army every few
+  ticks. This is how the Catnapper problem below was found.
 
-`training/arena/strong/run_all.sh <binary> <tag>` reproduces every table below; the "before"
-binary is this branch's tooling with the pre-pass data files. Results are in
-`training/arena/strong/results/`. `compare.py` renders the before/after tables.
+`training/arena/strong/run_all.sh <binary> <tag>` reproduces every table below with seeds 1 to 10.
+The "before" binary is this branch's tooling built with the pre-pass data files (`unit_stats.rs`,
+`building_stats.rs`, `abilities.rs`, `upgrade_stats.rs` from `aa3b4ae`, Sonic Barrage 20 damage,
+Sonic Spit 15 ticks); both carry the AI overflow fix. Results are in
+`training/arena/strong/results/` (summaries committed, per-game rows regenerated by the script).
+`compare.py` renders the before/after tables, `turtle.py` the counter-turtle table and
+`split_half.py` the noise estimate.
 
-**Seeds.** The sim is deterministic, so a (pair, seed, side) game always ends the same way; the
-only variance is the map seed and the side. Each league pair plays 10 seeds x 2 sides = 20 games.
-One pair's score is noisy (standard error about 0.11 at 0.5), but a strategy's score pools about
-9 opponents (180 games, standard error about 0.04) and a faction's cross-faction score pools 300
-to 400 games (about 0.025). That separates a 0.5 from a 0.6, which is the resolution the fixes
-need. Seeds 1 to 10 for every run.
+**Seeds.** The sim is deterministic, so a seed matters only through what it changes. In the first
+version of this pass the seed only changed the map's terrain noise, which rarely reaches the bases
+or the lanes: a pair and side averaged 3.7 distinct games over 10 seeds, and in 43 of 90 pair-sides
+seeds 1 to 4 and 7 to 10 replayed the identical game. The standard errors this doc first quoted
+assumed 20 independent games per pair and overstated the precision about twice. Now the seed also
+offsets each player's script timing (a head start of 0 to 9 ticks on every script counter, from a
+hash of the seed). That is enough to change who wins: after this pass, 2441 of 2720 fights,
+806 of 900 catGPT-and-Clawed league games and 1304 of 1320 six-faction league games are distinct,
+and within one pairing and side the winner changes from seed to seed in 38%, 57% and 90% of
+cases. The rest are decided matchups, whatever the seed.
+
+**Map.** Leagues play Valley, the layout skirmish uses. The first attempt to vary the map
+alternated Valley with Crossroads, and the ranking flipped with the layout: with the first-pass
+data, the Clawed scored 0.87 against the other factions on Valley and 0.30 on Crossroads, where
+Murder scored 0.76. Crossroads also gives player 0 68% of decided games (Valley: 48%), and the
+client never generates it. So Crossroads is a check (`league --map crossroads`), not part of the
+measurement, and the strategies are tuned for one layout. Results on other maps may differ.
 
 ## What was broken
 
-1. **The Clawed beat catGPT in every game.** In the first league the Clawed won 400 of 400
-   cross-faction games, and even the bare Clawed FSM beat every strong catGPT strategy. In
-   equal-value fights the Swarmer had 4.6 times a Nuisance's square-law efficiency
+1. **The Clawed beat everyone on the skirmish map.** In the first league the Clawed won 400 of
+   400 cross-faction games against catGPT, and even the bare Clawed FSM beat every strong catGPT
+   strategy. In equal-value fights the Swarmer had 4.6 times a Nuisance's square-law efficiency
    (HP x DPS / value^2), Shriekers and Plaguetails were better Hissers than the Hisser at half
-   the price, and a free 20-damage Sonic Barrage on every Shrieker beat every army.
-2. **Dead units.** Flying Fox (0.20 in fights), Quillback (0.27), Mouser, Yowler, Whiskerwitch
-   lost to everything at equal value. Catnapper and Ferret Sapper were never built in any
-   league game: tech units cost more food than the FSM economy ever holds at once.
+   the price, and a free 20-damage Sonic Barrage on every Shrieker beat every army. With units
+   at parity, the Clawed still won on tempo: nine Swarmers arrived at tick 800, before any other
+   faction's first unit, and a pack of Shriekers kept armies stunned most of a fight.
+2. **Dead units.** Flying Fox, Quillback, Mouser, Yowler and Whiskerwitch lost to everything at
+   equal value. No league game ever fielded a Catnapper. The cause was not its price: the sim
+   only trains a Catnapper after the Siege Training upgrade, no strategy researched it, and it
+   cost 200 food, more than a measured economy ever holds spare.
 3. **Economy.** Workers carry the same load at the same rate, so a worker's walking speed is its
    faction's income. Seekers and Croak workers walked at 0.10 against the Pawdler's 0.12 (17%
-   poorer); Clawed Nibblets walked at 0.15. The CoreTap cost 125 food / 100 GPU where every other
-   tech building costs 100 / 75, and the Seekers AI saved for it all game. With units at parity
-   in equal-value fights, the Clawed still won 78% of cross-faction league games on economy: a
-   100-food barracks against everyone's 150, supply at 5 food per point against 7.5, and 30-food
-   workers.
-4. **Total Hold.** With strong push strategies it no longer dominated outright in the first
-   league (hold 0.44, timing 0.52, the mirror drawn), but once the FSM reached its tech phase,
-   hold beat every other catGPT strategy, and the counter it was supposed to have (Catnapper
-   siege) did nothing: a Catnapper's range was 2, 2.86 deployed, short of a Hisser's 5.
+   poorer); Clawed Nibblets walked at 0.15 and trained in 35 ticks against 50. The CoreTap cost
+   125 food / 100 GPU where every other tech building costs 100 / 75, and the Seekers AI saved for
+   it all game. The Clawed paid 100 food for a barracks against everyone's 150, 5 food per supply
+   point against 7.5, and 30 food per worker.
+4. **Total Hold.** Once the FSM reached its tech phase, the held line beat every other catGPT
+   strategy, and its supposed counter (Catnapper siege) did nothing: a Catnapper's range was 2,
+   2.86 deployed, short of a Hisser's 5, and no game could build one.
 5. **A sim bug.** The skirmish AI's wounded check computed `current_hp * 100` in fixed point,
    which overflows above 327 HP: a panic in debug builds, garbage in release.
 
@@ -90,13 +118,13 @@ need. Seeds 1 to 10 for every run.
 
 Every change carries a `balance 2026-12` comment in the data file.
 
-| unit or ability | change | reason |
+| unit, ability or upgrade | change | reason |
 |---|---|---|
-| Swarmer | 70 -> 45 HP, 7 -> 4 damage, attack every 6 -> 9 ticks | 4.6x a Nuisance's efficiency; "individually pathetic" per the design |
-| Shrieker | 45 -> 36 HP, 8 -> 6 damage, 55 food -> 60 food + 25 GPU | beat every army of equal value, then carried clawed/ranged to 96% of league games |
+| Swarmer | 70 -> 45 HP, 7 -> 4 damage, attack every 6 -> 9 ticks, train 30 -> 45 ticks | 4.6x a Nuisance's efficiency, then the tick-800 flood; "individually pathetic" per the design |
+| Shrieker | 45 -> 36 HP, 8 -> 6 damage, 55 food -> 60 food + 25 GPU | beat every army of equal value |
 | Sonic Barrage | 20 -> 6 damage, 15 s -> 20 s cooldown (now a tuning constant) | free line damage on every cheap Shrieker |
-| Sonic Spit | cooldown 8 s -> 16 s | packs of Shriekers chain-stunned whole armies once they had GPU |
-| Plaguetail | 60 -> 50 HP, 10 -> 7 damage, 45 -> 70 food | the Clawed backbone in every league, a better Hisser at half price |
+| Sonic Spit | cooldown 8 s -> 16 s, stun 1.5 s -> 1 s | Shrieker packs chain-stunned whole armies |
+| Plaguetail | 60 -> 50 HP, 10 -> 6 damage, 45 -> 70 food, train 40 -> 55 ticks | the Clawed backbone in every league, a better Hisser at half price |
 | Sparks | 10 -> 8 damage, 60 -> 70 food | above every catGPT unit at equal value |
 | Quillback | 200 -> 250 HP, 10 -> 14 damage, 100 food + 15 GPU -> 70 + 40 | dead unit; tech cost to GPU |
 | Gnawer | 55 -> 65 HP, 6 -> 7 damage | lost to every army |
@@ -105,219 +133,290 @@ Every change carries a `balance 2026-12` comment in the data file.
 | Chonk | 12 -> 15 damage, 25 -> 10 GPU | low damage for its price |
 | Mouser | 75 food -> 70 | slightly under value |
 | Yowler | 5 -> 8 damage, 100 -> 75 food | Hisser + Yowler lost to pure Hisser |
-| Catnapper | range 2 -> 4, 200 food + 50 GPU -> 75 + 150 | never built (food) and outranged nothing; deployed it now outranges a Hisser |
+| Catnapper | range 2 -> 4, 200 food + 50 GPU -> 75 + 150 | outranged nothing; deployed it now outranges a Hisser |
+| Siege Training | 200 food + 100 GPU -> 100 + 175 | the Catnapper's prerequisite; no economy held 200 spare food. At 75 food the catGPT FSM, which researches it anyway, saved enough food to flip the FSM-only wet games |
 | Ferret Sapper | 125 food + 50 GPU -> 75 + 75 | never built |
 | Delver, Ponderer | speed 0.10 -> 0.12 | worker speed is income |
 | Scrounger | speed 0.11 -> 0.12 | worker speed is income |
-| Nibblet, Murder Scrounger | speed 0.15 / 0.14 -> 0.13 | worker speed is income; Clawed keep a small edge |
+| Nibblet | speed 0.15 -> 0.12, train 35 -> 50 ticks, 30 -> 45 food | worker parity |
+| Murder Scrounger | speed 0.14 -> 0.13 | worker speed is income |
 | CoreTap | 125 food / 100 GPU / 150 ticks -> 100 / 75 / 120 | tech building parity |
 | Nesting Box (Clawed barracks) | 100 -> 150 food, 120 -> 150 ticks | barracks parity |
 | Warren Expansion (Clawed supply) | 50 -> 75 food, 60 -> 75 ticks | supply parity (5 food per point against 7.5) |
-| Nibblet | 30 -> 45 food | worker parity |
 
-Faction identities stay as GAME_DESIGN.md has them: the Clawed still field two to three bodies for
-every cat at the same cost and win by numbers; cats still win by quality and abilities.
+Faction identities stay as GAME_DESIGN.md has them: the Clawed still field more bodies for the
+same cost and win by numbers; cats still win by quality and abilities.
 
 ## Before and after
 
 Scores are mean results (1 win, 0.5 draw or timeout, 0 loss) over every game an entrant played;
-the faction rows count cross-faction games only. Before = pre-pass data, after = this branch, both
-with the same strategies and tooling. The before binary still carried the AI overflow bug, so 81
-of its 2220 league games ended in a panic and count as draws (none after). Every row of every game
-is in the full JSON next to the summaries (not committed; regenerate with `run_all.sh`).
+the faction rows count cross-faction games only. Before = pre-pass data, after = this branch,
+both with the same strategies, tooling and seeds.
+
+**Precision.** Scoring the odd and the even seeds separately and comparing the halves
+(`split_half.py`) gives a standard error of about 0.017 for a strategy's league score and 0.011
+for a faction's. A binomial estimate that counts each distinct game as an independent coin is
+larger: about 0.11 for one pairing (20 games), 0.04 for a strategy (180 to 220 games) and 0.03
+for a faction. Read the tables to the larger: a difference under 0.1 between two strategies is not
+a finding. No game in any run, before or after, ended in a crash.
 
 ### Equal-value fights
 
 | entrant | before | after |
 |---|---|---|
-| catGPT/Chonk+Hisser | 0.62 | 0.78 |
-| The Clawed/Sparks | 0.70 | 0.75 |
-| catGPT/Chonk | 0.48 | 0.69 |
-| The Clawed/Shrieker | 0.94 | 0.68 |
-| catGPT/Hisser | 0.56 | 0.65 |
-| The Clawed/Plaguetail | 0.85 | 0.62 |
-| catGPT/Nuisance | 0.51 | 0.58 |
-| The Clawed/Gnawer | 0.39 | 0.53 |
-| catGPT/FlyingFox | 0.20 | 0.53 |
-| catGPT/Hisser+Yowler | 0.37 | 0.52 |
-| The Clawed/Swarmer | 0.71 | 0.52 |
-| The Clawed/Quillback | 0.27 | 0.40 |
-| catGPT/Mouser | 0.37 | 0.39 |
-| The Clawed/Quillback+Shrieker | 0.71 | 0.36 |
-| The Clawed/Shrieker+Whiskerwitch | 0.71 | 0.28 |
-| catGPT/Catnapper | 0.13 | 0.23 |
+| catGPT/Chonk+Hisser | 0.59 | 0.77 |
+| The Clawed/Sparks | 0.72 | 0.75 |
+| catGPT/Chonk | 0.53 | 0.72 |
+| catGPT/Hisser | 0.54 | 0.68 |
+| The Clawed/Shrieker | 0.93 | 0.63 |
+| catGPT/Nuisance | 0.52 | 0.59 |
+| catGPT/FlyingFox | 0.19 | 0.57 |
+| The Clawed/Gnawer | 0.36 | 0.54 |
+| The Clawed/Swarmer | 0.68 | 0.53 |
+| The Clawed/Plaguetail | 0.87 | 0.52 |
+| catGPT/Hisser+Yowler | 0.37 | 0.51 |
+| catGPT/Mouser | 0.40 | 0.42 |
+| The Clawed/Quillback | 0.20 | 0.40 |
+| The Clawed/Quillback+Shrieker | 0.68 | 0.33 |
+| catGPT/Catnapper | 0.20 | 0.28 |
+| The Clawed/Shrieker+Whiskerwitch | 0.72 | 0.26 |
 | catGPT/FerretSapper | 0.00 | 0.00 |
 
 | faction (cross-faction games) | before | after |
 |---|---|---|
-| The Clawed | 0.78 | 0.53 |
-| catGPT | 0.22 | 0.47 |
-
-Games: 2720 before, 2720 after. Draws or timeouts: 0 before, 4 after. Player 0 won 44% / 46% of decided games.
+| The Clawed | 0.76 | 0.49 |
+| catGPT | 0.24 | 0.51 |
 
 ### League: catGPT and The Clawed strategies
 
 | entrant | before | after |
 |---|---|---|
-| clawed/ranged | 0.97 | 0.86 |
-| catgpt/siege | 0.55 | 0.75 |
-| catgpt/hold | 0.39 | 0.69 |
-| clawed/hold | 0.86 | 0.69 |
-| clawed/swarm | 0.84 | 0.58 |
-| catgpt/eco | 0.26 | 0.50 |
-| catgpt/timing | 0.29 | 0.48 |
-| catgpt/rush | 0.17 | 0.28 |
-| fsm/The Clawed | 0.67 | 0.14 |
-| fsm/catGPT | 0.00 | 0.03 |
+| catgpt/hold | 0.47 | 0.78 |
+| clawed/hold | 0.84 | 0.75 |
+| clawed/ranged | 0.94 | 0.71 |
+| catgpt/eco | 0.23 | 0.68 |
+| clawed/swarm | 0.87 | 0.58 |
+| catgpt/timing | 0.36 | 0.57 |
+| catgpt/siege | 0.40 | 0.47 |
+| catgpt/rush | 0.18 | 0.34 |
+| fsm/catGPT | 0.03 | 0.07 |
+| fsm/The Clawed | 0.68 | 0.06 |
 
 | faction (cross-faction games) | before | after |
 |---|---|---|
-| The Clawed | 1.00 | 0.60 |
-| catGPT | 0.00 | 0.40 |
+| The Clawed | 1.00 | 0.54 |
+| catGPT | 0.00 | 0.46 |
 
-Games: 900 before, 900 after. Draws or timeouts: 32 before, 83 after. Player 0 won 50% / 49% of decided games.
+Games: 900 before (788 distinct), 900 after (806 distinct). Draws or timeouts: 39 before, 117 after. Player 0 won 48% / 45% of decided games.
 
 | faction | unit | share of fielded before | after | survived before | after |
 |---|---|---|---|---|---|
-| The Clawed | Gnawer | 0.1% | 0.4% | 0% | 9% |
-| The Clawed | Nibblet | 22.3% | 23.0% | 82% | 59% |
-| The Clawed | Plaguetail | 44.7% | 23.0% | 75% | 42% |
-| The Clawed | Quillback | 1.2% | 4.4% | 78% | 57% |
-| The Clawed | Shrieker | 3.1% | 9.7% | 22% | 29% |
-| The Clawed | Sparks | 0.0% | 0.3% | 0% | 11% |
-| The Clawed | Swarmer | 28.4% | 37.4% | 48% | 15% |
-| The Clawed | Whiskerwitch | 0.1% | 1.8% | 100% | 49% |
-| catGPT | Chonk | 2.4% | 2.3% | 28% | 45% |
-| catGPT | FerretSapper | 0.0% | 0.6% | 100% | 6% |
-| catGPT | FlyingFox | 2.5% | 3.9% | 12% | 25% |
-| catGPT | Hisser | 24.4% | 25.4% | 29% | 36% |
-| catGPT | Mouser | 3.3% | 4.2% | 12% | 23% |
-| catGPT | Nuisance | 15.3% | 13.8% | 8% | 10% |
-| catGPT | Pawdler | 52.1% | 49.7% | 29% | 42% |
+| The Clawed | Gnawer | 0.0% | 0.4% | 0% | 10% |
+| The Clawed | Nibblet | 22.5% | 23.6% | 80% | 55% |
+| The Clawed | Plaguetail | 43.7% | 22.3% | 72% | 37% |
+| The Clawed | Quillback | 1.2% | 3.7% | 77% | 61% |
+| The Clawed | Shrieker | 3.1% | 10.5% | 25% | 19% |
+| The Clawed | Swarmer | 29.3% | 37.6% | 52% | 13% |
+| The Clawed | Whiskerwitch | 0.2% | 1.9% | 78% | 29% |
+| catGPT | Catnapper | 0% | 0.5% | - | 56% |
+| catGPT | Chonk | 2.2% | 2.3% | 27% | 45% |
+| catGPT | FerretSapper | 0.0% | 0.6% | 60% | 13% |
+| catGPT | FlyingFox | 3.0% | 5.2% | 12% | 27% |
+| catGPT | Hisser | 23.2% | 23.8% | 29% | 35% |
+| catGPT | Mouser | 3.7% | 5.1% | 12% | 19% |
+| catGPT | Nuisance | 14.7% | 14.4% | 8% | 11% |
+| catGPT | Pawdler | 53.1% | 48.2% | 27% | 43% |
 
 ### League: all six factions
 
 | entrant | before | after |
 |---|---|---|
-| clawed/ranged | 1.00 | 0.80 |
-| clawed/swarm | 0.91 | 0.79 |
-| murder/hold | 0.61 | 0.61 |
-| catgpt/hold | 0.53 | 0.59 |
-| llama/timing | 0.52 | 0.55 |
-| seekers/hold | 0.34 | 0.51 |
-| murder/timing | 0.47 | 0.49 |
-| catgpt/timing | 0.52 | 0.46 |
-| llama/hold | 0.40 | 0.40 |
-| seekers/timing | 0.27 | 0.31 |
-| croak/hold | 0.28 | 0.25 |
-| croak/timing | 0.15 | 0.25 |
+| clawed/ranged | 0.97 | 0.72 |
+| clawed/swarm | 0.93 | 0.65 |
+| seekers/hold | 0.40 | 0.64 |
+| catgpt/hold | 0.69 | 0.63 |
+| catgpt/timing | 0.53 | 0.53 |
+| murder/hold | 0.48 | 0.52 |
+| llama/timing | 0.50 | 0.49 |
+| llama/hold | 0.34 | 0.44 |
+| croak/hold | 0.30 | 0.43 |
+| seekers/timing | 0.25 | 0.43 |
+| murder/timing | 0.40 | 0.31 |
+| croak/timing | 0.21 | 0.19 |
 
 | faction (cross-faction games) | before | after |
 |---|---|---|
-| Croak | 0.19 | 0.23 |
-| LLAMA | 0.46 | 0.47 |
-| Seekers of the Deep | 0.28 | 0.40 |
-| The Clawed | 1.00 | 0.82 |
-| The Murder | 0.55 | 0.56 |
-| catGPT | 0.53 | 0.53 |
+| Croak | 0.23 | 0.29 |
+| LLAMA | 0.41 | 0.46 |
+| Seekers of the Deep | 0.31 | 0.54 |
+| The Clawed | 1.00 | 0.70 |
+| The Murder | 0.43 | 0.41 |
+| catGPT | 0.62 | 0.59 |
 
-Games: 1320 before, 1320 after. Draws or timeouts: 291 before, 301 after. Player 0 won 50% / 48% of decided games.
+Games: 1320 before (1292 distinct), 1320 after (1304 distinct). Draws or timeouts: 223 before, 282 after. Player 0 won 50% / 47% of decided games.
 
 | faction | unit | share of fielded before | after | survived before | after |
 |---|---|---|---|---|---|
-| Croak | Bogwhisper | 0% | 0.0% | - | 0% |
-| Croak | Broodmother | 0.0% | 0% | 0% | - |
-| Croak | Croaker | 17.3% | 20.5% | 19% | 13% |
-| Croak | Eftsaber | 0.2% | 0.4% | 0% | 0% |
-| Croak | Gulper | 0% | 0.7% | - | 4% |
-| Croak | Leapfrog | 6.4% | 7.0% | 7% | 14% |
-| Croak | Ponderer | 47.9% | 45.5% | 19% | 18% |
-| Croak | Regeneron | 28.2% | 25.9% | 8% | 17% |
-| LLAMA | Bandit | 32.3% | 24.0% | 18% | 15% |
-| LLAMA | GlitchRat | 4.8% | 5.5% | 20% | 5% |
-| LLAMA | GreaseMonkey | 17.0% | 21.7% | 37% | 29% |
-| LLAMA | HeapTitan | 3.0% | 1.9% | 26% | 19% |
-| LLAMA | PatchPossum | 0.7% | 0.4% | 26% | 6% |
-| LLAMA | Scrounger | 40.0% | 41.9% | 45% | 38% |
-| LLAMA | Wrecker | 2.1% | 4.6% | 32% | 20% |
-| Seekers of the Deep | Delver | 52.0% | 44.4% | 27% | 33% |
-| Seekers of the Deep | Embermaw | 0.1% | 0.4% | 100% | 30% |
-| Seekers of the Deep | Ironhide | 8.2% | 11.6% | 7% | 11% |
-| Seekers of the Deep | Sapjaw | 14.0% | 16.1% | 18% | 11% |
-| Seekers of the Deep | SeekerTunneler | 1.9% | 4.2% | 67% | 11% |
-| Seekers of the Deep | Warden | 23.9% | 23.3% | 29% | 34% |
-| The Clawed | Nibblet | 23.4% | 23.5% | 96% | 73% |
-| The Clawed | Plaguetail | 38.2% | 21.3% | 87% | 43% |
-| The Clawed | Quillback | 0.7% | 4.0% | 100% | 64% |
-| The Clawed | Shrieker | 5.1% | 11.7% | 33% | 24% |
-| The Clawed | Swarmer | 32.7% | 39.6% | 76% | 34% |
-| The Murder | Dusktalon | 0% | 0.4% | - | 2% |
-| The Murder | Hootseer | 0% | 0.4% | - | 76% |
-| The Murder | Magpike | 2.4% | 3.0% | 19% | 25% |
-| The Murder | Magpyre | 0.1% | 0.2% | 50% | 86% |
-| The Murder | MurderScrounger | 43.7% | 44.0% | 48% | 37% |
-| The Murder | Rookclaw | 22.6% | 22.9% | 22% | 19% |
-| The Murder | Sentinel | 31.0% | 29.1% | 45% | 39% |
-| catGPT | Chonk | 4.2% | 3.3% | 46% | 44% |
-| catGPT | FerretSapper | 0.2% | 2.0% | 46% | 12% |
-| catGPT | FlyingFox | 1.4% | 1.2% | 48% | 24% |
-| catGPT | Hisser | 33.3% | 33.8% | 37% | 33% |
-| catGPT | Mouser | 4.4% | 5.2% | 36% | 10% |
-| catGPT | Nuisance | 7.3% | 6.4% | 36% | 33% |
-| catGPT | Pawdler | 49.2% | 48.1% | 43% | 41% |
+| Croak | Bogwhisper | 0.1% | 0.1% | 14% | 12% |
+| Croak | Broodmother | 0.0% | 0.1% | 0% | 29% |
+| Croak | Croaker | 17.0% | 21.8% | 22% | 21% |
+| Croak | Eftsaber | 0.6% | 0.9% | 12% | 7% |
+| Croak | Gulper | 0% | 1.1% | - | 12% |
+| Croak | Leapfrog | 5.6% | 6.1% | 9% | 7% |
+| Croak | Ponderer | 49.0% | 46.9% | 21% | 23% |
+| Croak | Regeneron | 27.6% | 23.2% | 11% | 12% |
+| Croak | Shellwarden | 0% | 0.0% | - | 0% |
+| LLAMA | Bandit | 31.1% | 24.7% | 19% | 17% |
+| LLAMA | GlitchRat | 5.9% | 7.5% | 3% | 4% |
+| LLAMA | GreaseMonkey | 15.8% | 22.7% | 23% | 26% |
+| LLAMA | HeapTitan | 2.7% | 2.0% | 20% | 19% |
+| LLAMA | PatchPossum | 1.1% | 0.4% | 9% | 15% |
+| LLAMA | Scrounger | 40.3% | 39.1% | 39% | 39% |
+| LLAMA | Wrecker | 3.1% | 3.6% | 30% | 20% |
+| Seekers of the Deep | Delver | 53.6% | 46.4% | 27% | 43% |
+| Seekers of the Deep | Embermaw | 0.0% | 0.4% | 100% | 77% |
+| Seekers of the Deep | Ironhide | 7.5% | 9.0% | 13% | 18% |
+| Seekers of the Deep | Sapjaw | 14.2% | 16.3% | 14% | 21% |
+| Seekers of the Deep | SeekerTunneler | 1.1% | 2.9% | 53% | 29% |
+| Seekers of the Deep | Warden | 23.6% | 25.0% | 28% | 42% |
+| The Clawed | Nibblet | 23.3% | 22.5% | 94% | 63% |
+| The Clawed | Plaguetail | 39.7% | 19.7% | 86% | 37% |
+| The Clawed | Quillback | 0.6% | 2.7% | 94% | 62% |
+| The Clawed | Shrieker | 4.2% | 12.2% | 26% | 19% |
+| The Clawed | Swarmer | 32.2% | 42.8% | 76% | 20% |
+| The Murder | Dusktalon | 0.0% | 0.0% | 0% | 0% |
+| The Murder | Hootseer | 0% | 0.1% | - | 50% |
+| The Murder | Magpike | 3.0% | 2.9% | 11% | 12% |
+| The Murder | Magpyre | 0.3% | 0.1% | 35% | 33% |
+| The Murder | MurderScrounger | 44.1% | 46.9% | 32% | 27% |
+| The Murder | Rookclaw | 26.7% | 24.4% | 12% | 12% |
+| The Murder | Sentinel | 25.8% | 25.6% | 33% | 35% |
+| catGPT | Chonk | 3.1% | 3.0% | 32% | 40% |
+| catGPT | FerretSapper | 0.1% | 1.3% | 0% | 17% |
+| catGPT | FlyingFox | 0.8% | 1.2% | 22% | 12% |
+| catGPT | Hisser | 35.6% | 35.2% | 40% | 33% |
+| catGPT | Mouser | 3.9% | 3.7% | 14% | 13% |
+| catGPT | Nuisance | 7.0% | 6.4% | 34% | 35% |
+| catGPT | Pawdler | 49.5% | 49.3% | 43% | 42% |
 
 ### Reading the results
 
-- **The Clawed no longer win every game.** Against catGPT they went from 400 of 400 to 60%, and
-  catGPT's strongest strategies now beat or split with two of the three Clawed strategies.
-  clawed/ranged (Plaguetails, Swarmers and Shriekers behind Quillbacks) is still the best single
-  strategy at 0.86, and the Clawed still beat Seekers and Croak almost every game. See Undone.
-- **No combat unit is dead in fights.** Equal-value fight scores for single-kind armies (siege
-  units aside) now run 0.39 to 0.75; they ran 0.20 to 0.94. Flying Fox went from 0.20 to 0.53,
-  Shrieker from 0.94 to 0.68. Support mixes still trail (Shrieker + Whiskerwitch 0.28, Hisser +
-  Yowler 0.52): fights give no GPU and the micro does not cast their buffs.
-  Catnapper and Ferret Sapper still lose straight fights, which is their design (siege and
-  demolition), but no league game fields a Catnapper: the FSM lieutenant spends food the tick it
-  has it, and a strategy's tech unit only appears when it is cheap in food.
-- **Total Hold does not dominate.** In the catGPT mirror the held line beats the timing push
-  (0.90), the rush and the eco build, and loses every game to catgpt/siege, which never fields a
-  Catnapper either: it wins by committing at tick 3500 whatever the strength ratio says. A
-  deadline push beats a turtle. The counter-turtle abilities run in the arena now (the stationary
-  timer had never run there), but none of these strategies leans on them.
-- **Faction spread.** Seekers rose from 0.28 to 0.40 on worker speed and the CoreTap. Croak stays
-  weakest at 0.23: its Ponderers walk as fast as anyone's now, but its army (Regenerons, Croakers)
-  loses to everything except Seekers. Murder, LLAMA and catGPT sit at 0.47 to 0.56.
+- **The Clawed no longer win every game.** Against catGPT they went from 1.00 to 0.54, and
+  against all five other factions from 1.00 to 0.70. clawed/ranged is still the strongest
+  strategy (0.71 and 0.72), but it now has answers: catgpt/eco scores 0.80 against it and
+  seekers/hold 0.68. clawed/swarm no longer sweeps the other factions; catgpt/hold, catgpt/timing,
+  llama/timing and clawed/ranged all score 0.55 or more against it.
+- **What moved the Clawed.** The unit nerfs of the first pass brought equal-value fights to
+  parity (Clawed 0.76 -> 0.49) but left the Clawed winning leagues on tempo. The train-time and
+  worker changes took the tick-800 flood away; the Sonic Spit stun and the Plaguetail damage cut
+  took clawed/ranged from 0.77 to 0.65 in an eight-strategy iteration league.
+- **No combat unit is dead in fights.** Single-kind armies (siege and demolition aside) now score
+  0.40 to 0.75; they scored 0.19 to 0.93. Flying Fox went from 0.19 to 0.57, Shrieker from 0.93 to
+  0.63. Support mixes trail (Shrieker + Whiskerwitch 0.26, Quillback + Shrieker 0.33): the micro
+  does not cast their buffs. Ferret Sapper scores 0.00 because the micro does not cast Shaped
+  Charge and fights have no buildings, so it fights as a plain 20-damage melee unit; Catnapper
+  (0.28) is a siege unit that loses straight fights.
+- **Catnappers are fielded.** catgpt/siege now researches Siege Training and fields Catnappers
+  (108 over the catGPT and Clawed league, from 0). It is still a weak strategy (0.47): one or two
+  Catnappers a game do less than the Hissers the same resources buy.
+- **Total Hold does not dominate.** catgpt/hold is the best catGPT strategy (0.78 and 0.63) but
+  not unbeatable: clawed/ranged scores 0.55 against it and seekers/hold 0.68. What beats a held
+  line is a better army or a stronger economy, not a counter-turtle unit (next section).
+- **Faction spread.** Seekers rose from 0.31 to 0.54 on worker speed, the CoreTap and the Clawed
+  nerfs. Croak stays weakest at 0.29, and Murder (0.41) and LLAMA (0.46) trail. See Undone.
 
+## Counter-turtle check
+
+The brief asked whether the counter-turtle abilities break a held line. Each faction's line army
+fights twice at equal value (1500): once as is, once with its counter-turtle unit mixed in
+(the last unit in the name). The defenders are two held lines, the Total Hold army
+(Chonk + Hisser) and a Seekers line (Ironhide + Warden), which stand where they spawn and fight
+what reaches them. The control runs the same pairs with the defenders pushing. The
+counter-turtle effect is how much more the unit adds against the held line than in the open;
+over 20 games per cell, anything inside about +-0.2 is noise.
+
+| faction | counter unit | defender | held: without | held: with | open: without | open: with | counter-turtle effect |
+|---|---|---|---|---|---|---|---|
+| Croak | Croaker | Seekers of the Deep/Ironhide+Warden | 0.00 | 0.00 | 0.00 | 0.00 | +0.00 |
+| Croak | Croaker | catGPT/Chonk+Hisser | 0.00 | 0.20 | 0.00 | 0.30 | -0.10 |
+| LLAMA | GreaseMonkey | Seekers of the Deep/Ironhide+Warden | 0.00 | 0.95 | 0.00 | 1.00 | -0.05 |
+| LLAMA | GreaseMonkey | catGPT/Chonk+Hisser | 0.00 | 0.95 | 0.00 | 1.00 | -0.05 |
+| Seekers of the Deep | Cragback | Seekers of the Deep/Ironhide+Warden | 1.00 | 0.50 | 0.50 | 0.35 | -0.35 |
+| Seekers of the Deep | Cragback | catGPT/Chonk+Hisser | 0.65 | 0.53 | 0.65 | 0.40 | +0.12 |
+| The Clawed | Shrieker | Seekers of the Deep/Ironhide+Warden | 0.10 | 0.05 | 0.00 | 0.00 | -0.05 |
+| The Clawed | Shrieker | catGPT/Chonk+Hisser | 0.00 | 0.00 | 0.00 | 0.00 | +0.00 |
+| The Murder | Hootseer | Seekers of the Deep/Ironhide+Warden | 1.00 | 0.70 | 0.45 | 0.15 | +0.00 |
+| The Murder | Hootseer | catGPT/Chonk+Hisser | 1.00 | 0.70 | 0.45 | 0.05 | +0.10 |
+| catGPT | Catnapper | Seekers of the Deep/Ironhide+Warden | 0.80 | 0.30 | 0.35 | 0.05 | -0.20 |
+| catGPT | Catnapper | catGPT/Chonk+Hisser | 0.75 | 0.47 | 0.50 | 0.00 | +0.22 |
+
+No counter-turtle unit breaks a held line beyond what it adds in the open. Most effects sit
+inside the noise, and the two largest are of opposite signs (Catnapper +0.22 against the Total
+Hold army, Cragback -0.35 against the Seekers line). Adding the unit usually lowers the attacker's
+score in both settings: at equal value, Catnappers, Hootseers and Cragbacks buy less fighting
+strength than the line units they replace. The exception is LLAMA's Grease Monkey, which turns a
+losing army into a winning one (0.00 -> 0.95) held or not: it is LLAMA's best unit, not a siege
+answer. The other finding is that a held line is not strong at equal value: the attackers' base
+armies score higher against the held lines than against the same lines pushing (catGPT 0.75
+against 0.50, Murder 1.00 against 0.45). Total Hold won old arena games through the FSM economy
+and push timing, not because standing still wins fights. On the pre-pass data
+(`turtle_before.md`) one cell stood out, Hootseer against the Total Hold army (+0.70): adding
+Hootseers cost the Murder army little against the held line and nearly everything in the open.
+No Murder data changed; that cell is +0.10 now because the catGPT line itself changed.
+
+## Campaign check
+
+`crates/cc_sim/tests/campaign_balance.rs` plays The Rat King's Maze (`act2_rat_kings_maze.ron`,
+46 Swarmers) headless from the real mission file, with the player's starting army (4 Chonks,
+6 Hissers, 4 Nuisances, 2 Yowlers, Kelpie and Patches) attack-moving on the Burrow for 3000
+ticks. Pre-pass data: the army lost 13 of 18 units and killed 26 of 52 enemies. This branch: it
+lost 10 and killed 41 of 63 (it broke the outer ring, so the middle garrison spawned). The
+mission is easier but still a fight; the test fails if the army wins
+inside 3000 ticks or loses fewer than a quarter of its units. A player who fights with more care
+will find it easier still, so its wave sizes are a candidate for retuning (TDL). The canyon demo
+(`scenarios/balance_canyon_fight.ron`) still plays: the Clawed march up the canyon and meet the
+cat line at the cat base.
 
 ## Guards
 
 Each fails on the pre-pass data:
 
+- `crates/cc_agent/src/balance.rs` `no_faction_or_strategy_dominates`: a six-strategy Valley
+  mini-league (seeds 1 and 2, both sides). It fails if a faction scores over 0.8 against the
+  others or a strategy has a winning record against every other entrant. Pre-pass: the Clawed
+  score 1.00. This branch: 0.58.
 - `crates/cc_sim/tests/balance.rs`: equal-value army fights on the game sim with attack-move
   orders. Swarmers, Shriekers and Plaguetails must not crush their catGPT counterparts (margin of
-  value left under 0.5); Flying Foxes and Quillbacks must hold their own (over -0.5).
+  value left under 0.5); Flying Foxes and Quillbacks must hold their own (over -0.5). Margins on
+  this branch: Swarmer -0.06, Shrieker -0.73, Plaguetail -0.44, Flying Fox -0.31, Quillback +0.22.
 - `crates/cc_core/src/unit_stats.rs` `economy_balance_tests`: every worker within 10% of the
   Pawdler's speed; no tech building more than 10% over the Server Rack's cost.
 - `crates/cc_sim/tests/wet_test.rs` `wet_faction_vs_catgpt_basic_tier` (FSM against FSM, every
   faction must win a game) runs in `cargo test --workspace` now and passes on the game-faithful
   harness.
 - `crates/cc_sim/src/ai/fsm.rs` `wounded_check_handles_high_hp_units`.
+- `crates/cc_core/src/unit_stats.rs` `mechanics_doc_tests`: `training/arena/docs/game_mechanics.md`,
+  which script writers and a Claude commander read, matches the unit data.
 
 ## Undone
 
-- clawed/ranged still wins 86% of its games and the Clawed 82% of cross-faction games against the
-  other five factions. Next steps: Plaguetail Contagion Cloud damage, Quillback Spine Wall, and the
-  Nibblet's 40 HP worker at 45 food against a 60 HP Pawdler at 50.
-- Croak needs a unit pass (Regeneron, Croaker, Gulper); it was out of this pass's scope beyond
-  the worker fix.
-- Catnapper and Ferret Sapper are never fielded under the FSM lieutenant. Either the FSM should
-  save for a strategy's tech (AI work, not data) or their food cost goes lower still.
+- The Clawed are still the strongest faction on Valley (0.70 against the other five) and
+  clawed/ranged the strongest strategy. Next levers: Shrieker HP or Sonic Spit radius, Quillback
+  Spine Wall.
+- Croak (0.29), Murder (0.41) and LLAMA (0.46) trail. Croak needs a unit pass (Regeneron,
+  Croaker, Gulper); only its worker speed was fixed.
+- One map layout: the ranking flips on Crossroads, which is also unfair to player 1. Fix its
+  asymmetry before skirmish offers it, then balance across layouts.
+- The catGPT FSM researches Siege Training as its third upgrade although its unit mix has no
+  Catnapper, so Siege Training's food cost moves FSM-only games (AI work).
+- The micro does not cast Shaped Charge, so fights measure the Ferret Sapper without it.
+- The Rat King's Maze got easier; its wave sizes want a playtest.
 
 ## Known limits
 
 - The FSM lieutenant spends food the moment it has it, so a strategy's tech units only appear
-  when they are cheap in food. A human or Claude commander macroing by hand will see more tech.
-- Fights give no GPU, so GPU abilities (Sonic Spit, Disgust Mortar, Dissonant Screech) are
-  untested there; leagues do use them.
+  when they are cheap in food or the plan trains them. A human or Claude commander macroing by
+  hand will see more tech.
+- One map layout. The Crossroads check shows the faction ranking depends on the layout.
 - FSM-against-FSM games barely depend on the map seed, so the wet test's ten games per faction
   are closer to two. Read it as a smoke test; the league is the measurement.

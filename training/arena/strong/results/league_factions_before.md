@@ -1,88 +1,90 @@
 
-## Scores (1320 games, 291 draws or timeouts, P0 won 50% of decided games)
+## Scores (1320 games, 1292 distinct, 223 draws or timeouts, P0 won 50% of decided games)
 
 | entrant | score |
 |---|---|
-| clawed/ranged | 1.00 |
-| clawed/swarm | 0.91 |
-| murder/hold | 0.61 |
-| catgpt/hold | 0.53 |
-| catgpt/timing | 0.52 |
-| llama/timing | 0.52 |
-| murder/timing | 0.47 |
-| llama/hold | 0.40 |
-| seekers/hold | 0.34 |
-| croak/hold | 0.28 |
-| seekers/timing | 0.27 |
-| croak/timing | 0.15 |
+| clawed/ranged | 0.97 |
+| clawed/swarm | 0.93 |
+| catgpt/hold | 0.69 |
+| catgpt/timing | 0.53 |
+| llama/timing | 0.50 |
+| murder/hold | 0.48 |
+| murder/timing | 0.40 |
+| seekers/hold | 0.40 |
+| llama/hold | 0.34 |
+| croak/hold | 0.30 |
+| seekers/timing | 0.25 |
+| croak/timing | 0.21 |
 
 ## Matrix (row's mean score vs column)
 
 | | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 0 catgpt/timing | - | 0.20 | 0.00 | 0.00 | 1.00 | 0.50 | 0.45 | 0.50 | 0.95 | 0.50 | 0.65 | 0.95 |
-| 1 catgpt/hold | 0.80 | - | 0.00 | 0.00 | 0.72 | 0.55 | 1.00 | 0.47 | 0.78 | 0.50 | 0.50 | 0.50 |
-| 2 clawed/ranged | 1.00 | 1.00 | - | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
-| 3 clawed/swarm | 1.00 | 1.00 | 0.00 | - | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
-| 4 seekers/timing | 0.00 | 0.28 | 0.00 | 0.00 | - | 0.42 | 0.23 | 0.23 | 0.05 | 0.25 | 0.75 | 0.75 |
-| 5 seekers/hold | 0.50 | 0.45 | 0.00 | 0.00 | 0.57 | - | 0.30 | 0.00 | 0.00 | 0.50 | 0.90 | 0.50 |
-| 6 murder/timing | 0.55 | 0.00 | 0.00 | 0.00 | 0.78 | 0.70 | - | 0.00 | 0.45 | 1.00 | 0.95 | 0.80 |
-| 7 murder/hold | 0.50 | 0.53 | 0.00 | 0.00 | 0.78 | 1.00 | 1.00 | - | 0.47 | 0.57 | 0.97 | 0.93 |
-| 8 llama/timing | 0.05 | 0.23 | 0.00 | 0.00 | 0.95 | 1.00 | 0.55 | 0.53 | - | 0.40 | 1.00 | 1.00 |
-| 9 llama/hold | 0.50 | 0.50 | 0.00 | 0.00 | 0.75 | 0.50 | 0.00 | 0.42 | 0.60 | - | 0.62 | 0.50 |
-| 10 croak/timing | 0.35 | 0.50 | 0.00 | 0.00 | 0.25 | 0.10 | 0.05 | 0.03 | 0.00 | 0.38 | - | 0.00 |
-| 11 croak/hold | 0.05 | 0.50 | 0.00 | 0.00 | 0.25 | 0.50 | 0.20 | 0.07 | 0.00 | 0.50 | 1.00 | - |
+| 0 catgpt/timing | - | 0.20 | 0.00 | 0.00 | 0.78 | 0.42 | 0.70 | 0.90 | 0.80 | 0.70 | 0.78 | 0.57 |
+| 1 catgpt/hold | 0.80 | - | 0.00 | 0.07 | 0.80 | 0.45 | 0.95 | 0.65 | 1.00 | 0.97 | 0.97 | 0.95 |
+| 2 clawed/ranged | 1.00 | 1.00 | - | 0.70 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| 3 clawed/swarm | 1.00 | 0.93 | 0.30 | - | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| 4 seekers/timing | 0.23 | 0.20 | 0.00 | 0.00 | - | 0.23 | 0.30 | 0.40 | 0.25 | 0.35 | 0.55 | 0.28 |
+| 5 seekers/hold | 0.57 | 0.55 | 0.00 | 0.00 | 0.78 | - | 0.28 | 0.12 | 0.10 | 0.50 | 0.90 | 0.60 |
+| 6 murder/timing | 0.30 | 0.05 | 0.00 | 0.00 | 0.70 | 0.72 | - | 0.33 | 0.33 | 0.93 | 0.50 | 0.55 |
+| 7 murder/hold | 0.10 | 0.35 | 0.00 | 0.00 | 0.60 | 0.88 | 0.68 | - | 0.40 | 0.57 | 0.72 | 0.97 |
+| 8 llama/timing | 0.20 | 0.00 | 0.00 | 0.00 | 0.75 | 0.90 | 0.68 | 0.60 | - | 0.50 | 0.88 | 0.97 |
+| 9 llama/hold | 0.30 | 0.03 | 0.00 | 0.00 | 0.65 | 0.50 | 0.07 | 0.42 | 0.50 | - | 0.65 | 0.57 |
+| 10 croak/timing | 0.23 | 0.03 | 0.00 | 0.00 | 0.45 | 0.10 | 0.50 | 0.28 | 0.12 | 0.35 | - | 0.23 |
+| 11 croak/hold | 0.42 | 0.05 | 0.00 | 0.00 | 0.72 | 0.40 | 0.45 | 0.03 | 0.03 | 0.42 | 0.78 | - |
 
 ## Faction score (cross-faction games)
 
 | faction | score |
 |---|---|
-| Croak | 0.19 |
-| LLAMA | 0.46 |
-| Seekers of the Deep | 0.28 |
+| Croak | 0.23 |
+| LLAMA | 0.41 |
+| Seekers of the Deep | 0.31 |
 | The Clawed | 1.00 |
-| The Murder | 0.55 |
-| catGPT | 0.53 |
+| The Murder | 0.43 |
+| catGPT | 0.62 |
 
 ## Units fielded and lost
 
 | faction | unit | fielded | lost | share of fielded |
 |---|---|---|---|---|
-| Croak | Broodmother | 1 | 1 | 0.0% |
-| Croak | Croaker | 1778 | 1439 | 17.3% |
-| Croak | Eftsaber | 23 | 23 | 0.2% |
-| Croak | Leapfrog | 660 | 612 | 6.4% |
-| Croak | Ponderer | 4924 | 4009 | 47.9% |
-| Croak | Regeneron | 2902 | 2662 | 28.2% |
-| LLAMA | Bandit | 3823 | 3118 | 32.3% |
-| LLAMA | GlitchRat | 572 | 456 | 4.8% |
-| LLAMA | GreaseMonkey | 2008 | 1268 | 17.0% |
-| LLAMA | HeapTitan | 349 | 260 | 3.0% |
-| LLAMA | PatchPossum | 86 | 64 | 0.7% |
-| LLAMA | Scrounger | 4732 | 2606 | 40.0% |
-| LLAMA | Wrecker | 253 | 173 | 2.1% |
-| Seekers of the Deep | Delver | 4777 | 3489 | 52.0% |
-| Seekers of the Deep | Embermaw | 7 | 0 | 0.1% |
-| Seekers of the Deep | Ironhide | 751 | 699 | 8.2% |
-| Seekers of the Deep | Sapjaw | 1282 | 1046 | 14.0% |
-| Seekers of the Deep | SeekerTunneler | 174 | 58 | 1.9% |
-| Seekers of the Deep | Warden | 2192 | 1562 | 23.9% |
-| The Clawed | Nibblet | 3550 | 150 | 23.4% |
-| The Clawed | Plaguetail | 5805 | 759 | 38.2% |
-| The Clawed | Quillback | 100 | 0 | 0.7% |
-| The Clawed | Shrieker | 775 | 523 | 5.1% |
-| The Clawed | Swarmer | 4973 | 1190 | 32.7% |
-| The Murder | Magpike | 275 | 223 | 2.4% |
-| The Murder | Magpyre | 16 | 8 | 0.1% |
-| The Murder | MurderScrounger | 4933 | 2574 | 43.7% |
-| The Murder | Rookclaw | 2554 | 1982 | 22.6% |
-| The Murder | Sentinel | 3498 | 1912 | 31.0% |
-| catGPT | Chonk | 420 | 228 | 4.2% |
-| catGPT | FerretSapper | 24 | 13 | 0.2% |
-| catGPT | FlyingFox | 141 | 74 | 1.4% |
-| catGPT | Hisser | 3364 | 2126 | 33.3% |
-| catGPT | Mouser | 447 | 286 | 4.4% |
-| catGPT | Nuisance | 739 | 471 | 7.3% |
-| catGPT | Pawdler | 4968 | 2838 | 49.2% |
+| Croak | Bogwhisper | 7 | 6 | 0.1% |
+| Croak | Broodmother | 5 | 5 | 0.0% |
+| Croak | Croaker | 1757 | 1374 | 17.0% |
+| Croak | Eftsaber | 65 | 57 | 0.6% |
+| Croak | Leapfrog | 573 | 523 | 5.6% |
+| Croak | Ponderer | 5055 | 3973 | 49.0% |
+| Croak | Regeneron | 2849 | 2529 | 27.6% |
+| LLAMA | Bandit | 3724 | 3034 | 31.1% |
+| LLAMA | GlitchRat | 708 | 684 | 5.9% |
+| LLAMA | GreaseMonkey | 1896 | 1457 | 15.8% |
+| LLAMA | HeapTitan | 328 | 263 | 2.7% |
+| LLAMA | PatchPossum | 128 | 116 | 1.1% |
+| LLAMA | Scrounger | 4829 | 2955 | 40.3% |
+| LLAMA | Wrecker | 374 | 261 | 3.1% |
+| Seekers of the Deep | Delver | 4895 | 3581 | 53.6% |
+| Seekers of the Deep | Embermaw | 1 | 0 | 0.0% |
+| Seekers of the Deep | Ironhide | 689 | 598 | 7.5% |
+| Seekers of the Deep | Sapjaw | 1294 | 1115 | 14.2% |
+| Seekers of the Deep | SeekerTunneler | 98 | 46 | 1.1% |
+| Seekers of the Deep | Warden | 2150 | 1538 | 23.6% |
+| The Clawed | Nibblet | 3571 | 207 | 23.3% |
+| The Clawed | Plaguetail | 6080 | 876 | 39.7% |
+| The Clawed | Quillback | 97 | 6 | 0.6% |
+| The Clawed | Shrieker | 641 | 476 | 4.2% |
+| The Clawed | Swarmer | 4940 | 1172 | 32.2% |
+| The Murder | Dusktalon | 5 | 5 | 0.0% |
+| The Murder | Magpike | 335 | 298 | 3.0% |
+| The Murder | Magpyre | 34 | 22 | 0.3% |
+| The Murder | MurderScrounger | 4996 | 3408 | 44.1% |
+| The Murder | Rookclaw | 3026 | 2665 | 26.7% |
+| The Murder | Sentinel | 2923 | 1971 | 25.8% |
+| catGPT | Chonk | 319 | 216 | 3.1% |
+| catGPT | FerretSapper | 7 | 7 | 0.1% |
+| catGPT | FlyingFox | 79 | 62 | 0.8% |
+| catGPT | Hisser | 3610 | 2179 | 35.6% |
+| catGPT | Mouser | 397 | 342 | 3.9% |
+| catGPT | Nuisance | 714 | 474 | 7.0% |
+| catGPT | Pawdler | 5017 | 2868 | 49.5% |
 
-Wrote training/arena/strong/results/league_factions_before.json
+Wrote league_factions_before.json

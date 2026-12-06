@@ -1,0 +1,196 @@
+{
+ "summary": {
+  "distinct_games": 463,
+  "faction_score": {
+   "Croak": 0.15,
+   "LLAMA": 0.5,
+   "Seekers of the Deep": 0.6666666666666666,
+   "The Clawed": 0.9875,
+   "The Murder": 0.3875,
+   "catGPT": 0.325
+  },
+  "games": 480,
+  "kinds": {
+   "Croak": {
+    "Croaker": {
+     "fielded": 120,
+     "lost": 93
+    },
+    "Gulper": {
+     "fielded": 360,
+     "lost": 333
+    },
+    "Regeneron": {
+     "fielded": 360,
+     "lost": 360
+    }
+   },
+   "LLAMA": {
+    "Bandit": {
+     "fielded": 400,
+     "lost": 399
+    },
+    "GreaseMonkey": {
+     "fielded": 160,
+     "lost": 17
+    },
+    "HeapTitan": {
+     "fielded": 360,
+     "lost": 201
+    }
+   },
+   "Seekers of the Deep": {
+    "Cragback": {
+     "fielded": 80,
+     "lost": 36
+    },
+    "Ironhide": {
+     "fielded": 1800,
+     "lost": 1151
+    },
+    "Warden": {
+     "fielded": 1520,
+     "lost": 905
+    }
+   },
+   "The Clawed": {
+    "Plaguetail": {
+     "fielded": 920,
+     "lost": 24
+    },
+    "Shrieker": {
+     "fielded": 360,
+     "lost": 32
+    },
+    "Swarmer": {
+     "fielded": 960,
+     "lost": 639
+    }
+   },
+   "The Murder": {
+    "Hootseer": {
+     "fielded": 120,
+     "lost": 110
+    },
+    "Rookclaw": {
+     "fielded": 520,
+     "lost": 508
+    },
+    "Sentinel": {
+     "fielded": 520,
+     "lost": 331
+    }
+   },
+   "catGPT": {
+    "Catnapper": {
+     "fielded": 80,
+     "lost": 79
+    },
+    "Chonk": {
+     "fielded": 1520,
+     "lost": 1116
+    },
+    "Hisser": {
+     "fielded": 1240,
+     "lost": 1120
+    }
+   }
+  },
+  "matrix": {
+   "Croak/Regeneron+Gulper": {
+    "Seekers of the Deep/Ironhide+Warden (open)": 0.0,
+    "catGPT/Chonk+Hisser (open)": 0.0
+   },
+   "Croak/Regeneron+Gulper+Croaker": {
+    "Seekers of the Deep/Ironhide+Warden (open)": 0.0,
+    "catGPT/Chonk+Hisser (open)": 0.6
+   },
+   "LLAMA/Bandit+HeapTitan": {
+    "Seekers of the Deep/Ironhide+Warden (open)": 0.0,
+    "catGPT/Chonk+Hisser (open)": 0.0
+   },
+   "LLAMA/Bandit+HeapTitan+GreaseMonkey": {
+    "Seekers of the Deep/Ironhide+Warden (open)": 1.0,
+    "catGPT/Chonk+Hisser (open)": 1.0
+   },
+   "Seekers of the Deep/Ironhide+Warden": {
+    "Seekers of the Deep/Ironhide+Warden (open)": 0.5,
+    "catGPT/Chonk+Hisser (open)": 0.9
+   },
+   "Seekers of the Deep/Ironhide+Warden (open)": {
+    "Croak/Regeneron+Gulper": 1.0,
+    "Croak/Regeneron+Gulper+Croaker": 1.0,
+    "LLAMA/Bandit+HeapTitan": 1.0,
+    "LLAMA/Bandit+HeapTitan+GreaseMonkey": 0.0,
+    "Seekers of the Deep/Ironhide+Warden": 0.5,
+    "Seekers of the Deep/Ironhide+Warden+Cragback": 0.65,
+    "The Clawed/Swarmer+Plaguetail": 0.0,
+    "The Clawed/Swarmer+Plaguetail+Shrieker": 0.0,
+    "The Murder/Rookclaw+Sentinel": 0.55,
+    "The Murder/Rookclaw+Sentinel+Hootseer": 0.85,
+    "catGPT/Chonk+Hisser": 0.9,
+    "catGPT/Chonk+Hisser+Catnapper": 1.0
+   },
+   "Seekers of the Deep/Ironhide+Warden+Cragback": {
+    "Seekers of the Deep/Ironhide+Warden (open)": 0.35,
+    "catGPT/Chonk+Hisser (open)": 0.8
+   },
+   "The Clawed/Swarmer+Plaguetail": {
+    "Seekers of the Deep/Ironhide+Warden (open)": 1.0,
+    "catGPT/Chonk+Hisser (open)": 1.0
+   },
+   "The Clawed/Swarmer+Plaguetail+Shrieker": {
+    "Seekers of the Deep/Ironhide+Warden (open)": 1.0,
+    "catGPT/Chonk+Hisser (open)": 0.95
+   },
+   "The Murder/Rookclaw+Sentinel": {
+    "Seekers of the Deep/Ironhide+Warden (open)": 0.45,
+    "catGPT/Chonk+Hisser (open)": 0.9
+   },
+   "The Murder/Rookclaw+Sentinel+Hootseer": {
+    "Seekers of the Deep/Ironhide+Warden (open)": 0.15,
+    "catGPT/Chonk+Hisser (open)": 0.05
+   },
+   "catGPT/Chonk+Hisser": {
+    "Seekers of the Deep/Ironhide+Warden (open)": 0.1,
+    "catGPT/Chonk+Hisser (open)": 0.5
+   },
+   "catGPT/Chonk+Hisser (open)": {
+    "Croak/Regeneron+Gulper": 1.0,
+    "Croak/Regeneron+Gulper+Croaker": 0.4,
+    "LLAMA/Bandit+HeapTitan": 1.0,
+    "LLAMA/Bandit+HeapTitan+GreaseMonkey": 0.0,
+    "Seekers of the Deep/Ironhide+Warden": 0.1,
+    "Seekers of the Deep/Ironhide+Warden+Cragback": 0.2,
+    "The Clawed/Swarmer+Plaguetail": 0.0,
+    "The Clawed/Swarmer+Plaguetail+Shrieker": 0.05,
+    "The Murder/Rookclaw+Sentinel": 0.1,
+    "The Murder/Rookclaw+Sentinel+Hootseer": 0.95,
+    "catGPT/Chonk+Hisser": 0.5,
+    "catGPT/Chonk+Hisser+Catnapper": 0.7
+   },
+   "catGPT/Chonk+Hisser+Catnapper": {
+    "Seekers of the Deep/Ironhide+Warden (open)": 0.0,
+    "catGPT/Chonk+Hisser (open)": 0.3
+   }
+  },
+  "p0_win_share": 0.5645833333333333,
+  "score": {
+   "Croak/Regeneron+Gulper": 0.0,
+   "Croak/Regeneron+Gulper+Croaker": 0.3,
+   "LLAMA/Bandit+HeapTitan": 0.0,
+   "LLAMA/Bandit+HeapTitan+GreaseMonkey": 1.0,
+   "Seekers of the Deep/Ironhide+Warden": 0.7,
+   "Seekers of the Deep/Ironhide+Warden (open)": 0.6208333333333333,
+   "Seekers of the Deep/Ironhide+Warden+Cragback": 0.575,
+   "The Clawed/Swarmer+Plaguetail": 1.0,
+   "The Clawed/Swarmer+Plaguetail+Shrieker": 0.975,
+   "The Murder/Rookclaw+Sentinel": 0.675,
+   "The Murder/Rookclaw+Sentinel+Hootseer": 0.1,
+   "catGPT/Chonk+Hisser": 0.3,
+   "catGPT/Chonk+Hisser (open)": 0.4166666666666667,
+   "catGPT/Chonk+Hisser+Catnapper": 0.15
+  },
+  "timeouts_or_draws": 0
+ }
+}

@@ -1,201 +1,202 @@
 {
- "summary": {
-  "faction_score": {
-   "The Clawed": 0.6010416666666667,
-   "catGPT": 0.39895833333333336
-  },
-  "games": 900,
-  "kinds": {
-   "The Clawed": {
-    "Gnawer": {
-     "fielded": 99,
-     "lost": 90
+  "summary": {
+    "distinct_games": 806,
+    "faction_score": {
+      "The Clawed": 0.5364583333333334,
+      "catGPT": 0.4635416666666667
     },
-    "Nibblet": {
-     "fielded": 5953,
-     "lost": 2457
+    "games": 900,
+    "kinds": {
+      "The Clawed": {
+        "Gnawer": {
+          "fielded": 96,
+          "lost": 86
+        },
+        "Nibblet": {
+          "fielded": 5910,
+          "lost": 2666
+        },
+        "Plaguetail": {
+          "fielded": 5585,
+          "lost": 3519
+        },
+        "Quillback": {
+          "fielded": 938,
+          "lost": 365
+        },
+        "Shrieker": {
+          "fielded": 2628,
+          "lost": 2132
+        },
+        "Swarmer": {
+          "fielded": 9431,
+          "lost": 8225
+        },
+        "Whiskerwitch": {
+          "fielded": 478,
+          "lost": 338
+        }
+      },
+      "catGPT": {
+        "Catnapper": {
+          "fielded": 108,
+          "lost": 48
+        },
+        "Chonk": {
+          "fielded": 550,
+          "lost": 305
+        },
+        "FerretSapper": {
+          "fielded": 132,
+          "lost": 115
+        },
+        "FlyingFox": {
+          "fielded": 1245,
+          "lost": 914
+        },
+        "Hisser": {
+          "fielded": 5682,
+          "lost": 3692
+        },
+        "Mouser": {
+          "fielded": 1222,
+          "lost": 986
+        },
+        "Nuisance": {
+          "fielded": 3433,
+          "lost": 3049
+        },
+        "Pawdler": {
+          "fielded": 11509,
+          "lost": 6599
+        }
+      }
     },
-    "Plaguetail": {
-     "fielded": 5938,
-     "lost": 3421
+    "matrix": {
+      "catgpt/eco": {
+        "catgpt/hold": 0.15,
+        "catgpt/rush": 1.0,
+        "catgpt/siege": 0.925,
+        "catgpt/timing": 0.575,
+        "clawed/hold": 0.1,
+        "clawed/ranged": 0.8,
+        "clawed/swarm": 0.6,
+        "fsm/The Clawed": 1.0,
+        "fsm/catGPT": 1.0
+      },
+      "catgpt/hold": {
+        "catgpt/eco": 0.85,
+        "catgpt/rush": 0.925,
+        "catgpt/siege": 0.775,
+        "catgpt/timing": 0.8,
+        "clawed/hold": 0.55,
+        "clawed/ranged": 0.45,
+        "clawed/swarm": 0.625,
+        "fsm/The Clawed": 1.0,
+        "fsm/catGPT": 1.0
+      },
+      "catgpt/rush": {
+        "catgpt/eco": 0.0,
+        "catgpt/hold": 0.075,
+        "catgpt/siege": 0.35,
+        "catgpt/timing": 0.05,
+        "clawed/hold": 0.1,
+        "clawed/ranged": 0.0,
+        "clawed/swarm": 0.525,
+        "fsm/The Clawed": 1.0,
+        "fsm/catGPT": 0.925
+      },
+      "catgpt/siege": {
+        "catgpt/eco": 0.075,
+        "catgpt/hold": 0.225,
+        "catgpt/rush": 0.65,
+        "catgpt/timing": 0.475,
+        "clawed/hold": 0.2,
+        "clawed/ranged": 0.275,
+        "clawed/swarm": 0.3,
+        "fsm/The Clawed": 1.0,
+        "fsm/catGPT": 1.0
+      },
+      "catgpt/timing": {
+        "catgpt/eco": 0.425,
+        "catgpt/hold": 0.2,
+        "catgpt/rush": 0.95,
+        "catgpt/siege": 0.525,
+        "clawed/hold": 0.35,
+        "clawed/ranged": 0.175,
+        "clawed/swarm": 0.575,
+        "fsm/The Clawed": 1.0,
+        "fsm/catGPT": 0.975
+      },
+      "clawed/hold": {
+        "catgpt/eco": 0.9,
+        "catgpt/hold": 0.45,
+        "catgpt/rush": 0.9,
+        "catgpt/siege": 0.8,
+        "catgpt/timing": 0.65,
+        "clawed/ranged": 0.475,
+        "clawed/swarm": 0.575,
+        "fsm/The Clawed": 1.0,
+        "fsm/catGPT": 1.0
+      },
+      "clawed/ranged": {
+        "catgpt/eco": 0.2,
+        "catgpt/hold": 0.55,
+        "catgpt/rush": 1.0,
+        "catgpt/siege": 0.725,
+        "catgpt/timing": 0.825,
+        "clawed/hold": 0.525,
+        "clawed/swarm": 0.575,
+        "fsm/The Clawed": 1.0,
+        "fsm/catGPT": 1.0
+      },
+      "clawed/swarm": {
+        "catgpt/eco": 0.4,
+        "catgpt/hold": 0.375,
+        "catgpt/rush": 0.475,
+        "catgpt/siege": 0.7,
+        "catgpt/timing": 0.425,
+        "clawed/hold": 0.425,
+        "clawed/ranged": 0.425,
+        "fsm/The Clawed": 1.0,
+        "fsm/catGPT": 1.0
+      },
+      "fsm/The Clawed": {
+        "catgpt/eco": 0.0,
+        "catgpt/hold": 0.0,
+        "catgpt/rush": 0.0,
+        "catgpt/siege": 0.0,
+        "catgpt/timing": 0.0,
+        "clawed/hold": 0.0,
+        "clawed/ranged": 0.0,
+        "clawed/swarm": 0.0,
+        "fsm/catGPT": 0.5
+      },
+      "fsm/catGPT": {
+        "catgpt/eco": 0.0,
+        "catgpt/hold": 0.0,
+        "catgpt/rush": 0.075,
+        "catgpt/siege": 0.0,
+        "catgpt/timing": 0.025,
+        "clawed/hold": 0.0,
+        "clawed/ranged": 0.0,
+        "clawed/swarm": 0.0,
+        "fsm/The Clawed": 0.5
+      }
     },
-    "Quillback": {
-     "fielded": 1133,
-     "lost": 489
+    "p0_win_share": 0.4521072796934866,
+    "score": {
+      "catgpt/eco": 0.6833333333333333,
+      "catgpt/hold": 0.775,
+      "catgpt/rush": 0.33611111111111114,
+      "catgpt/siege": 0.4666666666666667,
+      "catgpt/timing": 0.575,
+      "clawed/hold": 0.75,
+      "clawed/ranged": 0.7111111111111111,
+      "clawed/swarm": 0.5805555555555556,
+      "fsm/The Clawed": 0.05555555555555555,
+      "fsm/catGPT": 0.06666666666666667
     },
-    "Shrieker": {
-     "fielded": 2506,
-     "lost": 1774
-    },
-    "Sparks": {
-     "fielded": 90,
-     "lost": 80
-    },
-    "Swarmer": {
-     "fielded": 9657,
-     "lost": 8173
-    },
-    "Whiskerwitch": {
-     "fielded": 452,
-     "lost": 229
-    }
-   },
-   "catGPT": {
-    "Chonk": {
-     "fielded": 534,
-     "lost": 293
-    },
-    "FerretSapper": {
-     "fielded": 149,
-     "lost": 140
-    },
-    "FlyingFox": {
-     "fielded": 921,
-     "lost": 690
-    },
-    "Hisser": {
-     "fielded": 5947,
-     "lost": 3813
-    },
-    "Mouser": {
-     "fielded": 974,
-     "lost": 749
-    },
-    "Nuisance": {
-     "fielded": 3235,
-     "lost": 2920
-    },
-    "Pawdler": {
-     "fielded": 11609,
-     "lost": 6755
-    }
-   }
-  },
-  "matrix": {
-   "catgpt/eco": {
-    "catgpt/hold": 0.25,
-    "catgpt/rush": 0.5,
-    "catgpt/siege": 0.25,
-    "catgpt/timing": 0.725,
-    "clawed/hold": 0.45,
-    "clawed/ranged": 0.325,
-    "clawed/swarm": 0.45,
-    "fsm/The Clawed": 0.55,
-    "fsm/catGPT": 1.0
-   },
-   "catgpt/hold": {
-    "catgpt/eco": 0.75,
-    "catgpt/rush": 1.0,
-    "catgpt/siege": 0.0,
-    "catgpt/timing": 0.9,
-    "clawed/hold": 0.475,
-    "clawed/ranged": 0.225,
-    "clawed/swarm": 0.9,
-    "fsm/The Clawed": 1.0,
-    "fsm/catGPT": 1.0
-   },
-   "catgpt/rush": {
-    "catgpt/eco": 0.5,
-    "catgpt/hold": 0.0,
-    "catgpt/siege": 0.0,
-    "catgpt/timing": 0.0,
-    "clawed/hold": 0.0,
-    "clawed/ranged": 0.0,
-    "clawed/swarm": 0.0,
-    "fsm/The Clawed": 1.0,
-    "fsm/catGPT": 1.0
-   },
-   "catgpt/siege": {
-    "catgpt/eco": 0.75,
-    "catgpt/hold": 1.0,
-    "catgpt/rush": 1.0,
-    "catgpt/timing": 1.0,
-    "clawed/hold": 0.375,
-    "clawed/ranged": 0.175,
-    "clawed/swarm": 0.45,
-    "fsm/The Clawed": 1.0,
-    "fsm/catGPT": 1.0
-   },
-   "catgpt/timing": {
-    "catgpt/eco": 0.275,
-    "catgpt/hold": 0.1,
-    "catgpt/rush": 1.0,
-    "catgpt/siege": 0.0,
-    "clawed/hold": 0.5,
-    "clawed/ranged": 0.025,
-    "clawed/swarm": 0.45,
-    "fsm/The Clawed": 1.0,
-    "fsm/catGPT": 1.0
-   },
-   "clawed/hold": {
-    "catgpt/eco": 0.55,
-    "catgpt/hold": 0.525,
-    "catgpt/rush": 1.0,
-    "catgpt/siege": 0.625,
-    "catgpt/timing": 0.5,
-    "clawed/ranged": 0.475,
-    "clawed/swarm": 0.55,
-    "fsm/The Clawed": 1.0,
-    "fsm/catGPT": 1.0
-   },
-   "clawed/ranged": {
-    "catgpt/eco": 0.675,
-    "catgpt/hold": 0.775,
-    "catgpt/rush": 1.0,
-    "catgpt/siege": 0.825,
-    "catgpt/timing": 0.975,
-    "clawed/hold": 0.525,
-    "clawed/swarm": 1.0,
-    "fsm/The Clawed": 1.0,
-    "fsm/catGPT": 1.0
-   },
-   "clawed/swarm": {
-    "catgpt/eco": 0.55,
-    "catgpt/hold": 0.1,
-    "catgpt/rush": 1.0,
-    "catgpt/siege": 0.55,
-    "catgpt/timing": 0.55,
-    "clawed/hold": 0.45,
-    "clawed/ranged": 0.0,
-    "fsm/The Clawed": 1.0,
-    "fsm/catGPT": 1.0
-   },
-   "fsm/The Clawed": {
-    "catgpt/eco": 0.45,
-    "catgpt/hold": 0.0,
-    "catgpt/rush": 0.0,
-    "catgpt/siege": 0.0,
-    "catgpt/timing": 0.0,
-    "clawed/hold": 0.0,
-    "clawed/ranged": 0.0,
-    "clawed/swarm": 0.0,
-    "fsm/catGPT": 0.775
-   },
-   "fsm/catGPT": {
-    "catgpt/eco": 0.0,
-    "catgpt/hold": 0.0,
-    "catgpt/rush": 0.0,
-    "catgpt/siege": 0.0,
-    "catgpt/timing": 0.0,
-    "clawed/hold": 0.0,
-    "clawed/ranged": 0.0,
-    "clawed/swarm": 0.0,
-    "fsm/The Clawed": 0.225
-   }
-  },
-  "p0_win_share": 0.49326805385556916,
-  "score": {
-   "catgpt/eco": 0.5,
-   "catgpt/hold": 0.6944444444444444,
-   "catgpt/rush": 0.2777777777777778,
-   "catgpt/siege": 0.75,
-   "catgpt/timing": 0.48333333333333334,
-   "clawed/hold": 0.6916666666666667,
-   "clawed/ranged": 0.8638888888888889,
-   "clawed/swarm": 0.5777777777777777,
-   "fsm/The Clawed": 0.1361111111111111,
-   "fsm/catGPT": 0.025
-  },
-  "timeouts_or_draws": 83
- }
+    "timeouts_or_draws": 117
+  }
 }

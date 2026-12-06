@@ -1,115 +1,112 @@
 {
  "summary": {
+  "distinct_games": 788,
   "faction_score": {
-   "The Clawed": 1.0,
-   "catGPT": 0.0
+   "The Clawed": 0.996875,
+   "catGPT": 0.003125
   },
   "games": 900,
   "kinds": {
    "The Clawed": {
     "Gnawer": {
-     "fielded": 20,
-     "lost": 20
+     "fielded": 6,
+     "lost": 6
     },
     "Nibblet": {
-     "fielded": 5735,
-     "lost": 1053
+     "fielded": 5699,
+     "lost": 1136
     },
     "Plaguetail": {
-     "fielded": 11488,
-     "lost": 2888
+     "fielded": 11077,
+     "lost": 3061
     },
     "Quillback": {
-     "fielded": 303,
-     "lost": 68
+     "fielded": 311,
+     "lost": 72
     },
     "Shrieker": {
-     "fielded": 801,
-     "lost": 626
-    },
-    "Sparks": {
-     "fielded": 2,
-     "lost": 2
+     "fielded": 778,
+     "lost": 586
     },
     "Swarmer": {
-     "fielded": 7297,
-     "lost": 3828
+     "fielded": 7433,
+     "lost": 3576
     },
     "Whiskerwitch": {
-     "fielded": 32,
-     "lost": 0
+     "fielded": 51,
+     "lost": 11
     }
    },
    "catGPT": {
     "Chonk": {
-     "fielded": 493,
-     "lost": 355
+     "fielded": 464,
+     "lost": 340
     },
     "FerretSapper": {
-     "fielded": 1,
-     "lost": 0
+     "fielded": 5,
+     "lost": 2
     },
     "FlyingFox": {
-     "fielded": 504,
-     "lost": 442
+     "fielded": 628,
+     "lost": 555
     },
     "Hisser": {
-     "fielded": 5007,
-     "lost": 3563
+     "fielded": 4818,
+     "lost": 3434
     },
     "Mouser": {
-     "fielded": 677,
-     "lost": 598
+     "fielded": 774,
+     "lost": 684
     },
     "Nuisance": {
-     "fielded": 3154,
-     "lost": 2906
+     "fielded": 3058,
+     "lost": 2810
     },
     "Pawdler": {
-     "fielded": 10715,
-     "lost": 7579
+     "fielded": 11038,
+     "lost": 8067
     }
    }
   },
   "matrix": {
    "catgpt/eco": {
-    "catgpt/hold": 0.25,
-    "catgpt/rush": 0.475,
-    "catgpt/siege": 0.05,
-    "catgpt/timing": 0.55,
+    "catgpt/hold": 0.175,
+    "catgpt/rush": 0.625,
+    "catgpt/siege": 0.075,
+    "catgpt/timing": 0.325,
     "clawed/hold": 0.0,
     "clawed/ranged": 0.0,
     "clawed/swarm": 0.0,
     "fsm/The Clawed": 0.0,
-    "fsm/catGPT": 1.0
+    "fsm/catGPT": 0.85
    },
    "catgpt/hold": {
-    "catgpt/eco": 0.75,
+    "catgpt/eco": 0.825,
     "catgpt/rush": 1.0,
-    "catgpt/siege": 0.0,
+    "catgpt/siege": 0.6,
     "catgpt/timing": 0.8,
     "clawed/hold": 0.0,
     "clawed/ranged": 0.0,
-    "clawed/swarm": 0.0,
+    "clawed/swarm": 0.075,
     "fsm/The Clawed": 0.0,
-    "fsm/catGPT": 1.0
+    "fsm/catGPT": 0.95
    },
    "catgpt/rush": {
-    "catgpt/eco": 0.525,
+    "catgpt/eco": 0.375,
     "catgpt/hold": 0.0,
-    "catgpt/siege": 0.025,
-    "catgpt/timing": 0.0,
+    "catgpt/siege": 0.225,
+    "catgpt/timing": 0.075,
     "clawed/hold": 0.0,
     "clawed/ranged": 0.0,
     "clawed/swarm": 0.0,
     "fsm/The Clawed": 0.0,
-    "fsm/catGPT": 1.0
+    "fsm/catGPT": 0.925
    },
    "catgpt/siege": {
-    "catgpt/eco": 0.95,
-    "catgpt/hold": 1.0,
-    "catgpt/rush": 0.975,
-    "catgpt/timing": 1.0,
+    "catgpt/eco": 0.925,
+    "catgpt/hold": 0.4,
+    "catgpt/rush": 0.775,
+    "catgpt/timing": 0.525,
     "clawed/hold": 0.0,
     "clawed/ranged": 0.0,
     "clawed/swarm": 0.0,
@@ -117,15 +114,15 @@
     "fsm/catGPT": 1.0
    },
    "catgpt/timing": {
-    "catgpt/eco": 0.45,
+    "catgpt/eco": 0.675,
     "catgpt/hold": 0.2,
-    "catgpt/rush": 1.0,
-    "catgpt/siege": 0.0,
+    "catgpt/rush": 0.925,
+    "catgpt/siege": 0.475,
     "clawed/hold": 0.0,
     "clawed/ranged": 0.0,
     "clawed/swarm": 0.0,
     "fsm/The Clawed": 0.0,
-    "fsm/catGPT": 1.0
+    "fsm/catGPT": 0.975
    },
    "clawed/hold": {
     "catgpt/eco": 1.0,
@@ -133,8 +130,8 @@
     "catgpt/rush": 1.0,
     "catgpt/siege": 1.0,
     "catgpt/timing": 1.0,
-    "clawed/ranged": 0.25,
-    "clawed/swarm": 0.45,
+    "clawed/ranged": 0.275,
+    "clawed/swarm": 0.3,
     "fsm/The Clawed": 1.0,
     "fsm/catGPT": 1.0
    },
@@ -144,20 +141,20 @@
     "catgpt/rush": 1.0,
     "catgpt/siege": 1.0,
     "catgpt/timing": 1.0,
-    "clawed/hold": 0.75,
-    "clawed/swarm": 1.0,
+    "clawed/hold": 0.725,
+    "clawed/swarm": 0.7,
     "fsm/The Clawed": 1.0,
     "fsm/catGPT": 1.0
    },
    "clawed/swarm": {
     "catgpt/eco": 1.0,
-    "catgpt/hold": 1.0,
+    "catgpt/hold": 0.925,
     "catgpt/rush": 1.0,
     "catgpt/siege": 1.0,
     "catgpt/timing": 1.0,
-    "clawed/hold": 0.55,
-    "clawed/ranged": 0.0,
-    "fsm/The Clawed": 1.0,
+    "clawed/hold": 0.7,
+    "clawed/ranged": 0.3,
+    "fsm/The Clawed": 0.9,
     "fsm/catGPT": 1.0
    },
    "fsm/The Clawed": {
@@ -168,34 +165,34 @@
     "catgpt/timing": 1.0,
     "clawed/hold": 0.0,
     "clawed/ranged": 0.0,
-    "clawed/swarm": 0.0,
+    "clawed/swarm": 0.1,
     "fsm/catGPT": 1.0
    },
    "fsm/catGPT": {
-    "catgpt/eco": 0.0,
-    "catgpt/hold": 0.0,
-    "catgpt/rush": 0.0,
+    "catgpt/eco": 0.15,
+    "catgpt/hold": 0.05,
+    "catgpt/rush": 0.075,
     "catgpt/siege": 0.0,
-    "catgpt/timing": 0.0,
+    "catgpt/timing": 0.025,
     "clawed/hold": 0.0,
     "clawed/ranged": 0.0,
     "clawed/swarm": 0.0,
     "fsm/The Clawed": 0.0
    }
   },
-  "p0_win_share": 0.4965437788018433,
+  "p0_win_share": 0.4831591173054588,
   "score": {
-   "catgpt/eco": 0.25833333333333336,
-   "catgpt/hold": 0.39444444444444443,
-   "catgpt/rush": 0.17222222222222222,
-   "catgpt/siege": 0.5472222222222223,
-   "catgpt/timing": 0.29444444444444445,
-   "clawed/hold": 0.8555555555555555,
-   "clawed/ranged": 0.9722222222222222,
-   "clawed/swarm": 0.8388888888888889,
-   "fsm/The Clawed": 0.6666666666666666,
-   "fsm/catGPT": 0.0
+   "catgpt/eco": 0.22777777777777777,
+   "catgpt/hold": 0.4722222222222222,
+   "catgpt/rush": 0.17777777777777778,
+   "catgpt/siege": 0.4027777777777778,
+   "catgpt/timing": 0.3611111111111111,
+   "clawed/hold": 0.8416666666666667,
+   "clawed/ranged": 0.9361111111111111,
+   "clawed/swarm": 0.8694444444444445,
+   "fsm/The Clawed": 0.6777777777777778,
+   "fsm/catGPT": 0.03333333333333333
   },
-  "timeouts_or_draws": 32
+  "timeouts_or_draws": 39
  }
 }
