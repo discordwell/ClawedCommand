@@ -9,7 +9,8 @@
     id: "dream_strait_prelude",
     name: "The Strait — First Watch",
     act: 3,
-    mission_index: 15,
+    mission_index: 16,
+    category: Interlude,
     map: Inline(
         width: 300,
         height: 60,

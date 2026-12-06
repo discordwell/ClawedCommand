@@ -6,6 +6,7 @@
     name: "The Lake",
     act: 3,
     mission_index: 15,
+    category: Interlude,
     map: Inline(
         width: 20,
         height: 20,

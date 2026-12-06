@@ -11,6 +11,7 @@ use cc_core::coords::GridPos;
 use cc_core::mutator::{DreamSceneType, MissionMutator};
 use cc_core::strait::*;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
+use cc_sim::systems::game_is_playing;
 
 use crate::dream::DreamEntity;
 
@@ -412,7 +413,8 @@ pub fn register_strait_systems(app: &mut App) {
 /// Resources that every variant of the strait engine needs (sim and game).
 /// Idempotent — safe to call multiple times.
 pub fn register_strait_resources(app: &mut App) {
-    app.init_resource::<StraitState>()
+    app.init_resource::<cc_sim::resources::GameState>()
+        .init_resource::<StraitState>()
         .init_resource::<StraitInputState>()
         .init_resource::<StraitMouseConsumed>()
         .insert_resource(StraitVision::new(300, 60))
@@ -421,7 +423,8 @@ pub fn register_strait_resources(app: &mut App) {
 }
 
 /// Mouse and keyboard input. Pulls `Single<&Window>` so it requires a real
-/// window — the headless prelude harness skips this group.
+/// window — the headless prelude harness skips this group. Runs after the
+/// pause menu's Esc toggle and not while the game is paused.
 pub fn register_strait_input_systems(app: &mut App) {
     app.add_systems(
         PreUpdate,
@@ -430,12 +433,14 @@ pub fn register_strait_input_systems(app: &mut App) {
             strait_input_system
                 .after(strait_reset_consumed)
                 .run_if(is_dream_strait_active),
-        ),
+        )
+            .after(crate::ui::pause_menu::pause_menu_toggle)
+            .run_if(game_is_playing),
     );
 }
 
 /// Pure-logic simulation systems — drone movement, combat, win/lose, allied
-/// AI, dialog event triggers. No assumptions about windows, cameras, or
+/// AI, dialog event triggers. Frozen while the game is paused. No assumptions about windows, cameras, or
 /// gizmos. The headless harness drives ONLY this group.
 pub fn register_strait_simulation_systems(app: &mut App) {
     app
@@ -471,7 +476,8 @@ pub fn register_strait_simulation_systems(app: &mut App) {
                 strait_spawn_wave_entities
                     .after(strait_enemy_director)
                     .run_if(is_dream_strait_active),
-            ),
+            )
+                .run_if(game_is_playing),
         )
         // Group 2: combat, drone logistics, win/lose, prelude AI
         .add_systems(
@@ -504,7 +510,8 @@ pub fn register_strait_simulation_systems(app: &mut App) {
                 strait_prelude_dialog_system
                     .after(strait_allied_ai_system)
                     .run_if(is_dream_strait_prelude_active),
-            ),
+            )
+                .run_if(game_is_playing),
         );
 }
 
@@ -515,10 +522,16 @@ pub fn register_strait_visual_systems(app: &mut App) {
     app.add_systems(
         Update,
         (
+            // Drawing (gizmos, HUD text) keeps running behind the pause menu.
             strait_render_defcon.run_if(is_dream_strait_active),
-            strait_radar_sweep.run_if(is_dream_strait_active),
             strait_update_hud.run_if(is_dream_strait_active),
-            strait_airstrike_system.run_if(is_dream_strait_active),
+            // These advance the mission, so they stop while paused.
+            strait_radar_sweep
+                .run_if(is_dream_strait_active)
+                .run_if(game_is_playing),
+            strait_airstrike_system
+                .run_if(is_dream_strait_active)
+                .run_if(game_is_playing),
         ),
     );
 
@@ -528,7 +541,9 @@ pub fn register_strait_visual_systems(app: &mut App) {
     #[cfg(not(target_arch = "wasm32"))]
     app.add_systems(
         FixedUpdate,
-        strait_script_runner.run_if(is_dream_strait_active),
+        strait_script_runner
+            .run_if(is_dream_strait_active)
+            .run_if(game_is_playing),
     );
 }
 

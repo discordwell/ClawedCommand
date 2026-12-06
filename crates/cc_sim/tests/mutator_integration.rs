@@ -113,6 +113,7 @@ fn mission_with_mutators(mutators: Vec<MissionMutator>) -> MissionDefinition {
         ai_tool_tier: None,
         next_mission: NextMission::None,
         mutators,
+        ..Default::default()
     }
 }
 

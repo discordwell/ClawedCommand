@@ -221,6 +221,7 @@ fn test_mission() -> MissionDefinition {
         ai_tool_tier: None,
         next_mission: NextMission::None,
         mutators: vec![],
+        ..Default::default()
     }
 }
 
@@ -1392,6 +1393,7 @@ fn wave_test_mission() -> MissionDefinition {
         ai_tool_tier: None,
         next_mission: NextMission::None,
         mutators: vec![],
+        ..Default::default()
     }
 }
 

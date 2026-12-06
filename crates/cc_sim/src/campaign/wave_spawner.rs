@@ -26,44 +26,43 @@ pub struct WaveTracker {
 }
 
 /// Tracks whether the current mission has been initialized (player setup spawned, immediate waves fired).
-/// Resets automatically when a new mission is loaded (detected by mission ID change).
+/// Resets whenever `CampaignState::load_mission` runs (detected by the mission
+/// generation), so a retry of the same mission spawns its setup again.
 #[derive(Resource, Default)]
 pub struct MissionStarted {
     pub started: bool,
     pub mission_id: Option<String>,
+    pub generation: u64,
 }
 
-/// System: spawn entities from wave definitions.
-///
-/// On first tick of InMission: spawn player heroes/units/buildings, spawn Immediate waves.
-/// Each tick: check AtTick waves against SimClock, check spawned_waves for trigger-spawned waves.
-pub fn wave_spawner_system(
-    mut commands: Commands,
-    clock: Res<SimClock>,
-    campaign: Res<CampaignState>,
-    map_res: Res<MapResource>,
-    mut wave_tracker: ResMut<WaveTracker>,
-    mut mission_started: ResMut<MissionStarted>,
-    mut player_resources: ResMut<PlayerResources>,
+/// Spawn the loaded mission's player setup and Immediate waves, once per
+/// `load_mission`. The client's start-mission path calls this through
+/// [`mission_setup_system`] before the briefing; headless sims get it on the
+/// first `InMission` tick of [`wave_spawner_system`].
+pub fn ensure_mission_setup(
+    commands: &mut Commands,
+    campaign: &CampaignState,
+    map: &GameMap,
+    wave_tracker: &mut WaveTracker,
+    mission_started: &mut MissionStarted,
+    player_resources: &mut PlayerResources,
 ) {
-    if campaign.phase != CampaignPhase::InMission {
-        return;
-    }
-
     let Some(mission) = campaign.current_mission.clone() else {
         return;
     };
 
-    // Detect mission change and reset state for the new mission
-    let current_id = mission.id.clone();
-    if mission_started.mission_id.as_ref() != Some(&current_id) {
+    // Detect a new load (new mission or retry) and reset per-mission state
+    if mission_started.generation != campaign.mission_generation
+        || mission_started.mission_id.as_deref() != Some(mission.id.as_str())
+    {
         mission_started.started = false;
-        mission_started.mission_id = Some(current_id);
+        mission_started.generation = campaign.mission_generation;
+        mission_started.mission_id = Some(mission.id.clone());
         wave_tracker.waves.clear();
         wave_tracker.processed.clear();
     }
 
-    // First tick of InMission: spawn player setup + Immediate waves
+    // Spawn player setup + Immediate waves
     if !mission_started.started {
         mission_started.started = true;
 
@@ -113,9 +112,15 @@ pub fn wave_spawner_system(
             ));
         }
 
-        // Spawn player regular units
+        // Spawn player regular units (allied units keep their own owner)
         for unit_spawn in &mission.player_setup.units {
-            spawn_unit(&mut commands, unit_spawn.kind, unit_spawn.position, 0, None);
+            spawn_unit(
+                commands,
+                unit_spawn.kind,
+                unit_spawn.position,
+                unit_spawn.player_id,
+                None,
+            );
         }
 
         // Spawn player buildings (from mission setup)
@@ -150,17 +155,69 @@ pub fn wave_spawner_system(
         for wave in &mission.enemy_waves {
             if matches!(wave.trigger, WaveTrigger::Immediate) {
                 spawn_wave_entities(
-                    &mut commands,
+                    commands,
                     &wave.wave_id,
                     &wave.units,
                     &wave.ai_behavior,
-                    &mut wave_tracker,
-                    &map_res.map,
+                    wave_tracker,
+                    map,
                 );
                 wave_tracker.processed.insert(wave.wave_id.clone());
             }
         }
     }
+}
+
+/// System form of [`ensure_mission_setup`] for any phase (used by the
+/// client's start-mission path while the briefing is up).
+pub fn mission_setup_system(
+    mut commands: Commands,
+    campaign: Res<CampaignState>,
+    map_res: Res<MapResource>,
+    mut wave_tracker: ResMut<WaveTracker>,
+    mut mission_started: ResMut<MissionStarted>,
+    mut player_resources: ResMut<PlayerResources>,
+) {
+    ensure_mission_setup(
+        &mut commands,
+        &campaign,
+        &map_res.map,
+        &mut wave_tracker,
+        &mut mission_started,
+        &mut player_resources,
+    );
+}
+
+/// System: spawn entities from wave definitions.
+///
+/// On first tick of InMission (if the setup was not spawned yet): spawn player
+/// heroes/units/buildings and Immediate waves.
+/// Each tick: check AtTick waves against SimClock, check spawned_waves for trigger-spawned waves.
+pub fn wave_spawner_system(
+    mut commands: Commands,
+    clock: Res<SimClock>,
+    campaign: Res<CampaignState>,
+    map_res: Res<MapResource>,
+    mut wave_tracker: ResMut<WaveTracker>,
+    mut mission_started: ResMut<MissionStarted>,
+    mut player_resources: ResMut<PlayerResources>,
+) {
+    if campaign.phase != CampaignPhase::InMission {
+        return;
+    }
+
+    let Some(mission) = campaign.current_mission.clone() else {
+        return;
+    };
+
+    ensure_mission_setup(
+        &mut commands,
+        &campaign,
+        &map_res.map,
+        &mut wave_tracker,
+        &mut mission_started,
+        &mut player_resources,
+    );
 
     // Check AtTick waves
     for wave in &mission.enemy_waves {

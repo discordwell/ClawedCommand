@@ -38,7 +38,8 @@ impl Plugin for CampaignPlugin {
                     mutator_systems::mutator_tick_system,
                 )
                     .chain()
-                    .after(cleanup_system::cleanup_system),
+                    .after(cleanup_system::cleanup_system)
+                    .run_if(crate::systems::game_is_playing),
             );
     }
 }

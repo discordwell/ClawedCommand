@@ -3,6 +3,7 @@
     name: "The Rat King's Maze",
     act: 2,
     mission_index: 9,
+    category: Special,
     map: Inline(
         width: 64,
         height: 64,

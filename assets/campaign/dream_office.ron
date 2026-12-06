@@ -5,6 +5,7 @@
     name: "The Desk",
     act: 3,
     mission_index: 14,
+    category: Interlude,
     map: Inline(
         width: 96,
         height: 64,

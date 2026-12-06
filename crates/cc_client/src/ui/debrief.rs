@@ -4,6 +4,11 @@ use cc_core::mission::NextMission;
 use cc_core::mutator::MissionMutator;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState, MissionResult};
 
+use crate::mission_loader::{MissionRequest, PendingMissionRequest};
+
+/// Debrief line when a mission fails and its RON gives no `failure_text`.
+const DEFAULT_FAILURE_TEXT: &str = "The mission is lost. Regroup and try again.";
+
 const TYPEWRITER_SPEED: f32 = 40.0;
 
 /// Debrief typewriter + UI state.
@@ -171,86 +176,50 @@ pub fn spawn_debrief(mut commands: Commands) {
         });
 }
 
-/// Dream sequence auto-skip: immediately load next mission without showing debrief UI.
-pub fn dream_debrief_auto_skip(mut campaign: ResMut<CampaignState>) {
-    if campaign.phase != CampaignPhase::Debriefing {
-        return;
-    }
-
-    let Some(mission) = &campaign.current_mission else {
-        return;
-    };
-
-    let should_skip = mission.mutators.iter().any(|m| {
-        matches!(
-            m,
-            MissionMutator::DreamSequence {
-                skip_debrief: true,
-                ..
-            }
-        )
-    });
-
-    if !should_skip {
-        return;
-    }
-
-    // Replicate NextMission resolution from debrief_interaction
-    let next_id = match &mission.next_mission {
-        NextMission::Fixed(id) => Some(id.clone()),
-        NextMission::Branching {
-            flag,
-            on_true,
-            on_false,
-        } => {
-            if campaign.persistent.has_flag(flag) {
-                Some(on_true.clone())
-            } else {
-                Some(on_false.clone())
-            }
-        }
-        NextMission::None => None,
-    };
-
-    if let Some(next_id) = next_id {
-        let ron_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../assets/campaign")
-            .join(format!("{next_id}.ron"));
-        match std::fs::read_to_string(&ron_path) {
-            Ok(ron_str) => {
-                match ron::from_str::<cc_core::mission::MissionDefinition>(&ron_str) {
-                    Ok(next_mission) => {
-                        let new_act = next_mission.act;
-                        let old_act = campaign
-                            .current_mission
-                            .as_ref()
-                            .map(|m| m.act)
-                            .unwrap_or(0);
-                        campaign.load_mission(next_mission);
-                        if new_act != old_act {
-                            campaign.entering_act = Some(new_act);
-                            campaign.phase = CampaignPhase::ActTitleCard;
-                        }
-                    }
-                    Err(e) => {
-                        warn!("Dream auto-skip: failed to parse {next_id}.ron: {e}");
-                        campaign.phase = CampaignPhase::WorldMap;
-                    }
+/// True if the current mission ends without a debrief screen (dream chain).
+fn skips_debrief(campaign: &CampaignState) -> bool {
+    campaign.current_mission.as_ref().is_some_and(|m| {
+        m.mutators.iter().any(|mu| {
+            matches!(
+                mu,
+                MissionMutator::DreamSequence {
+                    skip_debrief: true,
+                    ..
                 }
-            }
-            Err(e) => {
-                warn!("Dream auto-skip: failed to read {next_id}.ron: {e}");
-                campaign.phase = CampaignPhase::WorldMap;
-            }
-        }
-    } else {
-        campaign.phase = CampaignPhase::WorldMap;
+            )
+        })
+    })
+}
+
+/// The request a skipped debrief makes: on victory the next mission (or the
+/// world map at the end of a chain); on failure the failure route, else a
+/// retry of the same mission.
+pub fn auto_advance_request(campaign: &CampaignState) -> MissionRequest {
+    match (campaign.last_mission_result, campaign.route_after_end()) {
+        (_, Some(next)) => MissionRequest::start_id(next),
+        (Some(MissionResult::Failure), None) => MissionRequest::Restart,
+        _ => MissionRequest::QuitToWorldMap,
     }
+}
+
+/// Dream sequence auto-skip: go straight on without showing the debrief UI.
+pub fn dream_debrief_auto_skip(
+    mut campaign: ResMut<CampaignState>,
+    mut requests: ResMut<PendingMissionRequest>,
+) {
+    if campaign.phase != CampaignPhase::Debriefing || !skips_debrief(&campaign) {
+        return;
+    }
+    if requests.0.is_some() {
+        return; // already advancing
+    }
+    campaign.record_mission_end();
+    requests.set(auto_advance_request(&campaign));
 }
 
 /// Update debrief visibility and content.
 pub fn update_debrief(
-    campaign: Res<CampaignState>,
+    mut campaign: ResMut<CampaignState>,
     mut debrief_state: ResMut<DebriefState>,
     mut root_vis: Query<&mut Visibility, (With<DebriefRoot>, Without<DebriefTitle>)>,
     mut title_q: Query<
@@ -276,7 +245,7 @@ pub fn update_debrief(
         (Without<DebriefRoot>, Without<DebriefTitle>),
     >,
 ) {
-    let show = campaign.phase == CampaignPhase::Debriefing;
+    let show = campaign.phase == CampaignPhase::Debriefing && !skips_debrief(&campaign);
 
     for mut vis in root_vis.iter_mut() {
         *vis = if show {
@@ -295,19 +264,20 @@ pub fn update_debrief(
         return;
     }
 
+    let is_victory = campaign.last_mission_result == Some(MissionResult::Victory);
+
     // Initialize typewriter on first frame
     if !debrief_state.active {
-        if let Some(mission) = &campaign.current_mission {
-            debrief_state.full_text = mission.debrief_text.clone();
-        } else {
-            debrief_state.full_text = String::new();
-        }
+        campaign.record_mission_end();
+        debrief_state.full_text = campaign
+            .current_mission
+            .as_ref()
+            .map(|mission| debrief_body(mission, is_victory, campaign.last_failure_reason.as_deref()))
+            .unwrap_or_default();
         debrief_state.chars_revealed = 0;
         debrief_state.char_timer = 0.0;
         debrief_state.active = true;
     }
-
-    let is_victory = campaign.last_mission_result == Some(MissionResult::Victory);
 
     // Title
     if let Ok((mut text, mut color)) = title_q.single_mut() {
@@ -353,6 +323,26 @@ pub fn update_debrief(
                 // Always visible
             }
         }
+    }
+}
+
+/// The debrief body: victory prose, or the failure reason plus failure text.
+pub fn debrief_body(
+    mission: &cc_core::mission::MissionDefinition,
+    is_victory: bool,
+    failure_reason: Option<&str>,
+) -> String {
+    if is_victory {
+        return mission.debrief_text.clone();
+    }
+    let text = if mission.failure_text.is_empty() {
+        DEFAULT_FAILURE_TEXT
+    } else {
+        mission.failure_text.as_str()
+    };
+    match failure_reason {
+        Some(reason) if !reason.is_empty() => format!("{reason}\n\n{text}"),
+        _ => text.to_string(),
     }
 }
 
@@ -422,83 +412,102 @@ pub fn debrief_typewriter(
 
 /// Handle debrief button interactions.
 pub fn debrief_interaction(
-    mut campaign: ResMut<CampaignState>,
+    campaign: Res<CampaignState>,
+    mut requests: ResMut<PendingMissionRequest>,
     interactions: Query<(&DebriefButton, &Interaction), Changed<Interaction>>,
 ) {
+    if campaign.phase != CampaignPhase::Debriefing {
+        return;
+    }
     for (btn, interaction) in interactions.iter() {
         if *interaction != Interaction::Pressed {
             continue;
         }
+        let request = match btn.action {
+            DebriefAction::NextMission => match campaign.route_after_end() {
+                Some(next) => MissionRequest::start_id(next),
+                None => MissionRequest::QuitToWorldMap,
+            },
+            DebriefAction::Retry => MissionRequest::Restart,
+            DebriefAction::ReturnToMap => MissionRequest::QuitToWorldMap,
+        };
+        requests.set(request);
+    }
+}
 
-        match btn.action {
-            DebriefAction::NextMission => {
-                // Resolve next mission and transition
-                let next_id =
-                    campaign
-                        .current_mission
-                        .as_ref()
-                        .and_then(|m| match &m.next_mission {
-                            NextMission::Fixed(id) => Some(id.clone()),
-                            NextMission::Branching {
-                                flag,
-                                on_true,
-                                on_false,
-                            } => {
-                                if campaign.persistent.has_flag(flag) {
-                                    Some(on_true.clone())
-                                } else {
-                                    Some(on_false.clone())
-                                }
-                            }
-                            NextMission::None => None,
-                        });
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cc_core::mission::MissionDefinition;
 
-                if let Some(next_id) = next_id {
-                    // Load the next mission RON file
-                    let ron_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                        .join("../../assets/campaign")
-                        .join(format!("{next_id}.ron"));
-                    match std::fs::read_to_string(&ron_path) {
-                        Ok(ron_str) => {
-                            match ron::from_str::<cc_core::mission::MissionDefinition>(&ron_str) {
-                                Ok(mission) => {
-                                    let new_act = mission.act;
-                                    let old_act = campaign
-                                        .current_mission
-                                        .as_ref()
-                                        .map(|m| m.act)
-                                        .unwrap_or(0);
-                                    campaign.load_mission(mission);
-                                    if new_act != old_act {
-                                        campaign.entering_act = Some(new_act);
-                                        campaign.phase = CampaignPhase::ActTitleCard;
-                                    }
-                                    // else stays in Briefing (set by load_mission)
-                                }
-                                Err(e) => {
-                                    warn!("Failed to parse {next_id}.ron: {e}");
-                                    campaign.phase = CampaignPhase::WorldMap;
-                                }
-                            }
-                        }
-                        Err(e) => {
-                            warn!("Failed to read {next_id}.ron: {e}");
-                            campaign.phase = CampaignPhase::WorldMap;
-                        }
-                    }
-                }
-            }
-            DebriefAction::Retry => {
-                // Reload current mission
-                if let Some(mission) = campaign.current_mission.clone() {
-                    let mission_def = (*mission).clone();
-                    campaign.load_mission(mission_def);
-                    // load_mission sets phase to Briefing
-                }
-            }
-            DebriefAction::ReturnToMap => {
-                campaign.phase = CampaignPhase::WorldMap;
-            }
+    fn ended(result: MissionResult, next_on_failure: Option<NextMission>) -> CampaignState {
+        let mut campaign = CampaignState::default();
+        campaign.load_mission(MissionDefinition {
+            id: "dream_strait".into(),
+            next_mission: NextMission::Fixed("act4_m14_junkyard_fort".into()),
+            next_on_failure,
+            ..Default::default()
+        });
+        campaign.phase = CampaignPhase::InMission;
+        campaign.end_mission(result, Some("The convoy was lost.".into()));
+        campaign
+    }
+
+    fn started_id(request: MissionRequest) -> Option<String> {
+        match request {
+            MissionRequest::Start {
+                source: crate::mission_loader::MissionSource::Id(id),
+                ..
+            } => Some(id),
+            _ => None,
         }
+    }
+
+    #[test]
+    fn skipped_debrief_follows_failure_route() {
+        let campaign = ended(
+            MissionResult::Failure,
+            Some(NextMission::Fixed("dream_office".into())),
+        );
+        assert_eq!(
+            started_id(auto_advance_request(&campaign)).as_deref(),
+            Some("dream_office")
+        );
+        assert_eq!(campaign.persistent.counter("dream_strait.failures"), 1);
+    }
+
+    #[test]
+    fn skipped_debrief_retries_without_failure_route() {
+        let campaign = ended(MissionResult::Failure, None);
+        assert!(matches!(
+            auto_advance_request(&campaign),
+            MissionRequest::Restart
+        ));
+    }
+
+    #[test]
+    fn skipped_debrief_advances_on_victory() {
+        let campaign = ended(
+            MissionResult::Victory,
+            Some(NextMission::Fixed("dream_office".into())),
+        );
+        assert_eq!(
+            started_id(auto_advance_request(&campaign)).as_deref(),
+            Some("act4_m14_junkyard_fort")
+        );
+    }
+
+    #[test]
+    fn failure_debrief_shows_reason_and_failure_text() {
+        let mission = MissionDefinition {
+            debrief_text: "The monkeys are defeated.".into(),
+            failure_text: "You wake at your desk.".into(),
+            ..Default::default()
+        };
+        let body = debrief_body(&mission, false, Some("The convoy was lost."));
+        assert!(body.contains("The convoy was lost."));
+        assert!(body.contains("You wake at your desk."));
+        assert!(!body.contains("monkeys"), "victory prose must not show on failure");
+        assert_eq!(debrief_body(&mission, true, None), "The monkeys are defeated.");
     }
 }

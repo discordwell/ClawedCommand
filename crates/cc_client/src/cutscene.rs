@@ -686,6 +686,7 @@ fn build_mission(
         ai_tool_tier: None,
         next_mission: NextMission::None,
         mutators: vec![],
+        ..Default::default()
     }
 }
 

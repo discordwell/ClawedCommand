@@ -31,9 +31,20 @@ use cc_core::map::GameMap;
 
 pub struct SimSystemsPlugin;
 
-/// Run condition: only run the main sim chain while the game is still playing.
-fn game_is_playing(state: Res<GameState>) -> bool {
-    *state == GameState::Playing
+/// Run condition: only run the main sim chain while the game is still playing
+/// and the campaign is in a phase that simulates (skirmish or in a mission;
+/// never on the title screen, world map, briefing or debrief).
+pub fn game_is_playing(
+    state: Res<GameState>,
+    campaign: Option<Res<crate::campaign::state::CampaignState>>,
+) -> bool {
+    *state == GameState::Playing && crate::campaign::state::phase_allows_sim(campaign.as_deref())
+}
+
+/// Run condition for the skirmish HQ victory rule: only in a skirmish. In a
+/// campaign mission the objective system decides victory and failure.
+fn is_skirmish(campaign: Option<Res<crate::campaign::state::CampaignState>>) -> bool {
+    campaign.is_none_or(|c| c.current_mission.is_none())
 }
 
 impl Plugin for SimSystemsPlugin {
@@ -80,7 +91,9 @@ impl Plugin for SimSystemsPlugin {
             )
             .add_systems(
                 FixedUpdate,
-                victory_system::victory_system.after(cleanup_system::cleanup_system),
+                victory_system::victory_system
+                    .after(cleanup_system::cleanup_system)
+                    .run_if(is_skirmish),
             );
     }
 }

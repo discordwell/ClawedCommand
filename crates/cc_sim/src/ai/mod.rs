@@ -2,7 +2,19 @@ pub mod fsm;
 
 use bevy::prelude::*;
 
-use crate::resources::GameState;
+use crate::campaign::state::CampaignState;
+use crate::systems::game_is_playing;
+
+/// Run condition for the built-in single-player AI: in a skirmish, or in a
+/// mission that names a `skirmish_ai_player`. Story missions run no
+/// background AI.
+fn skirmish_ai_enabled(campaign: Option<Res<CampaignState>>) -> bool {
+    campaign.is_none_or(|c| {
+        c.current_mission
+            .as_ref()
+            .is_none_or(|m| m.skirmish_ai_player.is_some())
+    })
+}
 
 pub struct AiPlugin;
 
@@ -14,12 +26,13 @@ impl Plugin for AiPlugin {
                 FixedUpdate,
                 (
                     fsm::ai_decision_system
-                        .run_if(|multi: Res<MultiAiState>| multi.players.is_empty()),
+                        .run_if(|multi: Res<MultiAiState>| multi.players.is_empty())
+                        .run_if(skirmish_ai_enabled),
                     fsm::multi_ai_decision_system
                         .run_if(|multi: Res<MultiAiState>| !multi.players.is_empty()),
                 )
                     .after(crate::systems::cleanup_system::cleanup_system)
-                    .run_if(|state: Res<GameState>| *state == GameState::Playing),
+                    .run_if(game_is_playing),
             );
     }
 }

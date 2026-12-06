@@ -7,7 +7,8 @@
     id: "dream_strait",
     name: "The Strait",
     act: 3,
-    mission_index: 16,
+    mission_index: 17,
+    category: Interlude,
     map: Inline(
         width: 300,
         height: 60,

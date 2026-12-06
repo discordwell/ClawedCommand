@@ -1,166 +1,146 @@
+//! Title screen: the game's front door. Shown while the campaign phase is
+//! `MainMenu`; nothing simulates behind it.
+
 use bevy::prelude::*;
 
 use cc_core::mission::MissionDefinition;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 
 use super::campaign_save;
+use crate::mission_loader::{MissionRequest, PendingMissionRequest};
 
-/// Resource: available campaign missions loaded from RON files.
+/// Resource: campaign missions loaded from RON files (demos excluded).
 #[derive(Resource, Default)]
 pub struct AvailableMissions {
     pub missions: Vec<MissionDefinition>,
 }
 
-/// Resource: controls whether the campaign menu is open.
-#[derive(Resource, Default)]
-pub struct CampaignMenuOpen(pub bool);
+/// Marker for the title screen root.
+#[derive(Component)]
+pub struct TitleScreenRoot;
 
-/// Toggle campaign menu with Escape when no campaign is active.
-pub fn campaign_menu_toggle(
-    keys: Res<ButtonInput<KeyCode>>,
-    mut menu_open: ResMut<CampaignMenuOpen>,
-    campaign: Res<CampaignState>,
-) {
-    if campaign.phase != CampaignPhase::Inactive {
-        return;
-    }
-
-    if keys.just_pressed(KeyCode::Escape) {
-        menu_open.0 = !menu_open.0;
-    }
+/// A title screen button.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TitleButton {
+    Continue,
+    NewCampaign,
+    Skirmish,
+    Quit,
 }
 
-/// Marker for campaign menu root.
-#[derive(Component)]
-pub struct CampaignMenuRoot;
+const BUTTON_IDLE: Color = Color::srgba(0.12, 0.16, 0.22, 0.92);
+const BUTTON_HOVER: Color = Color::srgba(0.18, 0.30, 0.36, 0.96);
+const ACCENT: Color = Color::srgb(0.45, 0.85, 0.78);
 
-/// Marker for the "NEW CAMPAIGN" button.
-#[derive(Component)]
-pub struct NewCampaignButton;
-
-/// Marker for the "CONTINUE" button.
-#[derive(Component)]
-pub struct ContinueCampaignButton;
-
-pub fn spawn_campaign_menu(mut commands: Commands) {
+pub fn spawn_campaign_menu(mut commands: Commands, asset_server: Res<AssetServer>) {
     commands
         .spawn((
-            CampaignMenuRoot,
+            TitleScreenRoot,
             Node {
                 position_type: PositionType::Absolute,
-                left: Val::Percent(50.0),
-                top: Val::Percent(50.0),
-                margin: UiRect {
-                    left: Val::Px(-180.0),
-                    top: Val::Px(-120.0),
-                    ..default()
-                },
-                width: Val::Px(360.0),
-                padding: UiRect::all(Val::Px(32.0)),
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(16.0),
+                left: Val::Px(0.0),
+                top: Val::Px(0.0),
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
-                border_radius: BorderRadius::all(Val::Px(12.0)),
+                justify_content: JustifyContent::SpaceBetween,
+                padding: UiRect::axes(Val::Percent(8.0), Val::Percent(6.0)),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.04, 0.04, 0.08, 0.94)),
+            BackgroundColor(Color::srgb(0.035, 0.05, 0.08)),
             Visibility::Hidden,
-            ZIndex(120),
+            ZIndex(150),
         ))
-        .with_children(|parent| {
-            // Title
-            parent.spawn((
-                Text::new("CAMPAIGN"),
-                TextColor(Color::srgb(0.9, 0.9, 0.9)),
-                TextFont {
-                    font_size: 28.0,
+        .with_children(|root| {
+            // Left: title and buttons
+            root.spawn(Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(14.0),
+                align_items: AlignItems::FlexStart,
+                ..default()
+            })
+            .with_children(|col| {
+                col.spawn((
+                    Text::new("CLAWED COMMAND"),
+                    TextColor(Color::srgb(0.93, 0.95, 0.97)),
+                    TextFont {
+                        font_size: 56.0,
+                        ..default()
+                    },
+                ));
+                col.spawn((
+                    Text::new("Yell at your army. It might listen."),
+                    TextColor(ACCENT),
+                    TextFont {
+                        font_size: 16.0,
+                        ..default()
+                    },
+                    Node {
+                        margin: UiRect::bottom(Val::Px(28.0)),
+                        ..default()
+                    },
+                ));
+                for (button, label) in [
+                    (TitleButton::Continue, "CONTINUE"),
+                    (TitleButton::NewCampaign, "NEW CAMPAIGN"),
+                    (TitleButton::Skirmish, "SKIRMISH"),
+                    (TitleButton::Quit, "QUIT"),
+                ] {
+                    col.spawn((
+                        button,
+                        Button,
+                        Node {
+                            width: Val::Px(260.0),
+                            padding: UiRect::axes(Val::Px(20.0), Val::Px(12.0)),
+                            border: UiRect::left(Val::Px(3.0)),
+                            border_radius: BorderRadius::all(Val::Px(4.0)),
+                            ..default()
+                        },
+                        BackgroundColor(BUTTON_IDLE),
+                        BorderColor::all(ACCENT),
+                    ))
+                    .with_child((
+                        Text::new(label),
+                        TextColor(Color::srgb(0.92, 0.94, 0.96)),
+                        TextFont {
+                            font_size: 18.0,
+                            ..default()
+                        },
+                    ));
+                }
+            });
+
+            // Right: the hero, large and quiet
+            root.spawn((
+                ImageNode {
+                    image: asset_server.load("portraits/hero_kelpie.png"),
+                    color: Color::srgba(1.0, 1.0, 1.0, 0.55),
                     ..default()
                 },
                 Node {
-                    margin: UiRect::bottom(Val::Px(8.0)),
-                    ..default()
-                },
-            ));
-
-            // NEW CAMPAIGN button
-            parent
-                .spawn((
-                    NewCampaignButton,
-                    Button,
-                    Node {
-                        width: Val::Px(240.0),
-                        padding: UiRect::axes(Val::Px(20.0), Val::Px(12.0)),
-                        border_radius: BorderRadius::all(Val::Px(8.0)),
-                        justify_content: JustifyContent::Center,
-                        ..default()
-                    },
-                    BackgroundColor(Color::srgba(0.1, 0.4, 0.35, 0.9)),
-                ))
-                .with_children(|btn| {
-                    btn.spawn((
-                        Text::new("NEW CAMPAIGN"),
-                        TextColor(Color::srgb(1.0, 1.0, 1.0)),
-                        TextFont {
-                            font_size: 16.0,
-                            ..default()
-                        },
-                    ));
-                });
-
-            // CONTINUE button (only visible if save exists)
-            parent
-                .spawn((
-                    ContinueCampaignButton,
-                    Button,
-                    Node {
-                        width: Val::Px(240.0),
-                        padding: UiRect::axes(Val::Px(20.0), Val::Px(12.0)),
-                        border_radius: BorderRadius::all(Val::Px(8.0)),
-                        justify_content: JustifyContent::Center,
-                        ..default()
-                    },
-                    BackgroundColor(Color::srgba(0.15, 0.15, 0.25, 0.9)),
-                    Visibility::Hidden,
-                ))
-                .with_children(|btn| {
-                    btn.spawn((
-                        Text::new("CONTINUE"),
-                        TextColor(Color::srgb(0.8, 0.8, 0.8)),
-                        TextFont {
-                            font_size: 16.0,
-                            ..default()
-                        },
-                    ));
-                });
-
-            // Hint text
-            parent.spawn((
-                Text::new("[Esc] Close"),
-                TextColor(Color::srgb(0.4, 0.4, 0.4)),
-                TextFont {
-                    font_size: 11.0,
+                    width: Val::Px(420.0),
+                    height: Val::Px(420.0),
                     ..default()
                 },
             ));
         });
 }
 
+/// Show the title screen in `MainMenu`, hide CONTINUE without a save, and act
+/// on the buttons.
 pub fn update_campaign_menu(
     mut campaign: ResMut<CampaignState>,
-    mut menu_open: ResMut<CampaignMenuOpen>,
-    mut root_vis: Query<&mut Visibility, (With<CampaignMenuRoot>, Without<ContinueCampaignButton>)>,
-    mut continue_vis: Query<
-        &mut Visibility,
-        (With<ContinueCampaignButton>, Without<CampaignMenuRoot>),
-    >,
-    new_btn: Query<(&NewCampaignButton, &Interaction), Changed<Interaction>>,
-    continue_btn: Query<
-        (&ContinueCampaignButton, &Interaction),
-        (Changed<Interaction>, Without<NewCampaignButton>),
+    mut requests: ResMut<PendingMissionRequest>,
+    mut exit: MessageWriter<AppExit>,
+    mut has_save: Local<Option<bool>>,
+    mut root_vis: Query<&mut Visibility, (With<TitleScreenRoot>, Without<TitleButton>)>,
+    mut buttons: Query<
+        (&TitleButton, Ref<Interaction>, &mut BackgroundColor, &mut Visibility),
+        Without<TitleScreenRoot>,
     >,
 ) {
-    let show = menu_open.0 && campaign.phase == CampaignPhase::Inactive;
-
+    let show = campaign.phase == CampaignPhase::MainMenu;
     for mut vis in root_vis.iter_mut() {
         *vis = if show {
             Visibility::Inherited
@@ -168,49 +148,51 @@ pub fn update_campaign_menu(
             Visibility::Hidden
         };
     }
-
-    // Show CONTINUE button only if save exists
-    let has_save = campaign_save::save_exists();
-    for mut vis in continue_vis.iter_mut() {
-        *vis = if show && has_save {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        };
-    }
-
     if !show {
+        *has_save = None;
         return;
     }
+    // Look for a save once each time the title screen opens, not every frame.
+    let has_save = *has_save.get_or_insert_with(campaign_save::save_exists);
 
-    // Handle NEW CAMPAIGN button
-    for (_, interaction) in new_btn.iter() {
-        if *interaction == Interaction::Pressed {
-            // Reset campaign state
-            *campaign = CampaignState::default();
-            campaign.phase = CampaignPhase::WorldMap;
-            menu_open.0 = false;
+    let mut pressed = None;
+    for (button, interaction, mut bg, mut vis) in buttons.iter_mut() {
+        if *button == TitleButton::Continue {
+            *vis = if has_save {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            };
+        }
+        bg.0 = if *interaction == Interaction::None {
+            BUTTON_IDLE
+        } else {
+            BUTTON_HOVER
+        };
+        if *interaction == Interaction::Pressed && interaction.is_changed() {
+            pressed = Some(*button);
         }
     }
 
-    // Handle CONTINUE button
-    for (_, interaction) in continue_btn.iter() {
-        if *interaction == Interaction::Pressed {
-            match campaign_save::load_campaign() {
-                Ok(data) => {
-                    campaign.completed_missions = data.completed_missions;
-                    campaign.persistent = data.persistent;
-                    campaign.phase = CampaignPhase::WorldMap;
-                    menu_open.0 = false;
-                    info!(
-                        "Loaded campaign save ({} completed)",
-                        campaign.completed_missions.len()
-                    );
-                }
-                Err(e) => {
-                    warn!("Failed to load campaign save: {e}");
+    match pressed {
+        Some(TitleButton::NewCampaign) => {
+            campaign.start_new_campaign(CampaignPhase::WorldMap);
+        }
+        Some(TitleButton::Continue) => match campaign_save::load_campaign() {
+            Ok(data) => {
+                campaign.completed_missions = data.completed_missions;
+                campaign.persistent = data.persistent;
+                match data.current_mission_id {
+                    Some(id) => requests.set(MissionRequest::start_id(id)),
+                    None => campaign.phase = CampaignPhase::WorldMap,
                 }
             }
+            Err(e) => warn!("Failed to load campaign save: {e}"),
+        },
+        Some(TitleButton::Skirmish) => requests.set(MissionRequest::Skirmish),
+        Some(TitleButton::Quit) => {
+            exit.write(AppExit::Success);
         }
+        None => {}
     }
 }
