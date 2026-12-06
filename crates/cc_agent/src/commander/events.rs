@@ -81,6 +81,9 @@ pub struct WatchState {
     seen_enemies: HashSet<u64>,
     objectives_done: HashSet<String>,
     over: bool,
+    /// The campaign's mission generation this look belongs to; a retry or a
+    /// new mission starts the watch over.
+    generation: u64,
 }
 
 fn centroid(units: &[&UnitSnapshot]) -> [i32; 2] {
@@ -226,6 +229,15 @@ pub fn commander_watch_system(world: &mut World) {
     if !world.contains_resource::<WatchState>() {
         world.insert_resource(WatchState::default());
     }
+    let generation = world
+        .get_resource::<CampaignState>()
+        .map_or(0, |c| c.mission_generation);
+    if world.resource::<WatchState>().generation != generation {
+        world.insert_resource(WatchState {
+            generation,
+            ..Default::default()
+        });
+    }
     let looked_at = world.resource::<WatchState>().looked_at;
     if looked_at.is_some_and(|t| tick < t + WATCH_INTERVAL && tick >= t) {
         report_campaign(world, tick);
@@ -242,12 +254,35 @@ pub fn commander_watch_system(world: &mut World) {
         .collect();
     let now = full.fog_filtered();
 
+    let must_survive: Vec<(u64, String)> = {
+        let mut q = world.query::<(Entity, &cc_core::components::HeroIdentity)>();
+        q.iter(world)
+            .filter(|(_, h)| h.mission_critical)
+            .map(|(e, h)| (cc_core::commands::EntityId::from_entity(e).0, format!("{:?}", h.hero_id)))
+            .collect()
+    };
     let mut found: Vec<(&'static str, Value)> = Vec::new();
     {
         let mut watch = world.resource_mut::<WatchState>();
         if let Some(prev) = watch.prev.take() {
             let WatchState { seen_enemies, .. } = &mut *watch;
             found = diff_events(&prev, &now, &alive_enemies, seen_enemies);
+            // A hero the mission needs alive, hit: its own event, so
+            // time(advance) can always stop for it.
+            for (id, name) in &must_survive {
+                let hp = |s: &GameStateSnapshot| {
+                    s.my_units.iter().find(|u| u.id.0 == *id).map(|u| u.health_current)
+                };
+                if let (Some(before), Some(after)) = (hp(&prev), hp(&now))
+                    && after < before
+                {
+                    let unit = now.my_units.iter().find(|u| u.id.0 == *id).unwrap();
+                    found.push((
+                        "hero_under_attack",
+                        json!({"hero": name, "id": id, "hp": after.to_num::<f64>().round(), "hp_max": unit.health_max.to_num::<f64>().round()}),
+                    ));
+                }
+            }
         } else {
             for u in &now.enemy_units {
                 watch.seen_enemies.insert(u.id.0);
@@ -324,6 +359,28 @@ mod tests {
 
     fn test_mission() -> cc_core::mission::MissionDefinition {
         ron::from_str(include_str!("../../../../assets/campaign/prologue.ron")).expect("prologue parses")
+    }
+
+    /// Found by Claude retrying the prologue: the new attempt opened with
+    /// units_lost and enemies_killed carried over from the failed one.
+    #[test]
+    fn a_retry_starts_the_watch_over() {
+        let mut world = World::new();
+        world.insert_resource(SimClock { tick: 300 });
+        let mut campaign = CampaignState::default();
+        campaign.current_mission = Some(std::sync::Arc::new(test_mission()));
+        campaign.mission_generation = 1;
+        world.insert_resource(campaign);
+        commander_watch_system(&mut world);
+        world.resource_mut::<WatchState>().objectives_done.insert("x".into());
+        // Retry: a new generation, the clock back at 0.
+        world.resource_mut::<CampaignState>().mission_generation = 2;
+        world.resource_mut::<SimClock>().tick = 0;
+        commander_watch_system(&mut world);
+        let watch = world.resource::<WatchState>();
+        assert_eq!(watch.generation, 2);
+        assert!(watch.objectives_done.is_empty());
+        assert_eq!(watch.looked_at, Some(0));
     }
 
     #[test]

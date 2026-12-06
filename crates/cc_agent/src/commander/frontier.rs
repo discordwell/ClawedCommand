@@ -118,7 +118,7 @@ pub fn tools() -> Vec<ToolSpec> {
             "What happened since a cursor: under_attack, units_lost, units_ready, enemy_spotted, enemies_killed, \
              building_done, building_lost, objective_done, mission_over, dialogue, choice, scene, \
              player_said (the human said something aloud that was not a unit order: it is meant for you), \
-             voice_order, script_triggered, script_error, said (a line over someone's head), interacted, \
+             hero_under_attack (a hero who must survive was hit), voice_order, script_triggered, script_error, said (a line over someone's head), interacted, \
              interact_failed. Without since, continues from your last call. wait_ms (max 30000) waits \
              for the first new event.",
             json!({"type": "object", "properties": {
@@ -160,8 +160,9 @@ pub fn tools() -> Vec<ToolSpec> {
             "Control time. action: status; realtime (the game runs on its own clock, fair against a human); \
              pause (commander's pause: the sim waits for you); advance {ticks, default 50, max 600, until} \
              (in pause mode the sim runs that far and stops; in realtime you wait that long). It stops early on \
-             any event kind listed in until (default: under_attack, enemy_spotted, units_lost, building_lost, \
-             choice, objective_done, mission_over, player_said; [] never stops early). \
+             any event kind listed in until (default: hero_under_attack, under_attack, enemy_spotted, units_lost, \
+             building_lost, choice, objective_done, mission_over, player_said). A list you give replaces the default \
+             but always keeps hero_under_attack; [] never stops early. \
              speed {speed: 0.25-8} for realtime.",
             json!({"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["status", "realtime", "pause", "advance", "speed"]},
@@ -399,13 +400,21 @@ pub fn observe(world: &mut World, with_map: bool) -> Value {
     out
 }
 
-/// Named heroes by unit id: "Kelpie (must survive)".
+/// Named heroes by unit id: "Kelpie, must survive, 24/120 HP". A hero's
+/// stats differ from its base kind's row in cc://units.
 fn hero_tags(world: &mut World) -> Vec<(u64, String)> {
-    let mut q = world.query::<(Entity, &HeroIdentity)>();
+    let mut q = world.query::<(Entity, &HeroIdentity, &cc_core::components::Health)>();
     q.iter(world)
-        .map(|(e, h)| {
-            let name = format!("{:?}", h.hero_id);
-            let tag = if h.mission_critical { format!("{name} (must survive)") } else { name };
+        .map(|(e, h, hp)| {
+            let mut tag = format!("{:?}", h.hero_id);
+            if h.mission_critical {
+                tag.push_str(", must survive");
+            }
+            tag.push_str(&format!(
+                ", {}/{} HP",
+                hp.current.to_num::<f64>().round(),
+                hp.max.to_num::<f64>().round()
+            ));
             (EntityId::from_entity(e).0, tag)
         })
         .collect()
@@ -1126,7 +1135,8 @@ fn time(host: &dyn GameHost, cursor: &EventCursor, args: &Value) -> ToolOutput {
 }
 
 /// Event kinds that stop `time(advance)` early unless the caller says otherwise.
-pub const DEFAULT_STOPS: [&str; 8] = [
+pub const DEFAULT_STOPS: [&str; 9] = [
+    "hero_under_attack",
     "under_attack",
     "enemy_spotted",
     "units_lost",
@@ -1148,7 +1158,12 @@ fn advance(host: &dyn GameHost, cursor: &EventCursor, ticks: u64, until: &[Strin
         return ToolOutput::error("the game did not answer");
     };
     let target = start + ticks;
-    let until: Vec<String> = until.to_vec();
+    let mut until: Vec<String> = until.to_vec();
+    // A hero the mission needs alive being hit always stops time, unless
+    // the caller asked never to stop (`until: []`).
+    if !until.is_empty() && !until.iter().any(|k| k == "hero_under_attack") {
+        until.push("hero_under_attack".into());
+    }
     // The first event since the start that stops the advance.
     let stopper = move |w: &mut World| {
         w.resource::<CommanderEvents>()

@@ -2264,7 +2264,7 @@ pub fn run_script(
 
         // Execute script
         let value: LuaValue = lua.load(source).eval()?;
-        returned = lua_to_json(&lua, value);
+        returned = lua_to_json(value);
 
         Ok(())
     });
@@ -2276,20 +2276,56 @@ pub fn run_script(
     Ok((ctx.take_commands(), returned))
 }
 
-/// A Lua value as JSON. Empty tables become `[]`; whole numbers become JSON
-/// integers (Lua numbers are floats, and an id read back as `8589924912.0`
-/// is no longer the id); values JSON cannot hold become their `tostring`.
-fn lua_to_json(lua: &Lua, value: LuaValue) -> serde_json::Value {
-    let json = match &value {
-        LuaValue::Nil => serde_json::Value::Null,
-        LuaValue::Table(t) if t.is_empty() => serde_json::Value::Array(vec![]),
-        _ => lua
-            .from_value::<serde_json::Value>(value.clone())
-            .unwrap_or_else(|_| {
-                serde_json::Value::String(value.to_string().unwrap_or_else(|_| "<value>".into()))
-            }),
-    };
-    integral_numbers(json)
+/// A Lua value as JSON. A table whose keys are exactly 1..n is an array;
+/// any other table is an object with string keys, so a mixed table keeps
+/// every entry. Whole numbers become JSON integers (Lua numbers are floats,
+/// and an id read back as `8589924912.0` is no longer the id); values JSON
+/// cannot hold become their `tostring`.
+fn lua_to_json(value: LuaValue) -> serde_json::Value {
+    integral_numbers(lua_value_to_json(value, 0))
+}
+
+fn lua_value_to_json(value: LuaValue, depth: usize) -> serde_json::Value {
+    use serde_json::Value;
+    match value {
+        LuaValue::Nil => Value::Null,
+        LuaValue::Boolean(b) => Value::Bool(b),
+        LuaValue::Integer(i) => Value::from(i),
+        LuaValue::Number(n) => serde_json::Number::from_f64(n).map_or(Value::Null, Value::Number),
+        LuaValue::String(s) => Value::String(s.to_string_lossy().to_string()),
+        LuaValue::Table(t) if depth < 32 => {
+            let pairs: Vec<(LuaValue, LuaValue)> = t.pairs().filter_map(Result::ok).collect();
+            let n = pairs.len();
+            let is_array = pairs.iter().all(|(k, _)| match k {
+                LuaValue::Integer(i) => *i >= 1 && (*i as usize) <= n,
+                LuaValue::Number(f) => f.fract() == 0.0 && *f >= 1.0 && (*f as usize) <= n,
+                _ => false,
+            });
+            if is_array {
+                let mut items = vec![Value::Null; n];
+                for (k, v) in pairs {
+                    let i = match k {
+                        LuaValue::Integer(i) => i as usize,
+                        LuaValue::Number(f) => f as usize,
+                        _ => unreachable!("checked above"),
+                    };
+                    items[i - 1] = lua_value_to_json(v, depth + 1);
+                }
+                Value::Array(items)
+            } else {
+                let mut map = serde_json::Map::new();
+                for (k, v) in pairs {
+                    let key = match &k {
+                        LuaValue::String(s) => s.to_string_lossy().to_string(),
+                        other => other.to_string().unwrap_or_else(|_| "?".into()),
+                    };
+                    map.insert(key, lua_value_to_json(v, depth + 1));
+                }
+                Value::Object(map)
+            }
+        }
+        other => Value::String(other.to_string().unwrap_or_else(|_| "<value>".into())),
+    }
 }
 
 fn integral_numbers(v: serde_json::Value) -> serde_json::Value {

@@ -245,15 +245,19 @@ fn local_profile_hand_holds() {
     let host = skirmish_host();
     let c = host.commander(Profile::Local);
     let text = ok(c.call("get_situation", &json!({})));
-    assert!(text.as_str().unwrap().contains("Hisser"));
+    let mine = host.with_sim(|s| s.snapshot(0).my_units[2].id.0);
+    // Found by the scripted local caller: get_situation said "use the ids"
+    // but listed none.
+    assert!(text.as_str().unwrap().contains(&format!("{mine} ")), "{text}");
     let e = err(c.call("move_units", &json!({"x": 3})));
     assert!(e.contains("unit_ids") && e.contains("Call it like this"), "{e}");
     let enemy_id = host.with_sim(|s| s.snapshot(1).my_units[0].id.0);
     let e = err(c.call("move_units", &json!({"unit_ids": [enemy_id], "x": 3, "y": 3})));
-    assert!(e.contains("not one of your units"), "{e}");
-    let mine = host.with_sim(|s| s.snapshot(0).my_units[2].id.0);
-    let out = ok(c.call("move_units", &json!({"unit_ids": [mine], "x": 20, "y": 20})));
+    assert!(e.contains("none of those units are yours"), "{e}");
+    // An id that is gone is dropped, not fatal (a small model reuses lists).
+    let out = ok(c.call("move_units", &json!({"unit_ids": [mine, enemy_id], "x": 20, "y": 20})));
     assert_eq!(out["orders_given"], 1);
+    assert_eq!(out["skipped_dead_or_not_yours"][0], enemy_id);
     let waited = ok(c.call("wait", &json!({"ticks": 30})));
     assert!(waited.as_str().unwrap().starts_with("Time passed"));
     assert!(err(c.call("fly", &json!({}))).contains("get_situation"));
@@ -390,4 +394,17 @@ fn advance_stops_when_danger_appears() {
     assert!(out["tick"].as_u64().unwrap() < 600);
     let out = ok(c.call("time", &json!({"action": "advance", "ticks": 40, "until": []})));
     assert!(out.get("stopped_by").is_none(), "until [] never stops early: {out}");
+}
+
+/// Found by Claude retrying the prologue: a table with list entries and a
+/// string key came back without the string key.
+#[test]
+fn query_keeps_every_entry_of_a_mixed_table() {
+    let c = skirmish_host().commander(Profile::Frontier);
+    let out = ok(c.call("query", &json!({"lua": "local t = {10, 20}; t.name = 'x'; return {list = {1, 2, 3}, mixed = t, empty = {}}"})));
+    let r = &out["result"];
+    assert_eq!(r["list"], json!([1, 2, 3]));
+    assert_eq!(r["mixed"]["name"], "x");
+    assert_eq!(r["mixed"]["1"], 10);
+    assert_eq!(r["empty"], json!([]));
 }

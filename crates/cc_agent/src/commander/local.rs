@@ -13,7 +13,7 @@ use super::host::{GameHost, with_world};
 use super::session::{CommanderSession, ensure_resources};
 use super::{ToolOutput, ToolSpec};
 use crate::mcp_tools;
-use crate::snapshot::{snapshot_from_world, summarize_snapshot};
+use crate::snapshot::{GameStateSnapshot, snapshot_from_world};
 use crate::tool_tier::{ToolRegistry, ToolTier};
 
 pub const INSTRUCTIONS: &str = "You control the cat army in ClawedCommand. \
@@ -123,7 +123,7 @@ pub fn call(host: &dyn GameHost, cursor: &EventCursor, name: &str, args: &Value)
             return match with_world(host, |w| {
                 ensure_resources(w);
                 let player = w.resource::<CommanderSession>().player_id;
-                summarize_snapshot(&snapshot_from_world(w, player).fog_filtered())
+                situation(&snapshot_from_world(w, player).fog_filtered())
             }) {
                 Ok(text) => ToolOutput::text(text),
                 Err(e) => ToolOutput::error(e),
@@ -181,18 +181,22 @@ fn run_registry_tool(world: &mut World, name: &str, args: &Value) -> Result<Valu
     if let Some(err) = result.get("error").and_then(Value::as_str) {
         return Err(err.to_string());
     }
-    // Only your own living units take orders.
-    for cmd in &cmds {
-        if let Some(ids) = cmd.unit_ids() {
-            for id in ids {
-                if !snap.my_units.iter().any(|u| u.id == *id && !u.is_dead) {
-                    return Err(format!(
-                        "unit {} is not one of your units. Call get_situation for your unit ids.",
-                        id.0
-                    ));
-                }
-            }
+    // Only your own living units take orders. Ids that died since the model
+    // last looked are dropped, not fatal: a small model reuses old lists.
+    let mine = |id: &cc_core::commands::EntityId| snap.my_units.iter().any(|u| u.id == *id && !u.is_dead);
+    let mut skipped: Vec<u64> = Vec::new();
+    let mut cmds = cmds;
+    for cmd in cmds.iter_mut() {
+        if let Some(ids) = unit_ids_mut(cmd) {
+            skipped.extend(ids.iter().filter(|id| !mine(id)).map(|id| id.0));
+            ids.retain(|id| mine(id));
         }
+    }
+    cmds.retain(|c| c.unit_ids().is_none_or(|ids| !ids.is_empty()));
+    if cmds.is_empty() && !skipped.is_empty() {
+        return Err(format!(
+            "none of those units are yours and alive ({skipped:?}). Call get_situation for your unit ids."
+        ));
     }
     let n = cmds.len();
     let mut queue = world.resource_mut::<CommandQueue>();
@@ -203,8 +207,87 @@ fn run_registry_tool(world: &mut World, name: &str, args: &Value) -> Result<Valu
         Value::Object(_) if n > 0 => {
             let mut r = result;
             r["orders_given"] = json!(n);
+            if !skipped.is_empty() {
+                r["skipped_dead_or_not_yours"] = json!(skipped);
+            }
             r
         }
         other => other,
     })
+}
+
+fn unit_ids_mut(cmd: &mut cc_core::commands::GameCommand) -> Option<&mut Vec<cc_core::commands::EntityId>> {
+    use cc_core::commands::GameCommand as C;
+    match cmd {
+        C::Move { unit_ids, .. }
+        | C::Stop { unit_ids }
+        | C::Select { unit_ids }
+        | C::Attack { unit_ids, .. }
+        | C::AttackMove { unit_ids, .. }
+        | C::HoldPosition { unit_ids }
+        | C::GatherResource { unit_ids, .. }
+        | C::SetControlGroup { unit_ids, .. } => Some(unit_ids),
+        _ => None,
+    }
+}
+
+/// What a small model needs to act, with every id it can use.
+fn situation(snap: &GameStateSnapshot) -> String {
+    use std::fmt::Write;
+    let r = &snap.my_resources;
+    let secs = snap.tick / 10;
+    let mut s = format!(
+        "Time {}:{:02} (tick {}). Food {}, GPU {}, supply {}/{}.\n",
+        secs / 60,
+        secs % 60,
+        snap.tick,
+        r.food,
+        r.gpu_cores,
+        r.supply,
+        r.supply_cap
+    );
+    let hp = |c: cc_core::math::Fixed, m: cc_core::math::Fixed| {
+        (c.to_num::<f64>() / m.to_num::<f64>().max(1.0) * 100.0).round()
+    };
+    let units: Vec<String> = snap
+        .my_units
+        .iter()
+        .filter(|u| !u.is_dead)
+        .take(40)
+        .map(|u| format!("{} {} at {},{} {}%", u.id.0, u.kind, u.pos.x, u.pos.y, hp(u.health_current, u.health_max)))
+        .collect();
+    let _ = writeln!(s, "Your units (id kind position hp): {}", if units.is_empty() { "none".into() } else { units.join("; ") });
+    let enemies: Vec<String> = snap
+        .enemy_units
+        .iter()
+        .filter(|u| !u.is_dead)
+        .take(30)
+        .map(|u| format!("{} {} at {},{} {}%", u.id.0, u.kind, u.pos.x, u.pos.y, hp(u.health_current, u.health_max)))
+        .collect();
+    let _ = writeln!(s, "Enemies you see: {}", if enemies.is_empty() { "none".into() } else { enemies.join("; ") });
+    let buildings: Vec<String> = snap
+        .my_buildings
+        .iter()
+        .map(|b| format!("{} {} at {},{}{}", b.id.0, b.kind, b.pos.x, b.pos.y, if b.under_construction { " (building)" } else { "" }))
+        .collect();
+    let _ = writeln!(s, "Your buildings: {}", if buildings.is_empty() { "none".into() } else { buildings.join("; ") });
+    let enemy_buildings: Vec<String> = snap
+        .enemy_buildings
+        .iter()
+        .map(|b| format!("{} {} at {},{}", b.id.0, b.kind, b.pos.x, b.pos.y))
+        .collect();
+    if !enemy_buildings.is_empty() {
+        let _ = writeln!(s, "Enemy buildings you see: {}", enemy_buildings.join("; "));
+    }
+    let deposits: Vec<String> = snap
+        .resource_deposits
+        .iter()
+        .filter(|d| d.remaining > 0)
+        .take(10)
+        .map(|d| format!("{} {} at {},{}", d.id.0, d.resource_type, d.pos.x, d.pos.y))
+        .collect();
+    if !deposits.is_empty() {
+        let _ = writeln!(s, "Deposits: {}", deposits.join("; "));
+    }
+    s
 }
