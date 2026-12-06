@@ -937,6 +937,26 @@ mod tests {
         out
     }
 
+    /// Regression: the dialogue box sat under the fade overlay, so a line spoken over black
+    /// (Le Chat opening "You Are a Cat") was an invisible box the player had to click through.
+    #[test]
+    fn dialogue_draws_over_the_fade_and_under_cards() {
+        let mut app = App::new();
+        app.add_systems(Startup, (|mut c: Commands| spawn_overlays(&mut c), crate::ui::dialogue::spawn_dialogue));
+        app.update();
+        let z = |app: &mut App, f: fn(&World, Entity) -> bool| -> i32 {
+            let mut q = app.world_mut().query::<(Entity, &ZIndex)>();
+            let w = app.world();
+            q.iter(w).find(|(e, _)| f(w, *e)).map(|(_, z)| z.0).expect("node")
+        };
+        let fade = z(&mut app, |w, e| w.get::<FadeOverlay>(e).is_some());
+        let card = z(&mut app, |w, e| w.get::<CardNode>(e).is_some());
+        let choice = z(&mut app, |w, e| w.get::<ChoiceRoot>(e).is_some());
+        let dialogue = z(&mut app, |w, e| w.get::<crate::ui::dialogue::DialogueRoot>(e).is_some());
+        assert!(dialogue > fade, "dialogue {dialogue} under the fade {fade}");
+        assert!(dialogue < card && dialogue < choice);
+    }
+
     #[test]
     fn the_strait_keeps_its_minimap_and_ai_panel() {
         use Visibility::{Hidden as H, Inherited as I};

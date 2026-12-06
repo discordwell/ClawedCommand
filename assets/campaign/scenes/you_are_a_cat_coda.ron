@@ -1,0 +1,15 @@
+#![enable(implicit_some)]
+(
+    hero: KellFisher,
+    decor: [
+        // BEGIN GENERATED DECOR (tools/gen_you_are_a_cat.py --write)
+        (pos: (x: 5, y: 3), sprite: Some("sprites/dream/vending_machine.png"), scale: 0.4),
+        (pos: (x: 7, y: 3), sprite: Some("sprites/dream/coffee_machine.png"), scale: 0.35),
+        (pos: (x: 10, y: 3), sprite: Some("sprites/dream/microwave.png"), scale: 0.35),
+        (pos: (x: 4, y: 10), sprite: Some("sprites/dream/couch.png"), scale: 0.4),
+        (pos: (x: 9, y: 9), sprite: Some("sprites/dream/mess_table.png"), scale: 0.4),
+        (pos: (x: 13, y: 3), sprite: Some("sprites/dream/bulletin_board.png"), scale: 0.35),
+        (pos: (x: 19, y: 6), sprite: Some("sprites/dream/office_door.png"), scale: 0.35),
+        // END GENERATED DECOR
+    ],
+)

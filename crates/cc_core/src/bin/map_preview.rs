@@ -31,7 +31,7 @@ fn terrain_color(terrain: TerrainType, elevation: u8) -> (u8, u8, u8) {
         TerrainType::Boardwalk => (150, 112, 74),
         TerrainType::Asphalt => (70, 72, 78),
         TerrainType::Steps => (170, 166, 158),
-        TerrainType::Facade => (196, 150, 160),
+        TerrainType::Facade => (150, 136, 134),
     };
 
     // Brighten by elevation

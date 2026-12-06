@@ -341,20 +341,14 @@ fn terrain_pixel(terrain: TerrainType, px: usize, py: usize, variant: u8) -> (u8
             )
         }
         TerrainType::Asphalt => {
-            // Dark tarmac with grit and a pale lane dash down the tile's long axis.
+            // Dark tarmac with grit and pale aggregate specks.
             let grit = ((noise as i16) - 128) / 12;
             let speck = if fine > 246 { 22i16 } else { 0 };
-            let on_axis = (py as i16 - 16).abs() <= 1;
-            let dash = on_axis && (px % 32) >= 8 && (px % 32) < 22;
-            if dash {
-                (214, 206, 170)
-            } else {
-                (
-                    clamp_u8(72 + grit + speck),
-                    clamp_u8(74 + grit + speck),
-                    clamp_u8(80 + grit + speck),
-                )
-            }
+            (
+                clamp_u8(72 + grit + speck),
+                clamp_u8(74 + grit + speck),
+                clamp_u8(80 + grit + speck),
+            )
         }
         TerrainType::Steps => {
             // Concrete treads: a bright nosing and a shadowed riser every 6px.
@@ -373,18 +367,18 @@ fn terrain_pixel(terrain: TerrainType, px: usize, py: usize, variant: u8) -> (u8
             )
         }
         TerrainType::Facade => {
-            // Painted clapboard: horizontal boards with a dark lap line every 4px,
-            // and white trim at the tile's crown.
-            let lap = if py % 4 == 3 { -34i16 } else { 0 };
-            let trim = py < 3;
-            let grain = ((fine as i16) - 128) / 20;
+            // A city block seen from above: weathered clapboard in a dusty rose-grey,
+            // a dark lap line every 4px, a pale trim along the crown.
+            let lap = if py % 4 == 3 { -18i16 } else { 0 };
+            let trim = py < 2;
+            let grain = ((fine as i16) - 128) / 22;
             if trim {
-                (238, 232, 222)
+                (206, 200, 192)
             } else {
                 (
-                    clamp_u8(204 + grain + lap),
-                    clamp_u8(156 + grain + lap),
-                    clamp_u8(166 + grain + lap),
+                    clamp_u8(150 + grain + lap),
+                    clamp_u8(136 + grain + lap),
+                    clamp_u8(134 + grain + lap),
                 )
             }
         }

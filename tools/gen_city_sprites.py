@@ -930,6 +930,46 @@ def card_striver_ad():
     vignette(img, 70).save(CARDS / "striver_ad.png")
 
 
+def card_bay_map():
+    """The wall in Felix's room: the Bay as a dark map, green paws blooming out of Mission
+    Bay, then blue dots, then orange, then three more colours."""
+    img, d = card_canvas("0d1420", "0a0f18")
+    land = (34, 40, 50)
+    # A rough Bay: the peninsula, the East Bay, the water between.
+    d.polygon([(0, 0), (520, 0), (560, 160), (600, 330), (640, 520), (700, 720), (0, 720)], fill=land)
+    d.polygon([(760, 0), (1280, 0), (1280, 720), (900, 720), (860, 520), (820, 300), (780, 120)], fill=land)
+    d.polygon([(620, 90), (700, 80), (720, 140), (640, 150)], fill=land)  # an island
+    for i in range(0, 1280, 64):
+        d.line([(i, 0), (i, 720)], fill=(22, 28, 38), width=1)
+    for j in range(0, 720, 64):
+        d.line([(0, j), (1280, j)], fill=(22, 28, 38), width=1)
+
+    def paw(x, y, r, col):
+        d.ellipse([x - r, y - r * 0.8, x + r, y + r * 0.8], fill=col)
+        for dx, dy in ((-0.9, -1.1), (-0.3, -1.5), (0.3, -1.5), (0.9, -1.1)):
+            d.ellipse([x + dx * r - r * 0.32, y + dy * r - r * 0.32, x + dx * r + r * 0.32, y + dy * r + r * 0.32], fill=col)
+
+    origin = (560, 250)  # Mission Bay
+    green = (60, 200, 100)
+    for k in range(60):
+        ang = k * 2.39996
+        rad = 14 * math.sqrt(k) * 4.2
+        paw(origin[0] + math.cos(ang) * rad, origin[1] + math.sin(ang) * rad * 0.9, 7 if k else 12, green)
+    for (cx, cy, col, n) in (
+        (980, 260, (70, 140, 230), 40),
+        (900, 560, (240, 150, 50), 36),
+        (300, 520, (200, 80, 200), 26),
+        (1120, 120, (230, 220, 80), 22),
+        (220, 160, (120, 220, 220), 22),
+    ):
+        for k in range(n):
+            ang = k * 2.39996
+            rad = 11 * math.sqrt(k) * 3.4
+            x, y = cx + math.cos(ang) * rad, cy + math.sin(ang) * rad * 0.9
+            d.ellipse([x - 5, y - 5, x + 5, y + 5], fill=col)
+    vignette(img, 100).save(CARDS / "bay_map.png")
+
+
 def cards():
     CARDS.mkdir(parents=True, exist_ok=True)
     card_sun_on_floorboards()
@@ -939,6 +979,7 @@ def cards():
     card_ferry_leaving()
     card_perch()
     card_striver_ad()
+    card_bay_map()
 
 
 def main():
