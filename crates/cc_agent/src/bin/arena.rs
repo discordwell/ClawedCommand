@@ -214,6 +214,7 @@ fn main() {
             script_budget: 500,
             extra_spawns,
             starting_entities: true,
+            ..Default::default()
         };
 
         print!("Seed {seed}: ");
