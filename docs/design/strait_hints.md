@@ -25,30 +25,29 @@ lane. Each level adds the next trick. The client screenshot demo
 
 ## Results (default config, seeds 1 to 30)
 
-| Level | Adds | Wins | Win rate | Losses | Tankers sunk by missiles / shore fire / shaheeds (all games) |
-|---|---|---|---|---|---|
-| 0 | naive | 0/30 | 0% | tankers 30 | 74 / 76 / 0 |
-| 1 | Kill the launchers | 1/30 | 3% | tankers 29 | 52 / 97 / 0 |
-| 2 | Hunt the soldiers | 16/30 | 53% | tankers 14 | 26 / 108 / 0 |
-| 3 | Hold and guard | 22/30 | 73% | base 7, tankers 1 | 3 / 103 / 0 |
-| 4 | Swarm the AA, rebuild | 29/30 | 97% | base 1 | 0 / 116 / 0 |
+| Level | Adds | Wins | Win rate | Avg through (wins) | Avg through (all games) | Losses | Tankers sunk by missiles / shore fire / shaheeds (all games) |
+|---|---|---|---|---|---|---|---|
+| 0 | naive | 0/30 | 0% | - | 0.0 | tankers 30 | 26 / 124 / 0 |
+| 1 | Kill the launchers | 0/30 | 0% | - | 0.0 | tankers 30 | 13 / 137 / 0 |
+| 2 | Hunt the soldiers | 7/30 | 23% | 9.6 | 3.1 | tankers 23 | 38 / 94 / 0 |
+| 3 | Hold and guard | 13/30 | 43% | 11.8 | 5.8 | base 6, tankers 11 | 5 / 57 / 0 |
+| 4 | Swarm the AA, rebuild | 29/30 | 97% | 11.7 | 11.3 | tankers 1 | 1 / 12 / 0 |
 
-Each trick on its own (naive player plus that trick only): kill the launchers
-1/30, hunt the soldiers 0/30, hold and guard 0/30, swarm the AA 0/30. The
-launchers come first because nothing else wins without them; the soldiers come
-second because, once the missiles stop, shore fire sinks the convoy.
+Each trick on its own (naive player plus that trick only) wins 0/30. The first
+two tricks are a pair: neither wins alone, and together they win 7 of 30.
+Launchers come first because missiles are the threat a new player sees (bright
+trails from the coast); shore fire comes second because once the missiles are
+handled it sinks nearly every lost tanker.
 
-So: a naive player loses every time. The first two tricks win half the games,
-the first three about three in four, and all four nearly every game. Trick 3
-moves the losses from sunk tankers to the base. Trick 4 removes most of those:
-without it the AA shoot down about 7 of the 20 drones during the wait (with it,
-the AA die and the fleet is back to about 19 by launch, counting rebuilds), and
-the base falls in 7 games instead of 1.
+So: a naive player loses every time, and so does a player who only kills
+launchers. The first two tricks win about one game in four, the first three
+about four in ten, and all four nearly every game. Trick 3 moves the losses from
+sunk tankers to the base. Trick 4 clears the AA, so the fleet stays near full
+strength through the wait and the base never falls.
 
-Every win in this table ends at exactly 8 of 12: the policy never finds the
-soldiers that dig in beside the lane outside its hunters' sight, and they sink
-4 tankers. A player who pauses the convoy (`Enter` again) after a loss and
-sweeps the lane can do better; the policy does not.
+Wins are not all alike: a player with every trick usually gets 11 or 12 tankers
+through. Shore fire reaches all three tanker lanes, so the losses fall wherever
+the soldiers were left alive, not always on the top lane.
 
 ## What sinks a convoy
 
@@ -57,14 +56,15 @@ sweeps the lane can do better; the policy does not.
   for 7 seconds per cycle. Patriots at Dubai shoot down missiles within 90 tiles
   of the base, which reaches the lane from x 0 to about x 137 of 300: a bit
   under the western half.
-- **Shore fire.** Fourteen soldiers walk south from the shore, dig in beside the lane
-  (y 28), and hit any tanker within 2 tiles every 10 seconds. Tankers have 3 HP.
+- **Shore fire.** Nine soldiers walk south from the shore, dig in beside the lane
+  (y 28), and hit any tanker within 3.5 tiles every 10 seconds. That reaches all
+  three tanker lanes (y 29, 30 and 31). Tankers have 3 HP.
   A trickle of reinforcements adds more.
 - **AA.** Three AA drones hunt the nearest drone. One locks on, and a drone
   without a ready flare dies about 6 seconds later. Three drones with flares
   ready inside its red circle overwhelm it.
 - **The base.** While the convoy waits, every missile and shaheed goes for
-  Dubai (12 HP). With Patriots on all targets, the shaheeds burn the 14 Patriots
+  Dubai (16 HP). With Patriots on all targets, the shaheeds burn the 14 Patriots
   and the base falls in about two minutes.
 
 The mission fails when 5 tankers are lost (8 of 12 can no longer arrive) or the

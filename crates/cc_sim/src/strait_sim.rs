@@ -1615,6 +1615,38 @@ mod tests {
         assert!(state.tankers_spawned >= 1);
     }
 
+    /// Regression: soldiers dug in at y 28 reached only lane 29, so the top
+    /// lane was always shot up, the other two never, and every win ended at
+    /// exactly 8 of 12. Shore fire must reach all three lanes.
+    #[test]
+    fn shore_fire_reaches_every_lane() {
+        let config = StraitConfig {
+            deployed_launchers: 0,
+            deployed_aa: 0,
+            deployed_soldiers: 0,
+            deployed_shaheeds: 0,
+            reinforcement_batch: (0, 0, 0, 0),
+            total_tankers: 3,
+            min_tankers_win: 3,
+            tanker_hp: 100,
+            soldier_attack_cooldown: 0,
+            ..StraitConfig::default()
+        };
+        let (mut world, mut schedule) = build_headless_world(config.clone());
+        world.spawn((
+            StraitSoldier { phase: SoldierPhase::Engaged, hp: 1, entity_id: 999, attack_cooldown: 0 },
+            StraitPos::new(60.0, config.soldier_engage_y),
+        ));
+        world.resource_mut::<StraitCommands>().0.push(StraitCommand::LaunchAllBoats);
+        for _ in 0..2_000 {
+            schedule.run(&mut world);
+        }
+        let mut q = world.query::<&StraitTanker>();
+        let mut hit: Vec<(i32, bool)> = q.iter(&world).map(|t| (t.lane_y, t.hp < 100)).collect();
+        hit.sort();
+        assert_eq!(hit, vec![(29, true), (30, true), (31, true)], "(lane, hit by shore fire)");
+    }
+
     #[test]
     fn predeployed_shaheeds_target_base_when_convoy_held() {
         let config = StraitConfig {

@@ -24,9 +24,9 @@ fn main() {
         base[k] = v;
     }
     let base: StraitConfig = serde_json::from_value(base).expect("overrides fit the config");
-    println!("| Level | Adds | Wins | Win rate | Avg arrived | Losses | Tankers sunk by missiles / shore fire / shaheeds |");
-    println!("|---|---|---|---|---|---|---|");
-    let results: Vec<Vec<(Option<StraitOutcome>, LossCauses)>> = std::thread::scope(|scope| {
+    println!("| Level | Adds | Wins | Win rate | Avg through (wins) | Avg through (all games) | Losses | Tankers sunk by missiles / shore fire / shaheeds |");
+    println!("|---|---|---|---|---|---|---|---|");
+    let results: Vec<Vec<(Option<StraitOutcome>, LossCauses, u32)>> = std::thread::scope(|scope| {
         let handles: Vec<_> = (0..=LADDER.len())
             .map(|level| {
                 let base = base.clone();
@@ -45,9 +45,11 @@ fn main() {
     for (level, outcomes) in results.into_iter().enumerate() {
         let mut wins = 0;
         let mut arrived_sum = 0u32;
+        let mut through_all = 0u32;
         let mut losses: BTreeMap<&str, u32> = BTreeMap::new();
         let mut sunk = LossCauses::default();
-        for (outcome, causes) in outcomes {
+        for (outcome, causes, through) in outcomes {
+            through_all += through;
             sunk.missiles += causes.missiles;
             sunk.soldiers += causes.soldiers;
             sunk.shaheeds += causes.shaheeds;
@@ -65,8 +67,9 @@ fn main() {
         let avg = if wins > 0 { format!("{:.1}", arrived_sum as f32 / wins as f32) } else { "-".into() };
         let loss_str: Vec<String> = losses.iter().map(|(k, v)| format!("{k} {v}")).collect();
         println!(
-            "| {level} | {adds} | {wins}/{seeds} | {:.0}% | {avg} | {} | {} / {} / {} |",
+            "| {level} | {adds} | {wins}/{seeds} | {:.0}% | {avg} | {:.1} | {} | {} / {} / {} |",
             100.0 * wins as f32 / seeds as f32,
+            through_all as f32 / seeds as f32,
             loss_str.join(", "),
             sunk.missiles,
             sunk.soldiers,
@@ -76,22 +79,20 @@ fn main() {
 
     // Each trick on its own, to check the ladder order.
     println!();
-    println!("| Naive player plus only | Wins |");
-    println!("|---|---|");
+    println!("| Naive player plus only | Wins | Avg tankers through (all games) |");
+    println!("|---|---|---|");
     for trick in LADDER {
-        let wins = std::thread::scope(|scope| {
+        let games: Vec<_> = std::thread::scope(|scope| {
             let handles: Vec<_> = (1..=seeds)
                 .map(|seed| {
                     let config = StraitConfig { seed, ..base.clone() };
-                    scope.spawn(move || play(config, HumanPolicy::with_tricks(&[trick]), 20_000).0)
+                    scope.spawn(move || play(config, HumanPolicy::with_tricks(&[trick]), 20_000))
                 })
                 .collect();
-            handles
-                .into_iter()
-                .map(|h| h.join().expect("seed thread"))
-                .filter(|o| matches!(o, Some(StraitOutcome::Win { .. })))
-                .count()
+            handles.into_iter().map(|h| h.join().expect("seed thread")).collect()
         });
-        println!("| {trick:?} | {wins}/{seeds} |");
+        let wins = games.iter().filter(|(o, _, _)| matches!(o, Some(StraitOutcome::Win { .. }))).count();
+        let through: u32 = games.iter().map(|(_, _, arrived)| arrived).sum();
+        println!("| {trick:?} | {wins}/{seeds} | {:.1} |", through as f32 / seeds as f32);
     }
 }

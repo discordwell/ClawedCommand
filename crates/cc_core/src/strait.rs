@@ -320,6 +320,8 @@ pub struct StraitConfig {
 
     // -- Enemy: Soldiers --
     pub soldier_speed: f32,
+    /// From the dig-in row (`soldier_engage_y`, y 28) this must exceed 3 to
+    /// reach the far tanker lane (y 31); lanes are 29, 30 and 31.
     pub soldier_danger_range: f32,
     pub soldier_attack_cooldown: u32,
     /// Soldiers stop and dig in at this row, beside the shipping lane.
@@ -399,7 +401,7 @@ impl Default for StraitConfig {
             initial_patriots: 14,
             patriot_range: 90.0,
 
-            base_hp: 12,
+            base_hp: 16,
             base_x: 50,
             base_y: 50,
 
@@ -411,7 +413,7 @@ impl Default for StraitConfig {
             aa_swarm_threshold: 3,
 
             soldier_speed: 0.03,
-            soldier_danger_range: 2.0,
+            soldier_danger_range: 3.5,
             soldier_attack_cooldown: 100,
             soldier_engage_y: 28.0,
 
@@ -422,7 +424,7 @@ impl Default for StraitConfig {
 
             deployed_launchers: 5,
             deployed_aa: 3,
-            deployed_soldiers: 14,
+            deployed_soldiers: 9,
             deployed_shaheeds: 14,
 
             reinforcement_interval: 600,

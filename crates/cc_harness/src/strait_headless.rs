@@ -119,7 +119,7 @@ pub fn play(
     config: StraitConfig,
     mut policy: cc_agent::strait_policy::HumanPolicy,
     max_ticks: u64,
-) -> (Option<StraitOutcome>, LossCauses) {
+) -> (Option<StraitOutcome>, LossCauses, u32) {
     let mut sim = StraitHeadlessSim::new(config);
     for _ in 0..max_ticks {
         if sim.state().mission_tick % cc_agent::strait_policy::DECISION_TICKS == 0 {
@@ -133,5 +133,5 @@ pub fn play(
             break;
         }
     }
-    (sim.outcome(), sim.state().lost_to)
+    (sim.outcome(), sim.state().lost_to, sim.state().tankers_arrived)
 }
