@@ -79,12 +79,21 @@ all your units.
 units you have and the catGPT roster ("hisers" -> hisser, "cat napper" -> catnapper, "chunks" -> chonk).
 
 **Safety rule**: in front of the verb, a word must name units or be a lead-in (`hey`, `okay`,
-`please`, `uh`, `now`, `let's`). Anything else is a unit name we failed to hear, so the command
-does nothing and the panel says `didn't catch "<word>"`. That covers pronouns and small words
-Whisper writes for a name ("hissers attack" comes back as "This is attack."), and a determiner
-with no name after it ("yowlers attack" as "your attack"); "the hissers" and "you guys" still
-work. A misheard name never widens a command to all units. A unit name you have none of, or an
-empty control group, does nothing either.
+`alright`, `please`, `uh`, `um`, `oh`, `no`, `quick`). Anything else is a unit name we failed to
+hear, so the command does nothing and the panel says `didn't catch "<word>"`. That covers
+pronouns and small words Whisper writes for a name ("hissers attack" comes back as "This is
+attack.", "yowlers retreat" as "North, retreat.", "yowlers move east" as "Now let's move
+east."), a direction, a number with no "group" in front ("two attack"), `except`, and a
+determiner with no name after it ("yowlers attack" as "your attack"). "The hissers", "you guys"
+and "Nuisance is fall back" (Whisper's split of "nuisances") still work. Only the first unit name
+counts: "hissers and chonks attack" sends the hissers.
+`let's` and `now` are not lead-ins: Whisper writes them for the "-lers" and first syllable of
+yowlers and pawdlers, so "let's attack" is refused; say "attack". A second, different verb means
+the first was a misheard name ("pawdlers gather" heard as "Hold. Let's gather."): the first verb
+counts as an unheard name and the second is the order. "Hold your fire", "stop moving", "cease
+fire" and "attack move" are single orders. A misheard name never widens a command to all units;
+`tests/voice_transcripts.rs` holds every Whisper transcript the benches recorded to that. A unit
+name you have none of, or an empty control group, does nothing either.
 
 ## How it works
 
@@ -164,6 +173,9 @@ Tests in `crates/cc_voice`:
   a message when no model is present.
 - `tests/voice_intent.rs` drives `voice_intent_system` with text, including regressions for
   plural names, misheard names, digit groups, retreat synonyms and buff stacking.
+- `tests/voice_transcripts.rs` parses every transcript in `bench/heard.tsv` (the text Whisper
+  wrote in every bench run, with the command the speaker meant): none may become an order for
+  more units than were named, and each row marked `ok` must keep parsing to its command.
 - `tests/voice_only_mission.rs` loads act3_m12 and checks the fallback.
 - Unit tests cover the tokenizer, endpointer, grammar matcher, WAV reader and config.
 
@@ -171,7 +183,7 @@ Text injection for other harnesses: write `cc_voice::events::VoiceCommandEvent {
 
 ## Measurements
 
-`scripts/voice_clips.sh <dir>` builds 48 clips with macOS `say` and sox: the 24 commands in
+`scripts/voice_clips.sh <dir> [voice,voice,voice,voice]` builds 48 clips with macOS `say` and sox: the 24 commands in
 `crates/cc_voice/bench/commands.tsv`, two clips each, over four voices (Samantha US, Daniel
 GB, Karen AU, Moira IE) and four conditions, 12 clips each: normal rate, fast (280 wpm),
 shouted (pitch +2 semitones, driven into soft clipping) and noisy (pink noise about 11 dB under
@@ -200,6 +212,26 @@ better on yelling, and on Metal its extra cost is tens of milliseconds next to t
 push-to-talk tail. Beam search (width 5) gave the same results as greedy decoding. Model load
 is about 0.3 s once Metal kernels are compiled; the first launch after a build compiles them,
 which took about 6 s in the game client under load.
+
+**Held-out voices.** The four voices above are the tuning set: the parser's synonyms ("full
+back", "scott") came from their transcripts, so their score flatters the parser. The same 48
+commands spoken by voices the parser was never tuned on score lower. Measured 2026-12-06 with
+the fix-round-2 parser, Metal, light load; the Rocko set was generated and scored once, after
+the parser was final:
+
+| Voices (`scripts/voice_clips.sh <dir> <voices>`) | base.en | tiny.en |
+|---|---|---|
+| Samantha, Daniel, Karen, Moira (tuning) | 43/48 | 43/48 |
+| Eddy, Flo, Reed, Shelley (held out) | 39/48 | 37/48 |
+| Fred, Kathy, Rishi, Tara (held out) | 41/48 | 38/48 |
+| Rocko, Sandy, Tessa, Ralph (held out) | 35/48 | 33/48 |
+
+So the 40/48 target holds on the tuning voices only; held-out voices get 35-41 with base.en
+(115/144) and 33-38 with tiny.en (108/144). Transcription took a median 37-39 ms (base.en)
+and 22-25 ms (tiny.en). Every miss on the held-out sets is a refusal (`didn't catch`) or
+an order for the same units without its direction ("Mouser, scout, list." -> Mousers:
+scout); none sends more units than were named. Most misses are Whisper hearing a different
+phrase ("We're together." for "workers gather" in the robotic Ralph voice).
 
 These are TTS voices. Real yelled and accented speech has not been scored yet.
 

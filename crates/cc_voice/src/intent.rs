@@ -5,7 +5,8 @@
 //!
 //! The default target is all of the player's units. A word in front of the
 //! verb that names no units and is no lead-in ("hey", "okay") is a unit name
-//! we failed to hear, so the command does nothing rather than widen to every
+//! we failed to hear, and so is a second verb ("Hold. Let's gather." for
+//! "pawdlers gather"), so the command does nothing rather than widen to every
 //! unit.
 use bevy::ecs::system::SystemParam;
 use bevy::ecs::world::EntityWorldMut;
@@ -469,18 +470,30 @@ const RTS_PHRASES: &[(&[&str], &[&str])] = &[
     (&["fire"], &["attack"]),
     (&["control", "group"], &["group"]),
     (&["come", "on"], &[]),
+    (&["all", "right"], &["alright"]),
+    // Orders said with two verbs; any other second verb stops the command.
+    (&["hold", "fire"], &["hold"]),
+    (&["hold", "your", "fire"], &["hold"]),
+    (&["cease", "fire"], &["stop"]),
+    (&["stop", "moving"], &["stop"]),
+    (&["stop", "attacking"], &["stop"]),
+    (&["attack", "move"], &["attack"]),
     // Whisper writes the name for the verb: "mousers, Scott west".
     (&["scott"], &["scout"]),
 ];
 
-/// Words that may open a command without naming anyone: greetings,
-/// hesitations, politeness ("hey", "uh", "please", "now"). Any other word in
-/// front of the verb has to name units, or the command stops.
+/// Words that may open a command without naming anyone ("hey", "okay",
+/// "uh", "please"). Each one is a word Whisper could write for a misheard
+/// name, so the list holds only openers that sound like no unit name. Not
+/// "now" or "let's": Whisper turns the "-lers" of yowlers and pawdlers into
+/// "let's" and their first syllable into "now" ("Now let's move east.").
 const LEAD_IN_WORDS: &[&str] = &[
-    "hey", "yo", "okay", "ok", "alright", "right", "yeah", "please", "now", "uh", "um", "uhh",
-    "umm", "er", "oh", "well", "so", "then", "just", "quick", "quickly", "fast", "lets", "let",
-    "come", "get",
+    "hey", "okay", "ok", "alright", "please", "uh", "um", "uhh", "umm", "oh", "quick", "quickly",
 ];
+
+/// "Nuisance is fall back.": Whisper splits a plural name into the name and
+/// "is". Allowed only right after a name; "This is attack." stops.
+const COPULAS: &[&str] = &["is", "are", "was", "were"];
 
 /// Words that address all of the player's units ("guys", "troops").
 const GROUP_NOUNS: &[&str] = &["guys", "units", "unit", "troops", "team", "squad", "cats", "kitties"];
@@ -528,10 +541,12 @@ pub struct ParsedVoiceCommand {
     pub ability: Option<AbilityId>,
     pub upgrade: Option<UpgradeCategory>,
     pub group_number: Option<u8>,
-    /// First word before the verb that names nobody: a unit name we failed
-    /// to hear. See [`parse_voice_command`].
+    /// First word before the verb that names nobody, or a verb followed by
+    /// a different verb: a unit name we failed to hear. See
+    /// [`parse_voice_command`].
     pub unknown_subject: Option<String>,
-    /// First unknown word after the verb.
+    /// First unknown word after the verb, including a number that follows
+    /// no "group".
     pub unknown_object: Option<String>,
 }
 
@@ -712,12 +727,15 @@ pub fn parse_voice_text(text: &str) -> ParsedVoiceCommand {
 /// names in `roster` ("hisers" -> hisser), alone or joined with the next word
 /// ("cat napper" -> catnapper). Keeps the first word of each role.
 ///
-/// In front of the verb, a word must name units (a unit name, a selector
-/// such as "army" or "group 2", a group noun such as "guys") or be a lead-in
-/// ("hey", "okay", "please"). Anything else, including a pronoun, a
-/// building, or a determiner with no name after it, is a unit name Whisper
-/// got wrong ("hissers attack" heard as "This is attack."), recorded in
-/// `unknown_subject` so the command stops instead of reaching every unit.
+/// Every word in front of the verb must name units or be a lead-in; see
+/// [`subject_word`]. Anything else is a unit name Whisper got wrong
+/// ("hissers attack" heard as "This is attack.", "yowlers retreat" as
+/// "North, retreat."), recorded in `unknown_subject` so the command stops
+/// instead of reaching every unit. A second, different verb means the first
+/// one was a misheard name ("pawdlers gather" heard as "Hold. Let's
+/// gather."): the first verb becomes `unknown_subject` and the second is the
+/// command. A number that follows no "group" is never a group ("Two
+/// attack.", "Go one.").
 pub fn parse_voice_command(text: &str, roster: &[UnitKind]) -> ParsedVoiceCommand {
     let tokens = apply_phrases(&tokenize(text), RTS_PHRASES);
     let fuzzy_names: Vec<(&str, UnitKind)> = UNIT_NAMES
@@ -727,13 +745,16 @@ pub fn parse_voice_command(text: &str, roster: &[UnitKind]) -> ParsedVoiceComman
         .collect();
 
     let mut result = ParsedVoiceCommand::default();
+    let mut verb_word: Option<&str> = None;
     // A determiner in front of the verb still waiting for the name it points at.
     let mut dangling_determiner: Option<&str> = None;
+    let mut named = false;
+    let mut previous = Subject::Passes;
     let mut i = 0;
     while i < tokens.len() {
         let token = tokens[i].as_str();
-        let before_verb = result.action.is_none();
-        let homophone = (i > 0 && tokens[i - 1] == "group")
+        let after_group = i > 0 && tokens[i - 1] == "group";
+        let homophone = after_group
             .then(|| GROUP_NUMBER_HOMOPHONES.iter().find(|(w, _)| *w == token))
             .flatten();
         let (role, width) = match homophone {
@@ -752,71 +773,138 @@ pub fn parse_voice_command(text: &str, roster: &[UnitKind]) -> ParsedVoiceComman
         };
         i += width;
 
-        match role {
-            KeywordRole::Agent(action) => {
-                result.action.get_or_insert(action);
+        let verb = match role {
+            KeywordRole::Agent(action) => Some(action),
+            KeywordRole::Ability(_) => Some(AgentAction::UseAbility),
+            _ => None,
+        };
+        if let Some(action) = verb {
+            match (result.action, verb_word) {
+                (Some(first), Some(first_word)) if first != action => {
+                    result.unknown_subject.get_or_insert_with(|| first_word.to_string());
+                    result.action = Some(action);
+                    verb_word = Some(token);
+                }
+                (Some(_), _) => {}
+                (None, _) => {
+                    result.action = Some(action);
+                    verb_word = Some(token);
+                    if let Some(word) = dangling_determiner.take() {
+                        result.unknown_subject.get_or_insert_with(|| word.to_string());
+                    }
+                }
             }
+        }
+
+        match role {
             KeywordRole::UnitName(kind) => {
                 result.unit_filter.get_or_insert(kind);
-                dangling_determiner = None;
             }
             KeywordRole::Selector(sel) => {
                 result.selector.get_or_insert(sel);
-                dangling_determiner = None;
             }
             KeywordRole::Direction(dir) => {
                 result.direction.get_or_insert(dir);
             }
             KeywordRole::Building(bk) => {
                 result.building.get_or_insert(bk);
-                if before_verb {
-                    result.unknown_subject.get_or_insert_with(|| token.to_string());
-                }
             }
             KeywordRole::Ability(id) => {
                 result.ability.get_or_insert(id);
-                // A bare ability word ("zoomies") is its own verb.
-                result.action.get_or_insert(AgentAction::UseAbility);
             }
             KeywordRole::Upgrade(cat) => {
                 result.upgrade.get_or_insert(cat);
-                if before_verb {
-                    result.unknown_subject.get_or_insert_with(|| token.to_string());
-                }
             }
-            KeywordRole::GroupNumber(n) => {
+            KeywordRole::GroupNumber(n) if after_group => {
                 result.group_number.get_or_insert(n);
             }
             // "cancel" throws away everything said before it.
             KeywordRole::Meta(MetaAction::Cancel) => {
                 result = ParsedVoiceCommand::default();
+                verb_word = None;
                 dangling_determiner = None;
+                named = false;
+                previous = Subject::Passes;
+                continue;
             }
-            KeywordRole::Unrecognized if token.parse::<u32>().is_ok() => {}
-            KeywordRole::Unrecognized if before_verb => {
-                if GROUP_NOUNS.contains(&token) {
+            _ => {}
+        }
+
+        if verb.is_some() {
+            continue;
+        }
+        if result.action.is_none() {
+            let subject = subject_word(&role, token, after_group, previous, named);
+            match subject {
+                Subject::Names => {
+                    named = true;
                     dangling_determiner = None;
-                } else if DETERMINERS.contains(&token) {
+                }
+                Subject::Points => {
                     dangling_determiner.get_or_insert(token);
-                } else if !LEAD_IN_WORDS.contains(&token) {
+                }
+                Subject::Passes => {}
+                Subject::Stops => {
                     result.unknown_subject.get_or_insert_with(|| token.to_string());
                 }
             }
-            KeywordRole::Unrecognized if !is_filler(token) => {
+            previous = subject;
+        } else {
+            let stray = match role {
+                KeywordRole::Unrecognized => !is_filler(token),
+                KeywordRole::GroupNumber(_) => !after_group,
+                _ => false,
+            };
+            if stray {
                 result.unknown_object.get_or_insert_with(|| token.to_string());
             }
-            // Conjunctions, other meta words, ignored words, fillers.
-            _ => {}
-        }
-        if before_verb
-            && result.action.is_some()
-            && let Some(word) = dangling_determiner.take()
-        {
-            result.unknown_subject.get_or_insert_with(|| word.to_string());
         }
     }
 
     result
+}
+
+/// What a word in front of the verb says about who the command is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Subject {
+    /// Names units: "hissers", "army", "group 2", "guys".
+    Names,
+    /// Points at a name that must follow: "the", "your", "you".
+    Points,
+    /// Names nobody but stops nothing: "hey", "please", "and" after a
+    /// name, "is" right after a name.
+    Passes,
+    /// Names nobody: a unit name Whisper got wrong.
+    Stops,
+}
+
+/// Judge one word in front of the verb. Only names, determiners with a name
+/// after them, and a few lead-ins may come before the verb; a direction,
+/// a number with no "group" before it, a building, a pronoun, "except" or
+/// any unknown word stops the command.
+fn subject_word(
+    role: &KeywordRole,
+    token: &str,
+    after_group: bool,
+    previous: Subject,
+    named: bool,
+) -> Subject {
+    match role {
+        KeywordRole::UnitName(_) | KeywordRole::Selector(_) => Subject::Names,
+        KeywordRole::GroupNumber(_) if after_group => Subject::Names,
+        KeywordRole::Conjunction(ConjunctionKind::And | ConjunctionKind::With) if named => {
+            Subject::Passes
+        }
+        // "no no no, fall back!"
+        KeywordRole::Meta(MetaAction::No) => Subject::Passes,
+        KeywordRole::Unrecognized if GROUP_NOUNS.contains(&token) => Subject::Names,
+        KeywordRole::Unrecognized if DETERMINERS.contains(&token) => Subject::Points,
+        KeywordRole::Unrecognized if LEAD_IN_WORDS.contains(&token) => Subject::Passes,
+        KeywordRole::Unrecognized if COPULAS.contains(&token) && previous == Subject::Names => {
+            Subject::Passes
+        }
+        _ => Subject::Stops,
+    }
 }
 
 // ---------------------------------------------------------------------------

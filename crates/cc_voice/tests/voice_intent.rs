@@ -874,11 +874,104 @@ fn misheard_unit_name_never_widens_to_all_units() {
         "the attack",
         "you, fall back",
         "junk attack",
+        // Recorded mishearings: "yowlers move east" as "Now let's move
+        // east." and "Now, move, move.", "yowlers retreat" as "North,
+        // retreat.", "yowlers attack" as "Now is attack.", "group one" as
+        // "Go one.", "pawdlers gather" as "Hold. Let's gather." (the second
+        // verb is the order: workers gather, no unit command) and "all
+        // attack" as "Hold attack.". Then "group two attack" with "group"
+        // dropped, a direction, a meta word, a lone conjunction, and lead-ins
+        // Whisper writes for names ("let's" for the "-lers" of yowlers).
+        "Now let's move east.",
+        "North, retreat.",
+        "Now is attack.",
+        "Now, move, move.",
+        "Go one.",
+        "Hold. Let's gather.",
+        "Hold attack.",
+        "Two attack.",
+        "2 attack",
+        "20 attack",
+        "North, attack!",
+        "Base attack.",
+        "Not attack.",
+        "And attack.",
+        "let's attack",
+        "so attack",
+        "yeah, fall back",
     ] {
         say(&mut world, text);
         tick(&mut world, &mut schedule);
         let cmds = drain_commands(&mut world);
         assert!(cmds.is_empty(), "{text:?} must do nothing, got {cmds:?}");
+    }
+}
+
+#[test]
+fn whisper_split_plural_still_names_the_units() {
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(64, 64));
+    let nuisance = spawn_owned_unit(&mut world, GridPos::new(5, 5), 0, UnitKind::Nuisance);
+    let hisser = spawn_owned_unit(&mut world, GridPos::new(6, 6), 0, UnitKind::Hisser);
+    let chonk = spawn_owned_unit(&mut world, GridPos::new(7, 7), 0, UnitKind::Chonk);
+    spawn_owned_unit(&mut world, GridPos::new(50, 50), 1, UnitKind::Chonk);
+    spawn_building(&mut world, GridPos::new(10, 12), 0, BuildingKind::TheBox);
+
+    // Whisper writes "nuisances fall back" as "Nuisance is fall back." about
+    // half the time with base.en, and every time with tiny.en.
+    for (text, unit) in [
+        ("Nuisance is fall back.", nuisance),
+        ("Nuisance is full back.", nuisance),
+        ("Hissers is attack.", hisser),
+        ("Chonks are charging.", chonk),
+    ] {
+        say(&mut world, text);
+        tick(&mut world, &mut schedule);
+        let cmds = drain_commands(&mut world);
+        assert_eq!(cmds.len(), 1, "{text:?}: {cmds:?}");
+        assert_eq!(unit_ids_of(&cmds[0]), vec![id(unit)], "{text:?}");
+    }
+}
+
+#[test]
+fn except_never_turns_into_the_units_it_excludes() {
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(64, 64));
+    spawn_owned_unit(&mut world, GridPos::new(5, 5), 0, UnitKind::Hisser);
+    spawn_owned_unit(&mut world, GridPos::new(6, 6), 0, UnitKind::Chonk);
+    spawn_owned_unit(&mut world, GridPos::new(50, 50), 1, UnitKind::Chonk);
+
+    // There is no exclusion; "everyone except hissers" used to send the hissers.
+    for text in ["everyone except hissers attack", "all not chonks retreat"] {
+        say(&mut world, text);
+        tick(&mut world, &mut schedule);
+        let cmds = drain_commands(&mut world);
+        assert!(cmds.is_empty(), "{text:?} must do nothing, got {cmds:?}");
+    }
+}
+
+#[test]
+fn compound_orders_keep_their_meaning() {
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(64, 64));
+    spawn_owned_unit(&mut world, GridPos::new(5, 5), 0, UnitKind::Hisser);
+    spawn_owned_unit(&mut world, GridPos::new(50, 50), 1, UnitKind::Chonk);
+
+    // Two verbs usually mean Whisper turned a name into a verb, so a second
+    // verb stops the command. These pairs are one order.
+    let hold = |c: &GameCommand| matches!(c, GameCommand::HoldPosition { .. });
+    let stop = |c: &GameCommand| matches!(c, GameCommand::Stop { .. });
+    let attack = |c: &GameCommand| matches!(c, GameCommand::AttackMove { .. });
+    let cases: [(&str, &dyn Fn(&GameCommand) -> bool); 6] = [
+        ("hold your fire", &hold),
+        ("hold fire", &hold),
+        ("cease fire", &stop),
+        ("stop moving", &stop),
+        ("stop attacking", &stop),
+        ("attack move", &attack),
+    ];
+    for (text, want) in cases {
+        say(&mut world, text);
+        tick(&mut world, &mut schedule);
+        let cmds = drain_commands(&mut world);
+        assert!(matches!(&cmds[..], [c] if want(c)), "{text:?}: {cmds:?}");
     }
 }
 
@@ -895,10 +988,13 @@ fn lead_in_words_still_address_everyone() {
         "you guys retreat",
         "no no no, fall back!",
         "uh, please stop",
-        "let's attack",
         "come on, attack",
         "all right, charge",
+        "alright, charge",
         "your troops, hold the line",
+        "oh no, fall back!",
+        "quick, retreat",
+        "everyone is attacking",
     ] {
         say(&mut world, text);
         tick(&mut world, &mut schedule);
