@@ -375,14 +375,7 @@ pub fn update_dialogue(
     let is_left_speaker = state.left_speaker.as_deref() == Some(&current_line.speaker);
 
     // Helper: load or retrieve a portrait handle
-    let load_portrait =
-        |key: &str, handles: &mut PortraitHandles, server: &AssetServer| -> Handle<Image> {
-            handles
-                .handles
-                .entry(key.to_string())
-                .or_insert_with(|| server.load(format!("portraits/{key}.png")))
-                .clone()
-        };
+    let load_portrait = crate::ui::portraits::portrait_image;
 
     // Left portrait
     if let Ok((mut img, mut node, mut bg)) = left_q.single_mut() {
