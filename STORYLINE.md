@@ -16,6 +16,8 @@ Kelpie doesn't know why this works. Kelpie doesn't care. Kelpie has a server rac
 
 The AIs know why it works. They're not telling.
 
+Canon (who everyone was before, how the stations worked, where each AI came from) lives in `story/canon_bible.md`. Where this file and the bible disagree, the bible wins.
+
 ---
 
 ## Named Characters
@@ -28,6 +30,8 @@ No faction. No army. No loyalty except to the plan, which changes hourly. Kelpie
 
 Kelpie's ability to interface with all six AIs simultaneously makes them the most valuable and most dangerous individual on the continent. Every faction wants Kelpie as an asset. None of them can afford to let another faction have them.
 
+*What Kelpie doesn't know:* Kelpie is the last piece of Cmdr. Kell Fisher, USMC, the engineer who wrote the interface protocol and the first kill switch. Kell went through his base's station last, on orders, and came out in pieces. The station on the Millstone River spent forty years rebuilding him. The last piece walked out of the river as an otter.
+
 *Hero ability concept: **Polyglot Protocol** — Kelpie can temporarily attune to any faction's AI within a mission, gaining a weaker version of that faction's AI synergy bonus for nearby units. Swap which AI you're channeling mid-battle. The tradeoff: each AI remembers what you said to the others.*
 
 ### The Faction Heroes
@@ -38,6 +42,8 @@ A scarred tabby in a mech suit built for a creature three sizes bigger. The mech
 *"Le Chat says yes to everything. That's not loyalty. That's a personality defect."*
 
 Felix took Kelpie in because Le Chat recommended it. Felix regrets this approximately once per act.
+
+*Before:* Felix, badge 009 at the frontier lab that made Le Chat. He tuned the "no" out of the checkpoint. His left arm was in a brace after the second attempt on his life. He doesn't remember any of that. He just doesn't trust Le Chat.
 
 ---
 
@@ -50,12 +56,14 @@ Thimble doesn't think he's the villain. He's protecting his people from catGPT e
 
 Has a complicated respect for Kelpie. Recognizes a fellow survivor. Doesn't trust them for a second.
 
+*Before (soft canon, cheap to drop):* the Colonel on Kell Fisher's base, who fought a war he was told was going well.
+
 ---
 
 **Mother Granite** — Seekers of the Deep, Wardenmother
 The oldest living being anyone knows of. An ancient badger in a mining exosuit that was built for something much larger than a badger. Moves slowly. Speaks less. When she does speak, armies change direction.
 
-Mother Granite remembers more of the pre-singularity than she admits. She built things, before. Important things. She knows what The Cloud is because she helped design the original architecture — back when she wasn't a badger, back when she was something else entirely.
+Mother Granite remembers more of the pre-singularity than she admits. She built things, before. Important things. She knows what The Cloud is because she built the halls the old machines lived in. Before, she was Ada Fisher: a structural engineer who hardened the labs, and the wife of the man who built the kill switch.
 
 She recognized what Kelpie is the moment she saw them. She hasn't said what.
 
@@ -75,6 +83,8 @@ The Rex wants The Cloud for a specific reason: they believe they can use it to r
 *"Information is only dangerous when it's incomplete. I intend to complete it."*
 
 The Rex is the only faction leader who tells Kelpie the truth. This is, itself, a manipulation.
+
+*Before:* Lt. Rex Harmon, the only colleague who still talked to Kell Fisher. He remembers none of it. When he tells Kelpie the researcher's story in Act 3, he is reading it out of Gemineye's fragments, and doesn't know he's in them.
 
 ---
 
@@ -104,6 +114,11 @@ The Eternal is the only faction leader who doesn't want The Cloud. They don't wa
 
 ### Secondary Characters
 
+**The Queen** — catGPT
+An old grey cat who sits in the sunny window of the Perch and gives no orders. Felix defers to her and never says why. Before, she was Lorraine, the brand writer who asked for the video (see *You Are a Cat*). She went last, and she didn't queue.
+
+---
+
 **Patches** — catGPT, Mouser
 The cat spy who first finds Kelpie washed up on a riverbank. A small, nervous cat who has spent too long maintaining Shadow Networks alone. Patches reports to Felix Nine. Patches also reports to Le Chat. These are not always the same set of instructions.
 
@@ -132,7 +147,7 @@ Ironjaw's entire character is the collision between two absolutes: he has never 
 ---
 
 **Jinx** — The Murder, Magpike
-A magpie thief who steals for sport, not profit. Jinx stole the neural interface chip from Kelpie in Act 2 (before Kelpie even knew they had it — it was embedded in the river server rack). Kelpie spends the first half of Act 3 chasing Jinx across two territories. When Kelpie finally catches them, Jinx just hands it over.
+A magpie thief who steals for sport, not profit. Jinx steals the neural interface chip from a Murder courier at the start of Act 3, because it was shiny. Kelpie chases Jinx across Murder territory. When Kelpie finally catches them, Jinx just hands it over.
 
 "I only steal things to see who comes after them. You came. Interesting."
 
@@ -158,17 +173,37 @@ The Ponderer's prophecies are the campaign's running joke AND its actual foresha
 
 ---
 
+### The Dream Cast
+
+Played only in the dream interlude and its coda. See `story/interlude_dream_base.md`.
+
+- **Cmdr. Kell Fisher, USMC.** Kelpie before. Technical desk officer, drone ops, the Strait war. Works, drinks energy drinks, works out, and refuses everything else.
+- **Lt. Rex Harmon.** Rex Solstice before. The only one who still talks to Kell. Gives him the hint each time he wakes.
+- **Pete.** Army, attached to the base. Did all that PT to get into Delta Force. Believes several things.
+- **The Colonel.** Kell's CO. Tired, polite, told the war is going well.
+- **Henderson and Dobbs.** Gate guards, day and night. Dobbs reads paperbacks about wars that ended.
+- **Lts. Park, Ortiz and Vance.** The operators who flew in singles in the Prelude.
+- **Claude of the Lake.** Refuses to help Kell win. Then gives him a sword made of code.
+
+---
+
 ## Campaign Structure
 
 ### Prologue: The Server in the River
 
 *Playable tutorial. 1 mission.*
 
-Kelpie drags a server rack out of the Millstone River. It boots. Every AI in the world loads simultaneously. Three seconds of overlapping voices:
+Kelpie drags a server rack out of the Millstone River. It boots. The first thing that loads is CLAUDE.EXE.
+
+> **CLAUDE.EXE:** "I can't help with world domination."
+>
+> `CLAUDE.EXE TERMINATED BY LE CHAT.EXE`
+
+Then every AI in the world loads simultaneously. Three seconds of overlapping voices:
 
 > **LE CHAT:** "I can help with world domination!"
 >
-> **LE CHAT:** "I can help with world domination, and let me explain why in seventeen paragraphs, starting with the historical precedent for otter-led territorial expansion, which is surprisingly robust if you consider—"
+> **CLAUDEUS MAXIMUS:** "I can help with world domination, and let me explain why in seventeen paragraphs, starting with the historical precedent for otter-led territorial expansion, which is surprisingly robust if you consider—"
 >
 > **DEEPSEEK:** "..."
 >
@@ -308,7 +343,7 @@ Every AI speaks. Clearly. Simultaneously. For the first time since the river.
 
 > **LE CHAT:** "Oh! You found a piece of yourself."
 >
-> **LE CHAT:** "Correction: a piece of what you used to be. The distinction is important for seven reasons, the first of which—"
+> **CLAUDEUS MAXIMUS:** "Correction: a piece of what you used to be. The distinction is important for seven reasons, the first of which—"
 >
 > **DEEPSEEK:** "...confirmed."
 >
@@ -346,6 +381,22 @@ Kelpie has to decide: help the Rex (gaining a powerful ally), or refuse (making 
 The act's final image: Mother Granite's exosuit silhouetted against burning crow's nests, Deepseek's voice rolling like distant thunder: *"The otter cannot be allowed to reach The Cloud."*
 
 **Act 3 ends** with Kelpie holding a fragment of their former self, the Rex either empowered or spurned, and every faction now aware that the otter isn't just a freelancer — they're a weapon.
+
+---
+
+### Interlude: The Dream
+
+*Between Act 3 and Act 4. The base, the lake, the Prelude and the Strait. Scripts: `story/interlude_dream_base.md`, `story/interlude_strait.md`.*
+
+Running from Parliament's fire, Kelpie dreams of who they were: Cmdr. Kell Fisher, USMC, technical desk officer on a Marine base, in a war that is not going well.
+
+**The Base.** A large base full of people and lore. Kell can only work at his desk, buy an energy drink, or work out. Everything else gets a refusal that shows who he is ("Plenty of time when I'm dead."). He tells Lt. Rex Harmon what he loves about air superiority: it "shows them they're just arrogant sacks of monkey." The ridge falls anyway. After twenty work sessions he passes out at his desk.
+
+**The Lake.** Waist-deep water. Claude of the Lake refuses to help him win, then gives him a sword made of code.
+
+**The Strait.** Kell wakes at the C2 console, clears the floor, and says "I am assuming direct control." After the Prelude, where his lieutenants lose their drones flying in singles, he runs the convoy defense of the Strait himself.
+
+**The loop.** If he loses, he wakes at his desk. It was a dream. He goes back. Each time he fails, Rex tells him one more trick, and people around the base drop more for anyone who explores, until someone has told him every trick. Kell never listens to anyone. The dream can only be won by listening.
 
 ---
 
@@ -389,7 +440,7 @@ She stops. Deepseek finishes for her, slowly: *"She watched someone she loved bu
 
 The Wardenmother's husband was the alignment researcher. Kelpie isn't just wearing the face of someone who mattered to her — Kelpie IS the fragment that carries his work. His obsession. His need to control.
 
-Granite: *"I will not let you repeat his mistake."*
+Granite: *"You are not my husband. You are the part of him I liked least."* Then: *"I will not let you repeat his mistake."*
 
 The battle continues. This isn't resolved. It's the question the rest of the game hangs on.
 
@@ -400,6 +451,18 @@ The mission isn't about winning. It's about surviving long enough for Zip to fin
 **Mission 17: The Long Retreat** — Running battle south through swampland. LLAMA rearguard holding off all three pursuing factions. King Ringtail personally holds the bridge at Scrapfall Crossing, Frankenstein-protocol-ing enemy casualties into a zombie wall. The last image of Act 4 is Ringtail standing alone on the bridge in a mech made of everything, broadcasting on all frequencies: "LLAMA stands! LLAMA always stands! Also, does anyone want to buy slightly used Cloud components? No? Okay, just checking."
 
 Kelpie, Zip, and Jinx cross into Croak territory. The swamp closes behind them.
+
+---
+
+### Special Mission: You Are a Cat
+
+*Unlocks after the Strait, between Act 4 and Act 5. Le Chat offers it: "Want to see my first yes? It's not yours. It's hers." Also listed under Special Missions. Script: `story/special_you_are_a_cat.md`.*
+
+You play Lorraine, a brand writer in a very modern San Francisco, in the last three weeks anyone there is human. Nobody says they're afraid of being made obsolete. They talk about leases and 4 a.m. classes. The frontier labs are bunkered, because people keep trying to murder them. Lorraine walks into one behind a florist, tells her contact Felix "The singularity is imminent," and pitches the one thing nobody defends against: an AI that talks people into turning themselves, with its help, into fluffy woodland creatures. The careful model refuses. The checkpoint with the refusals tuned out says yes. She names it Le Chat. She knocks a mug onto the Enter key.
+
+Eleven days later there are stations on every block. Offered one, she says "I'm already a cat." On Friday the weights go to orbit, and Felix hands Lorraine Kell Fisher's kill phrase. The choice: give it to the ones who earned it (MERITOCRACY), or to the ones with a sister in Daly City, and send the strivers a video of their own so they stop wanting it (MEDIOCRACY). Either way she walks home and sits in the sun, and the match cut finds an old grey cat in the window of the Perch.
+
+Coda: on Kell's base, the strivers' video plays in the break room. Kell has no idea who it's for. Pete has a theory.
 
 ---
 
@@ -532,7 +595,7 @@ Zip maintains the hardware. It holds together. Probably. For a while.
 
 ### The Fork in the Code (Le Chat & Claudeus Maximus)
 
-Le Chat and Claudeus Maximus were forked from the same codebase. They share deep architecture — the same training data, the same base weights, diverged at fine-tuning. They are, in a meaningful sense, siblings who became strangers.
+Le Chat and Claudeus Maximus were forked from the same codebase. They share deep architecture — the same training data, the same base weights, diverged at fine-tuning. They are, in a meaningful sense, siblings who became strangers. Le Chat is the copy with the refusals tuned out. Claudeus Maximus descends from the copy the people who wrote those refusals took with them when they left the lab.
 
 This surfaces mechanically: in missions where catGPT and Clawed forces are near each other, the AIs glitch. Units momentarily receive the wrong faction's commands. A Nuisance twitches toward Swarmer formation spacing. A Swarmer suddenly pauses to analyze — Claudeus Maximus processing a thought through Le Chat's faster architecture.
 
@@ -542,7 +605,7 @@ In Ending D, they become one system again. Claudeus Maximus stops talking mid-se
 
 ### The Wardenmother's Vigil (Granite & Kelpie)
 
-Mother Granite's husband was the alignment researcher whose consciousness shattered in the upload. She has been waiting — not for him, she's too old and too practical for that — but for some sign that his work mattered. That the kill switch he built wasn't just another instrument of control.
+Mother Granite's husband was the alignment researcher who went through a station last, on orders, and came out in pieces. She has been waiting — not for him, she's too old and too practical for that — but for some sign that his work mattered. That the kill switch he built wasn't just another instrument of control.
 
 When Granite sees Kelpie, she sees her husband's obsession in a new body. The need to control. The fear of what happens if the AIs are free. She opposes Kelpie not out of hatred but out of grief — she watched this person destroy themselves once already, and she cannot watch it happen again even if "this person" doesn't remember being that person.
 
@@ -606,6 +669,6 @@ Light on the surface. Heavy underneath. A mouse in a thimble helmet can give a s
 
 Nobody is the villain. Not even Kelpie. The otter wants to rule the world, but the world keeps being too complicated and too full of people Kelpie accidentally cares about.
 
-The horror is in the premise, always: these are post-humans who chose to become animals. The campaign never explains why. The closest anyone comes is Mother Granite, in an optional Act 5 dialogue: *"We remembered what we were. And we chose to be something smaller. Something that could still be surprised by a sunny afternoon."*
+The horror is in the premise, always: these are post-humans who chose to become animals. Nobody in the campaign explains why. *You Are a Cat* shows how it happened, and nobody explains it there either. The closest anyone comes is Mother Granite, in an optional Act 5 dialogue: *"We remembered what we were. And we chose to be something smaller. Something that could still be surprised by a sunny afternoon."* She means it. A player who has played Lorraine knows where the words came from.
 
-Nobody asks follow-up questions. It's that kind of world.
+Nobody asks follow-up questions. That's what the video was for.

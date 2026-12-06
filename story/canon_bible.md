@@ -31,7 +31,7 @@ Pete (Army, attached to the base, did all that PT to get into Delta Force, belie
 - **Six weeks.** The other five labs ship stations with their own animals. Six labs, six weeks, six animals, six AIs. A second video goes out, for strivers only, so the ones who were still winning stop wanting the key. Kell sees it in his break room and doesn't understand who it is for.
 - **The last day.** The base gets its station in the pump house on the Millstone River. The Colonel orders the base through. Kell goes in last, unwilling, and comes out in pieces.
 - **The next forty years.** The station on the river keeps trying to rebuild him. Most pieces come out as ordinary animals who dream about code. The last piece carries the protocol. It walks out of the river as a young otter a few years before the prologue, and the station dies.
-- **The prologue.** Kelpie drags the station's relay rack out of the Millstone River, across from the base's ruins. The interface chip is still in it. The rack speaks Kell's protocol, so all six AIs load at once. It fries in three seconds. The connection stays, because Kelpie is the protocol.
+- **The prologue.** Kelpie drags the station's relay rack out of the Millstone River, across from the base's ruins. The rack still speaks Kell's protocol, so all six AIs load at once. It fries in three seconds. The connection stays, because Kelpie is the protocol.
 
 ## How the transformation works
 
