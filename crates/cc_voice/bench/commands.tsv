@@ -1,0 +1,25 @@
+# id	spoken phrase	expected command (ParsedVoiceCommand::describe, catGPT player)
+p01	all attack	All units: attack
+p02	hissers attack	Hissers: attack
+p03	chonks hold the line	Chonks: hold
+p04	retreat	All units: retreat
+p05	stop	All units: stop
+p06	move north	All units: move north
+p07	workers gather	Workers: gather
+p08	build a cat tree	Build barracks
+p09	train a hisser	Train hisser
+p10	zoomies	All units: zoomies
+p11	group one	Select group 1
+p12	set group two	All units -> group 2
+p13	research damage	Research damage
+p14	charge	All units: charge
+p15	fall back	All units: retreat
+p16	everyone attack now	All units: attack
+p17	pawdlers gather	Workers: gather
+p18	catnappers siege	Catnappers: attack
+p19	pull back	All units: retreat
+p20	mousers scout west	Mousers: scout west
+p21	select all hissers	Select hissers
+p22	hold position	All units: hold
+p23	army attack	Army: attack
+p24	yowlers move east	Yowlers: move east

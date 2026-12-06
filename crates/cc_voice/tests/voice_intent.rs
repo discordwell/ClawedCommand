@@ -13,8 +13,9 @@ use cc_core::components::*;
 use cc_core::coords::{GridPos, WorldPos};
 use cc_core::map::GameMap;
 use cc_core::unit_stats::base_stats;
-use cc_sim::resources::{CommandQueue, MapResource, VoiceOverride};
-use cc_voice::events::{VoiceCommandEvent, VoicePingRequest};
+use cc_sim::resources::{CommandQueue, ControlGroups, MapResource, VoiceOverride};
+use cc_voice::events::{VoiceCommandEvent, VoiceOutcome, VoicePingRequest};
+use cc_voice::grammar::VoiceScene;
 use cc_voice::intent::voice_intent_system;
 
 // ---------------------------------------------------------------------------
@@ -41,12 +42,15 @@ fn inject_voice_events(
 fn make_voice_sim(map: GameMap) -> (World, Schedule) {
     let mut world = World::new();
     world.insert_resource(CommandQueue::default());
+    world.insert_resource(ControlGroups::default());
     world.insert_resource(VoiceOverride::default());
     world.insert_resource(MapResource { map });
     world.insert_resource(CursorGridPos::default());
     world.insert_resource(VoiceInjectionQueue::default());
     world.init_resource::<Messages<VoiceCommandEvent>>();
     world.init_resource::<Messages<VoicePingRequest>>();
+    world.init_resource::<Messages<VoiceOutcome>>();
+    world.insert_resource(VoiceScene::Rts);
 
     let mut schedule = Schedule::new(Update);
     schedule.add_systems((inject_voice_events, voice_intent_system).chain());
@@ -808,4 +812,357 @@ fn voice_consecutive_commands_are_independent() {
         }
         _ => panic!("expected Stop"),
     }
+}
+
+// ---------------------------------------------------------------------------
+// Regressions: what the 2026-12-05 voice audit found
+// ---------------------------------------------------------------------------
+
+fn unit_ids_of(cmd: &GameCommand) -> Vec<EntityId> {
+    match cmd {
+        GameCommand::AttackMove { unit_ids, .. }
+        | GameCommand::Move { unit_ids, .. }
+        | GameCommand::Stop { unit_ids }
+        | GameCommand::HoldPosition { unit_ids }
+        | GameCommand::SetControlGroup { unit_ids, .. } => unit_ids.clone(),
+        other => panic!("command has no unit list: {other:?}"),
+    }
+}
+
+fn id(e: Entity) -> EntityId {
+    EntityId(e.to_bits())
+}
+
+#[test]
+fn plural_unit_name_commands_only_that_kind() {
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(64, 64));
+    let hisser = spawn_owned_unit(&mut world, GridPos::new(5, 5), 0, UnitKind::Hisser);
+    spawn_owned_unit(&mut world, GridPos::new(6, 6), 0, UnitKind::Chonk);
+    spawn_owned_unit(&mut world, GridPos::new(50, 50), 1, UnitKind::Chonk);
+
+    for text in ["hissers attack", "Hisser's, attack!", "hisers attack"] {
+        say(&mut world, text);
+        tick(&mut world, &mut schedule);
+        let cmds = drain_commands(&mut world);
+        assert_eq!(cmds.len(), 1, "{text}");
+        assert_eq!(
+            unit_ids_of(&cmds[0]),
+            vec![id(hisser)],
+            "{text}: only the hisser"
+        );
+    }
+}
+
+#[test]
+fn misheard_unit_name_never_widens_to_all_units() {
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(64, 64));
+    spawn_owned_unit(&mut world, GridPos::new(5, 5), 0, UnitKind::Hisser);
+    spawn_owned_unit(&mut world, GridPos::new(6, 6), 0, UnitKind::Chonk);
+    spawn_owned_unit(&mut world, GridPos::new(50, 50), 1, UnitKind::Chonk);
+
+    // Whisper's real mishearings of "pawdlers gather" and "army attack",
+    // a made-up name, and a unit of a faction the player has none of.
+    // Then names Whisper turned into small words: "hissers attack" heard as
+    // "This is attack." by both models, "yowlers attack" as "your attack",
+    // "chonks" as a building ("junk"), and bare pronouns.
+    for text in [
+        "toddlers attack",
+        "i'll be attacked",
+        "blorps stop",
+        "nibblets attack",
+        "This is attack.",
+        "these are attack",
+        "they attack",
+        "it retreats",
+        "your attack",
+        "the attack",
+        "you, fall back",
+        "junk attack",
+        // Recorded mishearings: "yowlers move east" as "Now let's move
+        // east." and "Now, move, move.", "yowlers retreat" as "North,
+        // retreat.", "yowlers attack" as "Now is attack.", "group one" as
+        // "Go one.", "pawdlers gather" as "Hold. Let's gather." (the second
+        // verb is the order: workers gather, no unit command) and "all
+        // attack" as "Hold attack.". Then "group two attack" with "group"
+        // dropped, a direction, a meta word, a lone conjunction, and lead-ins
+        // Whisper writes for names ("let's" for the "-lers" of yowlers).
+        "Now let's move east.",
+        "North, retreat.",
+        "Now is attack.",
+        "Now, move, move.",
+        "Go one.",
+        "Hold. Let's gather.",
+        "Hold attack.",
+        "Two attack.",
+        "2 attack",
+        "20 attack",
+        "North, attack!",
+        "Base attack.",
+        "Not attack.",
+        "And attack.",
+        "let's attack",
+        "so attack",
+        "yeah, fall back",
+    ] {
+        say(&mut world, text);
+        tick(&mut world, &mut schedule);
+        let cmds = drain_commands(&mut world);
+        assert!(cmds.is_empty(), "{text:?} must do nothing, got {cmds:?}");
+    }
+}
+
+#[test]
+fn whisper_split_plural_still_names_the_units() {
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(64, 64));
+    let nuisance = spawn_owned_unit(&mut world, GridPos::new(5, 5), 0, UnitKind::Nuisance);
+    let hisser = spawn_owned_unit(&mut world, GridPos::new(6, 6), 0, UnitKind::Hisser);
+    let chonk = spawn_owned_unit(&mut world, GridPos::new(7, 7), 0, UnitKind::Chonk);
+    spawn_owned_unit(&mut world, GridPos::new(50, 50), 1, UnitKind::Chonk);
+    spawn_building(&mut world, GridPos::new(10, 12), 0, BuildingKind::TheBox);
+
+    // Whisper writes "nuisances fall back" as "Nuisance is fall back." about
+    // half the time with base.en, and every time with tiny.en.
+    for (text, unit) in [
+        ("Nuisance is fall back.", nuisance),
+        ("Nuisance is full back.", nuisance),
+        ("Hissers is attack.", hisser),
+        ("Chonks are charging.", chonk),
+    ] {
+        say(&mut world, text);
+        tick(&mut world, &mut schedule);
+        let cmds = drain_commands(&mut world);
+        assert_eq!(cmds.len(), 1, "{text:?}: {cmds:?}");
+        assert_eq!(unit_ids_of(&cmds[0]), vec![id(unit)], "{text:?}");
+    }
+}
+
+#[test]
+fn except_never_turns_into_the_units_it_excludes() {
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(64, 64));
+    spawn_owned_unit(&mut world, GridPos::new(5, 5), 0, UnitKind::Hisser);
+    spawn_owned_unit(&mut world, GridPos::new(6, 6), 0, UnitKind::Chonk);
+    spawn_owned_unit(&mut world, GridPos::new(50, 50), 1, UnitKind::Chonk);
+
+    // There is no exclusion; "everyone except hissers" used to send the hissers.
+    for text in ["everyone except hissers attack", "all not chonks retreat"] {
+        say(&mut world, text);
+        tick(&mut world, &mut schedule);
+        let cmds = drain_commands(&mut world);
+        assert!(cmds.is_empty(), "{text:?} must do nothing, got {cmds:?}");
+    }
+}
+
+#[test]
+fn compound_orders_keep_their_meaning() {
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(64, 64));
+    spawn_owned_unit(&mut world, GridPos::new(5, 5), 0, UnitKind::Hisser);
+    spawn_owned_unit(&mut world, GridPos::new(50, 50), 1, UnitKind::Chonk);
+
+    // Two verbs usually mean Whisper turned a name into a verb, so a second
+    // verb stops the command. These pairs are one order.
+    let hold = |c: &GameCommand| matches!(c, GameCommand::HoldPosition { .. });
+    let stop = |c: &GameCommand| matches!(c, GameCommand::Stop { .. });
+    let attack = |c: &GameCommand| matches!(c, GameCommand::AttackMove { .. });
+    let cases: [(&str, &dyn Fn(&GameCommand) -> bool); 6] = [
+        ("hold your fire", &hold),
+        ("hold fire", &hold),
+        ("cease fire", &stop),
+        ("stop moving", &stop),
+        ("stop attacking", &stop),
+        ("attack move", &attack),
+    ];
+    for (text, want) in cases {
+        say(&mut world, text);
+        tick(&mut world, &mut schedule);
+        let cmds = drain_commands(&mut world);
+        assert!(matches!(&cmds[..], [c] if want(c)), "{text:?}: {cmds:?}");
+    }
+}
+
+#[test]
+fn lead_in_words_still_address_everyone() {
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(64, 64));
+    let hisser = spawn_owned_unit(&mut world, GridPos::new(5, 5), 0, UnitKind::Hisser);
+    let chonk = spawn_owned_unit(&mut world, GridPos::new(6, 6), 0, UnitKind::Chonk);
+    spawn_owned_unit(&mut world, GridPos::new(50, 50), 1, UnitKind::Chonk);
+
+    for text in [
+        "hey guys, attack",
+        "okay everyone, fall back now",
+        "you guys retreat",
+        "no no no, fall back!",
+        "uh, please stop",
+        "come on, attack",
+        "all right, charge",
+        "alright, charge",
+        "your troops, hold the line",
+        "oh no, fall back!",
+        "quick, retreat",
+        "everyone is attacking",
+    ] {
+        say(&mut world, text);
+        tick(&mut world, &mut schedule);
+        let cmds = drain_commands(&mut world);
+        assert_eq!(cmds.len(), 1, "{text:?}: {cmds:?}");
+        let mut ids = unit_ids_of(&cmds[0]);
+        ids.sort_by_key(|e| e.0);
+        let mut want = vec![id(hisser), id(chonk)];
+        want.sort_by_key(|e| e.0);
+        assert_eq!(ids, want, "{text:?}: all own units");
+    }
+    for text in [
+        "the hissers attack",
+        "those hissers, retreat",
+        "okay my hissers attack",
+    ] {
+        say(&mut world, text);
+        tick(&mut world, &mut schedule);
+        let cmds = drain_commands(&mut world);
+        assert_eq!(cmds.len(), 1, "{text:?}: {cmds:?}");
+        assert_eq!(
+            unit_ids_of(&cmds[0]),
+            vec![id(hisser)],
+            "{text:?}: only the hisser"
+        );
+    }
+}
+
+#[test]
+fn group_number_commands_only_that_group() {
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(64, 64));
+    let first = spawn_owned_unit(&mut world, GridPos::new(5, 5), 0, UnitKind::Hisser);
+    let second = spawn_owned_unit(&mut world, GridPos::new(6, 6), 0, UnitKind::Hisser);
+    let chonk = spawn_owned_unit(&mut world, GridPos::new(7, 7), 0, UnitKind::Chonk);
+    let enemy = spawn_owned_unit(&mut world, GridPos::new(50, 50), 1, UnitKind::Chonk);
+    world.resource_mut::<ControlGroups>().groups[1] = vec![id(first), id(chonk), id(enemy)];
+
+    for text in [
+        "group one attack",
+        "group 1, attack",
+        "control group one fall back",
+    ] {
+        say(&mut world, text);
+        tick(&mut world, &mut schedule);
+        let cmds = drain_commands(&mut world);
+        assert_eq!(cmds.len(), 1, "{text:?}: {cmds:?}");
+        let mut ids = unit_ids_of(&cmds[0]);
+        ids.sort_by_key(|e| e.0);
+        let mut want = vec![id(first), id(chonk)];
+        want.sort_by_key(|e| e.0);
+        assert_eq!(
+            ids,
+            want,
+            "{text:?}: group 1's own units, not {:?}",
+            id(second)
+        );
+    }
+
+    // A unit name narrows the group.
+    say(&mut world, "group one hissers attack");
+    tick(&mut world, &mut schedule);
+    let cmds = drain_commands(&mut world);
+    assert_eq!(cmds.len(), 1, "{cmds:?}");
+    assert_eq!(unit_ids_of(&cmds[0]), vec![id(first)]);
+
+    // An empty group, or no number, commands nobody.
+    for text in ["group two attack", "group attack"] {
+        say(&mut world, text);
+        tick(&mut world, &mut schedule);
+        let cmds = drain_commands(&mut world);
+        assert!(cmds.is_empty(), "{text:?} must do nothing, got {cmds:?}");
+    }
+
+    // Assigning still takes all units, and recall still recalls.
+    say(&mut world, "set group two");
+    tick(&mut world, &mut schedule);
+    let cmds = drain_commands(&mut world);
+    assert!(
+        matches!(&cmds[..], [GameCommand::SetControlGroup { group: 2, unit_ids }] if unit_ids.len() == 3),
+        "{cmds:?}"
+    );
+}
+
+#[test]
+fn spoken_and_written_group_numbers_are_the_same() {
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(32, 32));
+    spawn_owned_unit(&mut world, GridPos::new(5, 5), 0, UnitKind::Hisser);
+
+    for (text, want) in [
+        ("set group 2", 2),
+        ("set group two", 2),
+        ("Set group to.", 2),
+    ] {
+        say(&mut world, text);
+        tick(&mut world, &mut schedule);
+        let cmds = drain_commands(&mut world);
+        assert!(
+            matches!(&cmds[..], [GameCommand::SetControlGroup { group, .. }] if *group == want),
+            "{text}: {cmds:?}"
+        );
+    }
+    for text in ["group 1", "group one", "Group 1."] {
+        say(&mut world, text);
+        tick(&mut world, &mut schedule);
+        let cmds = drain_commands(&mut world);
+        assert!(
+            matches!(&cmds[..], [GameCommand::RecallControlGroup { group: 1 }]),
+            "{text}: {cmds:?}"
+        );
+    }
+}
+
+#[test]
+fn retreat_synonyms_retreat() {
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(64, 64));
+    spawn_owned_unit(&mut world, GridPos::new(30, 30), 0, UnitKind::Hisser);
+    spawn_building(&mut world, GridPos::new(10, 12), 0, BuildingKind::TheBox);
+
+    for text in ["fall back", "Pull back!", "fallback", "everyone retreat"] {
+        say(&mut world, text);
+        tick(&mut world, &mut schedule);
+        let cmds = drain_commands(&mut world);
+        assert!(
+            matches!(&cmds[..], [GameCommand::Move { target, .. }] if *target == GridPos::new(10, 12)),
+            "{text}: {cmds:?}"
+        );
+    }
+}
+
+#[test]
+fn voice_buff_refreshes_instead_of_stacking() {
+    use cc_core::status_effects::{StatusEffectId, StatusEffects};
+
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(64, 64));
+    let hisser = spawn_owned_unit(&mut world, GridPos::new(5, 5), 0, UnitKind::Hisser);
+    spawn_owned_unit(&mut world, GridPos::new(50, 50), 1, UnitKind::Chonk);
+
+    for _ in 0..3 {
+        say(&mut world, "all attack");
+        tick(&mut world, &mut schedule);
+    }
+    let effects = world.get::<StatusEffects>(hisser).expect("buffed");
+    let speed_buffs = effects
+        .effects
+        .iter()
+        .filter(|e| e.effect == StatusEffectId::SpeedBuff)
+        .count();
+    assert_eq!(speed_buffs, 1, "three attack calls, one buff: {effects:?}");
+}
+
+#[test]
+fn rts_commands_only_act_in_rts_scenes() {
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(32, 32));
+    spawn_owned_unit(&mut world, GridPos::new(5, 5), 0, UnitKind::Chonk);
+
+    // In the dream office Kell is a player-0 unit; RTS voice must not move him.
+    for scene in [VoiceScene::Explore, VoiceScene::Strait, VoiceScene::Off] {
+        world.insert_resource(scene);
+        say(&mut world, "all attack");
+        tick(&mut world, &mut schedule);
+        assert!(drain_commands(&mut world).is_empty(), "{scene:?}");
+    }
+    world.insert_resource(VoiceScene::Rts);
+    say(&mut world, "all attack");
+    tick(&mut world, &mut schedule);
+    assert_eq!(drain_commands(&mut world).len(), 1);
 }

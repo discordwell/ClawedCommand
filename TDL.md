@@ -58,11 +58,7 @@
 
 ## From Voice Vocabulary Expansion
 
-- [ ] Extract shared `load_config()` into `training/voice/utils.py` (currently duplicated in generate_tts.py, dataset.py, train.py)
-- [ ] Auto-generate `assets/voice/labels.txt` from `config.yaml` (add `--generate-labels` flag or build step) instead of manual sync
-- [ ] Add pending-state timeout to `voice_intent_system` — if unit filter set but no agent command follows within ~2s, clear it
 - [ ] Clarify building synonyms: barracks/post and refinery/market currently alias to same BuildingKind — split into separate variants if they become distinct buildings
-- [ ] Add `UnitKind` variants for other factions (Clawed, Seekers, Murder, Croak, LLAMA) so voice unit names resolve instead of logging Ignored
 
 ## From Wet Test Analysis
 
@@ -206,13 +202,8 @@
 
 ## From Voice Pipeline Implementation
 
-- [ ] Run Python voice training tests after setting up PyTorch environment (`cd training/voice && python test_model.py`)
-- [ ] Download Silero VAD v5 ONNX model to `assets/voice/silero_vad.onnx`
-- [ ] Generate TTS training data (`cd training/voice && python generate_tts.py`)
-- [ ] Train TC-ResNet8 keyword classifier (`cd training/voice && python train.py --data-dir data/tts`)
-- [ ] Record real voice samples for each vocabulary word (`cd training/voice && python record.py --word <word> --count 20`)
 - [ ] Add `NSMicrophoneUsageDescription` to Info.plist for macOS mic permission
-- [ ] Test end-to-end: run game → hold V → say "stop" → units stop
+- [ ] Voice: score real recorded human commands (yelled, accented) with `cc_voice` `voice_bench`; only TTS clips were measured (2026-12-05)
 
 ## 3D Models (Promotional Video Only)
 

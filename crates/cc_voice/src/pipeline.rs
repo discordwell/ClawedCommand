@@ -1,554 +1,417 @@
-/// Three-thread voice processing pipeline with VAD-driven speech detection.
-///
-/// Architecture:
-///   1. **OS audio thread** (cpal): mic → ring buffer (lock-free SPSC)
-///   2. **Inference thread**: ring buffer → VAD detects speech → accumulate → silence timeout → Whisper → channel
-///   3. **Bevy main thread**: channel → VoiceCommandEvent
-///
-/// The inference thread runs a VAD state machine:
-///   - Idle: read 512-sample chunks, run VAD. Speech onset → Speaking.
-///   - Speaking: accumulate chunks. Speech offset → Trailing. Max 5s → force transcribe.
-///   - Trailing: continue accumulating. Speech resumes → Speaking. 500ms silence → transcribe.
-#[cfg(feature = "voice")]
-use crossbeam_channel::{Receiver, Sender};
-#[cfg(feature = "voice")]
-use ringbuf::traits::Consumer;
+//! The voice pipeline: audio source -> endpointer -> Whisper -> Bevy.
+//!
+//! Threads:
+//!   1. **Audio**: cpal's callback thread, or a file feeder, fills a ring buffer.
+//!   2. **Inference** (`voice-inference`): loads the model, then reads 32 ms
+//!      chunks, runs the [`Endpointer`], and transcribes each utterance.
+//!   3. **Bevy main thread**: [`voice_keys`] tells the inference thread when
+//!      the push-to-talk key is held; [`poll_pipeline`] turns its events into
+//!      [`VoiceStatus`] changes and [`VoiceCommandEvent`]s.
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use bevy::prelude::*;
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
-};
 
-#[cfg(feature = "voice")]
-use crate::events::VoiceCommandEvent;
-use crate::events::VoiceStateChanged;
-use crate::vad::VAD_CHUNK_SAMPLES;
-use crate::{VoiceConfig, VoiceState};
+use crate::config::{VoiceAssetRoot, VoiceConfig, VoiceInput};
+use crate::events::{VoiceCommandEvent, VoiceOutcome};
+use crate::grammar::VoiceScene;
+use crate::status::{Activity, Availability, Heard, MicMode, VoiceOff, VoiceStatus};
 
-/// Resource holding the channel receiver for transcribed voice text.
-#[cfg(feature = "voice")]
+/// Shared between Bevy and the inference thread.
+#[derive(Debug, Default)]
+pub struct PipelineControl {
+    /// The push-to-talk key is down.
+    pub ptt_held: AtomicBool,
+    /// Listen without a key.
+    pub open_mic: AtomicBool,
+    /// False while the scene ignores voice (menus): nothing is recorded.
+    pub enabled: AtomicBool,
+    /// Whisper's initial prompt: the active scene's vocabulary.
+    pub prompt: Mutex<String>,
+}
+
+/// Messages from the inference thread.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PipelineEvent {
+    Ready {
+        gpu: bool,
+    },
+    /// The model would not load (the thread logs why).
+    Failed,
+    Started,
+    Transcribing,
+    Transcript {
+        text: String,
+        ms: u32,
+    },
+    NoSpeech,
+}
+
+/// The running pipeline's control block and event channel.
 #[derive(Resource)]
-pub struct VoiceTranscriptReceiver {
-    pub rx: Receiver<String>,
+pub struct VoicePipeline {
+    pub control: Arc<PipelineControl>,
+    #[cfg(feature = "voice")]
+    events: crossbeam_channel::Receiver<PipelineEvent>,
 }
 
-/// Shared atomic flag: true when muted (voice listening suppressed).
-/// Default: false (starts listening/unmuted).
-#[derive(Resource, Clone)]
-pub struct MuteFlag {
-    pub flag: Arc<AtomicBool>,
+/// Set by the client while a text field has the keyboard, so typing a
+/// backquote into a prompt does not open the mic.
+#[derive(Resource, Default)]
+pub struct VoiceKeysBlocked(pub bool);
+
+/// Startup: find the model, open the audio source and start the inference
+/// thread. Every failure becomes [`Availability::Unavailable`] with a fix;
+/// none of them stops the game.
+pub fn start_voice_pipeline(
+    mut commands: Commands,
+    config: Res<VoiceConfig>,
+    root: Res<VoiceAssetRoot>,
+    mut status: ResMut<VoiceStatus>,
+) {
+    let Some(model) = config.find_model(&root.0) else {
+        let looked = config
+            .model_path
+            .clone()
+            .unwrap_or_else(|| root.0.join("voice").join(&config.model_file));
+        log::warn!("Voice off: no Whisper model at {}", looked.display());
+        status.availability = Availability::Unavailable(VoiceOff::NoModel);
+        return;
+    };
+    status.mode = match (&config.input, config.start_in_open_mic) {
+        (VoiceInput::Files { .. }, _) => MicMode::File,
+        (VoiceInput::Microphone, true) => MicMode::OpenMic,
+        (VoiceInput::Microphone, false) => MicMode::PushToTalk,
+    };
+    start_inference(&mut commands, &config, model, &mut status);
 }
 
-// ── VAD State Machine ──────────────────────────────────────────────────────
-
-/// VAD-driven speech detection state machine.
-///
-/// States: Idle → Speaking → Trailing → (emit audio) → Idle
-///
-/// Designed to be unit-testable: feed VAD probabilities and audio chunks,
-/// get back completed speech segments.
-#[derive(Debug, PartialEq, Eq)]
-enum VadState {
-    Idle,
-    Speaking,
-    Trailing,
-}
-
-pub(crate) struct VadStateMachine {
-    state: VadState,
-    /// Accumulated speech audio samples.
-    accumulator: Vec<f32>,
-    /// Rolling pre-speech buffer (1 VAD chunk = 512 samples).
-    pre_speech_buf: Vec<f32>,
-    /// Count of consecutive low-probability chunks in Trailing state.
-    silence_chunks: u32,
-
-    // Thresholds
-    onset_threshold: f32,
-    offset_threshold: f32,
-    /// Number of silent chunks before triggering transcription.
-    silence_chunk_limit: u32,
-    /// Minimum samples for valid speech (shorter = noise).
-    min_samples: usize,
-    /// Maximum samples before forced transcription.
-    max_samples: usize,
-}
-
-impl VadStateMachine {
-    /// Create a new VAD state machine with the given thresholds.
-    ///
-    /// - `onset_threshold`: VAD probability to start speech (default 0.5)
-    /// - `offset_threshold`: VAD probability to consider silence (default 0.3)
-    /// - `silence_duration_ms`: milliseconds of silence to end speech (default 500)
-    pub fn new(onset_threshold: f32, offset_threshold: f32, silence_duration_ms: u32) -> Self {
-        // 16kHz / 512 samples = 31.25 chunks/sec → silence_ms / 32 ≈ chunk count
-        let silence_chunk_limit = (silence_duration_ms as f32 / 32.0).ceil() as u32;
-
-        Self {
-            state: VadState::Idle,
-            accumulator: Vec::with_capacity(48000),
-            pre_speech_buf: Vec::with_capacity(VAD_CHUNK_SAMPLES),
-            silence_chunks: 0,
-            onset_threshold,
-            offset_threshold,
-            silence_chunk_limit,
-            min_samples: 4800,  // 300ms at 16kHz
-            max_samples: 80000, // 5s at 16kHz
-        }
-    }
-
-    /// Feed a VAD probability and audio chunk. Returns accumulated speech audio
-    /// when a complete utterance is detected (speech ended by silence timeout
-    /// or max duration reached).
-    pub fn feed(&mut self, prob: f32, chunk: &[f32]) -> Option<Vec<f32>> {
-        match self.state {
-            VadState::Idle => {
-                if prob >= self.onset_threshold {
-                    // Speech onset — prepend pre-speech buffer for word onset preservation
-                    self.accumulator.clear();
-                    self.accumulator.extend_from_slice(&self.pre_speech_buf);
-                    self.accumulator.extend_from_slice(chunk);
-                    self.state = VadState::Speaking;
-                    log::debug!("VAD: speech onset (prob={prob:.2})");
-                } else {
-                    // Update rolling pre-speech buffer
-                    self.pre_speech_buf.clear();
-                    self.pre_speech_buf.extend_from_slice(chunk);
-                }
-                None
-            }
-            VadState::Speaking => {
-                self.accumulator.extend_from_slice(chunk);
-
-                // Max duration reached — force transcription
-                if self.accumulator.len() >= self.max_samples {
-                    log::info!("VAD: max speech duration reached, forcing transcription");
-                    return self.emit();
-                }
-
-                if prob < self.offset_threshold {
-                    // Speech may be ending — enter trailing silence
-                    self.silence_chunks = 1;
-                    self.state = VadState::Trailing;
-                    log::trace!("VAD: speech offset candidate (prob={prob:.2})");
-                }
-                None
-            }
-            VadState::Trailing => {
-                self.accumulator.extend_from_slice(chunk);
-
-                // Max duration check
-                if self.accumulator.len() >= self.max_samples {
-                    log::info!("VAD: max speech duration reached during trailing");
-                    return self.emit();
-                }
-
-                if prob >= self.onset_threshold {
-                    // Speech resumed
-                    self.silence_chunks = 0;
-                    self.state = VadState::Speaking;
-                    log::trace!("VAD: speech resumed (prob={prob:.2})");
-                    None
-                } else {
-                    self.silence_chunks += 1;
-                    if self.silence_chunks >= self.silence_chunk_limit {
-                        // Silence timeout — end of utterance
-                        log::debug!(
-                            "VAD: silence timeout ({} chunks), ending utterance",
-                            self.silence_chunks
-                        );
-                        // Trim trailing silence (remove the silent chunks)
-                        let trim_samples = self.silence_chunks as usize * VAD_CHUNK_SAMPLES;
-                        let keep = self.accumulator.len().saturating_sub(trim_samples);
-                        self.accumulator.truncate(keep);
-                        self.emit()
-                    } else {
-                        None
-                    }
-                }
-            }
-        }
-    }
-
-    /// Extract accumulated audio and reset state. Returns None if too short.
-    fn emit(&mut self) -> Option<Vec<f32>> {
-        let audio = std::mem::take(&mut self.accumulator);
-        self.state = VadState::Idle;
-        self.silence_chunks = 0;
-        self.pre_speech_buf.clear();
-
-        if audio.len() >= self.min_samples {
-            let duration_ms = audio.len() * 1000 / 16000;
-            log::info!(
-                "VAD: emitting {duration_ms}ms speech ({} samples)",
-                audio.len()
-            );
-            Some(audio)
-        } else {
-            log::debug!(
-                "VAD: discarding too-short speech ({} samples < {})",
-                audio.len(),
-                self.min_samples
-            );
-            None
-        }
-    }
-
-    /// Reset all state (call when muting).
-    pub fn reset(&mut self) {
-        self.accumulator.clear();
-        self.pre_speech_buf.clear();
-        self.silence_chunks = 0;
-        self.state = VadState::Idle;
-    }
-}
-
-// ── Startup & Systems ──────────────────────────────────────────────────────
-
-/// Startup system: loads Whisper + VAD models, starts audio capture, spawns inference thread.
 #[cfg(feature = "voice")]
-pub fn startup_voice_pipeline(mut commands: Commands, config: Res<VoiceConfig>) {
-    log::info!("Initializing voice pipeline (passive VAD mode)...");
-
-    let whisper_path = &config.whisper_model_path;
-
-    let transcriber = match crate::transcriber::WhisperTranscriber::new(whisper_path) {
-        Ok(t) => t,
-        Err(e) => {
-            log::error!("Failed to load Whisper model from '{whisper_path}': {e}");
-            log::warn!("Voice pipeline disabled — Whisper model not found");
-            commands.insert_resource(VoiceState { enabled: false });
+fn start_inference(
+    commands: &mut Commands,
+    config: &VoiceConfig,
+    model: PathBuf,
+    status: &mut VoiceStatus,
+) {
+    let feed = match &config.input {
+        VoiceInput::Microphone => crate::audio::start_capture(),
+        VoiceInput::Files {
+            paths,
+            realtime,
+            delay_secs,
+        } => crate::audio::start_file_feed(paths, *realtime, *delay_secs),
+    };
+    let feed = match feed {
+        Ok(feed) => feed,
+        Err(reason) => {
+            log::warn!("Voice off: {reason}");
+            status.availability = Availability::Unavailable(match config.input {
+                VoiceInput::Microphone => VoiceOff::NoMicrophone,
+                VoiceInput::Files { .. } => VoiceOff::BadTestAudio,
+            });
             return;
         }
     };
+    log::info!("Voice: loading {} for {}", model.display(), feed.label);
 
-    // Load VAD model
-    let vad_path = &config.vad_model_path;
-    let vad = match crate::vad::VadProcessor::new(vad_path) {
-        Ok(v) => v,
-        Err(e) => {
-            log::error!("Failed to load VAD model from '{vad_path}': {e}");
-            log::warn!("Voice pipeline disabled — VAD model not found");
-            commands.insert_resource(VoiceState { enabled: false });
-            return;
-        }
-    };
-
-    // Start audio capture (stream stays alive on its own keepalive thread)
-    let (consumer, _audio_active) = match crate::audio::start_capture() {
-        Ok(pair) => pair,
-        Err(e) => {
-            log::error!("Failed to start audio capture: {e}");
-            log::warn!("Voice pipeline disabled — no microphone");
-            commands.insert_resource(VoiceState { enabled: false });
-            return;
-        }
-    };
-
-    // Channel for inference → Bevy
-    let (tx, rx) = crossbeam_channel::bounded::<String>(16);
-
-    // Mute flag — false = listening (default)
-    let mute = Arc::new(AtomicBool::new(false));
-    let mute_clone = mute.clone();
-
-    let state_machine = VadStateMachine::new(
-        config.vad_onset_threshold,
-        config.vad_offset_threshold,
-        config.silence_duration_ms,
-    );
-
-    // Spawn inference thread
-    std::thread::Builder::new()
+    let control = Arc::new(PipelineControl::default());
+    control
+        .open_mic
+        .store(status.mode != MicMode::PushToTalk, Ordering::Relaxed);
+    control.enabled.store(true, Ordering::Relaxed);
+    let (tx, rx) = crossbeam_channel::unbounded();
+    let thread_control = control.clone();
+    let silence_ms = config.silence_duration_ms;
+    let spawned = std::thread::Builder::new()
         .name("voice-inference".into())
-        .spawn(move || {
-            inference_loop(consumer, vad, transcriber, tx, mute_clone, state_machine);
-        })
-        .expect("failed to spawn voice inference thread");
-
-    log::info!("Voice pipeline ready (passive VAD, V key = mute toggle)");
-
-    commands.insert_resource(VoiceTranscriptReceiver { rx });
-    commands.insert_resource(MuteFlag { flag: mute });
-    commands.insert_resource(VoiceState { enabled: true });
+        .spawn(move || inference_loop(feed, model, thread_control, tx, silence_ms));
+    if let Err(e) = spawned {
+        log::error!("Voice off: could not start the inference thread: {e}");
+        status.availability = Availability::Unavailable(VoiceOff::CouldNotStart);
+        return;
+    }
+    commands.insert_resource(VoicePipeline {
+        control,
+        events: rx,
+    });
 }
 
-/// Startup stub when voice feature is disabled.
 #[cfg(not(feature = "voice"))]
-pub fn startup_voice_pipeline(mut commands: Commands) {
-    log::info!("Voice pipeline disabled (compiled without 'voice' feature)");
-    commands.insert_resource(VoiceState { enabled: false });
+fn start_inference(
+    _commands: &mut Commands,
+    _config: &VoiceConfig,
+    _model: PathBuf,
+    status: &mut VoiceStatus,
+) {
+    status.availability = Availability::Unavailable(VoiceOff::NotBuilt);
 }
 
-/// The inference thread's main loop — VAD-driven speech detection.
-///
-/// Reads 512-sample chunks from the ring buffer, runs VAD, and uses the
-/// VadStateMachine to detect speech boundaries. Transcribes with Whisper
-/// when speech ends.
+/// The inference thread: load Whisper, then endpoint and transcribe until
+/// the source ends (files) or the process exits (microphone).
 #[cfg(feature = "voice")]
 fn inference_loop(
-    mut consumer: ringbuf::HeapCons<f32>,
-    mut vad: crate::vad::VadProcessor,
-    transcriber: crate::transcriber::WhisperTranscriber,
-    tx: Sender<String>,
-    is_muted: Arc<AtomicBool>,
-    mut state_machine: VadStateMachine,
+    mut feed: crate::audio::AudioFeed,
+    model: PathBuf,
+    control: Arc<PipelineControl>,
+    tx: crossbeam_channel::Sender<PipelineEvent>,
+    silence_ms: u32,
 ) {
-    let mut chunk_buf = vec![0.0f32; VAD_CHUNK_SAMPLES];
-    // Persist fill position across iterations to avoid losing partial reads
+    use crate::endpoint::{CHUNK_SAMPLES, EndpointEvent, Endpointer, Gate};
+    use ringbuf::traits::{Consumer, Observer};
+
+    let mut transcriber = match crate::transcriber::WhisperTranscriber::new(&model) {
+        Ok(t) => t,
+        Err(e) => {
+            log::error!("Voice off: {e}");
+            let _ = tx.send(PipelineEvent::Failed);
+            return;
+        }
+    };
+    log::info!(
+        "Voice ready: {} ({})",
+        model.display(),
+        if transcriber.uses_gpu() { "GPU" } else { "CPU" }
+    );
+    let _ = tx.send(PipelineEvent::Ready {
+        gpu: transcriber.uses_gpu(),
+    });
+    feed.start.store(true, Ordering::Release);
+
+    let mut endpointer = Endpointer::new(silence_ms);
+    let mut chunk = vec![0.0f32; CHUNK_SAMPLES];
     let mut filled = 0usize;
-
-    loop {
-        if is_muted.load(Ordering::Relaxed) {
-            // Muted — drain ring buffer, discard in-progress speech, sleep
-            while consumer.try_pop().is_some() {}
-            state_machine.reset();
-            vad.reset();
-            filled = 0;
-            std::thread::sleep(std::time::Duration::from_millis(50));
-            continue;
-        }
-
-        // Continue filling chunk_buf from where we left off
-        while filled < VAD_CHUNK_SAMPLES {
-            match consumer.try_pop() {
-                Some(sample) => {
-                    chunk_buf[filled] = sample;
-                    filled += 1;
-                }
-                None => break,
-            }
-        }
-
-        if filled < VAD_CHUNK_SAMPLES {
-            // Not enough samples yet — sleep briefly and retry (partial data preserved)
-            std::thread::sleep(std::time::Duration::from_millis(5));
-            continue;
-        }
-
-        // Full chunk ready — reset fill counter for next chunk
-        filled = 0;
-
-        // Run VAD on the chunk
-        let prob = match vad.process(&chunk_buf) {
-            Ok(p) => p,
-            Err(e) => {
-                log::error!("VAD inference error: {e}");
-                std::thread::sleep(std::time::Duration::from_millis(10));
-                continue;
+    let mut process = |chunk: &[f32], endpointer: &mut Endpointer| {
+        let gate = if !control.enabled.load(Ordering::Relaxed) {
+            Gate::PushToTalk { held: false }
+        } else if control.open_mic.load(Ordering::Relaxed) {
+            Gate::OpenMic
+        } else {
+            Gate::PushToTalk {
+                held: control.ptt_held.load(Ordering::Relaxed),
             }
         };
-
-        // Feed to state machine
-        if let Some(speech_audio) = state_machine.feed(prob, &chunk_buf) {
-            // Speech segment complete — transcribe with Whisper
-            let duration_ms = speech_audio.len() * 1000 / 16000;
-            log::info!(
-                "Transcribing {duration_ms}ms of speech ({} samples)",
-                speech_audio.len()
-            );
-
-            match transcriber.transcribe(&speech_audio) {
-                Ok(text) => {
-                    if !text.is_empty() {
-                        log::info!("Whisper transcription: \"{text}\"");
-                        let _ = tx.send(text);
-                    } else {
-                        log::debug!("Whisper returned empty transcription — noise?");
-                    }
+        let event = match endpointer.feed(chunk, gate) {
+            None => return true,
+            Some(EndpointEvent::Started) => PipelineEvent::Started,
+            Some(EndpointEvent::NoSpeech) => PipelineEvent::NoSpeech,
+            Some(EndpointEvent::Utterance(audio)) => {
+                if tx.send(PipelineEvent::Transcribing).is_err() {
+                    return false;
                 }
-                Err(e) => {
-                    log::error!("Whisper transcription error: {e}");
+                let prompt = control.prompt.lock().map(|p| p.clone()).unwrap_or_default();
+                let start = std::time::Instant::now();
+                let text = transcriber.transcribe(&audio, &prompt).unwrap_or_else(|e| {
+                    log::error!("Voice: {e}");
+                    String::new()
+                });
+                let ms = start.elapsed().as_millis() as u32;
+                log::info!(
+                    "Voice heard \"{text}\" ({} ms of audio, {ms} ms to transcribe)",
+                    audio.len() * 1000 / crate::endpoint::SAMPLE_RATE
+                );
+                PipelineEvent::Transcript { text, ms }
+            }
+        };
+        tx.send(event).is_ok()
+    };
+
+    loop {
+        filled += feed.consumer.pop_slice(&mut chunk[filled..]);
+        if filled == CHUNK_SAMPLES {
+            filled = 0;
+            if !process(&chunk, &mut endpointer) {
+                return;
+            }
+            continue;
+        }
+        if feed.finished.load(Ordering::Acquire) && feed.consumer.is_empty() {
+            // Source done: a second of silence closes any open utterance.
+            let silence = vec![0.0f32; CHUNK_SAMPLES];
+            for _ in 0..32 {
+                if !process(&silence, &mut endpointer) {
+                    return;
                 }
             }
-
-            // Reset VAD RNN state between utterances for clean detection
-            vad.reset();
+            log::info!("Voice: input {} finished", feed.label);
+            return;
         }
+        std::thread::sleep(std::time::Duration::from_millis(5));
     }
 }
 
-/// Bevy system: polls the voice transcript channel and emits VoiceCommandEvents.
-#[cfg(feature = "voice")]
-pub fn poll_voice_results(
-    receiver: Option<Res<VoiceTranscriptReceiver>>,
-    mut voice_events: MessageWriter<VoiceCommandEvent>,
-) {
-    let Some(receiver) = receiver else { return };
-    // Drain all pending transcriptions
-    while let Ok(text) = receiver.rx.try_recv() {
-        voice_events.write(VoiceCommandEvent { text });
-    }
-}
-
-/// Stub poller for non-voice builds.
-#[cfg(not(feature = "voice"))]
-pub fn poll_voice_results() {}
-
-/// Bevy system: V key toggles mute/unmute for voice listening.
-pub fn handle_voice_toggle(
+/// Hold the push-to-talk key to talk; Shift + the key toggles open mic.
+/// Keys do nothing while a text field has the keyboard or the scene is off.
+pub fn voice_keys(
     keyboard: Res<ButtonInput<KeyCode>>,
-    mute: Option<Res<MuteFlag>>,
     config: Res<VoiceConfig>,
-    mut state_events: MessageWriter<VoiceStateChanged>,
+    pipeline: Option<Res<VoicePipeline>>,
+    blocked: Option<Res<VoiceKeysBlocked>>,
+    scene: Res<VoiceScene>,
+    mut status: ResMut<VoiceStatus>,
 ) {
-    let Some(mute) = mute else { return };
+    let Some(pipeline) = pipeline else { return };
+    let control = &pipeline.control;
+    control
+        .enabled
+        .store(*scene != VoiceScene::Off, Ordering::Relaxed);
+    if status.mode == MicMode::File {
+        return;
+    }
+    let blocked = blocked.is_some_and(|b| b.0) || *scene == VoiceScene::Off;
+    let key = config.push_to_talk_key;
+    let shift = keyboard.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    if !blocked && shift && keyboard.just_pressed(key) {
+        status.mode = match status.mode {
+            MicMode::OpenMic => MicMode::PushToTalk,
+            _ => MicMode::OpenMic,
+        };
+        control
+            .open_mic
+            .store(status.mode == MicMode::OpenMic, Ordering::Relaxed);
+        log::info!("Voice: {:?}", status.mode);
+    }
+    let held = !blocked && !shift && keyboard.pressed(key);
+    control.ptt_held.store(held, Ordering::Relaxed);
+}
 
-    if keyboard.just_pressed(config.toggle_key) {
-        let was_muted = mute.flag.load(Ordering::Relaxed);
-        let now_muted = !was_muted;
-        mute.flag.store(now_muted, Ordering::Relaxed);
-        state_events.write(VoiceStateChanged {
-            listening: !now_muted,
-        });
-        if now_muted {
-            log::info!("Voice muted (V toggle)");
-        } else {
-            log::info!("Voice unmuted (V toggle)");
+/// Turn pipeline events into status changes and voice commands.
+#[cfg(feature = "voice")]
+pub fn poll_pipeline(
+    pipeline: Option<Res<VoicePipeline>>,
+    config: Res<VoiceConfig>,
+    root: Res<VoiceAssetRoot>,
+    mut status: ResMut<VoiceStatus>,
+    mut commands: MessageWriter<VoiceCommandEvent>,
+    mut outcomes: MessageWriter<VoiceOutcome>,
+) {
+    let Some(pipeline) = pipeline else { return };
+    while let Ok(event) = pipeline.events.try_recv() {
+        match event {
+            PipelineEvent::Ready { gpu } => {
+                let model = config
+                    .find_model(&root.0)
+                    .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+                    .unwrap_or_default();
+                status.availability = Availability::Ready { model, gpu };
+            }
+            // The inference thread logged the details.
+            PipelineEvent::Failed => {
+                status.availability = Availability::Unavailable(VoiceOff::ModelWontLoad);
+            }
+            PipelineEvent::Started => status.activity = Activity::Listening,
+            PipelineEvent::Transcribing => status.activity = Activity::Transcribing,
+            PipelineEvent::Transcript { text, ms } => {
+                status.activity = Activity::Idle;
+                status.last_latency_ms = Some(ms);
+                if text.is_empty() {
+                    outcomes.write(VoiceOutcome::not_caught(""));
+                } else {
+                    commands.write(VoiceCommandEvent { text });
+                }
+            }
+            PipelineEvent::NoSpeech => {
+                status.activity = Activity::Idle;
+                outcomes.write(VoiceOutcome::not_caught(""));
+            }
         }
     }
 }
 
-// ── Tests ──────────────────────────────────────────────────────────────────
+#[cfg(not(feature = "voice"))]
+pub fn poll_pipeline() {}
 
-#[cfg(test)]
+/// Record each outcome as the HUD's "heard" line.
+pub fn record_outcomes(
+    time: Res<Time>,
+    mut outcomes: MessageReader<VoiceOutcome>,
+    mut status: ResMut<VoiceStatus>,
+) {
+    for outcome in outcomes.read() {
+        status.last = Some(Heard {
+            text: outcome.text.clone(),
+            result: outcome.result.clone(),
+            at: time.elapsed_secs(),
+        });
+    }
+}
+
+#[cfg(all(test, feature = "voice"))]
 mod tests {
     use super::*;
 
-    fn make_sm() -> VadStateMachine {
-        // onset=0.5, offset=0.3, silence=500ms (~16 chunks)
-        VadStateMachine::new(0.5, 0.3, 500)
+    fn world_with_pipeline() -> (World, Arc<PipelineControl>) {
+        let control = Arc::new(PipelineControl::default());
+        let (_tx, rx) = crossbeam_channel::unbounded();
+        let mut world = World::new();
+        world.insert_resource(VoicePipeline {
+            control: control.clone(),
+            events: rx,
+        });
+        world.insert_resource(ButtonInput::<KeyCode>::default());
+        world.insert_resource(VoiceConfig::default());
+        world.insert_resource(VoiceScene::Rts);
+        world.insert_resource(VoiceStatus::default());
+        world.init_resource::<VoiceKeysBlocked>();
+        (world, control)
     }
 
-    fn chunk(val: f32) -> Vec<f32> {
-        vec![val; VAD_CHUNK_SAMPLES]
-    }
-
-    #[test]
-    fn idle_stays_idle_on_silence() {
-        let mut sm = make_sm();
-        let result = sm.feed(0.1, &chunk(0.0));
-        assert!(result.is_none());
-        assert_eq!(sm.state, VadState::Idle);
-    }
-
-    #[test]
-    fn onset_transitions_to_speaking() {
-        let mut sm = make_sm();
-        let result = sm.feed(0.6, &chunk(0.5));
-        assert!(result.is_none());
-        assert_eq!(sm.state, VadState::Speaking);
-        // Accumulator should contain pre-speech buf + chunk
-        assert_eq!(sm.accumulator.len(), VAD_CHUNK_SAMPLES); // pre-speech buf was empty
-    }
-
-    #[test]
-    fn onset_prepends_pre_speech_buffer() {
-        let mut sm = make_sm();
-        // First, feed a silent chunk to populate pre-speech buffer
-        sm.feed(0.1, &chunk(0.1));
-        assert_eq!(sm.pre_speech_buf.len(), VAD_CHUNK_SAMPLES);
-
-        // Now trigger onset — should prepend pre-speech buf
-        sm.feed(0.6, &chunk(0.5));
-        assert_eq!(sm.state, VadState::Speaking);
-        assert_eq!(sm.accumulator.len(), VAD_CHUNK_SAMPLES * 2);
-    }
-
-    #[test]
-    fn speaking_to_trailing_on_low_prob() {
-        let mut sm = make_sm();
-        sm.feed(0.6, &chunk(0.5)); // → Speaking
-        sm.feed(0.2, &chunk(0.0)); // → Trailing
-        assert_eq!(sm.state, VadState::Trailing);
-    }
-
-    #[test]
-    fn trailing_back_to_speaking_on_high_prob() {
-        let mut sm = make_sm();
-        sm.feed(0.6, &chunk(0.5)); // → Speaking
-        sm.feed(0.2, &chunk(0.0)); // → Trailing
-        sm.feed(0.6, &chunk(0.5)); // → Speaking
-        assert_eq!(sm.state, VadState::Speaking);
-        assert_eq!(sm.silence_chunks, 0);
-    }
-
-    #[test]
-    fn silence_timeout_triggers_emission() {
-        let mut sm = make_sm();
-
-        // Need enough speech to pass min_samples (4800 = ~9.4 chunks)
-        sm.feed(0.6, &chunk(0.5)); // Speaking
-        for _ in 0..10 {
-            sm.feed(0.6, &chunk(0.5)); // Keep speaking
+    fn press(world: &mut World, keys: &[KeyCode]) {
+        let mut input = world.resource_mut::<ButtonInput<KeyCode>>();
+        input.reset_all();
+        for key in keys {
+            input.press(*key);
         }
+    }
 
-        // Now go silent for silence_chunk_limit chunks
-        let limit = sm.silence_chunk_limit;
-        for i in 0..limit {
-            let result = sm.feed(0.1, &chunk(0.0));
-            if i == limit - 1 {
-                // Last silent chunk should trigger emission
-                assert!(result.is_some(), "should emit on silence timeout");
-                let audio = result.unwrap();
-                // Audio should have trailing silence trimmed
-                assert!(audio.len() >= sm.min_samples);
-            } else {
-                assert!(result.is_none());
-            }
-        }
-        assert_eq!(sm.state, VadState::Idle);
+    fn run_keys(world: &mut World) {
+        let mut schedule = Schedule::default();
+        schedule.add_systems(voice_keys);
+        schedule.run(world);
     }
 
     #[test]
-    fn too_short_speech_discarded() {
-        let mut sm = make_sm();
-
-        // Only 1 chunk of speech (~32ms) — below min_samples (300ms = 4800 samples)
-        sm.feed(0.6, &chunk(0.5)); // Speaking, 512 samples
-
-        // Immediately go silent
-        let limit = sm.silence_chunk_limit;
-        let mut emitted = false;
-        for _ in 0..limit {
-            if sm.feed(0.1, &chunk(0.0)).is_some() {
-                emitted = true;
-            }
-        }
-        assert!(!emitted, "too-short speech should be discarded");
-        assert_eq!(sm.state, VadState::Idle);
+    fn holding_backquote_holds_push_to_talk() {
+        let (mut world, control) = world_with_pipeline();
+        press(&mut world, &[KeyCode::Backquote]);
+        run_keys(&mut world);
+        assert!(control.ptt_held.load(Ordering::Relaxed));
+        press(&mut world, &[]);
+        run_keys(&mut world);
+        assert!(!control.ptt_held.load(Ordering::Relaxed));
     }
 
     #[test]
-    fn max_speech_forces_transcription() {
-        let mut sm = make_sm();
-        sm.feed(0.6, &chunk(0.5)); // Speaking
+    fn typing_in_a_prompt_or_a_menu_never_opens_the_mic() {
+        let (mut world, control) = world_with_pipeline();
+        world.resource_mut::<VoiceKeysBlocked>().0 = true;
+        press(&mut world, &[KeyCode::Backquote]);
+        run_keys(&mut world);
+        assert!(!control.ptt_held.load(Ordering::Relaxed));
 
-        // Feed until max_samples exceeded
-        let chunks_to_max = sm.max_samples / VAD_CHUNK_SAMPLES + 1;
-        let mut emitted = false;
-        for _ in 0..chunks_to_max {
-            if sm.feed(0.6, &chunk(0.5)).is_some() {
-                emitted = true;
-                break;
-            }
-        }
-        assert!(emitted, "should force transcription at max_samples");
-        assert_eq!(sm.state, VadState::Idle);
+        world.resource_mut::<VoiceKeysBlocked>().0 = false;
+        world.insert_resource(VoiceScene::Off);
+        run_keys(&mut world);
+        assert!(!control.ptt_held.load(Ordering::Relaxed));
+        assert!(
+            !control.enabled.load(Ordering::Relaxed),
+            "menus record nothing"
+        );
     }
 
     #[test]
-    fn reset_returns_to_idle() {
-        let mut sm = make_sm();
-        sm.feed(0.6, &chunk(0.5)); // Speaking
-        sm.feed(0.6, &chunk(0.5)); // More speaking
-        assert_eq!(sm.state, VadState::Speaking);
+    fn shift_backquote_toggles_open_mic() {
+        let (mut world, control) = world_with_pipeline();
+        press(&mut world, &[KeyCode::ShiftLeft, KeyCode::Backquote]);
+        run_keys(&mut world);
+        assert_eq!(world.resource::<VoiceStatus>().mode, MicMode::OpenMic);
+        assert!(control.open_mic.load(Ordering::Relaxed));
+        assert!(!control.ptt_held.load(Ordering::Relaxed));
 
-        sm.reset();
-        assert_eq!(sm.state, VadState::Idle);
-        assert!(sm.accumulator.is_empty());
-        assert!(sm.pre_speech_buf.is_empty());
-        assert_eq!(sm.silence_chunks, 0);
+        press(&mut world, &[KeyCode::ShiftLeft, KeyCode::Backquote]);
+        run_keys(&mut world);
+        assert_eq!(world.resource::<VoiceStatus>().mode, MicMode::PushToTalk);
+        assert!(!control.open_mic.load(Ordering::Relaxed));
     }
 }

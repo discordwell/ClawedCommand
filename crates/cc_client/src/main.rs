@@ -198,7 +198,7 @@ fn main() {
     app.add_plugins(AgentPlugin);
 
     #[cfg(feature = "native")]
-    app.add_plugins(VoicePlugin);
+    app.add_plugins((VoicePlugin, ui::voice_hud::VoiceHudPlugin));
 
     #[cfg(not(target_arch = "wasm32"))]
     launch.install(&mut app);

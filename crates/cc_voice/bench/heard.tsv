@@ -1,0 +1,349 @@
+# Whisper transcripts from voice_bench runs (tiny.en and base.en, Metal), one row per
+# distinct text: what Whisper heard, the command the speaker meant, and whether the
+# parser turns it into that command today (ok) or not (no: refused, or a different
+# order for no more units). tests/voice_transcripts.rs checks that no transcript
+# becomes an order for more units than the speaker named, and that the ok/no column
+# is current. Add the rows of new bench runs here.
+# Sources (2026-12-05/06): the commands in commands.tsv spoken by four voice sets
+# (scripts/voice_clips.sh): Samantha, Daniel, Karen, Moira (the tuning set); Eddy,
+# Flo, Reed, Shelley; Fred, Kathy, Rishi, Tara; Rocko, Sandy, Tessa, Ralph. Plus
+# "group N <verb>" and "<unit> <verb>" clips spoken by the first three sets.
+# heard	intended	ok|no
+A rear attack.	Army: attack	no
+All attack.	All units: attack	ok
+All position.	All units: hold	no
+Any attack.	Army: attack	no
+Anytime.	Army: attack	no
+Arly attack.	Army: attack	no
+Army attack	Army: attack	ok
+Army attack.	Army: attack	ok
+Army attack?	Army: attack	ok
+Build a cat tree.	Build barracks	ok
+Build a cat.	All units: attack	no
+Build a cut tree	Build barracks	ok
+Build attack.	All units: attack	no
+Build back.	All units: retreat	no
+Build your cat tree.	Build barracks	ok
+Build your country.	Build barracks	no
+Cabinet message	Catnappers: attack	no
+Cadnappas Siege	Catnappers: attack	no
+Catapper, stop.	Catnappers: stop	ok
+Catna package.	Catnappers: attack	no
+Catna, proceed.	Catnappers: attack	no
+Catnapper Siege.	Catnappers: attack	ok
+Catnapper siege.	Catnappers: attack	ok
+Catnapper's Siege.	Catnappers: attack	ok
+Catnapper's siege.	Catnappers: attack	ok
+Catnapper's stage.	Catnappers: attack	no
+Catnapper's stall.	Catnappers: stop	no
+Catnapper, siege.	Catnappers: attack	ok
+Catnapper, stop.	Catnappers: stop	ok
+Caudola's Gather	Workers: gather	ok
+Charge	All units: charge	ok
+Charge.	All units: charge	ok
+Charts, Charts.	Chonks: charge	no
+Chimes hold the line.	Chonks: hold	no
+Chinks, hold the line.	Chonks: hold	ok
+Chocks all the line.	Chonks: hold	no
+Chomp, charge.	Chonks: charge	no
+Chonk's charge.	Chonks: charge	ok
+Chonk's hold a line.	Chonks: hold	ok
+Chonk's hold the line.	Chonks: hold	ok
+Chonk, charge.	Chonks: charge	ok
+Chonk, hold the line.	Chonks: hold	ok
+Chor, Chor.	Chonks: charge	no
+Chox Hall to line.	Chonks: hold	no
+Chunks hold the line.	Chonks: hold	ok
+Chunks, charge.	Chonks: charge	ok
+Cold West Genda.	Workers: gather	no
+Control group 103.	Group 1: retreat	no
+Control group one retreat.	Group 1: retreat	ok
+Control group one retreats.	Group 1: retreat	ok
+Control group one, retreat.	Group 1: retreat	ok
+Control group, one retreat.	Group 1: retreat	ok
+Control, group one, retreat.	Group 1: retreat	ok
+Control, move one more key.	Group 1: retreat	no
+Control, two, one, retreat.	Group 1: retreat	no
+Cool back.	All units: retreat	no
+Cool bag.	All units: retreat	no
+Cool, bye.	All units: retreat	no
+Cordless gather.	Workers: gather	ok
+Everyone attack no.	All units: attack	ok
+Everyone attack now.	All units: attack	ok
+Everyone attack, no.	All units: attack	ok
+Everyone that I can out.	All units: attack	no
+Fall attack.	All units: attack	no
+Fall back.	All units: retreat	ok
+Fall position.	All units: hold	no
+Fallback	All units: retreat	ok
+Follow together.	Workers: gather	no
+Follow us, gather.	Workers: gather	ok
+Food back.	All units: retreat	no
+Full back.	All units: retreat	ok
+Full bag.	All units: retreat	no
+Go back.	All units: retreat	ok
+Go one.	Select group 1	no
+Go to his easy tech.	Group 2 hissers: attack	no
+Go, one.	Select group 1	no
+Golden, those, gather.	Workers: gather	ok
+Goldless Ganda.	Workers: gather	no
+Great one!	Select group 1	no
+Great one, need north.	Group 1: move north	no
+Great one.	Select group 1	no
+Group 1	Select group 1	ok
+Group 1.	Select group 1	ok
+Group four charge.	Group 4: charge	ok
+Group four, charge.	Group 4: charge	ok
+Group one attack.	Group 1: attack	ok
+Group one, attack.	Group 1: attack	ok
+Group one, move north.	Group 1: move north	ok
+Group one, move not.	Group 1: move north	no
+Group one, move, North.	Group 1: move north	ok
+Group one, move, not.	Group 1: move north	no
+Group one, need North.	Group 1: move north	no
+Group one.	Select group 1	ok
+Group or charge?	Group 4: charge	no
+Group three, all to line.	Group 3: hold	no
+Group three, hold a line.	Group 3: hold	ok
+Group three, hold the line.	Group 3: hold	ok
+Group three, smoke.	Group 3: stop	no
+Group three, start.	Group 3: stop	no
+Group three, stop.	Group 3: stop	ok
+Group two, Hisser's attack.	Group 2 hissers: attack	ok
+Group two, fall back.	Group 2: retreat	ok
+Group two, hiss attack.	Group 2 hissers: attack	no
+Group two, hisser attack.	Group 2 hissers: attack	ok
+Group two, hisser's attack.	Group 2 hissers: attack	ok
+Group two, hisser, attack.	Group 2 hissers: attack	ok
+Group two, hold back.	Group 2: retreat	no
+Group will charge.	Group 4: charge	no
+Group, free, stop.	Group 3: stop	ok
+Group, please stop.	Group 3: stop	no
+He almost retreat.	Yowlers: retreat	no
+He always attacks.	Yowlers: attack	no
+He says that time.	Hissers: attack	no
+Headnap his siege.	Catnappers: attack	no
+Headnapper's siege.	Catnappers: attack	no
+Headnep is siege.	Catnappers: attack	no
+Hiss is attack.	Hissers: attack	no
+Hiss move north.	Hissers: move north	no
+Hisser attack.	Hissers: attack	ok
+Hisser's attack.	Hissers: attack	ok
+Hisser's attacking.	Hissers: attack	ok
+Hisser's move north.	Hissers: move north	ok
+Hisser's move not.	Hissers: move north	no
+Hisser, attack.	Hissers: attack	ok
+Hisser, move north.	Hissers: move north	ok
+Hisser, move, north.	Hissers: move north	ok
+Hisses attack.	Hissers: attack	ok
+Hold attack.	All units: attack	no
+Hold position	All units: hold	ok
+Hold position.	All units: hold	ok
+Hold. Let's gather.	Workers: gather	ok
+Holdler's Gather.	Workers: gather	ok
+Hunter's Gather.	Workers: gather	ok
+I'll attack.	All units: attack	no
+I'm your type.	Army: attack	no
+Jones charge.	Chonks: charge	no
+Jonk, charge.	Chonks: charge	no
+Josh.	All units: charge	no
+Jump, charge.	Chonks: charge	no
+Jump, hold the line.	Chonks: hold	no
+Katnappa Siege.	Catnappers: attack	no
+Kisses move north.	Hissers: move north	no
+Know his attack.	Yowlers: attack	no
+Look, read.	All units: retreat	no
+Loosances fall back.	Nuisances: retreat	no
+Looses, fall back.	Nuisances: retreat	no
+Losers.	All units: move north	no
+Mauser Scout West	Mousers: scout west	ok
+Mazar's sketch West.	Mousers: scout west	no
+Mouse is attack.	Mousers: attack	no
+Mouse or Scout West	Mousers: scout west	no
+Mouse's attack.	Mousers: attack	no
+Mouse's, go, quest.	Mousers: scout west	no
+Mouser Scout West.	Mousers: scout west	ok
+Mouser attack.	Mousers: attack	ok
+Mouser is called west.	Mousers: scout west	no
+Mouser's Scotch West.	Mousers: scout west	no
+Mouser's Scout West.	Mousers: scout west	ok
+Mouser's Sky's West.	Mousers: scout west	no
+Mouser's Skywest.	Mousers: scout west	no
+Mouser's attack.	Mousers: attack	ok
+Mouser's called west.	Mousers: scout west	no
+Mouser's go west.	Mousers: scout west	no
+Mouser's scout, west.	Mousers: scout west	ok
+Mouser's sketch West.	Mousers: scout west	no
+Mouser, Scott West.	Mousers: scout west	ok
+Mouser, Skywest.	Mousers: scout west	no
+Mouser, scout quest.	Mousers: scout west	no
+Mouser, scout, list.	Mousers: scout west	no
+Mouser, scout, west.	Mousers: scout west	ok
+Move North	All units: move north	ok
+Move North.	All units: move north	ok
+Move board.	All units: move north	no
+Move north.	All units: move north	ok
+Move, North.	All units: move north	ok
+Move, board.	All units: move north	no
+Move, move.	All units: move north	no
+Mozart's Scout West	Mousers: scout west	no
+Mr. Stanis.	Research damage	no
+Nala's retreat.	Yowlers: retreat	no
+Nalis, retreat.	Yowlers: retreat	no
+New Sims is full back.	Nuisances: retreat	no
+North, retreat.	Yowlers: retreat	no
+North.	All units: move north	no
+Now is attack.	Yowlers: attack	no
+Now let's move east.	Yowlers: move east	no
+Now, move, move.	Yowlers: move east	no
+Nuisance is fall back.	Nuisances: retreat	ok
+Nuisance is full back.	Nuisances: retreat	ok
+On your check.	Army: attack	no
+Ootak.	All units: attack	no
+Order, gather.	Workers: gather	ok
+Orders, gather.	Workers: gather	ok
+Padnep is stage.	Catnappers: attack	no
+Pawdler, Canada.	Workers: gather	no
+Pawdlers gather.	Workers: gather	ok
+Pawdlers, Gazer.	Workers: gather	no
+Pawdlers, Gazur.	Workers: gather	no
+Pawdlers, gather.	Workers: gather	ok
+Podlars gather	Workers: gather	ok
+Prince, hold the lane.	Chonks: hold	no
+Pull attack.	All units: attack	no
+Pull back,	All units: retreat	ok
+Pull back.	All units: retreat	ok
+Pullback	All units: retreat	ok
+Rangers and...	Train hisser	no
+Rent trees.	All units: retreat	no
+Research Damage.	Research damage	ok
+Research damage	Research damage	ok
+Research damage.	Research damage	ok
+Research, damage.	Research damage	ok
+Retreat	All units: retreat	ok
+Retreat.	All units: retreat	ok
+Retreats.	All units: retreat	ok
+Rot read.	All units: retreat	no
+Rotary.	All units: retreat	no
+Sapper's hold position.	Sappers: hold	ok
+Sapper's own position.	Sappers: hold	no
+Sappers Hold Position.	Sappers: hold	ok
+Sappers hold position.	Sappers: hold	ok
+Sappers, hold position.	Sappers: hold	ok
+Sec group two.	All units -> group 2	no
+Secroop 2	All units -> group 2	no
+See, make sure this is...	Select hissers	no
+Sekroop 2.	All units -> group 2	no
+Select All Histers.	Select hissers	ok
+Select all hisers.	Select hissers	ok
+Select all hishers.	Select hissers	ok
+Select all hisons.	Select hissers	no
+Select all hissers.	Select hissers	ok
+Select all hisses	Select hissers	ok
+Select all hisses.	Select hissers	ok
+Select the littices.	Select hissers	no
+Select, oh, hiss.	Select hissers	no
+Select, pull, visit.	Select hissers	no
+Semicolithises.	Select hissers	no
+Set group 2	All units -> group 2	ok
+Set group two.	All units -> group 2	ok
+Set group, move, move.	All units -> group 2	no
+Set group, move.	All units -> group 2	no
+So,	All units: stop	no
+Song	All units: stop	no
+Song.	All units: stop	no
+Stock.	All units: stop	no
+Stole.	All units: stop	no
+Stop	All units: stop	ok
+Stop.	All units: stop	ok
+Submit your services.	Select hissers	no
+Submit your witnesses.	Select hissers	no
+Supper's hold position.	Sappers: hold	ok
+Switch on, visitors.	Select hissers	no
+Switch, down, pictures.	Select hissers	no
+The Owlers are a treat.	Yowlers: retreat	no
+The elders are a treat.	Yowlers: retreat	no
+The others move east.	Yowlers: move east	no
+This is Attack.	Hissers: attack	no
+This is a tag.	Hissers: attack	no
+This is attack.	Hissers: attack	no
+Three inches.	Train hisser	no
+Three to hisher.	Train hisser	no
+Toddlers gather.	Workers: gather	ok
+Total attack.	All units: attack	no
+Trade of a sir.	Train hisser	no
+Train a hisser.	Train hisser	ok
+Train a hyssa.	Train hisser	no
+Train a miss out.	Train hisser	no
+Train a nuisance.	Train hisser	no
+Train back.	All units: retreat	no
+Train hisser.	Train hisser	ok
+Train of his sir.	Train hisser	ok
+Train the hisser.	Train hisser	ok
+Train the isser.	Train hisser	ok
+Train the user.	Train hisser	no
+Train, he's here.	Train hisser	no
+Train, hisser.	Train hisser	ok
+Train, turn the line.	Chonks: hold	no
+Trainahissa	Train hisser	no
+Trainahissar	Train hisser	no
+Trainahisser.	Train hisser	no
+Trainer Hisser	Train hisser	ok
+Trainer Hisser.	Train hisser	ok
+Trinks hold the lane.	Chonks: hold	no
+Ull attack	All units: attack	no
+Wake us gather.	Workers: gather	ok
+We're together.	Workers: gather	no
+Who is this attack?	Group 2 hissers: attack	no
+Who's planning to catch?	Group 1: attack	no
+Wokas gather.	Workers: gather	ok
+Work is gather.	Workers: gather	ok
+Work is getter.	Workers: gather	no
+Workers Gutter	Workers: gather	no
+Workers gather	Workers: gather	ok
+Workers gather.	Workers: gather	ok
+Workers, gather.	Workers: gather	ok
+Y'all are movies.	Yowlers: move east	no
+Y'all are smoothiesed.	Yowlers: move east	no
+Y'all was retreat.	Yowlers: retreat	no
+Yell is attack.	Yowlers: attack	no
+Yeller's movies	Yowlers: move east	no
+Yeller's movies.	Yowlers: move east	no
+Yellow's attack.	Yowlers: attack	no
+Yellow's movies.	Yowlers: move east	no
+Yellowers move east.	Yowlers: move east	no
+Yellowers, move, east.	Yowlers: move east	no
+Yellowers, movies.	Yowlers: move east	no
+Yo ller's movies.	Yowlers: move east	no
+Yo llers attack.	Yowlers: attack	ok
+Yo llers movies.	Yowlers: move east	no
+Yo llers retreat.	Yowlers: retreat	ok
+YoLLer's movies.	Yowlers: move east	no
+Yoeler's movies.	Yowlers: move east	no
+Yoelers movies.	Yowlers: move east	no
+Yoelers, move east.	Yowlers: move east	ok
+Yoeller's movies.	Yowlers: move east	no
+You always retreat.	Yowlers: retreat	no
+Yowler's a little beast.	Yowlers: move east	no
+Yowler's attack.	Yowlers: attack	ok
+Yowler's move east.	Yowlers: move east	ok
+Yowler's move, east.	Yowlers: move east	ok
+Yowler's movies.	Yowlers: move east	no
+Yowler, movies.	Yowlers: move east	no
+Yowler, retreat.	Yowlers: retreat	ok
+Yowlers attack.	Yowlers: attack	ok
+Yowlers movies.	Yowlers: move east	no
+Yowlers, Ruby.	Yowlers: move east	no
+Yowlers, retreat.	Yowlers: retreat	ok
+Zooey.	All units: zoomies	no
+Zoomies	All units: zoomies	ok
+Zoomies.	All units: zoomies	ok
+Zoomis	All units: zoomies	no
+attack.	All units: attack	ok
+chunks hold the line.	Chonks: hold	ok
+pull back,	All units: retreat	ok
+research damage	Research damage	ok
+retreat.	All units: retreat	ok
+retreats.	All units: retreat	ok
+work is gather	Workers: gather	ok
+zoomies.	All units: zoomies	ok

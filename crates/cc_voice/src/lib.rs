@@ -1,81 +1,89 @@
 #![allow(clippy::too_many_arguments)]
+//! Voice control: hold a key, say "hissers attack", and the game obeys.
+//!
+//! Audio ([`audio`]) -> endpointing ([`endpoint`]) -> Whisper
+//! ([`transcriber`]) -> [`events::VoiceCommandEvent`] -> the consumer for the
+//! active [`grammar::VoiceScene`]: the RTS parser ([`intent`]) or a scene
+//! grammar ([`grammar`]). [`status::VoiceStatus`] says what is going on, for
+//! the HUD. See VOICE.md.
 
 pub mod audio;
+pub mod config;
+pub mod endpoint;
 pub mod events;
+pub mod grammar;
 pub mod intent;
+pub mod normalize;
 pub mod pipeline;
+pub mod scene;
+pub mod status;
 pub mod transcriber;
-pub mod vad;
 
 use bevy::prelude::*;
 
-/// Configuration resource for the voice pipeline.
-#[derive(Resource)]
-pub struct VoiceConfig {
-    /// Path to Silero VAD ONNX model.
-    pub vad_model_path: String,
-    /// Path to Whisper GGML model file.
-    pub whisper_model_path: String,
-    /// Key to toggle mute/unmute (starts unmuted = listening).
-    pub toggle_key: KeyCode,
-    /// VAD probability threshold for speech onset.
-    pub vad_onset_threshold: f32,
-    /// VAD probability threshold for speech offset (lower = hysteresis).
-    pub vad_offset_threshold: f32,
-    /// Milliseconds of silence after speech offset before triggering transcription.
-    pub silence_duration_ms: u32,
+pub use config::{VoiceAssetRoot, VoiceConfig, VoiceInput};
+pub use grammar::{VoiceGrammars, VoiceIntent, VoiceScene};
+pub use status::VoiceStatus;
+
+/// System sets, for ordering consumers against the pipeline.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub enum VoiceSet {
+    /// Keys and pipeline polling: [`events::VoiceCommandEvent`]s appear here.
+    Input,
+    /// The RTS parser and grammar router consume commands.
+    Consume,
+    /// Outcomes land in [`VoiceStatus`].
+    Report,
 }
 
-impl Default for VoiceConfig {
-    fn default() -> Self {
-        Self {
-            vad_model_path: "assets/voice/silero_vad.onnx".into(),
-            whisper_model_path: "assets/voice/ggml-tiny.en.bin".into(),
-            toggle_key: KeyCode::KeyV,
-            vad_onset_threshold: 0.5,
-            vad_offset_threshold: 0.3,
-            silence_duration_ms: 500,
-        }
-    }
-}
-
-/// Runtime state for the voice pipeline.
-#[derive(Resource, Default)]
-pub struct VoiceState {
-    /// Whether the voice pipeline is active (models loaded, mic available).
-    pub enabled: bool,
-}
-
-/// Bevy plugin for voice command recognition.
+/// Bevy plugin for voice commands.
 ///
-/// Registers:
-/// - `VoiceConfig` resource (insert before adding plugin to override defaults)
-/// - `VoiceCommandEvent` and `VoiceStateChanged` events
-/// - Startup system to load models and spawn inference thread
-/// - Update systems for mute toggle, polling results, and intent mapping
+/// Uses the [`VoiceConfig`] resource if one is inserted first, else
+/// [`VoiceConfig::from_env`]. Never fails the app: a missing model or mic
+/// shows up as [`status::Availability::Unavailable`].
 pub struct VoicePlugin;
 
 impl Plugin for VoicePlugin {
     fn build(&self, app: &mut App) {
-        // Insert default config if not already present
         if !app.world().contains_resource::<VoiceConfig>() {
-            app.insert_resource(VoiceConfig::default());
+            app.insert_resource(VoiceConfig::from_env());
         }
-        app.insert_resource(VoiceState::default());
+        if !app.world().contains_resource::<VoiceAssetRoot>() {
+            let root = VoiceAssetRoot::from_app(app);
+            app.insert_resource(root);
+        }
+        app.init_resource::<VoiceStatus>()
+            .init_resource::<VoiceScene>()
+            .init_resource::<VoiceGrammars>()
+            .init_resource::<pipeline::VoiceKeysBlocked>()
+            .init_resource::<scene::VoiceOnlyMission>();
 
-        app.add_message::<events::VoiceCommandEvent>();
-        app.add_message::<events::VoiceStateChanged>();
-        app.add_message::<events::VoicePingRequest>();
+        app.add_message::<events::VoiceCommandEvent>()
+            .add_message::<events::VoiceOutcome>()
+            .add_message::<events::VoicePingRequest>()
+            .add_message::<grammar::VoiceIntent>();
 
-        app.add_systems(Startup, pipeline::startup_voice_pipeline);
+        app.configure_sets(
+            Update,
+            (VoiceSet::Input, VoiceSet::Consume, VoiceSet::Report).chain(),
+        );
+        app.add_systems(Startup, pipeline::start_voice_pipeline);
         app.add_systems(
             Update,
             (
-                pipeline::handle_voice_toggle,
-                pipeline::poll_voice_results,
-                intent::voice_intent_system,
-            )
-                .chain(),
+                (pipeline::voice_keys, pipeline::poll_pipeline)
+                    .chain()
+                    .in_set(VoiceSet::Input),
+                (intent::voice_intent_system, grammar::route_voice_intents)
+                    .in_set(VoiceSet::Consume),
+                (
+                    pipeline::record_outcomes,
+                    scene::sync_voice_prompt,
+                    scene::voice_only_fallback,
+                    intent::expire_voice_buff_marker,
+                )
+                    .in_set(VoiceSet::Report),
+            ),
         );
     }
 }

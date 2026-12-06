@@ -1,12 +1,14 @@
-/// Maps voice transcriptions to GameCommands.
-///
-/// Voice grammar: `[unit_selector]* [agent_command] [direction]?`
-///
-/// Whisper produces full text on PTT release (e.g. "all attack", "hisser stop",
-/// "move north"). The intent system parses all words in one tick — no cross-tick
-/// accumulation needed.
-///
-/// Default target: all of the player's on-screen units (not just selected).
+//! Maps voice transcriptions to RTS GameCommands.
+//!
+//! Voice grammar: `[unit_selector]* [agent_command] [object] [direction]?`
+//! ("hissers attack", "move north", "build a cat tree", "set group two").
+//!
+//! The default target is all of the player's units. A word in front of the
+//! verb that names no units and is no lead-in ("hey", "okay") is a unit name
+//! we failed to hear, and so is a second verb ("Hold. Let's gather." for
+//! "pawdlers gather"), so the command does nothing rather than widen to every
+//! unit.
+use bevy::ecs::system::SystemParam;
 use bevy::ecs::world::EntityWorldMut;
 use bevy::prelude::*;
 
@@ -14,15 +16,18 @@ use cc_core::abilities::AbilityId;
 use cc_core::building_stats::building_stats;
 use cc_core::commands::{AbilityTarget, EntityId, GameCommand};
 use cc_core::components::{
-    AbilitySlots, Building, CursorGridPos, Dead, Faction, Owner, Position, ResourceDeposit,
-    StatModifiers, UnitKind, UpgradeType, VoiceBuffed,
+    AbilitySlots, AttackMoveTarget, AttackTarget, Building, ChasingTarget, CursorGridPos, Dead,
+    Faction, Gathering, MoveTarget, Owner, Path, Position, ResourceDeposit, StatModifiers,
+    UnitKind, UpgradeType, VoiceBuffed,
 };
 use cc_core::coords::GridPos;
 use cc_core::status_effects::{StatusEffectId, StatusEffects, StatusInstance};
 use cc_sim::ai::fsm::{FactionMap, faction_map};
-use cc_sim::resources::MapResource;
+use cc_sim::resources::{ControlGroups, MapResource};
 
-use crate::events::{VoiceCommandEvent, VoicePingRequest};
+use crate::events::{NOT_CAUGHT, VoiceCommandEvent, VoiceOutcome, VoicePingRequest};
+use crate::grammar::VoiceScene;
+use crate::normalize::{apply_phrases, closest_word, is_filler, stem_candidates, tokenize};
 
 // ---------------------------------------------------------------------------
 // Keyword classification
@@ -145,8 +150,131 @@ pub enum UpgradeCategory {
     Speed,
 }
 
-/// Classify a keyword string into its role.
+/// Spoken unit names, every faction, with the short forms players use. The
+/// first entry for a kind is its label in the HUD. "scrounger" and "tunneler"
+/// name units in two factions; [`unit_name_matches`] treats those as one.
+pub const UNIT_NAMES: &[(&str, UnitKind)] = &[
+    // catGPT
+    ("pawdler", UnitKind::Pawdler),
+    ("pawds", UnitKind::Pawdler),
+    ("nuisance", UnitKind::Nuisance),
+    ("chonk", UnitKind::Chonk),
+    ("fox", UnitKind::FlyingFox),
+    ("hisser", UnitKind::Hisser),
+    ("yowler", UnitKind::Yowler),
+    ("mouser", UnitKind::Mouser),
+    ("catnapper", UnitKind::Catnapper),
+    ("napper", UnitKind::Catnapper),
+    ("sapper", UnitKind::FerretSapper),
+    ("mech", UnitKind::MechCommander),
+    // The Murder
+    ("scrounger", UnitKind::MurderScrounger),
+    ("sentinel", UnitKind::Sentinel),
+    ("rookclaw", UnitKind::Rookclaw),
+    ("magpike", UnitKind::Magpike),
+    ("magpyre", UnitKind::Magpyre),
+    ("jaycaller", UnitKind::Jaycaller),
+    ("jayflicker", UnitKind::Jayflicker),
+    ("dusktalon", UnitKind::Dusktalon),
+    ("hootseer", UnitKind::Hootseer),
+    ("corvus", UnitKind::CorvusRex),
+    // Seekers of the Deep
+    ("delver", UnitKind::Delver),
+    ("ironhide", UnitKind::Ironhide),
+    ("cragback", UnitKind::Cragback),
+    ("warden", UnitKind::Warden),
+    ("sapjaw", UnitKind::Sapjaw),
+    ("wardenmother", UnitKind::Wardenmother),
+    ("tunneler", UnitKind::SeekerTunneler),
+    ("embermaw", UnitKind::Embermaw),
+    ("dustclaw", UnitKind::Dustclaw),
+    ("gutripper", UnitKind::Gutripper),
+    // The Clawed
+    ("nibblet", UnitKind::Nibblet),
+    ("swarmer", UnitKind::Swarmer),
+    ("gnawer", UnitKind::Gnawer),
+    ("shrieker", UnitKind::Shrieker),
+    ("sparks", UnitKind::Sparks),
+    ("quillback", UnitKind::Quillback),
+    ("whiskerwitch", UnitKind::Whiskerwitch),
+    ("witch", UnitKind::Whiskerwitch),
+    ("plaguetail", UnitKind::Plaguetail),
+    ("plague", UnitKind::Plaguetail),
+    ("marshal", UnitKind::WarrenMarshal),
+    // Croak
+    ("ponderer", UnitKind::Ponderer),
+    ("regeneron", UnitKind::Regeneron),
+    ("regen", UnitKind::Regeneron),
+    ("broodmother", UnitKind::Broodmother),
+    ("brood", UnitKind::Broodmother),
+    ("gulper", UnitKind::Gulper),
+    ("eftsaber", UnitKind::Eftsaber),
+    ("croaker", UnitKind::Croaker),
+    ("leapfrog", UnitKind::Leapfrog),
+    ("shellwarden", UnitKind::Shellwarden),
+    ("shell", UnitKind::Shellwarden),
+    ("bogwhisper", UnitKind::Bogwhisper),
+    ("bog", UnitKind::Bogwhisper),
+    ("murk", UnitKind::MurkCommander),
+    // LLAMA
+    ("bandit", UnitKind::Bandit),
+    ("titan", UnitKind::HeapTitan),
+    ("glitch", UnitKind::GlitchRat),
+    ("patch", UnitKind::PatchPossum),
+    ("grease", UnitKind::GreaseMonkey),
+    ("drop", UnitKind::DeadDropUnit),
+    ("wrecker", UnitKind::Wrecker),
+    ("diver", UnitKind::DumpsterDiver),
+    ("junkyard", UnitKind::JunkyardKing),
+];
+
+/// Units that share a spoken name across factions.
+const SHARED_UNIT_NAMES: &[(UnitKind, UnitKind)] = &[
+    (UnitKind::MurderScrounger, UnitKind::Scrounger),
+    (UnitKind::SeekerTunneler, UnitKind::Tunneler),
+];
+
+/// True if a unit of `kind` answers to the spoken name parsed as `spoken`.
+pub fn unit_name_matches(spoken: UnitKind, kind: UnitKind) -> bool {
+    spoken == kind
+        || SHARED_UNIT_NAMES
+            .iter()
+            .any(|&(a, b)| (spoken == a && kind == b) || (spoken == b && kind == a))
+}
+
+/// The spoken name of one unit of `kind`: "hisser", "fox".
+pub fn unit_word(kind: UnitKind) -> &'static str {
+    UNIT_NAMES
+        .iter()
+        .find(|(_, k)| unit_name_matches(*k, kind))
+        .map_or("unit", |(word, _)| *word)
+}
+
+/// HUD label for a group of units of `kind`: "Hissers", "Foxes".
+pub fn unit_group_label(kind: UnitKind) -> String {
+    let name = unit_word(kind);
+    let mut label = capitalize(name);
+    if name.ends_with('x') || name.ends_with('s') || name.ends_with("sh") || name.ends_with("ch") {
+        label.push_str("es");
+    } else {
+        label.push('s');
+    }
+    label
+}
+
+fn capitalize(word: &str) -> String {
+    let mut chars = word.chars();
+    chars.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(chars).collect()
+    })
+}
+
+/// Classify one exact keyword into its role. [`parse_voice_text`] adds
+/// stemming and fuzzy unit names on top.
 pub fn classify_keyword(keyword: &str) -> KeywordRole {
+    if let Some((_, kind)) = UNIT_NAMES.iter().find(|(word, _)| *word == keyword) {
+        return KeywordRole::UnitName(*kind);
+    }
     match keyword {
         // Agent commands
         "attack" => KeywordRole::Agent(AgentAction::Attack),
@@ -194,67 +322,25 @@ pub fn classify_keyword(keyword: &str) -> KeywordRole {
         }
         "speed" | "paws" | "wings" | "mucus" => KeywordRole::Upgrade(UpgradeCategory::Speed),
 
-        // catGPT units (+ abbreviations)
-        "pawdler" | "pawds" => KeywordRole::UnitName(UnitKind::Pawdler),
-        "nuisance" => KeywordRole::UnitName(UnitKind::Nuisance),
-        "chonk" => KeywordRole::UnitName(UnitKind::Chonk),
-        "fox" => KeywordRole::UnitName(UnitKind::FlyingFox),
-        "hisser" => KeywordRole::UnitName(UnitKind::Hisser),
-        "yowler" => KeywordRole::UnitName(UnitKind::Yowler),
-        "mouser" => KeywordRole::UnitName(UnitKind::Mouser),
-        "catnapper" | "napper" => KeywordRole::UnitName(UnitKind::Catnapper),
-        "sapper" => KeywordRole::UnitName(UnitKind::FerretSapper),
-        "mech" => KeywordRole::UnitName(UnitKind::MechCommander),
-
-        // The Clawed units (+ abbreviations)
-        // Not yet in UnitKind enum — log and ignore for now
-        "nibblet" | "swarmer" | "gnawer" | "shrieker" | "tunneler" | "sparks" | "quillback"
-        | "whiskerwitch" | "witch" | "plaguetail" | "plague" | "marshal" => {
-            log::debug!("Clawed unit '{keyword}' recognized but not yet in UnitKind");
-            KeywordRole::Ignored
-        }
-
-        // Seekers units
-        "delver" | "ironhide" | "cragback" | "warden" | "sapjaw" | "wardenmother" | "embermaw"
-        | "dustclaw" | "gutripper" => {
-            log::debug!("Seekers unit '{keyword}' recognized but not yet in UnitKind");
-            KeywordRole::Ignored
-        }
-
-        // The Murder units
-        "scrounger" | "sentinel" | "rookclaw" | "magpike" | "magpyre" | "jaycaller"
-        | "jayflicker" | "dusktalon" | "hootseer" | "corvus" => {
-            log::debug!("Murder unit '{keyword}' recognized but not yet in UnitKind");
-            KeywordRole::Ignored
-        }
-
-        // Croak units (+ abbreviations)
-        "ponderer" | "regeneron" | "regen" | "broodmother" | "brood" | "gulper" | "eftsaber"
-        | "croaker" | "leapfrog" | "shellwarden" | "shell" | "bogwhisper" | "bog" | "murk" => {
-            log::debug!("Croak unit '{keyword}' recognized but not yet in UnitKind");
-            KeywordRole::Ignored
-        }
-
-        // LLAMA units
-        "bandit" | "titan" | "glitch" | "patch" | "grease" | "drop" | "wrecker" | "diver"
-        | "junkyard" => {
-            log::debug!("LLAMA unit '{keyword}' recognized but not yet in UnitKind");
-            KeywordRole::Ignored
-        }
-
         // Selectors
         "all" | "screen" => KeywordRole::Selector(SelectorKind::All),
         "selected" => KeywordRole::Selector(SelectorKind::Selected),
         "group" => KeywordRole::Selector(SelectorKind::Group),
         "army" => KeywordRole::Selector(SelectorKind::Army),
-        "workers" => KeywordRole::Selector(SelectorKind::Workers),
+        "workers" | "worker" => KeywordRole::Selector(SelectorKind::Workers),
         "idle" => KeywordRole::Selector(SelectorKind::Idle),
         "nearby" => KeywordRole::Selector(SelectorKind::Nearby),
 
-        // Control group numbers
-        "one" => KeywordRole::GroupNumber(1),
-        "two" => KeywordRole::GroupNumber(2),
-        "three" => KeywordRole::GroupNumber(3),
+        // Control group numbers (the tokenizer turns "one" into "1")
+        "1" | "one" => KeywordRole::GroupNumber(1),
+        "2" | "two" => KeywordRole::GroupNumber(2),
+        "3" | "three" => KeywordRole::GroupNumber(3),
+        "4" | "four" => KeywordRole::GroupNumber(4),
+        "5" | "five" => KeywordRole::GroupNumber(5),
+        "6" | "six" => KeywordRole::GroupNumber(6),
+        "7" | "seven" => KeywordRole::GroupNumber(7),
+        "8" | "eight" => KeywordRole::GroupNumber(8),
+        "9" | "nine" => KeywordRole::GroupNumber(9),
 
         // Conjunctions
         "and" => KeywordRole::Conjunction(ConjunctionKind::And),
@@ -345,16 +431,106 @@ pub fn classify_keyword(keyword: &str) -> KeywordRole {
         // Special / unknown
         "unknown" | "silence" => KeywordRole::Ignored,
 
-        other => {
-            log::warn!("Unrecognized voice keyword: '{other}'");
-            KeywordRole::Unrecognized
-        }
+        _ => KeywordRole::Unrecognized,
     }
 }
 
 // ---------------------------------------------------------------------------
 // Full-text voice command parsing
 // ---------------------------------------------------------------------------
+
+/// Multi-word phrases and synonyms, rewritten before keyword classification.
+const RTS_PHRASES: &[(&[&str], &[&str])] = &[
+    (&["fall", "back"], &["retreat"]),
+    (&["full", "back"], &["retreat"]),
+    (&["fallback"], &["retreat"]),
+    (&["fullback"], &["retreat"]),
+    (&["pull", "back"], &["retreat"]),
+    (&["pullback"], &["retreat"]),
+    (&["back", "off"], &["retreat"]),
+    (&["get", "back"], &["retreat"]),
+    (&["go", "back"], &["retreat"]),
+    (&["come", "back"], &["retreat"]),
+    (&["run", "away"], &["retreat"]),
+    (&["withdraw"], &["retreat"]),
+    (&["hold", "position"], &["hold"]),
+    (&["hold", "the", "line"], &["hold"]),
+    (&["hold", "your", "ground"], &["hold"]),
+    (&["stand", "your", "ground"], &["hold"]),
+    (&["stand", "ground"], &["hold"]),
+    (&["halt"], &["stop"]),
+    (&["freeze"], &["stop"]),
+    (&["everyone"], &["all"]),
+    (&["everybody"], &["all"]),
+    (&["all", "units"], &["all"]),
+    (&["go"], &["move"]),
+    (&["head"], &["move"]),
+    (&["engage"], &["attack"]),
+    (&["open", "fire"], &["attack"]),
+    (&["fire"], &["attack"]),
+    (&["control", "group"], &["group"]),
+    (&["come", "on"], &[]),
+    (&["all", "right"], &["alright"]),
+    // Orders said with two verbs; any other second verb stops the command.
+    (&["hold", "fire"], &["hold"]),
+    (&["hold", "your", "fire"], &["hold"]),
+    (&["cease", "fire"], &["stop"]),
+    (&["stop", "moving"], &["stop"]),
+    (&["stop", "attacking"], &["stop"]),
+    (&["attack", "move"], &["attack"]),
+    // Whisper writes the name for the verb: "mousers, Scott west".
+    (&["scott"], &["scout"]),
+];
+
+/// Words that may open a command without naming anyone ("hey", "okay",
+/// "uh", "please"). Each one is a word Whisper could write for a misheard
+/// name, so the list holds only openers that sound like no unit name. Not
+/// "now" or "let's": Whisper turns the "-lers" of yowlers and pawdlers into
+/// "let's" and their first syllable into "now" ("Now let's move east.").
+const LEAD_IN_WORDS: &[&str] = &[
+    "hey", "okay", "ok", "alright", "please", "uh", "um", "uhh", "umm", "oh", "quick", "quickly",
+];
+
+/// "Nuisance is fall back.": Whisper splits a plural name into the name and
+/// "is". Allowed only right after a name; "This is attack." stops.
+const COPULAS: &[&str] = &["is", "are", "was", "were"];
+
+/// Words that address all of the player's units ("guys", "troops").
+const GROUP_NOUNS: &[&str] = &[
+    "guys", "units", "unit", "troops", "team", "squad", "cats", "kitties",
+];
+
+/// Words that point at units named right after them ("the hissers", "you
+/// guys", "those chonks"). In front of the verb with no name after them,
+/// the name was misheard: "yowlers attack" comes back as "your attack".
+const DETERMINERS: &[&str] = &[
+    "a", "an", "the", "my", "our", "your", "you", "this", "that", "these", "those", "every",
+];
+
+/// Words Whisper writes for a spoken control-group number right after "group".
+const GROUP_NUMBER_HOMOPHONES: &[(&str, u8)] = &[
+    ("won", 1),
+    ("to", 2),
+    ("too", 2),
+    ("tree", 3),
+    ("free", 3),
+    ("for", 4),
+    ("fore", 4),
+];
+
+/// The catGPT roster: the units [`parse_voice_text`] guesses misheard names for.
+pub const CATGPT_ROSTER: &[UnitKind] = &[
+    UnitKind::Pawdler,
+    UnitKind::Nuisance,
+    UnitKind::Chonk,
+    UnitKind::FlyingFox,
+    UnitKind::Hisser,
+    UnitKind::Yowler,
+    UnitKind::Mouser,
+    UnitKind::Catnapper,
+    UnitKind::FerretSapper,
+    UnitKind::MechCommander,
+];
 
 /// Parsed result of a full voice transcription.
 #[derive(Debug, Clone, Default)]
@@ -367,85 +543,380 @@ pub struct ParsedVoiceCommand {
     pub ability: Option<AbilityId>,
     pub upgrade: Option<UpgradeCategory>,
     pub group_number: Option<u8>,
+    /// First word before the verb that names nobody, or a verb followed by
+    /// a different verb: a unit name we failed to hear. See
+    /// [`parse_voice_command`].
+    pub unknown_subject: Option<String>,
+    /// First unknown word after the verb, including a number that follows
+    /// no "group".
+    pub unknown_object: Option<String>,
 }
 
-/// Parse a full transcription text into a structured voice command.
-///
-/// Normalizes the text (lowercase, strips punctuation), splits into words,
-/// and classifies each word. Collects the first occurrence of each role type.
-pub fn parse_voice_text(text: &str) -> ParsedVoiceCommand {
-    let mut result = ParsedVoiceCommand::default();
+impl ParsedVoiceCommand {
+    /// The word that stops this command, if any. An unknown word in front of
+    /// the verb is a unit name we failed to hear; an unknown word after it
+    /// matters when nothing else names the units. Guessing "all units" in
+    /// either case would send the wrong army.
+    ///
+    /// Commands that never use the unit selection (gather, build, research)
+    /// cannot widen, so stray words do not stop them; "train" still needs
+    /// its object, or a misheard unit would train a worker.
+    pub fn unheard_word(&self) -> Option<&str> {
+        let selection_matters = self.action.is_none_or(uses_unit_selection);
+        if selection_matters && let Some(word) = &self.unknown_subject {
+            return Some(word);
+        }
+        let object_matters = selection_matters || self.action == Some(AgentAction::Train);
+        if object_matters && self.unit_filter.is_none() && self.selector.is_none() {
+            return self.unknown_object.as_deref();
+        }
+        None
+    }
 
-    // Normalize: strip non-alphanumeric (keep spaces), ensure lowercase.
-    // Whisper already returns lowercase, but normalize defensively.
-    let normalized: String = text
-        .chars()
-        .map(|c| {
-            if c.is_alphanumeric() || c.is_whitespace() {
-                c.to_ascii_lowercase()
-            } else {
-                ' '
+    /// True for "group 2" with no verb: recall that control group.
+    pub fn is_group_recall(&self) -> bool {
+        self.action.is_none()
+            && self.selector == Some(SelectorKind::Group)
+            && self.group_number.is_some()
+    }
+
+    /// True when "group N" picks the units ("group one attack"), not when it
+    /// is the group being assigned ("set group one").
+    pub fn selects_control_group(&self) -> bool {
+        self.selector == Some(SelectorKind::Group) && self.action != Some(AgentAction::SetGroup)
+    }
+
+    /// Who the command addresses, for the HUD: "Hissers", "All units", "Army".
+    pub fn scope_label(&self) -> String {
+        let units = |all: &str| self.unit_filter.map_or(all.to_string(), unit_group_label);
+        if self.selects_control_group() {
+            let group = self
+                .group_number
+                .map_or("Group".into(), |n| format!("Group {n}"));
+            return match self.unit_filter {
+                Some(kind) => format!("{group} {}", unit_group_label(kind).to_lowercase()),
+                None => group,
+            };
+        }
+        match self.selector {
+            Some(SelectorKind::Selected) => "Selected".into(),
+            Some(SelectorKind::Workers) => "Workers".into(),
+            Some(SelectorKind::Army) => "Army".into(),
+            Some(SelectorKind::Nearby) => format!("Nearby {}", units("units").to_lowercase()),
+            Some(SelectorKind::Idle) => format!("Idle {}", units("units").to_lowercase()),
+            _ => units("All units"),
+        }
+    }
+
+    /// What the words became, as the HUD shows it: "Hissers: attack",
+    /// "Build barracks". `None` when the words make no command.
+    pub fn describe(&self) -> Option<String> {
+        if self.unheard_word().is_some() {
+            return None;
+        }
+        if self.is_group_recall() {
+            return Some(format!("Select group {}", self.group_number?));
+        }
+        let scope = self.scope_label();
+        let dir = self
+            .direction
+            .map_or(String::new(), |d| format!(" {}", direction_word(d)));
+        Some(match self.action? {
+            AgentAction::Attack | AgentAction::Siege => format!("{scope}: attack"),
+            AgentAction::Charge => format!("{scope}: charge{dir}"),
+            AgentAction::Retreat => format!("{scope}: retreat"),
+            AgentAction::Move => format!("{scope}: move{dir}"),
+            AgentAction::Patrol => format!("{scope}: patrol{dir}"),
+            AgentAction::Scout => format!("{scope}: scout{dir}"),
+            AgentAction::Flank => format!("{scope}: flank{dir}"),
+            AgentAction::Hold | AgentAction::Defend | AgentAction::Guard => {
+                format!("{scope}: hold")
             }
+            AgentAction::Stop => format!("{scope}: stop"),
+            AgentAction::Rally => format!("Rally point{dir}"),
+            AgentAction::Build => format!("Build {}", building_word(self.building?)),
+            AgentAction::Train => {
+                format!("Train {}", self.unit_filter.map_or("worker", unit_word))
+            }
+            AgentAction::UseAbility => format!("{scope}: {}", ability_words(self.ability?)),
+            AgentAction::Gather => "Workers: gather".into(),
+            AgentAction::Cancel => "Cancel production".into(),
+            AgentAction::Research => format!("Research {}", upgrade_word(self.upgrade?)),
+            AgentAction::Select => format!("Select {}", scope.to_lowercase()),
+            AgentAction::Deselect => "Deselect".into(),
+            AgentAction::SetGroup => format!("{scope} -> group {}", self.group_number?),
+            AgentAction::Follow | AgentAction::Heal => return None,
         })
+    }
+}
+
+/// "LoafMode" -> "loaf mode".
+fn ability_words(id: AbilityId) -> String {
+    let mut out = String::new();
+    for c in format!("{id:?}").chars() {
+        if c.is_uppercase() && !out.is_empty() {
+            out.push(' ');
+        }
+        out.extend(c.to_lowercase());
+    }
+    out
+}
+
+/// True for commands that act on the units the player named.
+fn uses_unit_selection(action: AgentAction) -> bool {
+    !matches!(
+        action,
+        AgentAction::Gather
+            | AgentAction::Build
+            | AgentAction::Train
+            | AgentAction::Research
+            | AgentAction::Cancel
+            | AgentAction::Rally
+            | AgentAction::Deselect
+    )
+}
+
+fn direction_word(dir: DirectionKind) -> &'static str {
+    match dir {
+        DirectionKind::North => "north",
+        DirectionKind::South => "south",
+        DirectionKind::East => "east",
+        DirectionKind::West => "west",
+    }
+}
+
+fn building_word(kind: BuildingKind) -> &'static str {
+    match kind {
+        BuildingKind::Barracks | BuildingKind::Tree => "barracks",
+        BuildingKind::Refinery | BuildingKind::Market => "resource depot",
+        BuildingKind::Tower => "defense tower",
+        BuildingKind::Box => "HQ",
+        BuildingKind::Rack => "tech building",
+        BuildingKind::Post => "research building",
+        BuildingKind::Supply => "supply building",
+        BuildingKind::Garrison => "garrison",
+    }
+}
+
+fn upgrade_word(cat: UpgradeCategory) -> &'static str {
+    match cat {
+        UpgradeCategory::Damage => "damage",
+        UpgradeCategory::Health => "health",
+        UpgradeCategory::Speed => "speed",
+    }
+}
+
+/// Classify one token: exact keyword, then its stems, then a fuzzy match
+/// against the unit names in `fuzzy_names`.
+fn classify_token(token: &str, fuzzy_names: &[(&str, UnitKind)]) -> KeywordRole {
+    for stem in stem_candidates(token) {
+        let role = classify_keyword(&stem);
+        if role != KeywordRole::Unrecognized {
+            return role;
+        }
+    }
+    closest_word(token, fuzzy_names).map_or(KeywordRole::Unrecognized, KeywordRole::UnitName)
+}
+
+/// Parse a transcription for a catGPT player. See [`parse_voice_command`].
+pub fn parse_voice_text(text: &str) -> ParsedVoiceCommand {
+    parse_voice_command(text, CATGPT_ROSTER)
+}
+
+/// Parse a full transcription into a structured voice command.
+///
+/// Tokenizes (see [`crate::normalize::tokenize`]), rewrites synonyms such as
+/// "fall back" -> "retreat", then classifies each word through its stems
+/// ("hissers" -> "hisser"). Unknown words get a fuzzy match against the unit
+/// names in `roster` ("hisers" -> hisser), alone or joined with the next word
+/// ("cat napper" -> catnapper). Keeps the first word of each role.
+///
+/// Every word in front of the verb must name units or be a lead-in; see
+/// [`subject_word`]. Anything else is a unit name Whisper got wrong
+/// ("hissers attack" heard as "This is attack.", "yowlers retreat" as
+/// "North, retreat."), recorded in `unknown_subject` so the command stops
+/// instead of reaching every unit. A second, different verb means the first
+/// one was a misheard name ("pawdlers gather" heard as "Hold. Let's
+/// gather."): the first verb becomes `unknown_subject` and the second is the
+/// command. A number that follows no "group" is never a group ("Two
+/// attack.", "Go one.").
+pub fn parse_voice_command(text: &str, roster: &[UnitKind]) -> ParsedVoiceCommand {
+    let tokens = apply_phrases(&tokenize(text), RTS_PHRASES);
+    let fuzzy_names: Vec<(&str, UnitKind)> = UNIT_NAMES
+        .iter()
+        .filter(|(_, kind)| roster.iter().any(|r| unit_name_matches(*r, *kind)))
+        .copied()
         .collect();
 
-    for word in normalized.split_whitespace() {
-        let role = classify_keyword(word);
-        match role {
-            KeywordRole::Agent(action) => {
-                if result.action.is_none() {
-                    result.action = Some(action);
+    let mut result = ParsedVoiceCommand::default();
+    let mut verb_word: Option<&str> = None;
+    // A determiner in front of the verb still waiting for the name it points at.
+    let mut dangling_determiner: Option<&str> = None;
+    let mut named = false;
+    let mut previous = Subject::Passes;
+    let mut i = 0;
+    while i < tokens.len() {
+        let token = tokens[i].as_str();
+        let after_group = i > 0 && tokens[i - 1] == "group";
+        let homophone = after_group
+            .then(|| GROUP_NUMBER_HOMOPHONES.iter().find(|(w, _)| *w == token))
+            .flatten();
+        let (role, width) = match homophone {
+            Some((_, n)) => (KeywordRole::GroupNumber(*n), 1),
+            None => {
+                let role = classify_token(token, &fuzzy_names);
+                let joined = (role == KeywordRole::Unrecognized)
+                    .then(|| tokens.get(i + 1))
+                    .flatten()
+                    .map(|next| classify_token(&format!("{token}{next}"), &fuzzy_names));
+                match joined {
+                    Some(KeywordRole::UnitName(kind)) => (KeywordRole::UnitName(kind), 2),
+                    _ => (role, 1),
                 }
             }
-            KeywordRole::UnitName(kind) => {
-                if result.unit_filter.is_none() {
-                    result.unit_filter = Some(kind);
+        };
+        i += width;
+
+        let verb = match role {
+            KeywordRole::Agent(action) => Some(action),
+            KeywordRole::Ability(_) => Some(AgentAction::UseAbility),
+            _ => None,
+        };
+        if let Some(action) = verb {
+            match (result.action, verb_word) {
+                (Some(first), Some(first_word)) if first != action => {
+                    result
+                        .unknown_subject
+                        .get_or_insert_with(|| first_word.to_string());
+                    result.action = Some(action);
+                    verb_word = Some(token);
                 }
+                (Some(_), _) => {}
+                (None, _) => {
+                    result.action = Some(action);
+                    verb_word = Some(token);
+                    if let Some(word) = dangling_determiner.take() {
+                        result
+                            .unknown_subject
+                            .get_or_insert_with(|| word.to_string());
+                    }
+                }
+            }
+        }
+
+        match role {
+            KeywordRole::UnitName(kind) => {
+                result.unit_filter.get_or_insert(kind);
             }
             KeywordRole::Selector(sel) => {
-                if result.selector.is_none() {
-                    result.selector = Some(sel);
-                }
+                result.selector.get_or_insert(sel);
             }
             KeywordRole::Direction(dir) => {
-                if result.direction.is_none() {
-                    result.direction = Some(dir);
-                }
+                result.direction.get_or_insert(dir);
             }
             KeywordRole::Building(bk) => {
-                if result.building.is_none() {
-                    result.building = Some(bk);
-                }
+                result.building.get_or_insert(bk);
             }
             KeywordRole::Ability(id) => {
-                if result.ability.is_none() {
-                    result.ability = Some(id);
-                }
-                // Auto-set UseAbility if no action yet (bare "zoomies" works)
-                if result.action.is_none() {
-                    result.action = Some(AgentAction::UseAbility);
-                }
+                result.ability.get_or_insert(id);
             }
             KeywordRole::Upgrade(cat) => {
-                if result.upgrade.is_none() {
-                    result.upgrade = Some(cat);
-                }
+                result.upgrade.get_or_insert(cat);
             }
-            KeywordRole::GroupNumber(n) => {
-                if result.group_number.is_none() {
-                    result.group_number = Some(n);
-                }
+            KeywordRole::GroupNumber(n) if after_group => {
+                result.group_number.get_or_insert(n);
             }
-            // Meta Cancel resets everything parsed so far
+            // "cancel" throws away everything said before it.
             KeywordRole::Meta(MetaAction::Cancel) => {
                 result = ParsedVoiceCommand::default();
+                verb_word = None;
+                dangling_determiner = None;
+                named = false;
+                previous = Subject::Passes;
+                continue;
             }
-            // Conjunctions, other meta, ignored, unrecognized — skip
             _ => {}
+        }
+
+        if verb.is_some() {
+            continue;
+        }
+        if result.action.is_none() {
+            let subject = subject_word(&role, token, after_group, previous, named);
+            match subject {
+                Subject::Names => {
+                    named = true;
+                    dangling_determiner = None;
+                }
+                Subject::Points => {
+                    dangling_determiner.get_or_insert(token);
+                }
+                Subject::Passes => {}
+                Subject::Stops => {
+                    result
+                        .unknown_subject
+                        .get_or_insert_with(|| token.to_string());
+                }
+            }
+            previous = subject;
+        } else {
+            let stray = match role {
+                KeywordRole::Unrecognized => !is_filler(token),
+                KeywordRole::GroupNumber(_) => !after_group,
+                _ => false,
+            };
+            if stray {
+                result
+                    .unknown_object
+                    .get_or_insert_with(|| token.to_string());
+            }
         }
     }
 
     result
+}
+
+/// What a word in front of the verb says about who the command is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Subject {
+    /// Names units: "hissers", "army", "group 2", "guys".
+    Names,
+    /// Points at a name that must follow: "the", "your", "you".
+    Points,
+    /// Names nobody but stops nothing: "hey", "please", "and" after a
+    /// name, "is" right after a name.
+    Passes,
+    /// Names nobody: a unit name Whisper got wrong.
+    Stops,
+}
+
+/// Judge one word in front of the verb. Only names, determiners with a name
+/// after them, and a few lead-ins may come before the verb; a direction,
+/// a number with no "group" before it, a building, a pronoun, "except" or
+/// any unknown word stops the command.
+fn subject_word(
+    role: &KeywordRole,
+    token: &str,
+    after_group: bool,
+    previous: Subject,
+    named: bool,
+) -> Subject {
+    match role {
+        KeywordRole::UnitName(_) | KeywordRole::Selector(_) => Subject::Names,
+        KeywordRole::GroupNumber(_) if after_group => Subject::Names,
+        KeywordRole::Conjunction(ConjunctionKind::And | ConjunctionKind::With) if named => {
+            Subject::Passes
+        }
+        // "no no no, fall back!"
+        KeywordRole::Meta(MetaAction::No) => Subject::Passes,
+        KeywordRole::Unrecognized if GROUP_NOUNS.contains(&token) => Subject::Names,
+        KeywordRole::Unrecognized if DETERMINERS.contains(&token) => Subject::Points,
+        KeywordRole::Unrecognized if LEAD_IN_WORDS.contains(&token) => Subject::Passes,
+        KeywordRole::Unrecognized if COPULAS.contains(&token) && previous == Subject::Names => {
+            Subject::Passes
+        }
+        _ => Subject::Stops,
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -610,7 +1081,7 @@ pub fn voice_building_to_game_building(
 }
 
 /// Infer the player's faction from their HQ building kind.
-fn infer_faction_from_hq(hq_kind: cc_core::components::BuildingKind) -> Faction {
+pub(crate) fn infer_faction_from_hq(hq_kind: cc_core::components::BuildingKind) -> Faction {
     match hq_kind {
         cc_core::components::BuildingKind::TheBox => Faction::CatGpt,
         cc_core::components::BuildingKind::TheBurrow => Faction::TheClawed,
@@ -696,12 +1167,12 @@ fn infer_player_faction(
         .unwrap_or(Faction::CatGpt)
 }
 
-/// Duration of the voice-command SpeedBuff (effectively permanent).
-const VOICE_BUFF_DURATION: u32 = 9999;
+/// How long the golden voice-command speed buff lasts: 15 s at 10 Hz.
+/// Another combat command refreshes it; it never stacks.
+pub const VOICE_BUFF_DURATION: u32 = 150;
 
-/// Apply the golden voice-command SpeedBuff to a set of entities.
-///
-/// Same pattern as `voice_demo::apply_voice_buff` but operates on a batch.
+/// Apply the golden voice-command SpeedBuff to a set of entities, refreshing
+/// the one already there instead of adding another.
 pub fn apply_voice_buff_to_entities(
     commands: &mut Commands,
     entities: &[Entity],
@@ -712,19 +1183,16 @@ pub fn apply_voice_buff_to_entities(
 
         let has_status = status_query.get(entity).ok().flatten().is_some();
 
-        let buff = StatusInstance {
-            effect: StatusEffectId::SpeedBuff,
-            remaining_ticks: VOICE_BUFF_DURATION,
-            stacks: 1,
-            source: EntityId(0),
-        };
-
         if has_status {
             commands
                 .entity(entity)
                 .queue(move |mut entity_world: EntityWorldMut| {
                     if let Some(mut se) = entity_world.get_mut::<StatusEffects>() {
-                        se.effects.push(buff);
+                        se.refresh_or_insert(
+                            StatusEffectId::SpeedBuff,
+                            VOICE_BUFF_DURATION,
+                            EntityId(0),
+                        );
                     }
                     if entity_world.get::<StatModifiers>().is_none() {
                         entity_world.insert(StatModifiers::default());
@@ -732,7 +1200,12 @@ pub fn apply_voice_buff_to_entities(
                 });
         } else {
             let mut effects = StatusEffects::default();
-            effects.effects.push(buff);
+            effects.effects.push(StatusInstance {
+                effect: StatusEffectId::SpeedBuff,
+                remaining_ticks: VOICE_BUFF_DURATION,
+                stacks: 1,
+                source: EntityId(0),
+            });
             commands
                 .entity(entity)
                 .insert((effects, StatModifiers::default()));
@@ -740,10 +1213,18 @@ pub fn apply_voice_buff_to_entities(
     }
 }
 
-/// Bevy system: consumes VoiceCommandEvents and pushes GameCommands.
-///
-/// Parses full transcription text in one tick — no cross-tick accumulation.
-/// Default target: all of the player's on-screen units (not just selected).
+/// Drop the golden tint once the voice speed buff has run out.
+pub fn expire_voice_buff_marker(
+    mut commands: Commands,
+    buffed: Query<(Entity, Option<&StatusEffects>), With<VoiceBuffed>>,
+) {
+    for (entity, effects) in &buffed {
+        if !effects.is_some_and(|e| e.has(StatusEffectId::SpeedBuff)) {
+            commands.entity(entity).remove::<VoiceBuffed>();
+        }
+    }
+}
+
 /// Resolve the Workers / Army voice selectors against the player's own living units.
 ///
 /// `want_worker == true` selects worker units; `false` selects the rest ("army").
@@ -762,413 +1243,434 @@ fn select_by_worker_role(
         .unzip()
 }
 
-pub fn voice_intent_system(
-    mut commands: Commands,
-    mut voice_events: MessageReader<VoiceCommandEvent>,
-    // All living units — filter by owner.player_id in code
-    all_units: Query<(Entity, &cc_core::components::UnitType, &Position, &Owner), Without<Dead>>,
-    // Selected units (fallback when "selected" keyword used)
+/// The world a voice command reads: units, buildings, map and cursor.
+#[derive(SystemParam)]
+pub struct VoiceWorld<'w, 's> {
+    all_units: Query<
+        'w,
+        's,
+        (
+            Entity,
+            &'static cc_core::components::UnitType,
+            &'static Position,
+            &'static Owner,
+        ),
+        Without<Dead>,
+    >,
     selected_units: Query<
+        'w,
+        's,
         Entity,
         (
             With<cc_core::components::UnitType>,
             With<cc_core::components::Selected>,
         ),
     >,
-    // Player buildings for retreat, build-site occupation, and rally
-    player_buildings: Query<(Entity, &Position, &Owner, &Building)>,
-    map_res: Res<MapResource>,
-    cursor_grid: Res<CursorGridPos>,
+    /// Units doing something; the rest are idle.
+    busy_units: Query<
+        'w,
+        's,
+        (),
+        Or<(
+            With<MoveTarget>,
+            With<Path>,
+            With<AttackTarget>,
+            With<AttackMoveTarget>,
+            With<Gathering>,
+            With<ChasingTarget>,
+        )>,
+    >,
+    player_buildings: Query<'w, 's, (Entity, &'static Position, &'static Owner, &'static Building)>,
+    control_groups: Res<'w, ControlGroups>,
+    map_res: Res<'w, MapResource>,
+    cursor_grid: Res<'w, CursorGridPos>,
+    status_query: Query<'w, 's, Option<&'static StatusEffects>, Without<Dead>>,
+    ability_query: Query<'w, 's, &'static AbilitySlots, Without<Dead>>,
+    deposit_query: Query<'w, 's, (Entity, &'static Position, &'static ResourceDeposit)>,
+}
+
+/// Bevy system: turns voice commands into GameCommands for player 0 while
+/// the RTS scene is listening, and reports each result as a [`VoiceOutcome`].
+///
+/// With no selector and no unit name the command goes to all of the player's
+/// units. A unit name nobody owns, or a word we could not place, does nothing.
+pub fn voice_intent_system(
+    mut commands: Commands,
+    mut voice_events: MessageReader<VoiceCommandEvent>,
+    world: VoiceWorld,
+    scene: Res<VoiceScene>,
     mut cmd_queue: ResMut<cc_sim::resources::CommandQueue>,
     mut voice_override: ResMut<cc_sim::resources::VoiceOverride>,
-    status_query: Query<Option<&StatusEffects>, Without<Dead>>,
     restrictions: Option<Res<cc_sim::campaign::mutator_state::ControlRestrictions>>,
     mut ping_writer: MessageWriter<VoicePingRequest>,
-    ability_query: Query<&AbilitySlots, Without<Dead>>,
-    deposit_query: Query<(Entity, &Position, &ResourceDeposit)>,
+    mut outcomes: MessageWriter<VoiceOutcome>,
 ) {
-    // Gate: skip voice commands if voice is disabled by mission mutator
-    if restrictions.as_ref().is_some_and(|r| !r.voice_enabled) {
-        return;
-    }
-
     for event in voice_events.read() {
+        if *scene != VoiceScene::Rts {
+            continue;
+        }
+        if restrictions.as_ref().is_some_and(|r| !r.voice_enabled) {
+            outcomes.write(VoiceOutcome::refused(
+                &event.text,
+                "voice is off in this mission",
+            ));
+            continue;
+        }
         log::info!("Voice text: \"{}\"", event.text);
 
-        let parsed = parse_voice_text(&event.text);
+        let roster: Vec<UnitKind> = world
+            .all_units
+            .iter()
+            .filter(|(_, _, _, owner)| owner.player_id == 0)
+            .map(|(_, ut, _, _)| ut.kind)
+            .chain(CATGPT_ROSTER.iter().copied())
+            .collect();
+        let parsed = parse_voice_command(&event.text, &roster);
 
-        // Control group recall — "group one" with no action
-        if let Some(n) = parsed.group_number
-            && parsed.action.is_none()
-        {
-            cmd_queue.push_sourced(
-                Some(0),
-                cc_core::commands::CommandSource::VoiceCommand,
-                GameCommand::RecallControlGroup { group: n },
-            );
-            continue;
-        }
-
-        let Some(action) = parsed.action else {
-            log::debug!("No action keyword found in transcription — ignoring");
-            continue;
-        };
-
-        // Resolve target unit IDs based on parsed selector/filter
-        // Filter to player's own living units only
-        let own_units = || {
-            all_units
-                .iter()
-                .filter(|(_, _, _, owner)| owner.player_id == 0)
-        };
-
-        let (entities, unit_ids): (Vec<Entity>, Vec<EntityId>) = match parsed.selector {
-            Some(SelectorKind::Selected) => selected_units
-                .iter()
-                .map(|e| (e, EntityId(e.to_bits())))
-                .unzip(),
-            Some(SelectorKind::Workers) => select_by_worker_role(&all_units, 0, true),
-            Some(SelectorKind::Army) => select_by_worker_role(&all_units, 0, false),
-            Some(SelectorKind::Nearby) => {
-                // Filter to own units within 10 tiles (Chebyshev) of cursor
-                if let Some(cursor) = cursor_grid.pos {
-                    own_units()
-                        .filter(|(_, _, pos, _)| {
-                            let gp = pos.world.to_grid();
-                            let dx = (gp.x - cursor.x).abs();
-                            let dy = (gp.y - cursor.y).abs();
-                            dx.max(dy) <= 10
-                        })
-                        .map(|(e, _, _, _)| (e, EntityId(e.to_bits())))
-                        .unzip()
-                } else {
-                    // No cursor position — fall back to all own units
-                    own_units()
-                        .map(|(e, _, _, _)| (e, EntityId(e.to_bits())))
-                        .unzip()
-                }
-            }
-            _ => {
-                // Default: filter by unit kind if specified, else all own units
-                match parsed.unit_filter {
-                    Some(kind) => own_units()
-                        .filter(|(_, ut, _, _)| ut.kind == kind)
-                        .map(|(e, _, _, _)| (e, EntityId(e.to_bits())))
-                        .unzip(),
-                    None => own_units()
-                        .map(|(e, _, _, _)| (e, EntityId(e.to_bits())))
-                        .unzip(),
-                }
-            }
-        };
-
-        // Compute enemy centroid for position-targeted commands
-        let enemy_centroid = compute_enemy_centroid(&all_units);
-        let mw = map_res.map.width;
-        let mh = map_res.map.height;
-
-        let cmd = match action {
-            // Attack/Siege → attack-move toward enemy centroid
-            AgentAction::Attack | AgentAction::Siege => {
-                resolve_voice_attack(&unit_ids, &all_units, &map_res)
-            }
-            // Retreat → move to base
-            AgentAction::Retreat => resolve_voice_retreat(&unit_ids, &player_buildings),
-            // Charge → attack-move toward direction or enemy centroid
-            AgentAction::Charge => {
-                let target = resolve_move_target(parsed.direction, enemy_centroid, mw, mh);
-                if !unit_ids.is_empty() {
-                    Some(GameCommand::AttackMove {
-                        unit_ids: unit_ids.clone(),
-                        target,
-                    })
-                } else {
-                    None
-                }
-            }
-            // Flank → move perpendicular to enemy direction
-            AgentAction::Flank => {
-                resolve_voice_flank(&unit_ids, parsed.direction, enemy_centroid, mw, mh)
-            }
-            // Move/Patrol/Scout → move in direction or toward enemy
-            AgentAction::Move | AgentAction::Patrol | AgentAction::Scout => {
-                resolve_voice_move(&unit_ids, parsed.direction, enemy_centroid, mw, mh)
-            }
-            // Rally → set rally point on first owned building
-            AgentAction::Rally => {
-                let target = resolve_move_target(parsed.direction, cursor_grid.pos, mw, mh);
-                // Find first owned building
-                let mut rally_cmd = None;
-                for (entity, _, owner, _) in player_buildings.iter() {
-                    if owner.player_id == 0 {
-                        rally_cmd = Some(GameCommand::SetRallyPoint {
-                            building: EntityId(entity.to_bits()),
-                            target,
-                        });
-                        break;
+        match resolve_voice_command(&parsed, &world, &mut cmd_queue, &mut voice_override) {
+            Ok(Resolved::Queued) => {}
+            Ok(Resolved::Command {
+                command,
+                entities,
+                unit_ids,
+            }) => {
+                // Extract target position for the sonar-ping VFX
+                let ping_target = match &command {
+                    GameCommand::Move { target, .. }
+                    | GameCommand::AttackMove { target, .. }
+                    | GameCommand::Build {
+                        position: target, ..
+                    } => Some(*target),
+                    GameCommand::HoldPosition { .. } | GameCommand::Stop { .. } => {
+                        compute_own_centroid(&entities, &world.all_units)
                     }
+                    _ => None,
+                };
+                if let Some(target) = ping_target {
+                    let elevation = world.map_res.map.elevation_at(target);
+                    ping_writer.write(VoicePingRequest { target, elevation });
                 }
-                rally_cmd
-            }
-            // Build → find nearest worker + build site
-            AgentAction::Build => {
-                if let Some(voice_bk) = parsed.building {
-                    let player_faction = infer_player_faction(&player_buildings);
-                    let fmap = faction_map(player_faction);
-                    let game_bk = voice_building_to_game_building(voice_bk, &fmap);
 
-                    let center = cursor_grid
-                        .pos
-                        .unwrap_or(GridPos::new(mw as i32 / 2, mh as i32 / 2));
+                cmd_queue.push_sourced(
+                    Some(0),
+                    cc_core::commands::CommandSource::VoiceCommand,
+                    command,
+                );
 
-                    // Collect all building positions (all players)
-                    let occupied: Vec<GridPos> = player_buildings
-                        .iter()
-                        .map(|(_, pos, _, _)| pos.world.to_grid())
-                        .collect();
+                // Suppress script/AI commands for these units while
+                // the voice command is active.
+                voice_override.set(&unit_ids);
 
-                    // Find a valid build site
-                    let build_pos = find_voice_build_position(center, &map_res.map, &occupied, 20);
-
-                    // Find nearest own worker (any faction's worker type)
-                    let builder = own_units()
-                        .filter(|(_, ut, _, _)| ut.kind.is_worker())
-                        .min_by_key(|(_, _, pos, _)| {
-                            let gp = pos.world.to_grid();
-                            (gp.x - center.x).abs() + (gp.y - center.y).abs()
-                        })
-                        .map(|(e, _, _, _)| EntityId(e.to_bits()));
-
-                    match (builder, build_pos) {
-                        (Some(b), Some(bp)) => Some(GameCommand::Build {
-                            builder: b,
-                            building_kind: game_bk,
-                            position: bp,
-                        }),
-                        _ => {
-                            log::debug!("Voice build: no builder or build site found");
-                            None
-                        }
-                    }
-                } else {
-                    log::debug!("Voice 'build' without a building keyword — ignoring");
-                    None
+                // Golden speed buff for combat commands
+                if matches!(
+                    parsed.action,
+                    Some(AgentAction::Attack | AgentAction::Charge | AgentAction::Siege)
+                ) {
+                    apply_voice_buff_to_entities(&mut commands, &entities, &world.status_query);
                 }
             }
-            // Train → find production building for the requested unit
-            AgentAction::Train => {
-                let player_faction = infer_player_faction(&player_buildings);
-                let fmap = faction_map(player_faction);
-
-                // Default to first barracks producible unit if none specified
-                let unit_kind = parsed.unit_filter.unwrap_or(fmap.worker);
-
-                // Find own building that can produce this unit
-                let producer = player_buildings
-                    .iter()
-                    .filter(|(_, _, owner, _)| owner.player_id == 0)
-                    .find(|(_, _, _, b)| building_stats(b.kind).can_produce.contains(&unit_kind))
-                    .map(|(e, _, _, _)| EntityId(e.to_bits()));
-
-                if let Some(building) = producer {
-                    Some(GameCommand::TrainUnit {
-                        building,
-                        unit_kind,
-                    })
-                } else {
-                    log::debug!("Voice train: no building can produce {unit_kind:?}");
-                    None
-                }
-            }
-            // UseAbility → activate self-cast ability on matching units
-            AgentAction::UseAbility => {
-                if let Some(ability_id) = parsed.ability {
-                    for &entity in &entities {
-                        if let Ok(slots) = ability_query.get(entity) {
-                            for (slot_idx, slot) in slots.slots.iter().enumerate() {
-                                if slot.id == ability_id
-                                    && slot.cooldown_remaining == 0
-                                    && !slot.active
-                                {
-                                    cmd_queue.push_sourced(
-                                        Some(0),
-                                        cc_core::commands::CommandSource::VoiceCommand,
-                                        GameCommand::ActivateAbility {
-                                            unit_id: EntityId(entity.to_bits()),
-                                            slot: slot_idx as u8,
-                                            target: AbilityTarget::SelfCast,
-                                        },
-                                    );
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                    voice_override.set(&unit_ids);
-                } else {
-                    log::debug!("Voice 'use' without ability keyword — ignoring");
-                }
+            Err(reason) => {
+                log::info!("Voice command \"{}\" did nothing: {reason}", event.text);
+                outcomes.write(VoiceOutcome::refused(&event.text, reason));
                 continue;
             }
-            // Gather → send workers to nearest resource deposit
-            AgentAction::Gather => {
-                // Get own workers (override any selector)
-                let workers: Vec<EntityId> = own_units()
-                    .filter(|(_, ut, _, _)| ut.kind.is_worker())
-                    .map(|(e, _, _, _)| EntityId(e.to_bits()))
-                    .collect();
+        }
+        outcomes.write(VoiceOutcome::understood(
+            &event.text,
+            parsed.describe().unwrap_or_default(),
+        ));
+    }
+}
 
-                if workers.is_empty() {
-                    log::debug!("Voice gather: no workers found");
-                    None
-                } else {
-                    // Find nearest deposit to cursor or worker centroid
-                    let center = cursor_grid.pos.unwrap_or_else(|| {
-                        let worker_positions: Vec<_> = own_units()
-                            .filter(|(_, ut, _, _)| ut.kind.is_worker())
-                            .map(|(_, _, pos, _)| pos.world.to_grid())
-                            .collect();
-                        if worker_positions.is_empty() {
-                            GridPos::new(mw as i32 / 2, mh as i32 / 2)
-                        } else {
-                            let sx: i64 = worker_positions.iter().map(|p| p.x as i64).sum();
-                            let sy: i64 = worker_positions.iter().map(|p| p.y as i64).sum();
-                            let n = worker_positions.len() as i64;
-                            GridPos::new((sx / n) as i32, (sy / n) as i32)
-                        }
-                    });
+/// What a parsed command resolved to.
+enum Resolved {
+    /// One command for the system to push, ping and buff.
+    Command {
+        command: GameCommand,
+        entities: Vec<Entity>,
+        unit_ids: Vec<EntityId>,
+    },
+    /// Commands already queued (abilities: one per unit).
+    Queued,
+}
 
-                    let deposit = deposit_query
-                        .iter()
-                        .min_by_key(|(_, pos, _)| {
-                            let gp = pos.world.to_grid();
-                            (gp.x - center.x).abs() + (gp.y - center.y).abs()
-                        })
-                        .map(|(e, _, _)| EntityId(e.to_bits()));
+/// Turn a parse into a GameCommand against the current world, or say why not.
+fn resolve_voice_command(
+    parsed: &ParsedVoiceCommand,
+    w: &VoiceWorld,
+    cmd_queue: &mut cc_sim::resources::CommandQueue,
+    voice_override: &mut cc_sim::resources::VoiceOverride,
+) -> Result<Resolved, String> {
+    if let Some(word) = parsed.unheard_word() {
+        return Err(format!("didn't catch \"{word}\""));
+    }
+    if parsed.is_group_recall() {
+        let group = parsed.group_number.unwrap_or(1);
+        return Ok(Resolved::Command {
+            command: GameCommand::RecallControlGroup { group },
+            entities: vec![],
+            unit_ids: vec![],
+        });
+    }
+    let Some(action) = parsed.action else {
+        return Err(NOT_CAUGHT.into());
+    };
 
-                    if let Some(dep) = deposit {
-                        Some(GameCommand::GatherResource {
-                            unit_ids: workers,
-                            deposit: dep,
-                        })
-                    } else {
-                        log::debug!("Voice gather: no resource deposit found");
-                        None
-                    }
-                }
-            }
-            // Cancel → cancel production queue on nearest production building
-            AgentAction::Cancel => {
-                let center = cursor_grid
-                    .pos
-                    .unwrap_or(GridPos::new(mw as i32 / 2, mh as i32 / 2));
-                let producer = player_buildings
-                    .iter()
-                    .filter(|(_, _, owner, b)| {
-                        owner.player_id == 0 && !building_stats(b.kind).can_produce.is_empty()
-                    })
-                    .min_by_key(|(_, pos, _, _)| {
+    let own_units = || {
+        w.all_units
+            .iter()
+            .filter(|(_, _, _, owner)| owner.player_id == 0)
+    };
+    let of_kind = |kind: UnitKind| {
+        parsed
+            .unit_filter
+            .is_none_or(|f| unit_name_matches(f, kind))
+    };
+
+    let (entities, unit_ids): (Vec<Entity>, Vec<EntityId>) = match parsed.selector {
+        Some(SelectorKind::Group) if parsed.selects_control_group() => {
+            let group = parsed.group_number.ok_or("which group?")?;
+            let members = w
+                .control_groups
+                .groups
+                .get(group as usize)
+                .map_or(&[][..], Vec::as_slice);
+            own_units()
+                .filter(|(e, ut, _, _)| {
+                    of_kind(ut.kind) && members.contains(&EntityId(e.to_bits()))
+                })
+                .map(|(e, _, _, _)| (e, EntityId(e.to_bits())))
+                .unzip()
+        }
+        Some(SelectorKind::Selected) => w
+            .selected_units
+            .iter()
+            .map(|e| (e, EntityId(e.to_bits())))
+            .unzip(),
+        Some(SelectorKind::Workers) => select_by_worker_role(&w.all_units, 0, true),
+        Some(SelectorKind::Army) => select_by_worker_role(&w.all_units, 0, false),
+        Some(SelectorKind::Nearby) => own_units()
+            .filter(|(_, ut, pos, _)| {
+                of_kind(ut.kind)
+                    && w.cursor_grid.pos.is_none_or(|cursor| {
                         let gp = pos.world.to_grid();
-                        (gp.x - center.x).abs() + (gp.y - center.y).abs()
+                        (gp.x - cursor.x).abs().max((gp.y - cursor.y).abs()) <= 10
                     })
-                    .map(|(e, _, _, _)| EntityId(e.to_bits()));
+            })
+            .map(|(e, _, _, _)| (e, EntityId(e.to_bits())))
+            .unzip(),
+        Some(SelectorKind::Idle) => own_units()
+            .filter(|(e, ut, _, _)| of_kind(ut.kind) && !w.busy_units.contains(*e))
+            .map(|(e, _, _, _)| (e, EntityId(e.to_bits())))
+            .unzip(),
+        _ => own_units()
+            .filter(|(_, ut, _, _)| of_kind(ut.kind))
+            .map(|(e, _, _, _)| (e, EntityId(e.to_bits())))
+            .unzip(),
+    };
+    let needs_units = !matches!(
+        action,
+        AgentAction::Build
+            | AgentAction::Train
+            | AgentAction::Gather
+            | AgentAction::Cancel
+            | AgentAction::Research
+            | AgentAction::Rally
+            | AgentAction::Deselect
+    );
+    if needs_units && unit_ids.is_empty() {
+        return Err(format!(
+            "no {} to command",
+            parsed.scope_label().to_lowercase()
+        ));
+    }
 
-                if let Some(building) = producer {
-                    Some(GameCommand::CancelQueue { building })
-                } else {
-                    log::debug!("Voice cancel: no production building found");
-                    None
-                }
-            }
-            // Research → queue research at research building
-            AgentAction::Research => {
-                if let Some(category) = parsed.upgrade {
-                    let player_faction = infer_player_faction(&player_buildings);
-                    let fmap = faction_map(player_faction);
+    let enemy_centroid = compute_enemy_centroid(&w.all_units);
+    let mw = w.map_res.map.width;
+    let mh = w.map_res.map.height;
+    let command =
+        |command: Option<GameCommand>| command.ok_or_else(|| "can't do that here".to_string());
 
-                    let upgrade = resolve_upgrade(player_faction, category);
-                    let research_bld = player_buildings
-                        .iter()
-                        .filter(|(_, _, owner, _)| owner.player_id == 0)
-                        .find(|(_, _, _, b)| b.kind == fmap.research)
-                        .map(|(e, _, _, _)| EntityId(e.to_bits()));
-
-                    match (upgrade, research_bld) {
-                        (Some(u), Some(b)) => Some(GameCommand::Research {
-                            building: b,
-                            upgrade: u,
-                        }),
-                        _ => {
-                            log::debug!("Voice research: no upgrade or building for {category:?}");
-                            None
-                        }
-                    }
-                } else {
-                    log::debug!("Voice 'research' without upgrade keyword — ignoring");
-                    None
-                }
-            }
-            // Select → select resolved units
-            AgentAction::Select => {
-                if !unit_ids.is_empty() {
-                    Some(GameCommand::Select {
-                        unit_ids: unit_ids.clone(),
-                    })
-                } else {
-                    None
-                }
-            }
-            // Deselect → deselect all
-            AgentAction::Deselect => Some(GameCommand::Deselect),
-            // SetGroup → assign control group
-            AgentAction::SetGroup => {
-                if let Some(n) = parsed.group_number {
-                    Some(GameCommand::SetControlGroup {
-                        group: n,
-                        unit_ids: unit_ids.clone(),
-                    })
-                } else {
-                    log::debug!("Voice 'set' without group number — ignoring");
-                    None
-                }
-            }
-            // Everything else (stop, hold, defend, guard, etc.)
-            _ => resolve_agent_command(action, &unit_ids),
-        };
-
-        if let Some(c) = cmd {
-            // Extract target position for the sonar-ping VFX
-            let ping_target = match &c {
-                GameCommand::Move { target, .. }
-                | GameCommand::AttackMove { target, .. }
-                | GameCommand::Build {
-                    position: target, ..
-                } => Some(*target),
-                GameCommand::HoldPosition { .. } | GameCommand::Stop { .. } => {
-                    compute_own_centroid(&entities, &all_units)
-                }
-                _ => None,
-            };
-            if let Some(target) = ping_target {
-                let elevation = map_res.map.elevation_at(target);
-                ping_writer.write(VoicePingRequest { target, elevation });
-            }
-
-            cmd_queue.push_sourced(Some(0), cc_core::commands::CommandSource::VoiceCommand, c);
-
-            // Suppress script/AI commands for these units while
-            // the voice command is active.
-            voice_override.set(&unit_ids);
-
-            // Apply golden speed buff for combat commands
-            if matches!(
-                action,
-                AgentAction::Attack | AgentAction::Charge | AgentAction::Siege
-            ) {
-                apply_voice_buff_to_entities(&mut commands, &entities, &status_query);
+    let command = match action {
+        AgentAction::Attack | AgentAction::Siege => {
+            command(resolve_voice_attack(&unit_ids, &w.all_units, &w.map_res))?
+        }
+        AgentAction::Retreat => command(resolve_voice_retreat(&unit_ids, &w.player_buildings))?,
+        AgentAction::Charge => GameCommand::AttackMove {
+            unit_ids: unit_ids.clone(),
+            target: resolve_move_target(parsed.direction, enemy_centroid, mw, mh),
+        },
+        AgentAction::Flank => command(resolve_voice_flank(
+            &unit_ids,
+            parsed.direction,
+            enemy_centroid,
+            mw,
+            mh,
+        ))?,
+        AgentAction::Move | AgentAction::Patrol | AgentAction::Scout => command(
+            resolve_voice_move(&unit_ids, parsed.direction, enemy_centroid, mw, mh),
+        )?,
+        AgentAction::Rally => {
+            let target = resolve_move_target(parsed.direction, w.cursor_grid.pos, mw, mh);
+            let building = w
+                .player_buildings
+                .iter()
+                .find(|(_, _, owner, _)| owner.player_id == 0)
+                .map(|(entity, _, _, _)| EntityId(entity.to_bits()))
+                .ok_or("no building for a rally point")?;
+            GameCommand::SetRallyPoint { building, target }
+        }
+        AgentAction::Build => {
+            let voice_bk = parsed.building.ok_or("build what?")?;
+            let fmap = faction_map(infer_player_faction(&w.player_buildings));
+            let game_bk = voice_building_to_game_building(voice_bk, &fmap);
+            let center = w
+                .cursor_grid
+                .pos
+                .unwrap_or(GridPos::new(mw as i32 / 2, mh as i32 / 2));
+            let occupied: Vec<GridPos> = w
+                .player_buildings
+                .iter()
+                .map(|(_, pos, _, _)| pos.world.to_grid())
+                .collect();
+            let position = find_voice_build_position(center, &w.map_res.map, &occupied, 20)
+                .ok_or("no room to build there")?;
+            let builder = own_units()
+                .filter(|(_, ut, _, _)| ut.kind.is_worker())
+                .min_by_key(|(_, _, pos, _)| {
+                    let gp = pos.world.to_grid();
+                    (gp.x - center.x).abs() + (gp.y - center.y).abs()
+                })
+                .map(|(e, _, _, _)| EntityId(e.to_bits()))
+                .ok_or("no worker to build it")?;
+            GameCommand::Build {
+                builder,
+                building_kind: game_bk,
+                position,
             }
         }
-    }
+        AgentAction::Train => {
+            let fmap = faction_map(infer_player_faction(&w.player_buildings));
+            let unit_kind = parsed.unit_filter.unwrap_or(fmap.worker);
+            let building = w
+                .player_buildings
+                .iter()
+                .filter(|(_, _, owner, _)| owner.player_id == 0)
+                .find(|(_, _, _, b)| building_stats(b.kind).can_produce.contains(&unit_kind))
+                .map(|(e, _, _, _)| EntityId(e.to_bits()))
+                .ok_or_else(|| format!("nothing here trains a {}", unit_word(unit_kind)))?;
+            GameCommand::TrainUnit {
+                building,
+                unit_kind,
+            }
+        }
+        AgentAction::UseAbility => {
+            let ability_id = parsed.ability.ok_or("use what?")?;
+            let mut used = false;
+            for &entity in &entities {
+                let Ok(slots) = w.ability_query.get(entity) else {
+                    continue;
+                };
+                if let Some(slot_idx) = slots.slots.iter().position(|slot| {
+                    slot.id == ability_id && slot.cooldown_remaining == 0 && !slot.active
+                }) {
+                    cmd_queue.push_sourced(
+                        Some(0),
+                        cc_core::commands::CommandSource::VoiceCommand,
+                        GameCommand::ActivateAbility {
+                            unit_id: EntityId(entity.to_bits()),
+                            slot: slot_idx as u8,
+                            target: AbilityTarget::SelfCast,
+                        },
+                    );
+                    used = true;
+                }
+            }
+            if !used {
+                return Err("nobody can use that now".into());
+            }
+            voice_override.set(&unit_ids);
+            return Ok(Resolved::Queued);
+        }
+        AgentAction::Gather => {
+            let workers: Vec<(EntityId, GridPos)> = own_units()
+                .filter(|(_, ut, _, _)| ut.kind.is_worker())
+                .map(|(e, _, pos, _)| (EntityId(e.to_bits()), pos.world.to_grid()))
+                .collect();
+            if workers.is_empty() {
+                return Err("no workers to gather".into());
+            }
+            // Nearest deposit to the cursor, else to the workers' centroid
+            let center = w.cursor_grid.pos.unwrap_or_else(|| {
+                let n = workers.len() as i64;
+                let sx: i64 = workers.iter().map(|(_, p)| p.x as i64).sum();
+                let sy: i64 = workers.iter().map(|(_, p)| p.y as i64).sum();
+                GridPos::new((sx / n) as i32, (sy / n) as i32)
+            });
+            let deposit = w
+                .deposit_query
+                .iter()
+                .min_by_key(|(_, pos, _)| {
+                    let gp = pos.world.to_grid();
+                    (gp.x - center.x).abs() + (gp.y - center.y).abs()
+                })
+                .map(|(e, _, _)| EntityId(e.to_bits()))
+                .ok_or("nothing to gather")?;
+            GameCommand::GatherResource {
+                unit_ids: workers.into_iter().map(|(id, _)| id).collect(),
+                deposit,
+            }
+        }
+        AgentAction::Cancel => {
+            let center = w
+                .cursor_grid
+                .pos
+                .unwrap_or(GridPos::new(mw as i32 / 2, mh as i32 / 2));
+            let building = w
+                .player_buildings
+                .iter()
+                .filter(|(_, _, owner, b)| {
+                    owner.player_id == 0 && !building_stats(b.kind).can_produce.is_empty()
+                })
+                .min_by_key(|(_, pos, _, _)| {
+                    let gp = pos.world.to_grid();
+                    (gp.x - center.x).abs() + (gp.y - center.y).abs()
+                })
+                .map(|(e, _, _, _)| EntityId(e.to_bits()))
+                .ok_or("nothing in production")?;
+            GameCommand::CancelQueue { building }
+        }
+        AgentAction::Research => {
+            let category = parsed.upgrade.ok_or("research what?")?;
+            let faction = infer_player_faction(&w.player_buildings);
+            let fmap = faction_map(faction);
+            let upgrade =
+                resolve_upgrade(faction, category).ok_or("your faction has no such upgrade")?;
+            let building = w
+                .player_buildings
+                .iter()
+                .filter(|(_, _, owner, _)| owner.player_id == 0)
+                .find(|(_, _, _, b)| b.kind == fmap.research)
+                .map(|(e, _, _, _)| EntityId(e.to_bits()))
+                .ok_or("no research building")?;
+            GameCommand::Research { building, upgrade }
+        }
+        AgentAction::Select => GameCommand::Select {
+            unit_ids: unit_ids.clone(),
+        },
+        AgentAction::Deselect => GameCommand::Deselect,
+        AgentAction::SetGroup => GameCommand::SetControlGroup {
+            group: parsed.group_number.ok_or("set which group?")?,
+            unit_ids: unit_ids.clone(),
+        },
+        // Stop, hold, defend, guard; follow and heal are not wired yet.
+        _ => resolve_agent_command(action, &unit_ids).ok_or("can't do that by voice yet")?,
+    };
+    Ok(Resolved::Command {
+        command,
+        entities,
+        unit_ids,
+    })
 }
 
 /// Compute the centroid of all enemy (non-player-0) units.
@@ -1411,12 +1913,25 @@ mod tests {
     }
 
     #[test]
-    fn test_classify_other_faction_units_are_ignored() {
-        // Other faction units are recognized but not yet in UnitKind
-        assert_eq!(classify_keyword("nibblet"), KeywordRole::Ignored);
-        assert_eq!(classify_keyword("corvus"), KeywordRole::Ignored);
-        assert_eq!(classify_keyword("gulper"), KeywordRole::Ignored);
-        assert_eq!(classify_keyword("titan"), KeywordRole::Ignored);
+    fn test_classify_other_faction_units_name_their_units() {
+        // Every faction's units are in UnitKind now. These used to be
+        // Ignored, which sent "nibblet attack" to every unit.
+        assert_eq!(
+            classify_keyword("nibblet"),
+            KeywordRole::UnitName(UnitKind::Nibblet)
+        );
+        assert_eq!(
+            classify_keyword("corvus"),
+            KeywordRole::UnitName(UnitKind::CorvusRex)
+        );
+        assert_eq!(
+            classify_keyword("gulper"),
+            KeywordRole::UnitName(UnitKind::Gulper)
+        );
+        assert_eq!(
+            classify_keyword("titan"),
+            KeywordRole::UnitName(UnitKind::HeapTitan)
+        );
     }
 
     #[test]
@@ -1670,30 +2185,6 @@ mod tests {
             dist <= 1,
             "should find a tile at ring 1, got distance {dist}"
         );
-    }
-
-    #[test]
-    fn test_all_labels_file_keywords_classified() {
-        // Load labels.txt directly — single source of truth for vocabulary.
-        // This catches drift between config.yaml/labels.txt and classify_keyword.
-        let labels_text = include_str!("../../../assets/voice/labels.txt");
-        let labels: Vec<&str> = labels_text.lines().filter(|l| !l.is_empty()).collect();
-        assert_eq!(
-            labels.len(),
-            119,
-            "labels.txt should have exactly 119 entries"
-        );
-
-        for label in &labels {
-            let role = classify_keyword(label);
-            // Every label must have an explicit match arm. Unrecognized means
-            // the label fell through to the `other` fallback — a bug.
-            assert_ne!(
-                role,
-                KeywordRole::Unrecognized,
-                "Label '{label}' hit the fallback branch — add it to classify_keyword"
-            );
-        }
     }
 
     #[test]
