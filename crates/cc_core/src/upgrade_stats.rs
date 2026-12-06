@@ -25,9 +25,11 @@ pub fn upgrade_stats(upgrade: UpgradeType) -> UpgradeBaseStats {
         UpgradeType::SiegeTraining => UpgradeBaseStats {
             research_time: 250, // 25s
             // balance 2026-12: was 200 food / 100 GPU. Measured economies never
-            // held 200 spare food, so no game ever fielded a Catnapper.
-            food_cost: 75,
-            gpu_cost: 200,
+            // held 200 spare food, so no game ever fielded a Catnapper. At 75 food
+            // the catGPT FSM, which researches it whether or not it trains
+            // Catnappers, saves enough food to flip FSM-only games.
+            food_cost: 100,
+            gpu_cost: 175,
         },
         UpgradeType::MechPrototype => UpgradeBaseStats {
             research_time: 400, // 40s
