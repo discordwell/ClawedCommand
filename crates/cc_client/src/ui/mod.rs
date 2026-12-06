@@ -22,6 +22,8 @@ pub mod agent_chat;
 pub mod construct_mode;
 #[cfg(any(feature = "native", feature = "wasm-agent"))]
 pub mod prompt_overlay;
+#[cfg(feature = "native")]
+pub mod voice_hud;
 
 use bevy::prelude::*;
 

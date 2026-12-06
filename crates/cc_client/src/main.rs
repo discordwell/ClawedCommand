@@ -162,7 +162,7 @@ fn main() {
     app.add_plugins(AgentPlugin);
 
     #[cfg(feature = "native")]
-    app.add_plugins(VoicePlugin);
+    app.add_plugins((VoicePlugin, ui::voice_hud::VoiceHudPlugin));
 
     app.run();
 }
