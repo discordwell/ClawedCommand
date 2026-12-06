@@ -227,6 +227,11 @@ fn pass_two_vets_fragments_and_the_key() {
     assert!(d.saw("Vet: Oh! Then you're all set!"));
     assert!(d.saw("Vet: Still a cat! Great!"));
 
+    // Valencia changed: the delivery bot still runs, for nobody.
+    d.walk(19, 17);
+    d.press("delivery_bot");
+    assert!(d.saw("It says excuse me. Nobody's ordered anything. It goes anyway."));
+
     // The video only ever in fragments: a picture, no words.
     d.walk(26, 15);
     d.press("bao_tablet");
