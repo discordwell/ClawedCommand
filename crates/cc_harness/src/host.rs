@@ -48,7 +48,7 @@ impl HeadlessHost {
                     if session.mode == TimeMode::Realtime {
                         sim.advance(1);
                     }
-                    session.speed.max(0.25)
+                    session.sim_speed()
                 };
                 std::thread::sleep(Duration::from_secs_f32(0.1 / speed));
             }

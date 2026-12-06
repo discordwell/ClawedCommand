@@ -78,16 +78,16 @@ claude mcp add clawed-sim -- cargo run -q -p cc_harness -- --skirmish
 
 | Tool | What it does |
 |---|---|
-| `observe` | What your side can see now: time, scene, objectives, resources, your units and buildings, visible enemies, deposits, open dialogue or choice, the explore scene. `map: true` adds a terrain map. Fog is honest. |
+| `observe` | What your side can see now: time, scene, objectives, resources, your units and buildings, visible enemies, deposits, open dialogue or choice, the explore scene. `map: true` adds a terrain map. Fog is honest: you see 8 tiles around your units and 6 around your buildings, less in a mission's dense fog. |
 | `query` | Runs read-only Lua against the `ctx` API and returns what the chunk returns, as JSON. |
-| `command` | A batch of orders (`move`, `attack_move`, `attack`, `stop`, `hold`, `gather`, `build`, `train`, `ability`, `research`, `rally`, `cancel`, `run_script`), or a one-shot Lua chunk. Units are ids or `"army"`, `"workers"`, `"idle"`, `"all"`, or a kind. |
-| `install_script` | Installs a Lua lieutenant that runs every N ticks or on events. `intents` are phrases you can say aloud to run it. |
+| `command` | A batch of orders (`move`, `attack_move`, `attack`, `stop`, `hold`, `gather`, `build`, `train`, `ability`, `research`, `rally`, `cancel`, `run_script`), or a one-shot Lua chunk. Units are ids or `"army"`, `"workers"`, `"idle"`, `"all"`, or a kind. Only your own living units take orders, and `attack` takes only an enemy you can see. |
+| `install_script` | Installs a Lua lieutenant that runs every N ticks or on events. It sees what you see, not the whole map. `intents` are phrases you can say aloud to run it. The game's own starter scripts (`basic_*`, formations) see every enemy, as a player's in-game scripts always have. |
 | `remove_script`, `list_scripts` | Manage lieutenants; `list_scripts {name}` shows a script's source. |
 | `events` | What happened since a cursor: under attack, units lost or ready, enemy spotted or killed, objective done, mission over, dialogue, a choice, script errors, and `player_said`. Can wait for the next event. |
 | `screenshot` | The screen as you see it. |
 | `story` | Advances dialogue, starts a mission from its briefing, goes on from a debrief, picks a choice, starts or retries a mission. |
 | `explore` | In walk-around scenes: walks the hero, walks up to a thing or person and presses F, or looks around. |
-| `time` | `realtime` (the game runs on its own clock, fair against a human), `pause` (commander's pause: the sim waits until `advance`), `advance {ticks}`, `speed`. |
+| `time` | `realtime` (the game runs on its own clock, fair against a human), `pause` (commander's pause: the sim waits until `advance`), `advance {ticks}`, `speed` (real time only; an advance in pause runs at 1x). |
 
 Resources: `cc://lua-api` (every `ctx` function, generated from the bindings),
 `cc://units` (stats and costs of every unit and building), `cc://briefing`.
@@ -99,8 +99,12 @@ Advanced tier with 2000 query points per run; `query` gets 5000 per call.
 
 Hold `` ` `` and speak. Short unit orders ("hissers attack", "fall back") act
 at once, without a model. Anything else you say reaches Claude as a
-`player_said` event, and the voice panel says "told your commander". A phrase
-a lieutenant lists in `intents` runs that lieutenant on the spot.
+`player_said` event, and the voice panel says "told your commander". That
+includes orders the grammar cannot finish, such as "claude, attack the left
+flank" or "build more hissers". An order it understood but cannot carry out
+("hissers attack" with no Hissers) stays refused, with the reason on the panel.
+A phrase a lieutenant lists in `intents` runs that lieutenant on the spot when
+you say it in words that hold no order.
 
 ## 5. The in-game AI agent on Claude
 

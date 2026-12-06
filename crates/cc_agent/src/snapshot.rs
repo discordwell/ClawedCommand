@@ -417,9 +417,12 @@ pub const SIGHT_RANGE_BUILDING: i32 = 6;
 
 /// Tiles of sight a mission's dense fog takes away right now (0 when clear).
 pub fn sight_loss(world: &World) -> i32 {
-    world
-        .get_resource::<cc_sim::campaign::mutator_state::FogState>()
-        .filter(|f| !f.currently_clear)
+    fog_sight_loss(world.get_resource::<cc_sim::campaign::mutator_state::FogState>())
+}
+
+/// [`sight_loss`] from the fog resource, for systems that hold it.
+pub fn fog_sight_loss(fog: Option<&cc_sim::campaign::mutator_state::FogState>) -> i32 {
+    fog.filter(|f| !f.currently_clear)
         .map_or(0, |f| f.vision_reduction as i32)
 }
 

@@ -70,6 +70,10 @@ pub struct ScriptRegistration {
     pub instruction_limit: Option<u32>,
     /// Phrases that run this script when the player says them.
     pub intents: Vec<String>,
+    /// Sees only what its player could see (fog filtered), as a
+    /// commander's lieutenants do so they cannot leak fogged enemies.
+    /// Other scripts see every enemy.
+    pub honest_fog: bool,
 }
 
 impl ScriptRegistration {
@@ -90,6 +94,7 @@ impl ScriptRegistration {
             budget: None,
             instruction_limit: None,
             intents: Vec::new(),
+            honest_fog: false,
         }
     }
 

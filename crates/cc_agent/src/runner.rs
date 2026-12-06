@@ -64,6 +64,7 @@ pub fn script_runner_system(
     mut manual_triggers: ResMut<ManualScriptTriggers>,
     tool_states: Res<FactionToolStates>,
     mut commander_events: Option<ResMut<crate::commander::events::CommanderEvents>>,
+    fog: Option<Res<cc_sim::campaign::mutator_state::FogState>>,
     #[cfg(feature = "harness")] mut arena_stats: Option<ResMut<crate::arena::ArenaStats>>,
     units: Query<
         (
@@ -138,6 +139,7 @@ pub fn script_runner_system(
     // Determine which players have scripts registered
     let player_ids = script_player_ids(&registry);
     let manual_names = drain_manual_trigger_names(&mut manual_triggers);
+    let sight_loss = snapshot::fog_sight_loss(fog.as_deref());
 
     for player_id in player_ids {
         // Build snapshot for this player
@@ -221,10 +223,15 @@ pub fn script_runner_system(
                 }
             }
 
-            // --- Filter 4: Unit/squad snapshot filtering ---
-            let filtered_snapshot = if script.unit_filter.is_some() || script.squad_filter.is_some()
+            // --- Filter 4: fog, and unit/squad snapshot filtering ---
+            let filtered_snapshot = if script.honest_fog
+                || script.unit_filter.is_some()
+                || script.squad_filter.is_some()
             {
                 let mut snap = current_snapshot.clone();
+                if script.honest_fog {
+                    snap = snap.fog_filtered(sight_loss);
+                }
 
                 if let Some(ref kinds) = script.unit_filter {
                     snap.my_units.retain(|u| kinds.contains(&u.kind));
@@ -274,6 +281,7 @@ pub fn script_runner_system(
             .with_enemy_memory(enemy_mem)
             .with_events(events)
             .with_squads(squads);
+            ctx.sight_loss = sight_loss;
 
             // Update enemy memory from current snapshot visibility
             ctx.update_enemy_memory();

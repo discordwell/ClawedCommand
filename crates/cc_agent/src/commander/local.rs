@@ -191,16 +191,8 @@ fn run_registry_tool(world: &mut World, name: &str, args: &Value) -> Result<Valu
     }
     // Only your own living units take orders. Ids that died since the model
     // last looked are dropped, not fatal: a small model reuses old lists.
-    let mine = |id: &cc_core::commands::EntityId| snap.my_units.iter().any(|u| u.id == *id && !u.is_dead);
-    let mut skipped: Vec<u64> = Vec::new();
     let mut cmds = cmds;
-    for cmd in cmds.iter_mut() {
-        if let Some(ids) = unit_ids_mut(cmd) {
-            skipped.extend(ids.iter().filter(|id| !mine(id)).map(|id| id.0));
-            ids.retain(|id| mine(id));
-        }
-    }
-    cmds.retain(|c| c.unit_ids().is_none_or(|ids| !ids.is_empty()));
+    let skipped = super::keep_own_units(&snap, &mut cmds);
     if cmds.is_empty() && !skipped.is_empty() {
         return Err(format!(
             "none of those units are yours and alive ({skipped:?}). Call get_situation for your unit ids."
@@ -222,21 +214,6 @@ fn run_registry_tool(world: &mut World, name: &str, args: &Value) -> Result<Valu
         }
         other => other,
     })
-}
-
-fn unit_ids_mut(cmd: &mut cc_core::commands::GameCommand) -> Option<&mut Vec<cc_core::commands::EntityId>> {
-    use cc_core::commands::GameCommand as C;
-    match cmd {
-        C::Move { unit_ids, .. }
-        | C::Stop { unit_ids }
-        | C::Select { unit_ids }
-        | C::Attack { unit_ids, .. }
-        | C::AttackMove { unit_ids, .. }
-        | C::HoldPosition { unit_ids }
-        | C::GatherResource { unit_ids, .. }
-        | C::SetControlGroup { unit_ids, .. } => Some(unit_ids),
-        _ => None,
-    }
 }
 
 /// What a small model needs to act, with every id it can use.

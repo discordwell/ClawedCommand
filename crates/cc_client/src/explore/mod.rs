@@ -554,16 +554,18 @@ fn explore_tick(
             (true, Some(h)) => runtime.focus(&*ctx.store, h, &npc_pos),
             _ => None,
         };
-        let requested = state
-            .focus
-            .as_ref()
-            .is_some_and(|f| state.interact_request.as_deref() == Some(f.id.as_str()));
-        if (keys.just_pressed(KeyCode::KeyF) || requested)
-            && let Some(focus) = state.focus.clone()
-        {
+        // A requested interact (the commander's explore tool) presses on its
+        // own target once the hero is in reach, even while something nearer
+        // holds the focus.
+        let requested = match (&state.interact_request, can_interact, hero_pos) {
+            (Some(id), true, Some(h)) => runtime.focus_on(id, &*ctx.store, h, &npc_pos),
+            _ => None,
+        };
+        let pressed = keys.just_pressed(KeyCode::KeyF).then(|| state.focus.clone()).flatten();
+        if let Some(focus) = requested.clone().or(pressed) {
             runtime.interact(&focus.id, &mut ctx);
             state.focus = None;
-            if requested {
+            if requested.is_some() {
                 state.interact_request = None;
             }
         }

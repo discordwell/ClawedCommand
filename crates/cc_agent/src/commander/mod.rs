@@ -27,6 +27,35 @@ use serde_json::Value;
 
 pub use host::GameHost;
 
+/// Strip every unit that is not one of the snapshot's own living units from
+/// `cmds`, drop orders left with no unit, and return the ids stripped. The sim
+/// drops such orders silently, so a caller reports them instead.
+pub(crate) fn keep_own_units(
+    snap: &crate::snapshot::GameStateSnapshot,
+    cmds: &mut Vec<cc_core::commands::GameCommand>,
+) -> Vec<u64> {
+    use cc_core::commands::GameCommand;
+    let mine = |id: &cc_core::commands::EntityId| snap.my_units.iter().any(|u| u.id == *id && !u.is_dead);
+    let mut skipped = Vec::new();
+    cmds.retain_mut(|cmd| match cmd {
+        GameCommand::ActivateAbility { unit_id, .. } | GameCommand::Build { builder: unit_id, .. }
+            if !mine(unit_id) =>
+        {
+            skipped.push(unit_id.0);
+            false
+        }
+        _ => match cmd.unit_ids_mut() {
+            Some(ids) => {
+                skipped.extend(ids.iter().filter(|id| !mine(id)).map(|id| id.0));
+                ids.retain(|id| mine(id));
+                !ids.is_empty()
+            }
+            None => true,
+        },
+    });
+    skipped
+}
+
 /// Which tool set a session gets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Profile {

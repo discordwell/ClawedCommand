@@ -49,6 +49,16 @@ impl CommanderSession {
             TimeMode::Paused => self.run_until.is_some_and(|t| tick < t),
         }
     }
+
+    /// How fast the sim runs while it runs, times 10 ticks a second. The
+    /// commander's pause advances at 1x whatever the speed, so a frame loop
+    /// does not run far past `run_until`; `speed` is for real time.
+    pub fn sim_speed(&self) -> f32 {
+        match self.mode {
+            TimeMode::Realtime => self.speed.max(0.25),
+            TimeMode::Paused => 1.0,
+        }
+    }
 }
 
 /// The open dialogue line.

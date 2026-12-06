@@ -7,7 +7,7 @@ connect is in [../PLAY_WITH_CLAUDE.md](../PLAY_WITH_CLAUDE.md).
 
 ```
 transport            dispatcher           tool core                     host
-stdio  ----\                          frontier.rs (12 tools)      HeadlessHost: Mutex<HeadlessSim>
+stdio  ----\                          frontier.rs (11 tools)      HeadlessHost: Mutex<HeadlessSim>
             >-- mcp.rs (JSON-RPC) --> local.rs (16 tools)    -->  ChannelHost: jobs to the frame loop
 HTTP   ----/                          docs.rs (resources)
 ```
@@ -42,8 +42,8 @@ The agent layer was tuned for a weak local model. What changed:
 
 | Before | Now | Why |
 |---|---|---|
-| Harness tools saw every enemy | `observe`, `query`, `command` and the event log use a fog-filtered snapshot: the script API's sight (8 tiles around units, 6 around buildings, square), shortened by a mission's dense fog | A commander should see what a player sees. It uses the script API's rule rather than the drawn fog (a radius-5 circle around units) so that `observe` and `ctx:is_visible` agree. Lieutenants still see every enemy, as the player's own scripts always have. |
-| 61 one-call-per-fact tools | 12 broad tools: `observe` returns the whole visible state in compact rows; `query` runs Lua for anything else | A strong model reads one dense answer faster than it makes twenty calls. |
+| Harness tools saw every enemy | `observe`, `query`, `command` and the event log use a fog-filtered snapshot: the script API's sight (8 tiles around units, 6 around buildings, square), shortened by a mission's dense fog | A commander should see what a player sees. It uses the script API's rule rather than the drawn fog (a radius-5 circle around units) so that `observe` and `ctx:is_visible` agree; dense fog shortens both. Lieutenants installed through `install_script` get the same fog-filtered view, so they cannot pass fogged enemies to the commander through the blackboard; `attack` takes only a visible target. The game's own scripts still see every enemy, as the player's in-game scripts always have. |
+| 61 one-call-per-fact tools | 11 broad tools (12 with the headless-only `sandbox`): `observe` returns the whole visible state in compact rows; `query` runs Lua for anything else | A strong model reads one dense answer faster than it makes twenty calls. |
 | Lua budget 500, 10k instructions, Basic tier until ServerRacks | A commander's lieutenants: 2000 points, 100k instructions, Advanced tier; `query`: 5000 points | The budget kept a weak model's scripts from running away; it also stopped a strong author's scripts from finishing a loop over the army. |
 | Tiers gate everything | Tiers still gate the in-game assistant's lieutenants (`Commander::with_campaign_tiers`) and the player's own scripts | Tiers are a campaign progression mechanic, not a cap on an outside commander. |
 | Arena "proven patterns" presented as rules | Served in `cc://lua-api` as findings to test | They came from a weaker author's self-play. |

@@ -772,7 +772,31 @@ impl ExploreRuntime {
     /// ties to higher `priority`, then to declaration order (interactables
     /// before NPCs).
     pub fn focus(&self, store: &dyn ScriptStore, hero: GridPos, npc_pos: &HashMap<String, GridPos>) -> Option<Focus> {
+        self.best_focus(store, hero, npc_pos, None)
+    }
+
+    /// The focus F would have on `id` if it were the only thing near: `id`
+    /// when the hero is within its radius and it responds now, even while
+    /// something nearer or higher priority holds the focus.
+    pub fn focus_on(
+        &self,
+        id: &str,
+        store: &dyn ScriptStore,
+        hero: GridPos,
+        npc_pos: &HashMap<String, GridPos>,
+    ) -> Option<Focus> {
+        self.best_focus(store, hero, npc_pos, Some(id))
+    }
+
+    fn best_focus(
+        &self,
+        store: &dyn ScriptStore,
+        hero: GridPos,
+        npc_pos: &HashMap<String, GridPos>,
+        only: Option<&str>,
+    ) -> Option<Focus> {
         let scene = &self.scene;
+        let wanted = |id: &str| only.is_none_or(|o| o == id);
         let mut best: Option<(i32, i32, usize, Focus)> = None;
         let mut consider = |dist: i32, priority: i32, order: usize, focus: Focus| {
             let better = match &best {
@@ -785,7 +809,7 @@ impl ExploreRuntime {
         };
         for (i, it) in scene.interactables.iter().enumerate() {
             let dist = chebyshev(hero, it.pos);
-            if dist > it.radius(scene) || !self.is_visible(&it.id, store, Some(hero)) {
+            if !wanted(&it.id) || dist > it.radius(scene) || !self.is_visible(&it.id, store, Some(hero)) {
                 continue;
             }
             let Some((_, r)) = self.first_response(&it.responses, store, Some(hero)) else {
@@ -807,7 +831,7 @@ impl ExploreRuntime {
         for (i, npc) in scene.npcs.iter().enumerate() {
             let pos = npc_pos.get(&npc.id).copied().unwrap_or(npc.home);
             let dist = chebyshev(hero, pos);
-            if dist > npc.radius(scene) || !self.is_visible(&npc.id, store, Some(hero)) {
+            if !wanted(&npc.id) || dist > npc.radius(scene) || !self.is_visible(&npc.id, store, Some(hero)) {
                 continue;
             }
             let Some((_, r)) = self.first_response(&npc.talk, store, Some(hero)) else {

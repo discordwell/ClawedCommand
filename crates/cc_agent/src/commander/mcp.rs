@@ -311,11 +311,22 @@ pub fn write_endpoint_file(endpoint: &HttpEndpoint, profile: &str) -> std::io::R
         }},
         "profile": profile,
     });
-    std::fs::write(&path, serde_json::to_string_pretty(&body).unwrap_or_default())?;
+    // Created afresh with mode 600, so the token is never readable by others,
+    // not even for a moment, and an older file's wider mode is not kept.
+    match std::fs::remove_file(&path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
     }
+    use std::io::Write;
+    options
+        .open(&path)?
+        .write_all(serde_json::to_string_pretty(&body).unwrap_or_default().as_bytes())?;
     Ok(path)
 }

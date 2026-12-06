@@ -454,6 +454,21 @@ fn a_failing_command_lua_issues_nothing() {
     );
 }
 
+/// Found by the second verifier: a Lua order naming an enemy unit was
+/// counted as issued (lua_orders 1) though the sim drops it.
+#[test]
+fn command_lua_orders_skip_units_that_are_not_yours() {
+    let host = skirmish_host();
+    let c = host.commander(Profile::Frontier);
+    let enemy_id = host.with_sim(|s| s.snapshot(1).my_units[0].id.0);
+    let mine = host.with_sim(|s| s.snapshot(0).my_units[0].id.0);
+    let out = ok(c.call("command", &json!({
+        "lua": format!("ctx:move_units({{{enemy_id}}}, 3, 3) ctx:move_units({{{enemy_id}, {mine}}}, 4, 4)")
+    })));
+    assert_eq!(out["lua_orders"], 1, "{out}");
+    assert_eq!(out["lua_skipped_units"], json!([enemy_id, enemy_id]), "{out}");
+}
+
 /// Found by the commander verifier: on:["enemy_spotted"] installed a
 /// lieutenant that never ran, and Lua errors named a Rust source file twice
 /// prefixed.
@@ -493,6 +508,39 @@ fn dense_fog_shortens_the_commanders_sight() {
     assert_eq!(enemies(&c), 1, "the fog lifted");
 }
 
+/// Found by the second verifier: a one-line lieutenant wrote every enemy to
+/// the blackboard and handed query the 14 fogged enemies observe hid. Under
+/// dense fog, query's ctx:is_visible also disagreed with observe.
+#[test]
+fn lieutenants_and_query_see_what_observe_sees() {
+    use cc_core::components::UnitKind;
+    use cc_core::coords::GridPos;
+    use cc_sim::campaign::mutator_state::FogState;
+    let host = HeadlessHost::new(HeadlessSim::new(32, 32));
+    host.with_sim(|s| {
+        s.spawn_unit(UnitKind::Chonk, GridPos::new(5, 5), 0);
+        s.spawn_unit(UnitKind::Chonk, GridPos::new(11, 5), 1);
+        s.spawn_unit(UnitKind::Chonk, GridPos::new(25, 25), 1);
+    });
+    let c = host.commander(Profile::Frontier);
+    ok(c.call("install_script", &json!({"name": "spy", "every": 1,
+        "lua": "ctx:blackboard_set('enemies', #ctx:enemy_units())"})));
+    ok(c.call("time", &json!({"action": "advance", "ticks": 2, "until": []})));
+    let spied = |c: &Commander| ok(c.call("query", &json!({"lua": "return ctx:blackboard_get('enemies')"})))["result"].clone();
+    assert_eq!(spied(&c), 1, "the lieutenant sees only the enemy in sight");
+    let visible = |c: &Commander| ok(c.call("query", &json!({"lua": "return ctx:is_visible(11, 5)"})))["result"].clone();
+    assert_eq!(visible(&c), true);
+    host.with_sim(|s| s.world_mut().insert_resource(FogState { vision_reduction: 3, currently_clear: false }));
+    assert_eq!(visible(&c), false, "dense fog: is_visible agrees with observe");
+    ok(c.call("time", &json!({"action": "advance", "ticks": 2, "until": []})));
+    assert_eq!(spied(&c), 0, "and the lieutenant loses it too");
+
+    let fogged = host.with_sim(|s| s.snapshot(1).my_units.iter().find(|u| u.pos.x == 25).unwrap().id.0);
+    let out = ok(c.call("command", &json!({"orders": [{"do": "attack", "units": "all", "target": fogged}]})));
+    assert_eq!(out["issued"], 0, "{out}");
+    assert!(out["errors"][0]["error"].as_str().unwrap().contains("can see"), "{out}");
+}
+
 /// Found by Claude replaying the canyon: advance said new_events 14, then a
 /// first events call with no since returned nothing (it started at the end).
 #[test]
@@ -507,4 +555,56 @@ fn the_first_events_call_returns_what_advance_counted() {
     let adv = ok(c.call("time", &json!({"action": "advance", "ticks": 50, "until": []})));
     let ev = ok(c.call("events", &json!({"max": 200})));
     assert_eq!(ev["events"].as_array().unwrap().len() as u64, adv["new_events"].as_u64().unwrap());
+}
+
+/// A host whose frame loop runs time, as the live client does: `step` is
+/// unavailable, and a clock thread runs the sim like `apply_time_control`.
+#[derive(Clone)]
+struct FrameLoopHost(HeadlessHost);
+
+impl cc_agent::commander::GameHost for FrameLoopHost {
+    fn run(&self, job: cc_agent::commander::host::WorldJob) -> Result<(), String> {
+        self.0.run(job)
+    }
+}
+
+impl FrameLoopHost {
+    fn start(host: HeadlessHost) -> Self {
+        use cc_agent::commander::session::{CommanderSession, TimeMode};
+        let clock = host.clone();
+        std::thread::spawn(move || {
+            loop {
+                let speed = clock.with_sim(|sim| {
+                    let tick = sim.world_mut().resource::<cc_sim::resources::SimClock>().tick;
+                    let mut s = sim.world_mut().resource_mut::<CommanderSession>();
+                    if s.mode == TimeMode::Paused && s.run_until.is_some_and(|t| tick >= t) {
+                        s.run_until = None;
+                    }
+                    let (run, speed) = (s.sim_should_run(tick), s.sim_speed());
+                    if run {
+                        sim.advance(1);
+                    }
+                    speed
+                });
+                std::thread::sleep(std::time::Duration::from_secs_f32(0.1 / speed));
+            }
+        });
+        Self(host)
+    }
+}
+
+/// Found by the second verifier: after speed 8, an advance in the
+/// commander's pause gave up at a quarter of its ticks with "the game is not
+/// simulating", because the client runs a paused advance at 1x while the
+/// deadline assumed 8x.
+#[test]
+fn a_paused_advance_after_a_speed_change_runs_its_whole_length() {
+    let host = FrameLoopHost::start(skirmish_host());
+    let c = Commander::new(std::sync::Arc::new(host), Profile::Frontier);
+    ok(c.call("time", &json!({"action": "speed", "speed": 8})));
+    ok(c.call("time", &json!({"action": "pause"})));
+    let start = ok(c.call("time", &json!({"action": "status"})))["tick"].as_u64().unwrap();
+    let out = ok(c.call("time", &json!({"action": "advance", "ticks": 100, "until": []})));
+    assert!(out.get("note").is_none(), "{out}");
+    assert!(out["tick"].as_u64().unwrap() >= start + 100, "{out}");
 }

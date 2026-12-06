@@ -79,6 +79,9 @@ pub struct CommanderLink {
 struct PendingInteract {
     id: Option<String>,
     started: f32,
+    /// For an NPC: the tile the hero is walking toward it at, and its reach.
+    /// A walking NPC is followed until the hero is in reach.
+    npc: Option<(GridPos, i32)>,
 }
 
 pub struct CommanderPlugin {
@@ -219,7 +222,7 @@ fn apply_time_control(
         session.run_until = None;
     }
     let run = session.sim_should_run(clock.tick);
-    let speed = if session.mode == TimeMode::Paused { 1.0 } else { session.speed };
+    let speed = session.sim_speed();
     if *applied == Some((run, speed)) {
         return;
     }
@@ -458,19 +461,21 @@ fn apply_explore_requests(
                         .interactables
                         .iter()
                         .find(|i| i.id == id && rt.is_visible(&i.id, &*campaign, hero))
-                        .map(|i| (i.pos, i.radius(scene)))
+                        .map(|i| (i.pos, i.radius(scene), false))
                         .or_else(|| {
                             let npc = npcs.iter().find(|n| n.id == id)?;
                             let r = scene.npcs.iter().find(|n| n.id == id).map_or(1, |n| n.radius(scene));
-                            Some((npc.tile(), r))
+                            Some((npc.tile(), r, true))
                         })
                 });
                 match (target, hero) {
-                    (Some((pos, radius)), Some(h)) => {
-                        explore.walk_to = Some(stand_tile(&map.map, h, pos, radius.max(1)));
+                    (Some((pos, radius, is_npc)), Some(h)) => {
+                        let radius = radius.max(1);
+                        explore.walk_to = Some(stand_tile(&map.map, h, pos, radius));
                         explore.interact_request = Some(id.clone());
                         pending.id = Some(id);
                         pending.started = now;
+                        pending.npc = is_npc.then_some((pos, radius));
                     }
                     _ => events.push(
                         clock.tick,
@@ -480,6 +485,14 @@ fn apply_explore_requests(
                 }
             }
         }
+    }
+    // Follow a walking NPC: aim again whenever it has moved on.
+    if let (Some(id), Some((aimed, radius)), Some(h)) = (&pending.id, pending.npc, hero)
+        && let Some(now_at) = npcs.iter().find(|n| &n.id == id).map(ExploreNpc::tile)
+        && now_at != aimed
+    {
+        explore.walk_to = Some(stand_tile(&map.map, h, now_at, radius));
+        pending.npc = Some((now_at, radius));
     }
     // The explore tick clears the request when it presses F.
     if let Some(id) = pending.id.clone() {
@@ -534,8 +547,10 @@ fn encode_png(image: &Image) -> Result<Vec<u8>, String> {
 }
 
 /// Voice: unit orders the grammar understood already acted, and orders it
-/// refused stay refused. Words with no order in them run any lieutenant that lists a phrase in it among its intents, and,
-/// while an outside commander is connected, reaches it as "player said".
+/// refused stay refused. Words with no order in them run any lieutenant that
+/// lists a phrase in them among its intents. Those words, and orders the
+/// grammar could not finish ("claude please attack the left flank"), reach a
+/// connected outside commander as "player said".
 #[cfg(feature = "native")]
 fn voice_to_commander(
     mut outcomes: MessageReader<cc_voice::events::VoiceOutcome>,
@@ -546,6 +561,7 @@ fn voice_to_commander(
     mut events: ResMut<CommanderEvents>,
     mut status: ResMut<cc_voice::status::VoiceStatus>,
 ) {
+    use cc_voice::events::Heard;
     for outcome in outcomes.read() {
         let text = outcome.text.trim();
         if text.is_empty() {
@@ -557,10 +573,13 @@ fn voice_to_commander(
         }
         // A refused order ("no hissers to command", "voice is off in this
         // mission") stays refused: it must not fall through to scripts.
-        if !outcome.free_speech {
-            continue;
-        }
-        let fired = scripts_for_speech(&registry, text);
+        // Unparsed orders go only to the commander: "claude please attack
+        // the left flank" must not fire a lieutenant whose intent is "attack".
+        let fired = match outcome.heard {
+            Heard::Order => continue,
+            Heard::Talk => scripts_for_speech(&registry, text),
+            Heard::Unparsed => Vec::new(),
+        };
         let mut heard = Vec::new();
         if !fired.is_empty() {
             for name in &fired {
@@ -621,10 +640,12 @@ mod tests {
     /// Found by the commander verifier: "selected attack" with nothing
     /// selected was refused by the grammar, fell through as free speech, and
     /// the starter basic_attack (intent "attack") sent the whole army.
+    /// Found by the second verifier: an order the grammar could not finish
+    /// ("claude please attack the left flank") never reached the commander.
     #[cfg(feature = "native")]
     #[test]
     fn refused_voice_orders_run_no_scripts() {
-        use cc_voice::events::VoiceOutcome;
+        use cc_voice::events::{Heard, VoiceOutcome};
         let mut world = World::new();
         let mut registry = ScriptRegistry::default();
         registry.register(cc_agent::events::library_registration(
@@ -664,6 +685,12 @@ mod tests {
                 vec!["script_triggered".to_string(), "player_said".to_string()]
             )
         );
+        let unparsed = VoiceOutcome::heard(
+            "claude please attack the left flank",
+            "didn't catch \"claude\"",
+            Heard::Unparsed,
+        );
+        assert_eq!(say(&mut world, unparsed), (vec![], vec!["player_said".to_string()]));
     }
 
     #[test]

@@ -25,7 +25,7 @@ use crate::lua_runtime;
 use crate::runner::{ManualScriptTriggers, PlayerScriptState};
 use crate::script_context::{ComputeBudget, ScriptContext};
 use crate::script_registry::ScriptRegistry;
-use crate::snapshot::{GameStateSnapshot, UnitSnapshot, snapshot_from_world, visible_snapshot};
+use crate::snapshot::{GameStateSnapshot, UnitSnapshot, visible_snapshot};
 use crate::tool_tier::ToolTier;
 
 /// Query budget for one `query` call (a lieutenant gets 500 per run).
@@ -74,7 +74,7 @@ pub fn tools() -> Vec<ToolSpec> {
         ToolSpec::new(
             "command",
             "Give orders now. orders is a list; each has 'do' plus fields: \
-             move|attack_move {units, x, y}; attack {units, target}; stop|hold {units}; gather {units, deposit}; \
+             move|attack_move {units, x, y}; attack {units, target: a visible enemy}; stop|hold {units}; gather {units, deposit}; \
              build {unit, building, x, y}; train {building, unit, count?}; ability {unit, slot, x?, y?, target?}; \
              research {building, upgrade}; rally {building, x, y}; cancel {building}; \
              run_script {script} (run a lieutenant once now). \
@@ -90,7 +90,7 @@ pub fn tools() -> Vec<ToolSpec> {
             "install_script",
             "Install (or replace) a Lua lieutenant that runs inside the game: every `every` ticks (default 5) \
              and/or on events (on_enemy_spotted, on_unit_attacked, on_unit_idle, on_unit_died). \
-             It sees the same ctx API as query, at Advanced tier, budget 2000 per run. \
+             It sees the same ctx API and the same fog as query (only enemies you can see), at Advanced tier, budget 2000 per run. \
              intents are phrases the human player may say aloud (voice) that run it at once; you can run it \
              yourself with command run_script. units limits it to some kinds. \
              Lieutenants, command lua and query share one blackboard (ctx:blackboard_get/set): set a flag \
@@ -166,7 +166,7 @@ pub fn tools() -> Vec<ToolSpec> {
              any event kind listed in until (default: hero_under_attack, under_attack, enemy_spotted, units_lost, \
              building_lost, choice, objective_done, mission_over, player_said). A list you give replaces the default \
              but always keeps hero_under_attack; [] never stops early. \
-             speed {speed: 0.25-8} for realtime.",
+             speed {speed: 0.25-8} for realtime; an advance in pause mode runs at 1x (10 ticks a second).",
             json!({"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["status", "realtime", "pause", "advance", "speed"]},
                 "ticks": {"type": "integer"},
@@ -502,6 +502,7 @@ fn run_lua(
 ) -> Result<(Vec<GameCommand>, Value, u32), String> {
     let player = player(world);
     let snap = visible_snapshot(world, player);
+    let sight_loss = crate::snapshot::sight_loss(world);
     let mut state = world.remove_resource::<PlayerScriptState>();
     let blackboard = state
         .as_ref()
@@ -522,6 +523,7 @@ fn run_lua(
         )
         .with_squads(&mut squads);
         ctx.budget = ComputeBudget::new(budget);
+        ctx.sight_loss = sight_loss;
         lua_runtime::run_script(chunk, lua, &mut ctx, ToolTier::Advanced, QUERY_INSTRUCTIONS)
             .map(|(cmds, value)| (cmds, value, ctx.budget.remaining(), ctx.take_blackboard()))
     };
@@ -634,7 +636,16 @@ fn parse_order(snap: &GameStateSnapshot, order: &Value) -> Result<Vec<GameComman
     Ok(match what {
         "move" => vec![GameCommand::Move { unit_ids: units()?, target: pos()? }],
         "attack_move" => vec![GameCommand::AttackMove { unit_ids: units()?, target: pos()? }],
-        "attack" => vec![GameCommand::Attack { unit_ids: units()?, target: id(order, "target")? }],
+        "attack" => {
+            let target = id(order, "target")?;
+            let seen = snap.enemy_units.iter().filter(|u| !u.is_dead).map(|u| u.id)
+                .chain(snap.enemy_buildings.iter().map(|b| b.id))
+                .any(|e| e == target);
+            if !seen {
+                return Err(format!("target {} is not an enemy you can see now (see observe); attack_move toward it instead", target.0));
+            }
+            vec![GameCommand::Attack { unit_ids: units()?, target }]
+        }
         "stop" => vec![GameCommand::Stop { unit_ids: units()? }],
         "hold" => vec![GameCommand::HoldPosition { unit_ids: units()? }],
         "gather" => vec![GameCommand::GatherResource { unit_ids: units()?, deposit: id(order, "deposit")? }],
@@ -699,7 +710,8 @@ fn push_orders(world: &mut World, player: u8, cmds: Vec<GameCommand>) {
 
 fn command(world: &mut World, args: &Value) -> Result<Value, String> {
     let player = player(world);
-    let snap = snapshot_from_world(world, player);
+    // Fog honest: an attack can name only an enemy you can see.
+    let snap = visible_snapshot(world, player);
     let mut issued = 0usize;
     let mut errors = Vec::new();
     let mut cmds = Vec::new();
@@ -729,9 +741,16 @@ fn command(world: &mut World, args: &Value) -> Result<Value, String> {
     let mut out = json!({"issued": issued});
     // The Lua chunk runs first: if it fails, nothing in the call is issued.
     if let Some(lua) = args.get("lua").and_then(Value::as_str) {
-        let (lua_cmds, value, left) = run_lua(world, "command", lua, LIEUTENANT_BUDGET, true)
+        let (mut lua_cmds, value, left) = run_lua(world, "command", lua, LIEUTENANT_BUDGET, true)
             .map_err(|e| format!("{e} Nothing was issued, orders included."))?;
+        // The same ownership rule as the orders list: the sim would drop
+        // these silently, so say which ids were not yours.
+        let skipped = super::keep_own_units(&snap, &mut lua_cmds);
         out["lua_orders"] = json!(lua_cmds.len());
+        if !skipped.is_empty() {
+            out["lua_skipped_units"] = json!(skipped);
+            out["lua_note"] = json!("those ids are not your living units (ids come from observe); orders naming only them were dropped");
+        }
         out["lua_result"] = value;
         out["budget_left"] = json!(left);
         cmds.extend(lua_cmds);
@@ -772,6 +791,7 @@ fn install_script(world: &mut World, args: &Value, campaign_tiers: bool) -> Resu
 
     let mut reg = ScriptRegistration::from_source(&lua, &name, player);
     reg.name = name.clone();
+    reg.honest_fog = true;
     if let Some(on) = args.get("on").and_then(Value::as_array) {
         reg.events = on
             .iter()
@@ -1223,7 +1243,7 @@ fn advance(host: &dyn GameHost, cursor: &EventCursor, ticks: u64, until: &[Strin
             if s.mode == TimeMode::Paused {
                 s.run_until = Some(target);
             }
-            s.speed.max(0.25)
+            s.sim_speed()
         })
         .unwrap_or(1.0);
         let deadline = Instant::now()
