@@ -1,4 +1,4 @@
-//! Pause menu (Esc or F10 while playing) and RTS HUD visibility by phase.
+//! Pause menu (Esc while playing) and RTS HUD visibility by phase.
 
 use bevy::prelude::*;
 
@@ -114,7 +114,8 @@ fn is_playing(campaign: &CampaignState) -> bool {
     }
 }
 
-/// Esc (when it has nothing else to cancel) or F10 opens and closes the menu.
+/// Esc opens and closes the menu when it has nothing else to cancel (build
+/// placement, attack-move, a Strait drone selection). F10 is the fog toggle.
 pub fn pause_menu_toggle(
     keys: Res<ButtonInput<KeyCode>>,
     campaign: Res<CampaignState>,
@@ -131,9 +132,7 @@ pub fn pause_menu_toggle(
     }
     let esc_is_free = *input_mode == InputMode::Normal
         && strait_input.is_none_or(|s| s.selected_drones.is_empty());
-    let toggled =
-        keys.just_pressed(KeyCode::F10) || (keys.just_pressed(KeyCode::Escape) && esc_is_free);
-    if !toggled {
+    if !(keys.just_pressed(KeyCode::Escape) && esc_is_free) {
         return;
     }
     open.0 = !open.0;
@@ -290,7 +289,7 @@ mod tests {
     fn no_pause_on_briefing() {
         use bevy::ecs::system::RunSystemOnce;
         let mut world = world_with(CampaignPhase::Briefing);
-        press(&mut world, KeyCode::F10);
+        press(&mut world, KeyCode::Escape);
         world.run_system_once(pause_menu_toggle).unwrap();
         assert!(!world.resource::<PauseMenuOpen>().0);
     }
