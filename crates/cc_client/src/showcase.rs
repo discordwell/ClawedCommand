@@ -155,6 +155,7 @@ pub fn build_showcase_mission() -> MissionDefinition {
         ai_tool_tier: None,
         next_mission: NextMission::None,
         mutators: vec![],
+        ..Default::default()
     }
 }
 

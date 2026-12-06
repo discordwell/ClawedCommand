@@ -46,6 +46,78 @@ pub struct MissionDefinition {
     /// Gameplay mutators active during this mission.
     #[serde(default)]
     pub mutators: Vec<MissionMutator>,
+    /// Where to go when this mission fails. `None` = retry this mission.
+    #[serde(default)]
+    pub next_on_failure: Option<NextMission>,
+    /// Debrief text shown when the mission fails (empty = a generic line).
+    #[serde(default)]
+    pub failure_text: String,
+    /// How the world map groups this mission.
+    #[serde(default)]
+    pub category: MissionCategory,
+    /// Player driven by the built-in skirmish AI. `None` = no background AI
+    /// (every story mission); enemy waves follow their own `ai_behavior`.
+    #[serde(default)]
+    pub skirmish_ai_player: Option<u8>,
+}
+
+impl Default for MissionDefinition {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            act: 0,
+            mission_index: 0,
+            map: MissionMap::Inline {
+                width: 1,
+                height: 1,
+                tiles: vec![TerrainType::Grass],
+                elevation: vec![0],
+            },
+            player_setup: PlayerSetup::default(),
+            enemy_waves: Vec::new(),
+            objectives: Vec::new(),
+            triggers: Vec::new(),
+            dialogue: Vec::new(),
+            briefing_text: String::new(),
+            debrief_text: String::new(),
+            ai_tool_tier: None,
+            next_mission: NextMission::None,
+            mutators: Vec::new(),
+            next_on_failure: None,
+            failure_text: String::new(),
+            category: MissionCategory::Story,
+            skirmish_ai_player: None,
+        }
+    }
+}
+
+/// World-map grouping of a mission.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum MissionCategory {
+    /// A numbered story mission, shown in its act's column.
+    #[default]
+    Story,
+    /// A chained interlude (the Kell Fisher dream). Only the chain head is
+    /// shown on the world map, as one "Interlude" entry.
+    Interlude,
+    /// A side mission, shown in the "Special Missions" group.
+    Special,
+}
+
+impl MissionDefinition {
+    /// Mission ids this mission can lead to on victory (both arms of a branch).
+    pub fn successors(&self) -> Vec<&str> {
+        self.next_mission.targets()
+    }
+
+    /// Map width and height in tiles.
+    pub fn map_size(&self) -> (u32, u32) {
+        match &self.map {
+            MissionMap::Generated { width, height, .. } => (*width, *height),
+            MissionMap::Inline { width, height, .. } => (*width, *height),
+        }
+    }
 }
 
 /// Map source for a mission.
@@ -64,7 +136,7 @@ pub enum MissionMap {
 }
 
 /// Initial player setup when the mission loads.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct PlayerSetup {
     /// Hero units to spawn for the player.
     pub heroes: Vec<HeroSpawn>,
@@ -239,6 +311,9 @@ pub enum TriggerCondition {
     },
     /// Fires when a persistent campaign flag is set.
     PersistentFlag(String),
+    /// Fires when a persistent campaign counter is at least `value`
+    /// (e.g. `name: "dream_strait.failures"`, counted on every mission failure).
+    PersistentCounterAtLeast { name: String, value: i64 },
     /// Fires when a hazard reaches a certain level.
     HazardLevel { hazard_type: String, level: u32 },
     /// Fires periodically at fixed intervals.
@@ -292,6 +367,36 @@ pub enum NextMission {
     /// No next mission (end of campaign or handled externally).
     #[default]
     None,
+}
+
+impl NextMission {
+    /// Resolve to a mission id, reading branch flags through `has_flag`.
+    pub fn resolve(&self, has_flag: impl Fn(&str) -> bool) -> Option<String> {
+        match self {
+            NextMission::Fixed(id) => Some(id.clone()),
+            NextMission::Branching {
+                flag,
+                on_true,
+                on_false,
+            } => Some(if has_flag(flag) {
+                on_true.clone()
+            } else {
+                on_false.clone()
+            }),
+            NextMission::None => None,
+        }
+    }
+
+    /// Every mission id this can resolve to.
+    pub fn targets(&self) -> Vec<&str> {
+        match self {
+            NextMission::Fixed(id) => vec![id.as_str()],
+            NextMission::Branching {
+                on_true, on_false, ..
+            } => vec![on_true.as_str(), on_false.as_str()],
+            NextMission::None => Vec::new(),
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -424,9 +529,30 @@ impl MissionDefinition {
             }
         }
 
-        // Must have at least one primary objective
-        if !self.objectives.iter().any(|o| o.primary) {
-            errors.push("Mission has no primary objectives".to_string());
+        // Must have at least one primary objective that can complete.
+        // HeroDied is a failure condition and never completes.
+        if !self
+            .objectives
+            .iter()
+            .any(|o| o.primary && !matches!(o.condition, ObjectiveCondition::HeroDied(_)))
+        {
+            errors.push(
+                "Mission has no primary objectives that can complete (HeroDied only fails)"
+                    .to_string(),
+            );
+        }
+
+        // A HeroDied failure condition must watch a hero the mission spawns,
+        // or it can never fire.
+        for obj in &self.objectives {
+            if let ObjectiveCondition::HeroDied(hero) = &obj.condition
+                && !self.player_setup.heroes.iter().any(|h| h.hero_id == *hero)
+            {
+                errors.push(format!(
+                    "Objective '{}' watches HeroDied({:?}) but player_setup spawns no such hero",
+                    obj.id, hero
+                ));
+            }
         }
 
         if errors.is_empty() {
@@ -499,6 +625,7 @@ mod tests {
             ai_tool_tier: None,
             next_mission: NextMission::None,
             mutators: vec![],
+            ..Default::default()
         }
     }
 

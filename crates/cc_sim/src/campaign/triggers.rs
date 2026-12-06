@@ -1,12 +1,12 @@
 use bevy::prelude::*;
 
-use cc_core::components::{Dead, Health, HeroIdentity, Owner, Position};
+use cc_core::components::{Dead, Health, HeroIdentity, Owner, Position, UnitType};
 use cc_core::mission::{DialogueLine, TriggerAction, TriggerCondition};
 
 use crate::resources::SimClock;
 
 use super::mutator_state::MutatorState;
-use super::state::{CampaignPhase, CampaignState};
+use super::state::{CampaignPhase, CampaignState, count_hostile_units};
 use super::wave_spawner::WaveTracker;
 
 /// Message: dialogue lines to display.
@@ -37,7 +37,7 @@ pub fn trigger_check_system(
     mut trigger_writer: MessageWriter<TriggerFiredEvent>,
     mut objective_writer: MessageWriter<ObjectiveCompleteEvent>,
     heroes: Query<(&HeroIdentity, &Position, &Owner, &Health, Has<Dead>)>,
-    enemies: Query<(&Owner, Has<Dead>)>,
+    enemies: Query<(&Owner, Has<Dead>), With<UnitType>>,
     wave_tracker: Res<WaveTracker>,
 ) {
     if campaign.phase != CampaignPhase::InMission {
@@ -49,13 +49,7 @@ pub fn trigger_check_system(
         return;
     };
 
-    // Track enemy kills (player 0 units killed by counting dead player_id != 0)
-    let mut living_enemies = 0u32;
-    for (owner, is_dead) in enemies.iter() {
-        if owner.player_id != 0 && !is_dead {
-            living_enemies += 1;
-        }
-    }
+    let living_enemies = count_hostile_units(enemies.iter());
 
     // Collect triggers to fire this tick
     let mut triggers_to_fire: Vec<String> = Vec::new();
@@ -206,6 +200,10 @@ fn evaluate_condition(
         }
 
         TriggerCondition::PersistentFlag(flag) => campaign.persistent.has_flag(flag),
+
+        TriggerCondition::PersistentCounterAtLeast { name, value } => {
+            campaign.persistent.counter(name) >= *value
+        }
 
         TriggerCondition::HazardLevel { .. } => false, // TODO: implement hazard level tracking
         TriggerCondition::Periodic {

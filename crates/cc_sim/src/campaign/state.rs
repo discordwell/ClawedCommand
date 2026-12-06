@@ -1,10 +1,10 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use cc_core::components::{Dead, HeroIdentity, Owner, Position};
+use cc_core::components::{Dead, HeroIdentity, Owner, Position, UnitType};
 use cc_core::mission::{MissionDefinition, ObjectiveCondition};
 
 use crate::resources::SimClock;
@@ -28,6 +28,7 @@ pub enum PatchesStatus {
 
 /// Persistent campaign state that survives across mission loads.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct PersistentCampaignState {
     pub act3_choice: Option<Act3Choice>,
     pub gemineye_fabrication_rate: u32,
@@ -37,6 +38,11 @@ pub struct PersistentCampaignState {
     pub ponderer_fragment_found: bool,
     pub ending_d_eligible: bool,
     pub flags: HashSet<String>,
+    /// Named integer counters (e.g. `"dream_strait.failures"`).
+    pub counters: HashMap<String, i64>,
+    /// Bumped on every flag or counter change, so the client knows to save.
+    #[serde(skip)]
+    pub revision: u64,
 }
 
 impl PersistentCampaignState {
@@ -45,15 +51,37 @@ impl PersistentCampaignState {
     }
 
     pub fn set_flag(&mut self, flag: String) {
-        self.flags.insert(flag);
+        if self.flags.insert(flag) {
+            self.revision += 1;
+        }
     }
+
+    /// Current value of a counter (0 if never set).
+    pub fn counter(&self, name: &str) -> i64 {
+        self.counters.get(name).copied().unwrap_or(0)
+    }
+
+    /// Add `delta` to a counter and return the new value.
+    pub fn add_to_counter(&mut self, name: &str, delta: i64) -> i64 {
+        let value = self.counters.entry(name.to_string()).or_insert(0);
+        *value += delta;
+        self.revision += 1;
+        *value
+    }
+}
+
+/// Name of the persistent counter that counts failures of `mission_id`.
+pub fn failure_counter_name(mission_id: &str) -> String {
+    format!("{mission_id}.failures")
 }
 
 /// Campaign phase FSM.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CampaignPhase {
-    /// No campaign active — normal skirmish mode.
+    /// No campaign active — normal skirmish mode (and headless sims).
     Inactive,
+    /// The title screen. Nothing simulates.
+    MainMenu,
     /// Showing the campaign world map.
     WorldMap,
     /// Showing an act title card transition.
@@ -108,6 +136,11 @@ pub struct CampaignState {
     pub last_failure_reason: Option<String>,
     /// The act number the player is entering (for title card display).
     pub entering_act: Option<u32>,
+    /// Bumped by every `load_mission`, including a retry of the same mission,
+    /// so per-mission spawners know to start over.
+    pub mission_generation: u64,
+    /// True once this mission's end has been booked (completion or failure count).
+    pub end_recorded: bool,
 }
 
 impl Default for CampaignState {
@@ -125,6 +158,8 @@ impl Default for CampaignState {
             last_mission_result: None,
             last_failure_reason: None,
             entering_act: None,
+            mission_generation: 0,
+            end_recorded: false,
         }
     }
 }
@@ -145,18 +180,73 @@ impl CampaignState {
         self.fired_triggers.clear();
         self.flags.clear();
         self.spawned_waves.clear();
+        self.last_mission_result = None;
+        self.last_failure_reason = None;
+        self.end_recorded = false;
+        self.mission_generation += 1;
         self.phase = CampaignPhase::Briefing;
         self.current_mission = Some(Arc::new(mission));
         // persistent and completed_missions are intentionally preserved
     }
 
-    /// Check if all primary objectives are complete.
+    /// End the running mission: record the result, book it, go to the debrief.
+    /// Does nothing unless a mission is in progress.
+    pub fn end_mission(&mut self, result: MissionResult, failure_reason: Option<String>) {
+        if self.phase != CampaignPhase::InMission {
+            return;
+        }
+        self.last_mission_result = Some(result);
+        self.last_failure_reason = match result {
+            MissionResult::Victory => None,
+            MissionResult::Failure => failure_reason,
+        };
+        self.phase = CampaignPhase::Debriefing;
+        self.record_mission_end();
+    }
+
+    /// Book the mission result once: a victory marks the mission completed,
+    /// a failure bumps the persistent `"<id>.failures"` counter. Idempotent,
+    /// so code that set `last_mission_result` directly can call it later.
+    pub fn record_mission_end(&mut self) {
+        if self.end_recorded {
+            return;
+        }
+        let (Some(result), Some(id)) = (
+            self.last_mission_result,
+            self.current_mission.as_ref().map(|m| m.id.clone()),
+        ) else {
+            return;
+        };
+        self.end_recorded = true;
+        match result {
+            MissionResult::Victory => {
+                self.completed_missions.insert(id);
+            }
+            MissionResult::Failure => {
+                self.persistent.add_to_counter(&failure_counter_name(&id), 1);
+            }
+        }
+    }
+
+    /// The mission to load after the current one ends: `next_mission` on
+    /// victory, `next_on_failure` on failure (`None` = retry or stop).
+    pub fn route_after_end(&self) -> Option<String> {
+        let mission = self.current_mission.as_ref()?;
+        let route = match self.last_mission_result? {
+            MissionResult::Victory => &mission.next_mission,
+            MissionResult::Failure => mission.next_on_failure.as_ref()?,
+        };
+        route.resolve(|flag| self.persistent.has_flag(flag))
+    }
+
+    /// Check if all primary objectives are complete. `HeroDied` objectives
+    /// are failure conditions: they never complete and never block victory.
     pub fn all_primary_complete(&self) -> bool {
         let Some(mission) = &self.current_mission else {
             return false;
         };
         for obj in &mission.objectives {
-            if obj.primary {
+            if obj.primary && !matches!(obj.condition, ObjectiveCondition::HeroDied(_)) {
                 let status = self.objective_status.iter().find(|s| s.id == obj.id);
                 if status.is_none_or(|s| !s.completed) {
                     return false;
@@ -176,6 +266,21 @@ impl CampaignState {
             status.completed = true;
         }
     }
+}
+
+/// Whether the simulation may advance in this campaign phase: in a skirmish
+/// (`Inactive`) or while a mission is being played. Menus, the world map,
+/// title cards, briefings and debriefs freeze the clock.
+pub fn phase_allows_sim(campaign: Option<&CampaignState>) -> bool {
+    campaign.is_none_or(|c| matches!(c.phase, CampaignPhase::Inactive | CampaignPhase::InMission))
+}
+
+/// Count living hostile units: units not owned by the local player (0).
+/// Buildings, resource deposits and the dead do not count.
+pub fn count_hostile_units<'a>(units: impl Iterator<Item = (&'a Owner, bool)>) -> u32 {
+    units
+        .filter(|(owner, is_dead)| owner.player_id != 0 && !is_dead)
+        .count() as u32
 }
 
 /// Message sent when the time limit warning threshold is reached.
@@ -200,7 +305,7 @@ pub fn mission_objective_system(
     mut victory_writer: MessageWriter<MissionVictoryEvent>,
     mut fail_writer: MessageWriter<MissionFailedEvent>,
     heroes: Query<(&HeroIdentity, &Owner, Has<Dead>, Option<&Position>)>,
-    enemies: Query<(&Owner, Has<Dead>)>,
+    enemies: Query<(&Owner, Has<Dead>), With<UnitType>>,
     wave_tracker: Res<super::wave_spawner::WaveTracker>,
 ) {
     if campaign.phase != CampaignPhase::InMission {
@@ -217,12 +322,7 @@ pub fn mission_objective_system(
     };
 
     // Count living enemies for EliminateAll
-    let mut living_enemies = 0u32;
-    for (owner, is_dead) in enemies.iter() {
-        if owner.player_id != 0 && !is_dead {
-            living_enemies += 1;
-        }
-    }
+    let living_enemies = count_hostile_units(enemies.iter());
 
     // Check each objective's condition
     for obj in &mission.objectives {
@@ -276,9 +376,7 @@ pub fn mission_objective_system(
                         fail_writer.write(MissionFailedEvent {
                             reason: reason.clone(),
                         });
-                        campaign.last_mission_result = Some(MissionResult::Failure);
-                        campaign.last_failure_reason = Some(reason);
-                        campaign.phase = CampaignPhase::Debriefing;
+                        campaign.end_mission(MissionResult::Failure, Some(reason));
                         return;
                     }
                 }
@@ -309,9 +407,7 @@ pub fn mission_objective_system(
             fail_writer.write(MissionFailedEvent {
                 reason: reason.clone(),
             });
-            campaign.last_mission_result = Some(MissionResult::Failure);
-            campaign.last_failure_reason = Some(reason);
-            campaign.phase = CampaignPhase::Debriefing;
+            campaign.end_mission(MissionResult::Failure, Some(reason));
             return;
         }
     }
@@ -319,13 +415,7 @@ pub fn mission_objective_system(
     // Check if all primary objectives are complete
     if campaign.all_primary_complete() {
         victory_writer.write(MissionVictoryEvent);
-        campaign.last_mission_result = Some(MissionResult::Victory);
-        campaign.last_failure_reason = None;
-        campaign.phase = CampaignPhase::Debriefing;
-        let mission_id = campaign.current_mission.as_ref().map(|m| m.id.clone());
-        if let Some(id) = mission_id {
-            campaign.completed_missions.insert(id);
-        }
+        campaign.end_mission(MissionResult::Victory, None);
     }
 }
 
@@ -384,6 +474,7 @@ mod tests {
             ai_tool_tier: None,
             next_mission: NextMission::default(),
             mutators: vec![],
+            ..Default::default()
         }
     }
 

@@ -406,6 +406,7 @@ mod tests {
             ai_tool_tier: None,
             next_mission: next,
             mutators: vec![],
+            ..Default::default()
         }
     }
 

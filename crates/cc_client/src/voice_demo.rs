@@ -308,6 +308,7 @@ pub fn build_voice_demo_mission() -> MissionDefinition {
         ai_tool_tier: None,
         next_mission: NextMission::None,
         mutators: vec![],
+        ..Default::default()
     }
 }
 
