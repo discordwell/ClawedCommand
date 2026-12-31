@@ -297,7 +297,7 @@ pub fn hear_words(
         }
         if eyes.restrictions.as_ref().is_some_and(|r| !r.voice_enabled) {
             let reason = "Nobody listens to words on this one. Mouse and keys only.";
-            le_chat.say(Answer::new(false, reason.into()), Some(&event.text));
+            le_chat.say(Answer::new(false, reason), Some(&event.text));
             outcomes.write(VoiceOutcome::refused(&event.text, reason));
             continue;
         }

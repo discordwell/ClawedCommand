@@ -328,8 +328,9 @@ fn hush(
     let quiet = *scene == VoiceScene::Rts && (line.open || talking);
     match (*before, quiet) {
         (None, true) => {
-            *before = Some(time.relative_speed());
-            time.set_relative_speed(time.relative_speed() * HUSH);
+            let speed = time.relative_speed();
+            *before = Some(speed);
+            time.set_relative_speed(speed * HUSH);
         }
         (Some(speed), false) => {
             *before = None;
