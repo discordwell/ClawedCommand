@@ -1,20 +1,22 @@
-pub mod anim_assets;
 pub mod animation;
 #[cfg(test)]
 mod asset_checks;
 pub mod autotile;
 pub mod box_select;
-pub mod building_anim_assets;
 pub mod building_gen;
 pub mod buildings;
 pub mod camera;
+pub mod cursor;
 pub mod death;
 pub mod fog;
 pub mod fonts;
 pub mod health_bars;
-pub mod hero_sprites;
+pub mod highlight;
+pub mod hits;
+pub mod mark_images;
 pub mod minimap;
 pub mod mips;
+pub mod order_marks;
 pub mod projectile_assets;
 pub mod projectiles;
 pub mod props;
@@ -27,6 +29,7 @@ pub mod terrain_borders;
 pub mod tile_gen;
 pub mod tilemap;
 pub mod tweens;
+pub mod unit_art;
 pub mod unit_gen;
 pub mod units;
 pub mod vfx;
@@ -36,15 +39,19 @@ pub mod zoom_lod;
 
 use bevy::prelude::*;
 
-/// Default building sprite/mesh size in pixels (width and height).
-pub const BUILDING_SPRITE_SIZE: f32 = 28.0;
-
 pub struct RenderPlugin;
 
 impl Plugin for RenderPlugin {
     fn build(&self, app: &mut App) {
         fonts::install_default_font(app);
-        app.add_plugins(health_bars::HealthBarPlugin);
+        app.add_plugins((
+            health_bars::HealthBarPlugin,
+            selection::GroundMarksPlugin,
+            highlight::HighlightPlugin,
+            order_marks::OrderMarksPlugin,
+            hits::HitsPlugin,
+            cursor::CursorPlugin,
+        ));
         app.init_resource::<terrain_atlas::TerrainAtlas>()
             .init_resource::<screenshot::ScreenshotConfig>()
             .init_resource::<fog::FogOfWar>()
@@ -57,10 +64,9 @@ impl Plugin for RenderPlugin {
                     unit_gen::generate_unit_sprites,
                     resource_nodes::generate_resource_sprites,
                     building_gen::generate_building_sprites,
-                    anim_assets::load_anim_assets,
-                    building_anim_assets::load_building_anim_assets,
+                    unit_art::load_unit_art.after(unit_gen::generate_unit_sprites),
+                    mark_images::make_mark_images,
                     projectile_assets::load_projectile_assets,
-                    hero_sprites::load_hero_sprites,
                 ),
             )
             // Phase 1: Generate terrain tiles at Startup (no map dependency)
@@ -105,40 +111,20 @@ impl Plugin for RenderPlugin {
                     buildings::spawn_building_visuals,
                     buildings::sync_building_sprites,
                     buildings::render_placement_preview,
-                    selection::render_selection_indicators.after(zoom_lod::detect_zoom_tier),
-                    death::isolate_dead_material,
-                    death::death_fade_system
-                        .after(death::isolate_dead_material)
-                        .run_if(zoom_lod::is_tactical),
+                    (death::begin_death, death::fall_apart)
+                        .chain()
+                        .after(units::sync_unit_sprites),
                     terrain_borders::draw_terrain_borders.run_if(zoom_lod::is_tactical),
                     water::animate_water.run_if(zoom_lod::is_tactical),
-                    selection::pulse_selection_rings.run_if(zoom_lod::is_tactical),
                     minimap::update_minimap,
                     minimap::minimap_click.after(camera::camera_system),
                 ),
             )
-            // Construction visuals (separate block to avoid tuple size limit)
             .add_systems(
                 Update,
                 (
-                    buildings::spawn_construction_bars.after(buildings::spawn_building_visuals),
-                    buildings::update_construction_bars,
-                    buildings::remove_construction_bars,
-                    buildings::update_construction_alpha_sprite,
-                    buildings::update_construction_alpha_mesh,
+                    buildings::raise_construction.after(buildings::spawn_building_visuals),
                     buildings::update_building_damage_tint,
-                ),
-            )
-            // Building animation systems (chained for deterministic ordering)
-            .add_systems(
-                Update,
-                (
-                    buildings::init_building_anim.after(buildings::spawn_building_visuals),
-                    buildings::transition_building_to_ambient.after(buildings::init_building_anim),
-                    buildings::advance_building_construction_anim
-                        .after(buildings::transition_building_to_ambient),
-                    buildings::advance_building_ambient_anim
-                        .after(buildings::transition_building_to_ambient),
                 ),
             )
             .add_systems(
@@ -164,13 +150,13 @@ impl Plugin for RenderPlugin {
                 Update,
                 (
                     animation::derive_anim_state,
-                    animation::advance_animation.after(animation::derive_anim_state),
-                    tweens::apply_unit_tweens
-                        .after(units::sync_unit_sprites)
-                        .after(selection::render_selection_indicators)
-                        .after(animation::advance_animation)
-                        .run_if(zoom_lod::is_tactical),
-                ),
+                    animation::advance_animation,
+                    units::turn_units,
+                    tweens::flinch_when_hit,
+                    tweens::apply_unit_tweens,
+                )
+                    .chain()
+                    .after(units::sync_unit_sprites),
             )
             .add_systems(Update, mips::smooth_loaded_sprites)
             // VFX particle systems
@@ -178,7 +164,6 @@ impl Plugin for RenderPlugin {
                 Update,
                 (
                     vfx::update_particles,
-                    vfx::update_emitters,
                     vfx::spawn_trail_particles.run_if(zoom_lod::is_tactical),
                     vfx::spawn_impact_vfx.run_if(zoom_lod::is_tactical),
                 ),

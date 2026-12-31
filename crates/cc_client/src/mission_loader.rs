@@ -397,7 +397,6 @@ pub fn teardown_world(world: &mut World) {
             With<minimap::MinimapNode>,
             With<DreamEntity>,
             With<vfx::Particle>,
-            With<vfx::ParticleEmitter>,
             With<rally_flag::RallyFlag>,
             With<voice_ping::VoicePing>,
             With<projectiles::ProjectileSprite>,
@@ -578,13 +577,7 @@ mod tests {
             .init_resource::<fog::FogOfWar>()
             .init_resource::<DialogueState>()
             .init_resource::<DebriefState>()
-            .init_resource::<crate::renderer::zoom_lod::ZoomTier>()
-            .insert_resource(crate::setup::TeamMaterials {
-                player: Handle::default(),
-                enemy: Handle::default(),
-                selected: Handle::default(),
-                outline: Handle::default(),
-            });
+            .init_resource::<crate::renderer::zoom_lod::ZoomTier>();
         app.world_mut().spawn((
             Camera2d,
             Transform::default(),

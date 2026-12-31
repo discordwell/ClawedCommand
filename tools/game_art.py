@@ -5,7 +5,7 @@
 
 Reads tools/asset_pipeline/originals/{buildings,portraits}/ and writes the same
 names to assets/. A building is drawn about 100 pixels wide, so its frame is 256
-pixels here and 1024 there; the four-frame sheets shrink with it. The files are
+pixels here and 1024 there. The files are
 reduced to 256 colours, which these flat drawings do not show.
 """
 
@@ -32,7 +32,13 @@ def main() -> int:
     for name, out_dir, factor in JOBS:
         out_dir.mkdir(parents=True, exist_ok=True)
         before = after = 0
-        files = sorted((ORIGINALS / name).glob("*.png"))
+        # The *_ambient and *_construct sheets are other drawings of the same
+        # buildings, cut badly. The game shows the still pictures.
+        files = sorted(
+            f
+            for f in (ORIGINALS / name).glob("*.png")
+            if not f.stem.endswith(("_ambient", "_construct"))
+        )
         for src in files:
             img = Image.open(src).convert("RGBA")
             small = premultiplied_resize(

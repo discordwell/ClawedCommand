@@ -14,13 +14,9 @@ use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use super::npc::ExploreNpc;
 use super::{ExploreEntity, ExploreScenes, ExploreState, iso_on, is_explore_mission};
 use crate::renderer::minimap::MinimapNode;
-use crate::ui::ability_bar::AbilityBarRoot;
 use crate::ui::agent_chat::AgentChatRoot;
-use crate::ui::build_menu::BuildMenuRoot;
-use crate::ui::building_info::BuildingInfoRoot;
-use crate::ui::command_card::CommandCardRoot;
 use crate::ui::resource_bar::ResourceBarRoot;
-use crate::ui::unit_info::UnitInfoRoot;
+use crate::ui::unit_panel::UnitPanelRoot;
 
 #[derive(Component)]
 pub struct ExploreProp {
@@ -894,11 +890,7 @@ pub fn hide_rts_ui(
         (&mut Visibility, Has<AgentChatRoot>, Has<MinimapNode>),
         Or<(
             With<ResourceBarRoot>,
-            With<BuildMenuRoot>,
-            With<CommandCardRoot>,
-            With<AbilityBarRoot>,
-            With<UnitInfoRoot>,
-            With<BuildingInfoRoot>,
+            With<UnitPanelRoot>,
             With<AgentChatRoot>,
             With<MinimapNode>,
         )>,

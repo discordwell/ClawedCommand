@@ -1,116 +1,257 @@
+//! Whose a unit is and whether it is selected, shown on the ground under it:
+//! a ring in the colour of its side, four bright arcs around that ring while
+//! it is selected, a shadow, and a star over a leader. The pictures of the
+//! units themselves are never tinted.
+
+use bevy::camera::visibility::VisibilitySystems;
 use bevy::prelude::*;
+use bevy::transform::TransformSystems;
 
+use crate::LOCAL_PLAYER;
+use crate::explore::ExploreState;
+use crate::renderer::building_gen::building_width;
+use crate::renderer::mark_images::MarkImages;
+use crate::renderer::tweens::TweenState;
+use crate::renderer::unit_art::{ArtMeasure, ArtMeasures, UnitArt};
 use crate::renderer::zoom_lod::ZoomTier;
-use crate::setup::{BuildingMesh, TeamMaterials, UnitMesh, team_color};
-use cc_core::components::{Dead, Owner, Selected};
+use crate::setup::{BuildingMesh, UnitMesh};
+use cc_core::components::{Building, Dead, Owner, Selected, VoiceBuffed};
 
-/// Marker for selection ring child entity.
+/// Whose something is, as far as the player is concerned.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    Mine,
+    Enemy,
+}
+
+pub fn side_of(owner: &Owner) -> Side {
+    if owner.player_id == LOCAL_PLAYER {
+        Side::Mine
+    } else {
+        Side::Enemy
+    }
+}
+
+/// The colours of the sides, everywhere: rings, bars, marks, minimap.
+pub fn side_color(side: Side) -> Color {
+    match side {
+        Side::Mine => Color::srgb(0.16, 0.86, 0.95),
+        Side::Enemy => Color::srgb(1.0, 0.24, 0.2),
+    }
+}
+
+/// What lies under or over a unit or building, as children of it.
 #[derive(Component)]
-pub struct SelectionRing;
+pub struct GroundMarks {
+    shadow: Entity,
+    ring: Entity,
+    select: Entity,
+    star: Option<Entity>,
+    /// Seconds left of the flash of a fresh selection.
+    flash: f32,
+}
 
-/// Stores the base inverse-parent-scale so pulse_selection_rings can modulate it.
+/// One of the pictures in [`GroundMarks`].
 #[derive(Component)]
-pub struct RingBaseScale(pub f32);
+pub struct Mark;
 
-/// Update unit sprite tint based on ownership and selection state.
-/// Spawn/despawn selection ring annulus on selection changes.
-pub fn render_selection_indicators(
+const FLASH_SECS: f32 = 0.28;
+/// Layers under a unit: above the ground, below the units one tile behind.
+const SHADOW_Z: f32 = -0.006;
+const RING_Z: f32 = -0.004;
+const SELECT_Z: f32 = -0.003;
+const STAR_Z: f32 = 0.03;
+/// Smallest parent scale the fit divides by. A parent at scale 0 (first
+/// spawn-pop frame) then gives its child a scale of 0 instead of a NaN.
+const MIN_PARENT_SCALE: f32 = 1e-3;
+
+/// Local transform for a child that cancels its parent's current scale and
+/// lean, so it sits at `world_offset` from the parent at its own size.
+/// Parents are scaled, squashed and tilted every frame by their tweens.
+pub fn fit_to_parent(parent: &Transform, world_offset: Vec3) -> Transform {
+    let scale = parent.scale.max(Vec3::splat(MIN_PARENT_SCALE));
+    let unlean = parent.rotation.inverse();
+    // Exact for an even scale; a squash of a few percent is not seen.
+    Transform {
+        translation: unlean * world_offset / scale,
+        rotation: unlean,
+        scale: 1.0 / scale,
+    }
+}
+
+pub struct GroundMarksPlugin;
+
+impl Plugin for GroundMarksPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(Update, spawn_ground_marks).add_systems(
+            PostUpdate,
+            place_ground_marks
+                .before(TransformSystems::Propagate)
+                .before(VisibilitySystems::VisibilityPropagate),
+        );
+    }
+}
+
+fn spawn_ground_marks(
     mut commands: Commands,
-    team_mats: Option<Res<TeamMaterials>>,
-    tier: Res<ZoomTier>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    // Units with Sprite (new procedural sprites)
-    mut sprite_units: Query<
-        (
-            Entity,
-            &mut Sprite,
-            &Owner,
-            Option<&Selected>,
-            Option<&Children>,
-        ),
-        (With<UnitMesh>, Without<Dead>),
+    images: Option<Res<MarkImages>>,
+    units: Query<
+        (Entity, Option<&UnitArt>),
+        (Or<(With<UnitMesh>, With<BuildingMesh>)>, With<Owner>, Without<GroundMarks>),
     >,
-    ring_query: Query<Entity, With<SelectionRing>>,
-    added_selected_units: Query<Entity, (With<UnitMesh>, Added<Selected>)>,
-    added_selected_buildings: Query<
-        Entity,
-        (With<BuildingMesh>, Added<Selected>, Without<UnitMesh>),
-    >,
-    mut removed_selected: RemovedComponents<Selected>,
-    all_with_children: Query<Option<&Children>, Or<(With<UnitMesh>, With<BuildingMesh>)>>,
-    all_transforms: Query<&Transform, Or<(With<UnitMesh>, With<BuildingMesh>)>>,
 ) {
-    let Some(team_mats) = team_mats else {
+    let Some(images) = images else {
         return;
     };
-
-    // In Strategic mode, hide unit sprites via alpha=0 so children (StrategicIcon) stay visible
-    let sprite_alpha = if *tier == ZoomTier::Strategic {
-        0.0
-    } else {
-        1.0
-    };
-
-    // Update sprite tint based on selection state
-    for (_entity, mut sprite, owner, selected, _children) in sprite_units.iter_mut() {
-        if selected.is_some() {
-            sprite.color = Color::srgba(0.5, 0.9, 1.0, sprite_alpha);
-        } else {
-            sprite.color = team_color(owner.player_id).with_alpha(sprite_alpha);
-        }
-    }
-
-    // Spawn selection rings for newly selected units and buildings
-    let newly_selected: Vec<Entity> = added_selected_units
-        .iter()
-        .chain(added_selected_buildings.iter())
-        .collect();
-
-    if !newly_selected.is_empty() {
-        // World-space ring size; inverse parent scale keeps it consistent
-        let ring_mesh = meshes.add(Annulus::new(10.0, 12.0));
-        let ring_mat = team_mats.selected.clone();
-        for entity in newly_selected {
-            let parent_scale = all_transforms
-                .get(entity)
-                .map(|t| t.scale.x)
-                .unwrap_or(1.0)
-                .max(0.01);
-            let inverse_scale = 1.0 / parent_scale;
-
-            let ring = commands
+    for (entity, art) in units.iter() {
+        let mut mark = |image: &Handle<Image>| {
+            commands
                 .spawn((
-                    SelectionRing,
-                    RingBaseScale(inverse_scale),
-                    Mesh2d(ring_mesh.clone()),
-                    MeshMaterial2d(ring_mat.clone()),
-                    Transform::from_xyz(0.0, 0.0, 0.05).with_scale(Vec3::splat(inverse_scale)),
+                    Mark,
+                    Sprite::from_image(image.clone()),
+                    Transform::default(),
+                    Visibility::Hidden,
                 ))
-                .id();
-            commands.entity(entity).add_children(&[ring]);
-        }
+                .id()
+        };
+        let marks = GroundMarks {
+            shadow: mark(&images.shadow),
+            ring: mark(&images.ring),
+            select: mark(&images.select),
+            star: art
+                .is_some_and(|a| a.who.is_leader())
+                .then(|| mark(&images.star)),
+            flash: 0.0,
+        };
+        let mut children = vec![marks.shadow, marks.ring, marks.select];
+        children.extend(marks.star);
+        commands.entity(entity).add_children(&children).insert(marks);
     }
+}
 
-    // Despawn selection rings for deselected units and buildings
-    for entity in removed_selected.read() {
-        if let Ok(Some(children)) = all_with_children.get(entity) {
-            for child in children.iter() {
-                if ring_query.get(child).is_ok() {
-                    commands.entity(child).despawn();
-                }
+/// Lay every mark where its unit stands. Runs after all of Update, when the
+/// unit's transform for this frame is final.
+fn place_ground_marks(
+    time: Res<Time>,
+    tier: Res<ZoomTier>,
+    explore: Option<Res<ExploreState>>,
+    measures: Res<ArtMeasures>,
+    mut owners: Query<
+        (
+            &mut GroundMarks,
+            &Transform,
+            &Owner,
+            Option<Ref<Selected>>,
+            Option<(&TweenState, &UnitArt)>,
+            Option<&Building>,
+            (Has<Dead>, Has<VoiceBuffed>),
+        ),
+        Without<Mark>,
+    >,
+    mut marks: Query<(&mut Sprite, &mut Transform, &mut Visibility), With<Mark>>,
+) {
+    // In the dreams and the city people walk about; nobody takes sides.
+    let peaceful = explore.is_some_and(|e| e.is_scene);
+    let far = *tier == ZoomTier::Strategic;
+    for (mut own, parent, owner, selected, unit, building, (dead, heard)) in owners.iter_mut() {
+        if selected.as_ref().is_some_and(|s| s.is_added()) {
+            own.flash = FLASH_SECS;
+        }
+        own.flash = (own.flash - time.delta_secs()).max(0.0);
+        let flash = own.flash / FLASH_SECS;
+        let mut put = |entity: Entity, show: bool, at: Vec3, size: Vec2, color: Color| {
+            let Ok((mut sprite, mut transform, mut visibility)) = marks.get_mut(entity) else {
+                return;
+            };
+            let want = if show { Visibility::Inherited } else { Visibility::Hidden };
+            visibility.set_if_neq(want);
+            if show {
+                sprite.custom_size = Some(size);
+                sprite.color = color;
+                *transform = fit_to_parent(parent, at);
             }
+        };
+        let side = side_color(side_of(owner));
+        // From the drawn figure back to the point on the ground.
+        let (ground, width, squash) = match (unit, building) {
+            (Some((tween, _)), _) => (-tween.offset, tween.size * 0.92 + 8.0, 0.5),
+            (None, Some(b)) => {
+                let w = building_width(b.kind);
+                (Vec2::new(0.0, -w * 0.2), w * 1.16, 0.52)
+            }
+            (None, None) => continue,
+        };
+        let size = Vec2::new(width, width * squash);
+        let is_unit = unit.is_some();
+        put(
+            own.shadow,
+            is_unit && !dead && !far,
+            ground.extend(SHADOW_Z),
+            size * Vec2::new(0.95, 0.9),
+            Color::WHITE,
+        );
+        let ring_color = if far {
+            side
+        } else {
+            side.with_alpha(if selected.is_some() { 1.0 } else { 0.8 })
+        };
+        put(
+            own.ring,
+            !dead && !peaceful,
+            ground.extend(RING_Z),
+            size * if far { 1.35 } else { 1.0 },
+            ring_color,
+        );
+        // Gold arcs for a moment around those who heard a spoken order.
+        let glow = if selected.is_some() {
+            side.mix(&Color::WHITE, 0.75)
+        } else {
+            Color::srgb(1.0, 0.85, 0.3)
+        };
+        put(
+            own.select,
+            (selected.is_some() || heard) && !dead && !peaceful,
+            ground.extend(SELECT_Z),
+            (size + Vec2::new(12.0, 6.0)) * (1.0 + 0.6 * flash * flash),
+            glow,
+        );
+        if let (Some(star), Some((tween, art))) = (own.star, unit) {
+            let top = figure_top(tween, &measures.get(&art.idle));
+            put(
+                star,
+                !dead && !peaceful,
+                Vec3::new(0.0, top + 14.0, STAR_Z),
+                Vec2::splat(if far { 26.0 } else { 15.0 }),
+                Color::srgb(1.0, 0.82, 0.25),
+            );
         }
     }
 }
 
-/// Pulse selection ring scale using sin(time), preserving base inverse-parent-scale.
-pub fn pulse_selection_rings(
-    time: Res<Time>,
-    mut rings: Query<(&mut Transform, &RingBaseScale), With<SelectionRing>>,
-) {
-    let t = time.elapsed_secs();
-    let pulse = 1.0 + (t * 3.0).sin() * 0.1;
-    for (mut transform, base) in rings.iter_mut() {
-        transform.scale = Vec3::splat(pulse * base.0);
+/// Top of the drawn figure above its transform, in map pixels. The bar and
+/// the star sit on it; it follows the idle picture so that they keep still.
+pub fn figure_top(tween: &TweenState, idle: &ArtMeasure) -> f32 {
+    idle.height * tween.size / idle.side.max(1.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_child_keeps_its_place_and_size_under_a_leaning_parent() {
+        let parent =
+            Transform::from_rotation(Quat::from_rotation_z(0.06)).with_scale(Vec3::splat(0.25));
+        let world = parent.mul_transform(fit_to_parent(&parent, Vec3::new(0.0, 12.0, 0.0)));
+        assert!(world.rotation.angle_between(Quat::IDENTITY) < 1e-4);
+        assert!((world.translation - Vec3::new(0.0, 12.0, 0.0)).length() < 1e-3);
+        assert!((world.scale - Vec3::ONE).length() < 1e-4);
+    }
+
+    #[test]
+    fn a_parent_at_scale_zero_gives_no_nan() {
+        let parent = Transform::from_scale(Vec3::ZERO);
+        let world = parent.mul_transform(fit_to_parent(&parent, Vec3::new(0.0, 12.0, 0.0)));
+        assert!(world.is_finite());
     }
 }

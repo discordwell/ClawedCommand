@@ -207,7 +207,7 @@ def _matrix(parts, pose, name):
     return s
 
 
-def _rasterize(body):
+def rasterize(body):
     svg = (
         '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
         f'viewBox="0 0 {FRAME} {FRAME}" width="{FRAME * SCALE}" height="{FRAME * SCALE}">'
@@ -252,9 +252,9 @@ def render(parts, pose, rim=1.9, size=0.84, foot=(60, 113), at=(60, 112)) -> Ima
             if p.glow == glow and (not glow or p.name in pose.show)
         ) + "</g>"
 
-    img = outline(_rasterize(group(False)), rim)
+    img = outline(rasterize(group(False)), rim)
     if pose.show:
-        img.alpha_composite(_rasterize(group(True)))
+        img.alpha_composite(rasterize(group(True)))
     return (
         img.convert("RGBa").resize((FRAME, FRAME), Image.LANCZOS).convert("RGBA")
     )

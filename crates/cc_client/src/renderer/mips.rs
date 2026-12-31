@@ -19,10 +19,11 @@ const FIGURES: [&str; 3] = ["sprites/units", "sprites/heroes", "sprites/looks"];
 
 /// Folders with pictures of things, as opposed to ground tiles (whose edges
 /// must stay hard to meet without a seam).
-const SMOOTH: [&str; 8] = [
+const SMOOTH: [&str; 9] = [
     "sprites/units",
     "sprites/heroes",
     "sprites/looks",
+    "sprites/projectiles",
     "sprites/buildings",
     "sprites/resources",
     "sprites/dream",
@@ -60,7 +61,7 @@ pub fn smooth_loaded_sprites(
     }
 }
 
-fn add_mips(image: &mut Image) {
+pub fn add_mips(image: &mut Image) {
     let size = image.texture_descriptor.size;
     let rgba8 = image.texture_descriptor.format == TextureFormat::Rgba8UnormSrgb;
     if !rgba8 || image.texture_descriptor.mip_level_count > 1 {

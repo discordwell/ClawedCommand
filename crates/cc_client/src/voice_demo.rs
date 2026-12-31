@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 
 use cc_core::commands::{CommandSource, EntityId, GameCommand};
-use cc_core::components::{Dead, Owner, Selected, StatModifiers, UnitKind, UnitType, VoiceBuffed};
+use cc_core::components::{Dead, Owner, StatModifiers, UnitKind, UnitType, VoiceBuffed};
 use cc_core::coords::GridPos;
 use cc_core::mission::*;
 use cc_core::status_effects::{StatusEffectId, StatusEffects, StatusInstance};
@@ -612,28 +612,6 @@ fn apply_voice_buff(
         commands
             .entity(entity)
             .insert((effects, StatModifiers::default()));
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Golden Tint System
-// ---------------------------------------------------------------------------
-
-/// Apply golden tint to voice-buffed units. Runs after render_selection_indicators.
-/// Selected units keep their cyan selection tint.
-pub fn voice_demo_buff_tint(
-    mut sprite_units: Query<
-        (&mut Sprite, Has<Selected>),
-        (With<VoiceBuffed>, With<UnitMesh>, Without<Dead>),
-    >,
-) {
-    for (mut sprite, is_selected) in sprite_units.iter_mut() {
-        if !is_selected {
-            // Preserve existing alpha (zoom LOD uses alpha=0 to hide in strategic mode)
-            let alpha = sprite.color.alpha();
-            sprite.color = Color::srgba(1.0, 0.85, 0.3, alpha);
-        }
-        // Selected units keep their cyan tint from render_selection_indicators
     }
 }
 

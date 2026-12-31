@@ -222,25 +222,25 @@ pub fn building_role(kind: BuildingKind) -> BuildingRole {
 /// Width in pixels of one building picture (`tools/game_art.py` makes them).
 pub const BUILDING_ART_SIZE: u32 = 256;
 
-/// Display scale by building role: a width in map pixels for a picture, a
-/// plain factor for the small drawn placeholders (about 48×48).
+/// How wide a building's picture is on the map.
+pub fn building_width(kind: BuildingKind) -> f32 {
+    match building_role(kind) {
+        BuildingRole::Hq => 104.0,
+        BuildingRole::Barracks | BuildingRole::TechBuilding => 82.0,
+        BuildingRole::ResourceDepot | BuildingRole::Research => 72.0,
+        BuildingRole::SupplyDepot | BuildingRole::Garrison => 66.0,
+        BuildingRole::DefenseTower => 62.0,
+    }
+}
+
+/// Display scale by building role: from the width for a picture, a plain
+/// factor for the small drawn placeholders (about 48×48).
 pub fn building_scale(kind: BuildingKind, has_art: bool) -> f32 {
-    let role = building_role(kind);
     if has_art {
-        let width = match role {
-            BuildingRole::Hq => 104.0,
-            BuildingRole::Barracks => 82.0,
-            BuildingRole::ResourceDepot => 72.0,
-            BuildingRole::TechBuilding => 82.0,
-            BuildingRole::Research => 72.0,
-            BuildingRole::SupplyDepot => 66.0,
-            BuildingRole::Garrison => 66.0,
-            BuildingRole::DefenseTower => 62.0,
-        };
-        width / BUILDING_ART_SIZE as f32
+        building_width(kind) / BUILDING_ART_SIZE as f32
     } else {
         // Larger scales for small procedural placeholder sprites
-        match role {
+        match building_role(kind) {
             BuildingRole::Hq => 1.5,
             BuildingRole::Barracks => 1.3,
             BuildingRole::ResourceDepot => 1.2,

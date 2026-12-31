@@ -7,13 +7,12 @@ use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
 use crate::renderer::animation::AnimState;
+use crate::renderer::hits::UnitHit;
 use crate::renderer::unit_art::{ArtMeasures, FRAME, UnitArt};
 use crate::renderer::units::Facing;
 use crate::setup::UnitMesh;
 use crate::who::Who;
-use cc_core::components::{
-    AttackTarget, AttackType, AttackTypeMarker, Dead, Health, Position,
-};
+use cc_core::components::{AttackTarget, AttackType, AttackTypeMarker, Dead, Position};
 use cc_core::coords::world_to_screen;
 
 /// Seconds of the one-shot moves.
@@ -65,7 +64,6 @@ pub struct TweenState {
     flinch: f32,
     spawn: f32,
     was: AnimState,
-    last_health: f32,
     /// Where the figure is drawn, from the point on the ground it stands on.
     pub offset: Vec2,
 }
@@ -84,7 +82,6 @@ impl TweenState {
             flinch: 0.0,
             spawn: SPAWN_SECS,
             was: AnimState::Idle,
-            last_health: f32::MAX,
             offset: Vec2::ZERO,
         }
     }
@@ -118,6 +115,14 @@ fn stand_and_walk(clock: f32, walk: f32, weight: f32, has_sheet: bool) -> Motion
     }
 }
 
+pub fn flinch_when_hit(mut hits: MessageReader<UnitHit>, mut units: Query<&mut TweenState>) {
+    for hit in hits.read() {
+        if let Ok(mut tween) = units.get_mut(hit.unit) {
+            tween.flinch = FLINCH_SECS;
+        }
+    }
+}
+
 /// Runs after everything that decides where a unit is and what it does.
 pub fn apply_unit_tweens(
     time: Res<Time>,
@@ -125,7 +130,7 @@ pub fn apply_unit_tweens(
     mut query: Query<
         (
             Entity,
-            (&AnimState, &Facing, &Health, &UnitArt, &Position),
+            (&AnimState, &Facing, &UnitArt, &Position),
             (Option<&AttackTarget>, Option<&AttackTypeMarker>),
             &mut TweenState,
             &mut Transform,
@@ -140,19 +145,13 @@ pub fn apply_unit_tweens(
     for (entity, unit, attack, mut tween, mut transform, mut sprite, mut anchor) in
         query.iter_mut()
     {
-        let (anim, facing, health, art, pos) = unit;
+        let (anim, facing, art, pos) = unit;
         let (target, attack_type) = attack;
         if tween.clock == 0.0 {
             // Neighbours do not breathe and hop in step.
             tween.clock = (entity.index_u32() % 17) as f32 * 0.37 + 0.01;
         }
         tween.clock += dt;
-
-        let hp: f32 = health.current.to_num();
-        if hp < tween.last_health && tween.last_health != f32::MAX {
-            tween.flinch = FLINCH_SECS;
-        }
-        tween.last_health = hp;
 
         if *anim == AnimState::Attack && tween.was != AnimState::Attack {
             let ahead = Vec2::new(if facing.left { -1.0 } else { 1.0 }, 0.0);

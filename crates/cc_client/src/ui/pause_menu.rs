@@ -273,11 +273,7 @@ pub fn hud_visibility(
         &mut Node,
         Or<(
             With<super::resource_bar::ResourceBarRoot>,
-            With<super::build_menu::BuildMenuRoot>,
-            With<super::command_card::CommandCardRoot>,
-            With<super::ability_bar::AbilityBarRoot>,
-            With<super::unit_info::UnitInfoRoot>,
-            With<super::building_info::BuildingInfoRoot>,
+            With<super::unit_panel::UnitPanelRoot>,
             With<MinimapNode>,
             With<super::dialogue::DialogueRoot>,
         )>,
@@ -288,11 +284,7 @@ pub fn hud_visibility(
             With<super::agent_chat::AgentChatRoot>,
             Without<MinimapNode>,
             Without<super::resource_bar::ResourceBarRoot>,
-            Without<super::build_menu::BuildMenuRoot>,
-            Without<super::command_card::CommandCardRoot>,
-            Without<super::ability_bar::AbilityBarRoot>,
-            Without<super::unit_info::UnitInfoRoot>,
-            Without<super::building_info::BuildingInfoRoot>,
+            Without<super::unit_panel::UnitPanelRoot>,
             Without<super::dialogue::DialogueRoot>,
         ),
     >,
@@ -604,7 +596,6 @@ mod tests {
                 Selected,
             ))
             .id();
-        world.spawn((super::super::ability_bar::AbilityBarRoot, Node::default()));
         (app, hisser)
     }
 
@@ -620,7 +611,7 @@ mod tests {
         .collect()
     }
 
-    /// Regression (lifecycle verifier): HUD hotkeys, ability-bar clicks and
+    /// Regression (lifecycle verifier): HUD hotkeys, order button clicks and
     /// the dialogue's Space acted under the pause menu, so orders queued
     /// while PAUSED ran on resume and dialogue moved on behind the menu.
     #[test]
@@ -642,11 +633,11 @@ mod tests {
         assert!(app.world().resource::<PauseMenuOpen>().0, "menu open");
         queued(&mut app);
 
-        for key in [KeyCode::KeyQ, KeyCode::KeyA, KeyCode::Space] {
+        for key in [KeyCode::KeyQ, KeyCode::KeyG, KeyCode::Space] {
             tap(&mut app, key);
         }
         app.world_mut().spawn((
-            super::super::ability_bar::AbilityButton { slot: 0 },
+            super::super::unit_panel::OrderButton(0),
             Interaction::Pressed,
         ));
         app.world_mut().run_schedule(Update);
@@ -655,7 +646,7 @@ mod tests {
         assert_eq!(
             *app.world().resource::<InputMode>(),
             InputMode::Normal,
-            "A armed attack-move under the menu"
+            "G armed attack-move under the menu"
         );
         assert_eq!(
             app.world()

@@ -1,5 +1,7 @@
 pub mod keyboard;
 pub mod mouse;
+pub mod orders;
+pub mod pick;
 
 use bevy::prelude::*;
 use cc_core::components::{BuildingKind, CursorGridPos, UnitKind};
@@ -61,10 +63,16 @@ impl Plugin for InputPlugin {
             .init_resource::<PlacementPreview>()
             .init_resource::<DoubleClickState>()
             .init_resource::<CursorGridPos>()
+            .init_resource::<pick::Hovered>()
+            .init_resource::<orders::OrderCard>()
             .add_systems(
                 Update,
                 (
-                    mouse::update_cursor_grid_pos,
+                    (
+                        mouse::update_cursor_grid_pos,
+                        pick::find_hovered,
+                        orders::update_order_card,
+                    ),
                     (mouse::handle_mouse_input, keyboard::handle_keyboard)
                         .run_if(no_choice_open),
                 )
@@ -84,9 +92,9 @@ mod tests {
 
     use crate::explore::{ChoicePrompt, ExploreState};
 
-    /// The input plugin with digit 1 pressed. No window or camera exist, so
+    /// The input plugin with one key pressed. No window or camera exist, so
     /// only the keyboard handler runs.
-    fn press_one(choice_open: bool) -> Vec<GameCommand> {
+    fn app_with_key(key: KeyCode) -> App {
         let mut app = App::new();
         app.add_plugins(InputPlugin);
         app.init_resource::<CommandQueue>()
@@ -99,6 +107,22 @@ mod tests {
             });
         #[cfg(any(feature = "native", feature = "wasm-agent"))]
         app.init_resource::<cc_agent::construct_mode::ConstructModeState>();
+        let mut keys = ButtonInput::<KeyCode>::default();
+        keys.press(key);
+        app.insert_resource(keys);
+        app
+    }
+
+    fn commands_of(mut app: App) -> Vec<GameCommand> {
+        app.update();
+        std::mem::take(&mut app.world_mut().resource_mut::<CommandQueue>().commands)
+            .into_iter()
+            .map(|q| q.command)
+            .collect()
+    }
+
+    fn press_one(choice_open: bool) -> Vec<GameCommand> {
+        let mut app = app_with_key(KeyCode::Digit1);
         let mut explore = ExploreState::default();
         if choice_open {
             explore.choice = Some(ChoicePrompt {
@@ -108,14 +132,45 @@ mod tests {
             });
         }
         app.insert_resource(explore);
-        let mut keys = ButtonInput::<KeyCode>::default();
-        keys.press(KeyCode::Digit1);
-        app.insert_resource(keys);
-        app.update();
-        std::mem::take(&mut app.world_mut().resource_mut::<CommandQueue>().commands)
-            .into_iter()
-            .map(|q| q.command)
-            .collect()
+        commands_of(app)
+    }
+
+    /// Regression: the command card and the keyboard handler both listened for
+    /// the training keys, so one press of Q trained two units.
+    #[test]
+    fn one_key_press_is_one_order() {
+        use cc_core::components::{Building, Owner, Producer, Selected};
+        let mut app = app_with_key(KeyCode::KeyQ);
+        app.world_mut().spawn((
+            Building { kind: BuildingKind::TheBox },
+            Owner { player_id: 0 },
+            Producer,
+            Selected,
+        ));
+        let mut rich = cc_sim::resources::PlayerResources::default();
+        rich.players[0].food = 1000;
+        rich.players[0].supply_cap = 10;
+        app.insert_resource(rich);
+        crate::ui::add_hud_input_systems(&mut app);
+        assert_eq!(commands_of(app).len(), 1);
+    }
+
+    #[test]
+    fn shift_and_a_number_make_a_group() {
+        let mut app = app_with_key(KeyCode::Digit2);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::ShiftLeft);
+        app.world_mut().spawn((
+            cc_core::components::UnitType { kind: UnitKind::Hisser },
+            cc_core::components::Owner { player_id: 0 },
+            cc_core::components::Selected,
+        ));
+        let made = commands_of(app);
+        assert!(
+            matches!(made[..], [GameCommand::SetControlGroup { group: 2, .. }]),
+            "{made:?}"
+        );
     }
 
     #[test]

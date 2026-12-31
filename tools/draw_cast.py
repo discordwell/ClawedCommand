@@ -6,7 +6,8 @@
 Every figure is a set of jointed parts (tools/cast/rig.py) that a pose moves, so
 its idle picture, walk sheet and attack sheet match. The heroes wear the head of
 their own portrait. All look down and to the right, as the older sprites do; the
-game mirrors them. Writes assets/sprites/heroes/ and assets/sprites/looks/.
+game mirrors them. Writes assets/sprites/heroes/, assets/sprites/looks/ and the
+shots in assets/sprites/projectiles/.
 Needs rsvg-convert, Pillow and numpy.
 """
 
@@ -662,6 +663,25 @@ def swoop():
     ]
 
 
+def shots():
+    """What flies through the air, pointing right; the middle is at 64, 64."""
+    spit = cel(blob([(20, 64), (44, 50), (70, 42), (96, 50), (104, 64), (96, 78), (70, 86), (44, 78)], 1), "#2f7d1c", "#66d233", "#b6f56a", (4, -5), 5) + ellipse(84, 56, 7, 5, "#efffd0") + ellipse(28, 40, 6, 6, "#66d233", 4) + ellipse(20, 86, 5, 5, "#66d233", 4)
+    laser = swoosh("M16,64H112", "#ff4a36", width=26) + line("M30,64H108", 9, "#ffffff")
+    sonic = "".join(line(f"M{x},{64 - r}Q{x + r * 0.9},64 {x},{64 + r}", 13) + line(f"M{x},{64 - r}Q{x + r * 0.9},64 {x},{64 + r}", 6.5, c) for x, r, c in ((34, 18, "#d9b3ff"), (54, 30, "#b677ff"), (74, 42, "#8f45f0")))
+    mech = swoosh("M14,64H80", "#4fd8ff", width=22) + ellipse(86, 64, 22, 18, "#2aa5dc", 5) + ellipse(90, 61, 12, 9, "#e6fbff")
+    bomb = ellipse(60, 70, 30, 30, "#2b2e36", 5) + ellipse(50, 58, 9, 7, "#6d7480", 0, -30) + line("M78,46Q86,30 98,34", 8) + line("M78,46Q86,30 98,34", 4, "#d9b36a") + burst(102, 32, 17, "#ff9d2e")
+    stone = cel(blob([(40, 60), (54, 42), (78, 42), (92, 60), (84, 84), (56, 88)], 1), "#5b5348", "#9c9080", "#d3c8b4", (4, -5), 5)
+    return {"spit": spit, "laser_beam": laser, "sonic_wave": sonic, "mech_shot": mech, "explosive": bomb, "generic": stone}
+
+
+def write_shots():
+    from cast.rig import rasterize
+
+    for slug, svg in shots().items():
+        img = rasterize(svg).convert("RGBa").resize((64, 64), Image.LANCZOS).convert("RGBA")
+        img.save(ROOT / f"assets/sprites/projectiles/{slug}.png", optimize=True)
+
+
 def write(folder, slug, parts, walk, attack, size):
     folder = ROOT / "assets/sprites" / folder
     folder.mkdir(parents=True, exist_ok=True)
@@ -686,6 +706,8 @@ def main() -> int:
         folder, *rest = cast[name]()
         write(folder, name, *rest)
         print(name)
+    if not sys.argv[1:]:
+        write_shots()
     return 0
 
 

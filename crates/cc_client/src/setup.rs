@@ -16,47 +16,6 @@ pub struct UnitMesh;
 #[derive(Component)]
 pub struct BuildingMesh;
 
-/// Marker for the dark outline child entity behind a unit (kept for compatibility).
-#[derive(Component)]
-pub struct UnitOutline;
-
-/// Shared team color materials for units (used by selection rings).
-#[derive(Resource)]
-pub struct TeamMaterials {
-    pub player: Handle<ColorMaterial>,
-    pub enemy: Handle<ColorMaterial>,
-    pub selected: Handle<ColorMaterial>,
-    pub outline: Handle<ColorMaterial>,
-}
-
-/// Team color tints for sprite-based units.
-/// Values are close to white with a color bias so dark sprites stay visible
-/// (Bevy's Sprite.color is multiplicative — strong tints crush dark pixels).
-pub fn team_color(player_id: u8) -> Color {
-    match player_id {
-        0 => Color::srgb(0.7, 0.8, 1.0),   // catGPT — soft blue
-        1 => Color::srgb(1.0, 0.7, 0.7),   // Murder — soft red
-        2 => Color::srgb(1.0, 0.88, 0.6),  // Clawed — warm amber
-        3 => Color::srgb(0.65, 0.95, 0.7), // Seekers — forest green
-        4 => Color::srgb(0.6, 0.95, 0.95), // Croak — teal
-        5 => Color::srgb(1.0, 0.78, 0.5),  // LLAMA — orange
-        _ => Color::srgb(1.0, 0.7, 0.7),   // default — soft red
-    }
-}
-
-/// Building mesh color by player.
-pub fn building_color(player_id: u8) -> Color {
-    match player_id {
-        0 => Color::srgb(0.3, 0.5, 0.9), // catGPT — blue
-        1 => Color::srgb(0.9, 0.3, 0.3), // Murder — red
-        2 => Color::srgb(0.8, 0.6, 0.2), // Clawed — amber
-        3 => Color::srgb(0.2, 0.7, 0.3), // Seekers — green
-        4 => Color::srgb(0.2, 0.7, 0.7), // Croak — teal
-        5 => Color::srgb(0.9, 0.5, 0.2), // LLAMA — orange
-        _ => Color::srgb(0.9, 0.3, 0.3), // default — red
-    }
-}
-
 /// Build a GameMap from inline mission tile data.
 pub(crate) fn game_map_from_inline(
     width: u32,
@@ -94,25 +53,18 @@ pub(crate) fn set_tile(
     }
 }
 
-/// PreStartup: spawn the camera and the shared team materials. The world
-/// itself (map, units, tiles) is built by `mission_loader` when a mission or
-/// skirmish starts.
-pub fn setup_game(mut commands: Commands, mut materials: ResMut<Assets<ColorMaterial>>) {
+/// PreStartup: spawn the camera. The world itself (map, units, tiles) is built
+/// by `mission_loader` when a mission or skirmish starts.
+pub fn setup_game(mut commands: Commands) {
     commands.spawn((
         Camera2d,
         Transform::default(),
         Projection::Orthographic(OrthographicProjection {
-            scale: 1.2,
+            // One map pixel on one screen pixel: a tile is 64 wide.
+            scale: 1.0,
             ..OrthographicProjection::default_2d()
         }),
     ));
-
-    commands.insert_resource(TeamMaterials {
-        player: materials.add(ColorMaterial::from_color(Color::srgb(0.2, 0.4, 0.9))),
-        enemy: materials.add(ColorMaterial::from_color(Color::srgb(0.9, 0.2, 0.2))),
-        selected: materials.add(ColorMaterial::from_color(Color::srgb(0.3, 0.8, 1.0))),
-        outline: materials.add(ColorMaterial::from_color(Color::srgba(0.0, 0.0, 0.0, 0.5))),
-    });
 }
 
 /// Spawn a generated map's resource deposits. Run by `mission_loader` after
@@ -254,80 +206,5 @@ mod tests {
             map.terrain_at(GridPos::new(30, 23)),
             Some(TerrainType::Water)
         );
-    }
-}
-
-/// Scale factor per unit kind (for 128px art sprites).
-/// Sprite images are 128px; tiles are 64px wide.
-/// scale = (fraction_of_tile × 64) / 128 = fraction / 2.
-/// Target range: 1/3 tile (workers) → full tile (heroes).
-pub fn unit_scale(kind: UnitKind) -> f32 {
-    match kind {
-        // Cat units
-        UnitKind::Pawdler => 0.167,      // worker — 1/3 tile
-        UnitKind::Nuisance => 0.19,      // harasser — 3/8 tile
-        UnitKind::Mouser => 0.19,        // stealth — 3/8 tile
-        UnitKind::FerretSapper => 0.25,  // demo — 1/2 tile
-        UnitKind::Hisser => 0.25,        // ranged — 1/2 tile
-        UnitKind::FlyingFox => 0.25,     // air — 1/2 tile
-        UnitKind::Yowler => 0.31,        // support — 5/8 tile
-        UnitKind::Catnapper => 0.375,    // siege — 3/4 tile
-        UnitKind::Chonk => 0.375,        // tank — 3/4 tile
-        UnitKind::MechCommander => 0.50, // hero — full tile
-        // Clawed (mice) — small faction, slightly smaller overall
-        UnitKind::Nibblet => 0.167,      // worker
-        UnitKind::Swarmer => 0.167,      // swarm — tiny
-        UnitKind::Gnawer => 0.19,        // light melee
-        UnitKind::Shrieker => 0.25,      // ranged
-        UnitKind::Tunneler => 0.25,      // medium
-        UnitKind::Sparks => 0.25,        // medium
-        UnitKind::Quillback => 0.31,     // heavy
-        UnitKind::Whiskerwitch => 0.31,  // support
-        UnitKind::Plaguetail => 0.31,    // specialist
-        UnitKind::WarrenMarshal => 0.50, // hero
-        // Murder (corvids) — aerial, fragile
-        UnitKind::MurderScrounger => 0.167, // worker
-        UnitKind::Sentinel => 0.19,         // scout
-        UnitKind::Rookclaw => 0.25,         // melee
-        UnitKind::Magpike => 0.25,          // ranged
-        UnitKind::Magpyre => 0.25,          // caster
-        UnitKind::Jaycaller => 0.25,        // medium
-        UnitKind::Jayflicker => 0.25,       // medium
-        UnitKind::Dusktalon => 0.31,        // heavy
-        UnitKind::Hootseer => 0.375,        // support — large owl
-        UnitKind::CorvusRex => 0.50,        // hero
-        // Seekers (badgers) — heavy faction, generally larger
-        UnitKind::Delver => 0.19,         // worker — badgers are bigger
-        UnitKind::Ironhide => 0.31,       // heavy
-        UnitKind::Cragback => 0.375,      // tank
-        UnitKind::Warden => 0.25,         // medium
-        UnitKind::Sapjaw => 0.25,         // medium
-        UnitKind::Wardenmother => 0.375,  // heavy support
-        UnitKind::SeekerTunneler => 0.25, // medium
-        UnitKind::Embermaw => 0.31,       // heavy ranged
-        UnitKind::Dustclaw => 0.25,       // medium
-        UnitKind::Gutripper => 0.50,      // hero
-        // Croak (axolotls) — medium, regenerating
-        UnitKind::Ponderer => 0.167,     // worker
-        UnitKind::Regeneron => 0.19,     // light
-        UnitKind::Broodmother => 0.31,   // large support
-        UnitKind::Gulper => 0.31,        // heavy
-        UnitKind::Eftsaber => 0.25,      // medium melee
-        UnitKind::Croaker => 0.25,       // medium ranged
-        UnitKind::Leapfrog => 0.25,      // medium
-        UnitKind::Shellwarden => 0.31,   // heavy defense
-        UnitKind::Bogwhisper => 0.31,    // support
-        UnitKind::MurkCommander => 0.50, // hero
-        // LLAMA (raccoons) — medium, scrappy
-        UnitKind::Scrounger => 0.167,    // worker
-        UnitKind::Bandit => 0.19,        // light
-        UnitKind::HeapTitan => 0.375,    // tank
-        UnitKind::GlitchRat => 0.19,     // light scout
-        UnitKind::PatchPossum => 0.25,   // medium
-        UnitKind::GreaseMonkey => 0.25,  // medium
-        UnitKind::DeadDropUnit => 0.25,  // medium
-        UnitKind::Wrecker => 0.31,       // heavy
-        UnitKind::DumpsterDiver => 0.31, // specialist
-        UnitKind::JunkyardKing => 0.50,  // hero
     }
 }
