@@ -127,6 +127,14 @@ pub fn put(text: &mut Text, new: &str) {
     }
 }
 
+/// Whether the player points with a finger, as on a phone.
+pub fn by_finger() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    return crate::web::by_finger();
+    #[cfg(not(target_arch = "wasm32"))]
+    false
+}
+
 /// How large screens are drawn in a window. They are laid out for 1280x720. A
 /// phone keeps nearly that size of letters, and the layouts fold instead.
 pub fn scale_for(width: f32, height: f32) -> f32 {

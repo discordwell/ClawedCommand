@@ -169,7 +169,7 @@ fn orders(
         }
         let answers = |ids: &[EntityId]| {
             let found = |id: &EntityId| units.get(Entity::try_from_bits(id.0)?).ok();
-            let unit = ids.iter().filter_map(found).max_by_key(|(_, hero)| hero.is_some())?;
+            let unit = ids.iter().filter_map(found).max_by_key(|(_, hero, _)| hero.is_some())?;
             Some(Sound::Accept(animal(unit)))
         };
         let sound = match &order.command {

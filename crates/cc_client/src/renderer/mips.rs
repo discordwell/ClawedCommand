@@ -18,7 +18,7 @@ pub(super) const LEVELS: u32 = 4;
 const FIGURES: [&str; 3] = ["sprites/units", "sprites/heroes", "sprites/looks"];
 
 /// Folders with pictures of things.
-const SMOOTH: [&str; 10] = [
+const SMOOTH: [&str; 11] = [
     "sprites/units",
     "sprites/heroes",
     "sprites/looks",
