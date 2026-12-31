@@ -130,6 +130,8 @@ fn main() {
                 file_path: "../../assets".to_string(),
                 #[cfg(target_arch = "wasm32")]
                 file_path: "assets".to_string(),
+                // The game has no .meta files; looking for them doubles the requests.
+                meta_check: bevy::asset::AssetMetaCheck::Never,
                 ..default()
             })
             .set(ImagePlugin::default_nearest()),
