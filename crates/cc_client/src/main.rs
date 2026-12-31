@@ -208,16 +208,7 @@ fn main() {
             PreStartup,
             setup::setup_game
                 .after(renderer::unit_gen::generate_unit_sprites)
-<<<<<<< HEAD
-                .after(renderer::resource_nodes::generate_resource_sprites),
-=======
                 .after(renderer::resource_nodes::load_resource_sprites),
-        )
-        .add_systems(
-            Update,
-            voice_demo::voice_demo_buff_tint
-                .after(renderer::selection::render_selection_indicators),
->>>>>>> love
         );
 
     #[cfg(any(feature = "native", feature = "wasm-agent"))]

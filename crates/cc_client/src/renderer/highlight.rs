@@ -13,7 +13,7 @@ use bevy::transform::TransformSystems;
 
 use crate::input::pick::Hovered;
 use crate::renderer::hits::UnitHit;
-use crate::renderer::mips::add_mips;
+use crate::renderer::mips::{LEVELS, add_mips};
 use crate::renderer::selection::{Side, side_color};
 use crate::renderer::zoom_lod;
 use crate::setup::{BuildingMesh, UnitMesh};
@@ -74,7 +74,7 @@ fn filled_shape(picture: &Image) -> Option<Image> {
         descriptor.format,
         RenderAssetUsages::RENDER_WORLD,
     );
-    add_mips(&mut image);
+    add_mips(&mut image, LEVELS);
     Some(image)
 }
 

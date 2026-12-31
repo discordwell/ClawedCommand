@@ -5,7 +5,7 @@ use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
-use crate::renderer::mips::add_mips;
+use crate::renderer::mips::{LEVELS, add_mips};
 
 #[derive(Resource, Clone)]
 pub struct MarkImages {
@@ -83,7 +83,7 @@ fn paint(ink: impl Fn(Vec2) -> Ink) -> Image {
         TextureFormat::Rgba8UnormSrgb,
         RenderAssetUsages::RENDER_WORLD,
     );
-    add_mips(&mut image);
+    add_mips(&mut image, LEVELS);
     image
 }
 

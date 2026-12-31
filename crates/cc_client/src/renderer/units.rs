@@ -2,24 +2,13 @@ use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
 use crate::renderer::animation::{AnimIndices, AnimState, AnimTimer, PrevAnimState};
-<<<<<<< HEAD
+use crate::renderer::ground::relief::on_ground;
 use crate::renderer::tweens::TweenState;
 use crate::renderer::unit_art::UnitArtLibrary;
 use crate::setup::UnitMesh;
 use crate::who::Who;
 use cc_core::components::{AttackTarget, Dead, HeroIdentity, Look, Position, UnitType, Velocity};
-use cc_core::coords::{WorldPos, depth_z, world_to_screen};
-use cc_core::terrain::ELEVATION_PIXEL_OFFSET;
-=======
-use crate::renderer::ground::relief::height_at;
-use crate::renderer::hero_sprites::HeroSprites;
-use crate::renderer::tweens::TweenState;
-use crate::renderer::unit_gen::{UnitSprites, kind_index};
-use crate::renderer::zoom_lod::{self, ZoomTier};
-use crate::setup::{TeamMaterials, UnitMesh, team_color, unit_scale};
-use cc_core::components::{HeroIdentity, Owner, Position, UnitType};
-use cc_core::coords::{depth_z, world_to_screen};
->>>>>>> love
+use cc_core::coords::{WorldPos, depth_z};
 use cc_sim::resources::MapResource;
 
 /// Which way a unit looks. The pictures look right; `left` mirrors them.
@@ -34,9 +23,7 @@ const TURN_SPEED: f32 = 0.01;
 
 /// Where a map position is drawn: on the ground there, at its height.
 pub fn ground_point(map: &cc_core::map::GameMap, at: WorldPos) -> Vec3 {
-    let screen = world_to_screen(at);
-    let lift = map.elevation_at(at.to_grid()) as f32 * ELEVATION_PIXEL_OFFSET;
-    Vec3::new(screen.x, lift - screen.y, depth_z(at))
+    on_ground(map, at).extend(depth_z(at))
 }
 
 /// Put every unit where the simulation has it. The transform is the point
@@ -46,15 +33,7 @@ pub fn sync_unit_sprites(
     mut query: Query<(&Position, &mut Transform), With<UnitMesh>>,
 ) {
     for (pos, mut transform) in query.iter_mut() {
-<<<<<<< HEAD
         transform.translation = ground_point(&map_res.map, pos.world);
-=======
-        let screen = world_to_screen(pos.world);
-        let elevation_offset = height_at(&map_res.map, pos.world);
-        transform.translation.x = screen.x;
-        transform.translation.y = -screen.y + elevation_offset;
-        transform.translation.z = depth_z(pos.world);
->>>>>>> love
     }
 }
 
@@ -96,7 +75,6 @@ pub fn spawn_unit_visuals(
         Without<UnitMesh>,
     >,
 ) {
-<<<<<<< HEAD
     let Some(library) = library else {
         return;
     };
@@ -121,66 +99,5 @@ pub fn spawn_unit_visuals(
             TweenState::new(who),
             art,
         ));
-=======
-    for (entity, unit_type, owner, pos, hero_identity) in new_units.iter() {
-        let screen = world_to_screen(pos.world);
-        let elev = height_at(&map_res.map, pos.world);
-        let scale = unit_scale(unit_type.kind);
-        let tint = team_color(owner.player_id);
-
-        if let Some(ref sprites) = unit_sprites {
-            // Use hero sprite if available, otherwise fall back to unit kind sprite
-            let hero_hit = hero_identity
-                .and_then(|hi| hero_sprites.as_ref()?.sprites.get(&hi.hero_id).cloned());
-            let has_hero_sprite = hero_hit.is_some();
-            let image = hero_hit
-                .unwrap_or_else(|| sprites.sprites[kind_index(unit_type.kind)].clone());
-            commands.entity(entity).insert((
-                UnitMesh,
-                Sprite {
-                    image,
-                    // Don't tint hero sprites — they have their own colors
-                    color: if has_hero_sprite { Color::WHITE } else { tint },
-                    ..default()
-                },
-                Transform::from_xyz(screen.x, -screen.y + elev, depth_z(pos.world))
-                    .with_scale(Vec3::splat(
-                        // Hero sprites with custom art render bigger for visibility
-                        if has_hero_sprite { scale.max(0.75) } else { scale },
-                    )),
-                AnimState::default(),
-                PrevAnimState::default(),
-                AnimIndices::default(),
-                AnimTimer::default(),
-                TweenState::new(unit_type.kind),
-            ));
-        } else if let Some(ref team_mats) = team_mats {
-            // Fallback: colored circle mesh
-            let body_mesh = meshes.add(Circle::new(12.0));
-            let body_mat = if owner.player_id == LOCAL_PLAYER {
-                team_mats.player.clone()
-            } else {
-                team_mats.enemy.clone()
-            };
-            commands.entity(entity).insert((
-                UnitMesh,
-                Mesh2d(body_mesh),
-                MeshMaterial2d(body_mat),
-                Transform::from_xyz(screen.x, -screen.y + elev, depth_z(pos.world))
-                    .with_scale(Vec3::splat(scale)),
-            ));
-        }
-
-        // Spawn strategic zoom icon as child (hidden unless in Strategic tier)
-        zoom_lod::spawn_strategic_icon(
-            &mut commands,
-            &mut meshes,
-            &mut materials,
-            entity,
-            scale,
-            tint,
-            &tier,
-        );
->>>>>>> love
     }
 }

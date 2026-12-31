@@ -8,7 +8,7 @@ its idle picture, walk sheet and attack sheet match. The heroes wear the head of
 their own portrait. All look down and to the right, as the older sprites do; the
 game mirrors them. Writes assets/sprites/heroes/, assets/sprites/looks/ and the
 shots in assets/sprites/projectiles/.
-Needs rsvg-convert, Pillow and numpy.
+Needs rsvg-convert, pngquant, Pillow and numpy.
 """
 
 import sys
@@ -31,6 +31,7 @@ from cast.rig import (  # noqa: E402
     line,
     picture,
     render,
+    save,
     sheet,
     tufts,
 )
@@ -138,28 +139,10 @@ def spark(cx, cy, size, core="#ffffff", glow="#37e6ff", seed=0):
     return s + ellipse(cx, cy, size * 0.3, size * 0.3, core)
 
 
-def kelpie_drawn_head():
-    """Style A: the otter's head drawn from shapes."""
-    ear = lambda x, y: cel(blob([(x - 6, y, 1), (x, y - 7, 1), (x + 6, y, 1), (x, y + 6)], 3), *OTTER[:2]) + ellipse(x, y + 0.5, 2.6, 3, "#3b1a0c")
-    skull = blob([(40, 38, 2.2), (46, 20, 3), (62, 12, 3.4), (80, 15, 3), (91, 28, 1.6), (94, 42, 1), (88, 55, 1), (72, 62, 2), (54, 60, 3), (43, 51, 3)], 5, 4, (-0.7, 0.4))
-    muzzle = blob([(58, 46, 1), (70, 38), (86, 37), (97, 44), (95, 55), (82, 62, 1), (66, 62, 1.6)], 8, 3.6, (-0.4, 0.8))
-    s = ear(42, 32) + ear(86, 20)
-    s += cel(skull, *OTTER)
-    s += tufts([(52, 20), (60, 16), (70, 16), (50, 30), (58, 25)], "#d98a3c", 160, 9, 3)
-    s += cel(muzzle, *CREAM, stroke=0)
-    s += fill("M60,41Q66,33 76,36L74,46Q66,48 60,41Z", "#fff", 1.5) + ellipse(71, 40.5, 3.6, 4.2, INK) + ellipse(72.4, 39, 1.2, 1.4, "#fff")
-    s += fill("M84,35Q91,31 95,36L92,43Q87,43 84,35Z", "#fff", 1.4) + ellipse(91, 38, 2.7, 3.5, INK) + ellipse(92, 37, 0.9, 1.1, "#fff")
-    s += line("M57,37Q66,29 78,34", 2.4) + line("M83,33Q90,27 97,32", 2.2)
-    s += fill("M81,44Q90,40 97,44Q96,51 89,51Q82,50 81,44Z", INK) + ellipse(87, 45, 2.6, 1.2, "#7a6a62")
-    s += fill("M66,52Q82,60 96,52Q92,63 80,63Q70,62 66,52Z", "#7c2620", 1.5) + fill("M69,54L72,59L75,56ZM86,57L89,60L91,55Z", "#fff")
-    s += ellipse(38, 33, 4, 4.6, "#22d67c", 1.6) + ellipse(37.4, 32, 1.4, 1.8, "#e8fff0")
-    return s
-
-
 KELPIE_CUT = [(30, 15), (445, 15), (440, 200), (418, 262), (398, 300), (345, 322), (300, 344), (245, 352), (196, 345), (158, 310), (112, 282), (30, 285)]
 
 
-def kelpie(drawn=False):
+def kelpie():
     s, b, li = OTTER
     hot = "#d98a3c"
     tail = fur(blob([(52, 84), (40, 90, 1), (26, 99, 1.6), (13, 96, 1.6), (5, 85, 1), (13, 106, 1.6), (30, 114, 1.8), (48, 108, 1.4), (58, 99)], 2, 4, (-1, 0.2)), OTTER, 3, 200, hot)
@@ -192,10 +175,7 @@ def kelpie(drawn=False):
     rod += line("M118,66l6.5,-6.6M119.4,68.6l8,-3", 4.6) + line("M118,66l6.5,-6.6M119.4,68.6l8,-3", 2, "#d7e1e8") + ellipse(124.8, 59.4, 2.3, 2.3, "#6ff2ff") + ellipse(127, 65.6, 2.3, 2.3, "#6ff2ff")
     far = rod + arm([(78, 59), (86, 60), (93, 69, 1), (99, 76), (96, 83), (88, 82, 1.2), (80, 72)], 12, (95.5, 80.5))
 
-    if drawn:
-        head = kelpie_drawn_head()
-    else:
-        head = picture(portrait_head("kelpie", KELPIE_CUT), 27, -5, 77, mirror=True)
+    head = picture(portrait_head("kelpie", KELPIE_CUT), 27, -5, 77, mirror=True)
     return [
         Part("tail", (52, 95), tail, "body"),
         Part("far_leg", (75, 92), leg(75, 91, 21)),
@@ -679,7 +659,7 @@ def write_shots():
 
     for slug, svg in shots().items():
         img = rasterize(svg).convert("RGBa").resize((64, 64), Image.LANCZOS).convert("RGBA")
-        img.save(ROOT / f"assets/sprites/projectiles/{slug}.png", optimize=True)
+        save(img, ROOT / f"assets/sprites/projectiles/{slug}.png")
 
 
 def write(folder, slug, parts, walk, attack, size):
@@ -687,7 +667,7 @@ def write(folder, slug, parts, walk, attack, size):
     folder.mkdir(parents=True, exist_ok=True)
     for kind, poses in (("idle", [Pose()]), ("walk", walk), ("attack", attack)):
         img = sheet([render(parts, p, size=size) for p in poses])
-        img.save(folder / f"{slug}_{kind}.png", optimize=True)
+        save(img, folder / f"{slug}_{kind}.png")
 
 
 def main() -> int:

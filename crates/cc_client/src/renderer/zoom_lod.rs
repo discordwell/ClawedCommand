@@ -1,22 +1,9 @@
 use bevy::prelude::*;
 
-<<<<<<< HEAD
-use crate::renderer::props::Prop;
-
 /// Zoom level-of-detail tier. Controls which visual elements are shown.
 ///
-/// - **Tactical**: health bars, props, terrain borders, water animation, effects.
+/// - **Tactical**: health bars and effects.
 /// - **Strategic**: solid side-coloured rings under the units, small detail hidden.
-=======
-use crate::renderer::health_bars::{HealthBarBg, HealthBarFg};
-use crate::renderer::selection::SelectionRing;
-use crate::setup::UnitMesh;
-
-/// Zoom level-of-detail tier. Controls which visual elements are shown.
-///
-/// - **Tactical**: Full sprites, health bars.
-/// - **Strategic**: Simplified colored-dot icons, most detail hidden for readability.
->>>>>>> love
 #[derive(Resource, PartialEq, Eq, Clone, Copy, Debug, Default)]
 pub enum ZoomTier {
     #[default]
@@ -54,63 +41,6 @@ pub fn detect_zoom_tier(camera: Single<&Projection, With<Camera2d>>, mut tier: R
             }
         }
     }
-}
-
-<<<<<<< HEAD
-/// Hide the trees and rocks from far away. Units, rings and bars look at the
-/// tier themselves.
-pub fn toggle_lod_visuals(tier: Res<ZoomTier>, mut props: Query<&mut Visibility, With<Prop>>) {
-    let visibility = match *tier {
-        ZoomTier::Strategic => Visibility::Hidden,
-        ZoomTier::Tactical => Visibility::Inherited,
-    };
-    for mut vis in props.iter_mut() {
-        *vis = visibility;
-    }
-=======
-/// Toggles visibility of child visual elements when `ZoomTier` changes.
-///
-/// Parent entities (with UnitMesh + Sprite) stay `Visibility::Inherited` always so
-/// children remain renderable. The parent sprite alpha is handled separately by
-/// `render_selection_indicators` which checks ZoomTier when setting colors.
-///
-/// Uses `Has<T>` accessors instead of separate queries to avoid combinatorial
-/// `Without<>` filters and simplify adding new child component types.
-pub fn toggle_lod_visuals(
-    tier: Res<ZoomTier>,
-    unit_query: Query<&Children, With<UnitMesh>>,
-    mut child_query: Query<(
-        &mut Visibility,
-        Has<StrategicIcon>,
-        Has<HealthBarBg>,
-        Has<HealthBarFg>,
-        Has<SelectionRing>,
-    )>,
-) {
-    let is_strategic = *tier == ZoomTier::Strategic;
-
-    for children in unit_query.iter() {
-        for child in children.iter() {
-            if let Ok((mut vis, is_icon, is_hb_bg, is_hb_fg, is_ring)) = child_query.get_mut(child)
-            {
-                if is_icon {
-                    *vis = if is_strategic {
-                        Visibility::Inherited
-                    } else {
-                        Visibility::Hidden
-                    };
-                } else if is_hb_bg || is_hb_fg || is_ring {
-                    *vis = if is_strategic {
-                        Visibility::Hidden
-                    } else {
-                        Visibility::Inherited
-                    };
-                }
-            }
-        }
-    }
-
->>>>>>> love
 }
 
 #[cfg(test)]

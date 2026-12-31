@@ -260,6 +260,15 @@ def render(parts, pose, rim=1.9, size=0.84, foot=(60, 113), at=(60, 112)) -> Ima
     )
 
 
+def save(img: Image.Image, path):
+    """Write a small PNG: 256 colours of its own, unless that would show."""
+    img.save(path, optimize=True)
+    subprocess.run(
+        ["pngquant", "--quality", "85-99", "--strip", "--force", "--ext", ".png", "--", str(path)],
+        stderr=subprocess.DEVNULL,
+    )
+
+
 def sheet(frames) -> Image.Image:
     out = Image.new("RGBA", (FRAME * len(frames), FRAME))
     for i, f in enumerate(frames):

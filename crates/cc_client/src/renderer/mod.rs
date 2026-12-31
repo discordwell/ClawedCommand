@@ -39,7 +39,6 @@ pub struct RenderPlugin;
 impl Plugin for RenderPlugin {
     fn build(&self, app: &mut App) {
         fonts::install_default_font(app);
-<<<<<<< HEAD
         app.add_plugins((
             health_bars::HealthBarPlugin,
             selection::GroundMarksPlugin,
@@ -48,15 +47,9 @@ impl Plugin for RenderPlugin {
             hits::HitsPlugin,
             cursor::CursorPlugin,
         ));
-        app.init_resource::<terrain_atlas::TerrainAtlas>()
-            .init_resource::<screenshot::ScreenshotConfig>()
-            .init_resource::<fog::FogOfWar>()
-=======
-        app.add_plugins(health_bars::HealthBarPlugin);
         // The ground, the fog and the minimap are built per map by `mission_loader`.
         app.add_plugins((ground::GroundPlugin, fog::FogPlugin));
         app.init_resource::<screenshot::ScreenshotConfig>()
->>>>>>> love
             .init_resource::<zoom_lod::ZoomTier>()
             .init_resource::<minimap::MinimapClickConsumed>()
             // Generate sprite assets before anything else (PreStartup)
@@ -76,29 +69,14 @@ impl Plugin for RenderPlugin {
                 (
                     camera::camera_system,
                     zoom_lod::detect_zoom_tier.after(camera::camera_system),
-                    zoom_lod::toggle_lod_visuals
-                        .after(zoom_lod::detect_zoom_tier)
-                        .run_if(resource_changed::<zoom_lod::ZoomTier>),
                     units::sync_unit_sprites,
                     units::spawn_unit_visuals,
                     buildings::spawn_building_visuals,
                     buildings::sync_building_sprites,
                     buildings::render_placement_preview,
-<<<<<<< HEAD
                     (death::begin_death, death::fall_apart)
                         .chain()
                         .after(units::sync_unit_sprites),
-                    terrain_borders::draw_terrain_borders.run_if(zoom_lod::is_tactical),
-                    water::animate_water.run_if(zoom_lod::is_tactical),
-                    minimap::update_minimap,
-=======
-                    selection::render_selection_indicators.after(zoom_lod::detect_zoom_tier),
-                    death::isolate_dead_material,
-                    death::death_fade_system
-                        .after(death::isolate_dead_material)
-                        .run_if(zoom_lod::is_tactical),
-                    selection::pulse_selection_rings.run_if(zoom_lod::is_tactical),
->>>>>>> love
                     minimap::minimap_click.after(camera::camera_system),
                     (
                         minimap::collect_minimap_pings,
