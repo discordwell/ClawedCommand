@@ -182,7 +182,14 @@ fn in_words(command: &GameCommand, field: &Field) -> String {
         GameCommand::CancelQueue { .. } => "cancel training".into(),
         GameCommand::Research { upgrade, .. } => format!("research {upgrade:?}"),
         GameCommand::ActivateAbility { unit_id, slot, target } => {
-            format!("{} uses ability {} on {target:?}", name(*unit_id), slot + 1)
+            use cc_core::commands::AbilityTarget as On;
+            let on = match target {
+                On::SelfCast => String::new(),
+                On::Position(at) => format!(" on {},{}", at.x, at.y),
+                On::Entity(id) => format!(" on the {}", name(*id)),
+            };
+            let what = field.unit(*unit_id).and_then(|u| u.abilities.iter().find(|a| a.0 == *slot));
+            format!("{} uses {}{on}", name(*unit_id), what.map_or("?".into(), |a| format!("{:?}", a.1)))
         }
         GameCommand::CancelResearch { .. } => "cancel research".into(),
     }

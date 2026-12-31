@@ -28,7 +28,8 @@ pub enum Word {
     /// An animal both sides may have: "mice", "cats", "crows".
     Animal(Faction),
     Place(PlaceWord),
-    Side(Side),
+    /// A direction; `true` when it was said as left, right, up or down.
+    Side(Side, bool),
     /// Forward or back, seen from where they stand.
     Ahead(bool),
     /// A building by its job: "barracks", "tower".
@@ -211,7 +212,7 @@ const VERBS: Rows<Verb> = &[
         "position", "occupy", "stand", "visit", "climb", "climb up",
     ]),
     (Verb::Come, &["come", "come over", "get over", "return to me", "gather round", "get your tails over"]),
-    (Verb::Send, &["send", "bring", "lead", "escort to", "dispatch", "deploy", "put", "place", "drag", "steer", "guide"]),
+    (Verb::Send, &["send", "bring", "pull", "draw", "haul", "lead", "escort to", "dispatch", "deploy", "put", "place", "drag", "steer", "guide"]),
     (Verb::Have, &["have", "tell", "let", "make", "get", "order", "ask", "command", "want", "need", "instruct"]),
     (Verb::Take, &["take", "capture", "seize", "secure", "take over", "take back", "claim", "grab"]),
     (Verb::Retreat, &[
@@ -420,15 +421,28 @@ const PLACES: Rows<PlaceWord> = &[
     (PlaceWord::Goal, &["goal", "objective", "the marker", "the mark", "the arrow", "target area", "destination"]),
 ];
 
+/// By the compass.
 const SIDES: Rows<Side> = &[
-    (Side::North, &["north", "up", "upwards", "top", "northern", "northwards", "up north"]),
-    (Side::South, &["south", "down", "downwards", "bottom", "southern", "down south"]),
-    (Side::East, &["east", "right", "eastern", "right side", "the right"]),
-    (Side::West, &["west", "left", "western", "left side", "the left"]),
-    (Side::NorthEast, &["north east", "northeast", "top right", "upper right", "up right", "up and right", "up and to the right", "northeastern"]),
-    (Side::NorthWest, &["north west", "northwest", "top left", "upper left", "up left", "up and left", "up and to the left", "northwestern"]),
-    (Side::SouthEast, &["south east", "southeast", "bottom right", "lower right", "down right", "down and right", "down and to the right", "southeastern"]),
-    (Side::SouthWest, &["south west", "southwest", "bottom left", "lower left", "down left", "down and left", "down and to the left", "southwestern"]),
+    (Side::North, &["north", "northern", "northwards", "up north"]),
+    (Side::South, &["south", "southern", "down south"]),
+    (Side::East, &["east", "eastern", "out east"]),
+    (Side::West, &["west", "western", "out west"]),
+    (Side::NorthEast, &["north east", "northeast", "northeastern"]),
+    (Side::NorthWest, &["north west", "northwest", "northwestern"]),
+    (Side::SouthEast, &["south east", "southeast", "southeastern"]),
+    (Side::SouthWest, &["south west", "southwest", "southwestern"]),
+];
+
+/// By the screen.
+const SCREEN_SIDES: Rows<Side> = &[
+    (Side::North, &["up", "upwards", "top"]),
+    (Side::South, &["down", "downwards", "bottom"]),
+    (Side::East, &["right", "right side", "the right"]),
+    (Side::West, &["left", "left side", "the left"]),
+    (Side::NorthEast, &["top right", "upper right", "up right", "up and right", "up and to the right"]),
+    (Side::NorthWest, &["top left", "upper left", "up left", "up and left", "up and to the left"]),
+    (Side::SouthEast, &["bottom right", "lower right", "down right", "down and right", "down and to the right"]),
+    (Side::SouthWest, &["bottom left", "lower left", "down left", "down and left", "down and to the left"]),
 ];
 
 const AHEAD: Rows<bool> = &[
@@ -482,7 +496,7 @@ const PREPS: Rows<Prep> = &[
 ];
 
 const LITTLE: &[(Word, &[&str])] = &[
-    (Word::And, &["and", "plus", "also", "and also", "while", "as well as", "meanwhile", "n", "whilst"]),
+    (Word::And, &["and", "adn", "nad", "plus", "also", "and also", "while", "as well as", "meanwhile", "n", "whilst"]),
     (Word::Then, &[
         "then", "and then", "after that", "afterwards", "after this", "next", "later", "once there", "when there",
         "when you get there", "when you are there", "when youre there", "once you are there", "once youre there",
@@ -497,9 +511,9 @@ const LITTLE: &[(Word, &[&str])] = &[
     (Word::Always, &["keep", "always", "constantly", "nonstop", "non stop", "forever", "from now on", "all the time", "continue", "keep on", "continuously", "repeatedly", "continue to"]),
     (Word::Mine, &["our", "my", "ours"]),
     (Word::Theirs, &["their", "theirs", "enemys", "his"]),
-    (Word::The, &["the", "a", "an", "your", "some of the", "every", "each", "our own", "one of the", "one of", "one of our", "one of my", "another", "whatever", "which", "its"]),
+    (Word::The, &["the", "teh", "hte", "th", "a", "an", "your", "some of the", "every", "each", "our own", "one of the", "one of", "one of our", "one of my", "another", "whatever", "which", "its"]),
     (Word::Half, &["half", "half of", "half the", "half of the", "50 percent of"]),
-    (Word::Few, &["few", "a few", "some", "some of", "several", "a couple", "a couple of", "couple", "couple of", "a bunch of", "a bunch", "bunch of", "many", "lots of", "a lot of"]),
+    (Word::Few, &["few", "a few", "some", "some of", "several", "a couple", "a couple of", "couple", "couple of", "a bunch of", "a bunch", "bunch of"]),
     (Word::Rest, &["rest", "the rest", "others", "the others", "remaining", "other", "the other", "rest of", "the rest of", "other half", "the other half", "remainder"]),
     (Word::One, &["ones", "one", "guy", "dude", "fellow", "critter"]),
 ];
@@ -522,7 +536,7 @@ const FILLERS: &[&str] = &[
     "actually", "instead", "simply", "everywhere", "way over", "anyway", "still", "have to", "has to", "need to",
     "would", "could", "can", "ready", "get ready", "get ready to", "prepare to", "prepare", "be ready to", "area",
     "land", "location", "side", "place there", "part", "region", "direction", "position now", "point", "zone",
-    "in the direction of", "so that", "more please", "the way", "hurry", "hurry up", "speed up", "wake up",
+    "doing", "feeling", "holding up", "seconds", "second", "secs", "minutes", "minute", "in the direction of", "so that", "more please", "the way", "hurry", "hurry up", "speed up", "wake up",
     "get up", "man up", "faster", "of course", "you know",
 ];
 
@@ -543,6 +557,24 @@ const NUMBERS: &[(usize, &[&str])] = &[
     (30, &["30", "thirty"]),
     (60, &["60", "sixty", "a minute"]),
     (100, &["100", "a hundred", "hundred"]),
+];
+
+/// Everyday words that are no slip of the finger for a word of ours: "love"
+/// is not "move". They stay unknown.
+pub const EVERYDAY: &[&str] = &[
+    "about", "always", "because", "been", "before", "best", "better", "book", "both", "call", "care", "chat",
+    "cheese", "clock", "cold", "color", "cool", "could", "dance", "dark", "dear", "deal", "door", "dream", "drink",
+    "each", "even", "ever", "every", "face", "fact", "fall", "fate", "feel", "fill", "fine", "fool", "foot", "fork",
+    "form", "four", "from", "full", "game", "give", "gone", "good", "half", "hand", "happy", "hate", "have", "hear",
+    "hell", "help", "hope", "horse", "hour", "idea", "important", "keep", "kind", "king", "know", "lady", "lake",
+    "last", "life", "light", "like", "line", "live", "long", "look", "lose", "lost", "love", "luck", "made", "make",
+    "many", "math", "maybe", "mean", "mind", "miss", "moon", "more", "most", "much", "must", "name", "need", "never",
+    "nice", "night", "noon", "nothing", "often", "only", "other", "page", "paint", "park", "part", "pizza", "plan",
+    "play", "plus", "poor", "real", "room", "rose", "rule", "said", "same", "seem", "self", "show", "sick", "sing",
+    "size", "some", "song", "soon", "soul", "soup", "star", "still", "stuff", "such", "sure", "talk", "taste", "than",
+    "that", "their", "them", "there", "thing", "think", "this", "time", "tired", "toast", "today", "true", "turn",
+    "used", "very", "want", "warm", "wash", "week", "well", "were", "what", "when", "which", "while", "will", "wine",
+    "wish", "with", "word", "work", "world", "would", "wrong", "year", "your",
 ];
 
 /// The six armies of the game.
@@ -619,7 +651,8 @@ pub fn static_rows() -> &'static [Row] {
         for phrase in FILLERS {
             out.push(Row { phrase: split(phrase), word: Word::Filler });
         }
-        rows_of(&mut out, SIDES, Word::Side);
+        rows_of(&mut out, SIDES, |s| Word::Side(s, false));
+        rows_of(&mut out, SCREEN_SIDES, |s| Word::Side(s, true));
         rows_of(&mut out, VERBS, Word::Verb);
         rows_of(&mut out, PREPS, Word::Prep);
         rows_of(&mut out, AHEAD, Word::Ahead);

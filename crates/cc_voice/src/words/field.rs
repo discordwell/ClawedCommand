@@ -321,6 +321,20 @@ impl Side {
         })
     }
 
+    /// As one points on the screen: "up", "left".
+    pub fn on_screen(self) -> &'static str {
+        match self {
+            Side::North => "up",
+            Side::NorthEast => "up and right",
+            Side::East => "right",
+            Side::SouthEast => "down and right",
+            Side::South => "down",
+            Side::SouthWest => "down and left",
+            Side::West => "left",
+            Side::NorthWest => "up and left",
+        }
+    }
+
     pub fn word(self) -> &'static str {
         match self {
             Side::North => "north",

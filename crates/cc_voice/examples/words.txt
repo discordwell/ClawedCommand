@@ -86,3 +86,81 @@ gather food
 make me a sandwich
 world domination
 chonks attack
+# act1_m3_counter_raid: Felix has sent chonks along; a river with a bridge lies ahead.
+chonks attack
+chonks in front, hissers behind them
+cross the river
+go over the bridge
+hold the bridge
+chonks hold the bridge, everyone else attack
+send the chonks to the bridge and the hissers to the woods
+Felix, attack
+protect Felix with the hissers
+use the chonks to block the bridge
+chonks loaf
+two chonks attack, the others hold
+three of the nuisances follow Patches
+attack their base
+where is the bridge
+what is a chonk
+# skirmish: A base, four workers, six fighters, 600 food and 120 GPU.
+gather food
+workers gather gpu
+everyone gather food
+build a cat tree
+build a fish market near the pond
+build two litter boxes
+build a barracks and a tower
+build a rookery
+train a hisser
+train three hissers
+make two chonks
+keep training hissers
+stop training
+more workers
+train a rookclaw
+train a mech commander
+research claws
+upgrade armor
+attack their base
+guard our base
+come home
+go home
+idle workers build a tower
+rally at the middle
+everyone attack
+how much food do we have
+what units can i build
+reinforcements
+# skirmish of mice: The same words for another army.
+attack
+swarmers attack
+build a barracks
+build a fish market
+train two swarmers
+gather food
+nibblets gather food
+mice, attack the enemy base
+research speed
+# skirmish of crows: And another.
+rookclaws attack
+sentinels scout north
+train a scout
+build a tower
+# act1_m1_pond_defense (heard): The careful path: a word that may be a misheard name stops the order.
+hissers attack
+Hissers, attack!
+hisers attack
+this is attack
+now let's move east
+hold, let's gather
+toddlers attack
+hissers go to the pond
+Kelpie, go to the ruins
+two attack
+everyone except the hissers attack
+select all hisons
+the attack
+hissers hold here and nuisances attack
+protect Kelpie
+retreat

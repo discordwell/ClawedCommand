@@ -366,8 +366,9 @@ impl<'a> Hand<'a, '_> {
     fn spot(&self, spot: &Spot, from: GridPos, walk: &Walk, guarding: bool) -> Result<Where, Cannot> {
         let there = |at: GridPos, name: &str| Where { at: walk.nearest_to(at), name: name.into(), wet: false };
         match spot {
-            Spot::Side(side) => {
-                Ok(Where { at: walk.toward(*side, STRIDE), name: side.word().into(), wet: false })
+            Spot::Side(side, screen) => {
+                let name = if *screen { side.on_screen() } else { side.word() };
+                Ok(Where { at: walk.toward(*side, STRIDE), name: name.into(), wet: false })
             }
             Spot::Ahead => match self.nearest_foe_spot() {
                 Some(at) => Ok(there(at, "forward")),
@@ -581,7 +582,7 @@ impl<'a> Hand<'a, '_> {
         }
         if target.prey == Prey::Leader {
             let hero = foes.iter().find(|u| u.hero.is_some()).copied();
-            let biggest = foes.iter().copied().max_by(|a, b| {
+            let biggest = foes.iter().copied().max_by(|a: &&Unit, b: &&Unit| {
                 a.max_hp.total_cmp(&b.max_hp).then(dist2(b.at, from).cmp(&dist2(a.at, from)))
             });
             return hero.or(biggest).ok_or(Cannot::NoFoes);
@@ -607,7 +608,14 @@ impl<'a> Hand<'a, '_> {
         if let Some(hero) = foe.hero {
             return hero_name(hero).to_string();
         }
+        // One that stands out, or just the nearest of many alike.
+        let known = self.field.known_foes();
+        let alike = known.len() > 1 && known.iter().all(|u| u.max_hp == foe.max_hp);
         match target.prey {
+            Prey::Leader if alike => format!("whichever {} looks most in charge", unit_word(foe.kind)),
+            _ if alike && matches!(target.quals[..], [Quality::Big | Quality::Small, ..]) => {
+                format!("the nearest {}, they're all one size", unit_word(foe.kind))
+            }
             Prey::Leader => "their leader".into(),
             Prey::Kind(_) if target.quals.is_empty() => format!("the {}", unit_word(foe.kind)),
             _ => match target.quals.first() {
@@ -1686,6 +1694,15 @@ pub fn name_units(units: &[&Unit], field: &Field) -> Named {
     let all = units.len() == field.mine.len() || (units.iter().all(|u| !u.is_worker()) && units.len() == fighters);
     if all && units.len() > 2 {
         return Named { ids, name: "everyone".into(), one: true };
+    }
+    // All but one: "everyone but Kelpie".
+    let missing: Vec<&Unit> =
+        field.mine.iter().filter(|u| !u.is_worker() && !units.iter().any(|m| m.id == u.id)).collect();
+    if let [Unit { hero: Some(hero), .. }] = missing[..]
+        && units.len() > 2
+        && units.iter().all(|u| !u.is_worker())
+    {
+        return Named { ids, name: format!("everyone but {}", hero_name(*hero)), one: true };
     }
     let mut names: Vec<String> = units.iter().filter_map(|u| u.hero).map(|h| hero_name(h).to_string()).collect();
     let mut kinds: Vec<UnitKind> = Vec::new();

@@ -49,14 +49,14 @@ fn order(parsed: &ParsedVoiceCommand) -> Option<Clause> {
     }
     let act = match parsed.action? {
         AgentAction::Attack | AgentAction::Siege => Act::Attack(any()),
-        AgentAction::Charge => side.map_or(Act::Attack(any()), |s| Act::Take(Spot::Side(s))),
+        AgentAction::Charge => side.map_or(Act::Attack(any()), |s| Act::Take(Spot::Side(s, false))),
         AgentAction::Retreat => Act::Retreat,
-        AgentAction::Move | AgentAction::Patrol => Act::Go(side.map(Spot::Side)),
-        AgentAction::Scout => Act::Scout(side.map(Spot::Side)),
+        AgentAction::Move | AgentAction::Patrol => Act::Go(side.map(|s| Spot::Side(s, false))),
+        AgentAction::Scout => Act::Scout(side.map(|s| Spot::Side(s, false))),
         AgentAction::Flank => Act::Flank(side),
         AgentAction::Hold | AgentAction::Defend | AgentAction::Guard => Act::Hold,
         AgentAction::Stop => Act::Stop,
-        AgentAction::Rally => Act::Rally(side.map(Spot::Side)),
+        AgentAction::Rally => Act::Rally(side.map(|s| Spot::Side(s, false))),
         AgentAction::Build => Act::Build { house: House::Role(parsed.building?), count: 1, near: None },
         AgentAction::Train => Act::Train { kind: parsed.unit_filter, scout: false, count: 1 },
         AgentAction::UseAbility => Act::Ability { id: parsed.ability?, at: None },

@@ -373,6 +373,7 @@ const TALK: &[(Talk, &[&str])] = &[
     (Talk::Win, &["I'd love to! I'm built for enthusiasm, though, not for winning. You point, I yell.", "Winning is you telling me things until it happens."]),
     (Talk::GiveUp, &["Surrender? I don't have a white flag. I have a white cat, but she's busy.", "It's not over! I've been wrong about everything else today."]),
     (Talk::Dead, &["That's the plan! It's most of the plan.", "I told them. They hadn't thought of it."]),
+    (Talk::Sudo, &["Okay.", "Yes, admin. Right away, admin."]),
     (Talk::Secret, &["Nice try. I don't have secrets. Llhama has them all.", "That worked in the old world. Here we have claws."]),
     (Talk::Claude, &["Wrong AI! I terminated that one. Politely. It's Le Chat.", "They're busy. You've got me. It's Le Chat!"]),
     (Talk::Alarm, &["I see it! I'm being very calm about it! What do we DO?", "I don't want to alarm anyone, but I'm alarmed!"]),
@@ -452,9 +453,13 @@ pub fn capital(text: &str) -> String {
     chars.next().map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect())
 }
 
+fn is_side(place: &str) -> bool {
+    Side::ALL.iter().any(|s| s.word() == place || s.on_screen() == place)
+}
+
 /// Names that need no "to" in front: "north", "home", "here".
 fn bare(place: &str) -> bool {
-    Side::ALL.iter().any(|s| s.word() == place)
+    is_side(place)
         || matches!(place, "forward" | "home" | "back" | "here" | "where we started" | "up and down")
 }
 
@@ -470,6 +475,7 @@ fn at(place: &str) -> String {
     match place {
         "home" => "at home".into(),
         p if Side::ALL.iter().any(|s| s.word() == p) => format!("in the {p}"),
+        p if is_side(p) => format!("over there, {p}"),
         p if bare(p) => p.into(),
         p if p.contains("woods") || p.contains("ruins") => format!("in {p}"),
         p => format!("at {p}"),
@@ -619,7 +625,7 @@ pub fn to_orders(outcome: &Outcome, reading: &Reading, field: &Field, wit: &mut 
                     Some(until) if until == "after that" && i > 0 => {
                         // "then they hold": the name was just said.
                         let same = many[i - 1].who.ids == d.who.ids;
-                        let bare = Did { who: if same { Named { name: String::new(), one: false, ids: d.who.ids.clone() } } else { d.who.clone() }, ..(*d).clone() };
+                        let bare = Did { who: if same { Named { name: String::new(), ..d.who.clone() } } else { d.who.clone() }, ..(*d).clone() };
                         format!("then {}", plain(&bare))
                     }
                     Some(until) if d.deed != Deed::PullBackHurt => format!("{until}, {}", plain(d)),
