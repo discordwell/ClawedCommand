@@ -1,6 +1,8 @@
 // Starts the game and gives it what only a page has: loading progress, sound
 // and the browser's speech recognition.
 
+import { touchAsMouse } from './touch.js';
+
 const bar = document.querySelector('#bar i');
 const statusLine = document.getElementById('status');
 const loading = document.getElementById('loading');
@@ -45,6 +47,7 @@ function webgl2() {
 }
 
 let game = null;
+touchAsMouse(canvas);
 
 async function start() {
   if (!webgl2()) {
