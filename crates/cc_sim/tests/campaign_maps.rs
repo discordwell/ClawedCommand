@@ -51,9 +51,16 @@ fn goals_and_enemies_can_be_reached() {
             }
         }
         for wave in &mission.enemy_waves {
-            let cut_off = wave.units.iter().filter(|u| !open.contains(&u.position)).count();
-            if cut_off > 0 {
-                faults.push(format!("{}: {cut_off} of wave {} cut off", mission.id, wave.wave_id));
+            for unit in wave.units.iter().filter(|u| !open.contains(&u.position)) {
+                let at = unit.position;
+                let near = open
+                    .iter()
+                    .min_by_key(|p| ((p.x - at.x).pow(2) + (p.y - at.y).pow(2), p.y, p.x))
+                    .unwrap();
+                faults.push(format!(
+                    "{}: {:?} of wave {} at {},{} is cut off; {},{} is the nearest open tile",
+                    mission.id, unit.kind, wave.wave_id, at.x, at.y, near.x, near.y
+                ));
             }
         }
     }

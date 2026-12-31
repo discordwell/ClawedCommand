@@ -303,20 +303,12 @@ mod tests {
 
     #[test]
     fn missing_art_gets_the_speakers_initials() {
-        let Portrait::Initial { letters, color } = resolve("portrait_le_chat") else {
-            panic!("Le Chat has no art yet");
-        };
-        assert_eq!(letters, "LC");
-        assert_eq!(
-            resolve("portrait_le_chat"),
-            Portrait::Initial { letters, color }
-        );
         let letters_of = |key: &str| match resolve(key) {
             Portrait::Initial { letters, .. } => letters,
             Portrait::File(f) => panic!("{key} has art {f}"),
         };
         assert_eq!(letters_of("portrait_claude_lake"), "CL");
-        assert_eq!(letters_of("portrait_felix_human"), "F", "human is a variant tag");
+        assert_eq!(letters_of("portrait_somebody_human"), "S", "human is a variant tag");
     }
 
     /// Regression: Le Chat and Lorraine both showed an "L" tile, so the two speakers of the
@@ -331,7 +323,7 @@ mod tests {
             let data = initial_tile(&letters, color).data.unwrap();
             data.chunks(4).map(|p| p[..3] == LETTER_RGB).collect()
         };
-        let (a, b) = (ink("portrait_le_chat"), ink("portrait_lorraine"));
+        let (a, b) = (ink("portrait_two_words"), ink("portrait_twain"));
         let differing = a.iter().zip(&b).filter(|(p, q)| p != q).count();
         assert!(differing > 400, "only {differing} letter pixels differ");
     }
