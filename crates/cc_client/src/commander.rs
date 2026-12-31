@@ -31,7 +31,7 @@ use cc_sim::resources::{MapResource, SimClock};
 use serde_json::json;
 
 use crate::LOCAL_PLAYER;
-use crate::explore::{ExploreNpc, ExploreState};
+use crate::explore::{ExploreNpc, ExploreState, stand_tile};
 use crate::mission_loader::{MissionEntry, MissionRequest, MissionSource, PendingMissionRequest};
 use crate::ui::dialogue::DialogueState;
 
@@ -413,24 +413,6 @@ fn apply_story_requests(
             StoryAction::Retry => requests.set(MissionRequest::Restart),
         }
     }
-}
-
-/// The nearest walkable tile within `radius` of `target`, from where the hero is.
-fn stand_tile(map: &cc_core::map::GameMap, hero: GridPos, target: GridPos, radius: i32) -> GridPos {
-    let mut best: Option<(i32, GridPos)> = None;
-    for dy in -radius..=radius {
-        for dx in -radius..=radius {
-            let p = GridPos::new(target.x + dx, target.y + dy);
-            if !map.is_passable(p) {
-                continue;
-            }
-            let d = (p.x - hero.x).abs() + (p.y - hero.y).abs();
-            if best.is_none_or(|(bd, _)| d < bd) {
-                best = Some((d, p));
-            }
-        }
-    }
-    best.map_or(target, |(_, p)| p)
 }
 
 /// Walk the hero, or walk up to something and press F.
