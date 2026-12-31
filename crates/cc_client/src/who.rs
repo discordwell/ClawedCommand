@@ -30,6 +30,7 @@ impl Who {
             (None, Some(Look::FeralBruiser)) => Who::Feral(Feral::Bruiser),
             (None, Some(Look::PackLeader)) => Who::Feral(Feral::PackLeader),
             (None, Some(Look::As(other))) => Who::Kind(*other),
+            (None, Some(Look::Hero(hero))) => Who::Hero(*hero),
             (None, None) => Who::Kind(kind),
         }
     }
@@ -73,6 +74,7 @@ impl Who {
                 HeroId::Patches | HeroId::Thimble => 39.0,
                 HeroId::FelixNine | HeroId::KingRingtail => 52.0,
                 HeroId::MotherGranite | HeroId::TheEternal => 55.0,
+                HeroId::Ironjaw => 50.0,
                 HeroId::RexSolstice => 54.0,
                 // People in the dreams and the city keep the scale of their rooms.
                 HeroId::KellFisher | HeroId::RexHarmon | HeroId::Lorraine => 30.0,
@@ -95,6 +97,7 @@ impl Who {
                 HeroId::KingRingtail => "King Ringtail",
                 HeroId::TheEternal => "The Eternal",
                 HeroId::Patches => "Patches",
+                HeroId::Ironjaw => "Ironjaw",
                 HeroId::KellFisher => "Cmdr. Kell Fisher",
                 HeroId::RexHarmon => "Lt. Rex Harmon",
                 HeroId::Lorraine => "Lorraine",
@@ -118,6 +121,7 @@ impl Who {
                 HeroId::KingRingtail => "Blows things up, laughs",
                 HeroId::TheEternal => "Heals faster than you hit",
                 HeroId::Patches => "Nervous scout, sharp claws",
+                HeroId::Ironjaw => "Sworn guard, strong as a door",
                 HeroId::KellFisher | HeroId::RexHarmon | HeroId::Lorraine => "",
             },
             Who::Feral(Feral::Monkey) => "Runs in with a club",

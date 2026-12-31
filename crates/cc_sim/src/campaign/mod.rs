@@ -1,3 +1,5 @@
+pub mod barriers;
+pub mod contacts;
 pub mod instincts;
 pub mod mutator_state;
 pub mod mutator_systems;
@@ -25,6 +27,7 @@ impl Plugin for CampaignPlugin {
             .add_message::<triggers::TriggerFiredEvent>()
             .add_message::<triggers::ObjectiveCompleteEvent>()
             .add_message::<triggers::ScriptEffectEvent>()
+            .add_message::<contacts::ContactFaded>()
             .add_message::<state::TimeLimitWarningEvent>()
             .add_message::<state::MissionFailedEvent>()
             .add_message::<state::MissionVictoryEvent>()
@@ -48,11 +51,14 @@ impl Plugin for CampaignPlugin {
             .add_systems(
                 FixedUpdate,
                 (
+                    barriers::barrier_system,
+                    contacts::contact_system,
                     instincts::leave_system,
                     instincts::wave_order_system,
                     instincts::lookout_system,
                     instincts::fight_back_system,
                     instincts::hunt_system,
+                    instincts::dig_in_system,
                     instincts::recover_system,
                     instincts::hero_gets_up_system,
                 )

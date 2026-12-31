@@ -13,6 +13,7 @@ use cc_core::coords::{
 };
 use cc_core::map::GameMap;
 use cc_core::terrain::{FLAG_LAVA, FLAG_TOXIC, FLAG_WATER_CONVERTED, TerrainType};
+use cc_sim::campaign::contacts::{Proven, Unproven};
 use cc_sim::resources::MapResource;
 
 use super::fog::FogOfWar;
@@ -364,7 +365,7 @@ pub fn update_minimap(
     map_res: Res<MapResource>,
     changes: Res<GroundChanges>,
     mut images: ResMut<Assets<Image>>,
-    units: Query<(&Position, &Owner), (With<UnitType>, Without<Dead>)>,
+    units: Query<(&Position, &Owner, Has<Unproven>, Has<Proven>), (With<UnitType>, Without<Dead>)>,
     buildings: Query<(&Position, &Owner), With<Building>>,
     deposits: Query<&Position, With<ResourceDeposit>>,
     node: Query<&Visibility, With<MinimapNode>>,
@@ -406,10 +407,13 @@ pub fn update_minimap(
         }
     }
     for mine_now in [false, true] {
-        for (at, owner) in units.iter() {
+        for (at, owner, unproven, proven) in units.iter() {
             let mine = owner.player_id == LOCAL_PLAYER;
-            if mine == mine_now && (mine || fog.in_sight(tile_at(at.world))) {
+            if mine == mine_now && (mine || proven || fog.in_sight(tile_at(at.world))) {
                 canvas.dot(to_minimap(minimap.map, at.world), 3.5, colour(owner));
+            } else if mine == mine_now && unproven {
+                // Said to be there: a hollow mark.
+                canvas.ring(to_minimap(minimap.map, at.world), 2.5, THEIRS);
             }
         }
     }

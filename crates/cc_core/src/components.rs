@@ -1253,6 +1253,8 @@ pub enum Look {
     PackLeader,
     /// Another kind's picture and name.
     As(UnitKind),
+    /// A hero's picture and name, for a hero nobody plays (Rex on his summit).
+    Hero(crate::hero::HeroId),
 }
 
 /// Marks an entity as belonging to a specific enemy wave (for WaveEliminated tracking).

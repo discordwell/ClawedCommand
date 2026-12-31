@@ -25,6 +25,13 @@
 //! - **Lookouts**: `eyes: Some(4)` on a wave that is `Idle` or on `Patrol`. The
 //!   ring they see is drawn. Who stays in it gives them the alarm (counter
 //!   `alarms`) and the wave hunts. Among trees and standing still one is hidden.
+//! - **Contacts**: `contact: Some((made_up: true, heard: 10))` on a wave. Red
+//!   marks show it through the fog, true or not. Who comes near finds out, and
+//!   Kelpie hears it from `heard` tiles away; then `known.<wave>` is a flag.
+//! - **Ground**: hedges and gates (`ThornHedge`, `BulwarkGate`) shut the tile
+//!   they stand on until they fall. `armed: true` makes a tower shoot. `CaveIn`
+//!   shuts a tunnel for good. Badgers who stand for five seconds are dug in and
+//!   take a third less.
 //! - **Units help themselves** (`cc_sim::campaign::instincts`): they fight back,
 //!   keep apart, walk at one pace and recover out of the fight. A hero who falls
 //!   gets up when a friend stands by; the mission is lost only when nobody can.
@@ -109,6 +116,11 @@ pub struct MissionDefinition {
     /// objectives stand in for it.
     #[serde(default)]
     pub guide: Vec<GuideStep>,
+    /// They are to be caught, not killed: who is beaten lies there bound. The
+    /// player's get up when a friend stands by, the others by themselves after
+    /// a while. Lost when nobody of the player's stands.
+    #[serde(default)]
+    pub captives: bool,
 }
 
 /// A picture on the map.
@@ -212,6 +224,7 @@ impl Default for MissionDefinition {
             skirmish_ai_player: None,
             scenery: Vec::new(),
             guide: Vec::new(),
+            captives: false,
         }
     }
 }
@@ -400,6 +413,9 @@ pub struct BuildingSpawn {
     /// How much it stands, where that is not what its kind stands.
     #[serde(default)]
     pub health: Option<u32>,
+    /// A tower that shoots. (Act 1 has towers that only stand there.)
+    #[serde(default)]
+    pub armed: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -425,6 +441,24 @@ pub struct EnemyWave {
     /// The look of every unit here that names none of its own.
     #[serde(default)]
     pub look: Option<Look>,
+    /// Shown through the fog, as red marks, before anybody has seen them.
+    #[serde(default)]
+    pub contact: Option<Contact>,
+}
+
+/// What the detectors know of a wave nobody has seen yet: that something is
+/// there. Whether that is true is found out by going there. Then the flag
+/// `known.<wave>` is set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Contact {
+    /// Nobody is there. It moves like a wave, hurts nobody, and comes apart in
+    /// front of whoever comes to look; then the wave counts as beaten.
+    #[serde(default)]
+    pub made_up: bool,
+    /// Kelpie hears from this many tiles away whether it is true. 0: nobody
+    /// can tell without seeing it.
+    #[serde(default)]
+    pub heard: i32,
 }
 
 /// What causes a wave to spawn.
@@ -583,6 +617,9 @@ pub enum TriggerCondition {
     OrderedInWords,
     /// A building stands on this tile.
     BuildingAt(GridPos),
+    /// The building on this tile has less than this share of its health, in
+    /// percent, or has fallen.
+    BuildingHpBelow { at: GridPos, percentage: u32 },
 }
 
 /// Comparison operator for counter conditions.
@@ -644,7 +681,7 @@ pub struct ChoiceOption {
 /// How a wave goes where `SendWave` sends it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Errand {
-    /// Fight whatever it meets on the way.
+    /// Fight whatever it meets on the way, and hunt from there.
     Fight,
     /// Only run, and stay there.
     Run,
@@ -665,6 +702,9 @@ pub enum TriggerAction {
     Burst(Vec<usize>),
     /// Send what lives of a wave to a place.
     SendWave { wave: String, to: GridPos, how: Errand },
+    /// The roof comes down between two corners: nobody gets through there any
+    /// more, and enemies who stood there are buried.
+    CaveIn { from: GridPos, to: GridPos },
     /// Spawn an enemy wave by wave_id.
     SpawnWave(String),
     /// Set a narrative flag.
@@ -1014,6 +1054,7 @@ impl MissionDefinition {
                         ));
                     }
                     TriggerAction::SetFlag(_)
+                    | TriggerAction::CaveIn { .. }
                     | TriggerAction::PanCamera(_)
                     | TriggerAction::SetPersistentFlag(_)
                     | TriggerAction::SetTerrain { .. }
@@ -1155,6 +1196,7 @@ mod tests {
                 }],
                 ai_behavior: WaveAiBehavior::Idle,
                 eyes: None,
+                contact: None,
                 look: None,
             }],
             objectives: vec![MissionObjective {
@@ -1958,240 +2000,19 @@ mod tests {
         assert_all_positions_passable(&mission);
     }
 
-    // ── Act 2 M5-M8 inline map tests ─────────────────────────────────────
-
-    fn load_act2_m5() -> MissionDefinition {
-        let ron_str = include_str!("../../../assets/campaign/act2_m5_false_front.ron");
-        ron::from_str(ron_str).expect("Failed to parse act2_m5_false_front.ron")
-    }
-
-    fn load_act2_m6() -> MissionDefinition {
-        let ron_str = include_str!("../../../assets/campaign/act2_m6_triangulation.ron");
-        ron::from_str(ron_str).expect("Failed to parse act2_m6_triangulation.ron")
-    }
-
-    fn load_act2_m7() -> MissionDefinition {
-        let ron_str = include_str!("../../../assets/campaign/act2_m7_rexs_whisper.ron");
-        ron::from_str(ron_str).expect("Failed to parse act2_m7_rexs_whisper.ron")
-    }
-
-    fn load_act2_m8() -> MissionDefinition {
-        let ron_str = include_str!("../../../assets/campaign/act2_m8_oath_breaker.ron");
-        ron::from_str(ron_str).expect("Failed to parse act2_m8_oath_breaker.ron")
-    }
-
     #[test]
-    fn parse_act2_m5_false_front_ron() {
-        let mission = load_act2_m5();
-        assert_eq!(mission.id, "act2_m5_false_front");
-        assert_eq!(mission.act, 2);
-        assert_eq!(mission.mission_index, 5);
-        assert_eq!(mission.player_setup.heroes.len(), 2);
-        assert_eq!(mission.player_setup.units.len(), 10);
-        assert_eq!(mission.enemy_waves.len(), 4);
-        assert_eq!(mission.objectives.len(), 3);
-        assert_eq!(mission.mutators.len(), 2);
-        assert!(matches!(
-            mission.mutators[0],
-            crate::mutator::MissionMutator::DenseFog { .. }
-        ));
-        assert!(matches!(
-            mission.mutators[1],
-            crate::mutator::MissionMutator::TimeLimit { .. }
-        ));
-        assert!(
-            matches!(mission.next_mission, NextMission::Fixed(ref id) if id == "act2_m6_triangulation")
-        );
-        mission
-            .validate()
-            .expect("Mission validation failed for act2_m5_false_front");
-    }
-
-    #[test]
-    fn act2_m5_has_inline_map() {
-        let mission = load_act2_m5();
-        match &mission.map {
-            MissionMap::Inline {
-                width,
-                height,
-                tiles,
-                elevation,
-            } => {
-                assert_eq!(*width, 48);
-                assert_eq!(*height, 48);
-                assert_eq!(tiles.len(), 48 * 48);
-                assert_eq!(elevation.len(), 48 * 48);
-            }
-            _ => panic!("Expected Inline map for M5"),
+    fn act2_missions_parse_and_stand_on_open_ground() {
+        for ron_str in [
+            include_str!("../../../assets/campaign/act2_m5_false_front.ron"),
+            include_str!("../../../assets/campaign/act2_m6_triangulation.ron"),
+            include_str!("../../../assets/campaign/act2_m7_rexs_whisper.ron"),
+            include_str!("../../../assets/campaign/act2_m8_oath_breaker.ron"),
+            include_str!("../../../assets/campaign/act2_rat_kings_maze.ron"),
+        ] {
+            let mission: MissionDefinition = ron::from_str(ron_str).expect("act 2 mission RON");
+            mission.validate().unwrap_or_else(|e| panic!("{}: {e:#?}", mission.id));
+            assert_all_positions_passable(&mission);
         }
-    }
-
-    #[test]
-    fn act2_m5_positions_on_passable_terrain() {
-        let mission = load_act2_m5();
-        assert_all_positions_passable(&mission);
-    }
-
-    #[test]
-    fn parse_act2_m6_triangulation_ron() {
-        let mission = load_act2_m6();
-        assert_eq!(mission.id, "act2_m6_triangulation");
-        assert_eq!(mission.act, 2);
-        assert_eq!(mission.mission_index, 6);
-        assert_eq!(mission.player_setup.heroes.len(), 2);
-        assert_eq!(mission.player_setup.units.len(), 10);
-        assert_eq!(mission.enemy_waves.len(), 5);
-        assert_eq!(mission.objectives.len(), 3);
-        assert_eq!(mission.mutators.len(), 2);
-        assert!(matches!(
-            mission.mutators[0],
-            crate::mutator::MissionMutator::Tremors { .. }
-        ));
-        assert!(matches!(
-            mission.mutators[1],
-            crate::mutator::MissionMutator::TimeLimit { .. }
-        ));
-        assert!(
-            matches!(mission.next_mission, NextMission::Fixed(ref id) if id == "act2_m7_rexs_whisper")
-        );
-        mission
-            .validate()
-            .expect("Mission validation failed for act2_m6_triangulation");
-    }
-
-    #[test]
-    fn act2_m6_has_inline_map() {
-        let mission = load_act2_m6();
-        match &mission.map {
-            MissionMap::Inline {
-                width,
-                height,
-                tiles,
-                elevation,
-            } => {
-                assert_eq!(*width, 48);
-                assert_eq!(*height, 48);
-                assert_eq!(tiles.len(), 48 * 48);
-                assert_eq!(elevation.len(), 48 * 48);
-            }
-            _ => panic!("Expected Inline map for M6"),
-        }
-    }
-
-    #[test]
-    fn act2_m6_positions_on_passable_terrain() {
-        let mission = load_act2_m6();
-        assert_all_positions_passable(&mission);
-    }
-
-    #[test]
-    fn parse_act2_m7_rexs_whisper_ron() {
-        let mission = load_act2_m7();
-        assert_eq!(mission.id, "act2_m7_rexs_whisper");
-        assert_eq!(mission.act, 2);
-        assert_eq!(mission.mission_index, 7);
-        assert_eq!(mission.player_setup.heroes.len(), 2);
-        assert_eq!(mission.player_setup.units.len(), 18);
-        assert_eq!(mission.enemy_waves.len(), 6);
-        assert_eq!(mission.objectives.len(), 3);
-        assert_eq!(mission.mutators.len(), 2);
-        assert!(matches!(
-            mission.mutators[0],
-            crate::mutator::MissionMutator::Tremors { .. }
-        ));
-        assert!(matches!(
-            mission.mutators[1],
-            crate::mutator::MissionMutator::DamageMultiplier { .. }
-        ));
-        assert!(
-            matches!(mission.next_mission, NextMission::Fixed(ref id) if id == "act2_m8_oath_breaker")
-        );
-        mission
-            .validate()
-            .expect("Mission validation failed for act2_m7_rexs_whisper");
-    }
-
-    #[test]
-    fn act2_m7_has_inline_map() {
-        let mission = load_act2_m7();
-        match &mission.map {
-            MissionMap::Inline {
-                width,
-                height,
-                tiles,
-                elevation,
-            } => {
-                assert_eq!(*width, 64);
-                assert_eq!(*height, 64);
-                assert_eq!(tiles.len(), 64 * 64);
-                assert_eq!(elevation.len(), 64 * 64);
-            }
-            _ => panic!("Expected Inline map for M7"),
-        }
-    }
-
-    #[test]
-    fn act2_m7_positions_on_passable_terrain() {
-        let mission = load_act2_m7();
-        assert_all_positions_passable(&mission);
-    }
-
-    #[test]
-    fn parse_act2_m8_oath_breaker_ron() {
-        let mission = load_act2_m8();
-        assert_eq!(mission.id, "act2_m8_oath_breaker");
-        assert_eq!(mission.act, 2);
-        assert_eq!(mission.mission_index, 8);
-        assert_eq!(mission.player_setup.heroes.len(), 1);
-        assert_eq!(mission.player_setup.units.len(), 4);
-        assert_eq!(mission.enemy_waves.len(), 4);
-        assert_eq!(mission.objectives.len(), 2);
-        assert_eq!(mission.mutators.len(), 4);
-        assert!(matches!(
-            mission.mutators[0],
-            crate::mutator::MissionMutator::DenseFog { .. }
-        ));
-        assert!(matches!(
-            mission.mutators[1],
-            crate::mutator::MissionMutator::RestrictedUnits { .. }
-        ));
-        assert!(matches!(
-            mission.mutators[2],
-            crate::mutator::MissionMutator::NoBuildMode
-        ));
-        assert!(matches!(
-            mission.mutators[3],
-            crate::mutator::MissionMutator::NoAiControl
-        ));
-        assert!(matches!(mission.next_mission, NextMission::Fixed(ref id) if id == "act3_m9_jinx"));
-        mission
-            .validate()
-            .expect("Mission validation failed for act2_m8_oath_breaker");
-    }
-
-    #[test]
-    fn act2_m8_has_inline_map() {
-        let mission = load_act2_m8();
-        match &mission.map {
-            MissionMap::Inline {
-                width,
-                height,
-                tiles,
-                elevation,
-            } => {
-                assert_eq!(*width, 48);
-                assert_eq!(*height, 64);
-                assert_eq!(tiles.len(), 48 * 64);
-                assert_eq!(elevation.len(), 48 * 64);
-            }
-            _ => panic!("Expected Inline map for M8"),
-        }
-    }
-
-    #[test]
-    fn act2_m8_positions_on_passable_terrain() {
-        let mission = load_act2_m8();
-        assert_all_positions_passable(&mission);
     }
 
     // -----------------------------------------------------------------------

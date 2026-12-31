@@ -1704,6 +1704,7 @@ pub fn hero_name(hero: HeroId) -> &'static str {
         HeroId::KingRingtail => "King Ringtail",
         HeroId::TheEternal => "The Eternal",
         HeroId::Patches => "Patches",
+        HeroId::Ironjaw => "Ironjaw",
         HeroId::KellFisher => "Kell",
         HeroId::RexHarmon => "Rex Harmon",
         HeroId::Lorraine => "Lorraine",
