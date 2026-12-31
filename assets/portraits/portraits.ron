@@ -2,9 +2,8 @@
 // assets/portraits/ each one shows. A key not listed here shows the speaker's initial on a
 // colored tile (crates/cc_client/src/ui/portraits.rs).
 //
-// No art yet, so they get the tile: portrait_le_chat, portrait_claudeus,
-// portrait_claudeus_maximus, portrait_deepseek, portrait_grok, portrait_claude_lake.
-// Prompts for the AI avatars are in tools/asset_pipeline/generated_prompts_portraits.md.
+// No art yet, so it gets the tile: portrait_claude_lake.
+// Le Chat, Claudeus Maximus, Deepseek and Grok are drawn by tools/draw_ai_portraits.py.
 {
     "portrait_kelpie": "hero_kelpie.png",
     "portrait_felix_nine": "hero_felix_nine.png",
@@ -14,6 +13,11 @@
     "portrait_king_ringtail": "hero_king_ringtail.png",
     "portrait_the_eternal": "hero_the_eternal.png",
     "portrait_patches": "hero_patches.png",
+    "portrait_le_chat": "ai_le_chat.png",
+    "portrait_claudeus": "ai_claudeus_maximus.png",
+    "portrait_claudeus_maximus": "ai_claudeus_maximus.png",
+    "portrait_deepseek": "ai_deepseek.png",
+    "portrait_grok": "ai_grok.png",
     "portrait_gemineye": "ai_gemineye.png",
     "portrait_llhama": "ai_llhama.png",
     "portrait_kell_fisher": "portrait_kell_fisher.png",
