@@ -14,8 +14,22 @@
 
 ## From the explore engine (bf/explore)
 
-- [ ] Lorraine hero sprite (`assets/sprites/heroes/lorraine_idle.png`, `_walk.png`) and portrait (`portrait_lorraine.png`). Until then she renders as the MechCommander fallback
 - [ ] NPC sprites for the office soldiers: they are coloured placeholder figures now
+
+## From "You Are a Cat" (w2/cat)
+
+Everything below ships as procedural placeholders drawn by `tools/gen_city_sprites.py`, or as
+initial tiles for portraits. Generate the real art and drop it at the same paths.
+
+- [ ] Lorraine hero sprite: replace the procedural `assets/sprites/heroes/lorraine_idle.png` and `_walk.png` (camel coat, teal scarf, long auburn hair)
+- [ ] Portraits (show an initials tile now, e.g. L for Lorraine, LC for Le Chat): `portrait_lorraine`, `portrait_felix_human` (badge 009, left arm in a brace), `portrait_bao`, `portrait_dev` (STRIVER lanyard), `portrait_roberto`, `portrait_marguerite`, `portrait_juno`, `portrait_okafor`, `portrait_pete`
+- [ ] San Francisco terrain art for Asphalt, Steps and Facade (procedural tiles in `tile_gen.rs` now)
+- [ ] City props in `assets/sprites/city/`: painted ladies, shopfronts, the vet storefront (green paw), palms, robotaxi, delivery bot, billboard, planters, protest canopy, ferries, rockets and smoke trail, velvet rope, folding table, cat tree, the grey cat
+- [ ] Card pictures in `assets/sprites/city/cards/`: the three video fragments, the Perch match cut (grey cat in the window, Felix's mech passing), the MERITOCRACY smoke trail, the MEDIOCRACY ferry, the striver ad, the bay map, the 009 mug on the Enter key
+- [ ] Animate the match cut: Felix's mech should pass behind the cat (one still picture now)
+- [ ] Pass 2 box-select gag: the RTS selection box works on the animals in the park, a right click makes them look at Lorraine and stay put ("Good for them."). Needs selection in explore scenes
+- [ ] The Queen in present-day Perch scenes: a `queen` interactable ([Look at the Queen]: she knocks Felix's marker off the tactical map; FELIX: "Your Majesty."). There is no Perch explore scene yet
+- [ ] Voice in "You Are a Cat": the scenes count as explore scenes for voice (`DreamSequence(scene_type: Office)`), so the voicewire stream's explore grammar covers them once merged; no scene-specific grammar was added
 
 ## From Strait Dream Sequence (DEFCON Interlude)
 

@@ -145,6 +145,23 @@ pub struct ChoicePrompt {
     pub selected: usize,
 }
 
+/// A full-screen title card on show.
+#[derive(Debug, Clone)]
+pub struct ShownCard {
+    pub text: String,
+    /// Picture behind the text.
+    pub image: Option<Handle<Image>>,
+    pub total: f32,
+    pub left: f32,
+}
+
+impl ShownCard {
+    /// Opacity: fades in and out over 0.4 s at either end.
+    pub fn alpha(&self) -> f32 {
+        ((self.total - self.left) / 0.4).min(self.left / 0.4).clamp(0.0, 1.0)
+    }
+}
+
 /// Client-side explore state.
 #[derive(Resource, Default)]
 pub struct ExploreState {
@@ -163,7 +180,7 @@ pub struct ExploreState {
     pub fade_alpha: f32,
     fade_target: f32,
     fade_rate: f32,
-    pub card: Option<(String, f32, f32)>,
+    pub card: Option<ShownCard>,
     pub busy: Option<(String, f32, f32)>,
     pub says: Vec<SayBubble>,
     pub choice: Option<ChoicePrompt>,
@@ -249,6 +266,7 @@ fn explore_lifecycle(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
     mut fog: Option<ResMut<crate::renderer::fog::FogOfWar>>,
+    map: Res<cc_sim::resources::MapResource>,
 ) {
     let key = mission_key(&campaign);
     if key == state.mission_key {
@@ -273,7 +291,7 @@ fn explore_lifecycle(
         Some(scene) => {
             state.runtime = Some(ExploreRuntime::from_arc(Arc::clone(scene)));
             state.is_scene = true;
-            ui::spawn_scene(&mut commands, scene, &asset_server, &mut meshes, &mut materials);
+            ui::spawn_scene(&mut commands, scene, &map.map, &asset_server, &mut meshes, &mut materials);
         }
         None => state.runtime = Some(ExploreRuntime::bare()),
     }
@@ -505,6 +523,7 @@ fn explore_tick(
     mut mutators: Option<ResMut<MutatorState>>,
     map: Res<cc_sim::resources::MapResource>,
     mut npc_q: Query<&mut ExploreNpc>,
+    asset_server: Res<AssetServer>,
 ) {
     let forwarded: Vec<Vec<TriggerAction>> = script_events.read().map(|e| e.effects.clone()).collect();
     let Some(mut runtime) = state.runtime.take() else {
@@ -636,7 +655,14 @@ fn explore_tick(
                     f32::INFINITY
                 };
             }
-            ExploreOutput::Card { text, seconds } => state.card = Some((text, seconds, seconds)),
+            ExploreOutput::Card { text, seconds, image } => {
+                state.card = Some(ShownCard {
+                    text,
+                    image: image.map(|path| asset_server.load(path)),
+                    total: seconds,
+                    left: seconds,
+                });
+            }
             ExploreOutput::EndMission { result, reason } => end_mission(&mut campaign, result, &reason),
             ExploreOutput::Sim(action) => match action {
                 TriggerAction::SpawnWave(id) => {
@@ -667,10 +693,10 @@ fn explore_tick(
     if state.busy.as_ref().is_some_and(|b| b.2 <= 0.0) {
         state.busy = None;
     }
-    if let Some((_, _, left)) = state.card.as_mut() {
-        *left -= dt;
+    if let Some(card) = state.card.as_mut() {
+        card.left -= dt;
     }
-    if state.card.as_ref().is_some_and(|c| c.2 <= 0.0) {
+    if state.card.as_ref().is_some_and(|c| c.left <= 0.0) {
         state.card = None;
     }
     if state.fade_alpha != state.fade_target {
@@ -689,6 +715,7 @@ fn explore_camera_follow(
     mut state: ResMut<ExploreState>,
     heroes: Query<&Position>,
     npcs: Query<&ExploreNpc>,
+    map: Res<cc_sim::resources::MapResource>,
     mut camera: Single<(&mut Transform, &mut Projection), With<Camera2d>>,
 ) {
     let Some(runtime) = state.runtime.as_ref() else {
@@ -702,15 +729,15 @@ fn explore_camera_follow(
         None => state
             .hero
             .and_then(|h| heroes.get(h).ok())
-            .map(|p| iso(p.world)),
-        Some(FocusTarget::Pos(p)) => Some(iso(WorldPos::from_grid(*p))),
-        Some(FocusTarget::Npc(id)) => npcs.iter().find(|n| &n.id == id).map(|n| n.screen_pos()),
+            .map(|p| iso_on(&map.map, p.world)),
+        Some(FocusTarget::Pos(p)) => Some(iso_on(&map.map, WorldPos::from_grid(*p))),
+        Some(FocusTarget::Npc(id)) => npcs.iter().find(|n| &n.id == id).map(|n| n.screen_pos(&map.map)),
         Some(FocusTarget::Interactable(id)) => runtime
             .scene()
             .interactables
             .iter()
             .find(|i| &i.id == id)
-            .map(|i| iso(WorldPos::from_grid(i.pos))),
+            .map(|i| iso_on(&map.map, WorldPos::from_grid(i.pos))),
         Some(FocusTarget::Hero) => None,
     };
     let (ref mut transform, ref mut projection) = *camera;
@@ -736,6 +763,13 @@ fn explore_camera_follow(
 pub fn iso(world: WorldPos) -> Vec2 {
     let s = world_to_screen(world);
     Vec2::new(s.x, -s.y)
+}
+
+/// Bevy-space position of something standing at a world point: [`iso`] raised by the
+/// elevation of the tile under it, as the tilemap and units draw raised ground.
+pub fn iso_on(map: &GameMap, world: WorldPos) -> Vec2 {
+    let lift = f32::from(map.elevation_at(nearest_tile(world))) * cc_core::terrain::ELEVATION_PIXEL_OFFSET;
+    iso(world) + Vec2::Y * lift
 }
 
 #[cfg(test)]
@@ -888,6 +922,19 @@ mod tests {
                 assert_eq!(map.elevation_at(at), 0, "climbed the cliff to {at:?}");
             }
         }
+    }
+
+    /// Props, decor and NPCs on raised ground stand on it, lifted as the tile is, instead of
+    /// sinking into the terrace (the You Are a Cat park climbs two levels).
+    #[test]
+    fn things_on_raised_ground_are_drawn_on_it() {
+        let mut map = GameMap::new(8, 8);
+        map.get_mut(GridPos::new(3, 3)).unwrap().elevation = 2;
+        let up = WorldPos::from_grid(GridPos::new(3, 3));
+        let flat = WorldPos::from_grid(GridPos::new(2, 2));
+        let lift = cc_core::terrain::ELEVATION_PIXEL_OFFSET;
+        assert_eq!(iso_on(&map, up), iso(up) + Vec2::Y * 2.0 * lift);
+        assert_eq!(iso_on(&map, flat), iso(flat));
     }
 
     #[test]

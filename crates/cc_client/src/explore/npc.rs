@@ -13,7 +13,7 @@ use cc_sim::campaign::state::CampaignState;
 use cc_sim::pathfinding::find_path_basic;
 use cc_sim::resources::MapResource;
 
-use super::{ExploreState, iso};
+use super::{ExploreState, iso_on};
 
 /// Default NPC walk speed in tiles per second.
 const NPC_SPEED: f32 = 2.0;
@@ -62,9 +62,9 @@ impl ExploreNpc {
         }
     }
 
-    /// Bevy-space screen position.
-    pub fn screen_pos(&self) -> Vec2 {
-        iso(self.world())
+    /// Bevy-space screen position, raised by the ground it stands on.
+    pub fn screen_pos(&self, map: &GameMap) -> Vec2 {
+        iso_on(map, self.world())
     }
 
     /// Path to a tile; the NPC adopts it as its new home.
@@ -183,6 +183,7 @@ pub fn npc_movement(
 pub fn npc_transforms(
     state: Res<ExploreState>,
     campaign: Res<CampaignState>,
+    map: Res<MapResource>,
     mut npcs: Query<(&ExploreNpc, &mut Transform, &mut Visibility)>,
 ) {
     let Some(runtime) = state.runtime.as_ref() else {
@@ -190,7 +191,7 @@ pub fn npc_transforms(
     };
     let hero = None;
     for (npc, mut transform, mut vis) in npcs.iter_mut() {
-        let p = npc.screen_pos();
+        let p = npc.screen_pos(&map.map);
         transform.translation = Vec3::new(p.x, p.y, depth_z(npc.world()));
         *vis = if runtime.is_visible(&npc.id, &*campaign, hero) {
             Visibility::Inherited

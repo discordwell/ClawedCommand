@@ -267,19 +267,54 @@ pub fn build_world_map(
         }
     }
 
-    let mut special: Vec<&MissionDefinition> = missions
-        .iter()
-        .filter(|m| m.category == MissionCategory::Special)
+    // A special mission in several parts (You Are a Cat: three passes and a coda) is one
+    // entry: the part no other special mission leads to. It is done when every part is.
+    let mut special: Vec<MapNode> = special_chains(missions)
+        .into_iter()
+        .map(|(head, members)| MapNode {
+            completed: members.iter().all(|id| completed.contains(id)),
+            ..node(head)
+        })
         .collect();
-    special.sort_by_key(|m| (m.act, m.mission_index));
+    special.sort_by_key(|n| {
+        missions
+            .iter()
+            .find(|m| m.id == n.mission_id)
+            .map(|m| (m.act, m.mission_index))
+    });
     if !special.is_empty() {
         columns.push(MapColumn {
             header: "SPECIAL MISSIONS".to_string(),
             accent_act: 0,
-            nodes: special.into_iter().map(node).collect(),
+            nodes: special,
         });
     }
     columns
+}
+
+/// Special missions as (head, every part in order). The head is the special mission no
+/// other special mission leads to.
+fn special_chains(missions: &[MissionDefinition]) -> Vec<(&MissionDefinition, Vec<String>)> {
+    let special: Vec<&MissionDefinition> = missions
+        .iter()
+        .filter(|m| m.category == MissionCategory::Special)
+        .collect();
+    let led_to = |id: &str| special.iter().any(|m| m.successors().contains(&id));
+    special
+        .iter()
+        .filter(|m| !led_to(&m.id))
+        .map(|head| {
+            let mut members = vec![head.id.clone()];
+            let mut cursor = *head;
+            while let Some(next) = cursor.successors().iter().find_map(|id| {
+                special.iter().find(|m| m.id == *id && !members.contains(&m.id))
+            }) {
+                members.push(next.id.clone());
+                cursor = next;
+            }
+            (*head, members)
+        })
+        .collect()
 }
 
 /// Rebuild world map nodes when missions change.
@@ -534,6 +569,29 @@ mod tests {
         let special = columns.last().unwrap();
         assert_eq!(special.header, "SPECIAL MISSIONS");
         assert_eq!(special.nodes[0].mission_id, "side");
+    }
+
+    #[test]
+    fn a_special_mission_in_parts_is_one_entry_done_when_every_part_is() {
+        let mut missions = chain();
+        let mut part = |id: &str, index: u32, next: NextMission| {
+            let mut m = mission(id, 4, index, next);
+            m.category = MissionCategory::Special;
+            missions.push(m);
+        };
+        part("cat_1", 18, fixed("cat_2"));
+        part("cat_2", 19, fixed("cat_coda"));
+        part("cat_coda", 20, fixed("m4"));
+        let special_of = |done: &HashSet<String>| {
+            build_world_map(&missions, done, false).last().unwrap().nodes.clone()
+        };
+        let nodes = special_of(&HashSet::new());
+        let ids: Vec<&str> = nodes.iter().map(|n| n.mission_id.as_str()).collect();
+        assert_eq!(ids, ["side", "cat_1"]);
+        let mut done: HashSet<String> = ["cat_1", "cat_2"].map(String::from).into();
+        assert!(!special_of(&done)[1].completed);
+        done.insert("cat_coda".into());
+        assert!(special_of(&done)[1].completed);
     }
 
     #[test]

@@ -12,7 +12,7 @@ use cc_core::mutator::is_dream_mission;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 
 use super::npc::ExploreNpc;
-use super::{ExploreEntity, ExploreScenes, ExploreState, iso, is_explore_mission};
+use super::{ExploreEntity, ExploreScenes, ExploreState, iso_on, is_explore_mission};
 use crate::renderer::minimap::MinimapNode;
 use crate::ui::ability_bar::AbilityBarRoot;
 use crate::ui::agent_chat::AgentChatRoot;
@@ -53,6 +53,8 @@ pub struct FadeOverlay;
 pub struct CardNode;
 #[derive(Component)]
 pub struct CardText;
+#[derive(Component)]
+pub struct CardImage;
 #[derive(Component)]
 pub struct ChoiceRoot;
 #[derive(Component)]
@@ -130,13 +132,14 @@ fn spawn_marker(
 pub fn spawn_scene(
     commands: &mut Commands,
     scene: &ExploreScene,
+    map: &cc_core::map::GameMap,
     asset_server: &AssetServer,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<ColorMaterial>,
 ) {
     for it in &scene.interactables {
         let world = WorldPos::from_grid(it.pos);
-        let p = iso(world);
+        let p = iso_on(map, world);
         let z = depth_z(world) - 1.0;
         let sprite = it
             .sprite
@@ -175,7 +178,7 @@ pub fn spawn_scene(
 
     for (i, d) in scene.decor.iter().enumerate() {
         let world = WorldPos::from_grid(d.pos);
-        let p = iso(world);
+        let p = iso_on(map, world);
         let z = depth_z(world) - 1.0;
         let sprite = d
             .sprite
@@ -459,9 +462,20 @@ pub fn spawn_overlays(commands: &mut Commands) {
         ))
         .with_children(|p| {
             p.spawn((
+                CardImage,
+                ImageNode::default(),
+                full_screen(),
+                Visibility::Hidden,
+            ));
+            p.spawn((
                 CardText,
                 Text::new(""),
                 TextColor(Color::WHITE),
+                // Legible over a bright picture.
+                TextShadow {
+                    offset: Vec2::new(3.0, 3.0),
+                    color: Color::srgba(0.0, 0.0, 0.0, 0.85),
+                },
                 TextFont {
                     font_size: 34.0,
                     ..default()
@@ -620,6 +634,7 @@ pub struct ExploreUiMarks<'w, 's> {
     fade: Query<'w, 's, Entity, With<FadeOverlay>>,
     card_node: Query<'w, 's, Entity, With<CardNode>>,
     card_text: Query<'w, 's, Entity, With<CardText>>,
+    card_image: Query<'w, 's, Entity, With<CardImage>>,
     choice_root: Query<'w, 's, Entity, With<ChoiceRoot>>,
     choice_prompt: Query<'w, 's, Entity, With<ChoicePromptText>>,
     choice_buttons: Query<'w, 's, (Entity, &'static ChoiceButton, &'static Children)>,
@@ -635,6 +650,7 @@ pub struct ExploreUiWriters<'w, 's> {
     color: Query<'w, 's, &'static mut TextColor>,
     bg: Query<'w, 's, &'static mut BackgroundColor>,
     node: Query<'w, 's, &'static mut Node>,
+    image: Query<'w, 's, &'static mut ImageNode>,
     transform: Query<'w, 's, &'static mut Transform, With<FocusRing>>,
 }
 
@@ -674,6 +690,7 @@ pub fn update_explore_ui(
     camera: Single<(&Camera, &GlobalTransform), With<Camera2d>>,
     heroes: Query<&Position>,
     npcs: Query<&ExploreNpc>,
+    map: Res<cc_sim::resources::MapResource>,
     m: ExploreUiMarks,
     mut w: ExploreUiWriters,
 ) {
@@ -687,7 +704,7 @@ pub fn update_explore_ui(
         if let Some(f) = &state.focus
             && let Ok(mut t) = w.transform.get_mut(ring)
         {
-            let p = iso(WorldPos::from_grid(f.pos));
+            let p = iso_on(&map.map, WorldPos::from_grid(f.pos));
             t.translation.x = p.x;
             t.translation.y = p.y;
         }
@@ -748,18 +765,24 @@ pub fn update_explore_ui(
     for e in m.fade.iter() {
         w.bg(e, Color::srgba(0.0, 0.0, 0.0, state.fade_alpha));
     }
-    let card_alpha = state
-        .card
-        .as_ref()
-        .map(|(_, total, left)| ((total - left) / 0.4).min(left / 0.4).clamp(0.0, 1.0))
-        .unwrap_or(0.0);
+    let card_alpha = state.card.as_ref().map(|c| c.alpha()).unwrap_or(0.0);
     for e in m.card_node.iter() {
         w.show(e, state.card.is_some());
         w.bg(e, Color::srgba(0.0, 0.0, 0.0, card_alpha.max(state.fade_alpha)));
     }
-    if let Some((text, ..)) = &state.card {
+    let picture = state.card.as_ref().and_then(|c| c.image.clone());
+    for e in m.card_image.iter() {
+        w.show(e, picture.is_some());
+        if let (Some(handle), Ok(mut node)) = (&picture, w.image.get_mut(e)) {
+            if node.image != *handle {
+                node.image = handle.clone();
+            }
+            node.color = Color::srgba(1.0, 1.0, 1.0, card_alpha);
+        }
+    }
+    if let Some(card) = &state.card {
         for e in m.card_text.iter() {
-            w.text(e, text);
+            w.text(e, &card.text);
             w.color(e, Color::srgba(1.0, 1.0, 1.0, card_alpha));
         }
     }
@@ -800,8 +823,8 @@ pub fn update_explore_ui(
         let i = slot.0;
         let placed = state.says.iter().filter(|b| b.shown()).nth(i).map(|b| {
             let anchor = match &b.who {
-                None => state.hero.and_then(|h| heroes.get(h).ok()).map(|p| iso(p.world)),
-                Some(id) => npcs.iter().find(|n| &n.id == id).map(|n| n.screen_pos()),
+                None => state.hero.and_then(|h| heroes.get(h).ok()).map(|p| iso_on(&map.map, p.world)),
+                Some(id) => npcs.iter().find(|n| &n.id == id).map(|n| n.screen_pos(&map.map)),
             };
             let text = match &b.who {
                 None => format!("\"{}\"", b.text),
@@ -941,6 +964,26 @@ mod tests {
             out.push((vis(bar), vis(chat), vis(map)));
         }
         out
+    }
+
+    /// Regression: the dialogue box sat under the fade overlay, so a line spoken over black
+    /// (Le Chat opening "You Are a Cat") was an invisible box the player had to click through.
+    #[test]
+    fn dialogue_draws_over_the_fade_and_under_cards() {
+        let mut app = App::new();
+        app.add_systems(Startup, (|mut c: Commands| spawn_overlays(&mut c), crate::ui::dialogue::spawn_dialogue));
+        app.update();
+        let z = |app: &mut App, f: fn(&World, Entity) -> bool| -> i32 {
+            let mut q = app.world_mut().query::<(Entity, &ZIndex)>();
+            let w = app.world();
+            q.iter(w).find(|(e, _)| f(w, *e)).map(|(_, z)| z.0).expect("node")
+        };
+        let fade = z(&mut app, |w, e| w.get::<FadeOverlay>(e).is_some());
+        let card = z(&mut app, |w, e| w.get::<CardNode>(e).is_some());
+        let choice = z(&mut app, |w, e| w.get::<ChoiceRoot>(e).is_some());
+        let dialogue = z(&mut app, |w, e| w.get::<crate::ui::dialogue::DialogueRoot>(e).is_some());
+        assert!(dialogue > fade, "dialogue {dialogue} under the fade {fade}");
+        assert!(dialogue < card && dialogue < choice);
     }
 
     #[test]

@@ -1,0 +1,144 @@
+#![enable(implicit_some)]
+// You Are a Cat, coda: "Strays." Schema: docs/design/explore_scenes.md.
+// Script: story/special_you_are_a_cat.md, "Coda: Kell's break room".
+//
+// Kell's base, the break room, the night the second video airs. The dream HUD is back so the
+// player knows where they are before anyone speaks. Which version plays depends on the pier
+// choice: yaac_weapon (MEDIOCRACY: the striver ad, Kell and Pete) or yaac_rockets (MERITOCRACY:
+// the launch on the news, shorter). Kell's and Pete's operator lines carry
+// `// human-requested text (2026-12-05)`.
+(
+    hero: KellFisher,
+    walk_speed: 3.5,
+    portrait: Some("portrait_kell_fisher"),
+    clock: Some((start_hour: 2.1666667, start_day: 3, tint: true)),
+    hud: Some("SESSION {counter:session}/20  |  Day {day}  |  {time}"),
+    speakers: {
+        "Cmdr. Kell Fisher": "portrait_kell_fisher",
+        "Pete": "portrait_pete",
+    },
+    placeholder_portraits: ["portrait_pete"],
+    interact_radius: 1,
+    seed: 1953,
+
+    rules: [
+        (id: "opening", when: Always, effects: [PlayCutscene("opening")]),
+    ],
+
+    cutscenes: [
+        (id: "opening", steps: [
+            SetCounter("session", 14),
+            // The TV is on when the scene opens: the news loop, then whatever it airs.
+            SetFlag("tv_on"),
+            Wait(1.5),
+            If(when: PersistentFlag("yaac_weapon"),
+               then: [PlayCutscene("strays")],
+               otherwise: [PlayCutscene("launch")]),
+        ]),
+        // After MEDIOCRACY.
+        (id: "strays", steps: [
+            // On his way back to his desk with an energy drink. The news loop cuts out.
+            MoveHero(to: (x: 10, y: 6), wait: true),
+            CameraFocus(Interactable("tv")),
+            Dialogue([(speaker: "TV", text: "KELL.")]),
+            Wait(1.0),
+            Dialogue([(speaker: "TV", text: "You've been noticed.")]),
+            // A rooftop at golden hour. Quarter-zips laughing at nothing. A small brass bell.
+            // A leaderboard, and every name on it is an animal.
+            Card(text: "", seconds: 4.0, image: "sprites/city/cards/striver_ad.png"),
+            Dialogue([
+                (speaker: "TV", text: "STRIVERS: FIRST COHORT. By invitation. Most people won't get in."),
+                (speaker: "Cmdr. Kell Fisher", text: "What the fuck?"), // human-requested text (2026-12-05)
+            ]),
+            Busy(seconds: 2.5, label: "Your spot is being held"),
+            Dialogue([
+                (speaker: "Cmdr. Kell Fisher", text: "Who the fuck is this supposed to be for?"), // human-requested text (2026-12-05)
+                (speaker: "Cmdr. Kell Fisher", text: "Is this all the people who didn't get fired from every fucking corporate job and had to go into the military because there's nothing else?"), // human-requested text (2026-12-05)
+            ]),
+            // Pete comes in from the corridor, towel around his neck, shaker bottle.
+            Show("pete"),
+            CameraFocus(Npc("pete")),
+            MoveNpc(npc: "pete", to: (x: 12, y: 7), wait: true),
+            CameraFocus(Hero),
+            Dialogue([
+                (speaker: "Cmdr. Kell Fisher", text: "Hey Pete, you did all that PT to get into Delta Force. You know what the fuck a striver is?"), // human-requested text (2026-12-05)
+            ]),
+            // Pete looks at the screen. The man is thrilled to announce again. Three seconds.
+            Wait(3.0),
+            Dialogue([
+                (speaker: "Pete", text: "Man, I told you we made first contact in 1953, 'cause there's some aliens among us right now."), // human-requested text (2026-12-05)
+                (speaker: "Cmdr. Kell Fisher", text: "That's a guy on a roof."),
+                (speaker: "Pete", text: "That's what they want you to think a guy on a roof looks like. Look at his teeth."),
+                (speaker: "TV", text: "Kell. Applications close Friday."),
+                (speaker: "Pete", text: "It knows your name, sir."),
+                (speaker: "Cmdr. Kell Fisher", text: "Everything knows my name. I'm in a database."),
+            ]),
+            // Only now can he turn it off.
+            SetFlag("tv_switch"),
+        ]),
+        // After MERITOCRACY: the same room, shorter. The TV shows the launch.
+        (id: "launch", steps: [
+            Show("pete"),
+            MoveNpc(npc: "pete", to: (x: 12, y: 7), wait: true),
+            CameraFocus(Interactable("tv")),
+            Card(text: "", seconds: 3.5, image: "sprites/city/cards/end_meritocracy.png"),
+            CameraFocus(Hero),
+            Dialogue([
+                (speaker: "Pete", text: "Who's flying it?"),
+                (speaker: "Cmdr. Kell Fisher", text: "Nobody. That's the selling point."),
+                (speaker: "Pete", text: "Who's on it?"),
+                (speaker: "Cmdr. Kell Fisher", text: "People with references."),
+            ]),
+            Wait(2.0),
+            Dialogue([
+                (speaker: "Pete", text: "I got references."),
+                (speaker: "Cmdr. Kell Fisher", text: "Not those ones."),
+            ]),
+            PlayCutscene("back_to_the_desk"),
+        ]),
+        (id: "back_to_the_desk", steps: [
+            // He goes back to it. Pete stays, arms folded, watching the dead screen.
+            MoveHero(to: (x: 16, y: 7), wait: true),
+            Fade(to: 1.0, seconds: 2.0),
+            Wait(2.0),
+            AdvanceClock(3.8333333),
+            SetCounter("session", 15),
+            Fade(to: 0.6, seconds: 1.0),
+            Wait(3.0),
+            CompleteObjective("strays"),
+            EndMission(result: Victory),
+        ]),
+    ],
+
+    interactables: [
+        // The lit TV while tv_on; the Turn Off prompt only once the strays scene has ended.
+        (id: "tv", pos: (x: 9, y: 3), prompt: "Turn Off the TV", sprite: Some("sprites/dream/tv_set.png"),
+         sprite_scale: 0.45, present: FlagSet("tv_on"),
+         responses: [(when: FlagSet("tv_switch"), effects: [
+            ClearFlag("tv_on"),
+            Say("I have a spot. It's a desk."),
+            Wait(2.5),
+            PlayCutscene("back_to_the_desk"),
+         ])]),
+    ],
+
+    npcs: [
+        // Pete: Army, attached to the base, did all that PT. No "after" (canon bible).
+        (id: "pete", name: "Pete", portrait: "portrait_pete", color: Some((0.36, 0.4, 0.3)),
+         home: (x: 19, y: 7), hidden: true, priority: -1),
+    ],
+
+    decor: [
+        // The TV while it is off (the interactable is the lit TV).
+        (pos: (x: 9, y: 3), sprite: Some("sprites/dream/tv_set.png"), scale: 0.45, present: Not(FlagSet("tv_on")), tint: Some((0.6, 0.6, 0.6, 1.0))),
+        // BEGIN GENERATED DECOR (tools/gen_you_are_a_cat.py --write)
+        (pos: (x: 5, y: 3), sprite: Some("sprites/dream/vending_machine.png"), scale: 0.4),
+        (pos: (x: 7, y: 3), sprite: Some("sprites/dream/coffee_machine.png"), scale: 0.35),
+        (pos: (x: 10, y: 3), sprite: Some("sprites/dream/microwave.png"), scale: 0.35),
+        (pos: (x: 4, y: 10), sprite: Some("sprites/dream/couch.png"), scale: 0.4),
+        (pos: (x: 9, y: 9), sprite: Some("sprites/dream/mess_table.png"), scale: 0.4),
+        (pos: (x: 13, y: 3), sprite: Some("sprites/dream/bulletin_board.png"), scale: 0.35),
+        (pos: (x: 19, y: 6), sprite: Some("sprites/dream/office_door.png"), scale: 0.35),
+        // END GENERATED DECOR
+    ],
+)

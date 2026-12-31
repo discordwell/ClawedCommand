@@ -2,8 +2,8 @@
 
 An explore scene is a mission the player walks instead of commands. They play
 one hero, walk with WASD or a left click, and press **F** at props and people.
-The Kell dream office and the lake are explore scenes. So is the test fixture
-`test_explore_choice`.
+The Kell dream office and the lake are explore scenes, and so is "You Are a Cat"
+(`you_are_a_cat`, `_2`, `_3`, `_coda`). So is the test fixture `test_explore_choice`.
 
 You can add or change any line, prop, person or cutscene in RON. You do not
 need to touch Rust.
@@ -228,7 +228,7 @@ work in explore scenes.
 | `MoveHero(to: (x: 5, y: 5), wait: true)` | walk the hero | with `wait` |
 | `CameraFocus(Npc("claude"))` | point the camera at `Hero`, `Npc("id")`, `Interactable("id")` or `Pos((x: 1, y: 2))`. It stays there until the next `CameraFocus(Hero)` | no |
 | `Fade(to: 1.0, seconds: 2.0)` | fade toward black (`to: 0.0` fades back in) | no; add a `Wait` |
-| `Card(text: "ELEVEN DAYS LATER", seconds: 2.5)` | a full-screen title card | yes |
+| `Card(text: "ELEVEN DAYS LATER", seconds: 2.5)` | a full-screen title card. Add `image: "sprites/city/cards/perch.png"` to show a picture behind the text (a path under `assets/`; validation checks it exists) | yes |
 | `CompleteObjective("id")` | complete a mission objective. When every primary objective is done, the mission is won | no |
 | `EndMission(result: Victory, reason: "")` | end the mission now (`Victory` or `Failure`); the reason shows on a failure | stops scripts |
 | `If(when: cond, then: [...], otherwise: [...])` | branch | branch decides |

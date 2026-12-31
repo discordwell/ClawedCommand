@@ -554,3 +554,40 @@ fn validation_checks_people_against_props_and_each_other() {
     ));
     assert!(errors.iter().any(|e| e.contains("npc 'day' and npc 'night'")), "{errors:#?}");
 }
+
+#[test]
+fn a_card_can_carry_a_picture_and_validation_checks_it_exists() {
+    let s = scene(
+        r#"(hero: Lorraine, interactables: [
+            (id: "tablet", pos: (x: 1, y: 1), prompt: "Look at the Tablet", responses: [(effects: [
+                Card(text: "", seconds: 3.0, image: Some("sprites/city/cards/fragment_sun.png")),
+                Card(text: "FRIDAY", seconds: 2.0),
+            ])]),
+        ])"#,
+    );
+    let mut rt = ExploreRuntime::new(s.clone());
+    let mut store = MemoryStore::default();
+    let npcs = HashMap::new();
+    let mut c = ctx(&mut store, GridPos::new(1, 1), &npcs);
+    assert!(rt.interact("tablet", &mut c));
+    assert_eq!(
+        rt.take_outputs(),
+        vec![ExploreOutput::Card {
+            text: String::new(),
+            seconds: 3.0,
+            image: Some("sprites/city/cards/fragment_sun.png".into()),
+        }]
+    );
+    rt.tick(3.1, &mut c);
+    assert_eq!(
+        rt.take_outputs(),
+        vec![ExploreOutput::Card { text: "FRIDAY".into(), seconds: 2.0, image: None }]
+    );
+
+    let mut mission = tiny_mission((0, 1));
+    mission.player_setup.heroes[0].hero_id = HeroId::Lorraine;
+    let map = inline_map(&mission).unwrap();
+    let errors = validate_scene(&s, &mission, &map, &|_| false);
+    assert!(errors.iter().any(|e| e.contains("card image 'sprites/city/cards/fragment_sun.png' does not exist")), "{errors:#?}");
+    assert_eq!(validate_scene(&s, &mission, &map, &|_| true), Vec::<String>::new());
+}

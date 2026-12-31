@@ -340,6 +340,48 @@ fn terrain_pixel(terrain: TerrainType, px: usize, py: usize, variant: u8) -> (u8
                 clamp_u8(74 + grain / 2 + seam + butt),
             )
         }
+        TerrainType::Asphalt => {
+            // Dark tarmac with grit and pale aggregate specks.
+            let grit = ((noise as i16) - 128) / 12;
+            let speck = if fine > 246 { 22i16 } else { 0 };
+            (
+                clamp_u8(72 + grit + speck),
+                clamp_u8(74 + grit + speck),
+                clamp_u8(80 + grit + speck),
+            )
+        }
+        TerrainType::Steps => {
+            // Concrete treads: a bright nosing and a shadowed riser every 6px.
+            let band = py % 6;
+            let shade = match band {
+                0 => 26i16,
+                1 => 8,
+                5 => -30,
+                _ => 0,
+            };
+            let variation = ((noise as i16) - 128) / 16;
+            (
+                clamp_u8(170 + variation + shade),
+                clamp_u8(166 + variation + shade),
+                clamp_u8(158 + variation + shade),
+            )
+        }
+        TerrainType::Facade => {
+            // A city block seen from above: weathered clapboard in a dusty rose-grey,
+            // a dark lap line every 4px, a pale trim along the crown.
+            let lap = if py % 4 == 3 { -18i16 } else { 0 };
+            let trim = py < 2;
+            let grain = ((fine as i16) - 128) / 22;
+            if trim {
+                (206, 200, 192)
+            } else {
+                (
+                    clamp_u8(150 + grain + lap),
+                    clamp_u8(136 + grain + lap),
+                    clamp_u8(134 + grain + lap),
+                )
+            }
+        }
     }
 }
 

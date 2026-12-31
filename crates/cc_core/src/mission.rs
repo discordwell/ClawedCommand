@@ -500,8 +500,14 @@ pub enum TriggerAction {
     CameraFocus(FocusTarget),
     /// Fade the screen toward black: `to` is the final opacity (0 clear, 1 black).
     Fade { to: f32, seconds: f32 },
-    /// A full-screen title card with centred text.
-    Card { text: String, seconds: f32 },
+    /// A full-screen title card with centred text, over a picture when `image`
+    /// names one (a path under `assets/`).
+    Card {
+        text: String,
+        seconds: f32,
+        #[serde(default)]
+        image: Option<String>,
+    },
     /// End the mission now.
     EndMission {
         result: MissionOutcome,

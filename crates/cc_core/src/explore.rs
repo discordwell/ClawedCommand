@@ -551,7 +551,12 @@ pub enum ExploreOutput {
     MoveHero { to: GridPos },
     CameraFocus(FocusTarget),
     Fade { to: f32, seconds: f32 },
-    Card { text: String, seconds: f32 },
+    Card {
+        text: String,
+        seconds: f32,
+        /// Picture behind the text, a path under `assets/`.
+        image: Option<String>,
+    },
     EndMission {
         result: MissionOutcome,
         reason: String,
@@ -1212,10 +1217,11 @@ impl ExploreRuntime {
                 to: *to,
                 seconds: *seconds,
             }),
-            TriggerAction::Card { text, seconds } => {
+            TriggerAction::Card { text, seconds, image } => {
                 self.outputs.push(ExploreOutput::Card {
                     text: text.clone(),
                     seconds: *seconds,
+                    image: image.clone(),
                 });
                 self.set_wait(Wait::Time {
                     left: *seconds,
@@ -1674,6 +1680,9 @@ pub fn validate_scene(
                             };
                             portraits.push(key);
                         }
+                    }
+                    TriggerAction::Card { image: Some(path), .. } if !asset_exists(path) => {
+                        errors.push(format!("{owner}: card image '{path}' does not exist"));
                     }
                     TriggerAction::Choice { options, .. } if options.is_empty() => {
                         errors.push(format!("{owner}: Choice with no options"));

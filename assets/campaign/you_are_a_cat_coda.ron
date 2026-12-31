@@ -1,0 +1,90 @@
+// You Are a Cat, coda: Kell's break room, the night the second video airs. The scene picks
+// the version by the persistent flag the pier choice set (yaac_weapon or yaac_rockets).
+// Map: tools/gen_you_are_a_cat.py. Scene: scenes/you_are_a_cat_coda.ron.
+(
+    id: "you_are_a_cat_coda",
+    name: "Strays",
+    act: 4,
+    mission_index: 21,
+    category: Special,
+    map: Inline(
+        width: 22,
+        height: 16,
+        tiles: [
+            DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall,
+            DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall,
+            DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall,
+            DryWall, DryWall, DryWall, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall,
+            DryWall, DryWall, DryWall, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall,
+            DryWall, DryWall, DryWall, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, DryWall, Concrete, Concrete, Concrete, Concrete, Concrete, DryWall,
+            DryWall, DryWall, DryWall, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, DryWall, Concrete, Concrete, Concrete, Concrete, Concrete, DryWall,
+            DryWall, DryWall, DryWall, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Concrete, Concrete, Concrete, Concrete, Concrete, DryWall,
+            DryWall, DryWall, DryWall, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, DryWall, Concrete, Concrete, Concrete, Concrete, Concrete, DryWall,
+            DryWall, DryWall, DryWall, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, DryWall, Concrete, Concrete, Concrete, Concrete, Concrete, DryWall,
+            DryWall, DryWall, DryWall, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall,
+            DryWall, DryWall, DryWall, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, Linoleum, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall,
+            DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall,
+            DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall,
+            DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall,
+            DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall, DryWall,
+        ],
+        elevation: [
+            0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+            0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+            0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+            0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+            0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+            0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+            0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+            0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+            0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+            0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+            0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+            0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+            0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+            0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+            0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+            0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+        ],
+    ),
+    player_setup: (
+        heroes: [
+            (
+                hero_id: KellFisher,
+                position: (x: 6, y: 8),
+                mission_critical: false,
+            ),
+        ],
+        units: [],
+        buildings: [],
+        starting_food: 0,
+        starting_gpu: 0,
+        starting_nfts: 0,
+    ),
+    enemy_waves: [],
+    objectives: [
+        (
+            id: "strays",
+            description: "Get back to your desk.",
+            primary: true,
+            // Completed by the explore scene (scenes/you_are_a_cat_coda.ron).
+            condition: Manual,
+        ),
+    ],
+    triggers: [],
+    dialogue: [],
+    briefing_text: "Strays.",
+    debrief_text: "",
+    next_mission: Fixed("act5_m1_grotto_assembly"),
+    mutators: [
+        // Explore-scene behaviour: the briefing card (or none), no debrief screen,
+        // the explore voice grammar. Nothing here is Kell's dream.
+        DreamSequence(
+            skip_briefing: false,
+            skip_debrief: true,
+            scene_type: Office,
+        ),
+        NoBuildMode,
+        NoAiControl,
+    ],
+)

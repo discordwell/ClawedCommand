@@ -92,3 +92,5 @@ and add a unit test there.
 - `dream_strait_loop.ron`: two Strait failures, two wakes, two hints, the C2 console back in.
 - `dream_strait_win.ron`: a won Strait continues to the next campaign mission.
 - `bug_*.ron`: a known bug; fails until it is fixed. The header says where.
+- `yaac_*.ron`: "You Are a Cat": pass 1 (flat to the mug), pass 2 (a vet, the fragments), both
+  pier branches end to end through the coda, and a tour of the city.

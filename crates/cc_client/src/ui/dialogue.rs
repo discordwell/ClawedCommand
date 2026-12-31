@@ -199,6 +199,9 @@ pub fn spawn_dialogue(mut commands: Commands) {
             },
             BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.8)),
             Visibility::Hidden,
+            // Above the explore fade (40), so a line can be spoken over black; below title
+            // cards (60) and choice prompts (55).
+            ZIndex(50),
         ))
         .with_children(|parent| {
             // Left portrait (96x96)

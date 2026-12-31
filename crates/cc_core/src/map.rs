@@ -154,9 +154,9 @@ impl GameMap {
             return true;
         }
 
-        // Different elevations: one tile must be a Ramp
-        from_tile.effective_terrain() == TerrainType::Ramp
-            || to_tile.effective_terrain() == TerrainType::Ramp
+        // Different elevations: one tile must be a Ramp (or city steps).
+        let climbs = |t: TerrainType| matches!(t, TerrainType::Ramp | TerrainType::Steps);
+        climbs(from_tile.effective_terrain()) || climbs(to_tile.effective_terrain())
     }
 
     /// Elevation advantage of attacker over target (positive = higher ground).
@@ -353,6 +353,19 @@ mod tests {
         assert!(!map.can_move_between(low, high));
         // Ramp tile: allowed
         assert!(map.can_move_between(low, ramp));
+    }
+
+    #[test]
+    fn city_steps_climb_like_a_ramp() {
+        let mut map = GameMap::new(10, 10);
+        let street = GridPos::new(5, 5);
+        let steps = GridPos::new(5, 6);
+        let park = GridPos::new(5, 7);
+        map.get_mut(steps).unwrap().terrain = TerrainType::Steps;
+        map.get_mut(steps).unwrap().elevation = 1;
+        map.get_mut(park).unwrap().elevation = 1;
+        assert!(map.can_move_between(street, steps));
+        assert!(map.can_move_between(steps, park));
     }
 
     #[test]

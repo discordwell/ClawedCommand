@@ -352,13 +352,29 @@ pub fn update_briefing(
             .as_ref()
             .and_then(|sc| sc.get(&mission.id))
             .and_then(|sc| sc.portrait.clone());
-        let key = scene_portrait.unwrap_or_else(|| faction_hero_portrait(act).to_string());
-        let handle = portraits
-            .handles
-            .entry(key.to_string())
-            .or_insert_with(|| asset_server.load(format!("portraits/{key}.png")))
-            .clone();
-        img.image = handle;
+        img.image = briefing_portrait(scene_portrait.as_deref(), act, &mut portraits, &asset_server);
+    }
+}
+
+/// The briefing card's portrait: the scene's dialogue portrait key, resolved the way the
+/// dialogue box resolves it (portraits.ron, or an initial tile for a character with no art
+/// yet), else the act's hero art.
+fn briefing_portrait(
+    scene_key: Option<&str>,
+    act: u32,
+    portraits: &mut PortraitHandles,
+    server: &AssetServer,
+) -> Handle<Image> {
+    match scene_key {
+        Some(key) => crate::ui::portraits::portrait_image(key, portraits, server),
+        None => {
+            let file = faction_hero_portrait(act);
+            portraits
+                .handles
+                .entry(file.to_string())
+                .or_insert_with(|| server.load(format!("portraits/{file}.png")))
+                .clone()
+        }
     }
 }
 
@@ -408,5 +424,35 @@ pub fn briefing_input_system(
 
     if key_pressed || button_pressed {
         campaign.phase = CampaignPhase::InMission;
+    }
+}
+
+#[cfg(test)]
+mod portrait_tests {
+    use super::*;
+
+    /// Regression: the briefing card loaded `portraits/<key>.png` for a scene's portrait key,
+    /// so a character whose key is not a file (Lorraine; any key mapped in portraits.ron)
+    /// showed an empty frame.
+    #[test]
+    fn a_scene_portrait_key_without_a_file_still_shows_a_picture() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default())).init_asset::<Image>();
+        let server = app.world().resource::<AssetServer>().clone();
+        let mut handles = PortraitHandles::default();
+        let mut shown = Vec::new();
+        for key in ["portrait_lorraine", "portrait_kelpie", "portrait_kell_fisher"] {
+            shown.push((key, briefing_portrait(Some(key), 4, &mut handles, &server)));
+        }
+        shown.push(("act art", briefing_portrait(None, 4, &mut handles, &server)));
+        app.update(); // added images land in Assets<Image>
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets");
+        for (what, h) in shown {
+            let ok = match h.path() {
+                Some(path) => dir.join(path.path()).exists(),
+                None => app.world().resource::<Assets<Image>>().get(&h).is_some(),
+            };
+            assert!(ok, "{what} -> {:?}", h.path());
+        }
     }
 }

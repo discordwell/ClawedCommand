@@ -30,6 +30,12 @@ pub enum TerrainType {
     Sidewalk = 15,
     /// Wooden planks: piers, old flats.
     Boardwalk = 16,
+    /// Dark street paving with lane dashes.
+    Asphalt = 17,
+    /// Concrete stairs up a hill or a stoop. Counts as a ramp between heights.
+    Steps = 18,
+    /// Painted clapboard house fronts: a city block you cannot walk into.
+    Facade = 19,
 }
 
 impl TerrainType {
@@ -53,12 +59,15 @@ impl TerrainType {
             Self::DryWall => FIXED_ZERO,                // impassable
             Self::Sidewalk => Fixed::from_bits(55705),  // 0.85x
             Self::Boardwalk => FIXED_ONE,               // 1.0x
+            Self::Asphalt => Fixed::from_bits(55705),   // 0.85x
+            Self::Steps => Fixed::from_bits(72089),     // 1.1x
+            Self::Facade => FIXED_ZERO,                 // impassable
         }
     }
 
     /// Whether this terrain is passable by default (ignoring faction rules).
     pub fn base_passable(self) -> bool {
-        !matches!(self, Self::Rock | Self::Water | Self::DryWall)
+        !matches!(self, Self::Rock | Self::Water | Self::DryWall | Self::Facade)
     }
 
     /// Whether this terrain is water (for faction-specific traversal).
@@ -102,6 +111,9 @@ impl TerrainType {
             Self::DryWall => 9,
             Self::Sidewalk => 5,
             Self::Boardwalk => 6,
+            Self::Asphalt => 5,
+            Self::Steps => 5,
+            Self::Facade => 9,
         }
     }
 
@@ -125,12 +137,15 @@ impl TerrainType {
             14 => Some(Self::DryWall),
             15 => Some(Self::Sidewalk),
             16 => Some(Self::Boardwalk),
+            17 => Some(Self::Asphalt),
+            18 => Some(Self::Steps),
+            19 => Some(Self::Facade),
             _ => None,
         }
     }
 
     /// All terrain type variants.
-    pub const ALL: [TerrainType; 17] = [
+    pub const ALL: [TerrainType; 20] = [
         Self::Grass,
         Self::Dirt,
         Self::Sand,
@@ -148,6 +163,9 @@ impl TerrainType {
         Self::DryWall,
         Self::Sidewalk,
         Self::Boardwalk,
+        Self::Asphalt,
+        Self::Steps,
+        Self::Facade,
     ];
 }
 
@@ -178,6 +196,9 @@ impl std::str::FromStr for TerrainType {
             "DryWall" => Ok(Self::DryWall),
             "Sidewalk" => Ok(Self::Sidewalk),
             "Boardwalk" => Ok(Self::Boardwalk),
+            "Asphalt" => Ok(Self::Asphalt),
+            "Steps" => Ok(Self::Steps),
+            "Facade" => Ok(Self::Facade),
             _ => Err(()),
         }
     }
