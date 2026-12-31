@@ -24,6 +24,9 @@ const WALK_BLEND: f32 = 9.0;
 /// How high a flier hangs over its shadow, in map pixels.
 const FLY_HEIGHT: f32 = 20.0;
 
+/// How far the lowest foot is below the spot a unit stands on, in sizes.
+const STANCE: f32 = 0.12;
+
 /// Quadratic ease-out: decelerates toward 1.0.
 fn ease_out(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
@@ -204,6 +207,8 @@ pub fn apply_unit_tweens(
         let mirror = if facing.left { -1.0 } else { 1.0 };
         sprite.flip_x = facing.left;
         *anchor = Anchor(measure.feet * Vec2::new(mirror, 1.0) / FRAME as f32);
+        // The feet are apart in depth, so the lower one stands before the spot.
+        motion.offset.y -= tween.size * STANCE;
         tween.offset = motion.offset;
         transform.translation += motion.offset.extend(0.0);
         transform.rotation = Quat::from_rotation_z(motion.lean);

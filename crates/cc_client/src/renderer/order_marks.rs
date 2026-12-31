@@ -133,6 +133,8 @@ struct Closing {
 }
 
 const MARK_SECS: f32 = 0.6;
+/// Over the fog: one may send units where one cannot see.
+const MARK_Z: f32 = 150.0;
 /// More marks than this at once say nothing.
 const MAX_MARKS: usize = 24;
 
@@ -154,7 +156,7 @@ fn spawn_marks(
             MarkAt::Ground(tile) => (
                 ground_point(&map.map, WorldPos::from_grid(tile)),
                 &images.arrows,
-                Vec2::new(56.0, 28.0),
+                Vec2::new(76.0, 38.0),
             ),
             MarkAt::Thing(entity) => {
                 let Ok((pos, tween)) = things.get(entity) else {
@@ -180,7 +182,7 @@ fn spawn_marks(
                 custom_size: Some(size),
                 ..default()
             },
-            Transform::from_translation(place + Vec3::Z * 0.4),
+            Transform::from_translation(place.with_z(MARK_Z)),
         ));
     }
 }

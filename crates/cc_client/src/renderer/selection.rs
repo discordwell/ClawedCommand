@@ -36,7 +36,7 @@ pub fn side_of(owner: &Owner) -> Side {
 pub fn side_color(side: Side) -> Color {
     match side {
         Side::Mine => Color::srgb(0.16, 0.86, 0.95),
-        Side::Enemy => Color::srgb(1.0, 0.24, 0.2),
+        Side::Enemy => Color::srgb(1.0, 0.16, 0.24),
     }
 }
 
@@ -193,7 +193,7 @@ fn place_ground_marks(
         let ring_color = if far {
             side
         } else {
-            side.with_alpha(if selected.is_some() { 1.0 } else { 0.8 })
+            side.with_alpha(if selected.is_some() { 1.0 } else { 0.92 })
         };
         put(
             own.ring,

@@ -135,26 +135,6 @@ mod tests {
         commands_of(app)
     }
 
-    /// Regression: the command card and the keyboard handler both listened for
-    /// the training keys, so one press of Q trained two units.
-    #[test]
-    fn one_key_press_is_one_order() {
-        use cc_core::components::{Building, Owner, Producer, Selected};
-        let mut app = app_with_key(KeyCode::KeyQ);
-        app.world_mut().spawn((
-            Building { kind: BuildingKind::TheBox },
-            Owner { player_id: 0 },
-            Producer,
-            Selected,
-        ));
-        let mut rich = cc_sim::resources::PlayerResources::default();
-        rich.players[0].food = 1000;
-        rich.players[0].supply_cap = 10;
-        app.insert_resource(rich);
-        crate::ui::add_hud_input_systems(&mut app);
-        assert_eq!(commands_of(app).len(), 1);
-    }
-
     #[test]
     fn shift_and_a_number_make_a_group() {
         let mut app = app_with_key(KeyCode::Digit2);

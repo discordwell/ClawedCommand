@@ -97,15 +97,17 @@ enum GlowKind {
 }
 
 const FLASH_SECS: f32 = 0.09;
+/// From one flash to the next. Under a hail of blows a unit must stay in sight.
+const FLASH_REST: f32 = 0.45;
 const BLINK_SECS: f32 = 0.42;
 
 impl GlowKind {
     /// Colour and depth against the unit at an age, or `None` when over.
     fn look(self, age: f32, hovered: Option<Side>) -> Option<(Color, f32)> {
         match self {
-            GlowKind::Flash => (age < FLASH_SECS).then(|| {
-                let left = 1.0 - age / FLASH_SECS;
-                (Color::srgba(1.0, 1.0, 1.0, 0.35 + 0.6 * left), 0.001)
+            GlowKind::Flash => (age < FLASH_REST).then(|| {
+                let left = (1.0 - age / FLASH_SECS).max(0.0);
+                (Color::srgba(1.0, 1.0, 1.0, 0.9 * left), 0.001)
             }),
             GlowKind::Blink => (age < BLINK_SECS).then(|| {
                 let on = (age / BLINK_SECS * std::f32::consts::TAU * 2.0).cos() * 0.5 + 0.5;

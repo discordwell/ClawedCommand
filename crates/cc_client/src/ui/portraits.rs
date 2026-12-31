@@ -301,7 +301,7 @@ mod tests {
             Portrait::File(f) => panic!("{key} has art {f}"),
         };
         assert_eq!(letters_of("portrait_claude_lake"), "CL");
-        assert_eq!(letters_of("portrait_felix_human"), "F", "human is a variant tag");
+        assert_eq!(letters_of("portrait_somebody_human"), "S", "human is a variant tag");
     }
 
     /// Regression: Le Chat (before it had art) and Lorraine both showed an "L" tile, so the

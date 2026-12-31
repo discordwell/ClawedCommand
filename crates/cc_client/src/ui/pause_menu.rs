@@ -567,10 +567,8 @@ mod tests {
 
     /// The native app plus the HUD systems that read keys and clicks, wired
     /// the way UiPlugin wires them, a selected TheBox and a selected hisser.
-    fn hud_app() -> (App, Entity) {
-        use cc_core::components::{
-            AbilitySlots, Building, BuildingKind, Owner, Producer, Selected, UnitKind, UnitType,
-        };
+    fn hud_app() -> App {
+        use cc_core::components::{Building, BuildingKind, Owner, Producer, Selected};
         let mut app = native_app();
         app.add_plugins(AssetPlugin::default())
             .init_resource::<crate::ui::dialogue::DialogueState>()
@@ -586,17 +584,7 @@ mod tests {
             Producer,
             Selected,
         ));
-        let hisser = world
-            .spawn((
-                UnitType {
-                    kind: UnitKind::Hisser,
-                },
-                Owner { player_id: 0 },
-                AbilitySlots::from_abilities(cc_core::abilities::unit_abilities(UnitKind::Hisser)),
-                Selected,
-            ))
-            .id();
-        (app, hisser)
+        app
     }
 
     fn queued(app: &mut App) -> Vec<cc_core::commands::GameCommand> {
@@ -617,7 +605,7 @@ mod tests {
     #[test]
     fn hud_input_under_the_pause_menu_issues_no_orders() {
         use cc_core::commands::GameCommand;
-        let (mut app, _) = hud_app();
+        let mut app = hud_app();
         app.world_mut()
             .resource_mut::<crate::ui::dialogue::DialogueState>()
             .push_lines(&["One.", "Two."].map(|text| cc_core::mission::DialogueLine {
@@ -656,15 +644,16 @@ mod tests {
             "Space moved the dialogue under the menu"
         );
 
-        // Control: with the menu closed the same keys act.
+        // Control: with the menu closed the same keys act, and once. (Regression: the
+        // command card and the keyboard handler both listened for Q, so one press
+        // trained two units.)
         tap(&mut app, KeyCode::Escape);
         tap(&mut app, KeyCode::KeyQ);
-        assert!(
-            queued(&mut app)
-                .iter()
-                .any(|c| matches!(c, GameCommand::TrainUnit { .. })),
-            "Q trains with the menu closed"
-        );
+        let trained = queued(&mut app)
+            .iter()
+            .filter(|c| matches!(c, GameCommand::TrainUnit { .. }))
+            .count();
+        assert_eq!(trained, 1, "one press of Q trains one unit");
     }
 
     /// The menu's dimmed backdrop takes the pointer, so a click on a menu

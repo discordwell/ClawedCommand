@@ -6,6 +6,7 @@ pub mod box_select;
 pub mod building_gen;
 pub mod buildings;
 pub mod camera;
+pub mod crowd;
 pub mod cursor;
 pub mod death;
 pub mod fog;
@@ -149,6 +150,7 @@ impl Plugin for RenderPlugin {
             .add_systems(
                 Update,
                 (
+                    crowd::make_room,
                     animation::derive_anim_state,
                     animation::advance_animation,
                     units::turn_units,

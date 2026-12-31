@@ -56,8 +56,8 @@ pub fn begin_death(
         }
         if let Some(images) = images.as_ref() {
             commands.spawn((
-                Particle::moving(0.5, Vec2::Y * 8.0, 0.6, 1.5).fading(0.8, 0.0),
-                puff(images, Color::srgb(0.9, 0.86, 0.76), tween.size * 0.8),
+                Particle::moving(0.4, Vec2::Y * 6.0, 0.5, 1.2).fading(0.55, 0.0),
+                puff(images, Color::srgb(0.86, 0.8, 0.68), tween.size * 0.6),
                 Transform::from_translation(at.translation + Vec3::new(0.0, 5.0, 0.1)),
             ));
         }

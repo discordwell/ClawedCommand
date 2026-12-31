@@ -127,8 +127,8 @@ fn strike_effects(
             let side = if i % 2 == 0 { 1.0 } else { -1.0 };
             let speed = Vec2::new(side * (14.0 + 22.0 * scatter(*n + i)), 12.0);
             commands.spawn((
-                Particle::moving(0.38, speed, 0.5, 1.2).fading(0.75, 0.0),
-                puff(&images, DUST, 9.0 + 6.0 * hard),
+                Particle::moving(0.34, speed, 0.5, 1.1).fading(0.55, 0.0),
+                puff(&images, DUST, 7.0 + 5.0 * hard),
                 Transform::from_translation(
                     (at.translation.truncate() + Vec2::new(side * 6.0, 4.0))
                         .extend(at.translation.z + 0.002),
@@ -177,11 +177,18 @@ fn smoke_from_ruins(
     }
 }
 
-/// A number that rises from a unit and fades.
+/// A number that rises from a unit and fades. Blows that follow soon are added
+/// to it, so a unit has one number, not a pile.
 #[derive(Component)]
-struct Number(f32);
+struct Number {
+    of: Entity,
+    age: f32,
+    damage: f32,
+}
 
-const NUMBER_SECS: f32 = 0.7;
+const NUMBER_SECS: f32 = 0.8;
+/// While a number is younger than this, further damage goes into it.
+const ADD_UP_SECS: f32 = 0.55;
 /// Numbers are for following one fight. In a crowd they are noise.
 const MAX_NUMBERS: usize = 8;
 const FEW: usize = 3;
@@ -194,7 +201,7 @@ fn damage_numbers(
     units: Query<(&Transform, &Owner, &TweenState, &UnitArt)>,
     selected: Query<(&Owner, Option<&AttackTarget>), With<Selected>>,
     leaders: Query<(&Owner, &UnitArt, Option<&AttackTarget>)>,
-    present: Query<(), With<Number>>,
+    mut present: Query<(&mut Number, &mut Text2d)>,
 ) {
     let mut room = MAX_NUMBERS.saturating_sub(present.iter().count());
     for hit in hits.read() {
@@ -213,7 +220,18 @@ fn damage_numbers(
             });
             hero || (selected.iter().count() <= FEW && selected.iter().any(|(_, t)| fought(t)))
         };
-        if !shown || room == 0 || hit.damage < 1.0 {
+        if !shown {
+            continue;
+        }
+        let running = present
+            .iter_mut()
+            .find(|(n, _)| n.of == hit.unit && n.age < ADD_UP_SECS);
+        if let Some((mut number, mut text)) = running {
+            number.damage += hit.damage;
+            text.0 = format!("{:.0}", number.damage);
+            continue;
+        }
+        if room == 0 {
             continue;
         }
         room -= 1;
@@ -222,15 +240,14 @@ fn damage_numbers(
         } else {
             Color::srgb(1.0, 0.95, 0.6)
         };
-        let side = if (hit.unit.index_u32() + present.iter().count() as u32) % 2 == 0 { 9.0 } else { -9.0 };
         commands.spawn((
-            Number(0.0),
+            Number { of: hit.unit, age: 0.0, damage: hit.damage },
             Text2d::new(format!("{:.0}", hit.damage)),
             TextFont { font_size: 26.0, ..default() },
             TextColor(color),
             bevy::sprite::Text2dShadow { offset: Vec2::new(2.5, -2.5), color: Color::BLACK },
             Transform::from_translation(
-                at.translation + Vec3::new(side, tween.size * 1.3, 0.6),
+                at.translation + Vec3::new(tween.size * 0.55, tween.size * 1.1, 0.6),
             )
             .with_scale(Vec3::splat(0.6)),
         ));
@@ -243,13 +260,13 @@ fn drift_numbers(
     mut numbers: Query<(Entity, &mut Number, &mut Transform, &mut TextColor)>,
 ) {
     for (entity, mut number, mut transform, mut color) in numbers.iter_mut() {
-        number.0 += time.delta_secs();
-        let t = number.0 / NUMBER_SECS;
+        number.age += time.delta_secs();
+        let t = number.age / NUMBER_SECS;
         if t >= 1.0 {
             commands.entity(entity).despawn();
             continue;
         }
-        transform.translation.y += 34.0 * (1.0 - t) * time.delta_secs();
+        transform.translation.y += 26.0 * (1.0 - t) * time.delta_secs();
         color.0.set_alpha(1.0 - ((t - 0.55) / 0.45).max(0.0));
     }
 }

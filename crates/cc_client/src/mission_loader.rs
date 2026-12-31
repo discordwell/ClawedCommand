@@ -37,7 +37,7 @@ use crate::ui::debrief::DebriefState;
 use crate::ui::dialogue::DialogueState;
 
 /// Camera zoom used when a mission starts (no cutscene override).
-const MISSION_CAMERA_ZOOM: f32 = 1.2;
+const MISSION_CAMERA_ZOOM: f32 = 1.0;
 
 /// Where the definition of a mission to start comes from.
 #[derive(Debug, Clone)]

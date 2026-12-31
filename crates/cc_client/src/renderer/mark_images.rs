@@ -93,7 +93,7 @@ pub fn make_mark_images(mut commands: Commands, mut images: ResMut<Assets<Image>
         ring: add(&|p| {
             let r = p.length();
             let line = rimmed(band(r, 0.86, 0.065), 0.045);
-            let middle = 0.34 * cover(r - 0.86);
+            let middle = 0.5 * cover(r - 0.86);
             (if line.1 > middle { line.0 } else { 1.0 }, line.1.max(middle))
         }),
         select: add(&|p| {
@@ -117,8 +117,8 @@ pub fn make_mark_images(mut commands: Commands, mut images: ResMut<Assets<Image>
             } else {
                 Vec2::new(p.x, p.y.abs())
             };
-            let head = (q.x.abs() * 0.83 + (0.42 - q.y) * 0.56).max(q.y - 0.8);
-            rimmed(head, 0.05)
+            let head = (q.x.abs() * 0.8 + (0.3 - q.y) * 0.6).max(q.y - 0.86);
+            rimmed(head, 0.06)
         }),
         cross: add(&|p| {
             let r = p.length();
