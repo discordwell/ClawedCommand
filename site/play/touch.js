@@ -51,11 +51,16 @@ export function touchAsMouse(canvas) {
     clearTimeout(timer);
     if (fingers.size === 1) {
       send('pointermove', finger.x, finger.y, -1, 0);
-      timer = setTimeout(() => {
-        finger.done = true;
-        send('pointerdown', finger.x, finger.y, 2, 2);
-        send('pointerup', finger.x, finger.y, 2, 0);
-      }, LONG_PRESS_MS);
+      // When a picture takes long, the timer comes before a lift that has long
+      // happened. Let what is waiting come in first, then see.
+      timer = setTimeout(() => requestAnimationFrame(() => {
+        timer = setTimeout(() => {
+          if (fingers.get(e.pointerId) !== finger || finger.done || pressed) return;
+          finger.done = true;
+          send('pointerdown', finger.x, finger.y, 2, 2);
+          requestAnimationFrame(() => requestAnimationFrame(() => send('pointerup', finger.x, finger.y, 2, 0)));
+        }, 0);
+      }), LONG_PRESS_MS);
     } else if (fingers.size === 2) {
       for (const f of fingers.values()) f.done = true;
       if (pressed) {
@@ -105,9 +110,10 @@ export function touchAsMouse(canvas) {
     if (!finger || finger.done) return;
     if (!pressed) send('pointerdown', finger.x, finger.y, 0, 1);
     pressed = false;
-    // The game reads presses once a picture; a press and a release within one
-    // picture would be lost.
-    setTimeout(() => send('pointerup', finger.x, finger.y, 0, 0), 50);
+    // The game reads the button once a picture. A press and a release within
+    // one picture would be lost, so let a whole picture pass in between.
+    const { x, y } = finger;
+    requestAnimationFrame(() => requestAnimationFrame(() => send('pointerup', x, y, 0, 0)));
   };
   canvas.addEventListener('pointerup', lift, { capture: true });
   canvas.addEventListener('pointercancel', lift, { capture: true });

@@ -5,7 +5,9 @@ use cc_agent::AgentPlugin;
 use cc_client::mission_loader::{
     MissionEntry, MissionLoaderPlugin, MissionRequest, MissionSource, PendingMissionRequest,
 };
-use cc_client::{cutscene, dream, explore, input, loading, renderer, setup, showcase, skirmish, ui, voice_demo};
+use cc_client::{
+    audio, cutscene, dream, explore, input, loading, renderer, setup, showcase, skirmish, ui, voice_demo,
+};
 use cc_sim::SimPlugin;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 #[cfg(feature = "native")]
@@ -114,6 +116,9 @@ fn main() {
         visible: !background,
         #[cfg(target_arch = "wasm32")]
         canvas: Some("#game-canvas".into()),
+        // Fill the page, whatever its size, and follow it when it changes.
+        #[cfg(target_arch = "wasm32")]
+        fit_canvas_to_parent: true,
         ..default()
     };
     #[cfg(not(target_arch = "wasm32"))]
@@ -136,7 +141,7 @@ fn main() {
             })
             .set(ImagePlugin::default_nearest()),
     )
-    .insert_resource(ClearColor(Color::srgb(0.06, 0.06, 0.10)));
+    .insert_resource(ClearColor(Color::srgb(0.085, 0.105, 0.140)));
 
     #[cfg(not(target_arch = "wasm32"))]
     match &demo_mode {
@@ -198,11 +203,12 @@ fn main() {
         .add_plugins(explore::ExplorePlugin)
         .add_plugins(loading::LoadingPlugin)
         .add_plugins(skirmish::SkirmishPlugin)
+        .add_plugins(audio::SoundPlugin)
         .add_systems(
             PreStartup,
             setup::setup_game
                 .after(renderer::unit_gen::generate_unit_sprites)
-                .after(renderer::resource_nodes::generate_resource_sprites),
+                .after(renderer::resource_nodes::load_resource_sprites),
         )
         .add_systems(
             Update,

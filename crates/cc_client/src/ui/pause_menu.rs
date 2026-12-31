@@ -110,6 +110,15 @@ pub fn spawn_pause_menu(mut commands: Commands) {
                             },
                         ));
                 }
+                panel
+                    .spawn(Node {
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        row_gap: Val::Px(4.0),
+                        margin: UiRect::top(Val::Px(12.0)),
+                        ..default()
+                    })
+                    .with_children(crate::audio::volume::spawn_controls);
             });
         });
 }

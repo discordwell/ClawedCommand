@@ -6,11 +6,12 @@ use cc_core::components::{
     Building, CursorGridPos, Owner, Position, Producer, ResourceDeposit, Selected,
     UnitType,
 };
-use cc_core::coords::{ScreenPos, screen_to_world};
+use cc_core::map::GameMap;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::resources::{CommandQueue, MapResource};
 
 use crate::LOCAL_PLAYER;
+use crate::renderer::ground::relief::{on_ground, pick, tile_at};
 use crate::renderer::minimap::MinimapClickConsumed;
 
 use super::{DoubleClickState, DragSelectState, InputMode, PlacementPreview};
@@ -85,13 +86,8 @@ pub fn handle_mouse_input(
         return;
     };
 
-    // Bevy world has Y-up, our isometric has Y-down, so flip Y for screen_to_world
-    let iso_world = screen_to_world(ScreenPos {
-        x: world_pos.x,
-        y: -world_pos.y,
-    });
-
-    let cursor_grid = iso_world.to_grid();
+    let iso_world = pick(&map_res.map, world_pos);
+    let cursor_grid = tile_at(iso_world);
 
     // --- Explore scenes: left-click walks the hero; no RTS mouse at all ---
     if let Some(mut explore) = explore.filter(|e| e.is_scene) {
@@ -166,7 +162,7 @@ pub fn handle_mouse_input(
                 .map(|(entity, _, _, _, _)| EntityId(entity.to_bits()))
                 .collect();
             if !selected_ids.is_empty() {
-                let target = iso_world.to_grid();
+                let target = tile_at(iso_world);
                 state.cmd_queue.push(GameCommand::AttackMove {
                     unit_ids: selected_ids,
                     target,
@@ -185,7 +181,7 @@ pub fn handle_mouse_input(
                 .map(|(entity, _, _, _, _)| EntityId(entity.to_bits()))
                 .collect();
             if !selected_ids.is_empty() {
-                let target = iso_world.to_grid();
+                let target = tile_at(iso_world);
                 state.cmd_queue.push(GameCommand::Move {
                     unit_ids: selected_ids,
                     target,
@@ -230,7 +226,7 @@ pub fn handle_mouse_input(
                     if owner.player_id != LOCAL_PLAYER {
                         continue;
                     }
-                    let unit_screen = unit_to_viewport(pos, camera, camera_transform);
+                    let unit_screen = unit_to_viewport(&map_res.map, pos, camera, camera_transform);
                     if let Some(sp) = unit_screen
                         && sp.x >= min_x
                         && sp.x <= max_x
@@ -290,7 +286,7 @@ pub fn handle_mouse_input(
                                 continue;
                             }
                             // Only units actually visible in the viewport
-                            if let Some(vp) = unit_to_viewport(pos, camera, camera_transform)
+                            if let Some(vp) = unit_to_viewport(&map_res.map, pos, camera, camera_transform)
                                 && vp.x >= 0.0
                                 && vp.x <= win_w
                                 && vp.y >= 0.0
@@ -435,7 +431,7 @@ pub fn handle_mouse_input(
         }
 
         // Default: right-click on ground → Move
-        let target = iso_world.to_grid();
+        let target = tile_at(iso_world);
         state.cmd_queue.push(GameCommand::Move {
             unit_ids: selected_ids,
             target,
@@ -449,6 +445,7 @@ pub fn handle_mouse_input(
 pub fn update_cursor_grid_pos(
     window: Single<&Window>,
     camera_q: Single<(&Camera, &GlobalTransform), With<Camera2d>>,
+    map_res: Res<MapResource>,
     mut cursor_grid: ResMut<CursorGridPos>,
 ) {
     let Some(cursor_pos) = window.cursor_position() else {
@@ -460,11 +457,7 @@ pub fn update_cursor_grid_pos(
         cursor_grid.pos = None;
         return;
     };
-    let iso_world = screen_to_world(ScreenPos {
-        x: world_pos.x,
-        y: -world_pos.y,
-    });
-    cursor_grid.pos = Some(iso_world.to_grid());
+    cursor_grid.pos = Some(tile_at(pick(&map_res.map, world_pos)));
 }
 
 /// Distance between a Position and a WorldPos in world units.
@@ -480,13 +473,11 @@ fn world_dist(pos: &Position, iso_world: &cc_core::coords::WorldPos) -> f32 {
 
 /// Convert a unit's world position to viewport (screen) coordinates.
 fn unit_to_viewport(
+    map: &GameMap,
     pos: &Position,
     camera: &Camera,
     camera_transform: &GlobalTransform,
 ) -> Option<Vec2> {
-    use cc_core::coords::world_to_screen;
-
-    let screen = world_to_screen(pos.world);
-    let bevy_world = Vec3::new(screen.x, -screen.y, 0.0);
+    let bevy_world = on_ground(map, pos.world).extend(0.0);
     camera.world_to_viewport(camera_transform, bevy_world).ok()
 }

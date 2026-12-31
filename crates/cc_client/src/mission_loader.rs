@@ -30,7 +30,8 @@ use crate::cutscene::CutsceneCamera;
 use crate::dream::DreamEntity;
 use crate::dream_strait::StraitInput;
 use crate::input::InputMode;
-use crate::renderer::{fog, minimap, props, projectiles, rally_flag, tilemap, vfx, voice_ping};
+use crate::renderer::ground::{self, MapVisual};
+use crate::renderer::{fog, minimap, projectiles, rally_flag, vfx, voice_ping};
 use crate::ui::act_title_card::ActTitleTimer;
 use crate::ui::briefing::BriefingTypewriter;
 use crate::ui::debrief::DebriefState;
@@ -384,7 +385,7 @@ fn mission_player_resources(mission: &MissionDefinition) -> PlayerResources {
 // ---------------------------------------------------------------------------
 
 /// Despawn everything that belongs to the running mission or skirmish: sim
-/// entities (anything with a `Position`), tiles, props, fog, the minimap,
+/// entities (anything with a `Position`), the ground, trees, fog, the minimap,
 /// dream and strait scenery, projectiles and effects. UI, cameras and windows
 /// stay.
 pub fn teardown_world(world: &mut World) {
@@ -393,10 +394,7 @@ pub fn teardown_world(world: &mut World) {
         Without<ChildOf>,
         Or<(
             With<Position>,
-            With<tilemap::TileSprite>,
-            With<tilemap::CliffShadow>,
-            With<props::Prop>,
-            With<fog::FogOverlay>,
+            With<MapVisual>,
             With<minimap::MinimapNode>,
             With<DreamEntity>,
             With<vfx::Particle>,
@@ -411,7 +409,6 @@ pub fn teardown_world(world: &mut World) {
     let mut child_query = world.query_filtered::<(Entity, &ChildOf), Or<(
         With<Position>,
         With<DreamEntity>,
-        With<props::Prop>,
     )>>();
     let children: Vec<(Entity, Entity)> = child_query
         .iter(world)
@@ -472,32 +469,20 @@ fn clear_demo_extras(world: &mut World) {
     reset_if_present::<cc_agent::script_registry::ScriptRegistry>(world);
 }
 
-/// Rebuild the tilemap, props, fog and minimap from `MapResource`. Skipped
-/// when the render assets are absent (a bare headless world).
+/// Draw the ground, fog and minimap for the map in `MapResource`. Skipped when
+/// the render assets are absent (a bare headless world).
 fn rebuild_world_visuals(world: &mut World) {
-    if !world.contains_resource::<Assets<Mesh>>()
-        || !world.contains_resource::<Assets<ColorMaterial>>()
-    {
+    if !world.contains_resource::<ground::GroundNoise>() {
         return;
     }
     let results = [
-        world.run_system_once(tilemap::spawn_tilemap).err(),
-        world.run_system_once(props::spawn_props).err(),
-        world.run_system_once(fog::init_fog).err(),
-        world.run_system_once(fog::spawn_fog_overlays).err(),
+        world.run_system_once(ground::spawn_ground).err(),
+        world.run_system_once(ground::scatter::spawn_scatter).err(),
+        world.run_system_once(fog::spawn_fog).err(),
+        world.run_system_once(minimap::setup_minimap).err(),
     ];
     for e in results.into_iter().flatten() {
         warn!("World rebuild step failed: {e}");
-    }
-    if world.contains_resource::<AssetServer>()
-        && let Err(e) = world.run_system_once(props::spawn_wall_props)
-    {
-        warn!("Wall props failed: {e}");
-    }
-    if world.contains_resource::<Assets<Image>>()
-        && let Err(e) = world.run_system_once(minimap::setup_minimap)
-    {
-        warn!("Minimap failed: {e}");
     }
 }
 
@@ -576,6 +561,10 @@ mod tests {
             .init_asset::<Mesh>()
             .init_asset::<ColorMaterial>()
             .init_asset::<Image>()
+            .init_asset::<ground::GroundMaterial>()
+            .init_asset::<fog::FogMaterial>()
+            .insert_resource(ground::GroundNoise(Handle::default()))
+            .init_resource::<ClearColor>()
             .add_plugins(cc_sim::SimPlugin)
             .add_plugins(MissionLoaderPlugin)
             .init_resource::<fog::FogOfWar>()
@@ -600,8 +589,7 @@ mod tests {
     fn mission_entities(world: &mut World) -> HashSet<Entity> {
         let mut q = world.query_filtered::<Entity, Or<(
             With<Position>,
-            With<tilemap::TileSprite>,
-            With<fog::FogOverlay>,
+            With<MapVisual>,
             With<minimap::MinimapNode>,
         )>>();
         q.iter(world).collect()
@@ -650,11 +638,7 @@ mod tests {
 
             let map = &world.resource::<MapResource>().map;
             assert_eq!((map.width, map.height), (w, h), "{id}: map size");
-            assert_eq!(
-                count::<With<tilemap::TileSprite>>(world),
-                (w * h) as usize,
-                "{id}: one tile sprite per map tile"
-            );
+            assert!(count::<With<MapVisual>>(world) > 0, "{id}: the map is drawn");
             assert_eq!(world.resource::<SimClock>().tick, 0, "{id}: clock");
             assert_eq!(*world.resource::<GameState>(), GameState::Playing, "{id}");
             assert!(!world.resource::<DialogueState>().active, "{id}: dialogue leaked");

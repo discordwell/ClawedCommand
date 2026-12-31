@@ -3,7 +3,7 @@ use bevy::prelude::*;
 use cc_core::components::{Position, Projectile, ProjectileKind, Velocity};
 use cc_core::coords::{depth_z, world_to_screen};
 use cc_core::math::FIXED_ZERO;
-use cc_core::terrain::ELEVATION_PIXEL_OFFSET;
+use super::ground::relief::height_at;
 use cc_sim::resources::MapResource;
 
 use crate::renderer::projectile_assets::{ProjectileSprites, kind_color, kind_size, kind_to_index};
@@ -54,8 +54,7 @@ pub fn sync_projectile_sprites(
 ) {
     for (pos, vel, mut transform) in query.iter_mut() {
         let screen = world_to_screen(pos.world);
-        let grid = pos.world.to_grid();
-        let elevation_offset = map_res.map.elevation_at(grid) as f32 * ELEVATION_PIXEL_OFFSET;
+        let elevation_offset = height_at(&map_res.map, pos.world);
         transform.translation.x = screen.x;
         transform.translation.y = -screen.y + elevation_offset;
         // Projectiles render above units
