@@ -2,8 +2,20 @@
 //! parsed the way the game parses it. A misheard name must never become an
 //! order for more units than the speaker named, and a parser change must not
 //! quietly lose a transcript that used to become the intended command.
+//!
+//! The game reads speech with `words::read_heard`, which asks the careful
+//! grammar about every sentence that does not read cleanly; the last test
+//! holds the whole of it to the same rule, unit by unit.
 
-use cc_voice::intent::parse_voice_text;
+use cc_core::commands::EntityId;
+use cc_core::components::UnitKind;
+use cc_core::coords::GridPos;
+use cc_core::map::GameMap;
+use cc_voice::intent::{CATGPT_ROSTER, parse_voice_text};
+use cc_voice::words::act::{Listening, Memory, carry_out};
+use cc_voice::words::field::{Field, Unit};
+use cc_voice::words::read::Said;
+use cc_voice::words::read_heard;
 
 const HEARD: &str = include_str!("../bench/heard.tsv");
 
@@ -82,5 +94,61 @@ fn recorded_transcripts_never_widen_and_keep_parsing() {
         }
     }
     assert!(rows > 300, "bench/heard.tsv has only {rows} rows");
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// Two of every unit of the roster and three enemies.
+fn field() -> Field {
+    let mut field = Field::new(GameMap::new(64, 64));
+    let unit = |id: u64, kind: UnitKind, at: GridPos| Unit {
+        id: EntityId(id),
+        kind,
+        hero: None,
+        at,
+        hp: 50.0,
+        max_hp: 100.0,
+        seen: true,
+        selected: false,
+        busy: false,
+        abilities: vec![],
+    };
+    for (i, kind) in CATGPT_ROSTER.iter().flat_map(|k| [*k, *k]).enumerate() {
+        field.mine.push(unit(i as u64 + 1, kind, GridPos::new(10 + i as i32, 20)));
+    }
+    for i in 0..3 {
+        field.foes.push(unit(100 + i, UnitKind::Nuisance, GridPos::new(40, 20 + i as i32)));
+    }
+    field.groups[1] = vec![EntityId(1), EntityId(2)];
+    field.groups[2] = vec![EntityId(3), EntityId(4)];
+    field
+}
+
+/// How many units the words send somewhere.
+fn units_sent(heard: &str, field: &Field) -> usize {
+    let Said::Orders(clauses) = read_heard(heard, field).said else { return 0 };
+    let outcome = carry_out(&clauses, field, &mut Memory::default(), Listening::All);
+    let mut ids: Vec<u64> =
+        outcome.results.iter().filter_map(|r| r.as_ref().ok()).flat_map(|d| &d.who.ids).map(|id| id.0).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    ids.len()
+}
+
+#[test]
+fn no_transcript_sends_more_units_than_the_speaker_named() {
+    let field = field();
+    let mut problems = Vec::new();
+    for line in HEARD.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()) {
+        let mut cols = line.split('\t');
+        let (Some(heard), Some(intended)) = (cols.next(), cols.next()) else { panic!("bad row: {line:?}") };
+        // Everyone or the army was meant: nothing is wider.
+        if breadth(intended) >= 2 {
+            continue;
+        }
+        let sent = units_sent(heard, &field);
+        if sent > 2 {
+            problems.push(format!("{heard:?} sent {sent} units, meant {intended:?}"));
+        }
+    }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }

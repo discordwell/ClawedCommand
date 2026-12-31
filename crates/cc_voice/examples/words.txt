@@ -1,0 +1,166 @@
+# act1_m1_pond_defense: Four nuisances, two hissers, Kelpie and Patches hold three ponds.
+attack
+all attack!
+kill them all
+charge
+hissers attack
+nuisances attack the hisser
+attack the nearest one
+kill the leader
+focus the big one
+Kelpie, attack
+everyone except Kelpie attack
+two nuisances go to the pond
+go to the ruins
+go to the north pond
+go to the middle
+go left
+go north-east
+come here
+hissers to the woods
+Kelpie go to the pond
+send Patches to the ruins
+move the hissers back
+retreat
+fall back!
+run away
+pull the hurt ones back
+hold
+hold position
+don't move
+stop
+guard the pond
+hold the pond with the hissers
+protect Kelpie
+everyone protect Kelpie
+follow Kelpie
+follow me
+spread out
+regroup
+scout ahead
+send someone to scout the ruins
+flank left
+flank them from the right
+hide in the forest
+patrol
+hissers hold here and nuisances attack
+take the pond, then hold it
+go to the ruins and hold
+hissers left, nuisances right
+if anyone is hurt, pull them back
+attack when they come
+when they get close, charge
+in ten seconds, attack
+hissers attack the big one while nuisances guard Kelpie
+half of you go to the pond, the rest stay here
+use zoomies
+hairball them
+make group one hissers
+select the hissers
+group two
+never mind
+what can you do
+help
+what should I do?
+how many do we have
+how many are they
+where are they
+where is Kelpie?
+how is Kelpie doing?
+what is a hisser?
+who are you
+hello
+thanks
+good job
+lol
+can you please tell the hissers to attack the nearest enemy
+ok now everybody run to the pond please
+i want the nuisances to go to the forest
+atack the hiser
+nuisnces go to teh pond
+the zebras attack
+attack the zebras
+build a cat tree
+train a hisser
+gather food
+make me a sandwich
+world domination
+chonks attack
+# act1_m3_counter_raid: Felix has sent chonks along; a river with a bridge lies ahead.
+chonks attack
+chonks in front, hissers behind them
+cross the river
+go over the bridge
+hold the bridge
+chonks hold the bridge, everyone else attack
+send the chonks to the bridge and the hissers to the woods
+Felix, attack
+protect Felix with the hissers
+use the chonks to block the bridge
+chonks loaf
+two chonks attack, the others hold
+three of the nuisances follow Patches
+attack their base
+where is the bridge
+what is a chonk
+# skirmish: A base, four workers, six fighters, 600 food and 120 GPU.
+gather food
+workers gather gpu
+everyone gather food
+build a cat tree
+build a fish market near the pond
+build two litter boxes
+build a barracks and a tower
+build a rookery
+train a hisser
+train three hissers
+make two chonks
+keep training hissers
+stop training
+more workers
+train a rookclaw
+train a mech commander
+research claws
+upgrade armor
+attack their base
+guard our base
+come home
+go home
+idle workers build a tower
+rally at the middle
+everyone attack
+how much food do we have
+what units can i build
+reinforcements
+# skirmish of mice: The same words for another army.
+attack
+swarmers attack
+build a barracks
+build a fish market
+train two swarmers
+gather food
+nibblets gather food
+mice, attack the enemy base
+research speed
+# skirmish of crows: And another.
+rookclaws attack
+sentinels scout north
+train a scout
+build a tower
+# act1_m1_pond_defense (heard): The careful path: a word that may be a misheard name stops the order.
+hissers attack
+Hissers, attack!
+hisers attack
+this is attack
+now let's move east
+hold, let's gather
+toddlers attack
+hissers go to the pond
+Kelpie, go to the ruins
+two attack
+everyone except the hissers attack
+select all hisons
+the attack
+hissers hold here and nuisances attack
+protect Kelpie
+retreat

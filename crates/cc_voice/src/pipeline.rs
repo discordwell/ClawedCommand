@@ -308,7 +308,7 @@ pub fn poll_pipeline(
                 if text.is_empty() {
                     outcomes.write(VoiceOutcome::not_caught(""));
                 } else {
-                    commands.write(VoiceCommandEvent { text });
+                    commands.write(VoiceCommandEvent::heard(text));
                 }
             }
             PipelineEvent::NoSpeech => {
