@@ -15,7 +15,7 @@ use bevy::ui::UiGlobalTransform;
 use bevy::window::PrimaryWindow;
 
 use cc_core::components::{Dead, HeroIdentity, Owner, Position};
-use cc_core::coords::{GridPos, WorldPos, world_to_screen};
+use cc_core::coords::{GridPos, WorldPos};
 use cc_core::math::Fixed;
 use cc_sim::resources::MapResource;
 

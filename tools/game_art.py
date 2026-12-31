@@ -12,7 +12,7 @@ reduced to 256 colours, which these flat drawings do not show.
 import sys
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageChops, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
 ORIGINALS = ROOT / "tools/asset_pipeline/originals"
@@ -28,13 +28,26 @@ def premultiplied_resize(img: Image.Image, size: tuple[int, int]) -> Image.Image
     return img.convert("RGBa").resize(size, Image.LANCZOS).convert("RGBA")
 
 
+def without_white_card(img: Image.Image) -> Image.Image:
+    """Clear a plain white background, from the corners inwards."""
+    corners = [(0, 0), (img.width - 1, 0), (0, img.height - 1), (img.width - 1, img.height - 1)]
+    if any(min(img.getpixel(c)) < 245 for c in corners):
+        return img
+    marked = img.convert("RGB")
+    for corner in corners:
+        ImageDraw.floodfill(marked, corner, (255, 0, 255), thresh=40)
+    card = ImageChops.difference(marked, Image.new("RGB", img.size, (255, 0, 255))).convert("L")
+    img.putalpha(card.point(lambda v: 255 if v else 0))
+    return img
+
+
 def main() -> int:
     for name, out_dir, factor in JOBS:
         out_dir.mkdir(parents=True, exist_ok=True)
         before = after = 0
         files = sorted((ORIGINALS / name).glob("*.png"))
         for src in files:
-            img = Image.open(src).convert("RGBA")
+            img = without_white_card(Image.open(src).convert("RGBA"))
             small = premultiplied_resize(
                 img, (round(img.width / factor), round(img.height / factor))
             )

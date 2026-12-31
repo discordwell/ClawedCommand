@@ -22,6 +22,7 @@ pub mod probe;
 pub mod renderer;
 pub mod setup;
 pub mod showcase;
+pub mod skirmish;
 pub mod ui;
 pub mod voice_demo;
 #[cfg(feature = "native")]

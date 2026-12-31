@@ -35,7 +35,7 @@ jobs:
       - name: Install the web tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y brotli
+          sudo apt-get install -y brotli pngquant
           version=$(grep -A1 'name = "wasm-bindgen"' Cargo.lock | sed -n 's/version = "\(.*\)"/\1/p')
           curl -sSfL "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$version/wasm-bindgen-$version-x86_64-unknown-linux-musl.tar.gz" \
             | sudo tar xz -C /usr/local/bin --strip-components=1
@@ -55,7 +55,7 @@ jobs:
           echo "$SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -p 41022 -H 15.204.59.61 >> ~/.ssh/known_hosts 2>/dev/null
-          rsync -az --delete \
+          rsync -az --delete --exclude=downloads/ \
             -e "ssh -p 41022 -i ~/.ssh/deploy_key" \
             dist/ ubuntu@15.204.59.61:/opt/clawed/site/
           rm -f ~/.ssh/deploy_key
@@ -91,7 +91,7 @@ jobs:
           echo "$SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -p 41022 -H 15.204.59.61 >> ~/.ssh/known_hosts 2>/dev/null
-          rsync -az --delete \
+          rsync -az --delete --exclude=downloads/ \
             -e "ssh -p 41022 -i ~/.ssh/deploy_key" \
             dist/ ubuntu@15.204.59.61:/opt/clawed/site/
           rm -f ~/.ssh/deploy_key

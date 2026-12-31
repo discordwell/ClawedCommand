@@ -3,7 +3,6 @@
 
 Usage:
     python3 tools/gen_city_sprites.py          # writes assets/sprites/city/*.png and
-                                               # assets/sprites/heroes/lorraine_{idle,walk}.png
 
 Everything is drawn from flat-shaded isometric boxes and simple shapes, in the spirit of
 the procedural terrain tiles (crates/cc_client/src/renderer/tile_gen.rs). Real art can
@@ -690,63 +689,6 @@ SHOE = rgb("f4f1ea")
 LINE = rgb("2a1d17")
 
 
-def lorraine_frame(step: float) -> Image.Image:
-    """Lorraine facing the viewer, chibi like the other hero sprites. `step` in -1..1 swings
-    the legs for the walk cycle."""
-    c = Canvas(128, 128, ground=(64, 116))
-    d = c
-    cx = 64
-    d.ellipse(cx, 116, 20, 5, (0, 0, 0, 70))
-    # Legs.
-    for side in (-1, 1):
-        off = side * step * 5
-        x = cx + side * 7
-        d.rect(x - 5, 84 + max(0, -off), x + 5, 110 - max(0, off), JEANS, LINE)
-        d.ellipse(x + side * 1, 111 - max(0, off), 7, 4, SHOE, LINE)
-    # Long coat.
-    coat = [(cx - 20, 58), (cx + 20, 58), (cx + 24, 96), (cx - 24, 96)]
-    d.d.polygon([(x * SS, y * SS) for x, y in coat], fill=COAT, outline=LINE, width=SS)
-    d.line([(cx, 62), (cx, 96)], shade(COAT, 0.6), 1.5)
-    for y in (70, 80):
-        d.ellipse(cx + 4, y, 1.8, 1.8, shade(COAT, 0.5))
-    # Arms.
-    for side in (-1, 1):
-        sw = -side * step * 4
-        x = cx + side * 22
-        d.d.polygon([((x - 5) * SS, 60 * SS), ((x + 5) * SS, 60 * SS), ((x + 4 + sw) * SS, 88 * SS), ((x - 4 + sw) * SS, 88 * SS)], fill=shade(COAT, 0.92), outline=LINE)
-        d.ellipse(x + sw, 90, 4, 4, SKIN, LINE)
-    # Scarf.
-    d.rect(cx - 13, 54, cx + 13, 62, SCARF, LINE)
-    d.rect(cx + 4, 60, cx + 11, 76, SCARF, LINE)
-    # Hair behind the head, long past the shoulders.
-    d.ellipse(cx, 34, 24, 24, HAIR, LINE)
-    d.rect(cx - 22, 34, cx + 22, 64, HAIR)
-    d.line([(cx - 22, 34), (cx - 22, 64)], LINE, 1)
-    d.line([(cx + 22, 34), (cx + 22, 64)], LINE, 1)
-    # Face.
-    d.ellipse(cx, 38, 17, 18, SKIN, LINE)
-    # Fringe swept to one side.
-    d.d.polygon([((cx - 18) * SS, 30 * SS), ((cx + 16) * SS, 22 * SS), ((cx + 10) * SS, 16 * SS), ((cx - 14) * SS, 18 * SS)], fill=HAIR)
-    # Half-closed eyes: she has seen this before.
-    for side in (-1, 1):
-        ex = cx + side * 7
-        d.line([(ex - 4, 39), (ex + 4, 39)], LINE, 2)
-        d.line([(ex - 4, 37), (ex + 4, 36.5)], shade(HAIR, 0.8), 1)
-    d.line([(cx - 3, 48), (cx + 4, 47)], rgb("a0524a"), 1.5)
-    d.ellipse(cx - 11, 44, 3, 1.8, (230, 140, 120, 90))
-    d.ellipse(cx + 11, 44, 3, 1.8, (230, 140, 120, 90))
-    return c.img.resize((128, 128), Image.LANCZOS)
-
-
-def lorraine():
-    HEROES.mkdir(parents=True, exist_ok=True)
-    lorraine_frame(0.0).save(HEROES / "lorraine_idle.png")
-    sheet = Image.new("RGBA", (512, 128), (0, 0, 0, 0))
-    for i, step in enumerate((0.0, 1.0, 0.0, -1.0)):
-        sheet.paste(lorraine_frame(step), (i * 128, 0))
-    sheet.save(HEROES / "lorraine_walk.png")
-
-
 # ---------------------------------------------------------------------------
 # Full-screen card pictures (1280 x 720): the video fragments, the end cards, the
 # match cut, the striver ad. Shown by `Card(text: ..., image: ...)`.
@@ -1101,7 +1043,6 @@ def main():
     ]:
         name, fn, *up = entry
         prop(name, fn, up=up[0] if up else 78)
-    lorraine()
     cards()
     print(f"wrote {len(list(CITY.glob('*.png')))} city sprites and Lorraine")
 
