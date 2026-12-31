@@ -26,6 +26,9 @@ if [ "$out" = wasm-release ]; then
     dist/play/cc_client_bg.wasm -o dist/play/cc_client_bg.wasm
 fi
 
+sed -i.bak "s/^const PROGRAM_BYTES = .*/const PROGRAM_BYTES = $(wc -c < dist/play/cc_client_bg.wasm | tr -d ' ');/" \
+  dist/play/play.js && rm dist/play/play.js.bak
+
 # The art the game loads. Missions and the UI font are inside the program.
 mkdir -p dist/play/assets
 cp -r assets/sprites assets/portraits dist/play/assets/

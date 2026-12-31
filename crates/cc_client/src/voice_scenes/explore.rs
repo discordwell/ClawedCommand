@@ -610,10 +610,9 @@ mod tests {
     use cc_voice::events::VoiceCommandEvent;
     use cc_voice::grammar::route_voice_intents;
 
+    /// A small office of its own, so that the real base may change.
     fn office() -> ExploreScene {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../assets/campaign/scenes/dream_office.ron");
-        ron::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+        ron::from_str(include_str!("../../tests/fixtures/office_scene.ron")).unwrap()
     }
 
     fn hit(g: &SceneGrammar, text: &str) -> (String, Vec<(String, String)>) {
@@ -753,7 +752,8 @@ mod tests {
     /// runtime, its map, Kell at `hero`, and the voice systems.
     fn office_world(hero: GridPos) -> (World, Schedule, Entity) {
         use cc_core::coords::WorldPos;
-        let mission = crate::mission_loader::load_mission_definition("dream_office").unwrap();
+        let mission: cc_core::mission::MissionDefinition =
+            ron::from_str(include_str!("../../tests/fixtures/office_mission.ron")).unwrap();
         let map = cc_core::explore::inline_map(&mission).unwrap();
         let scene = Arc::new(office());
         let mut world = World::new();

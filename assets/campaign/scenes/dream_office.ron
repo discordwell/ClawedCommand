@@ -342,7 +342,7 @@
             (effects: [Say("'WHO BUILT THE PYRAMIDS? NOT WHO YOU THINK. P.' Pete's been busy.")]),
         ]),
         // People talk at Kell. He doesn't sit down.
-        (id: "talk", pos: (x: 31, y: 25), prompt: "Sit Down and Talk", style: Muted, priority: 1,
+        (id: "circle_couch", pos: (x: 31, y: 25), prompt: "Sit Down and Talk", style: Muted, priority: 1,
          sprite: "sprites/dream/couch.png", sprite_scale: 0.45,
          responses: [
             (effects: [Say("Not interested.")]), // human-requested text (2026-04-06)
@@ -457,7 +457,7 @@
          responses: [
             (effects: [Say("No.")]),
         ]),
-        (id: "storage", pos: (x: 48, y: 56), prompt: "Check the Armory", style: Muted,
+        (id: "armory", pos: (x: 48, y: 56), prompt: "Check the Armory", style: Muted,
          sprite: "sprites/dream/ammo_crates.png", sprite_scale: 0.5,
          responses: [
             (effects: [Say("My code is my weapon")]), // human-requested text (2026-04-06)

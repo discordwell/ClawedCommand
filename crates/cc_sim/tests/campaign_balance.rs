@@ -9,11 +9,10 @@ use bevy::prelude::*;
 use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::{Dead, Owner, UnitType};
 use cc_core::coords::GridPos;
-use cc_core::map::GameMap;
-use cc_core::mission::{MissionDefinition, MissionMap, ObjectiveCondition};
+use cc_core::mission::{MissionDefinition, ObjectiveCondition};
 use cc_sim::campaign::state::{CampaignPhase, CampaignState, MissionResult};
 use cc_sim::campaign::wave_spawner::mission_setup_system;
-use cc_sim::harness::{headless_sim_app, step};
+use cc_sim::harness::{headless_sim_app, mission_map, step};
 use cc_sim::resources::CommandQueue;
 
 struct Run {
@@ -44,23 +43,7 @@ fn play(path: &str, objective: GridPos, max_ticks: u64) -> Run {
     for hero in &mut mission.player_setup.heroes {
         hero.mission_critical = false;
     }
-    let MissionMap::Inline {
-        width,
-        height,
-        tiles,
-        elevation,
-    } = &mission.map
-    else {
-        panic!("{path}: expected an inline map");
-    };
-    let mut map = GameMap::new(*width, *height);
-    for (i, (t, e)) in tiles.iter().zip(elevation).enumerate() {
-        let pos = GridPos::new((i as u32 % width) as i32, (i as u32 / width) as i32);
-        let tile = map.get_mut(pos).unwrap();
-        tile.terrain = *t;
-        tile.elevation = *e;
-    }
-    let mut app = headless_sim_app(map, 1);
+    let mut app = headless_sim_app(mission_map(&mission.map), 1);
     app.world_mut()
         .resource_mut::<CampaignState>()
         .load_mission(mission);

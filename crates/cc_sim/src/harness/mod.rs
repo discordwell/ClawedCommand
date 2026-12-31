@@ -413,6 +413,31 @@ pub fn headless_sim_app(map: GameMap, seed: u64) -> App {
     app
 }
 
+/// The map of a mission, drawn in its file or generated from its seed.
+pub fn mission_map(map: &cc_core::mission::MissionMap) -> GameMap {
+    use cc_core::mission::MissionMap;
+    match map {
+        MissionMap::Inline { width, height, tiles, elevation } => {
+            let mut out = GameMap::new(*width, *height);
+            for (i, (t, e)) in tiles.iter().zip(elevation).enumerate() {
+                let pos = cc_core::coords::GridPos::new((i as u32 % width) as i32, (i as u32 / width) as i32);
+                let tile = out.get_mut(pos).unwrap();
+                tile.terrain = *t;
+                tile.elevation = *e;
+            }
+            out
+        }
+        MissionMap::Generated { seed, width, height } => cc_core::map_gen::generate_map(&cc_core::map_gen::MapGenParams {
+            width: *width,
+            height: *height,
+            num_players: 2,
+            seed: *seed,
+            ..Default::default()
+        })
+        .to_game_map(),
+    }
+}
+
 /// Run one sim tick of a [`headless_sim_app`].
 pub fn step(app: &mut App) {
     app.world_mut().run_schedule(FixedUpdate);

@@ -8,12 +8,13 @@ use std::collections::VecDeque;
 
 use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::{
-    AttackMoveTarget, AttackTarget, Building, ChasingTarget, Dead, Gathering, Health, HoldPosition,
-    MoveTarget, Owner, Path, PatrolWaypoints, Position, UnitType, WaveMember,
+    AttackMoveTarget, AttackTarget, Building, ChasingTarget, Dead, Downed, Gathering, GroupPace,
+    Health, HeroIdentity, HoldPosition, MoveTarget, MovementSpeed, Owner, Path, PatrolWaypoints,
+    Position, StatModifiers, UnitType, WaveMember,
 };
 use cc_core::coords::{GridPos, WorldPos};
 use cc_core::map::GameMap;
-use cc_core::math::{FIXED_ZERO, Fixed, approx_distance};
+use cc_core::math::{FIXED_ONE, FIXED_ZERO, Fixed, approx_distance};
 use cc_core::terrain::{FactionId, TerrainType};
 
 use crate::pathfinding;
@@ -35,6 +36,16 @@ const RECOVERY: f32 = 0.004;
 pub const ALARM_TICKS: u32 = 18;
 /// How near one must come to be seen among trees while standing still.
 const HIDDEN_RADIUS: i32 = 1;
+/// A group never goes slower than this (tiles a tick), so that one Chonk does
+/// not make a march of every walk.
+const SLOWEST_PACE: f32 = 0.11;
+/// How long a fallen hero needs help before she gets up, in ticks, how near a
+/// friend must stand and an enemy must not (tiles), and with how much of her
+/// health she is back.
+const HELP_TICKS: u32 = 40;
+const HELP_RADIUS: i32 = 4;
+const DANGER_RADIUS: i32 = 3;
+const BACK_UP_HEALTH: f32 = 0.5;
 /// The mission counter of alarms given.
 const ALARMS: &str = "alarms";
 
@@ -97,9 +108,13 @@ pub fn fight_back_system(
             Without<HoldPosition>,
             Without<Gathering>,
             Without<Lookout>,
+            Without<Downed>,
         ),
     >,
-    others: Query<(&Position, &Owner), (With<UnitType>, Without<Dead>, Without<Lookout>)>,
+    others: Query<
+        (&Position, &Owner),
+        (With<UnitType>, Without<Dead>, Without<Lookout>, Without<Downed>),
+    >,
 ) {
     for (unit, pos, owner, fighting, patrols, moving) in idle.iter() {
         if moving && !patrols {
@@ -133,7 +148,10 @@ pub fn hunt_system(
         (Entity, &Position, &Owner),
         (With<Hunting>, Without<Dead>, Without<AttackTarget>, Without<MoveTarget>),
     >,
-    prey: Query<(&Position, &Owner), (Or<(With<UnitType>, With<Building>)>, Without<Dead>)>,
+    prey: Query<
+        (&Position, &Owner),
+        (Or<(With<UnitType>, With<Building>)>, Without<Dead>, Without<Downed>),
+    >,
 ) {
     for (unit, pos, owner) in hunters.iter() {
         let nearest = prey
@@ -214,9 +232,21 @@ pub fn lookout_system(
     }
 }
 
-/// A group sent to one tile stands around it, not on it: an order to many
-/// becomes one order each, with tiles of their own near the place.
-pub fn spread_orders_system(map: Res<MapResource>, mut queue: ResMut<CommandQueue>) {
+/// A group sent to one tile goes there together and stands around it, not on
+/// it: an order to many becomes one order each, with a tile of their own near
+/// the place and the pace of the slowest.
+pub fn spread_orders_system(
+    mut commands: Commands,
+    map: Res<MapResource>,
+    mut queue: ResMut<CommandQueue>,
+    speeds: Query<&MovementSpeed>,
+) {
+    let ordered = queue.commands.iter().filter_map(|q| q.command.unit_ids());
+    for unit in ordered.flatten() {
+        if let Ok(mut unit) = commands.get_entity(Entity::from_bits(unit.0)) {
+            unit.remove::<GroupPace>();
+        }
+    }
     if !queue.commands.iter().any(|q| group_order(&q.command).is_some()) {
         return;
     }
@@ -225,8 +255,13 @@ pub fn spread_orders_system(map: Res<MapResource>, mut queue: ResMut<CommandQueu
             queue.commands.push(order);
             continue;
         };
+        let slowest = ids.iter().filter_map(|id| Some(speeds.get(Entity::from_bits(id.0)).ok()?.speed)).min();
+        let pace = slowest.map(|s| GroupPace(s.max(Fixed::from_num(SLOWEST_PACE))));
         let tiles = tiles_around(&map.map, target, ids.len());
         for (id, target) in ids.iter().zip(tiles) {
+            if let (Some(pace), Ok(mut unit)) = (pace, commands.get_entity(Entity::from_bits(id.0))) {
+                unit.insert(pace);
+            }
             let unit_ids = vec![*id];
             let command = match order.command {
                 GameCommand::AttackMove { .. } => GameCommand::AttackMove { unit_ids, target },
@@ -234,6 +269,85 @@ pub fn spread_orders_system(map: Res<MapResource>, mut queue: ResMut<CommandQueu
             };
             queue.push_sourced(order.player_id, order.source, command);
         }
+    }
+}
+
+/// A group breaks up when its fight begins or its way is done.
+pub fn break_step_system(
+    mut commands: Commands,
+    marching: Query<
+        Entity,
+        (With<GroupPace>, Or<(With<AttackTarget>, Without<MoveTarget>)>),
+    >,
+) {
+    for unit in marching.iter() {
+        commands.entity(unit).remove::<GroupPace>();
+    }
+}
+
+/// A hero of the player's does not die of the last blow: she falls, and takes
+/// no more part. Runs before the cleanup, which would count her among the dead.
+pub fn hero_falls_system(
+    mut commands: Commands,
+    mut heroes: Query<
+        (Entity, &Owner, &mut Health, Has<Downed>),
+        (With<HeroIdentity>, Without<Dead>),
+    >,
+    friends: Query<(Entity, &Owner), (With<UnitType>, Without<Dead>, Without<Downed>)>,
+) {
+    for (hero, owner, mut health, down) in heroes.iter_mut() {
+        if owner.player_id != 0 || health.current > FIXED_ZERO {
+            continue;
+        }
+        let helped = friends.iter().any(|(e, o)| e != hero && o.player_id == 0);
+        if !helped {
+            continue; // Nobody is left to help her up.
+        }
+        health.current = FIXED_ONE;
+        if down {
+            continue; // A shot that was still in the air.
+        }
+        commands
+            .entity(hero)
+            .insert((
+                Downed { help_needed: HELP_TICKS },
+                StatModifiers {
+                    invulnerable: true,
+                    immobilized: true,
+                    cannot_attack: true,
+                    ..Default::default()
+                },
+            ))
+            .remove::<(AttackTarget, ChasingTarget, AttackMoveTarget, MoveTarget, Path)>();
+    }
+}
+
+/// A fallen hero gets up once a friend has stood by her for a while and no
+/// enemy did. When nobody is left who could, she is dead after all.
+pub fn hero_gets_up_system(
+    mut commands: Commands,
+    mut fallen: Query<(Entity, &Position, &mut Health, &mut Downed), Without<Dead>>,
+    others: Query<(&Position, &Owner), (With<UnitType>, Without<Dead>, Without<Downed>)>,
+) {
+    for (hero, pos, mut health, mut downed) in fallen.iter_mut() {
+        let near = |player: bool, tiles: i32| {
+            others.iter().any(|(p, o)| {
+                (o.player_id == 0) == player
+                    && pos.world.distance_squared(p.world) <= square(tiles)
+            })
+        };
+        if !others.iter().any(|(_, o)| o.player_id == 0) {
+            health.current = FIXED_ZERO;
+        } else if near(true, HELP_RADIUS) && !near(false, DANGER_RADIUS) {
+            downed.help_needed = downed.help_needed.saturating_sub(1);
+            if downed.help_needed > 0 {
+                continue;
+            }
+            health.current = health.max * Fixed::from_num(BACK_UP_HEALTH);
+        } else {
+            continue;
+        }
+        commands.entity(hero).remove::<(Downed, StatModifiers)>();
     }
 }
 
@@ -326,7 +440,7 @@ pub fn recover_system(
     clock: Res<SimClock>,
     mut mine: Query<
         (Entity, &Owner, &mut Health, Option<&mut Breather>),
-        (With<UnitType>, Without<Dead>),
+        (With<UnitType>, Without<Dead>, Without<Downed>),
     >,
 ) {
     for (unit, owner, mut health, breather) in mine.iter_mut() {
