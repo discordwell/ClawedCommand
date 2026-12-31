@@ -36,7 +36,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::components::{BuildingKind, UnitKind};
+use crate::components::{BuildingKind, Look, UnitKind};
 use crate::coords::GridPos;
 use crate::hero::HeroId;
 use crate::mutator::MissionMutator;
@@ -383,6 +383,9 @@ pub struct UnitSpawn {
     pub kind: UnitKind,
     pub position: GridPos,
     pub player_id: u8,
+    /// Dress it as somebody else (`look: Some(FeralMonkey)`).
+    #[serde(default)]
+    pub look: Option<Look>,
 }
 
 /// Where/how to spawn a building.
@@ -418,6 +421,9 @@ pub struct EnemyWave {
     /// (counter `alarms`), and then the wave hunts.
     #[serde(default)]
     pub eyes: Option<u32>,
+    /// The look of every unit here that names none of its own.
+    #[serde(default)]
+    pub look: Option<Look>,
 }
 
 /// What causes a wave to spawn.
@@ -1136,9 +1142,11 @@ mod tests {
                     kind: UnitKind::Nuisance,
                     position: GridPos::new(1, 1),
                     player_id: 1,
+                    look: None,
                 }],
                 ai_behavior: WaveAiBehavior::Idle,
                 eyes: None,
+                look: None,
             }],
             objectives: vec![MissionObjective {
                 id: "obj1".into(),

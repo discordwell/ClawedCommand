@@ -6,15 +6,17 @@ use cc_core::components::{
     Building, CursorGridPos, Owner, Position, Producer, ResourceDeposit, Selected,
     UnitType,
 };
-use cc_core::map::GameMap;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::resources::{CommandQueue, MapResource};
 
 use crate::LOCAL_PLAYER;
-use crate::renderer::ground::relief::{on_ground, pick, tile_at};
+use crate::renderer::ground::relief::{pick, tile_at};
 use crate::renderer::minimap::MinimapClickConsumed;
 
+use super::pick::{Hovered, body_height};
 use super::{DoubleClickState, DragSelectState, InputMode, PlacementPreview};
+use crate::renderer::selection::Side;
+use crate::renderer::tweens::TweenState;
 
 /// Minimum drag distance (pixels) before box select activates.
 const DRAG_THRESHOLD: f32 = 5.0;
@@ -24,7 +26,10 @@ const DOUBLE_CLICK_WINDOW: f64 = 0.3;
 
 /// Bundled mutable input state to stay under Bevy's 16-param limit.
 #[derive(SystemParam)]
-pub struct InputState<'w> {
+pub struct InputState<'w, 's> {
+    hovered: Res<'w, Hovered>,
+    /// Buttons and panels, which keep a press on them from the map.
+    hud: Query<'w, 's, &'static Interaction>,
     cmd_queue: ResMut<'w, CommandQueue>,
     drag_state: ResMut<'w, DragSelectState>,
     input_mode: ResMut<'w, InputMode>,
@@ -38,7 +43,13 @@ pub fn handle_mouse_input(
     time: Res<Time>,
     window: Single<&Window>,
     camera_q: Single<(&Camera, &GlobalTransform), With<Camera2d>>,
-    units: Query<(Entity, &Position, &Owner, Option<&Selected>, &UnitType)>,
+    units: Query<(
+        Entity,
+        (&Transform, Option<&TweenState>),
+        &Owner,
+        Option<&Selected>,
+        &UnitType,
+    )>,
     buildings_q: Query<(Entity, &Position, &Owner), With<Building>>,
     selected_buildings_q: Query<
         (Entity, &Owner, Option<&Producer>),
@@ -108,6 +119,13 @@ pub fn handle_mouse_input(
             ))
         });
     if is_dream {
+        return;
+    }
+
+    let pressed = |button| mouse_button.just_pressed(button);
+    if (pressed(MouseButton::Left) || pressed(MouseButton::Right))
+        && state.hud.iter().any(|i| *i != Interaction::None)
+    {
         return;
     }
 
@@ -222,11 +240,11 @@ pub fn handle_mouse_input(
                 }
 
                 let mut box_selected = Vec::new();
-                for (entity, pos, owner, _, _) in units.iter() {
+                for (entity, figure, owner, _, _) in units.iter() {
                     if owner.player_id != LOCAL_PLAYER {
                         continue;
                     }
-                    let unit_screen = unit_to_viewport(&map_res.map, pos, camera, camera_transform);
+                    let unit_screen = unit_to_viewport(figure, camera, camera_transform);
                     if let Some(sp) = unit_screen
                         && sp.x >= min_x
                         && sp.x <= max_x
@@ -243,30 +261,12 @@ pub fn handle_mouse_input(
                 }
             }
         } else {
-            // Click select: pick nearest unit or building
-            let mut clicked_entity = None;
-            let mut clicked_unit_kind = None;
-            let mut best_dist = f32::MAX;
-
-            // Check units (0.8 radius)
-            for (entity, pos, _owner, _, unit_type) in units.iter() {
-                let dist = world_dist(pos, &iso_world);
-                if dist < 0.8 && dist < best_dist {
-                    best_dist = dist;
-                    clicked_entity = Some(entity);
-                    clicked_unit_kind = Some(unit_type.kind);
-                }
-            }
-
-            // Check buildings (1.2 radius, only if no closer unit)
-            for (entity, pos, _owner) in buildings_q.iter() {
-                let dist = world_dist(pos, &iso_world);
-                if dist < 1.2 && dist < best_dist {
-                    best_dist = dist;
-                    clicked_entity = Some(entity);
-                    clicked_unit_kind = None; // buildings don't have UnitKind
-                }
-            }
+            // Click select: whatever is under the pointer
+            let clicked = state.hovered.0;
+            let clicked_entity = clicked.map(|t| t.entity);
+            let clicked_unit_kind = clicked_entity
+                .and_then(|e| units.get(e).ok())
+                .map(|(_, _, _, _, unit_type)| unit_type.kind);
 
             if let Some(entity) = clicked_entity {
                 let now = time.elapsed_secs_f64();
@@ -281,12 +281,12 @@ pub fn handle_mouse_input(
                         let win_w = window.width();
                         let win_h = window.height();
                         let mut all_of_type = Vec::new();
-                        for (e, pos, owner, _, ut) in units.iter() {
+                        for (e, figure, owner, _, ut) in units.iter() {
                             if owner.player_id != LOCAL_PLAYER || ut.kind != kind {
                                 continue;
                             }
                             // Only units actually visible in the viewport
-                            if let Some(vp) = unit_to_viewport(&map_res.map, pos, camera, camera_transform)
+                            if let Some(vp) = unit_to_viewport(figure, camera, camera_transform)
                                 && vp.x >= 0.0
                                 && vp.x <= win_w
                                 && vp.y >= 0.0
@@ -367,52 +367,18 @@ pub fn handle_mouse_input(
             return;
         }
 
-        // Check: right-click on enemy unit → Attack
-        let mut clicked_enemy = None;
-        let mut best_dist = f32::MAX;
-
-        for (entity, pos, owner, _, _) in units.iter() {
-            if owner.player_id == LOCAL_PLAYER {
-                continue;
-            }
-            let dist = world_dist(pos, &iso_world);
-            if dist < 0.8 && dist < best_dist {
-                best_dist = dist;
-                clicked_enemy = Some(entity);
-            }
-        }
-
-        if let Some(enemy) = clicked_enemy {
+        // Right-click on an enemy → Attack
+        if let Some(enemy) = state.hovered.0.filter(|t| t.side == Side::Enemy) {
             state.cmd_queue.push(GameCommand::Attack {
                 unit_ids: selected_ids,
-                target: EntityId(enemy.to_bits()),
-            });
-            return;
-        }
-
-        // Check: right-click on enemy building → Attack
-        for (entity, pos, owner) in buildings_q.iter() {
-            if owner.player_id == LOCAL_PLAYER {
-                continue;
-            }
-            let dist = world_dist(pos, &iso_world);
-            if dist < 1.2 && dist < best_dist {
-                best_dist = dist;
-                clicked_enemy = Some(entity);
-            }
-        }
-
-        if let Some(enemy) = clicked_enemy {
-            state.cmd_queue.push(GameCommand::Attack {
-                unit_ids: selected_ids,
-                target: EntityId(enemy.to_bits()),
+                target: EntityId(enemy.entity.to_bits()),
             });
             return;
         }
 
         // Check: right-click on resource deposit → GatherResource
         let mut clicked_deposit = None;
-        best_dist = f32::MAX;
+        let mut best_dist = f32::MAX;
 
         for (entity, pos) in deposits.iter() {
             let dist = world_dist(pos, &iso_world);
@@ -471,13 +437,12 @@ fn world_dist(pos: &Position, iso_world: &cc_core::coords::WorldPos) -> f32 {
     (dx * dx + dy * dy).sqrt()
 }
 
-/// Convert a unit's world position to viewport (screen) coordinates.
+/// Where the middle of a drawn unit is on the screen.
 fn unit_to_viewport(
-    map: &GameMap,
-    pos: &Position,
+    (at, tween): (&Transform, Option<&TweenState>),
     camera: &Camera,
     camera_transform: &GlobalTransform,
 ) -> Option<Vec2> {
-    let bevy_world = on_ground(map, pos.world).extend(0.0);
-    camera.world_to_viewport(camera_transform, bevy_world).ok()
+    let middle = at.translation + Vec3::Y * tween.map_or(0.0, body_height);
+    camera.world_to_viewport(camera_transform, middle).ok()
 }

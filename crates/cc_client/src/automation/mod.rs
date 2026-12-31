@@ -23,6 +23,7 @@ use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
 use bevy::window::{PresentMode, WindowResolution};
 
+use crate::renderer::ground::detail::Detail;
 use crate::renderer::screenshot::ScreenshotConfig;
 use scenario::Scenario;
 
@@ -181,6 +182,10 @@ impl Launch {
         }
         if let Some(mut shots) = app.world_mut().get_resource_mut::<ScreenshotConfig>() {
             shots.output_dir = run.out_dir.clone();
+        }
+        // A scenario's pictures must not depend on how busy the machine is.
+        if let Some(mut detail) = app.world_mut().get_resource_mut::<Detail>() {
+            detail.watching = false;
         }
         let report = runner::new_report(&run.name, &run.file, &self.args, &run.out_dir);
         runner::spawn_watchdog(report.clone(), run.out_dir.clone(), run.scenario.timeout_secs);

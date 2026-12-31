@@ -15,7 +15,7 @@ struct Look {
 }
 
 struct Ground {
-    // width and height of the map in tiles
+    // width and height of the map in tiles, 1 for a plain drawing
     size: vec4<f32>,
     // what lies around the map
     backdrop: vec4<f32>,
@@ -47,7 +47,14 @@ const BOARDWALK: i32 = 16;
 const STEPS: i32 = 18;
 const FACADE: i32 = 19;
 
-// Kind, elevation (plus 128 on a slope), low edges, high edges.
+// Marks added to the elevation (0 to 3) in a tile's texel; see mesh.rs.
+const LEVEL: i32 = 15;
+const SLOPE: u32 = 7u;
+const LAVA: u32 = 6u;
+const TOXIC: u32 = 5u;
+const BLOCKED: u32 = 4u;
+
+// Kind, elevation with marks, low edges, high edges.
 fn tile(p: vec2<i32>) -> vec4<i32> {
     let inside = clamp(p, vec2<i32>(0), vec2<i32>(ground.size.xy) - 1);
     return vec4<i32>(round(textureLoad(tiles, inside, 0) * 255.0));
@@ -96,6 +103,13 @@ fn natural(kind: i32, g: vec2<f32>, n: Noise, px: f32, axis: f32) -> vec3<f32> {
     return c;
 }
 
+// Light on the water: thin lines where two drifting patterns are equal.
+fn glints(g: vec2<f32>, t: f32) -> f32 {
+    let a = textureSampleLevel(noise, noise_sampler, g * 0.21 + t * vec2<f32>(0.006, 0.004), 1.0).g;
+    let b = textureSampleLevel(noise, noise_sampler, g * 0.17 - t * vec2<f32>(0.005, 0.007), 1.0).r;
+    return 1.0 - smoothstep(0.0, 0.035, abs(a - b));
+}
+
 fn water(g: vec2<f32>, n: Noise, deep: f32, land: f32) -> vec3<f32> {
     let t = globals.time;
     let shallow = ground.looks[SHALLOWS];
@@ -106,11 +120,9 @@ fn water(g: vec2<f32>, n: Noise, deep: f32, land: f32) -> vec3<f32> {
         mix(sea.base.rgb, sea.tint.rgb, smoothstep(0.4, 0.6, n.broad.r)),
         depth,
     );
-    // Light on the water: thin lines where two drifting patterns are equal.
-    let a = textureSampleLevel(noise, noise_sampler, g * 0.21 + t * vec2<f32>(0.006, 0.004), 1.0).g;
-    let b = textureSampleLevel(noise, noise_sampler, g * 0.17 - t * vec2<f32>(0.005, 0.007), 1.0).r;
-    let glint = 1.0 - smoothstep(0.0, 0.035, abs(a - b));
-    c *= 1.0 + glint * mix(0.13, 0.17, depth);
+    if ground.size.z < 0.5 {
+        c *= 1.0 + glints(g, t) * mix(0.13, 0.17, depth);
+    }
     // Two lines of foam that breathe along the shore.
     let swell = land + 0.035 * sin(t * 0.8 + n.mid.r * 14.0);
     let near = smoothstep(0.37, 0.40, swell) * (1.0 - smoothstep(0.42, 0.45, swell));
@@ -172,6 +184,27 @@ fn edges(c: vec3<f32>, own: vec4<i32>, rel: vec2<f32>, n: Noise, px: f32) -> vec
     return mix(c, c * 1.32 + 0.012, rim * 0.75) * (1.0 - dark);
 }
 
+// What hurts or stops a unit is the one thing on the ground that is loud.
+fn hazards(ground_colour: vec3<f32>, danger: vec3<f32>, g: vec2<f32>, n: Noise, px: f32) -> vec3<f32> {
+    if danger.x + danger.y + danger.z == 0.0 {
+        return ground_colour;
+    }
+    let t = globals.time;
+    var c = ground_colour;
+    // Cracks run where two patterns are equal.
+    let drift = textureSampleLevel(noise, noise_sampler, g * 0.13 + t * vec2<f32>(0.003, 0.002), 2.0).rg;
+    let crack = 1.0 - smoothstep(0.012, 0.045, abs(drift.r - drift.g));
+    c = mix(c, c * mix(0.62, 0.25, crack), smoothstep(0.45, 0.55, danger.z));
+    let poison = smoothstep(0.42, 0.58, danger.y);
+    c = mix(c, mix(vec3<f32>(0.19, 0.27, 0.05), vec3<f32>(0.42, 0.52, 0.10), smoothstep(0.4, 0.6, drift.r)), poison * 0.72);
+    let pulse = 0.85 + 0.15 * sin(t * 1.3 + n.mid.r * 9.0);
+    let crust = mix(vec3<f32>(0.075, 0.030, 0.025), vec3<f32>(0.16, 0.045, 0.025), n.mid.g);
+    let molten = mix(crust, vec3<f32>(1.0, 0.36, 0.05) * pulse, crack);
+    let edge = 1.0 - smoothstep(0.0, 0.14, abs(danger.x - 0.5));
+    c = mix(c, mix(molten, vec3<f32>(1.0, 0.42, 0.08) * pulse, edge * 0.8), smoothstep(0.5 - px, 0.5 + px, danger.x));
+    return c;
+}
+
 fn top(in: VertexOutput, n: Noise, px: f32) -> vec3<f32> {
     let g = in.uv;
     let at = vec2<i32>(round(g));
@@ -191,12 +224,15 @@ fn top(in: VertexOutput, n: Noise, px: f32) -> vec3<f32> {
     var weights = array<f32, 4>(
         (1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y,
     );
+    // How much lava, poison and broken ground lies here.
+    var danger = vec3<f32>(0.0);
     for (var i = 0; i < 4; i++) {
         let other = tile(first + vec2<i32>(i & 1, i >> 1u));
         // Ground across a cliff or under a floor does not reach over here.
         let joined = other.x < FIRST_BUILT
-            && (other.y == own.y || other.y >= 128 || own.y >= 128);
+            && ((other.y & LEVEL) == (own.y & LEVEL) || ((other.y | own.y) >> SLOPE) == 1);
         kinds[i] = select(own.x, other.x, joined);
+        danger += weights[i] * vec3<f32>(has(other.y, LAVA), has(other.y, TOXIC), has(other.y, BLOCKED));
     }
     // Lowest layer first.
     for (var i = 0; i < 3; i++) {
@@ -255,7 +291,8 @@ fn top(in: VertexOutput, n: Noise, px: f32) -> vec3<f32> {
         }
         c = mix(c, upper, smoothstep(-px, px, edge));
     }
-    return edges(c * in.color.z, own, rel, n, px);
+    c = edges(c * in.color.z, own, rel, n, px);
+    return hazards(c, danger, g, n, px);
 }
 
 // Upright sides. `info`: surface, kind, pixels below the upper edge, pixels
@@ -294,13 +331,18 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let along = select(g.y, g.x, surface == 1 || surface == 4);
     let turned = vec2<f32>(g.x * 0.8 - g.y * 0.6, g.x * 0.6 + g.y * 0.8);
     var n: Noise;
-    n.broad = textureSample(noise, noise_sampler, turned * 0.041);
     n.mid = textureSample(noise, noise_sampler, g * 0.17 + 0.37);
-    n.fine = textureSample(
-        noise,
-        noise_sampler,
-        select(turned.yx * 0.71, vec2<f32>(along * 0.34, in.color.z * 0.014), upright),
-    );
+    if ground.size.z > 0.5 {
+        n.broad = n.mid.grba;
+        n.fine = vec4<f32>(0.5);
+    } else {
+        n.broad = textureSample(noise, noise_sampler, turned * 0.041);
+        n.fine = textureSample(
+            noise,
+            noise_sampler,
+            select(turned.yx * 0.71, vec2<f32>(along * 0.34, in.color.z * 0.014), upright),
+        );
+    }
     var c: vec3<f32>;
     if upright {
         c = side(in.color, n);

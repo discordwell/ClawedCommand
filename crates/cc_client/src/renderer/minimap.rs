@@ -12,10 +12,11 @@ use cc_core::coords::{
     GridPos, ScreenPos, TILE_HALF_HEIGHT, TILE_HALF_WIDTH, WorldPos, screen_to_world, world_to_screen,
 };
 use cc_core::map::GameMap;
-use cc_core::terrain::TerrainType;
+use cc_core::terrain::{FLAG_LAVA, FLAG_TOXIC, FLAG_WATER_CONVERTED, TerrainType};
 use cc_sim::resources::MapResource;
 
 use super::fog::FogOfWar;
+use super::ground::GroundChanges;
 use super::ground::mesh::Floor;
 use super::ground::palette::look;
 use super::ground::relief::tile_at;
@@ -82,6 +83,9 @@ pub struct Minimap {
     map: Vec2,
     /// Per pixel, the tile under it (`NO_TILE` outside the map) and its colour.
     ground: Vec<(u32, [u8; 3])>,
+    /// The ground under the fog as it was last painted, and for which fog.
+    painted: Vec<u8>,
+    painted_for: Option<(u32, bool, u32)>,
     since_redraw: f32,
 }
 
@@ -168,6 +172,8 @@ pub fn setup_minimap(
         image: image.clone(),
         map: size,
         ground,
+        painted: vec![0; (w * h * 4) as usize],
+        painted_for: None,
         since_redraw: REDRAW,
     });
     commands.insert_resource(MinimapPings::default());
@@ -318,6 +324,36 @@ impl Canvas<'_> {
     }
 }
 
+/// The ground, darker where it is only remembered and darker still where nobody
+/// has been.
+fn paint_ground(picture: &mut [u8], ground: &[(u32, [u8; 3])], fog: &FogOfWar, map: &GameMap) {
+    let light: Vec<u32> = (0..fog.visible.len())
+        .map(|i| match (!fog.enabled || fog.visible[i], fog.explored[i]) {
+            (true, _) => 256,
+            (_, true) => 170,
+            _ => 84,
+        })
+        .collect();
+    let changed: Vec<Option<[u8; 3]>> = map
+        .tiles()
+        .iter()
+        .map(|t| match t.dynamic_flags {
+            f if f & FLAG_LAVA != 0 => Some([255, 122, 40]),
+            f if f & FLAG_TOXIC != 0 => Some([170, 196, 60]),
+            f if f & FLAG_WATER_CONVERTED != 0 => Some(look(TerrainType::Water).base),
+            _ => None,
+        })
+        .collect();
+    for (texel, &(tile, colour)) in picture.chunks_exact_mut(4).zip(ground) {
+        if tile != NO_TILE {
+            let [r, g, b] = changed.get(tile as usize).copied().flatten().unwrap_or(colour);
+            let light = light.get(tile as usize).copied().unwrap_or(256);
+            let lit = |c: u8| ((u32::from(c) * light) >> 8) as u8;
+            texel.copy_from_slice(&[lit(r), lit(g), lit(b), 255]);
+        }
+    }
+}
+
 /// Paint the picture: ground, fog, deposits, buildings, units, pings.
 #[allow(clippy::type_complexity)]
 pub fn update_minimap(
@@ -325,6 +361,8 @@ pub fn update_minimap(
     minimap: Option<ResMut<Minimap>>,
     pings: Option<ResMut<MinimapPings>>,
     fog: Res<FogOfWar>,
+    map_res: Res<MapResource>,
+    changes: Res<GroundChanges>,
     mut images: ResMut<Assets<Image>>,
     units: Query<(&Position, &Owner), (With<UnitType>, Without<Dead>)>,
     buildings: Query<(&Position, &Owner), With<Building>>,
@@ -348,23 +386,13 @@ pub fn update_minimap(
         return;
     };
 
-    for (texel, &(tile, colour)) in data.chunks_exact_mut(4).zip(&minimap.ground) {
-        if tile == NO_TILE {
-            continue;
-        }
-        let i = tile as usize;
-        let light = if !fog.enabled || fog.visible.get(i) == Some(&true) {
-            256
-        } else if fog.explored.get(i) == Some(&true) {
-            170
-        } else {
-            84
-        };
-        for (out, c) in texel.iter_mut().zip(colour) {
-            *out = ((u32::from(c) * light) >> 8) as u8;
-        }
-        texel[3] = 255;
+    let minimap = &mut *minimap;
+    let seen = (fog.version, fog.enabled, changes.version);
+    if minimap.painted_for != Some(seen) {
+        minimap.painted_for = Some(seen);
+        paint_ground(&mut minimap.painted, &minimap.ground, &fog, &map_res.map);
     }
+    data.copy_from_slice(&minimap.painted);
 
     let (w, h) = picture_size();
     let mut canvas = Canvas { data, size: Vec2::new(w as f32, h as f32) };
