@@ -52,13 +52,21 @@ impl Plugin for CampaignPlugin {
                     instincts::lookout_system,
                     instincts::fight_back_system,
                     instincts::hunt_system,
-                    instincts::keep_apart_system,
                     instincts::recover_system,
                 )
                     .chain()
                     .after(mutator_systems::mutator_tick_system)
                     .run_if(crate::systems::sim_advances)
                     .run_if(in_mission),
+            )
+            .add_systems(
+                FixedUpdate,
+                (
+                    instincts::spread_orders_system.before(command_system::process_commands),
+                    instincts::keep_apart_system.after(instincts::recover_system),
+                )
+                    .run_if(crate::systems::sim_advances)
+                    .run_if(watched),
             )
             .add_systems(
                 FixedUpdate,
@@ -73,4 +81,9 @@ impl Plugin for CampaignPlugin {
 /// Run condition: a mission is being played (not a skirmish).
 fn in_mission(campaign: Res<state::CampaignState>) -> bool {
     campaign.phase == state::CampaignPhase::InMission
+}
+
+/// Run condition: a mission, or a skirmish with somebody at the screen.
+fn watched(campaign: Res<state::CampaignState>, screen: Option<Res<state::Talk>>) -> bool {
+    in_mission(campaign) || screen.is_some()
 }

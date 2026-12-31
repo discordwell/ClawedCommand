@@ -1,10 +1,12 @@
 //! What units do in a mission without being told: fight whatever comes near,
 //! keep off each other's toes, get their breath back, hunt, keep a lookout.
-//! Skirmish and the balance harness know none of this.
+//! In a skirmish only a group's elbow room applies, and only where somebody
+//! watches: the balance harness knows none of this.
 
 use bevy::prelude::*;
 use std::collections::VecDeque;
 
+use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::{
     AttackMoveTarget, AttackTarget, Building, ChasingTarget, Dead, Gathering, Health, HoldPosition,
     MoveTarget, Owner, Path, PatrolWaypoints, Position, UnitType, WaveMember,
@@ -15,7 +17,7 @@ use cc_core::math::{FIXED_ZERO, Fixed, approx_distance};
 use cc_core::terrain::{FactionId, TerrainType};
 
 use crate::pathfinding;
-use crate::resources::{MapResource, SimClock};
+use crate::resources::{CommandQueue, MapResource, SimClock};
 
 use super::state::CampaignState;
 
@@ -212,11 +214,66 @@ pub fn lookout_system(
     }
 }
 
+/// A group sent to one tile stands around it, not on it: an order to many
+/// becomes one order each, with tiles of their own near the place.
+pub fn spread_orders_system(map: Res<MapResource>, mut queue: ResMut<CommandQueue>) {
+    if !queue.commands.iter().any(|q| group_order(&q.command).is_some()) {
+        return;
+    }
+    for order in std::mem::take(&mut queue.commands) {
+        let Some((ids, target)) = group_order(&order.command) else {
+            queue.commands.push(order);
+            continue;
+        };
+        let tiles = tiles_around(&map.map, target, ids.len());
+        for (id, target) in ids.iter().zip(tiles) {
+            let unit_ids = vec![*id];
+            let command = match order.command {
+                GameCommand::AttackMove { .. } => GameCommand::AttackMove { unit_ids, target },
+                _ => GameCommand::Move { unit_ids, target },
+            };
+            queue.push_sourced(order.player_id, order.source, command);
+        }
+    }
+}
+
+fn group_order(command: &GameCommand) -> Option<(&[EntityId], GridPos)> {
+    match command {
+        GameCommand::Move { unit_ids, target } | GameCommand::AttackMove { unit_ids, target }
+            if unit_ids.len() > 1 =>
+        {
+            Some((unit_ids, *target))
+        }
+        _ => None,
+    }
+}
+
+/// `n` tiles one can walk to from `middle`, nearest first. Where there are too
+/// few, the middle takes the rest.
+fn tiles_around(map: &GameMap, middle: GridPos, n: usize) -> Vec<GridPos> {
+    let mut found = vec![middle];
+    let mut next = 0;
+    while found.len() < n && next < found.len() && next < 200 {
+        let from = found[next];
+        next += 1;
+        for tile in map.neighbors(from) {
+            if found.len() < n && !found.contains(&tile) && map.can_move_between(from, tile) {
+                found.push(tile);
+            }
+        }
+    }
+    found.resize(n, middle);
+    found
+}
+
 /// Units that stand in each other step apart, so that an army is seen as many
 /// and not as one.
 pub fn keep_apart_system(
     map: Res<MapResource>,
-    mut units: Query<(Entity, &mut Position, &Owner), (With<UnitType>, Without<Dead>)>,
+    mut units: Query<
+        (Entity, &mut Position, &Owner),
+        (With<UnitType>, Without<Dead>, Without<Gathering>),
+    >,
 ) {
     let at: Vec<(Entity, WorldPos, u8)> =
         units.iter().map(|(e, p, o)| (e, p.world, o.player_id)).collect();

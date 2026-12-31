@@ -10,7 +10,7 @@ use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::{Dead, Owner, UnitType};
 use cc_core::coords::GridPos;
 use cc_core::map::GameMap;
-use cc_core::mission::{MissionDefinition, MissionMap};
+use cc_core::mission::{MissionDefinition, MissionMap, ObjectiveCondition};
 use cc_sim::campaign::state::{CampaignPhase, CampaignState, MissionResult};
 use cc_sim::campaign::wave_spawner::mission_setup_system;
 use cc_sim::harness::{headless_sim_app, step};
@@ -35,10 +35,15 @@ fn living(app: &mut App, player: u8) -> Vec<Entity> {
 }
 
 /// Load `path`, send every player unit to `objective` every 50 ticks, and
-/// play until the mission ends or `max_ticks` pass.
+/// play until the mission ends or `max_ticks` pass. The army is measured, so
+/// the death of a hero does not end the mission here.
 fn play(path: &str, objective: GridPos, max_ticks: u64) -> Run {
     let ron = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("read {path}: {e}"));
-    let mission: MissionDefinition = ron::from_str(&ron).expect("mission RON");
+    let mut mission: MissionDefinition = ron::from_str(&ron).expect("mission RON");
+    mission.objectives.retain(|o| !matches!(o.condition, ObjectiveCondition::HeroDied(_)));
+    for hero in &mut mission.player_setup.heroes {
+        hero.mission_critical = false;
+    }
     let MissionMap::Inline {
         width,
         height,

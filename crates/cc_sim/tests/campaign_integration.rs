@@ -960,6 +960,7 @@ fn eliminate_all_objective_auto_completes() {
         condition: ObjectiveCondition::EliminateAll,
     }];
     mission.triggers = vec![];
+    mission.enemy_waves = vec![]; // no spawner runs here, so none would ever come
     world.resource_mut::<CampaignState>().load_mission(mission);
     world.resource_mut::<CampaignState>().phase = CampaignPhase::InMission;
 

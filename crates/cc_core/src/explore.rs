@@ -1217,6 +1217,9 @@ impl ExploreRuntime {
                     None => self.errors.push(format!("unknown cutscene '{id}'")),
                 }
             }
+            TriggerAction::SendWave { .. } => {
+                self.errors.push("SendWave works in mission triggers only".into());
+            }
             TriggerAction::Hide(id) => {
                 self.visibility.insert(id.clone(), false);
             }

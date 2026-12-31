@@ -403,6 +403,8 @@ pub fn headless_sim_app(map: GameMap, seed: u64) -> App {
             FixedUpdate,
             headless_despawn_system
                 .after(cleanup_system)
+                // The mission rules read the dead before they are gone.
+                .after(crate::campaign::state::mission_objective_system)
                 .before(victory_system),
         )
         .edit_schedule(FixedUpdate, |schedule| {
