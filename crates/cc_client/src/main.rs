@@ -114,6 +114,9 @@ fn main() {
         visible: !background,
         #[cfg(target_arch = "wasm32")]
         canvas: Some("#game-canvas".into()),
+        // Fill the page, whatever its size, and follow it when it changes.
+        #[cfg(target_arch = "wasm32")]
+        fit_canvas_to_parent: true,
         ..default()
     };
     #[cfg(not(target_arch = "wasm32"))]

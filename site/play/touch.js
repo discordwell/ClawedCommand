@@ -54,7 +54,7 @@ export function touchAsMouse(canvas) {
       timer = setTimeout(() => {
         finger.done = true;
         send('pointerdown', finger.x, finger.y, 2, 2);
-        send('pointerup', finger.x, finger.y, 2, 0);
+        requestAnimationFrame(() => requestAnimationFrame(() => send('pointerup', finger.x, finger.y, 2, 0)));
       }, LONG_PRESS_MS);
     } else if (fingers.size === 2) {
       for (const f of fingers.values()) f.done = true;
@@ -105,9 +105,10 @@ export function touchAsMouse(canvas) {
     if (!finger || finger.done) return;
     if (!pressed) send('pointerdown', finger.x, finger.y, 0, 1);
     pressed = false;
-    // The game reads presses once a picture; a press and a release within one
-    // picture would be lost.
-    setTimeout(() => send('pointerup', finger.x, finger.y, 0, 0), 50);
+    // The game reads the button once a picture. A press and a release within
+    // one picture would be lost, so let a whole picture pass in between.
+    const { x, y } = finger;
+    requestAnimationFrame(() => requestAnimationFrame(() => send('pointerup', x, y, 0, 0)));
   };
   canvas.addEventListener('pointerup', lift, { capture: true });
   canvas.addEventListener('pointercancel', lift, { capture: true });
