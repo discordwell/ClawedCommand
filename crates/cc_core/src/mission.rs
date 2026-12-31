@@ -65,6 +65,21 @@ pub struct MissionDefinition {
     /// (every story mission); enemy waves follow their own `ai_behavior`.
     #[serde(default)]
     pub skirmish_ai_player: Option<u8>,
+    /// What this mission calls spots on its map, for orders in words ("hold
+    /// the lily pond"). Ponds, ruins, woods and bridges are found without.
+    #[serde(default)]
+    pub places: Vec<NamedPlace>,
+}
+
+/// A name for a spot on the map.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NamedPlace {
+    /// As the story says it: "Lily pond".
+    pub name: String,
+    /// Other ways to say it: "lily".
+    #[serde(default)]
+    pub also: Vec<String>,
+    pub at: GridPos,
 }
 
 impl Default for MissionDefinition {
@@ -95,6 +110,7 @@ impl Default for MissionDefinition {
             failure_text: String::new(),
             category: MissionCategory::Story,
             skirmish_ai_player: None,
+            places: Vec::new(),
         }
     }
 }

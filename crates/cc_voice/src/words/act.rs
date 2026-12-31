@@ -1,0 +1,1715 @@
+//! Orders meet the field: who is meant, where that is, and the
+//! [`GameCommand`]s a click would have made. Nothing here changes the world;
+//! [`carry_out`] gives back what to queue, what to keep doing
+//! ([`super::duties`]) and the plain facts an answer is made of.
+
+use cc_core::abilities::{AbilityId, ability_def};
+use cc_core::building_stats::building_stats;
+use cc_core::commands::{AbilityTarget, EntityId, GameCommand};
+use cc_core::components::{AttackType, BuildingKind, Faction, ResourceType, UnitKind, UpgradeType};
+use cc_core::coords::GridPos;
+use cc_core::hero::HeroId;
+use cc_core::terrain::TerrainType;
+use cc_core::unit_stats::base_stats;
+use cc_core::upgrade_stats::upgrade_stats;
+use cc_sim::ai::fsm::faction_map;
+
+use super::duties::{Duty, Gate, Job, Quarry};
+use super::field::{Field, Side, Unit, Walk, center, dist, dist2};
+use super::lexicon::{FACTIONS, Goods, PlaceWord, Quality, buildings_of};
+use super::places::{Place, PlaceKind};
+use super::read::{Act, Clause, Count, Head, House, Part, Prey, Spot, Target, When, Who, words_of_name};
+use crate::intent::{UpgradeCategory, resolve_upgrade, unit_name_matches, unit_word};
+
+/// What the last orders were about, for "them" and "it".
+#[derive(Debug, Clone, Default)]
+pub struct Memory {
+    pub who: Vec<EntityId>,
+    pub place: Option<Where>,
+}
+
+/// A place an order can go to.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Where {
+    /// The tile to stand on.
+    pub at: GridPos,
+    /// "the east pond", "north".
+    pub name: String,
+    pub wet: bool,
+}
+
+/// The kind of thing that was ordered, for choosing an answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Deed {
+    Attack,
+    Hunt,
+    Focus,
+    Take,
+    Go,
+    Retreat,
+    Hold,
+    Guard,
+    Protect,
+    Follow,
+    Stop,
+    Spread,
+    Regroup,
+    Scout,
+    Flank,
+    Patrol,
+    Cross,
+    Hide,
+    Gather,
+    Build,
+    Train,
+    KeepTraining,
+    Research,
+    Ability,
+    Select,
+    Deselect,
+    SetGroup,
+    CallGroup,
+    CancelTraining,
+    Forget,
+    Rally,
+    Heal,
+    /// Something to do once something else has happened.
+    Later,
+    PullBackHurt,
+}
+
+/// One order as it came out: the facts an answer may use.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Did {
+    pub deed: Deed,
+    /// Who it went to: "Everyone", "Two hissers".
+    pub who: Named,
+    /// The foe, the ward, the building or the unit in question.
+    pub whom: Option<String>,
+    pub place: Option<Where>,
+    /// The foe was not in sight, only heard.
+    pub blind: bool,
+    /// How many foes are known where this goes.
+    pub foes: usize,
+    /// "three", when fewer than asked could be made: asked and done.
+    pub short: Option<(usize, usize, Lack)>,
+    /// For [`Deed::Later`]: what it waits for, in words.
+    pub until: Option<String>,
+}
+
+/// Why something could not be done, or not in full.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Cannot {
+    /// Nobody of mine is what was asked for.
+    Nobody { asked: String },
+    NobodyThere,
+    NoFoes,
+    NoSuchFoe { asked: String },
+    NoSuchPlace { asked: String },
+    NoBridge,
+    NoWorkers,
+    /// These are no workers: "hissers gather".
+    NotTheirJob { who: String },
+    NothingToGather { what: String },
+    Lacks { what: String, lack: Lack },
+    NobodyTrains { what: String, can: Vec<String> },
+    NotYet { what: String, needs: String },
+    NoBuilding { what: String },
+    NoRoom,
+    NoBuildingHere,
+    NoUpgrade,
+    HaveUpgrade { what: String },
+    /// The ability is there, but cooling down.
+    NotReady { what: String },
+    NobodyCan { what: String },
+    AlreadyThere { place: String },
+    /// Nothing to stop or forget.
+    NothingToForget,
+    NoDoctor,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Lack {
+    Food { needs: u32, have: u32 },
+    Gpu { needs: u32, have: u32 },
+    Room { supply: u32, cap: u32 },
+    Workers,
+}
+
+/// People and what to call them.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Named {
+    pub ids: Vec<EntityId>,
+    /// "the hissers", "Kelpie", "everyone".
+    pub name: String,
+    /// "holds" or "hold".
+    pub one: bool,
+}
+
+/// What an order wants shown on the map.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Mark {
+    pub at: GridPos,
+    /// The mark of an attack, not of a walk.
+    pub hostile: bool,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Outcome {
+    pub commands: Vec<GameCommand>,
+    pub duties: Vec<Duty>,
+    pub results: Vec<Result<Did, Cannot>>,
+    pub marks: Vec<Mark>,
+    /// Units sent to fight: the golden hurry of a yelled attack.
+    pub fired_up: Vec<EntityId>,
+    /// Everybody who got an order; older standing orders end for them.
+    pub ordered: Vec<EntityId>,
+    /// Standing orders end for these, or for all.
+    pub forget: Option<Vec<EntityId>>,
+}
+
+/// How a crowd is chosen when nobody was named.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Listening {
+    /// The selected units, or everyone when none are.
+    Selected,
+    /// Everyone: a voice carries.
+    All,
+}
+
+/// Turn clauses into commands.
+pub fn carry_out(clauses: &[Clause], field: &Field, memory: &mut Memory, listening: Listening) -> Outcome {
+    let mut out = Outcome::default();
+    let mut named: Vec<EntityId> = Vec::new();
+    let mut before: Option<(Vec<EntityId>, Option<GridPos>)> = None;
+    for clause in clauses {
+        let mut hand = Hand { field, memory, listening, named: &named, out: &mut out, fixed: None };
+        let result = if clause.after && before.is_some() {
+            let (ids, at) = before.clone().unwrap_or_default();
+            hand.later(clause, Gate::Settled { who: ids, at })
+        } else if let Some(when) = &clause.when {
+            hand.when(clause, when)
+        } else {
+            hand.clause(clause)
+        };
+        if let Ok(did) = &result {
+            named.extend(&did.who.ids);
+            if !did.who.ids.is_empty() {
+                memory.who = did.who.ids.clone();
+            }
+            if let Some(place) = &did.place {
+                memory.place = Some(place.clone());
+            }
+            // A chain waits for its last link.
+            let at = did.place.as_ref().map(|p| p.at);
+            before = Some((did.who.ids.clone(), at));
+        }
+        out.results.push(result);
+    }
+    out
+}
+
+/// A clause whose people are already known: a standing order comes due.
+pub fn carry_out_for(clause: &Clause, who: &[EntityId], field: &Field, memory: &mut Memory) -> Outcome {
+    let mut out = Outcome::default();
+    let fixed = (!who.is_empty()).then(|| who.to_vec());
+    let mut hand = Hand { field, memory, listening: Listening::All, named: &[], out: &mut out, fixed };
+    let result = hand.clause(clause);
+    out.results.push(result);
+    out
+}
+
+struct Hand<'a> {
+    field: &'a Field,
+    memory: &'a Memory,
+    listening: Listening,
+    /// Everyone the sentence has given an order so far.
+    named: &'a [EntityId],
+    out: &'a mut Outcome,
+    fixed: Option<Vec<EntityId>>,
+}
+
+/// How far "north" is.
+const STRIDE: f32 = 12.0;
+
+impl<'a> Hand<'a> {
+    // --- who ---------------------------------------------------------------
+
+    fn listeners(&self) -> Vec<&'a Unit> {
+        if let Some(ids) = &self.fixed {
+            return self.field.mine.iter().filter(|u| ids.contains(&u.id)).collect();
+        }
+        let selected: Vec<&Unit> = self.field.mine.iter().filter(|u| u.selected).collect();
+        if self.listening == Listening::Selected && !selected.is_empty() {
+            return selected;
+        }
+        // The workers go on working unless they are all there is.
+        let fighters: Vec<&Unit> = self.field.mine.iter().filter(|u| !u.is_worker()).collect();
+        if fighters.is_empty() { self.field.mine.iter().collect() } else { fighters }
+    }
+
+    fn members(&self, part: &Part) -> Vec<&'a Unit> {
+        let mine = || self.field.mine.iter();
+        let base: Vec<&Unit> = match part.head {
+            Head::Everyone => mine().collect(),
+            Head::Fighters => mine().filter(|u| !u.is_worker()).collect(),
+            Head::Workers => mine().filter(|u| u.is_worker()).collect(),
+            Head::Heroes => mine().filter(|u| u.hero.is_some()).collect(),
+            Head::Scouts => mine().filter(|u| u.hero.is_none() && is_scout(u.kind)).collect(),
+            // Kelpie fights like a nuisance and is none.
+            Head::Kind(kind) => {
+                let plain: Vec<&Unit> =
+                    mine().filter(|u| unit_name_matches(kind, u.kind) && u.hero.is_none()).collect();
+                if plain.is_empty() {
+                    mine().filter(|u| unit_name_matches(kind, u.kind)).collect()
+                } else {
+                    plain
+                }
+            }
+            Head::Hero(hero) => mine().filter(|u| u.hero == Some(hero)).collect(),
+            Head::Animal(faction) => {
+                let kin: Vec<&Unit> =
+                    mine().filter(|u| u.hero.is_none() && faction_of(u.kind) == Some(faction)).collect();
+                // "Cats, attack!" calls everyone, the otter too.
+                if faction == Faction::CatGpt && !kin.is_empty() { self.listeners() } else { kin }
+            }
+            Head::Group(n, kind) => {
+                let ids = self.field.groups.get(n).map_or(&[][..], Vec::as_slice);
+                let fits = |u: &&Unit| kind.is_none_or(|k| unit_name_matches(k, u.kind));
+                mine().filter(|u| ids.contains(&u.id)).filter(fits).collect()
+            }
+            Head::Them => {
+                let them: Vec<&Unit> = match &self.fixed {
+                    Some(_) => self.listeners(),
+                    None => mine().filter(|u| self.memory.who.contains(&u.id)).collect(),
+                };
+                if them.is_empty() { self.listeners() } else { them }
+            }
+            Head::Rest => mine().filter(|u| !self.named.contains(&u.id) && !u.is_worker()).collect(),
+            Head::Me => self.me().into_iter().collect(),
+            Head::Listeners => self.listeners(),
+            Head::Anybody if part.quals.contains(&Quality::Selected) => mine().collect(),
+            Head::Anybody => mine().filter(|u| !u.is_worker()).collect(),
+        };
+        part.quals.iter().fold(base, |units, q| pick(units, *q, part.count == Some(Count::Exactly(1)), self.field))
+    }
+
+    /// The hero the player is.
+    fn me(&self) -> Option<&'a Unit> {
+        let heroes = || self.field.mine.iter().filter(|u| u.hero.is_some());
+        heroes().find(|u| u.hero == Some(HeroId::Kelpie)).or_else(|| heroes().next())
+    }
+
+    /// Everyone `who` names. `aim` decides who goes when only some are asked.
+    fn crowd(&self, who: Option<&Who>, aim: Option<GridPos>) -> Result<Vec<&'a Unit>, Cannot> {
+        let Some(who) = who else {
+            let all = self.listeners();
+            return if all.is_empty() { Err(Cannot::NobodyThere) } else { Ok(all) };
+        };
+        let out: Vec<EntityId> = who.except.iter().flat_map(|p| self.counted(p, None)).map(|u| u.id).collect();
+        // "everyone except the zebras" names nobody to leave behind.
+        if let Some(nobody) = who.except.iter().find(|p| self.members(p).is_empty()) {
+            return Err(Cannot::Nobody { asked: self.asked(nobody) });
+        }
+        let mut all: Vec<&Unit> = Vec::new();
+        for part in &who.parts {
+            let members: Vec<&Unit> =
+                self.members(part).into_iter().filter(|u| !out.contains(&u.id)).collect();
+            if members.is_empty() {
+                return Err(Cannot::Nobody { asked: self.asked(part) });
+            }
+            for unit in take(members, part.count, aim.or_else(|| self.nearest_foe_spot())) {
+                if !all.iter().any(|u| u.id == unit.id) {
+                    all.push(unit);
+                }
+            }
+        }
+        if all.is_empty() { Err(Cannot::NobodyThere) } else { Ok(all) }
+    }
+
+    fn counted(&self, part: &Part, aim: Option<GridPos>) -> Vec<&'a Unit> {
+        take(self.members(part), part.count, aim)
+    }
+
+    fn nearest_foe_spot(&self) -> Option<GridPos> {
+        let here = center(self.field.mine.iter().map(|u| u.at))?;
+        self.field.known_foes().into_iter().min_by_key(|u| dist2(u.at, here)).map(|u| u.at)
+    }
+
+    /// The people in the player's words, for "no chonks here".
+    fn asked(&self, part: &Part) -> String {
+        let noun = match part.head {
+            Head::Kind(kind) => plural(unit_word(kind)),
+            Head::Hero(hero) => return hero_name(hero).to_string(),
+            Head::Workers => "workers".into(),
+            Head::Heroes => "heroes".into(),
+            Head::Scouts => "scouts".into(),
+            Head::Animal(faction) => animal_word(faction).into(),
+            Head::Group(n, _) => return format!("group {}", number_word(n)),
+            Head::Me => "hero".into(),
+            _ => "one".into(),
+        };
+        match part.quals.first().map(|q| quality_word(*q)) {
+            Some(q) if noun == "one" => format!("{q} ones"),
+            Some(q) => format!("{q} {noun}"),
+            None => noun,
+        }
+    }
+
+    /// What to call these people: exactly who they are, not what was asked.
+    fn name(&self, units: &[&Unit]) -> Named {
+        name_units(units, self.field)
+    }
+
+    // --- where -------------------------------------------------------------
+
+    fn spot(&self, spot: &Spot, from: GridPos, walk: &Walk, guarding: bool) -> Result<Where, Cannot> {
+        let there = |at: GridPos, name: &str| Where { at: walk.nearest_to(at), name: name.into(), wet: false };
+        match spot {
+            Spot::Side(side) => {
+                Ok(Where { at: walk.toward(*side, STRIDE), name: side.word().into(), wet: false })
+            }
+            Spot::Ahead => match self.nearest_foe_spot() {
+                Some(at) => Ok(there(at, "forward")),
+                None => Ok(there(self.field.middle(), "forward")),
+            },
+            Spot::Back => self.home(from, walk),
+            Spot::It => self.memory.place.clone().map_or_else(
+                || self.here(from, walk),
+                |place| Ok(Where { at: walk.nearest_to(place.at), ..place }),
+            ),
+            Spot::Named(i) => {
+                let place = self.field.places.get(*i).ok_or(Cannot::NoSuchPlace { asked: "that".into() })?;
+                Ok(self.stand_at(place, walk, guarding))
+            }
+            Spot::House { house, theirs } => {
+                let fits = |h: &&super::field::House| is_house(h.kind, *house) && h.mine != *theirs;
+                let found = self
+                    .field
+                    .houses
+                    .iter()
+                    .filter(fits)
+                    .min_by_key(|h| dist2(h.at, from))
+                    .or_else(|| self.field.houses.iter().filter(|h| is_house(h.kind, *house)).min_by_key(|h| dist2(h.at, from)));
+                let name = house_name(*house, self.field.faction);
+                match found {
+                    Some(h) => {
+                        let whose = if h.mine { "our" } else { "their" };
+                        Ok(there(h.at, &format!("{whose} {}", building_name(h.kind))))
+                    }
+                    None => Err(Cannot::NoSuchPlace { asked: name }),
+                }
+            }
+            Spot::Goods(goods) => {
+                let deposit = self.deposit(*goods, from)?;
+                Ok(there(deposit.at, &format!("the {}", goods_word(deposit.what))))
+            }
+            Spot::People(who) => {
+                let people = self.crowd(Some(who), None)?;
+                let at = center(people.iter().map(|u| u.at)).unwrap_or(from);
+                Ok(there(at, &self.name(&people).name))
+            }
+            Spot::Foes(target) => {
+                let foe = self.foe(target, from)?;
+                Ok(there(foe.at, &self.foe_name(target, foe)))
+            }
+            Spot::Place { word, side, far } => self.place(*word, *side, *far, from, walk, guarding),
+        }
+    }
+
+    fn here(&self, from: GridPos, walk: &Walk) -> Result<Where, Cannot> {
+        let at = self.field.here.unwrap_or(from);
+        Ok(Where { at: walk.nearest_to(at), name: "here".into(), wet: false })
+    }
+
+    fn place(
+        &self,
+        word: PlaceWord,
+        side: Option<Side>,
+        far: bool,
+        from: GridPos,
+        walk: &Walk,
+        guarding: bool,
+    ) -> Result<Where, Cannot> {
+        let there = |at: GridPos, name: &str| Where { at: walk.nearest_to(at), name: name.into(), wet: false };
+        let missing = |asked: &str| Cannot::NoSuchPlace { asked: asked.into() };
+        // What the word means, then what a player may have taken it for.
+        let kinds: &[PlaceKind] = match word {
+            PlaceWord::Pond => &[PlaceKind::Pond, PlaceKind::Lake],
+            PlaceWord::Lake => &[PlaceKind::Lake, PlaceKind::Pond, PlaceKind::River],
+            PlaceWord::River => &[PlaceKind::River, PlaceKind::Lake],
+            PlaceWord::Shore => &[PlaceKind::River, PlaceKind::Lake, PlaceKind::Pond],
+            PlaceWord::Ruins => &[PlaceKind::Ruins],
+            PlaceWord::Woods => &[PlaceKind::Woods],
+            PlaceWord::Bridge => &[PlaceKind::Bridge, PlaceKind::Ford],
+            PlaceWord::Ford => &[PlaceKind::Ford, PlaceKind::Bridge],
+            PlaceWord::Hill => &[PlaceKind::Hill],
+            PlaceWord::Here => return self.here(from, walk),
+            PlaceWord::Base => return self.home(from, walk),
+            PlaceWord::Start => {
+                let at = self.field.start.ok_or(missing("start"))?;
+                return Ok(there(at, "where we started"));
+            }
+            PlaceWord::Middle => return Ok(there(self.field.middle(), "the middle")),
+            PlaceWord::Corner => {
+                let side = side.or_else(|| Side::of(self.field.middle(), from)).unwrap_or(Side::North);
+                let at = walk.toward(side, 200.0);
+                return Ok(Where { at, name: format!("the {} edge", side.word()), wet: false });
+            }
+            PlaceWord::Road => {
+                let roads: Vec<GridPos> = tiles_of(self.field, TerrainType::Road);
+                let at = walk.nearest_of(&roads).ok_or(missing("road"))?;
+                return Ok(there(at, "the road"));
+            }
+            PlaceWord::TheirBase => {
+                if let Some(base) = self.field.their_base() {
+                    return Ok(there(base.at, "their base"));
+                }
+                return self.camp(from, walk);
+            }
+            PlaceWord::Camp | PlaceWord::Front | PlaceWord::Goal => return self.camp(from, walk),
+        };
+        for kind in kinds {
+            let mut found: Vec<Place> =
+                self.field.places.iter().filter(|p| p.kind == *kind).cloned().collect();
+            // A fish pond may be a deposit and not on the ground at all.
+            if *kind == PlaceKind::Pond {
+                found.extend(self.field.deposits.iter().filter(|d| d.what == ResourceType::Food).map(|d| Place {
+                    kind: PlaceKind::Pond,
+                    name: "the fish pond".into(),
+                    called: Vec::new(),
+                    center: d.at,
+                    tiles: vec![d.at],
+                }));
+            }
+            let steps = |p: &Place| walk.nearest_of(&shore(p, self.field)).and_then(|t| walk.steps_to(t));
+            let best = match side {
+                Some(side) => {
+                    let middle = center(found.iter().map(|p| p.center)).unwrap_or(from);
+                    let (dx, dy) = side.step();
+                    found.iter().max_by_key(|p| (p.center.x - middle.x) * dx + (p.center.y - middle.y) * dy)
+                }
+                None if far => found.iter().max_by_key(|p| steps(p).unwrap_or(0)),
+                None => found.iter().min_by_key(|p| steps(p).unwrap_or(u32::MAX)),
+            };
+            if let Some(place) = best {
+                return Ok(self.stand_at(place, walk, guarding));
+            }
+        }
+        Err(missing(kinds[0].word()))
+    }
+
+    /// Where to stand at a place: dry feet beside water, inside anything
+    /// else. A guard stands on the side the enemy comes from.
+    fn stand_at(&self, place: &Place, walk: &Walk, guarding: bool) -> Where {
+        let wet = place.kind.is_water() || self.field.map.get(place.center).is_some_and(|t| t.terrain.is_water());
+        let spots = shore(place, self.field);
+        let at = match (guarding, self.nearest_foe_spot()) {
+            (true, Some(foe)) => spots
+                .iter()
+                .filter(|t| walk.steps_to(**t).is_some())
+                .min_by_key(|t| dist2(**t, foe))
+                .copied(),
+            _ if wet || place.kind == PlaceKind::Woods => walk.nearest_of(&spots),
+            _ => None,
+        };
+        Where { at: at.unwrap_or_else(|| walk.nearest_to(place.center)), name: place.name.clone(), wet }
+    }
+
+    /// Where most of the enemy is.
+    fn camp(&self, _from: GridPos, walk: &Walk) -> Result<Where, Cannot> {
+        let foes = self.field.known_foes();
+        let crowd = |at: GridPos| foes.iter().filter(|u| dist2(u.at, at) <= 36).count();
+        let at = foes.iter().max_by_key(|u| crowd(u.at)).map(|u| u.at).ok_or(Cannot::NoFoes)?;
+        Ok(Where { at: walk.nearest_to(at), name: "their camp".into(), wet: false })
+    }
+
+    /// Home: the base, else where everything began.
+    fn home(&self, from: GridPos, walk: &Walk) -> Result<Where, Cannot> {
+        if let Some(base) = self.field.my_base() {
+            return Ok(Where { at: walk.nearest_to(base.at), name: "home".into(), wet: false });
+        }
+        match self.field.start {
+            Some(start) if dist(start, from) > 5.0 => {
+                Ok(Where { at: walk.nearest_to(start), name: "where we started".into(), wet: false })
+            }
+            // Already as far back as it goes: away from whoever is near.
+            _ => {
+                let side = self.nearest_foe_spot().and_then(|foe| Side::of(foe, from)).unwrap_or(Side::West);
+                Ok(Where { at: walk.toward(side, 10.0), name: "back".into(), wet: false })
+            }
+        }
+    }
+
+    fn deposit(&self, goods: Goods, from: GridPos) -> Result<&'a super::field::Deposit, Cannot> {
+        let fits = |d: &&super::field::Deposit| match goods {
+            Goods::Any => true,
+            Goods::Only(what) => d.what == what,
+        };
+        self.field.deposits.iter().filter(fits).min_by_key(|d| dist2(d.at, from)).ok_or_else(|| {
+            let what = match goods {
+                Goods::Any => "anything to gather".into(),
+                Goods::Only(what) => goods_word(what).to_string(),
+            };
+            Cannot::NothingToGather { what }
+        })
+    }
+
+    // --- whom --------------------------------------------------------------
+
+    /// The one foe an order means: the nearest that fits.
+    fn foe(&self, target: &Target, from: GridPos) -> Result<&'a Unit, Cannot> {
+        let known = self.field.known_foes();
+        if known.is_empty() {
+            return Err(Cannot::NoFoes);
+        }
+        let fits = |u: &&&Unit| match target.prey {
+            Prey::Any | Prey::Leader | Prey::House(_) => true,
+            Prey::Workers => u.is_worker(),
+            Prey::Kind(kind) => unit_name_matches(kind, u.kind) && u.hero.is_none(),
+            Prey::Hero(hero) => u.hero == Some(hero),
+            Prey::Animal(faction) => faction_of(u.kind) == Some(faction),
+        };
+        let mut foes: Vec<&Unit> = known.iter().filter(fits).copied().collect();
+        if foes.is_empty() {
+            // The mice of the story may be drawn from another army's units.
+            if matches!(target.prey, Prey::Animal(_)) {
+                foes = known.clone();
+            } else {
+                return Err(Cannot::NoSuchFoe { asked: prey_word(target.prey) });
+            }
+        }
+        if target.prey == Prey::Leader {
+            let hero = foes.iter().find(|u| u.hero.is_some()).copied();
+            let biggest = foes.iter().copied().max_by(|a, b| {
+                a.max_hp.total_cmp(&b.max_hp).then(dist2(b.at, from).cmp(&dist2(a.at, from)))
+            });
+            return hero.or(biggest).ok_or(Cannot::NoFoes);
+        }
+        for q in &target.quals {
+            let kept = pick(foes.clone(), *q, true, self.field);
+            if !kept.is_empty() {
+                foes = kept;
+            }
+        }
+        if let Some(side) = target.side {
+            let middle = center(known.iter().map(|u| u.at)).unwrap_or(from);
+            let (dx, dy) = side.step();
+            return foes
+                .into_iter()
+                .max_by_key(|u| (u.at.x - middle.x) * dx + (u.at.y - middle.y) * dy)
+                .ok_or(Cannot::NoFoes);
+        }
+        foes.into_iter().min_by_key(|u| dist2(u.at, from)).ok_or(Cannot::NoFoes)
+    }
+
+    fn foe_name(&self, target: &Target, foe: &Unit) -> String {
+        if let Some(hero) = foe.hero {
+            return hero_name(hero).to_string();
+        }
+        match target.prey {
+            Prey::Leader => "their leader".into(),
+            Prey::Kind(_) if target.quals.is_empty() => format!("the {}", unit_word(foe.kind)),
+            _ => match target.quals.first() {
+                Some(q) => format!("the {} {}", quality_word(*q), unit_word(foe.kind)),
+                None => format!("the nearest {}", unit_word(foe.kind)),
+            },
+        }
+    }
+
+    // --- orders ------------------------------------------------------------
+
+    /// An order for later: who is meant is settled now.
+    fn later(&mut self, clause: &Clause, gate: Gate) -> Result<Did, Cannot> {
+        let units = match &gate {
+            Gate::Settled { who, .. } if clause.who.is_none() || is_them(clause.who.as_ref()) => {
+                self.field.mine.iter().filter(|u| who.contains(&u.id)).collect()
+            }
+            _ => self.crowd(clause.who.as_ref(), None)?,
+        };
+        let who = self.name(&units);
+        let until = gate.words(self.field);
+        let rest = Clause { who: None, when: None, after: false, ..clause.clone() };
+        // Say what it will be, without doing it.
+        let mut trial = Outcome::default();
+        let plan = Hand {
+            field: self.field,
+            memory: self.memory,
+            listening: self.listening,
+            named: self.named,
+            out: &mut trial,
+            fixed: Some(who.ids.clone()),
+        }
+        .clause(&rest);
+        self.out.duties.push(Duty { who: who.ids.clone(), job: Job::Then { gate, clause: rest } });
+        let place = plan.as_ref().ok().and_then(|d| d.place.clone());
+        let deed = plan.map_or(Deed::Later, |d| d.deed);
+        Ok(Did { deed, place, until: Some(until), ..Did::new(Deed::Later, who) })
+    }
+
+    fn when(&mut self, clause: &Clause, when: &When) -> Result<Did, Cannot> {
+        match when {
+            When::Hurt(whom) if matches!(clause.act, Act::Retreat | Act::Go(Some(Spot::Back)) | Act::Heal | Act::Hide) => {
+                let units = self.crowd(whom.as_ref().or(clause.who.as_ref()).filter(|w| !is_them(Some(w))), None)?;
+                let who = self.name(&units);
+                self.out.duties.push(Duty { who: who.ids.clone(), job: Job::PullBackHurt { away: Vec::new() } });
+                Ok(Did::new(Deed::PullBackHurt, who))
+            }
+            When::Hurt(whom) => {
+                let watched = self.crowd(whom.as_ref(), None)?.iter().map(|u| u.id).collect();
+                self.later(clause, Gate::Hurt(watched))
+            }
+            When::FoesNear(spot) => {
+                let at = match spot {
+                    Some(spot) => {
+                        let from = center(self.listeners().iter().map(|u| u.at)).ok_or(Cannot::NobodyThere)?;
+                        let walk = self.field.walk_from(from);
+                        Some(self.spot(spot, from, &walk, false)?.at)
+                    }
+                    None => None,
+                };
+                self.later(clause, Gate::FoesNear { at })
+            }
+            When::Dies(who) => {
+                // Theirs, when they have such a one: "when the chonk dies".
+                let theirs = match who.parts[..] {
+                    [Part { head: Head::Kind(kind), .. }] => {
+                        self.field.foes.iter().filter(|u| u.kind == kind).map(|u| u.id).collect()
+                    }
+                    [Part { head: Head::Hero(hero), .. }] => {
+                        self.field.foes.iter().filter(|u| u.hero == Some(hero)).map(|u| u.id).collect()
+                    }
+                    _ => Vec::new(),
+                };
+                let ids = if theirs.is_empty() {
+                    self.crowd(Some(who), None)?.iter().map(|u| u.id).collect()
+                } else {
+                    theirs
+                };
+                self.later(clause, Gate::AnyGone(ids))
+            }
+            When::Seconds(n) => self.later(clause, Gate::Ticks(*n as u32 * 10)),
+        }
+    }
+
+    fn clause(&mut self, clause: &Clause) -> Result<Did, Cannot> {
+        let who = clause.who.as_ref();
+        match &clause.act {
+            Act::Gather(goods, near) => return self.gather(who, *goods, near.as_ref()),
+            Act::Build { house, count, near } => return self.build(*house, *count, near.as_ref()),
+            Act::Train { kind, scout, count } => {
+                return self.train(*kind, *scout, *count, clause.always);
+            }
+            Act::Research(category) => return self.research(*category),
+            Act::CancelTraining => return self.cancel_training(),
+            Act::Deselect => {
+                self.out.commands.push(GameCommand::Deselect);
+                return Ok(Did::new(Deed::Deselect, Named::default()));
+            }
+            Act::CallGroup(n) => {
+                let units = self.crowd(Some(&Who::of(Head::Group(*n, None))), None)?;
+                self.out.commands.push(GameCommand::RecallControlGroup { group: *n as u8 });
+                return Ok(Did { whom: Some(number_word(*n)), ..Did::new(Deed::CallGroup, self.name(&units)) });
+            }
+            Act::Rally(spot) => return self.rally(spot.as_ref()),
+            Act::Scout(_) if who.is_none() && self.fixed.is_none() => {
+                // One pair of eyes is enough: the fastest, and not a hero.
+                let all = self.listeners();
+                let plain: Vec<&Unit> = all.iter().copied().filter(|u| u.hero.is_none()).collect();
+                let pool = if plain.is_empty() { all } else { plain };
+                let scout = pool
+                    .into_iter()
+                    .max_by(|a, b| speed(a).total_cmp(&speed(b)).then(b.id.0.cmp(&a.id.0)))
+                    .ok_or(Cannot::NobodyThere)?;
+                return self.move_crowd(clause, vec![scout]);
+            }
+            Act::Protect(ward) => {
+                let ward_units = self.crowd(Some(ward), None)?;
+                let ward_name = self.name(&ward_units);
+                let guards: Vec<&Unit> = self
+                    .crowd(who, None)?
+                    .into_iter()
+                    .filter(|u| !ward_name.ids.contains(&u.id))
+                    .collect();
+                if guards.is_empty() {
+                    // Kelpie alone can only look after Kelpie.
+                    let ids = ward_name.ids.clone();
+                    self.order(&ids, GameCommand::HoldPosition { unit_ids: ids.clone() });
+                    return Ok(Did::new(Deed::Hold, ward_name));
+                }
+                let who = self.name(&guards);
+                let at = center(ward_units.iter().map(|u| u.at)).unwrap_or(guards[0].at);
+                self.close_up(&guards, at, 3.0);
+                self.out.marks.push(Mark { at, hostile: false });
+                self.out.ordered.extend(&who.ids);
+                self.out.duties.push(Duty { who: who.ids.clone(), job: Job::Protect { ward: ward_name.ids } });
+                return Ok(Did { whom: Some(ward_name.name), ..Did::new(Deed::Protect, who) });
+            }
+            Act::Follow(leader) => {
+                let leaders = self.crowd(Some(leader), None)?;
+                let leader = self.name(&leaders);
+                let who: Vec<&Unit> =
+                    self.crowd(who, None)?.into_iter().filter(|u| !leader.ids.contains(&u.id)).collect();
+                if who.is_empty() {
+                    return Err(Cannot::NobodyThere);
+                }
+                let named = self.name(&who);
+                let at = center(leaders.iter().map(|u| u.at)).unwrap_or(who[0].at);
+                self.close_up(&who, at, 3.0);
+                self.out.marks.push(Mark { at, hostile: false });
+                self.out.ordered.extend(&named.ids);
+                self.out.duties.push(Duty { who: named.ids.clone(), job: Job::Follow { leader: leader.ids } });
+                return Ok(Did { whom: Some(leader.name), ..Did::new(Deed::Follow, named) });
+            }
+            _ => {}
+        }
+        // Where it goes decides who goes, when only two are asked.
+        let all = self.crowd(who, None)?;
+        let some = who.is_some_and(|w| w.parts.iter().any(|p| p.count.is_some()));
+        let crowd = match (some, center(all.iter().map(|u| u.at))) {
+            (true, Some(from)) => {
+                let aim = self.aim(&clause.act, from);
+                self.crowd(who, aim)?
+            }
+            _ => all,
+        };
+        self.move_crowd(clause, crowd)
+    }
+
+    fn aim(&self, act: &Act, from: GridPos) -> Option<GridPos> {
+        let walk = self.field.walk_from(from);
+        match act {
+            Act::Go(Some(spot)) | Act::Take(spot) | Act::Guard(spot) | Act::Scout(Some(spot)) => {
+                self.spot(spot, from, &walk, false).ok().map(|w| w.at)
+            }
+            Act::Attack(target) => self.foe(target, from).ok().map(|u| u.at),
+            _ => None,
+        }
+    }
+
+    fn order(&mut self, ids: &[EntityId], command: GameCommand) {
+        self.out.ordered.extend(ids);
+        self.out.commands.push(command);
+    }
+
+    /// Those too far from `at` come nearer.
+    fn close_up(&mut self, units: &[&Unit], at: GridPos, near: f32) {
+        let far: Vec<EntityId> = units.iter().filter(|u| dist(u.at, at) > near).map(|u| u.id).collect();
+        if !far.is_empty() {
+            let walk = self.field.walk_from(at);
+            let beside = walk.toward(Side::of(at, units[0].at).unwrap_or(Side::South), 1.5);
+            self.out.commands.push(GameCommand::Move { unit_ids: far, target: beside });
+        }
+    }
+
+    /// The orders that are for people who stand somewhere and can move.
+    fn move_crowd(&mut self, clause: &Clause, crowd: Vec<&'a Unit>) -> Result<Did, Cannot> {
+        let who = self.name(&crowd);
+        let ids = who.ids.clone();
+        let from = middle_unit(&crowd);
+        let walk = self.field.walk_from(from);
+        let go = |at: GridPos| GameCommand::Move { unit_ids: ids.clone(), target: at };
+        let fight_to = |at: GridPos| GameCommand::AttackMove { unit_ids: ids.clone(), target: at };
+        let done = |deed: Deed| Did::new(deed, who.clone());
+        match &clause.act {
+            Act::Attack(target) => {
+                if let Prey::House(house) = target.prey {
+                    let found = self
+                        .field
+                        .houses
+                        .iter()
+                        .filter(|h| !h.mine && is_house(h.kind, house))
+                        .min_by_key(|h| dist2(h.at, from))
+                        .ok_or(Cannot::NoSuchPlace { asked: house_name(house, self.field.faction) })?;
+                    self.order(&ids, GameCommand::Attack { unit_ids: ids.clone(), target: found.id });
+                    self.out.marks.push(Mark { at: found.at, hostile: true });
+                    self.out.fired_up.extend(&ids);
+                    return Ok(Did { whom: Some(format!("their {}", building_name(found.kind))), ..done(Deed::Focus) });
+                }
+                let foe = match self.foe(target, from) {
+                    // Nobody left to fight, but their house stands.
+                    Err(Cannot::NoFoes) if self.field.their_base().is_some() => {
+                        let spot = Spot::Place { word: PlaceWord::TheirBase, side: None, far: false };
+                        return self.move_crowd(&Clause { act: Act::Take(spot), ..clause.clone() }, crowd);
+                    }
+                    found => found?,
+                };
+                self.out.fired_up.extend(&ids);
+                self.out.marks.push(Mark { at: foe.at, hostile: true });
+                let alike = self.field.known_foes().iter().filter(|u| u.kind == foe.kind).count();
+                let every = target.all || clause.always;
+                let picked = target.prey != Prey::Any || !target.quals.is_empty() || target.side.is_some();
+                let mut did = Did { blind: !foe.seen, foes: self.field.known_foes().len(), ..done(Deed::Attack) };
+                if foe.seen && picked && !every {
+                    self.order(&ids, GameCommand::Attack { unit_ids: ids.clone(), target: foe.id });
+                    did.deed = Deed::Focus;
+                    did.whom = Some(match target.prey {
+                        Prey::Kind(kind) if alike > 1 && target.quals.is_empty() => {
+                            self.out.duties.push(Duty { who: ids, job: Job::Hunt(Quarry::Kind(kind)) });
+                            did.deed = Deed::Hunt;
+                            format!("the {}", plural(unit_word(kind)))
+                        }
+                        _ => self.foe_name(target, foe),
+                    });
+                    return Ok(did);
+                }
+                self.order(&ids, fight_to(walk.nearest_to(foe.at)));
+                if every {
+                    let quarry = match target.prey {
+                        Prey::Kind(kind) => Quarry::Kind(kind),
+                        _ => Quarry::Anyone,
+                    };
+                    did.whom = Some(match quarry {
+                        Quarry::Kind(kind) => format!("the {}", plural(unit_word(kind))),
+                        Quarry::Anyone => "all of them".into(),
+                    });
+                    self.out.duties.push(Duty { who: ids, job: Job::Hunt(quarry) });
+                    did.deed = Deed::Hunt;
+                } else {
+                    did.whom = Some(self.foe_name(target, foe));
+                }
+                did.place = Side::of(from, foe.at)
+                    .map(|side| Where { at: foe.at, name: side.word().into(), wet: false });
+                Ok(did)
+            }
+            Act::Take(spot) => {
+                let place = self.spot(spot, from, &walk, false)?;
+                self.order(&ids, fight_to(place.at));
+                self.out.fired_up.extend(&ids);
+                self.out.marks.push(Mark { at: place.at, hostile: true });
+                Ok(Did { place: Some(place), ..done(Deed::Take) })
+            }
+            Act::Go(None) => {
+                // "Go!" is forward, with claws out.
+                let at = match self.nearest_foe_spot() {
+                    Some(at) => walk.nearest_to(at),
+                    None => walk.nearest_to(self.field.middle()),
+                };
+                self.order(&ids, fight_to(at));
+                self.out.marks.push(Mark { at, hostile: false });
+                Ok(Did { place: Some(Where { at, name: "forward".into(), wet: false }), ..done(Deed::Go) })
+            }
+            Act::Go(Some(spot)) => {
+                let place = self.spot(spot, from, &walk, false)?;
+                if crowd.iter().all(|u| dist2(u.at, place.at) <= 2) {
+                    return Err(Cannot::AlreadyThere { place: place.name });
+                }
+                let command = if *spot == Spot::Ahead { fight_to(place.at) } else { go(place.at) };
+                self.order(&ids, command);
+                self.out.marks.push(Mark { at: place.at, hostile: false });
+                Ok(Did { place: Some(place), ..done(Deed::Go) })
+            }
+            Act::Retreat => {
+                let place = self.home(from, &walk)?;
+                self.order(&ids, go(place.at));
+                self.out.marks.push(Mark { at: place.at, hostile: false });
+                Ok(Did { place: Some(place), ..done(Deed::Retreat) })
+            }
+            Act::Hold => {
+                self.order(&ids, GameCommand::HoldPosition { unit_ids: ids.clone() });
+                self.out.marks.push(Mark { at: from, hostile: false });
+                Ok(done(Deed::Hold))
+            }
+            Act::Stop => {
+                self.order(&ids, GameCommand::Stop { unit_ids: ids.clone() });
+                self.out.marks.push(Mark { at: from, hostile: false });
+                Ok(done(Deed::Stop))
+            }
+            Act::Guard(spot) => {
+                let place = self.spot(spot, from, &walk, true)?;
+                self.order(&ids, fight_to(place.at));
+                self.out.marks.push(Mark { at: place.at, hostile: false });
+                let hold = Clause { who: None, act: Act::Hold, when: None, after: false, always: false };
+                let gate = Gate::Settled { who: ids.clone(), at: Some(place.at) };
+                self.out.duties.push(Duty { who: ids, job: Job::Then { gate, clause: hold } });
+                Ok(Did { place: Some(place), ..done(Deed::Guard) })
+            }
+            Act::Spread => {
+                for (unit, at) in scattered(&crowd, from, &walk) {
+                    self.order(&[unit], GameCommand::Move { unit_ids: vec![unit], target: at });
+                }
+                self.out.marks.push(Mark { at: from, hostile: false });
+                Ok(done(Deed::Spread))
+            }
+            Act::Regroup(spot) => {
+                let place = match spot {
+                    Some(spot) => self.spot(spot, from, &walk, false)?,
+                    None => match self.me().filter(|me| ids.contains(&me.id)) {
+                        Some(me) => Where { at: walk.nearest_to(me.at), name: self.name(&[me]).name, wet: false },
+                        None => Where { at: from, name: "the middle of the pack".into(), wet: false },
+                    },
+                };
+                self.order(&ids, go(place.at));
+                self.out.marks.push(Mark { at: place.at, hostile: false });
+                Ok(Did { place: Some(place), ..done(Deed::Regroup) })
+            }
+            Act::Scout(spot) => {
+                let place = match spot {
+                    Some(spot) => self.spot(spot, from, &walk, false)?,
+                    None => {
+                        let foes = &self.field.foes;
+                        let unseen = foes.iter().filter(|u| !u.seen).min_by_key(|u| dist2(u.at, from));
+                        let at = unseen.map_or(self.field.middle(), |u| u.at);
+                        let side = Side::of(from, at).unwrap_or(Side::East);
+                        Where { at: walk.nearest_to(at), name: side.word().into(), wet: false }
+                    }
+                };
+                self.order(&ids, go(place.at));
+                self.out.marks.push(Mark { at: place.at, hostile: false });
+                Ok(Did { place: Some(place), ..done(Deed::Scout) })
+            }
+            Act::Flank(side) => {
+                let foe = self.foe(&Target { prey: Prey::Any, quals: vec![], side: None, all: false }, from)?;
+                let ahead = Side::of(from, foe.at).unwrap_or(Side::East);
+                // Left and right are theirs who march; north is north.
+                let around = match side {
+                    Some(Side::East) => ahead.turned(2),
+                    Some(Side::West) | None => ahead.turned(-2),
+                    Some(side) => *side,
+                };
+                let reach = (dist(from, foe.at) * 0.6).clamp(5.0, 12.0);
+                let beside = self.field.walk_from(foe.at).toward(around, reach);
+                let at = walk.nearest_to(beside);
+                self.order(&ids, go(at));
+                self.out.marks.push(Mark { at, hostile: false });
+                self.out.marks.push(Mark { at: foe.at, hostile: true });
+                let strike = Clause {
+                    who: None,
+                    act: Act::Attack(Target { prey: Prey::Any, quals: vec![], side: None, all: false }),
+                    when: None,
+                    after: false,
+                    always: false,
+                };
+                let gate = Gate::Settled { who: ids.clone(), at: Some(at) };
+                self.out.duties.push(Duty { who: ids, job: Job::Then { gate, clause: strike } });
+                let place = Where { at, name: around.word().into(), wet: false };
+                Ok(Did { place: Some(place), blind: !foe.seen, ..done(Deed::Flank) })
+            }
+            Act::Patrol(spot) => {
+                let place = match spot {
+                    Some(spot) => self.spot(spot, from, &walk, false)?,
+                    None => {
+                        let side = self.nearest_foe_spot().and_then(|f| Side::of(from, f)).unwrap_or(Side::East);
+                        Where { at: walk.toward(side.turned(2), 8.0), name: "up and down".into(), wet: false }
+                    }
+                };
+                self.order(&ids, fight_to(place.at));
+                self.out.marks.push(Mark { at: place.at, hostile: false });
+                self.out.duties.push(Duty { who: ids, job: Job::Patrol { ends: [from, place.at], to: 1 } });
+                Ok(Did { place: Some(place), ..done(Deed::Patrol) })
+            }
+            Act::Cross => {
+                let bridges: Vec<&Place> = self
+                    .field
+                    .places
+                    .iter()
+                    .filter(|p| matches!(p.kind, PlaceKind::Bridge | PlaceKind::Ford))
+                    .collect();
+                let bridge = bridges
+                    .into_iter()
+                    .min_by_key(|p| walk.steps_to(walk.nearest_to(p.center)).unwrap_or(u32::MAX))
+                    .ok_or(Cannot::NoBridge)?;
+                // The other bank lies as far behind the bridge as this one
+                // lies in front of it.
+                let deep = |t: GridPos| self.field.map.get(t).is_some_and(|t| t.terrain.is_water());
+                let along_x = (1..=8).any(|i| {
+                    self.field.map.get(GridPos::new(bridge.center.x, bridge.center.y + i)).is_some_and(|t| t.terrain == TerrainType::Water)
+                });
+                let dir = if along_x { (bridge.center.x - from.x).signum() } else { (bridge.center.y - from.y).signum() };
+                let dir = if dir == 0 { 1 } else { dir };
+                let step = |i: i32| {
+                    if along_x {
+                        GridPos::new(bridge.center.x + dir * i, bridge.center.y)
+                    } else {
+                        GridPos::new(bridge.center.x, bridge.center.y + dir * i)
+                    }
+                };
+                let dry = (1..12).find(|i| !deep(step(*i)) && !bridge.tiles.contains(&step(*i))).unwrap_or(4);
+                let at = walk.nearest_to(step(dry + 2));
+                self.order(&ids, fight_to(at));
+                self.out.marks.push(Mark { at, hostile: false });
+                Ok(Did { place: Some(Where { at, name: bridge.name.clone(), wet: true }), ..done(Deed::Cross) })
+            }
+            Act::Hide => {
+                let cover: Vec<&Place> = self
+                    .field
+                    .places
+                    .iter()
+                    .filter(|p| matches!(p.kind, PlaceKind::Woods | PlaceKind::Ruins))
+                    .collect();
+                let steps = |p: &&&Place| walk.nearest_of(&p.tiles).and_then(|t| walk.steps_to(t)).unwrap_or(u32::MAX);
+                let place = cover.iter().min_by_key(steps).ok_or(Cannot::NoSuchPlace { asked: "hiding place".into() })?;
+                let place = self.stand_at(place, &walk, false);
+                self.order(&ids, go(place.at));
+                self.out.marks.push(Mark { at: place.at, hostile: false });
+                Ok(Did { place: Some(place), ..done(Deed::Hide) })
+            }
+            Act::Ability { id, at } => self.ability(*id, at.as_ref(), &crowd, from, clause.who.is_some()),
+            Act::Select => {
+                self.out.commands.push(GameCommand::Deselect);
+                self.out.commands.push(GameCommand::Select { unit_ids: ids });
+                Ok(done(Deed::Select))
+            }
+            Act::SetGroup(n) => {
+                let n = (*n).min(9);
+                self.out.commands.push(GameCommand::SetControlGroup { group: n as u8, unit_ids: ids });
+                Ok(Did { whom: Some(number_word(n)), ..done(Deed::SetGroup) })
+            }
+            Act::Forget => {
+                self.out.forget = Some(ids.clone());
+                self.order(&ids, GameCommand::Stop { unit_ids: ids.clone() });
+                Ok(done(Deed::Forget))
+            }
+            Act::Heal => {
+                let hurt: Vec<&Unit> = crowd.iter().copied().filter(|u| u.is_hurt()).collect();
+                if hurt.is_empty() {
+                    return Err(Cannot::NoDoctor);
+                }
+                let named = self.name(&hurt);
+                let place = self.home(middle_unit(&hurt), &walk)?;
+                self.order(&named.ids, GameCommand::Move { unit_ids: named.ids.clone(), target: place.at });
+                self.out.marks.push(Mark { at: place.at, hostile: false });
+                Ok(Did { place: Some(place), ..Did::new(Deed::Heal, named) })
+            }
+            _ => Err(Cannot::NobodyThere),
+        }
+    }
+
+    fn ability(
+        &mut self,
+        id: AbilityId,
+        at: Option<&Target>,
+        crowd: &[&Unit],
+        from: GridPos,
+        named: bool,
+    ) -> Result<Did, Cannot> {
+        let what = words_of_name(&format!("{id:?}")).replace(" ability", "");
+        let everyone: Vec<&Unit> = self.field.mine.iter().collect();
+        let pool = if named { crowd } else { &everyone[..] };
+        let able: Vec<(&Unit, u8, bool)> = pool
+            .iter()
+            .filter_map(|u| u.abilities.iter().find(|a| a.1 == id).map(|a| (*u, a.0, a.2)))
+            .collect();
+        if able.is_empty() {
+            return Err(Cannot::NobodyCan { what });
+        }
+        let ready: Vec<(&Unit, u8)> = able.iter().filter(|a| a.2).map(|a| (a.0, a.1)).collect();
+        if ready.is_empty() {
+            return Err(Cannot::NotReady { what });
+        }
+        let ranged = ability_def(id).range > cc_core::math::Fixed::ZERO;
+        let foe = match at {
+            Some(target) => Some(self.foe(target, from)?),
+            None if ranged => self.foe(&Target { prey: Prey::Any, quals: vec![], side: None, all: false }, from).ok(),
+            None => None,
+        };
+        for (unit, slot) in &ready {
+            let target = match foe {
+                Some(foe) if ranged => AbilityTarget::Entity(foe.id),
+                _ => AbilityTarget::SelfCast,
+            };
+            self.out.commands.push(GameCommand::ActivateAbility { unit_id: unit.id, slot: *slot, target });
+        }
+        let units: Vec<&Unit> = ready.iter().map(|r| r.0).collect();
+        let who = self.name(&units);
+        self.out.marks.push(Mark { at: middle_unit(&units), hostile: false });
+        Ok(Did { whom: Some(what), ..Did::new(Deed::Ability, who) })
+    }
+
+    fn gather(&mut self, who: Option<&Who>, goods: Goods, near: Option<&Spot>) -> Result<Did, Cannot> {
+        let asked = match who {
+            Some(who) => self.crowd(Some(who), None)?,
+            None => self.field.mine.iter().filter(|u| u.is_worker()).collect(),
+        };
+        let workers: Vec<&Unit> = asked.iter().copied().filter(|u| u.is_worker()).collect();
+        if workers.is_empty() {
+            return Err(if who.is_some() && !asked.is_empty() {
+                Cannot::NotTheirJob { who: self.name(&asked).name }
+            } else {
+                Cannot::NoWorkers
+            });
+        }
+        let mut from = middle_unit(&workers);
+        if let Some(spot) = near {
+            let walk = self.field.walk_from(from);
+            from = self.spot(spot, from, &walk, false)?.at;
+        }
+        // No kind named: whatever there is less of, food first.
+        let deposit = self.deposit(goods, from)?;
+        let who = self.name(&workers);
+        let ids = who.ids.clone();
+        self.order(&ids, GameCommand::GatherResource { unit_ids: ids.clone(), deposit: deposit.id });
+        self.out.marks.push(Mark { at: deposit.at, hostile: false });
+        Ok(Did { whom: Some(goods_word(deposit.what).into()), ..Did::new(Deed::Gather, who) })
+    }
+
+    fn build(&mut self, house: House, count: usize, near: Option<&Spot>) -> Result<Did, Cannot> {
+        if !self.field.can_build {
+            return Err(Cannot::NoBuildingHere);
+        }
+        let kind = my_building(house, self.field.faction);
+        let what = building_name(kind);
+        let mut workers: Vec<&Unit> = self.field.mine.iter().filter(|u| u.is_worker()).collect();
+        if workers.is_empty() {
+            return Err(Cannot::NoWorkers);
+        }
+        let stats = building_stats(kind);
+        let (mut food, mut gpu) = (self.field.purse.food, self.field.purse.gpu);
+        let base = self.field.my_base().map(|b| b.at).unwrap_or(workers[0].at);
+        let walk = self.field.walk_from(middle_unit(&workers));
+        let wish = match near {
+            Some(spot) => self.spot(spot, base, &walk, false)?,
+            None => Where { at: walk.nearest_to(base), name: "home".into(), wet: false },
+        };
+        let mut taken: Vec<GridPos> = self
+            .field
+            .houses
+            .iter()
+            .map(|h| h.at)
+            .chain(self.field.deposits.iter().map(|d| d.at))
+            .collect();
+        let mut builders = Vec::new();
+        let mut lack = None;
+        for _ in 0..count {
+            if food < stats.food_cost {
+                lack = Some(Lack::Food { needs: stats.food_cost, have: food });
+                break;
+            }
+            if gpu < stats.gpu_cost {
+                lack = Some(Lack::Gpu { needs: stats.gpu_cost, have: gpu });
+                break;
+            }
+            let Some(site) = building_site(wish.at, &taken, &walk) else {
+                return Err(Cannot::NoRoom);
+            };
+            workers.sort_by_key(|u| (u.busy, dist2(u.at, site)));
+            let Some(builder) = workers.iter().position(|_| true).map(|i| workers.remove(i)) else {
+                lack = Some(Lack::Workers);
+                break;
+            };
+            (food, gpu) = (food - stats.food_cost, gpu - stats.gpu_cost);
+            taken.push(site);
+            self.order(&[builder.id], GameCommand::Build { builder: builder.id, building_kind: kind, position: site });
+            self.out.marks.push(Mark { at: site, hostile: false });
+            builders.push(builder);
+        }
+        if builders.is_empty() {
+            return Err(Cannot::Lacks { what, lack: lack.unwrap_or(Lack::Workers) });
+        }
+        let made = builders.len();
+        let name = if made > 1 { format!("{} {}", number_word(made), plural(&what)) } else { article(&what) };
+        Ok(Did {
+            whom: Some(name),
+            place: Some(wish),
+            short: lack.map(|l| (count, made, l)),
+            ..Did::new(Deed::Build, self.name(&builders))
+        })
+    }
+
+    fn train(&mut self, kind: Option<UnitKind>, scout: bool, count: usize, always: bool) -> Result<Did, Cannot> {
+        let field = self.field;
+        let makers = || field.houses.iter().filter(|h| h.mine && h.ready);
+        let allowed = |k: UnitKind| field.trainable.as_ref().is_none_or(|t| t.contains(&k));
+        let makes = |k: UnitKind| makers().any(|h| building_stats(h.kind).can_produce.contains(&k));
+        let can: Vec<UnitKind> = makers()
+            .flat_map(|h| building_stats(h.kind).can_produce.iter().copied())
+            .filter(|k| allowed(*k))
+            .collect();
+        if makers().next().is_none() {
+            let what = kind.map_or("anyone".into(), |k| article(unit_word(k)));
+            return Err(Cannot::NobodyTrains { what, can: Vec::new() });
+        }
+        let kind = match kind {
+            Some(kind) => {
+                // "scrounger" names a unit in two armies.
+                can.iter().copied().find(|k| unit_name_matches(kind, *k)).unwrap_or(kind)
+            }
+            None if scout => can.iter().copied().find(|k| is_scout(*k)).ok_or(Cannot::NobodyTrains {
+                what: "a scout".into(),
+                can: can.iter().map(|k| plural(unit_word(*k))).collect(),
+            })?,
+            // "More!": a fighter if we can, a worker if not.
+            None => can
+                .iter()
+                .copied()
+                .filter(|k| !k.is_worker())
+                .find(|k| base_stats(*k).food_cost <= field.purse.food && base_stats(*k).gpu_cost <= field.purse.gpu)
+                .or_else(|| can.first().copied())
+                .ok_or(Cannot::NobodyTrains { what: "anyone".into(), can: Vec::new() })?,
+        };
+        let word = unit_word(kind);
+        if !makes(kind) || !allowed(kind) {
+            return Err(Cannot::NobodyTrains {
+                what: article(word),
+                can: can.iter().map(|k| plural(unit_word(*k))).collect(),
+            });
+        }
+        let needs = match kind {
+            UnitKind::Catnapper => Some(UpgradeType::SiegeTraining),
+            UnitKind::MechCommander => Some(UpgradeType::MechPrototype),
+            _ => None,
+        };
+        if let Some(needs) = needs.filter(|n| !field.done.contains(n)) {
+            return Err(Cannot::NotYet { what: plural(word), needs: words_of_name(&format!("{needs:?}")) });
+        }
+        let stats = base_stats(kind);
+        let mut purse = field.purse;
+        let mut queues: Vec<(usize, EntityId, GridPos)> = makers()
+            .filter(|h| building_stats(h.kind).can_produce.contains(&kind))
+            .map(|h| (h.queued, h.id, h.at))
+            .collect();
+        let mut made = 0;
+        let mut lack = None;
+        for _ in 0..count {
+            lack = if purse.food < stats.food_cost {
+                Some(Lack::Food { needs: stats.food_cost, have: purse.food })
+            } else if purse.gpu < stats.gpu_cost {
+                Some(Lack::Gpu { needs: stats.gpu_cost, have: purse.gpu })
+            } else if purse.supply + stats.supply_cost > purse.cap {
+                Some(Lack::Room { supply: purse.supply, cap: purse.cap })
+            } else {
+                None
+            };
+            if lack.is_some() {
+                break;
+            }
+            purse.food -= stats.food_cost;
+            purse.gpu -= stats.gpu_cost;
+            purse.supply += stats.supply_cost;
+            queues.sort_by_key(|q| q.0);
+            queues[0].0 += 1;
+            let (_, building, at) = queues[0];
+            self.out.commands.push(GameCommand::TrainUnit { building, unit_kind: kind });
+            if made == 0 {
+                self.out.marks.push(Mark { at, hostile: false });
+            }
+            made += 1;
+        }
+        if always {
+            self.out.duties.push(Duty { who: Vec::new(), job: Job::KeepTraining(kind) });
+            return Ok(Did { whom: Some(plural(word)), ..Did::new(Deed::KeepTraining, Named::default()) });
+        }
+        if made == 0 {
+            return Err(Cannot::Lacks { what: article(word), lack: lack.unwrap_or(Lack::Workers) });
+        }
+        let name = if made > 1 { format!("{} {}", number_word(made), plural(word)) } else { article(word) };
+        Ok(Did {
+            whom: Some(name),
+            short: lack.map(|l| (count, made, l)),
+            ..Did::new(Deed::Train, Named::default())
+        })
+    }
+
+    fn research(&mut self, category: Option<UpgradeCategory>) -> Result<Did, Cannot> {
+        let field = self.field;
+        let map = faction_map(field.faction);
+        let lab = field.houses.iter().find(|h| h.mine && h.ready && h.kind == map.research);
+        let lab = lab.ok_or_else(|| Cannot::NoBuilding { what: article(&building_name(map.research)) })?;
+        let upgrade = match category {
+            Some(category) => resolve_upgrade(field.faction, category).ok_or(Cannot::NoUpgrade)?,
+            None => map
+                .research_upgrades
+                .iter()
+                .copied()
+                .find(|u| !field.done.contains(u))
+                .ok_or(Cannot::NoUpgrade)?,
+        };
+        let what = words_of_name(&format!("{upgrade:?}"));
+        if field.done.contains(&upgrade) {
+            return Err(Cannot::HaveUpgrade { what });
+        }
+        let cost = upgrade_stats(upgrade);
+        if field.purse.food < cost.food_cost {
+            return Err(Cannot::Lacks { what, lack: Lack::Food { needs: cost.food_cost, have: field.purse.food } });
+        }
+        if field.purse.gpu < cost.gpu_cost {
+            return Err(Cannot::Lacks { what, lack: Lack::Gpu { needs: cost.gpu_cost, have: field.purse.gpu } });
+        }
+        self.out.commands.push(GameCommand::Research { building: lab.id, upgrade });
+        self.out.marks.push(Mark { at: lab.at, hostile: false });
+        Ok(Did { whom: Some(what), ..Did::new(Deed::Research, Named::default()) })
+    }
+
+    fn cancel_training(&mut self) -> Result<Did, Cannot> {
+        let busy = self.field.houses.iter().filter(|h| h.mine).max_by_key(|h| h.queued);
+        let house = busy.filter(|h| h.queued > 0 || !building_stats(h.kind).can_produce.is_empty());
+        let house = house.ok_or(Cannot::NothingToForget)?;
+        self.out.commands.push(GameCommand::CancelQueue { building: house.id });
+        self.out.duties.push(Duty { who: Vec::new(), job: Job::StopTraining });
+        Ok(Did::new(Deed::CancelTraining, Named::default()))
+    }
+
+    fn rally(&mut self, spot: Option<&Spot>) -> Result<Did, Cannot> {
+        let house = self
+            .field
+            .houses
+            .iter()
+            .filter(|h| h.mine && !building_stats(h.kind).can_produce.is_empty())
+            .max_by_key(|h| building_stats(h.kind).can_produce.len());
+        let Some(house) = house else {
+            // Nothing trains here, so it is the people who rally.
+            let act = Act::Regroup(spot.cloned());
+            return self.clause(&Clause { who: None, act, when: None, after: false, always: false });
+        };
+        let walk = self.field.walk_from(house.at);
+        let place = match spot {
+            Some(spot) => self.spot(spot, house.at, &walk, false)?,
+            None => self.here(house.at, &walk)?,
+        };
+        self.out.commands.push(GameCommand::SetRallyPoint { building: house.id, target: place.at });
+        self.out.marks.push(Mark { at: place.at, hostile: false });
+        Ok(Did { place: Some(place), ..Did::new(Deed::Rally, Named::default()) })
+    }
+}
+
+/// Everyone of mine a phrase names, for questions.
+pub fn members<'a>(who: &Who, field: &'a Field) -> Vec<&'a Unit> {
+    let (memory, mut out) = (Memory::default(), Outcome::default());
+    let hand = Hand { field, memory: &memory, listening: Listening::All, named: &[], out: &mut out, fixed: None };
+    hand.crowd(Some(who), None).unwrap_or_default()
+}
+
+/// Where a place is, for questions.
+pub fn find_spot(spot: &Spot, field: &Field) -> Option<Where> {
+    let (memory, mut out) = (Memory::default(), Outcome::default());
+    let hand = Hand { field, memory: &memory, listening: Listening::All, named: &[], out: &mut out, fixed: None };
+    let from = middle_unit(&hand.listeners());
+    hand.spot(spot, from, &field.walk_from(from), false).ok()
+}
+
+impl Did {
+    /// Somebody was called and nothing asked of them.
+    pub fn called(who: Named) -> Self {
+        Self::new(Deed::Hold, who)
+    }
+
+    fn new(deed: Deed, who: Named) -> Self {
+        Self { deed, who, whom: None, place: None, blind: false, foes: 0, short: None, until: None }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Small questions about units and words
+// ---------------------------------------------------------------------------
+
+fn is_them(who: Option<&Who>) -> bool {
+    who.is_some_and(|w| matches!(w.parts[..], [Part { head: Head::Them, count: None, .. }]))
+}
+
+fn speed(unit: &Unit) -> f32 {
+    base_stats(unit.kind).speed.to_num()
+}
+
+pub fn is_scout(kind: UnitKind) -> bool {
+    matches!(kind, UnitKind::Mouser | UnitKind::Sentinel | UnitKind::Dustclaw | UnitKind::DeadDropUnit)
+}
+
+const FLYERS: &[UnitKind] = &[
+    UnitKind::FlyingFox,
+    UnitKind::Sentinel,
+    UnitKind::Rookclaw,
+    UnitKind::Magpike,
+    UnitKind::Magpyre,
+    UnitKind::Jaycaller,
+    UnitKind::Jayflicker,
+    UnitKind::Hootseer,
+    UnitKind::CorvusRex,
+];
+
+/// The units of `units` with a quality. `one`: "the big one", not "big ones".
+fn pick<'a>(units: Vec<&'a Unit>, quality: Quality, one: bool, field: &Field) -> Vec<&'a Unit> {
+    let most = |units: Vec<&'a Unit>, score: &dyn Fn(&Unit) -> f32| -> Vec<&'a Unit> {
+        let Some(top) = units.iter().map(|u| score(u)).max_by(f32::total_cmp) else { return units };
+        if one {
+            return units.into_iter().max_by(|a, b| score(a).total_cmp(&score(b))).into_iter().collect();
+        }
+        let kept = if top < 0.0 { top * 1.25 } else { top * 0.8 };
+        units.into_iter().filter(|u| score(u) >= kept).collect()
+    };
+    match quality {
+        Quality::Hurt if one => {
+            let hurt: Vec<&Unit> = units.into_iter().filter(|u| u.health() < 1.0).collect();
+            most(hurt, &|u| 1.0 - u.health())
+        }
+        Quality::Hurt => units.into_iter().filter(|u| u.is_hurt()).collect(),
+        Quality::Healthy => units.into_iter().filter(|u| u.health() > 0.9).collect(),
+        Quality::Idle => units.into_iter().filter(|u| !u.busy).collect(),
+        Quality::Selected => units.into_iter().filter(|u| u.selected).collect(),
+        Quality::Big => most(units, &|u| u.max_hp),
+        Quality::Small => most(units, &|u| -u.max_hp),
+        Quality::Fast => most(units, &speed),
+        Quality::Slow => most(units, &|u| -speed(u)),
+        Quality::Ranged => {
+            units.into_iter().filter(|u| base_stats(u.kind).attack_type == AttackType::Ranged).collect()
+        }
+        Quality::Melee => {
+            units.into_iter().filter(|u| base_stats(u.kind).attack_type == AttackType::Melee).collect()
+        }
+        Quality::Flying => units.into_iter().filter(|u| FLYERS.contains(&u.kind)).collect(),
+        Quality::Near => match field.here.filter(|_| !one) {
+            // "Nearby": ten tiles around where the player points.
+            Some(here) => units
+                .into_iter()
+                .filter(|u| (u.at.x - here.x).abs().max((u.at.y - here.y).abs()) <= 10)
+                .collect(),
+            None => units,
+        },
+        Quality::Far => units,
+    }
+}
+
+fn take(mut units: Vec<&Unit>, count: Option<Count>, aim: Option<GridPos>) -> Vec<&Unit> {
+    let n = match count {
+        None => return units,
+        Some(Count::Exactly(n)) => n,
+        Some(Count::Half) => units.len().div_ceil(2),
+        Some(Count::Few) => 3.min(units.len().div_ceil(2)).max(1),
+    };
+    // Heroes stay unless they are asked for by name.
+    units.sort_by_key(|u| (u.hero.is_some(), aim.map_or(0, |at| dist2(u.at, at)), u.id.0));
+    units.truncate(n);
+    units
+}
+
+/// The tile of the unit nearest to the middle of them all.
+fn middle_unit(units: &[&Unit]) -> GridPos {
+    let middle = center(units.iter().map(|u| u.at)).unwrap_or(GridPos::new(0, 0));
+    units.iter().map(|u| u.at).min_by_key(|at| dist2(*at, middle)).unwrap_or(middle)
+}
+
+/// A place for each unit, two tiles from the next, around where they stand.
+fn scattered(units: &[&Unit], around: GridPos, walk: &Walk) -> Vec<(EntityId, GridPos)> {
+    let mut free: Vec<GridPos> = (0..units.len() as i32 * 3 + 8)
+        .map(|i| {
+            // Sunflower seeds: even spacing at any number.
+            let (r, a) = (2.2 * (i as f32 + 0.3).sqrt(), i as f32 * 2.399_963);
+            GridPos::new(around.x + (r * a.cos()).round() as i32, around.y + (r * a.sin()).round() as i32)
+        })
+        .filter(|t| walk.steps_to(*t).is_some())
+        .take(units.len())
+        .collect();
+    units
+        .iter()
+        .filter_map(|u| {
+            let i = free.iter().enumerate().min_by_key(|(_, t)| dist2(**t, u.at)).map(|(i, _)| i)?;
+            Some((u.id, free.swap_remove(i)))
+        })
+        .collect()
+}
+
+/// Tiles to stand on at a place: the dry ones around water, else its own.
+fn shore(place: &Place, field: &Field) -> Vec<GridPos> {
+    let wet = place.kind.is_water() || place.tiles.iter().any(|t| !field.open(*t));
+    if !wet {
+        return place.tiles.clone();
+    }
+    let mut out: Vec<GridPos> = Vec::new();
+    for t in &place.tiles {
+        for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, 1), (-1, 1), (1, -1)] {
+            let p = GridPos::new(t.x + dx, t.y + dy);
+            let dry = field.map.get(p).is_some_and(|t| !t.terrain.is_water());
+            if dry && field.open(p) && !out.contains(&p) {
+                out.push(p);
+            }
+        }
+    }
+    out
+}
+
+fn tiles_of(field: &Field, terrain: TerrainType) -> Vec<GridPos> {
+    let w = field.map.width as i32;
+    field
+        .map
+        .tiles()
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| t.terrain == terrain)
+        .map(|(i, _)| GridPos::new(i as i32 % w, i as i32 / w))
+        .collect()
+}
+
+/// A free tile near `wish`, one step clear of everything built.
+fn building_site(wish: GridPos, taken: &[GridPos], walk: &Walk) -> Option<GridPos> {
+    walk.tiles()
+        .map(|(t, _)| t)
+        .filter(|t| dist2(*t, wish) <= 144)
+        .filter(|t| taken.iter().all(|h| (h.x - t.x).abs().max((h.y - t.y).abs()) >= 2))
+        .min_by_key(|t| (dist2(*t, wish), t.x, t.y))
+}
+
+fn is_house(kind: BuildingKind, wanted: House) -> bool {
+    match wanted {
+        House::Kind(k) => k == kind,
+        House::Role(role) => FACTIONS
+            .iter()
+            .any(|f| buildings_of(&faction_map(*f)).contains(&(role_of(role), kind))),
+    }
+}
+
+/// "tree" and "barracks" are one job.
+fn role_of(role: crate::intent::BuildingKind) -> crate::intent::BuildingKind {
+    use crate::intent::BuildingKind as Role;
+    match role {
+        Role::Tree => Role::Barracks,
+        Role::Market => Role::Refinery,
+        role => role,
+    }
+}
+
+/// The building of my own army that does the job of `house`.
+fn my_building(house: House, faction: Faction) -> BuildingKind {
+    let mine = buildings_of(&faction_map(faction));
+    let role = match house {
+        House::Role(role) => Some(role_of(role)),
+        House::Kind(kind) if mine.iter().any(|(_, k)| *k == kind) => return kind,
+        House::Kind(kind) => FACTIONS
+            .iter()
+            .flat_map(|f| buildings_of(&faction_map(*f)))
+            .find(|(_, k)| *k == kind)
+            .map(|(role, _)| role),
+    };
+    mine.iter().find(|(r, _)| Some(*r) == role).map_or(mine[0].1, |(_, k)| *k)
+}
+
+fn house_name(house: House, faction: Faction) -> String {
+    match house {
+        House::Kind(kind) => building_name(kind),
+        House::Role(_) => building_name(my_building(house, faction)),
+    }
+}
+
+/// "cat tree", "box".
+pub fn building_name(kind: BuildingKind) -> String {
+    kind.display_name().trim_start_matches("The ").to_lowercase()
+}
+
+pub fn goods_word(what: ResourceType) -> &'static str {
+    match what {
+        ResourceType::Food => "food",
+        ResourceType::GpuCores => "GPU cores",
+        ResourceType::Nft => "monkey pictures",
+    }
+}
+
+fn animal_word(faction: Faction) -> &'static str {
+    match faction {
+        Faction::CatGpt | Faction::Neutral => "cats",
+        Faction::TheClawed => "mice",
+        Faction::SeekersOfTheDeep => "badgers",
+        Faction::TheMurder => "crows",
+        Faction::Llama => "raccoons",
+        Faction::Croak => "axolotls",
+    }
+}
+
+/// Which army a kind belongs to.
+pub fn faction_of(kind: UnitKind) -> Option<Faction> {
+    FACTIONS.into_iter().find(|f| crate::scene::faction_roster(*f).contains(&kind))
+}
+
+fn prey_word(prey: Prey) -> String {
+    match prey {
+        Prey::Any => "enemy".into(),
+        Prey::Leader => "leader".into(),
+        Prey::Workers => "workers".into(),
+        Prey::Kind(kind) => plural(unit_word(kind)),
+        Prey::Hero(hero) => hero_name(hero).into(),
+        Prey::Animal(faction) => animal_word(faction).into(),
+        Prey::House(_) => "building".into(),
+    }
+}
+
+fn quality_word(q: Quality) -> &'static str {
+    match q {
+        Quality::Hurt => "hurt",
+        Quality::Healthy => "healthy",
+        Quality::Idle => "idle",
+        Quality::Selected => "selected",
+        Quality::Big => "big",
+        Quality::Small => "small",
+        Quality::Fast => "fast",
+        Quality::Slow => "slow",
+        Quality::Ranged => "ranged",
+        Quality::Melee => "melee",
+        Quality::Flying => "flying",
+        Quality::Near => "nearest",
+        Quality::Far => "farthest",
+    }
+}
+
+pub fn hero_name(hero: HeroId) -> &'static str {
+    match hero {
+        HeroId::Kelpie => "Kelpie",
+        HeroId::FelixNine => "Felix",
+        HeroId::Thimble => "Thimble",
+        HeroId::MotherGranite => "Mother Granite",
+        HeroId::RexSolstice => "Rex",
+        HeroId::KingRingtail => "King Ringtail",
+        HeroId::TheEternal => "The Eternal",
+        HeroId::Patches => "Patches",
+        HeroId::KellFisher => "Kell",
+        HeroId::RexHarmon => "Rex Harmon",
+        HeroId::Lorraine => "Lorraine",
+    }
+}
+
+pub fn number_word(n: usize) -> String {
+    const WORDS: [&str; 13] = [
+        "no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+    ];
+    WORDS.get(n).map_or_else(|| n.to_string(), |w| (*w).to_string())
+}
+
+pub fn plural(word: &str) -> String {
+    match word {
+        "mech" => "mechs".into(),
+        "junkyard" => "junkyard kings".into(),
+        "sparks" => "sparks".into(),
+        "murk" => "murk commanders".into(),
+        w if w.ends_with('y') && !w.ends_with("ay") && !w.ends_with("ey") => format!("{}ies", &w[..w.len() - 1]),
+        w if w.ends_with('s') || w.ends_with('x') || w.ends_with("ch") || w.ends_with("sh") => format!("{w}es"),
+        w => format!("{w}s"),
+    }
+}
+
+pub fn article(word: &str) -> String {
+    let vowel = word.starts_with(['a', 'e', 'i', 'o', 'u']);
+    format!("{} {word}", if vowel { "an" } else { "a" })
+}
+
+/// What to call these units: "everyone", "Kelpie", "two hissers", "Kelpie
+/// and the chonks", or how many they are.
+pub fn name_units(units: &[&Unit], field: &Field) -> Named {
+    let ids: Vec<EntityId> = units.iter().map(|u| u.id).collect();
+    let one = units.len() == 1;
+    let fighters = field.mine.iter().filter(|u| !u.is_worker()).count();
+    let all = units.len() == field.mine.len() || (units.iter().all(|u| !u.is_worker()) && units.len() == fighters);
+    if all && units.len() > 2 {
+        return Named { ids, name: "everyone".into(), one: true };
+    }
+    let mut names: Vec<String> = units.iter().filter_map(|u| u.hero).map(|h| hero_name(h).to_string()).collect();
+    let mut kinds: Vec<UnitKind> = Vec::new();
+    for u in units.iter().filter(|u| u.hero.is_none()) {
+        if !kinds.contains(&u.kind) {
+            kinds.push(u.kind);
+        }
+    }
+    for kind in &kinds {
+        let n = units.iter().filter(|u| u.hero.is_none() && u.kind == *kind).count();
+        let of = field.mine.iter().filter(|u| u.hero.is_none() && u.kind == *kind).count();
+        let word = unit_word(*kind);
+        names.push(match (n, n == of) {
+            (1, true) => format!("the {word}"),
+            (1, false) => format!("one {word}"),
+            (_, true) => format!("the {}", plural(word)),
+            (n, false) => format!("{} {}", number_word(n), plural(word)),
+        });
+    }
+    let name = match &names[..] {
+        [] => "nobody".into(),
+        [a] => a.clone(),
+        [a, b] => format!("{a} and {b}"),
+        _ => format!("{} of you", number_word(units.len())),
+    };
+    Named { ids, name, one }
+}
