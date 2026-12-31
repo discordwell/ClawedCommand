@@ -1117,7 +1117,7 @@ impl Reader<'_> {
                 }
             }
         }
-        let mut spot = |this: &mut Self, rest: &mut Vec<Phrase>| -> Option<Spot> {
+        let spot = |this: &mut Self, rest: &mut Vec<Phrase>| -> Option<Spot> {
             let place = rest.iter().position(|p| this.place_only(p).is_some());
             let at = place.or_else(|| {
                 rest.iter().position(|p| p.prep.is_some_and(|p| !matches!(p, Prep::With | Prep::From | Prep::For)))
@@ -1441,7 +1441,7 @@ impl Reader<'_> {
             }
             NounHead::Hero(h) => has(&|u| u.hero == Some(h)),
             NounHead::Animal(a) => {
-                a != Faction::CatGpt || !self.field.mine.iter().any(|u| super::field_faction(u.kind) == a)
+                a != Faction::CatGpt || !self.field.mine.iter().any(|u| super::field_faction(u.kind) == Some(a))
             }
             NounHead::Pronoun(Pronoun::Them | Pronoun::It | Pronoun::Anyone) => true,
             NounHead::Crowd(Crowd::Everyone) => noun.all || phrase.prep.is_none() && !phrase.called,

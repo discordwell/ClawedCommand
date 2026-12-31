@@ -597,7 +597,10 @@ pub fn to_orders(outcome: &Outcome, reading: &Reading, field: &Field, wit: &mut 
     let failed = outcome.results.iter().find_map(|r| r.as_ref().err());
     let mut text = match &done[..] {
         [] => {
-            let text = failed.map_or_else(|| wit.choose(LOST, 0).to_string(), |c| refusal(c, field, wit));
+            let text = match failed {
+                Some(cannot) => refusal(cannot, field, wit),
+                None => wit.choose(LOST, 0).to_string(),
+            };
             return Answer { text, ok: false };
         }
         [one] if one.until.is_some() && one.deed != Deed::PullBackHurt => {

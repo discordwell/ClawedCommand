@@ -1,6 +1,8 @@
-//! Maps voice transcriptions to RTS GameCommands.
+//! The careful grammar for speech, where any word may be a misheard name.
+//! [`crate::words::careful`] asks it about every sentence that does not read
+//! cleanly; what an order comes to is the business of [`crate::words::act`].
 //!
-//! Voice grammar: `[unit_selector]* [agent_command] [object] [direction]?`
+//! Grammar: `[unit_selector]* [agent_command] [object] [direction]?`
 //! ("hissers attack", "move north", "build a cat tree", "set group two").
 //!
 //! The default target is all of the player's units. A word in front of the
@@ -8,28 +10,16 @@
 //! we failed to hear, and so is a second verb ("Hold. Let's gather." for
 //! "pawdlers gather"), so the command does nothing rather than widen to every
 //! unit.
-use bevy::ecs::system::SystemParam;
 use bevy::ecs::world::EntityWorldMut;
 use bevy::prelude::*;
 
 use cc_core::abilities::AbilityId;
-use cc_core::building_stats::building_stats;
-use cc_core::commands::{AbilityTarget, EntityId, GameCommand};
-use cc_core::components::{
-    AbilitySlots, AttackMoveTarget, AttackTarget, Building, ChasingTarget, CursorGridPos, Dead,
-    Faction, Gathering, MoveTarget, Owner, Path, Position, ResourceDeposit, StatModifiers,
-    UnitKind, UpgradeType, VoiceBuffed,
-};
-use cc_core::coords::GridPos;
+use cc_core::commands::EntityId;
+use cc_core::components::{Dead, Faction, StatModifiers, UnitKind, UpgradeType, VoiceBuffed};
 use cc_core::status_effects::{StatusEffectId, StatusEffects, StatusInstance};
-use cc_sim::ai::fsm::{FactionMap, faction_map};
-use cc_sim::resources::{ControlGroups, MapResource};
+use cc_sim::ai::fsm::faction_map;
 
-use crate::events::{Heard, NOT_CAUGHT, VoiceCommandEvent, VoiceOutcome, VoicePingRequest};
-use crate::grammar::VoiceScene;
-use crate::normalize::{
-    apply_phrases, closest_phrase, closest_word, is_filler, stem_candidates, tokenize,
-};
+use crate::normalize::{apply_phrases, closest_word, is_filler, stem_candidates, tokenize};
 
 // ---------------------------------------------------------------------------
 // Keyword classification

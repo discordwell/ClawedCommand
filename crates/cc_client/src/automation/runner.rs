@@ -563,9 +563,7 @@ fn take_shot(world: &mut World, path: PathBuf) {
 fn send_voice(world: &mut World, text: &str) -> Progress {
     #[cfg(feature = "native")]
     {
-        let sent = world.write_message(cc_voice::events::VoiceCommandEvent {
-            text: text.to_string(),
-        });
+        let sent = world.write_message(cc_voice::events::VoiceCommandEvent::heard(text.to_string()));
         if sent.is_some() {
             done(format!("said {text:?}"))
         } else {

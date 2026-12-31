@@ -1,0 +1,352 @@
+//! What plain sentences become on a real mission, without the game.
+//!
+//! ```sh
+//! cargo run -p cc_voice --example words                      # writes docs/design/words.md
+//! cargo run -p cc_voice --example words -- "hold the pond"   # tries sentences
+//! cargo run -p cc_voice --example words -- --on prologue --heard "now let's attack"
+//! ```
+//!
+//! Each block of `examples/words.txt` names a field and lists sentences.
+
+use bevy::ecs::system::RunSystemOnce;
+use bevy::prelude::*;
+
+use cc_core::commands::GameCommand;
+use cc_core::components::{
+    AbilitySlots, Building, BuildingKind, Dead, Health, Owner, Position, Producer, ProductionQueue,
+    ResourceDeposit, ResourceType, UnitKind, UnitType,
+};
+use cc_core::coords::{GridPos, WorldPos};
+use cc_core::map::GameMap;
+use cc_core::mission::{MissionDefinition, MissionMap, UnitSpawn, WaveTrigger};
+use cc_core::unit_stats::base_stats;
+use cc_sim::campaign::mutator_state::ControlRestrictions;
+use cc_sim::campaign::state::{CampaignPhase, CampaignState};
+use cc_sim::resources::{ControlGroups, MapResource, PlayerResources, SpawnPositions};
+use cc_voice::words::act::{Listening, Memory, carry_out};
+use cc_voice::words::answer::{self, Wit};
+use cc_voice::words::duties::{Duties, describe};
+use cc_voice::words::field::{Field, center, dist};
+use cc_voice::words::read::Said;
+use cc_voice::words::world::{Eyes, Sight};
+use cc_voice::words::{read, read_heard};
+
+const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut mission = "act1_m3_counter_raid".to_string();
+    let mut heard = false;
+    let mut said = Vec::new();
+    let mut words = args.into_iter();
+    while let Some(arg) = words.next() {
+        match arg.as_str() {
+            "--on" => mission = words.next().expect("--on needs a field"),
+            "--heard" => heard = true,
+            _ => said.push(arg),
+        }
+    }
+    if !said.is_empty() {
+        let field = field_of(&mission);
+        let mut table = Table::new(heard);
+        for sentence in &said {
+            let row = table.row(sentence, &field);
+            println!("{sentence}\n    {}\n    {}\n    {}", row.reading, row.orders, row.answer);
+        }
+        return;
+    }
+    let list = include_str!("words.txt");
+    let mut out = String::from(
+        "# What plain sentences become\n\n\
+         Written by `cargo run -p cc_voice --example words`; the sentences are in \
+         `crates/cc_voice/examples/words.txt`. No model is involved: the words are looked up in the tables of \
+         `crates/cc_voice/src/words/lexicon.rs`. Tiles are `x,y` on the mission's map.\n",
+    );
+    let (mut rows, mut lost) = (0, 0);
+    let mut field = None;
+    let mut table = Table::new(false);
+    for line in list.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        if let Some(head) = line.strip_prefix("# ") {
+            let (name, about) = head.split_once(':').unwrap_or((head, ""));
+            let heard = name.ends_with(" (heard)");
+            let name = name.trim_end_matches(" (heard)");
+            let here = field_of(name);
+            out += &format!(
+                "\n## {name}{}\n\n{}\n\nMine: {}. Theirs in sight: {}; out of sight: {}. Places: {}.\n\n\
+                 | You {} | It becomes | Le Chat says |\n|---|---|---|\n",
+                if heard { ", heard by a microphone" } else { "" },
+                about.trim(),
+                answer::count_up(&here.mine.iter().collect::<Vec<_>>()),
+                answer::count_up(&here.seen_foes().collect::<Vec<_>>()),
+                here.foes.iter().filter(|u| !u.seen).count(),
+                here.places.iter().map(|p| p.name.clone()).collect::<Vec<_>>().join(", "),
+                if heard { "say" } else { "type" },
+            );
+            field = Some(here);
+            table = Table::new(heard);
+            continue;
+        }
+        let field = field.as_ref().expect("the list begins with a field");
+        let row = table.row(line, field);
+        rows += 1;
+        lost += usize::from(!row.ok);
+        out += &format!("| {line} | {} | {} |\n", row.orders, row.answer);
+    }
+    out += &format!("\n{rows} sentences, {} of them understood and done or answered.\n", rows - lost);
+    let path = format!("{ROOT}/docs/design/words.md");
+    std::fs::write(&path, out).expect("docs/design is there");
+    println!("{rows} sentences, {lost} without a result -> docs/design/words.md");
+}
+
+struct Row {
+    reading: String,
+    orders: String,
+    answer: String,
+    ok: bool,
+}
+
+/// One sentence after the other, with what Le Chat remembers in between.
+struct Table {
+    heard: bool,
+    memory: Memory,
+    duties: Duties,
+    wit: Wit,
+    tick: u64,
+}
+
+impl Table {
+    fn new(heard: bool) -> Self {
+        Self { heard, memory: Memory::default(), duties: Duties::default(), wit: Wit::default(), tick: 0 }
+    }
+
+    fn row(&mut self, sentence: &str, field: &Field) -> Row {
+        let reading = if self.heard { read_heard(sentence, field) } else { read(sentence, field) };
+        let listening = if self.heard { Listening::All } else { Listening::Selected };
+        self.tick += 1;
+        let (orders, answer) = match &reading.said {
+            Said::Orders(clauses) => {
+                let outcome = carry_out(clauses, field, &mut self.memory, listening);
+                self.duties.take_in(&outcome, self.tick);
+                let mut orders: Vec<String> = outcome.commands.iter().map(|c| in_words(c, field)).collect();
+                orders.extend(outcome.duties.iter().map(|d| format!("*{}*", describe(d, field))).filter(|d| d.len() > 2));
+                if orders.is_empty() {
+                    orders.push("nothing".into());
+                }
+                (orders.join("; "), answer::to_orders(&outcome, &reading, field, &mut self.wit))
+            }
+            said => {
+                let what = match said {
+                    Said::Ask(_) => "a question",
+                    Said::Talk(_) => "talk",
+                    _ => "nothing",
+                };
+                (what.into(), answer::to_words(said, sentence, field, &self.duties, &mut self.wit))
+            }
+        };
+        Row { reading: format!("{:?} loose={}", reading.said, reading.loose), orders, answer: answer.text, ok: answer.ok }
+    }
+}
+
+/// A command in a few words: "hissers x3 attack-move to 30,31".
+fn in_words(command: &GameCommand, field: &Field) -> String {
+    let who = |ids: &[cc_core::commands::EntityId]| {
+        let units: Vec<_> = field.mine.iter().filter(|u| ids.contains(&u.id)).collect();
+        answer::count_up(&units)
+    };
+    let name = |id| {
+        let unit = field.unit(id).map(|u| format!("{:?} at {},{}", u.kind, u.at.x, u.at.y).to_lowercase());
+        let house = field.houses.iter().find(|h| h.id == id).map(|h| h.kind.display_name().to_string());
+        unit.or(house).unwrap_or_else(|| "?".into())
+    };
+    match command {
+        GameCommand::Move { unit_ids, target } => format!("{} move to {},{}", who(unit_ids), target.x, target.y),
+        GameCommand::AttackMove { unit_ids, target } => {
+            format!("{} attack-move to {},{}", who(unit_ids), target.x, target.y)
+        }
+        GameCommand::Attack { unit_ids, target } => format!("{} attack the {}", who(unit_ids), name(*target)),
+        GameCommand::Stop { unit_ids } => format!("{} stop", who(unit_ids)),
+        GameCommand::HoldPosition { unit_ids } => format!("{} hold position", who(unit_ids)),
+        GameCommand::Select { unit_ids } => format!("select {}", who(unit_ids)),
+        GameCommand::Deselect => "deselect".into(),
+        GameCommand::GatherResource { unit_ids, deposit } => {
+            let at = field.deposits.iter().find(|d| d.id == *deposit).map(|d| d.at);
+            format!("{} gather at {}", who(unit_ids), at.map_or("?".into(), |a| format!("{},{}", a.x, a.y)))
+        }
+        GameCommand::Build { building_kind, position, .. } => {
+            format!("build a {} at {},{}", building_kind.display_name(), position.x, position.y)
+        }
+        GameCommand::TrainUnit { building, unit_kind } => format!("{} trains a {unit_kind:?}", name(*building)),
+        GameCommand::SetControlGroup { group, unit_ids } => format!("{} are group {group}", who(unit_ids)),
+        GameCommand::RecallControlGroup { group } => format!("select group {group}"),
+        GameCommand::SetRallyPoint { target, .. } => format!("rally point at {},{}", target.x, target.y),
+        GameCommand::CancelQueue { .. } => "cancel training".into(),
+        GameCommand::Research { upgrade, .. } => format!("research {upgrade:?}"),
+        GameCommand::ActivateAbility { unit_id, slot, target } => {
+            format!("{} uses ability {} on {target:?}", name(*unit_id), slot + 1)
+        }
+        GameCommand::CancelResearch { .. } => "cancel research".into(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Fields
+// ---------------------------------------------------------------------------
+
+/// A mission as it is shortly after its start, with the first enemies come
+/// closer so that some are in sight; or `skirmish`, a base with workers.
+fn field_of(name: &str) -> Field {
+    if let Some(kin) = name.strip_prefix("skirmish") {
+        return skirmish(kin.trim());
+    }
+    let (name, quiet) = name.strip_suffix(" at the start").map_or((name, false), |n| (n, true));
+    let path = format!("{ROOT}/assets/campaign/{name}.ron");
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let mission: MissionDefinition = ron::from_str(&text).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let MissionMap::Inline { width, height, tiles, elevation } = &mission.map else {
+        panic!("{name} has no drawn map")
+    };
+    let mut map = GameMap::new(*width, *height);
+    for (i, (terrain, up)) in tiles.iter().zip(elevation).enumerate() {
+        let at = GridPos::new(i as i32 % *width as i32, i as i32 / *width as i32);
+        let tile = map.get_mut(at).expect("on the map");
+        (tile.terrain, tile.elevation) = (*terrain, *up);
+    }
+    let mut world = world_on(map);
+    for hero in &mission.player_setup.heroes {
+        let kind = cc_core::hero::hero_data(hero.hero_id).base_kind;
+        let unit = spawn(&mut world, kind, hero.position, hero.player_id);
+        world.entity_mut(unit).insert(cc_core::components::HeroIdentity {
+            hero_id: hero.hero_id,
+            mission_critical: hero.mission_critical,
+        });
+    }
+    for unit in &mission.player_setup.units {
+        spawn(&mut world, unit.kind, unit.position, unit.player_id);
+    }
+    let first: Vec<&UnitSpawn> = mission
+        .enemy_waves
+        .iter()
+        .filter(|w| matches!(w.trigger, WaveTrigger::Immediate))
+        .flat_map(|w| &w.units)
+        .collect();
+    let us = center(mission.player_setup.units.iter().map(|u| u.position).chain(
+        mission.player_setup.heroes.iter().map(|h| h.position),
+    ))
+    .expect("somebody plays");
+    for (i, unit) in first.iter().enumerate() {
+        // Half of the first enemies have come to six tiles from us.
+        let near = !quiet && i % 2 == 0;
+        let at = if near {
+            let far = dist(unit.position, us).max(1.0);
+            let step = |a: i32, b: i32| b + ((a - b) as f32 * 7.0 / far) as i32;
+            GridPos::new(step(unit.position.x, us.x), step(unit.position.y, us.y) + i as i32 / 2)
+        } else {
+            unit.position
+        };
+        spawn(&mut world, unit.kind, at, unit.player_id);
+    }
+    // One of ours has been hurt.
+    if !quiet {
+        let mut mine = world.query::<(&mut Health, &Owner, &UnitType)>();
+        if let Some((mut health, ..)) = mine.iter_mut(&mut world).filter(|m| m.1.player_id == 0).last() {
+            health.current = health.max / 3;
+        }
+    }
+    let mut campaign = CampaignState::default();
+    campaign.load_mission(mission);
+    campaign.phase = CampaignPhase::InMission;
+    world.insert_resource(campaign);
+    look(&mut world, us)
+}
+
+fn skirmish(kin: &str) -> Field {
+    use cc_core::map_gen::{MapGenParams, MapSize, generate_map};
+    let faction = match kin {
+        "of mice" => cc_core::components::Faction::TheClawed,
+        "of crows" => cc_core::components::Faction::TheMurder,
+        _ => cc_core::components::Faction::CatGpt,
+    };
+    let def = generate_map(&MapGenParams { map_size: MapSize::Large, num_players: 2, seed: 42, ..default() });
+    let mut world = world_on(def.to_game_map());
+    for spot in &def.resources {
+        let what = match spot.kind {
+            cc_core::map_format::ResourceKind::GpuDeposit => ResourceType::GpuCores,
+            cc_core::map_format::ResourceKind::MonkeyMine => ResourceType::Nft,
+            _ => ResourceType::Food,
+        };
+        let at = GridPos::new(spot.pos.0, spot.pos.1);
+        world.spawn((Position { world: WorldPos::from_grid(at) }, ResourceDeposit { resource_type: what, remaining: 500 }));
+    }
+    let mut home = GridPos::new(0, 0);
+    for start in &def.spawn_points {
+        let player = start.player;
+        let at = GridPos::new(start.pos.0, start.pos.1);
+        let kin = if player == 0 { faction } else { cc_core::components::Faction::TheClawed };
+        let map = cc_sim::ai::fsm::faction_map(kin);
+        let roster = cc_voice::scene::faction_roster(kin);
+        for (kind, dx) in [(map.hq, 0), (map.barracks, 4), (map.research, -4)] {
+            house(&mut world, kind, GridPos::new(at.x + dx, at.y), player);
+        }
+        for i in 0..4 {
+            spawn(&mut world, map.worker, GridPos::new(at.x + i, at.y + 2), player);
+        }
+        for i in 0..6 {
+            spawn(&mut world, roster[1 + i as usize % 3], GridPos::new(at.x + i, at.y + 4), player);
+        }
+        if player == 0 {
+            home = at;
+        }
+    }
+    let mut purses = PlayerResources::default();
+    (purses.players[0].food, purses.players[0].gpu_cores) = (600, 120);
+    (purses.players[0].supply, purses.players[0].supply_cap) = (12, 20);
+    world.insert_resource(purses);
+    look(&mut world, home)
+}
+
+fn world_on(map: GameMap) -> World {
+    let mut world = World::new();
+    world.insert_resource(MapResource { map });
+    world.init_resource::<ControlGroups>();
+    world.init_resource::<PlayerResources>();
+    world.init_resource::<SpawnPositions>();
+    world.init_resource::<ControlRestrictions>();
+    world
+}
+
+fn spawn(world: &mut World, kind: UnitKind, at: GridPos, player_id: u8) -> Entity {
+    let health = base_stats(kind).health;
+    world
+        .spawn((
+            UnitType { kind },
+            Position { world: WorldPos::from_grid(at) },
+            Owner { player_id },
+            Health { current: health, max: health },
+            AbilitySlots::from_abilities(cc_core::abilities::unit_abilities(kind)),
+        ))
+        .id()
+}
+
+fn house(world: &mut World, kind: BuildingKind, at: GridPos, player_id: u8) {
+    world.spawn((
+        Building { kind },
+        Position { world: WorldPos::from_grid(at) },
+        Owner { player_id },
+        Producer,
+        ProductionQueue::default(),
+    ));
+}
+
+/// The field through the eyes of the game: my units see eight tiles.
+fn look(world: &mut World, start: GridPos) -> Field {
+    let (w, h) = {
+        let map = &world.resource::<MapResource>().map;
+        (map.width as i32, map.height as i32)
+    };
+    let mut units = world.query_filtered::<(&Position, &Owner), (With<UnitType>, Without<Dead>)>();
+    let mine: Vec<GridPos> =
+        units.iter(world).filter(|(_, o)| o.player_id == 0).map(|(p, _)| p.world.to_grid()).collect();
+    let visible = (0..w * h).map(|i| mine.iter().any(|m| dist(*m, GridPos::new(i % w, i / w)) <= 8.0)).collect();
+    world.insert_resource(Sight { width: w as u32, visible, view: Some(start) });
+    world.run_system_once(move |eyes: Eyes| eyes.field(true, Some(start))).expect("the field can be read")
+}

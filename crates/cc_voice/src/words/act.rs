@@ -219,20 +219,20 @@ pub fn carry_out_for(clause: &Clause, who: &[EntityId], field: &Field, memory: &
     out
 }
 
-struct Hand<'a> {
+struct Hand<'a, 'm> {
     field: &'a Field,
-    memory: &'a Memory,
+    memory: &'m Memory,
     listening: Listening,
     /// Everyone the sentence has given an order so far.
-    named: &'a [EntityId],
-    out: &'a mut Outcome,
+    named: &'m [EntityId],
+    out: &'m mut Outcome,
     fixed: Option<Vec<EntityId>>,
 }
 
 /// How far "north" is.
 const STRIDE: f32 = 12.0;
 
-impl<'a> Hand<'a> {
+impl<'a> Hand<'a, '_> {
     // --- who ---------------------------------------------------------------
 
     fn listeners(&self) -> Vec<&'a Unit> {

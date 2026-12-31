@@ -1,6 +1,6 @@
 //! Integration tests for the voice intent system.
 //!
-//! These tests run `voice_intent_system` against a headless Bevy World with
+//! These tests run `hear_words` against a headless Bevy World with
 //! spawned entities, injected voice events, and verify the resulting GameCommands.
 //!
 //! Voice events now carry full transcription text (e.g. "all attack", "hisser stop")
@@ -16,7 +16,7 @@ use cc_core::unit_stats::base_stats;
 use cc_sim::resources::{CommandQueue, ControlGroups, MapResource, VoiceOverride};
 use cc_voice::events::{Heard, VoiceCommandEvent, VoiceOutcome, VoicePingRequest};
 use cc_voice::grammar::VoiceScene;
-use cc_voice::intent::voice_intent_system;
+use cc_voice::words::world::{LeChat, hear_words};
 
 // ---------------------------------------------------------------------------
 // Test helpers
@@ -34,7 +34,7 @@ fn inject_voice_events(
     mut writer: MessageWriter<VoiceCommandEvent>,
 ) {
     for text in queue.texts.drain(..) {
-        writer.write(VoiceCommandEvent { text });
+        writer.write(VoiceCommandEvent::heard(text));
     }
 }
 
@@ -51,9 +51,10 @@ fn make_voice_sim(map: GameMap) -> (World, Schedule) {
     world.init_resource::<Messages<VoicePingRequest>>();
     world.init_resource::<Messages<VoiceOutcome>>();
     world.insert_resource(VoiceScene::Rts);
+    world.init_resource::<LeChat>();
 
     let mut schedule = Schedule::new(Update);
-    schedule.add_systems((inject_voice_events, voice_intent_system).chain());
+    schedule.add_systems((inject_voice_events, hear_words).chain());
 
     (world, schedule)
 }
