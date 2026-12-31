@@ -11,7 +11,8 @@ use cc_sim::campaign::state::{CampaignPhase, CampaignState, Talk};
 use cc_sim::resources::MapResource;
 
 use crate::LOCAL_PLAYER;
-use crate::explore::{ExploreState, iso_on};
+use crate::explore::ExploreState;
+use crate::renderer::ground::relief::on_ground;
 
 /// Over the fog, under every screen.
 const Z: f32 = 101.0;
@@ -36,7 +37,7 @@ pub fn update_sight_discs(
             continue;
         };
         drawn.push(lookout_id);
-        transform.translation = iso_on(&map.map, pos.world).extend(Z);
+        transform.translation = on_ground(&map.map, pos.world).extend(Z);
         let color = shade(lookout.noticed);
         if materials.get(&material.0).is_some_and(|m| m.color != color)
             && let Some(material) = materials.get_mut(&material.0)
@@ -50,7 +51,7 @@ pub fn update_sight_discs(
             SightDisc(id),
             Mesh2d(meshes.add(Ellipse::new(reach * TILE_HALF_WIDTH, reach * TILE_HALF_HEIGHT))),
             MeshMaterial2d(materials.add(shade(lookout.noticed))),
-            Transform::from_translation(iso_on(&map.map, pos.world).extend(Z)),
+            Transform::from_translation(on_ground(&map.map, pos.world).extend(Z)),
         ));
     }
 }
@@ -98,7 +99,7 @@ pub fn look_there(
         (glance @ (Glance::None | Glance::Back { .. }), Some(FocusTarget::Pos(place))) => {
             let home = if let Glance::Back { home } = glance { *home } else { here };
             *glance = Glance::There { home, secs: 0.0 };
-            iso_on(&map.map, WorldPos::from_grid(*place))
+            on_ground(&map.map, WorldPos::from_grid(*place))
         }
         (Glance::There { home, secs }, Some(FocusTarget::Pos(place))) => {
             *secs += time.delta_secs();
@@ -108,7 +109,7 @@ pub fn look_there(
                 *glance = Glance::Back { home };
                 home
             } else {
-                iso_on(&map.map, WorldPos::from_grid(*place))
+                on_ground(&map.map, WorldPos::from_grid(*place))
             }
         }
         (Glance::Back { home }, _) if here.distance(*home) > 6.0 => *home,
@@ -151,7 +152,7 @@ pub fn place_scenery(
                     custom_size: Some(Vec2::splat(thing.width)),
                     ..default()
                 },
-                Transform::from_translation((iso_on(&map.map, at) + foot).extend(depth_z(at))),
+                Transform::from_translation((on_ground(&map.map, at) + foot).extend(depth_z(at))),
             ));
         }
         return;
@@ -196,7 +197,7 @@ pub fn come_along(
     let mine: Vec<Vec2> = army
         .iter()
         .filter(|(_, owner)| owner.player_id == LOCAL_PLAYER)
-        .map(|(pos, _)| iso_on(&map.map, pos.world))
+        .map(|(pos, _)| on_ground(&map.map, pos.world))
         .collect();
     let Projection::Orthographic(lens) = projection else {
         return;

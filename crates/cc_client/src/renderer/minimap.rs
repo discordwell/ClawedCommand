@@ -419,12 +419,11 @@ pub fn minimap_click(
         consumed.0 = false;
         return;
     }
-    let Some(cursor) = window.cursor_position() else {
+    // In real pixels, which hold for every size the screens are drawn at.
+    let Some(cursor) = window.physical_cursor_position() else {
         return;
     };
-    let scale = node.inverse_scale_factor();
-    let size = node.size() * scale;
-    let at = (cursor - place.translation * scale) / size + 0.5;
+    let at = (cursor - place.translation) / node.size() + 0.5;
     if mouse.just_pressed(MouseButton::Left) {
         consumed.0 = at.min_element() >= 0.0 && at.max_element() <= 1.0;
     }

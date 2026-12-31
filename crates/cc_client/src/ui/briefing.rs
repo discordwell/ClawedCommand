@@ -24,7 +24,8 @@ pub struct BriefingTypewriter {
 }
 
 impl BriefingTypewriter {
-    fn letters(&self) -> usize {
+    /// How many letters have appeared.
+    pub fn letters(&self) -> usize {
         let all = self.full_text.chars().count();
         if self.complete { all } else { all.min((self.shown_for * LETTERS_A_SECOND) as usize) }
     }

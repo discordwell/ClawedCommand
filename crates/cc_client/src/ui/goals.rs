@@ -23,7 +23,8 @@ use cc_sim::resources::{MapResource, SimClock};
 
 use super::kit;
 use crate::LOCAL_PLAYER;
-use crate::explore::{ExploreState, iso_on};
+use crate::explore::ExploreState;
+use crate::renderer::ground::relief::on_ground;
 
 /// How long a finished step stays, ticked off.
 const TICKED_SECS: f32 = 1.1;
@@ -399,7 +400,7 @@ pub fn point_the_arrow(
     };
     let (camera, eye) = *camera;
     let at = goal.mark.and_then(|mark| {
-        camera.world_to_viewport(eye, iso_on(&map.map, mark).extend(0.0)).ok()
+        camera.world_to_viewport(eye, on_ground(&map.map, mark).extend(0.0)).ok()
     });
     kit::show(&mut vis, at.is_some());
     goal.tip = at;
