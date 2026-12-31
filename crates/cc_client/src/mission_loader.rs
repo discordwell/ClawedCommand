@@ -9,7 +9,7 @@
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 
-use cc_core::components::Position;
+use cc_core::components::{Owner, Position, Selected, UnitType};
 use cc_core::coords::{GridPos, WorldPos, world_to_screen};
 use cc_core::map::GameMap;
 use cc_core::map_gen::{self, MapGenParams};
@@ -32,9 +32,9 @@ use crate::dream_strait::StraitInput;
 use crate::input::InputMode;
 use crate::renderer::{fog, minimap, props, projectiles, rally_flag, tilemap, vfx, voice_ping};
 use crate::ui::act_title_card::ActTitleTimer;
-use crate::ui::briefing::BriefingTypewriter;
+use crate::ui::briefing::{BriefingTypewriter, skips_briefing};
 use crate::ui::debrief::DebriefState;
-use crate::ui::dialogue::DialogueState;
+use crate::ui::dialogue::{DialogueState, HeardLines};
 
 /// Camera zoom used when a mission starts (no cutscene override).
 const MISSION_CAMERA_ZOOM: f32 = 1.2;
@@ -65,7 +65,8 @@ pub enum MissionRequest {
         source: MissionSource,
         entry: MissionEntry,
     },
-    /// Start the current mission again from its briefing.
+    /// Start the current mission again: straight into play, and without the
+    /// lines the player has heard.
     Restart,
     /// The seed-42 two-player skirmish against the built-in AI.
     Skirmish,
@@ -158,7 +159,10 @@ pub fn process_mission_requests(world: &mut World) {
                 MissionSource::Id(id) => load_mission_definition(&id),
             };
             match mission {
-                Ok(mission) => start_mission(world, mission, entry),
+                Ok(mission) => {
+                    reset_if_present::<HeardLines>(world);
+                    start_mission(world, mission, entry);
+                }
                 Err(e) => {
                     warn!("Cannot start mission: {e}");
                     world.resource_mut::<CampaignState>().phase = CampaignPhase::WorldMap;
@@ -172,7 +176,12 @@ pub fn process_mission_requests(world: &mut World) {
                 .as_ref()
                 .map(|m| (**m).clone());
             match current {
-                Some(mission) => start_mission(world, mission, MissionEntry::Briefing),
+                Some(mission) => {
+                    if let Some(mut heard) = world.get_resource_mut::<HeardLines>() {
+                        heard.skip = true;
+                    }
+                    start_mission(world, mission, MissionEntry::InMission);
+                }
                 None => start_skirmish(world),
             }
         }
@@ -244,6 +253,9 @@ pub fn start_mission(world: &mut World, mission: MissionDefinition, entry: Missi
     if let Err(e) = world.run_system_once(mission_setup_system) {
         warn!("Mission setup failed: {e}");
     }
+    if let Err(e) = world.run_system_once(select_everybody) {
+        warn!("Nobody is selected: {e}");
+    }
     // A generated map brings its resource deposits (no bases: the mission
     // places its own).
     if let Some(def) = generated
@@ -256,15 +268,31 @@ pub fn start_mission(world: &mut World, mission: MissionDefinition, entry: Missi
     rebuild_world_visuals(world);
     point_camera(world, camera_focus);
 
+    let campaign = world.resource::<CampaignState>();
+    let at_once = campaign.current_mission.as_ref().is_some_and(|m| skips_briefing(m, campaign));
     let mut campaign = world.resource_mut::<CampaignState>();
     campaign.phase = match entry {
         MissionEntry::InMission => CampaignPhase::InMission,
+        MissionEntry::Briefing if at_once => CampaignPhase::InMission,
         MissionEntry::Briefing if story_act_change => {
             campaign.entering_act = Some(act);
             CampaignPhase::ActTitleCard
         }
         MissionEntry::Briefing => CampaignPhase::Briefing,
     };
+}
+
+/// The player's units start selected, so that the first click already moves
+/// somebody.
+fn select_everybody(
+    mut commands: Commands,
+    units: Query<(Entity, &Owner), With<UnitType>>,
+) {
+    for (unit, owner) in units.iter() {
+        if owner.player_id == crate::LOCAL_PLAYER {
+            commands.entity(unit).insert(Selected);
+        }
+    }
 }
 
 /// Tear down whatever is running and start the classic skirmish: the seed-42

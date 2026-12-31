@@ -11,6 +11,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::ui::UiScale;
 
+use cc_core::building_stats::building_stats;
 use cc_core::components::{Dead, Downed, HeroIdentity, Owner, Position, UnitType, WaveMember};
 use cc_core::coords::WorldPos;
 use cc_core::hero::hero_data;
@@ -414,6 +415,25 @@ pub fn point_the_arrow(
     node.left = Val::Px(corner.x);
     node.top = Val::Px(corner.y);
     turn.rotation = rotation;
+}
+
+/// Food and supply mean nothing in a mission where nothing can be bought.
+pub fn hide_idle_resource_bar(
+    campaign: Res<CampaignState>,
+    explore: Option<Res<ExploreState>>,
+    mut bar: Query<&mut Visibility, With<super::resource_bar::ResourceBarRoot>>,
+) {
+    if explore.is_some_and(|e| e.is_scene) {
+        return;
+    }
+    let shop = campaign.current_mission.as_ref().is_none_or(|m| {
+        m.player_setup.buildings.iter().any(|b| {
+            b.player_id == LOCAL_PLAYER && !building_stats(b.kind).can_produce.is_empty()
+        })
+    });
+    for mut vis in bar.iter_mut() {
+        kit::show(&mut vis, shop);
+    }
 }
 
 /// The mission's name over the map while it begins.

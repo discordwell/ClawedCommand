@@ -6,7 +6,7 @@
 //! the screen, the mission, its goals and how it ended.
 
 use bevy::prelude::*;
-use bevy::ui::UiGlobalTransform;
+use bevy::ui::{UiGlobalTransform, UiScale};
 use cc_core::components::{
     AttackMoveTarget, AttackTarget, Building, Dead, Health, HeroIdentity, HoldPosition, MoveTarget,
     Owner, Position, ResourceDeposit, Selected, UnitType,
@@ -95,11 +95,13 @@ pub fn clickable_ancestor(world: &World, entity: Entity) -> Option<Entity> {
     None
 }
 
-/// Center of a laid-out UI node in logical pixels.
+/// Center of a laid-out UI node in logical pixels of the window.
 pub fn node_center(world: &World, node: Entity) -> Option<Vec2> {
     let transform = world.get::<UiGlobalTransform>(node)?;
     let computed = world.get::<ComputedNode>(node)?;
-    Some(transform.translation * computed.inverse_scale_factor())
+    // Screens are drawn larger or smaller than the window's own measure.
+    let scale = world.get_resource::<UiScale>().map_or(1.0, |s| s.0);
+    Some(transform.translation * computed.inverse_scale_factor() * scale)
 }
 
 /// Everything a tool needs to play the game, as JSON.
