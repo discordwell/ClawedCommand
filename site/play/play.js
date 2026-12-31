@@ -3,6 +3,8 @@
 
 import { touchAsMouse } from './touch.js';
 
+import('./sound.js').catch(() => {}); // Without it the game is only silent.
+
 const bar = document.querySelector('#bar i');
 const statusLine = document.getElementById('status');
 const loading = document.getElementById('loading');
