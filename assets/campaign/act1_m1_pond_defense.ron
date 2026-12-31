@@ -1,198 +1,498 @@
-// Act 1 Mission 1: Pond Defense
-// Kelpie and Patches defend three fish ponds from Clawed raiders
+// Act 1 Mission 1: Pond Defense (story/act1_among_cats.md)
+// Defend. Three ponds, one small army: pick a pond, then split, then see through a feint.
+// Teaches the small map, splitting an army, and killing the one who leads.
 (
     id: "act1_m1_pond_defense",
     name: "Pond Defense",
     act: 1,
     mission_index: 1,
-    map: Inline(
-        width: 48,
-        height: 48,
-        tiles: [Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Dirt, Grass, Grass, Grass, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Grass, Forest, Grass, Grass, Grass, Grass, Dirt, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Ramp, Grass, Grass, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Dirt, Grass, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Grass, Grass, Grass, Shallows, Shallows, Shallows, Shallows, Shallows, Grass, Grass, Grass, Ramp, Grass, Grass, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Dirt, Dirt, Dirt, Dirt, Dirt, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Grass, Grass, Grass, Shallows, Water, Water, Water, Shallows, Grass, Grass, Grass, Ramp, Grass, Grass, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Grass, Forest, Grass, Grass, Grass, Grass, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Grass, Grass, Grass, Shallows, Water, Water, Water, Shallows, Grass, Grass, Grass, Ramp, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Forest, Forest, Grass, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Grass, Grass, Grass, Shallows, Water, Water, Water, Shallows, Grass, Grass, Grass, Ramp, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Forest, Grass, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Grass, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Road, Road, Road, Shallows, Shallows, Shallows, Shallows, Shallows, Grass, Grass, Grass, Ramp, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Forest, Grass, Dirt, Dirt, Dirt, Dirt, Dirt, Grass, Grass, Dirt, Grass, Grass, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Road, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Ramp, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Forest, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Road, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Ramp, Grass, Grass, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Road, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Ramp, Grass, Grass, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Dirt, Grass, Grass, Grass, Grass, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Road, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Ramp, Grass, Grass, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Grass, Forest, Grass, Grass, Dirt, Dirt, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Road, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Ramp, Grass, Grass, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Grass, Grass, Grass, Grass, Grass, Grass, Dirt, Grass, Grass, Dirt, Grass, Grass, Grass, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Road, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Ramp, Grass, Grass, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Grass, Grass, Grass, Grass, Grass, Dirt, Grass, Dirt, Dirt, Grass, Grass, Grass, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Road, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Ramp, Grass, Grass, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Dirt, Dirt, Grass, Grass, Grass, Grass, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Road, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Ramp, Grass, Grass, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Grass, Grass, Grass, Grass, Dirt, Grass, Grass, Dirt, Grass, Dirt, Dirt, Dirt, Dirt, Dirt, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Road, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Shallows, Shallows, Shallows, Shallows, Shallows, Shallows, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Grass, Grass, Dirt, Grass, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Road, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Shallows, Water, Water, Water, Water, Shallows, Grass, Grass, Grass, Grass, Grass, TechRuins, TechRuins, TechRuins, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Road, Road, Road, Road, Road, Road, Road, Road, Shallows, Water, Water, Water, Water, Shallows, Grass, Grass, Grass, Grass, Grass, TechRuins, TechRuins, TechRuins, Grass, Grass, Grass, Grass, Forest, Grass, Grass, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Road, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Shallows, Water, Water, Water, Water, Shallows, Grass, Grass, Grass, Grass, Grass, TechRuins, TechRuins, TechRuins, Grass, Grass, Grass, Grass, Grass, Forest, Grass, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Grass, Grass, Dirt, Grass, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Road, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Shallows, Shallows, Shallows, Shallows, Shallows, Shallows, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Forest, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Dirt, Grass, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Road, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Ramp, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Road, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Ramp, Grass, Grass, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Grass, Grass, Grass, Dirt, Grass, Grass, Dirt, Dirt, Grass, Grass, Dirt, Dirt, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Road, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Ramp, Grass, Grass, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Grass, Forest, Grass, Grass, Grass, Grass, Grass, Dirt, Grass, Grass, Grass, Dirt, Grass, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Road, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Ramp, Grass, Grass, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Grass, Forest, Grass, Grass, Grass, Dirt, Grass, Grass, Grass, Grass, Grass, Grass, Dirt, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Road, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Ramp, Grass, Grass, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Dirt, Grass, Dirt, Dirt, Dirt, Dirt, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Road, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Ramp, Grass, Grass, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Road, Road, Road, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Ramp, Grass, Grass, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Grass, Grass, Grass, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Grass, Grass, Grass, Shallows, Shallows, Shallows, Shallows, Shallows, Grass, Grass, Grass, Ramp, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Grass, Grass, Grass, Shallows, Water, Water, Water, Shallows, Grass, Grass, Grass, Ramp, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Dirt, Grass, Grass, Grass, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Grass, Grass, Grass, Shallows, Water, Water, Water, Shallows, Grass, Grass, Grass, Ramp, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Forest, Grass, Grass, Dirt, Dirt, Dirt, Dirt, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Grass, Grass, Grass, Shallows, Water, Water, Water, Shallows, Grass, Grass, Grass, Ramp, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Grass, Grass, Grass, Shallows, Shallows, Shallows, Shallows, Shallows, Grass, Grass, Grass, Ramp, Grass, Grass, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Ramp, Grass, Grass, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Ramp, Grass, Grass, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Dirt, Grass, Dirt, Grass, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Grass, Forest, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Grass, Grass, Grass, Grass, Dirt, Grass, Grass, Grass, Grass, Grass, Grass, Dirt, Grass, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Grass, Grass, Grass, Dirt, Grass, Grass, Dirt, Dirt, Grass, Grass, Grass, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Forest, Grass, Forest, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Rock, Rock, Rock, Rock, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Grass, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock, Rock],
-        elevation: [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2],
+    // . grass  , dirt  : sand  = road  T trees  R ruins  - shallows  ~ water  / ramp  # rock
+    map: Drawn(
+        rows: [
+            "############################################",
+            "############################################",
+            "###..###.###.....#....###.#.#.#...#.#..##.##",
+            "##.......................................###",
+            "###.......................................##",
+            "##........................................##",
+            "###...TTT......-----......................##",
+            "##...TTTTT....--~~~-....TTT........TTT....##",
+            "##...TTTTT....-~~~~~-..TTTT.......TTTTT...##",
+            "##...TTTTT....--~~~--..TTTTT......TTTTT..###",
+            "##....TTT......-----...TTTTT......TTTTT..###",
+            "##.....................TTTT.......TTTT....##",
+            "##...........,,,,.........................##",
+            "##..........,............................###",
+            "##.........,,............................###",
+            "##.........,..............................##",
+            "###.......,,..............................##",
+            "##.....,,,,...............-----...........##",
+            "##....,,,,,..............--~~~--....RR...###",
+            "##....,,,================-~~~~~-.........###",
+            "##....,,,,,..............--~~~--......R..###",
+            "##.....,,,,...............-----.....RR...###",
+            "###.......,...............................##",
+            "###.......,.......TTTTT..................###",
+            "###........,......TTTTT..................###",
+            "##..........,.....TTTT............TTT.....##",
+            "###.........,....................TTTT....###",
+            "##...TTTT...,.-----..............TTTTT....##",
+            "###.TTTTT...,--~~~-..............TTTTT...###",
+            "###.TTTTT....-~~~~~-.............TTTTT....##",
+            "##..TTTTT....--~~~--......TTTT...TTTTT....##",
+            "##...TTT......-----......TTTTT....TTT.....##",
+            "##.......................TTTT............###",
+            "##........................................##",
+            "###.......................................##",
+            "##..##....#..#.##..#.######.##.#..###.#..###",
+            "############################################",
+            "############################################",
+        ],
     ),
     player_setup: (
         heroes: [
-            (
-                hero_id: Kelpie,
-                position: (x: 5, y: 24),
-                mission_critical: true,
-            ),
-            (
-                hero_id: Patches,
-                position: (x: 7, y: 24),
-                mission_critical: false,
-            ),
+            (hero_id: Kelpie, position: (x: 8, y: 19), mission_critical: true),
+            (hero_id: Patches, position: (x: 9, y: 20), mission_critical: false),
         ],
         units: [
-            (kind: Nuisance, position: (x: 4, y: 22), player_id: 0),
-            (kind: Nuisance, position: (x: 6, y: 22), player_id: 0),
-            (kind: Nuisance, position: (x: 4, y: 26), player_id: 0),
-            (kind: Nuisance, position: (x: 6, y: 26), player_id: 0),
-            (kind: Hisser, position: (x: 3, y: 24), player_id: 0),
-            (kind: Hisser, position: (x: 8, y: 24), player_id: 0),
+            (kind: Nuisance, position: (x: 7, y: 17), player_id: 0),
+            (kind: Nuisance, position: (x: 9, y: 17), player_id: 0),
+            (kind: Nuisance, position: (x: 7, y: 21), player_id: 0),
+            (kind: Nuisance, position: (x: 9, y: 21), player_id: 0),
+            (kind: Hisser, position: (x: 6, y: 18), player_id: 0),
+            (kind: Hisser, position: (x: 6, y: 20), player_id: 0),
+            (kind: Mouser, position: (x: 10, y: 18), player_id: 0),
+            (kind: Mouser, position: (x: 10, y: 20), player_id: 0),
         ],
-        buildings: [],
-        starting_food: 100,
+        buildings: [
+            (kind: FishMarket, position: (x: 14, y: 9), player_id: 0, pre_built: true),
+            (kind: FishMarket, position: (x: 25, y: 16), player_id: 0, pre_built: true),
+            (kind: FishMarket, position: (x: 13, y: 27), player_id: 0, pre_built: true),
+        ],
+        starting_food: 0,
         starting_gpu: 0,
         starting_nfts: 0,
     ),
+    guide: [
+        (
+            text: "Go to the North Pond",
+            hint: "Right-click beside it",
+            done: Any([UnitsAt(player: 0, position: (x: 15, y: 11), radius: 5, at_least: 5), TriggerFired("raid1")]),
+            mark: Some(Pos((x: 16, y: 12))),
+        ),
+        (
+            text: "Beat the raid",
+            hint: "Right-click a mouse, or stand in their way",
+            when: TriggerFired("raid1"),
+            done: WaveEliminated("raid1"),
+        ),
+        (
+            text: "Send half to the East Pond",
+            hint: "Drag a box around a few, then right-click the pond",
+            when: TriggerFired("overheard"),
+            done: Any([UnitsAt(player: 0, position: (x: 25, y: 19), radius: 6, at_least: 4), WaveEliminated("raid2_east")]),
+            mark: Some(Pos((x: 24, y: 19))),
+        ),
+        (
+            text: "And half to Lily Pond",
+            hint: "Drag a box around the others",
+            done: Any([UnitsAt(player: 0, position: (x: 14, y: 28), radius: 6, at_least: 4), WaveEliminated("raid2_lily")]),
+            mark: Some(Pos((x: 13, y: 30))),
+        ),
+        (
+            text: "Hold the East Pond",
+            when: TriggerFired("raid2"),
+            done: WaveEliminated("raid2_east"),
+        ),
+        (
+            text: "Hold Lily Pond",
+            done: WaveEliminated("raid2_lily"),
+        ),
+        (
+            text: "Beat the Marshal at Lily Pond",
+            hint: "Right-click the big one: the others run without him",
+            when: TriggerFired("push"),
+            done: WaveEliminated("marshal"),
+        ),
+        (
+            text: "Hold the East Pond",
+            done: WaveEliminated("push_east"),
+        ),
+        (
+            text: "Clear the North Pond",
+            done: WaveEliminated("push_north"),
+        ),
+    ],
     enemy_waves: [
-        // Wave 1: North — fast raiders
+        // First raid: the North Pond.
         (
-            wave_id: "wave1_north",
-            trigger: Immediate,
+            wave_id: "raid1",
+            trigger: OnTrigger("raid1"),
             units: [
-                (kind: Nuisance, position: (x: 35, y: 10), player_id: 1),
-                (kind: Nuisance, position: (x: 36, y: 11), player_id: 1),
-                (kind: Nuisance, position: (x: 37, y: 10), player_id: 1),
-                (kind: Nuisance, position: (x: 38, y: 11), player_id: 1),
+                (kind: Swarmer, position: (x: 24, y: 4), player_id: 1),
+                (kind: Swarmer, position: (x: 25, y: 4), player_id: 1),
+                (kind: Swarmer, position: (x: 26, y: 4), player_id: 1),
+                (kind: Swarmer, position: (x: 24, y: 5), player_id: 1),
+                (kind: Swarmer, position: (x: 25, y: 5), player_id: 1),
+                (kind: Swarmer, position: (x: 26, y: 5), player_id: 1),
+                (kind: Swarmer, position: (x: 25, y: 6), player_id: 1),
             ],
-            ai_behavior: AttackMove((x: 10, y: 14)),
+            ai_behavior: Raid((x: 15, y: 10)),
         ),
-        // Wave 2: East — dual assault with ranged support
+        // Second raid: East and Lily at once.
         (
-            wave_id: "wave2_dual",
-            trigger: AtTick(200),
+            wave_id: "raid2_east",
+            trigger: OnTrigger("raid2_east"),
             units: [
-                (kind: Nuisance, position: (x: 38, y: 20), player_id: 1),
-                (kind: Nuisance, position: (x: 39, y: 21), player_id: 1),
-                (kind: Nuisance, position: (x: 40, y: 20), player_id: 1),
-                (kind: Nuisance, position: (x: 41, y: 21), player_id: 1),
-                (kind: Nuisance, position: (x: 39, y: 19), player_id: 1),
-                (kind: Hisser, position: (x: 40, y: 22), player_id: 1),
+                (kind: Swarmer, position: (x: 38, y: 18), player_id: 1),
+                (kind: Swarmer, position: (x: 39, y: 18), player_id: 1),
+                (kind: Swarmer, position: (x: 39, y: 19), player_id: 1),
+                (kind: Swarmer, position: (x: 38, y: 19), player_id: 1),
+                (kind: Swarmer, position: (x: 38, y: 20), player_id: 1),
+                (kind: Gnawer, position: (x: 40, y: 19), player_id: 1),
             ],
-            ai_behavior: AttackMove((x: 13, y: 21)),
+            ai_behavior: Raid((x: 26, y: 17)),
         ),
-        // Wave 3: South — main push with heavy
         (
-            wave_id: "wave3_push",
-            trigger: AtTick(400),
+            wave_id: "raid2_lily",
+            trigger: OnTrigger("raid2_lily"),
             units: [
-                (kind: Nuisance, position: (x: 40, y: 30), player_id: 1),
-                (kind: Nuisance, position: (x: 41, y: 31), player_id: 1),
-                (kind: Nuisance, position: (x: 42, y: 30), player_id: 1),
-                (kind: Nuisance, position: (x: 43, y: 31), player_id: 1),
-                (kind: Nuisance, position: (x: 41, y: 29), player_id: 1),
-                (kind: Nuisance, position: (x: 42, y: 32), player_id: 1),
-                (kind: Hisser, position: (x: 43, y: 29), player_id: 1),
-                (kind: Hisser, position: (x: 44, y: 31), player_id: 1),
-                (kind: Chonk, position: (x: 42, y: 28), player_id: 1),
+                (kind: Swarmer, position: (x: 30, y: 34), player_id: 1),
+                (kind: Swarmer, position: (x: 31, y: 34), player_id: 1),
+                (kind: Swarmer, position: (x: 30, y: 35), player_id: 1),
+                (kind: Swarmer, position: (x: 31, y: 35), player_id: 1),
+                (kind: Swarmer, position: (x: 32, y: 34), player_id: 1),
+                (kind: Swarmer, position: (x: 32, y: 35), player_id: 1),
             ],
-            ai_behavior: AttackMove((x: 10, y: 33)),
+            ai_behavior: Raid((x: 14, y: 28)),
+        ),
+        // The push: North is a feint, East the hammer, Lily has the Marshal.
+        (
+            wave_id: "push_north",
+            trigger: OnTrigger("push_north"),
+            units: [
+                (kind: Swarmer, position: (x: 26, y: 4), player_id: 1),
+                (kind: Swarmer, position: (x: 27, y: 4), player_id: 1),
+                (kind: Swarmer, position: (x: 27, y: 5), player_id: 1),
+            ],
+            ai_behavior: Raid((x: 15, y: 10)),
+        ),
+        (
+            wave_id: "push_east",
+            trigger: OnTrigger("push_east"),
+            units: [
+                (kind: Swarmer, position: (x: 38, y: 17), player_id: 1),
+                (kind: Swarmer, position: (x: 39, y: 17), player_id: 1),
+                (kind: Swarmer, position: (x: 39, y: 18), player_id: 1),
+                (kind: Swarmer, position: (x: 38, y: 19), player_id: 1),
+                (kind: Swarmer, position: (x: 39, y: 19), player_id: 1),
+                (kind: Swarmer, position: (x: 38, y: 20), player_id: 1),
+                (kind: Gnawer, position: (x: 40, y: 18), player_id: 1),
+                (kind: Gnawer, position: (x: 40, y: 19), player_id: 1),
+                (kind: Shrieker, position: (x: 41, y: 18), player_id: 1),
+            ],
+            ai_behavior: Raid((x: 26, y: 17)),
+        ),
+        (
+            wave_id: "push_lily",
+            trigger: OnTrigger("push_lily"),
+            units: [
+                (kind: Swarmer, position: (x: 30, y: 34), player_id: 1),
+                (kind: Swarmer, position: (x: 31, y: 34), player_id: 1),
+                (kind: Swarmer, position: (x: 30, y: 35), player_id: 1),
+                (kind: Swarmer, position: (x: 31, y: 35), player_id: 1),
+                (kind: Swarmer, position: (x: 32, y: 35), player_id: 1),
+            ],
+            ai_behavior: Raid((x: 14, y: 28)),
+        ),
+        (
+            wave_id: "marshal",
+            trigger: OnTrigger("marshal"),
+            units: [
+                (kind: WarrenMarshal, position: (x: 33, y: 34), player_id: 1),
+            ],
+            ai_behavior: Raid((x: 15, y: 29)),
+        ),
+        // What Felix can spare, as picked.
+        (
+            wave_id: "hissers_a",
+            trigger: OnTrigger("hissers_a"),
+            units: [
+                (kind: Hisser, position: (x: 5, y: 18), player_id: 0),
+                (kind: Hisser, position: (x: 5, y: 20), player_id: 0),
+            ],
+            ai_behavior: AttackMove((x: 9, y: 19)),
+        ),
+        (
+            wave_id: "hissers_b",
+            trigger: OnTrigger("hissers_b"),
+            units: [
+                (kind: Hisser, position: (x: 5, y: 18), player_id: 0),
+                (kind: Hisser, position: (x: 5, y: 20), player_id: 0),
+            ],
+            ai_behavior: AttackMove((x: 9, y: 19)),
+        ),
+        (
+            wave_id: "chonk_a",
+            trigger: OnTrigger("chonk_a"),
+            units: [
+                (kind: Chonk, position: (x: 5, y: 19), player_id: 0),
+            ],
+            ai_behavior: AttackMove((x: 9, y: 19)),
+        ),
+        (
+            wave_id: "chonk_b",
+            trigger: OnTrigger("chonk_b"),
+            units: [
+                (kind: Chonk, position: (x: 5, y: 19), player_id: 0),
+            ],
+            ai_behavior: AttackMove((x: 9, y: 19)),
+        ),
+        (
+            wave_id: "nuisances_a",
+            trigger: OnTrigger("nuisances_a"),
+            units: [
+                (kind: Nuisance, position: (x: 5, y: 18), player_id: 0),
+                (kind: Nuisance, position: (x: 5, y: 19), player_id: 0),
+                (kind: Nuisance, position: (x: 5, y: 20), player_id: 0),
+            ],
+            ai_behavior: AttackMove((x: 9, y: 19)),
+        ),
+        (
+            wave_id: "nuisances_b",
+            trigger: OnTrigger("nuisances_b"),
+            units: [
+                (kind: Nuisance, position: (x: 5, y: 18), player_id: 0),
+                (kind: Nuisance, position: (x: 5, y: 19), player_id: 0),
+                (kind: Nuisance, position: (x: 5, y: 20), player_id: 0),
+            ],
+            ai_behavior: AttackMove((x: 9, y: 19)),
+        ),
+        // After a defeat he can spare a little more.
+        (
+            wave_id: "spare_cats",
+            trigger: OnTrigger("spare_cats"),
+            units: [
+                (kind: Nuisance, position: (x: 5, y: 17), player_id: 0),
+                (kind: Hisser, position: (x: 5, y: 21), player_id: 0),
+            ],
+            ai_behavior: AttackMove((x: 9, y: 19)),
         ),
     ],
     objectives: [
-        (
-            id: "eliminate_all",
-            description: "Eliminate all Clawed raiders",
-            primary: true,
-            condition: EliminateAll,
-        ),
-        (
-            id: "kelpie_survives",
-            description: "Kelpie must survive",
-            primary: true,
-            condition: HeroDied(Kelpie),
-        ),
+        (id: "hold_the_ponds", description: "Hold the ponds through three raids", primary: true, condition: Manual),
+        (id: "all_three", description: "Lose no pond", primary: false, condition: Manual),
+        (id: "kelpie_survives", description: "Kelpie must survive", primary: true, condition: HeroDied(Kelpie)),
     ],
     triggers: [
-        // Opening briefing
         (
             id: "opening",
-            condition: AtTick(1),
-            actions: [ShowDialogue([0, 1, 2, 3])],
-            once: true,
-        ),
-        // First enemy killed
-        (
-            id: "first_contact",
-            condition: EnemyKillCount(1),
-            actions: [ShowDialogue([4, 5])],
-            once: true,
-        ),
-        // Wave 2 warning
-        (
-            id: "wave1_warning",
-            condition: AtTick(180),
-            actions: [ShowDialogue([6, 7])],
-            once: true,
-        ),
-        // Wave 2 arrives
-        (
-            id: "wave2_arrives",
-            condition: AtTick(200),
-            actions: [ShowDialogue([8, 9])],
-            once: true,
-        ),
-        // Le Chat encouragement
-        (
-            id: "le_chat_tip",
-            condition: EnemyKillCount(5),
-            actions: [ShowDialogue([10, 11])],
-            once: true,
-        ),
-        // Wave 3 warning
-        (
-            id: "wave3_warning",
-            condition: AtTick(380),
-            actions: [ShowDialogue([12, 13])],
-            once: true,
-        ),
-        // Wave 3 arrives
-        (
-            id: "wave3_arrives",
-            condition: AtTick(400),
-            actions: [ShowDialogue([14])],
-            once: true,
-        ),
-        // Victory — all enemies eliminated
-        (
-            id: "victory",
-            condition: AllEnemiesDead,
+            condition: AtTick(5),
             actions: [
-                ShowDialogue([15, 16, 17]),
-                CompleteObjective("eliminate_all"),
+                If(when: PersistentCounter(name: "act1_m1_pond_defense.failures", op: Ge, value: 1), then: [SpawnWave("spare_cats")]),
+                ShowDialogue([0, 1, 2]),
+            ],
+            once: true,
+        ),
+        (
+            id: "raid1",
+            condition: Any([UnitsAt(player: 0, position: (x: 15, y: 11), radius: 5, at_least: 5), AtTick(350)]),
+            actions: [
+                SpawnWave("raid1"),
+                ShowDialogue([3]),
+            ],
+            once: true,
+        ),
+        (
+            id: "good_at_this",
+            condition: EnemyKillCount(5),
+            actions: [
+                ShowDialogue([4, 5]),
+            ],
+            once: true,
+        ),
+        (
+            id: "spare1",
+            condition: AfterTrigger(id: "raid1_over", ticks: 10),
+            actions: [
+                Choice(id: "spare1", prompt: "Felix can spare a few. Who shall come?", options: [(id: "hissers", label: "Two Hissers: they spit from afar"), (id: "chonk", label: "One Chonk: it takes the blows"), (id: "nuisances", label: "Three Nuisances: fast and many")]),
+            ],
+            once: true,
+        ),
+        (
+            id: "raid1_over",
+            condition: WaveEliminated("raid1"),
+            actions: [
+            ],
+            once: true,
+        ),
+        (
+            id: "spare1_hissers",
+            condition: FlagSet("spare1.hissers"),
+            actions: [
+                SpawnWave("hissers_a"),
+            ],
+            once: true,
+        ),
+        (
+            id: "spare1_chonk",
+            condition: FlagSet("spare1.chonk"),
+            actions: [
+                SpawnWave("chonk_a"),
+            ],
+            once: true,
+        ),
+        (
+            id: "spare1_nuisances",
+            condition: FlagSet("spare1.nuisances"),
+            actions: [
+                SpawnWave("nuisances_a"),
+            ],
+            once: true,
+        ),
+        // Kelpie hears the enemy think.
+        (
+            id: "overheard",
+            condition: AfterTrigger(id: "raid1_over", ticks: 40),
+            actions: [
+                ShowDialogue([6, 7, 8, 9]),
+            ],
+            once: true,
+        ),
+        // They come once both ponds have somebody, or when the time is up.
+        (
+            id: "raid2",
+            condition: Any([All([AfterTrigger(id: "overheard", ticks: 60), UnitsAt(player: 0, position: (x: 25, y: 19), radius: 6, at_least: 4), UnitsAt(player: 0, position: (x: 14, y: 28), radius: 6, at_least: 4)]), AfterTrigger(id: "overheard", ticks: 330)]),
+            actions: [
+                SpawnWave("raid2_east"),
+                SpawnWave("raid2_lily"),
+            ],
+            once: true,
+        ),
+        (
+            id: "patches_at_lily",
+            condition: AfterTrigger(id: "raid2", ticks: 60),
+            actions: [
+                ShowDialogue([10, 11]),
+            ],
+            once: true,
+        ),
+        (
+            id: "raid2_over",
+            condition: All([WaveEliminated("raid2_east"), WaveEliminated("raid2_lily")]),
+            actions: [
+                ShowDialogue([12, 13]),
+            ],
+            once: true,
+        ),
+        (
+            id: "spare2",
+            condition: AfterTrigger(id: "raid2_over", ticks: 10),
+            actions: [
+                Choice(id: "spare2", prompt: "Felix can spare a few. Who shall come?", options: [(id: "hissers", label: "Two Hissers: they spit from afar"), (id: "chonk", label: "One Chonk: it takes the blows"), (id: "nuisances", label: "Three Nuisances: fast and many")]),
+            ],
+            once: true,
+        ),
+        (
+            id: "spare2_hissers",
+            condition: FlagSet("spare2.hissers"),
+            actions: [
+                SpawnWave("hissers_b"),
+            ],
+            once: true,
+        ),
+        (
+            id: "spare2_chonk",
+            condition: FlagSet("spare2.chonk"),
+            actions: [
+                SpawnWave("chonk_b"),
+            ],
+            once: true,
+        ),
+        (
+            id: "spare2_nuisances",
+            condition: FlagSet("spare2.nuisances"),
+            actions: [
+                SpawnWave("nuisances_b"),
+            ],
+            once: true,
+        ),
+        (
+            id: "push",
+            condition: AfterTrigger(id: "raid2_over", ticks: 150),
+            actions: [
+                SpawnWave("push_north"),
+                SpawnWave("push_east"),
+                SpawnWave("push_lily"),
+                SpawnWave("marshal"),
+                PanCamera((x: 31, y: 33)),
+                Scene([14, 15, 16]),
+            ],
+            once: true,
+        ),
+        (
+            id: "marshal_down",
+            condition: WaveEliminated("marshal"),
+            actions: [
+                SendWave(wave: "push_lily", to: (x: 36, y: 35), fight: false),
+                ShowDialogue([17]),
+            ],
+            once: true,
+        ),
+        (
+            id: "won",
+            condition: All([TriggerFired("push"), WaveEliminated("marshal"), WaveEliminated("push_east"), WaveEliminated("push_north")]),
+            actions: [
+                If(when: All([BuildingAt((x: 14, y: 9)), BuildingAt((x: 25, y: 16)), BuildingAt((x: 13, y: 27))]), then: [CompleteObjective("all_three")]),
+                CompleteObjective("hold_the_ponds"),
+                ShowDialogue([18, 19, 20, 21]),
+            ],
+            once: true,
+        ),
+        (
+            id: "lost",
+            condition: Not(Any([BuildingAt((x: 14, y: 9)), BuildingAt((x: 25, y: 16)), BuildingAt((x: 13, y: 27))])),
+            actions: [
+                EndMission(result: Failure, reason: "All three ponds are gone."),
             ],
             once: true,
         ),
     ],
     dialogue: [
-        // 0-3: Opening
-        (speaker: "Le Chat", text: "Three fish ponds. North, East, and Lily. The Clawed have been raiding all week.", voice_style: AiVoice, portrait: ""),
-        (speaker: "Kelpie", text: "How many?", voice_style: Normal, portrait: ""),
-        (speaker: "Le Chat", text: "Eight to twelve per raid. Fast little mice with sharp things. Very stabby.", voice_style: AiVoice, portrait: ""),
-        (speaker: "Patches", text: "Stay close to me. Don't split the group unless you have to.", voice_style: Normal, portrait: ""),
-
-        // 4-5: First contact
-        (speaker: "Le Chat", text: "Nice! First blood! That's one less Swarmer to worry about.", voice_style: AiVoice, portrait: ""),
-        (speaker: "Kelpie", text: "Keep focus. More coming.", voice_style: Normal, portrait: ""),
-
-        // 6-7: Wave 2 warning
-        (speaker: "Le Chat", text: "I'm reading movement signatures from the east. More incoming!", voice_style: AiVoice, portrait: ""),
-        (speaker: "Patches", text: "Second wave. Bigger. They're bringing ranged support.", voice_style: Normal, portrait: ""),
-
-        // 8-9: Wave 2 arrives
-        (speaker: "Le Chat", text: "Contact! East pond under attack! Hissers spotted in their ranks!", voice_style: AiVoice, portrait: ""),
-        (speaker: "Kelpie", text: "Hissers focus on their ranged. Nuisances screen.", voice_style: Normal, portrait: ""),
-
-        // 10-11: Le Chat encouragement
-        (speaker: "Le Chat", text: "You're doing great! I'm filing a positive performance review!", voice_style: AiVoice, portrait: ""),
-        (speaker: "Patches", text: "Save the paperwork. This isn't over.", voice_style: Normal, portrait: ""),
-
-        // 12-13: Wave 3 warning
-        (speaker: "Le Chat", text: "Big movement signatures from the south. This is the main push. They're bringing heavy.", voice_style: AiVoice, portrait: ""),
-        (speaker: "Patches", text: "A Chonk-class. They have a Warren Marshal coordinating.", voice_style: Normal, portrait: ""),
-
-        // 14: Wave 3 arrives
-        (speaker: "Kelpie", text: "All units converge. Everything we have. NOW.", voice_style: Normal, portrait: ""),
-
-        // 15-17: Victory
-        (speaker: "Le Chat", text: "They're retreating! All three ponds held! I'm SO pleased!", voice_style: AiVoice, portrait: ""),
-        (speaker: "Kelpie", text: "Report to Felix. Ponds secured. Casualties minimal.", voice_style: Normal, portrait: ""),
-        (speaker: "Patches", text: "Felix will want details. Especially about how you knew where they'd hit.", voice_style: Normal, portrait: ""),
+        // 0: opening
+        (speaker: "Patches", text: "Three ponds. North, East and Lily. They always hit where we are not.", voice_style: Normal, portrait: "portrait_patches"),
+        (speaker: "Kelpie", text: "Then we don't split. We pick a pond and react.", voice_style: Normal, portrait: "portrait_kelpie"),
+        (speaker: "Le Chat", text: "My money is on North! My accuracy rate is... a number. Definitely a number.", voice_style: AiVoice, portrait: "portrait_le_chat"),
+        // 3: first raid
+        (speaker: "Le Chat", text: "Seven Swarmers! Fast little mice with sharp things. This is exciting! Well, exciting for me.", voice_style: AiVoice, portrait: "portrait_le_chat"),
+        // 4: good at this
+        (speaker: "Kelpie", text: "You're good at this.", voice_style: Normal, portrait: "portrait_kelpie"),
+        (speaker: "Patches", text: "I've been doing this alone for weeks. Don't mistake desperation for skill.", voice_style: Normal, portrait: "portrait_patches"),
+        // 6: overheard
+        (speaker: "Claudeus Maximus", text: "--raid timing adjusted. East and Lily, simultaneously, confidence 97%--", voice_style: AiVoice, portrait: "portrait_claudeus_maximus"),
+        (speaker: "Kelpie", text: "They'll hit East and Lily. Both at once.", voice_style: Normal, portrait: "portrait_kelpie"),
+        (speaker: "Patches", text: "How do you know that?", voice_style: Normal, portrait: "portrait_patches"),
+        (speaker: "Kelpie", text: "...a hunch.", voice_style: Normal, portrait: "portrait_kelpie"),
+        // 10: still has fur
+        (speaker: "Kelpie", text: "How badly are you holding?", voice_style: Normal, portrait: "portrait_kelpie"),
+        (speaker: "Patches", text: "Definitions vary. I still have fur, if that is what you are asking.", voice_style: Normal, portrait: "portrait_patches"),
+        // 12: a hunch
+        (speaker: "Patches", text: "Both ponds, right on time. I'm a spy. I know what a real hunch looks like.", voice_style: Normal, portrait: "portrait_patches"),
+        (speaker: "Le Chat", text: "I'm filing a positive performance review for everyone. Especially me.", voice_style: AiVoice, portrait: "portrait_le_chat"),
+        // 14: the push
+        (speaker: "Le Chat", text: "Uh. Kelpie? All three ponds. At once. In formation. Mice don't DO formation unless--", voice_style: AiVoice, portrait: "portrait_le_chat"),
+        (speaker: "Patches", text: "Unless a Warren Marshal leads them. At Lily.", voice_style: Normal, portrait: "portrait_patches"),
+        (speaker: "Kelpie", text: "North is a feint. Get the Marshal.", voice_style: Normal, portrait: "portrait_kelpie"),
+        // 17: scatter
+        (speaker: "Le Chat", text: "The Marshal is down! They have no idea what to do! I know the feeling!", voice_style: AiVoice, portrait: "portrait_le_chat"),
+        // 18: held
+        (speaker: "Le Chat", text: "All of them are running! Felix is going to be SO pleased. Well. Felix does not do pleased.", voice_style: AiVoice, portrait: "portrait_le_chat"),
+        (speaker: "Felix Nine", text: "Ponds held. Casualties?", voice_style: Normal, portrait: "portrait_felix_nine"),
+        (speaker: "Kelpie", text: "Patches got scratched.", voice_style: Normal, portrait: "portrait_kelpie"),
+        (speaker: "Felix Nine", text: "Patches always gets scratched. Good work, otter.", voice_style: Normal, portrait: "portrait_felix_nine"),
     ],
-    briefing_text: "Three fish ponds under Clawed harassment. Defend them all. Kelpie commands the garrison with Patches as second.",
-    debrief_text: "The ponds are secure. The Clawed pull back to lick their wounds. Felix wants a full debrief at The Perch.",
+    briefing_text: "Three fish ponds feed the cats. The Clawed raid them: mice, in numbers. Hold the ponds, and Felix lets you stay.",
+    debrief_text: "The ponds are safe. Fish return to the surface. Felix does a slightly less disapproving version of his normal face.",
+    failure_text: "Three ponds are too many for one army. When two are hit at once, send half to each.",
     next_mission: Fixed("act1_m2_dead_drop"),
 )

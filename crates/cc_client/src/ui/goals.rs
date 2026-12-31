@@ -75,6 +75,18 @@ pub struct GoalLine {
     step: Option<(u64, usize)>,
     /// Where the arrow points.
     pub mark: Option<WorldPos>,
+    /// The spot of the window its tip stands on.
+    pub tip: Option<Vec2>,
+}
+
+impl GoalLine {
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    pub fn hint(&self) -> &str {
+        &self.hint
+    }
 }
 
 pub fn spawn_goals(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
@@ -378,7 +390,7 @@ pub fn update_goals(
 /// there.
 pub fn point_the_arrow(
     time: Res<Time<Real>>,
-    goal: Res<GoalLine>,
+    mut goal: ResMut<GoalLine>,
     map: Res<MapResource>,
     scale: Res<UiScale>,
     window: Single<&Window>,
@@ -394,6 +406,7 @@ pub fn point_the_arrow(
         camera.world_to_viewport(eye, iso_on(&map.map, mark).extend(0.0)).ok()
     });
     kit::show(&mut vis, at.is_some());
+    goal.tip = at;
     let Some(at) = at else {
         return;
     };
@@ -403,6 +416,9 @@ pub fn point_the_arrow(
     let most = (size - Vec2::new(EDGE, EDGE + 90.0)).max(least);
     let on_screen = at.cmpge(least).all() && at.cmple(most).all();
     let bob = (time.elapsed_secs() * 5.0).sin() * 5.0;
+    if !on_screen {
+        goal.tip = Some(at.clamp(least, most));
+    }
     let (tip, rotation) = if on_screen {
         (at - Vec2::new(0.0, 40.0 * scale.0 - bob), Rot2::IDENTITY)
     } else {

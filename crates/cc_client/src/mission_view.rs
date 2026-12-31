@@ -3,13 +3,14 @@
 
 use bevy::prelude::*;
 
-use cc_core::components::{Dead, Position};
+use cc_core::components::{Dead, MoveTarget, Owner, Position, Selected, UnitType};
 use cc_core::coords::{TILE_HALF_HEIGHT, TILE_HALF_WIDTH, WorldPos};
 use cc_core::mission::FocusTarget;
 use cc_sim::campaign::instincts::{ALARM_TICKS, Lookout};
-use cc_sim::campaign::state::Talk;
+use cc_sim::campaign::state::{CampaignPhase, CampaignState, Talk};
 use cc_sim::resources::MapResource;
 
+use crate::LOCAL_PLAYER;
 use crate::explore::{ExploreState, iso_on};
 
 /// Over the fog, under every screen.
@@ -118,4 +119,53 @@ pub fn look_there(
         }
     };
     camera.translation += ((to - here) * share).extend(0.0);
+}
+
+/// Seconds after the player moved the view before the camera helps again.
+const HANDS_OFF_SECS: f32 = 3.0;
+/// The army may walk this far from the middle of the window before the camera
+/// comes along, as a share of the window.
+const FREE_SHARE: Vec2 = Vec2::new(0.22, 0.18);
+
+/// In a mission the camera comes along when the selected units walk out of the
+/// middle of the window, until the player moves the view by hand.
+pub fn come_along(
+    time: Res<Time<Real>>,
+    campaign: Res<CampaignState>,
+    map: Res<MapResource>,
+    explore: Res<ExploreState>,
+    window: Single<&Window>,
+    army: Query<(&Position, &Owner), (With<Selected>, With<UnitType>, With<MoveTarget>)>,
+    mut camera: Single<(&mut Transform, &Projection), With<Camera2d>>,
+    mut last: Local<Vec2>,
+    mut hands_off: Local<f32>,
+) {
+    let (ref mut view, projection) = *camera;
+    let here = view.translation.truncate();
+    *hands_off -= time.delta_secs();
+    if here != *last {
+        *hands_off = HANDS_OFF_SECS;
+        *last = here;
+    }
+    let playing = campaign.phase == CampaignPhase::InMission && campaign.current_mission.is_some();
+    if !playing || explore.is_scene || explore.camera_target.is_some() || *hands_off > 0.0 {
+        return;
+    }
+    let mine: Vec<Vec2> = army
+        .iter()
+        .filter(|(_, owner)| owner.player_id == LOCAL_PLAYER)
+        .map(|(pos, _)| iso_on(&map.map, pos.world))
+        .collect();
+    let Projection::Orthographic(lens) = projection else {
+        return;
+    };
+    if mine.is_empty() {
+        return;
+    }
+    let middle = mine.iter().sum::<Vec2>() / mine.len() as f32;
+    let free = Vec2::new(window.width(), window.height()) * lens.scale * FREE_SHARE;
+    let off = middle - here;
+    let too_far = off - off.clamp(-free, free);
+    view.translation += (too_far * (time.delta_secs() * 3.0).min(1.0)).extend(0.0);
+    *last = view.translation.truncate();
 }

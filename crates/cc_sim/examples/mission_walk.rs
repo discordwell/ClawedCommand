@@ -32,7 +32,7 @@ use cc_sim::harness::{headless_sim_app, mission_map, step};
 use cc_sim::resources::CommandQueue;
 
 const CAMPAIGN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/campaign");
-const MAX_TICKS: u64 = 9_000;
+const MAX_TICKS: u64 = 6_000;
 /// Enemies farther than this do not draw the army off its way.
 const SIGHT: i32 = 14;
 
@@ -211,7 +211,13 @@ fn play(id: &str, log: bool, pick: usize) -> Result<String, String> {
             }
             if log && tick % 300 == 0 {
                 let health: f32 = mine.iter().map(|u| u.hp).sum();
-                println!("    {:>4}s mine {} ({health:.0} hp)", tick / 10, mine.len());
+                let foes: Vec<_> = units(&mut app, false).iter().map(|u| (u.at.x, u.at.y)).collect();
+                let step = app.world().resource::<CampaignState>().guide_step;
+                println!(
+                    "    {:>4}s step {step}  mine {} ({health:.0} hp)  foes {foes:?}",
+                    tick / 10,
+                    mine.len(),
+                );
             }
             continue;
         }

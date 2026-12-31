@@ -123,7 +123,9 @@ impl Plugin for UiPlugin {
                     .after(crate::renderer::camera::camera_system),
                 goals::hide_idle_resource_bar,
                 crate::mission_view::update_sight_discs,
-                crate::mission_view::look_there.after(crate::renderer::camera::camera_system),
+                (crate::mission_view::look_there, crate::mission_view::come_along)
+                    .chain()
+                    .after(crate::renderer::camera::camera_system),
             ),
         );
         pause_menu::register_pause_systems(app);

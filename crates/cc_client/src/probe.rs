@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 
 use crate::LOCAL_PLAYER;
 use crate::ui::dialogue::DialogueState;
+use crate::ui::goals::GoalLine;
 
 /// A text entity a player could read right now, with its full string (spans included).
 pub struct VisibleText {
@@ -202,7 +203,14 @@ pub fn snapshot(world: &mut World) -> Value {
             "left": d.queue.len() - d.current_index - 1,
         }))
     });
+    let goal = world.get_resource::<GoalLine>().filter(|g| !g.text().is_empty()).map(|g| {
+        json!({
+            "text": g.text(), "hint": g.hint(),
+            "x": g.tip.map(|t| t.x.round()), "y": g.tip.map(|t| t.y.round()),
+        })
+    });
     json!({
+        "goal": goal,
         "phase": format!("{:?}", campaign.phase),
         "mission": campaign.current_mission.as_ref().map(|m| m.id.clone()),
         "result": campaign.last_mission_result.as_ref().map(|r| format!("{r:?}")),
