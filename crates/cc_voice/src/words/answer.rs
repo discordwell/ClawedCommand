@@ -28,6 +28,23 @@ pub struct Answer {
     pub text: String,
     /// Something was understood and is being done, or a question answered.
     pub ok: bool,
+    /// Sentences in the text that work as they stand, to click on.
+    pub examples: Vec<String>,
+}
+
+impl Answer {
+    pub fn new(ok: bool, text: impl Into<String>) -> Self {
+        let text = text.into();
+        // Every example stands in quotes after "Try", "Like" or "start with".
+        let examples = text
+            .split('"')
+            .skip(1)
+            .step_by(2)
+            .filter(|_| ["Try \"", "Like \"", "start with \"", "I'd try \""].iter().any(|lead| text.contains(lead)))
+            .map(str::to_string)
+            .collect();
+        Self { text, ok, examples }
+    }
 }
 
 /// What was said before, so that nothing is said twice in a row.
@@ -607,7 +624,7 @@ pub fn to_orders(outcome: &Outcome, reading: &Reading, field: &Field, wit: &mut 
                 Some(cannot) => refusal(cannot, field, wit),
                 None => wit.choose(LOST, 0).to_string(),
             };
-            return Answer { text, ok: false };
+            return Answer::new(false, text);
         }
         [one] if one.until.is_some() && one.deed != Deed::PullBackHurt => {
             let line = wit.choose(&LATER.iter().map(|l| l.1).collect::<Vec<_>>(), 0);
@@ -647,7 +664,7 @@ pub fn to_orders(outcome: &Outcome, reading: &Reading, field: &Field, wit: &mut 
     if let Some(word) = reading.skipped.first() {
         text = format!("{text} (I skipped \"{word}\".)");
     }
-    Answer { text, ok: true }
+    Answer::new(true, text)
 }
 
 fn join(parts: &[String]) -> String {
@@ -662,7 +679,7 @@ fn join(parts: &[String]) -> String {
 /// A standing order did something by itself.
 pub fn to_news(did: &Did, wit: &mut Wit) -> Answer {
     let line = wit.line_for(did);
-    Answer { text: fill(line, did), ok: true }
+    Answer::new(true, fill(line, did))
 }
 
 /// Everything that is not an order.
@@ -670,17 +687,17 @@ pub fn to_words(said: &Said, text: &str, field: &Field, duties: &Duties, wit: &m
     match said {
         Said::Talk(talk) => {
             let rows = TALK.iter().find(|(t, _)| t == talk).map_or(LOST, |(_, rows)| rows);
-            Answer { text: wit.choose(rows, text.len()).to_string(), ok: true }
+            Answer::new(true, wit.choose(rows, text.len()).to_string())
         }
-        Said::Ask(question) => Answer { text: to_question(question, field, duties, wit), ok: true },
+        Said::Ask(question) => Answer::new(true, to_question(question, field, duties, wit)),
         Said::Called(who) => {
             let units: Vec<&Unit> = super::act::members(who, field);
             if units.is_empty() {
-                return Answer { text: with_try("Nobody like that here.", text, field, wit), ok: false };
+                return Answer::new(false, with_try("Nobody like that here.", text, field, wit));
             }
             let did = Did::called(name_units(&units, field));
             let line = wit.choose(CALLED, units.len());
-            Answer { text: with_try(&fill(line, &did), text, field, wit), ok: false }
+            Answer::new(false, with_try(&fill(line, &did), text, field, wit))
         }
         Said::Lost { word } => {
             // "The" and "2" are what a microphone makes of a name; saying them
@@ -690,7 +707,7 @@ pub fn to_words(said: &Said, text: &str, field: &Field, duties: &Duties, wit: &m
                 Some(word) => wit.choose(LOST_WORD, 0).replace("{word}", word),
                 None => wit.choose(LOST, 0).to_string(),
             };
-            Answer { text: with_try(&line, text, field, wit), ok: false }
+            Answer::new(false, with_try(&line, text, field, wit))
         }
         Said::Orders(_) => Answer::default(),
     }

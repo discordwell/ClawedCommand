@@ -9,6 +9,8 @@ pub mod audio;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod automation;
 pub mod background;
+#[cfg(target_arch = "wasm32")]
+pub mod browser_ear;
 #[cfg(feature = "native")]
 pub mod commander;
 pub mod content;
@@ -26,7 +28,6 @@ pub mod showcase;
 pub mod skirmish;
 pub mod ui;
 pub mod voice_demo;
-#[cfg(feature = "native")]
 pub mod voice_scenes;
 #[cfg(target_arch = "wasm32")]
 pub mod web;

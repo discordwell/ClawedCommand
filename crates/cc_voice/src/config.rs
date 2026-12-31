@@ -149,7 +149,10 @@ impl VoiceAssetRoot {
             .get_added_plugins::<AssetPlugin>()
             .first()
             .map_or_else(|| "assets".to_string(), |p| p.file_path.clone());
+        #[cfg(not(target_arch = "wasm32"))]
         let base = bevy::asset::io::file::FileAssetReader::get_base_path();
+        #[cfg(target_arch = "wasm32")]
+        let base = PathBuf::new();
         Self(base.join(file_path))
     }
 }

@@ -35,12 +35,13 @@ pub fn handle_keyboard(
         return;
     }
 
-    // `/` key — open AI prompt overlay (only from Normal mode, blocked during construct mode)
-    if keyboard.just_pressed(KeyCode::Slash) && *input_mode == InputMode::Normal {
-        #[cfg(any(feature = "native", feature = "wasm-agent"))]
-        if construct_state.active {
-            return; // Don't open prompt while construct mode panel is open
-        }
+    // `/` in Construct Mode opens the prompt a language model answers.
+    // Everywhere else it opens the command line (ui::command_line).
+    #[cfg(any(feature = "native", feature = "wasm-agent"))]
+    if construct_state.active
+        && keyboard.just_pressed(KeyCode::Slash)
+        && *input_mode == InputMode::Normal
+    {
         *input_mode = InputMode::Prompt;
         return;
     }

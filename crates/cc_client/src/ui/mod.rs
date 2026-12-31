@@ -6,6 +6,7 @@ pub mod building_info;
 pub mod campaign_menu;
 pub mod campaign_save;
 pub mod cinematic;
+pub mod command_line;
 pub mod command_card;
 pub mod debrief;
 pub mod dialogue;
@@ -23,7 +24,6 @@ pub mod agent_chat;
 pub mod construct_mode;
 #[cfg(any(feature = "native", feature = "wasm-agent"))]
 pub mod prompt_overlay;
-#[cfg(feature = "native")]
 pub mod voice_hud;
 
 use bevy::prelude::*;

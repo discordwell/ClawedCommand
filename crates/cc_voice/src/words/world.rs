@@ -43,6 +43,8 @@ pub struct Sight {
     pub visible: Vec<bool>,
     /// The tile in the middle of the view.
     pub view: Option<GridPos>,
+    /// The mouse is over the map, not over a button.
+    pub pointing: bool,
 }
 
 impl Sight {
@@ -184,7 +186,8 @@ impl Eyes<'_, '_> {
         field.groups = self.groups.groups.to_vec();
         field.start = start;
         let view = self.sight.as_ref().and_then(|s| s.view);
-        let cursor = self.cursor.as_ref().and_then(|c| c.pos);
+        let pointing = self.sight.as_ref().is_none_or(|s| s.pointing);
+        let cursor = self.cursor.as_ref().filter(|_| pointing).and_then(|c| c.pos);
         field.here = if typing { view.or(cursor) } else { cursor.or(view) };
         field.faction = self.my_faction(&field);
         // A world without an economy counts no costs.
@@ -280,7 +283,7 @@ pub fn hear_words(
         }
         if eyes.restrictions.as_ref().is_some_and(|r| !r.voice_enabled) {
             let reason = "Nobody listens to words on this one. Mouse and keys only.";
-            le_chat.say(Answer { text: reason.into(), ok: false }, Some(&event.text));
+            le_chat.say(Answer::new(false, reason.into()), Some(&event.text));
             outcomes.write(VoiceOutcome::refused(&event.text, reason));
             continue;
         }

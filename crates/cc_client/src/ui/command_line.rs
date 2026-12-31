@@ -1,0 +1,777 @@
+//! The line for orders in words: a slim bar at the bottom of the screen in
+//! every RTS mission.
+//!
+//! Enter (or `/`) opens it, or a click on "Tell them"; typing goes nowhere
+//! else while it is open. Enter sends, Esc closes, Up brings back what was
+//! said before, Tab takes a suggestion. The words go to
+//! [`cc_voice::words`] as a [`VoiceCommandEvent`]; what Le Chat answers
+//! stands in the bar for a while, with the sentences he suggests as buttons.
+//! The world slows down while somebody is typing or talking.
+
+use std::time::Duration;
+
+use bevy::input::ButtonState;
+use bevy::input::keyboard::{Key, KeyboardInput};
+use bevy::prelude::*;
+use bevy::time::{Real, Virtual};
+
+use cc_voice::events::{VoiceCommandEvent, VoiceOutcome};
+use cc_voice::pipeline::TalkButton;
+use cc_voice::scene::VoiceOnlyMission;
+use cc_voice::status::{Activity, Availability, MicMode};
+use cc_voice::words::suggest::suggest;
+use cc_voice::words::world::{Eyes, LeChat, Sight};
+use cc_voice::{VoiceConfig, VoiceScene, VoiceSet, VoiceStatus};
+
+use crate::audio::{PlaySound, Sound};
+use crate::explore::ExploreState;
+use crate::input::InputMode;
+use crate::renderer::fog::FogOfWar;
+use crate::ui::pause_menu::{PauseMenuOpen, pause_menu_toggle};
+use crate::ui::voice_hud::key_label;
+
+/// The line and what is in it.
+#[derive(Resource, Default)]
+pub struct CommandLine {
+    pub open: bool,
+    text: String,
+    /// Where the next letter goes, in letters from the start.
+    caret: usize,
+    said: Vec<String>,
+    /// Which of `said` is shown, counted from the newest.
+    back: Option<usize>,
+    ideas: Vec<String>,
+    /// Moves the ideas along from one opening to the next.
+    turn: usize,
+    /// Set for the frame after opening, to ask for ideas.
+    fresh: bool,
+}
+
+/// Letters that fit an order. Nobody has said a longer one yet.
+const LONGEST: usize = 120;
+/// How fast the world runs while somebody is typing.
+const HUSH: f32 = 0.3;
+/// How long an answer stays, and how much longer for each letter.
+const ANSWER_SECS: f32 = 4.0;
+const SECS_PER_LETTER: f32 = 0.05;
+
+const BAR: Color = Color::srgba(0.04, 0.05, 0.08, 0.88);
+const BUTTON: Color = Color::srgba(0.14, 0.24, 0.28, 0.95);
+const BUTTON_HOVER: Color = Color::srgba(0.20, 0.38, 0.42, 1.0);
+const LISTENING: Color = Color::srgba(0.16, 0.50, 0.28, 1.0);
+const PALE: Color = Color::srgb(0.90, 0.93, 0.95);
+const DIM: Color = Color::srgb(0.55, 0.62, 0.68);
+const LE_CHAT: Color = Color::srgb(0.45, 0.95, 0.80);
+const PUZZLED: Color = Color::srgb(1.0, 0.78, 0.55);
+
+pub struct CommandLinePlugin;
+
+impl Plugin for CommandLinePlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<CommandLine>()
+            .add_systems(Startup, spawn)
+            // Before every reader of keys, so that a typed W moves no camera.
+            .add_systems(
+                PreUpdate,
+                take_keys.after(bevy::input::InputSystems).before(pause_menu_toggle),
+            )
+            .add_systems(
+                Update,
+                (
+                    (follow_view, press_buttons, think_of_ideas).chain().before(VoiceSet::Input),
+                    (hush, draw_bar, draw_ideas, play_sounds).after(VoiceSet::Report),
+                ),
+            );
+    }
+}
+
+/// The line belongs to RTS play: not to menus, dreams or the pause menu, and
+/// an open question or script window has the keyboard first.
+fn may_open(
+    scene: &VoiceScene,
+    mode: &InputMode,
+    pause: Option<&PauseMenuOpen>,
+    explore: Option<&ExploreState>,
+    scripting: bool,
+) -> bool {
+    *scene == VoiceScene::Rts
+        && *mode != InputMode::Prompt
+        && !scripting
+        && !pause.is_some_and(|p| p.0)
+        && explore.is_none_or(|e| e.choice.is_none())
+}
+
+impl CommandLine {
+    fn open_up(&mut self) {
+        self.open = true;
+        self.fresh = true;
+        self.text.clear();
+        self.caret = 0;
+        self.back = None;
+    }
+
+    fn close(&mut self) {
+        self.open = false;
+        self.text.clear();
+        self.caret = 0;
+        self.ideas.clear();
+    }
+
+    /// Close and give back what was typed, if anything was.
+    fn send(&mut self) -> Option<String> {
+        let text = self.text.trim().to_string();
+        self.close();
+        if text.is_empty() {
+            return None;
+        }
+        self.remember(&text);
+        Some(text)
+    }
+
+    fn remember(&mut self, text: &str) {
+        self.said.retain(|s| s != text);
+        self.said.push(text.to_string());
+    }
+
+    fn set(&mut self, text: String) {
+        self.caret = text.chars().count();
+        self.text = text;
+    }
+
+    fn byte(&self, letter: usize) -> usize {
+        self.text.char_indices().nth(letter).map_or(self.text.len(), |(i, _)| i)
+    }
+
+    fn insert(&mut self, typed: &str) {
+        for c in typed.chars().filter(|c| !c.is_control()) {
+            if self.text.chars().count() < LONGEST {
+                let at = self.byte(self.caret);
+                self.text.insert(at, c);
+                self.caret += 1;
+            }
+        }
+        self.back = None;
+    }
+
+    fn erase(&mut self, from: usize, to: usize) {
+        let (a, b) = (self.byte(from), self.byte(to));
+        self.text.replace_range(a..b, "");
+        self.caret = from;
+    }
+
+    /// The start of the word before the caret.
+    fn word_start(&self) -> usize {
+        let letters: Vec<char> = self.text.chars().take(self.caret).collect();
+        let mut at = letters.len();
+        while at > 0 && letters[at - 1] == ' ' {
+            at -= 1;
+        }
+        while at > 0 && letters[at - 1] != ' ' {
+            at -= 1;
+        }
+        at
+    }
+
+    /// Up and Down walk through what was said; below the newest is an empty
+    /// line.
+    fn look_back(&mut self, older: bool) {
+        let next = match (self.back, older) {
+            (None, true) => Some(0),
+            (Some(i), true) => Some((i + 1).min(self.said.len().saturating_sub(1))),
+            (Some(0) | None, false) => None,
+            (Some(i), false) => Some(i - 1),
+        };
+        let said = next.and_then(|i| self.said.iter().rev().nth(i)).cloned();
+        self.back = next.filter(|_| said.is_some());
+        self.set(said.unwrap_or_default());
+    }
+
+    /// Tab: the next suggestion that begins with what is typed, or the next
+    /// one at all.
+    fn complete(&mut self) {
+        let fits: Vec<String> = {
+            let begun: Vec<String> =
+                self.ideas.iter().filter(|i| i.starts_with(&self.text) && **i != self.text).cloned().collect();
+            if begun.is_empty() { self.ideas.clone() } else { begun }
+        };
+        let now = fits.iter().position(|i| *i == self.text);
+        if let Some(next) = fits.get(now.map_or(0, |i| (i + 1) % fits.len())) {
+            self.set(next.clone());
+        }
+    }
+
+    /// One key. True: send it.
+    fn key(&mut self, event: &KeyboardInput, ctrl: bool) -> bool {
+        match &event.logical_key {
+            Key::Enter => return true,
+            Key::Escape => self.close(),
+            Key::Backspace if ctrl => self.erase(self.word_start(), self.caret),
+            Key::Backspace if self.caret > 0 => self.erase(self.caret - 1, self.caret),
+            Key::Delete if self.caret < self.text.chars().count() => {
+                let at = self.caret;
+                self.erase(at, at + 1);
+            }
+            Key::ArrowLeft if ctrl => self.caret = self.word_start(),
+            Key::ArrowLeft => self.caret = self.caret.saturating_sub(1),
+            Key::ArrowRight => self.caret = (self.caret + 1).min(self.text.chars().count()),
+            Key::Home => self.caret = 0,
+            Key::End => self.caret = self.text.chars().count(),
+            Key::ArrowUp => self.look_back(true),
+            Key::ArrowDown => self.look_back(false),
+            Key::Tab => self.complete(),
+            Key::Space => self.insert(" "),
+            Key::Character(c) if !ctrl => self.insert(event.text.as_deref().unwrap_or(c)),
+            _ => {}
+        }
+        false
+    }
+}
+
+/// Every key goes to the open line and to nobody else.
+fn take_keys(
+    mut line: ResMut<CommandLine>,
+    mut events: MessageReader<KeyboardInput>,
+    mut keys: ResMut<ButtonInput<KeyCode>>,
+    mut typed: MessageWriter<VoiceCommandEvent>,
+    scene: Res<VoiceScene>,
+    mode: Res<InputMode>,
+    pause: Option<Res<PauseMenuOpen>>,
+    explore: Option<Res<ExploreState>>,
+    #[cfg(any(feature = "native", feature = "wasm-agent"))] scripts: Option<
+        Res<cc_agent::construct_mode::ConstructModeState>,
+    >,
+) {
+    #[cfg(any(feature = "native", feature = "wasm-agent"))]
+    let scripting = scripts.is_some_and(|s| s.active);
+    #[cfg(not(any(feature = "native", feature = "wasm-agent")))]
+    let scripting = false;
+    let may = may_open(&scene, &mode, pause.as_deref(), explore.as_deref(), scripting);
+    if line.open && !may {
+        line.close();
+    }
+    let was_open = line.open;
+    // Windows sends AltGr as Ctrl and Alt together; that is a letter.
+    let alt = keys.any_pressed([KeyCode::AltLeft, KeyCode::AltRight]);
+    let ctrl = !alt
+        && keys.any_pressed([
+            KeyCode::ControlLeft,
+            KeyCode::ControlRight,
+            KeyCode::SuperLeft,
+            KeyCode::SuperRight,
+        ]);
+    for event in events.read().filter(|e| e.state == ButtonState::Pressed) {
+        if !line.open {
+            let slash = matches!(&event.logical_key, Key::Character(c) if c == "/") && !ctrl;
+            if may && !event.repeat && (event.logical_key == Key::Enter || slash) {
+                line.open_up();
+            }
+            continue;
+        }
+        if line.key(event, ctrl)
+            && let Some(text) = line.send()
+        {
+            typed.write(VoiceCommandEvent::typed(text));
+        }
+    }
+    if was_open || line.open {
+        keys.reset_all();
+    }
+}
+
+/// Le Chat sees what the player sees: the fog, and the middle of the view.
+fn follow_view(
+    fog: Option<Res<FogOfWar>>,
+    camera: Query<(&Camera, &GlobalTransform), With<Camera2d>>,
+    windows: Query<&Window>,
+    buttons: Query<&Interaction, With<BarButton>>,
+    mut sight: ResMut<Sight>,
+) {
+    if let Some(fog) = fog.filter(|f| f.enabled) {
+        if sight.visible != fog.visible {
+            sight.visible.clone_from(&fog.visible);
+        }
+        sight.width = fog.width;
+    } else {
+        sight.visible.clear();
+    }
+    sight.view = camera.iter().next().map(|(_, at)| {
+        let at = at.translation();
+        cc_core::coords::screen_to_world(cc_core::coords::ScreenPos { x: at.x, y: -at.y }).to_grid()
+    });
+    // A pointer on the talk button, or on no window, points at nothing.
+    let on_bar = buttons.iter().any(|i| *i != Interaction::None);
+    sight.pointing = !on_bar && windows.iter().any(|w| w.cursor_position().is_some());
+}
+
+/// Suggestions for this moment, worked out once each time the line opens.
+fn think_of_ideas(mut line: ResMut<CommandLine>, eyes: Eyes) {
+    if !line.fresh {
+        return;
+    }
+    line.fresh = false;
+    let turn = line.turn;
+    line.turn += 1;
+    line.ideas = suggest(&eyes.field(true, None), turn);
+    line.ideas.truncate(3);
+}
+
+/// Slow the world down while somebody is typing or talking, and let it go
+/// again after.
+fn hush(
+    line: Res<CommandLine>,
+    status: Res<VoiceStatus>,
+    scene: Res<VoiceScene>,
+    mut time: ResMut<Time<Virtual>>,
+    mut before: Local<Option<f32>>,
+) {
+    let talking = status.activity == Activity::Listening && status.mode == MicMode::PushToTalk;
+    let quiet = *scene == VoiceScene::Rts && (line.open || talking);
+    match (*before, quiet) {
+        (None, true) => {
+            *before = Some(time.relative_speed());
+            time.set_relative_speed(time.relative_speed() * HUSH);
+        }
+        (Some(speed), false) => {
+            *before = None;
+            time.set_relative_speed(speed);
+        }
+        _ => {}
+    }
+}
+
+fn play_sounds(
+    line: Res<CommandLine>,
+    scene: Res<VoiceScene>,
+    mut outcomes: MessageReader<VoiceOutcome>,
+    mut sounds: MessageWriter<PlaySound>,
+    mut was_open: Local<bool>,
+) {
+    if line.open && !*was_open {
+        sounds.write(PlaySound::new(Sound::ConsoleOpen));
+    }
+    *was_open = line.open;
+    for outcome in outcomes.read().filter(|_| *scene == VoiceScene::Rts) {
+        let sound = if outcome.result.is_ok() { Sound::Understood } else { Sound::NotUnderstood };
+        sounds.write(PlaySound::new(sound));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The bar
+// ---------------------------------------------------------------------------
+
+#[derive(Component)]
+struct BarRoot;
+
+#[derive(Component)]
+struct IdeaRow;
+
+/// The part of the bar that holds the words; a click opens the line.
+#[derive(Component)]
+struct WordsArea;
+
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+enum BarButton {
+    Tell,
+    Talk,
+    Words,
+    Idea(usize),
+}
+
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+enum BarText {
+    /// "Tell them" or "Send".
+    Tell,
+    /// The key on the talk button.
+    TalkKey,
+    /// What stands in the line, in pieces of their own colour.
+    First,
+    Second,
+    Third,
+    Idea(usize),
+}
+
+const IDEAS: usize = 3;
+
+fn font(size: f32) -> TextFont {
+    TextFont { font_size: size, ..default() }
+}
+
+fn spawn(mut commands: Commands) {
+    let button = |kind: BarButton| {
+        (
+            kind,
+            Button,
+            Node {
+                padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)),
+                column_gap: Val::Px(8.0),
+                align_items: AlignItems::Center,
+                flex_shrink: 0.0,
+                border_radius: BorderRadius::all(Val::Px(5.0)),
+                ..default()
+            },
+            BackgroundColor(BUTTON),
+        )
+    };
+    commands
+        .spawn((
+            BarRoot,
+            Node {
+                position_type: PositionType::Absolute,
+                // Beside the minimap, below the unit panel.
+                left: Val::Px(230.0),
+                right: Val::Px(10.0),
+                bottom: Val::Px(6.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(6.0),
+                display: Display::None,
+                ..default()
+            },
+            ZIndex(45),
+        ))
+        .with_children(|root| {
+            root.spawn((
+                IdeaRow,
+                Node { column_gap: Val::Px(6.0), row_gap: Val::Px(6.0), flex_wrap: FlexWrap::Wrap, display: Display::None, ..default() },
+            ))
+            .with_children(|row| {
+                for i in 0..IDEAS {
+                    row.spawn(button(BarButton::Idea(i))).with_child((
+                        BarText::Idea(i),
+                        Text::new(""),
+                        font(14.0),
+                        TextColor(PALE),
+                    ));
+                }
+            });
+            root.spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    min_height: Val::Px(34.0),
+                    padding: UiRect::all(Val::Px(3.0)),
+                    column_gap: Val::Px(6.0),
+                    align_items: AlignItems::Center,
+                    border_radius: BorderRadius::all(Val::Px(6.0)),
+                    ..default()
+                },
+                BackgroundColor(BAR),
+            ))
+            .with_children(|bar| {
+                bar.spawn(button(BarButton::Tell)).with_children(|b| {
+                    b.spawn((BarText::Tell, Text::new("Tell them"), font(15.0), TextColor(PALE)));
+                    b.spawn((Text::new("Enter"), font(11.0), TextColor(DIM)));
+                });
+                bar.spawn(button(BarButton::Talk)).with_children(|b| {
+                    b.spawn((Text::new("Talk"), font(15.0), TextColor(PALE)));
+                    b.spawn((BarText::TalkKey, Text::new(""), font(11.0), TextColor(DIM)));
+                });
+                bar.spawn((
+                    WordsArea,
+                    BarButton::Words,
+                    Button,
+                    Node {
+                        flex_grow: 1.0,
+                        flex_shrink: 1.0,
+                        flex_basis: Val::Px(0.0),
+                        min_height: Val::Px(26.0),
+                        padding: UiRect::axes(Val::Px(6.0), Val::Px(2.0)),
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    BackgroundColor(Color::NONE),
+                ))
+                .with_children(|area| {
+                    area.spawn((BarText::First, Text::new(""), font(14.0), TextColor(PALE))).with_children(|t| {
+                        t.spawn((BarText::Second, TextSpan::new(""), font(14.0), TextColor(PALE)));
+                        t.spawn((BarText::Third, TextSpan::new(""), font(14.0), TextColor(PALE)));
+                    });
+                });
+            });
+        });
+}
+
+/// Clicks on the bar, and the talk button while it is held.
+fn press_buttons(
+    mut line: ResMut<CommandLine>,
+    le_chat: Res<LeChat>,
+    mut talk: ResMut<TalkButton>,
+    mut said: MessageWriter<VoiceCommandEvent>,
+    mut mouse: ResMut<ButtonInput<MouseButton>>,
+    mut buttons: Query<(&BarButton, Ref<Interaction>, &mut BackgroundColor)>,
+    status: Res<VoiceStatus>,
+) {
+    let mut held = false;
+    for (button, interaction, mut color) in &mut buttons {
+        let pressed = *interaction == Interaction::Pressed;
+        let new = pressed && interaction.is_changed();
+        let want = match button {
+            BarButton::Words => Color::NONE,
+            BarButton::Talk if status.activity == Activity::Listening => LISTENING,
+            _ if *interaction == Interaction::None => BUTTON,
+            _ => BUTTON_HOVER,
+        };
+        if color.0 != want {
+            color.0 = want;
+        }
+        if *button == BarButton::Talk {
+            held |= pressed;
+        }
+        if !new {
+            continue;
+        }
+        // The click is for the bar, not for the ground below it.
+        mouse.clear_just_pressed(MouseButton::Left);
+        match button {
+            BarButton::Tell if line.open => {
+                if let Some(text) = line.send() {
+                    said.write(VoiceCommandEvent::typed(text));
+                }
+            }
+            BarButton::Tell | BarButton::Words => {
+                if !line.open {
+                    line.open_up();
+                }
+            }
+            BarButton::Talk => line.close(),
+            BarButton::Idea(i) => {
+                if let Some(idea) = shown_ideas(&line, &le_chat).get(*i).cloned() {
+                    line.close();
+                    line.remember(&idea);
+                    said.write(VoiceCommandEvent::typed(idea));
+                }
+            }
+        }
+    }
+    if talk.0 != held {
+        talk.0 = held;
+    }
+}
+
+/// The line's own ideas while it is open; else those of the last answer.
+fn shown_ideas(line: &CommandLine, le_chat: &LeChat) -> Vec<String> {
+    if line.open {
+        return line.ideas.clone();
+    }
+    le_chat.line.as_ref().map(|l| l.answer.examples.clone()).unwrap_or_default()
+}
+
+/// How long a line of this length is worth reading.
+fn reading_time(text: &str) -> Duration {
+    Duration::from_secs_f32(ANSWER_SECS + SECS_PER_LETTER * text.len() as f32)
+}
+
+/// The three pieces in the bar, each with its colour.
+type Pieces = [(String, Color); 3];
+
+fn pieces(line: &CommandLine, status: &VoiceStatus, le_chat: Option<&LeChat>, hint: &str) -> Pieces {
+    let none = || (String::new(), PALE);
+    if line.open {
+        if line.text.is_empty() {
+            return [("| ".into(), LE_CHAT), ("Who, what and where. Esc closes.".into(), DIM), none()];
+        }
+        let at = line.byte(line.caret);
+        return [(line.text[..at].into(), PALE), ("|".into(), LE_CHAT), (line.text[at..].into(), PALE)];
+    }
+    if status.activity == Activity::Listening {
+        let so_far = status.partial.clone().unwrap_or_default();
+        let dots = if so_far.is_empty() { "Listening..." } else { "..." };
+        return [(so_far, PALE), (dots.into(), LE_CHAT), none()];
+    }
+    if status.activity == Activity::Transcribing {
+        return [("Thinking...".into(), DIM), none(), none()];
+    }
+    match le_chat.and_then(|l| l.line.as_ref()) {
+        Some(said) => {
+            let color = if said.answer.ok { PALE } else { PUZZLED };
+            [("Le Chat: ".into(), LE_CHAT), (said.answer.text.clone(), color), none()]
+        }
+        None => [(hint.into(), DIM), none(), none()],
+    }
+}
+
+/// What the bar says before anything was said.
+fn hint(status: &VoiceStatus, mission: VoiceOnlyMission, key: &str) -> String {
+    let talk = matches!(status.availability, Availability::Ready { .. });
+    match (mission.active, talk) {
+        (true, true) => format!("Words only here: press Enter and type, or hold {key} and talk."),
+        (true, false) => "They listen to words here: press Enter and type.".into(),
+        (false, true) => format!("Press Enter and tell them what to do, or hold {key} and say it."),
+        (false, false) => "Press Enter and tell them what to do.".into(),
+    }
+}
+
+/// Everything that can be heard is shown where something listens.
+fn draw_bar(
+    line: Res<CommandLine>,
+    status: Res<VoiceStatus>,
+    le_chat: Res<LeChat>,
+    scene: Res<VoiceScene>,
+    mission: Res<VoiceOnlyMission>,
+    config: Res<VoiceConfig>,
+    notice: Option<Res<TalkNotice>>,
+    time: Res<Time<Real>>,
+    mut roots: Query<&mut Node, (With<BarRoot>, Without<BarButton>)>,
+    mut buttons: Query<(&BarButton, &mut Node), Without<BarRoot>>,
+    mut texts: Query<(&BarText, Option<&mut Text>, Option<&mut TextSpan>, &mut TextColor)>,
+    mut since: Local<(u64, Duration)>,
+) {
+    let show = |node: &mut Mut<Node>, on: bool| {
+        let want = if on { Display::Flex } else { Display::None };
+        if node.display != want {
+            node.display = want;
+        }
+    };
+    let on = *scene == VoiceScene::Rts;
+    for mut node in &mut roots {
+        show(&mut node, on);
+    }
+    if !on {
+        return;
+    }
+    let can_talk = matches!(status.availability, Availability::Ready { .. });
+    for (button, mut node) in &mut buttons {
+        if *button == BarButton::Talk {
+            show(&mut node, can_talk);
+        }
+    }
+    let number = le_chat.line.as_ref().map_or(0, |l| l.number);
+    if since.0 != number {
+        *since = (number, time.elapsed());
+    }
+    let fresh = le_chat
+        .line
+        .as_ref()
+        .is_some_and(|l| time.elapsed() < since.1 + reading_time(&l.answer.text));
+    let key = key_label(config.push_to_talk_key);
+    let first = if number == 0 || mission.active { hint(&status, *mission, &key) } else { String::new() };
+    let mut shown = pieces(&line, &status, fresh.then_some(&*le_chat), &first);
+    if let Some(notice) = notice.filter(|n| !n.0.is_empty() && !line.open) {
+        shown = [(notice.0.clone(), PUZZLED), (String::new(), PALE), (String::new(), PALE)];
+    }
+    let [a, b, c] = shown;
+    let ideas = if line.open || fresh { shown_ideas(&line, &le_chat) } else { Vec::new() };
+    for (kind, text, span, mut color) in &mut texts {
+        let (want, tint) = match kind {
+            BarText::Tell => (if line.open { "Send" } else { "Tell them" }.to_string(), PALE),
+            BarText::TalkKey => (key.clone(), DIM),
+            BarText::First => a.clone(),
+            BarText::Second => b.clone(),
+            BarText::Third => c.clone(),
+            BarText::Idea(i) => (ideas.get(*i).cloned().unwrap_or_default(), PALE),
+        };
+        if color.0 != tint {
+            color.0 = tint;
+        }
+        if let Some(mut text) = text
+            && text.0 != want
+        {
+            text.0 = want;
+        } else if let Some(mut span) = span
+            && span.0 != want
+        {
+            span.0 = want;
+        }
+    }
+}
+
+/// Show as many idea buttons as there are ideas.
+fn draw_ideas(
+    texts: Query<(&BarText, &Text)>,
+    mut row: Query<&mut Node, (With<IdeaRow>, Without<BarButton>)>,
+    mut buttons: Query<(&BarButton, &mut Node), Without<IdeaRow>>,
+) {
+    let has = |i: usize| texts.iter().any(|(t, text)| *t == BarText::Idea(i) && !text.0.is_empty());
+    let mut any = false;
+    for (button, mut node) in &mut buttons {
+        if let BarButton::Idea(i) = button {
+            let want = if has(*i) { Display::Flex } else { Display::None };
+            any |= has(*i);
+            if node.display != want {
+                node.display = want;
+            }
+        }
+    }
+    for mut node in &mut row {
+        let want = if any { Display::Flex } else { Display::None };
+        if node.display != want {
+            node.display = want;
+        }
+    }
+}
+
+/// One line the talk button needs to say before it listens (who the browser
+/// sends the sound to). Empty: nothing.
+#[derive(Resource, Default)]
+pub struct TalkNotice(pub String);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn press(line: &mut CommandLine, key: Key) {
+        let text = match &key {
+            Key::Character(c) => Some(c.clone()),
+            _ => None,
+        };
+        let event = KeyboardInput {
+            key_code: KeyCode::KeyA,
+            logical_key: key,
+            state: ButtonState::Pressed,
+            text,
+            repeat: false,
+            window: Entity::PLACEHOLDER,
+        };
+        line.key(&event, false);
+    }
+
+    fn type_in(line: &mut CommandLine, text: &str) {
+        for c in text.chars() {
+            press(line, if c == ' ' { Key::Space } else { Key::Character(c.to_string().into()) });
+        }
+    }
+
+    #[test]
+    fn letters_go_where_the_caret_is() {
+        let mut line = CommandLine::default();
+        line.open_up();
+        type_in(&mut line, "hisers attack");
+        for _ in 0.." ers attack".len() - 1 {
+            press(&mut line, Key::ArrowLeft);
+        }
+        type_in(&mut line, "s");
+        press(&mut line, Key::End);
+        type_in(&mut line, "é!");
+        press(&mut line, Key::Backspace);
+        press(&mut line, Key::Backspace);
+        assert_eq!(line.send().as_deref(), Some("hissers attack"));
+        assert!(!line.open);
+    }
+
+    #[test]
+    fn up_brings_back_what_was_said_and_down_goes_on() {
+        let mut line = CommandLine::default();
+        for said in ["attack", "hold"] {
+            line.open_up();
+            type_in(&mut line, said);
+            line.send();
+        }
+        line.open_up();
+        press(&mut line, Key::ArrowUp);
+        assert_eq!(line.text, "hold");
+        press(&mut line, Key::ArrowUp);
+        press(&mut line, Key::ArrowUp);
+        assert_eq!(line.text, "attack");
+        press(&mut line, Key::ArrowDown);
+        assert_eq!(line.text, "hold");
+        press(&mut line, Key::ArrowDown);
+        assert_eq!(line.text, "");
+    }
+
+    #[test]
+    fn an_empty_line_sends_nothing() {
+        let mut line = CommandLine::default();
+        line.open_up();
+        type_in(&mut line, "  ");
+        assert_eq!(line.send(), None);
+    }
+}
