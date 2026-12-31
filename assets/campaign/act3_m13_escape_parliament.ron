@@ -21,17 +21,17 @@
             ),
         ],
         units: [
-            // FlyingFox escort wing
-            (kind: FlyingFox, position: (x: 22, y: 54), player_id: 0),
-            (kind: FlyingFox, position: (x: 26, y: 54), player_id: 0),
-            (kind: FlyingFox, position: (x: 24, y: 53), player_id: 0),
-            // Nuisance screen
-            (kind: Nuisance, position: (x: 21, y: 56), player_id: 0),
-            (kind: Nuisance, position: (x: 23, y: 57), player_id: 0),
-            (kind: Nuisance, position: (x: 25, y: 57), player_id: 0),
-            // Hisser rearguard
-            (kind: Hisser, position: (x: 22, y: 58), player_id: 0),
-            (kind: Hisser, position: (x: 26, y: 58), player_id: 0),
+            // Magpike escort wing
+            (kind: Magpike, position: (x: 22, y: 54), player_id: 0),
+            (kind: Magpike, position: (x: 26, y: 54), player_id: 0),
+            (kind: Magpike, position: (x: 24, y: 53), player_id: 0),
+            // Rookclaw screen
+            (kind: Rookclaw, position: (x: 21, y: 56), player_id: 0),
+            (kind: Rookclaw, position: (x: 23, y: 57), player_id: 0),
+            (kind: Rookclaw, position: (x: 25, y: 57), player_id: 0),
+            // Sentinel rearguard
+            (kind: Sentinel, position: (x: 22, y: 58), player_id: 0),
+            (kind: Sentinel, position: (x: 26, y: 58), player_id: 0),
         ],
         buildings: [],
         starting_food: 50,
@@ -44,11 +44,11 @@
             wave_id: "seekers_vanguard",
             trigger: Immediate,
             units: [
-                (kind: Chonk, position: (x: 40, y: 50), player_id: 1),
-                (kind: Chonk, position: (x: 42, y: 50), player_id: 1),
-                (kind: Nuisance, position: (x: 41, y: 48), player_id: 1),
-                (kind: Nuisance, position: (x: 43, y: 48), player_id: 1),
-                (kind: Hisser, position: (x: 42, y: 52), player_id: 1),
+                (kind: Ironhide, position: (x: 40, y: 50), player_id: 1),
+                (kind: Ironhide, position: (x: 42, y: 50), player_id: 1),
+                (kind: Dustclaw, position: (x: 41, y: 48), player_id: 1),
+                (kind: Dustclaw, position: (x: 43, y: 48), player_id: 1),
+                (kind: Warden, position: (x: 42, y: 52), player_id: 1),
             ],
             ai_behavior: AttackMove((x: 24, y: 50)),
         ),
@@ -57,12 +57,12 @@
             wave_id: "seekers_flank",
             trigger: AtTick(120),
             units: [
-                (kind: Nuisance, position: (x: 38, y: 35), player_id: 1),
-                (kind: Nuisance, position: (x: 40, y: 35), player_id: 1),
-                (kind: Nuisance, position: (x: 42, y: 35), player_id: 1),
-                (kind: Hisser, position: (x: 39, y: 33), player_id: 1),
-                (kind: Hisser, position: (x: 41, y: 33), player_id: 1),
-                (kind: Chonk, position: (x: 40, y: 37), player_id: 1),
+                (kind: Dustclaw, position: (x: 38, y: 35), player_id: 1),
+                (kind: Dustclaw, position: (x: 40, y: 35), player_id: 1),
+                (kind: Dustclaw, position: (x: 42, y: 35), player_id: 1),
+                (kind: Warden, position: (x: 39, y: 33), player_id: 1),
+                (kind: Warden, position: (x: 41, y: 33), player_id: 1),
+                (kind: Ironhide, position: (x: 40, y: 37), player_id: 1),
             ],
             ai_behavior: AttackMove((x: 24, y: 30)),
         ),
@@ -71,13 +71,13 @@
             wave_id: "seekers_pursuit",
             trigger: AtTick(240),
             units: [
-                (kind: Chonk, position: (x: 40, y: 20), player_id: 1),
-                (kind: Chonk, position: (x: 42, y: 20), player_id: 1),
-                (kind: Chonk, position: (x: 44, y: 20), player_id: 1),
-                (kind: Hisser, position: (x: 41, y: 18), player_id: 1),
-                (kind: Hisser, position: (x: 43, y: 18), player_id: 1),
-                (kind: Nuisance, position: (x: 40, y: 22), player_id: 1),
-                (kind: Nuisance, position: (x: 44, y: 22), player_id: 1),
+                (kind: Ironhide, position: (x: 40, y: 20), player_id: 1),
+                (kind: Ironhide, position: (x: 42, y: 20), player_id: 1),
+                (kind: Ironhide, position: (x: 44, y: 20), player_id: 1),
+                (kind: Warden, position: (x: 41, y: 18), player_id: 1),
+                (kind: Warden, position: (x: 43, y: 18), player_id: 1),
+                (kind: Dustclaw, position: (x: 40, y: 22), player_id: 1),
+                (kind: Dustclaw, position: (x: 44, y: 22), player_id: 1),
             ],
             ai_behavior: AttackMove((x: 24, y: 15)),
         ),
@@ -86,11 +86,11 @@
             wave_id: "border_blockade",
             trigger: AtTick(350),
             units: [
-                (kind: Chonk, position: (x: 30, y: 8), player_id: 1),
-                (kind: Hisser, position: (x: 28, y: 6), player_id: 1),
-                (kind: Hisser, position: (x: 32, y: 6), player_id: 1),
-                (kind: Nuisance, position: (x: 27, y: 8), player_id: 1),
-                (kind: Nuisance, position: (x: 33, y: 8), player_id: 1),
+                (kind: Ironhide, position: (x: 30, y: 8), player_id: 1),
+                (kind: Warden, position: (x: 28, y: 6), player_id: 1),
+                (kind: Warden, position: (x: 32, y: 6), player_id: 1),
+                (kind: Dustclaw, position: (x: 27, y: 8), player_id: 1),
+                (kind: Dustclaw, position: (x: 33, y: 8), player_id: 1),
             ],
             ai_behavior: Defend,
         ),
@@ -168,7 +168,7 @@
 
         // 3-4: Lava/fire advancing
         (speaker: "Gemineye", text: "Seekers artillery is creating a fire line from the east. It will advance. Do not be behind it.", voice_style: AiVoice, portrait: ""),
-        (speaker: "Kelpie", text: "Everyone move. Stay ahead of the fire. FlyingFox, screen our retreat.", voice_style: Shout, portrait: ""),
+        (speaker: "Kelpie", text: "Everyone move. Stay ahead of the fire. Magpikes, screen our retreat.", voice_style: Shout, portrait: ""),
 
         // 5: Flank warning
         (speaker: "Gemineye", text: "Seekers flanking force detected to the southeast. They are attempting to cut the southern escape route.", voice_style: AiVoice, portrait: ""),
@@ -182,7 +182,7 @@
 
         // 9-10: Near border — final push
         (speaker: "Jinx", text: "I can see the border! LLAMA territory is just past those scrap heaps. One more push!", voice_style: Shout, portrait: ""),
-        (speaker: "Kelpie", text: "Nuisances, screen the rear. Hissers, suppress the blockade. FlyingFox, get over that wall. We are leaving NOW.", voice_style: Shout, portrait: ""),
+        (speaker: "Kelpie", text: "Rookclaws, screen the rear. Sentinels, suppress the blockade. Magpikes, get over that wall. We are leaving NOW.", voice_style: Shout, portrait: ""),
 
         // 11: Escape complete
         (speaker: "Kelpie", text: "We're across. The Seekers won't follow into LLAMA territory. Not yet. We need to find King Ringtail before they change their minds.", voice_style: Normal, portrait: ""),
