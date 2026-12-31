@@ -4,10 +4,11 @@ use cc_core::components::ProjectileKind;
 use cc_core::coords::world_to_screen;
 use cc_sim::systems::projectile_system::ProjectileHit;
 
-use crate::renderer::projectiles::ProjectileSprite;
+use crate::renderer::mark_images::MarkImages;
+use crate::renderer::projectiles::{ProjectileSprite, SHOT_HEIGHT};
 
 /// Global particle cap to prevent performance degradation.
-const MAX_PARTICLES: usize = 200;
+pub const MAX_PARTICLES: usize = 260;
 
 /// A single particle with linear interpolation over its lifetime.
 #[derive(Component)]
@@ -21,17 +22,28 @@ pub struct Particle {
     pub end_alpha: f32,
 }
 
-/// Spawns particles from a template, self-destructs when done.
-#[derive(Component)]
-pub struct ParticleEmitter {
-    pub remaining: u32,
-    pub spawn_timer: Timer,
-    pub particle_lifetime: f32,
-    pub particle_velocity_range: (Vec2, Vec2),
-    pub particle_color: Color,
-    pub particle_size: f32,
-    pub start_scale: f32,
-    pub end_scale: f32,
+impl Particle {
+    /// Stays where it is and grows or shrinks between two sizes.
+    pub fn still(lifetime: f32, from: f32, to: f32) -> Self {
+        Self::moving(lifetime, Vec2::ZERO, from, to)
+    }
+
+    pub fn moving(lifetime: f32, velocity: Vec2, from: f32, to: f32) -> Self {
+        Self {
+            elapsed: 0.0,
+            lifetime,
+            velocity,
+            start_scale: from,
+            end_scale: to,
+            start_alpha: 1.0,
+            end_alpha: 0.0,
+        }
+    }
+
+    pub fn fading(mut self, from: f32, to: f32) -> Self {
+        (self.start_alpha, self.end_alpha) = (from, to);
+        self
+    }
 }
 
 /// Tick particle lifetimes, lerp scale/alpha, apply velocity, despawn expired.
@@ -64,57 +76,6 @@ pub fn update_particles(
     }
 }
 
-/// Tick emitters, spawn particles, self-destruct when done.
-pub fn update_emitters(
-    mut commands: Commands,
-    time: Res<Time>,
-    particle_count: Query<(), With<Particle>>,
-    mut emitters: Query<(Entity, &mut ParticleEmitter, &Transform)>,
-) {
-    let mut current_particles = particle_count.iter().count();
-
-    for (entity, mut emitter, transform) in emitters.iter_mut() {
-        if emitter.remaining == 0 {
-            commands.entity(entity).despawn();
-            continue;
-        }
-
-        emitter.spawn_timer.tick(time.delta());
-        if emitter.spawn_timer.just_finished() && current_particles < MAX_PARTICLES {
-            // Spawn a particle at the emitter's position
-            let vel_min = emitter.particle_velocity_range.0;
-            let vel_max = emitter.particle_velocity_range.1;
-            // Simple deterministic spread based on remaining count
-            let t = emitter.remaining as f32 / (emitter.remaining as f32 + 1.0);
-            let vel = Vec2::new(
-                vel_min.x + (vel_max.x - vel_min.x) * t,
-                vel_min.y + (vel_max.y - vel_min.y) * t,
-            );
-
-            commands.spawn((
-                Particle {
-                    elapsed: 0.0,
-                    lifetime: emitter.particle_lifetime,
-                    velocity: vel,
-                    start_scale: emitter.start_scale,
-                    end_scale: emitter.end_scale,
-                    start_alpha: 1.0,
-                    end_alpha: 0.0,
-                },
-                Sprite {
-                    color: emitter.particle_color,
-                    custom_size: Some(Vec2::splat(emitter.particle_size)),
-                    ..default()
-                },
-                Transform::from_translation(transform.translation),
-            ));
-
-            emitter.remaining -= 1;
-            current_particles += 1;
-        }
-    }
-}
-
 /// Spawn trail particles behind projectiles (every 3rd frame).
 pub fn spawn_trail_particles(
     mut commands: Commands,
@@ -141,20 +102,8 @@ pub fn spawn_trail_particles(
         let trail_color = trail_color_for_kind(kind);
 
         commands.spawn((
-            Particle {
-                elapsed: 0.0,
-                lifetime: 0.2,
-                velocity: Vec2::ZERO,
-                start_scale: 0.8,
-                end_scale: 0.1,
-                start_alpha: 0.6,
-                end_alpha: 0.0,
-            },
-            Sprite {
-                color: trail_color,
-                custom_size: Some(Vec2::splat(2.0)),
-                ..default()
-            },
+            Particle::still(0.22, 1.0, 0.1).fading(0.7, 0.0),
+            Sprite::from_color(trail_color, Vec2::splat(4.0)),
             Transform::from_translation(transform.translation + Vec3::new(0.0, 0.0, -0.01)),
         ));
         current_particles += 1;
@@ -165,6 +114,7 @@ pub fn spawn_trail_particles(
 pub fn spawn_impact_vfx(
     mut commands: Commands,
     mut hit_events: MessageReader<ProjectileHit>,
+    images: Res<MarkImages>,
     particle_count: Query<(), With<Particle>>,
 ) {
     let mut current_particles = particle_count.iter().count();
@@ -175,7 +125,7 @@ pub fn spawn_impact_vfx(
         }
 
         let screen = world_to_screen(hit.position);
-        let pos = Vec3::new(screen.x, -screen.y, 100.0); // High Z for visibility
+        let pos = Vec3::new(screen.x, SHOT_HEIGHT - screen.y, 90.0); // over the units, under the fog
 
         let profile = impact_profile(hit.kind);
 
@@ -189,18 +139,10 @@ pub fn spawn_impact_vfx(
             let vel = Vec2::new(angle.cos() * speed, angle.sin() * speed);
 
             commands.spawn((
-                Particle {
-                    elapsed: 0.0,
-                    lifetime: profile.lifetime,
-                    velocity: vel,
-                    start_scale: 1.0,
-                    end_scale: 0.2,
-                    start_alpha: 1.0,
-                    end_alpha: 0.0,
-                },
+                Particle::moving(profile.lifetime, vel * 1.6, 1.0, 0.2),
                 Sprite {
                     color: profile.color,
-                    custom_size: Some(Vec2::splat(profile.particle_size)),
+                    custom_size: Some(Vec2::splat(profile.particle_size * 1.8)),
                     ..default()
                 },
                 Transform::from_translation(pos),
@@ -211,18 +153,11 @@ pub fn spawn_impact_vfx(
         // Spawn a brief flash sprite at the impact point
         if current_particles < MAX_PARTICLES {
             commands.spawn((
-                Particle {
-                    elapsed: 0.0,
-                    lifetime: profile.flash_duration,
-                    velocity: Vec2::ZERO,
-                    start_scale: 1.5,
-                    end_scale: 0.0,
-                    start_alpha: 0.9,
-                    end_alpha: 0.0,
-                },
+                Particle::still(profile.flash_duration, 0.7, 1.3).fading(1.0, 0.3),
                 Sprite {
-                    color: Color::srgba(1.0, 1.0, 1.0, 0.9),
-                    custom_size: Some(Vec2::splat(profile.flash_size)),
+                    image: images.burst.clone(),
+                    color: profile.color.mix(&Color::WHITE, 0.6),
+                    custom_size: Some(Vec2::splat(profile.flash_size * 2.6)),
                     ..default()
                 },
                 Transform::from_translation(pos + Vec3::new(0.0, 0.0, 0.01)),

@@ -38,7 +38,7 @@ use crate::ui::debrief::DebriefState;
 use crate::ui::dialogue::{DialogueState, HeardLines};
 
 /// Camera zoom used when a mission starts (no cutscene override).
-const MISSION_CAMERA_ZOOM: f32 = 1.2;
+const MISSION_CAMERA_ZOOM: f32 = 1.0;
 
 /// Where the definition of a mission to start comes from.
 #[derive(Debug, Clone)]
@@ -426,7 +426,6 @@ pub fn teardown_world(world: &mut World) {
             With<minimap::MinimapNode>,
             With<DreamEntity>,
             With<vfx::Particle>,
-            With<vfx::ParticleEmitter>,
             With<rally_flag::RallyFlag>,
             With<voice_ping::VoicePing>,
             With<projectiles::ProjectileSprite>,
@@ -600,13 +599,7 @@ mod tests {
             .init_resource::<fog::FogOfWar>()
             .init_resource::<DialogueState>()
             .init_resource::<DebriefState>()
-            .init_resource::<crate::renderer::zoom_lod::ZoomTier>()
-            .insert_resource(crate::setup::TeamMaterials {
-                player: Handle::default(),
-                enemy: Handle::default(),
-                selected: Handle::default(),
-                outline: Handle::default(),
-            });
+            .init_resource::<crate::renderer::zoom_lod::ZoomTier>();
         app.world_mut().spawn((
             Camera2d,
             Transform::default(),

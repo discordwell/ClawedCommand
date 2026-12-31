@@ -2,8 +2,8 @@
 //!
 //! `assets/portraits/portraits.ron` maps each key to a file in `assets/portraits/`. A key with
 //! no entry is a character without art yet; it gets the initials of its name (up to two) on a
-//! colored tile, so a speaker is never an empty grey box and Le Chat ("LC") does not read as
-//! Lorraine ("L").
+//! colored tile, so a speaker is never an empty grey box and two speakers with the same first
+//! letter do not read alike.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -210,14 +210,7 @@ mod tests {
     const PORTRAIT_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/portraits");
 
     /// Characters that have no portrait art yet (see portraits.ron).
-    const NO_ART: [&str; 6] = [
-        "portrait_le_chat",
-        "portrait_claudeus",
-        "portrait_claudeus_maximus",
-        "portrait_deepseek",
-        "portrait_grok",
-        "portrait_claude_lake",
-    ];
+    const NO_ART: [&str; 1] = ["portrait_claude_lake"];
 
     /// Every portrait key the campaign missions and built-in cutscenes use.
     fn referenced_keys() -> Vec<String> {
@@ -296,8 +289,8 @@ mod tests {
             Portrait::File("hero_the_eternal.png")
         );
         assert_eq!(
-            resolve("portrait_gemineye"),
-            Portrait::File("ai_gemineye.png")
+            resolve("portrait_le_chat"),
+            Portrait::File("ai_le_chat.png")
         );
     }
 
@@ -311,8 +304,8 @@ mod tests {
         assert_eq!(letters_of("portrait_somebody_human"), "S", "human is a variant tag");
     }
 
-    /// Regression: Le Chat and Lorraine both showed an "L" tile, so the two speakers of the
-    /// You Are a Cat vet scenes read alike.
+    /// Regression: Le Chat (before it had art) and Lorraine both showed an "L" tile, so the
+    /// two speakers of the You Are a Cat vet scenes read alike.
     #[test]
     fn speakers_who_share_a_first_letter_get_different_tiles() {
         // The tile colors differ anyway; the letterforms must too.

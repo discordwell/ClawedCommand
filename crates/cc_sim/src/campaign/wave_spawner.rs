@@ -143,6 +143,7 @@ pub fn ensure_mission_setup(
                 unit_spawn.kind,
                 unit_spawn.position,
                 unit_spawn.player_id,
+                unit_spawn.look,
                 None,
             );
         }
@@ -185,6 +186,7 @@ pub fn ensure_mission_setup(
                     &wave.units,
                     &wave.ai_behavior,
                     wave.eyes,
+                    wave.look,
                     wave_tracker,
                     map,
                 );
@@ -257,6 +259,7 @@ pub fn wave_spawner_system(
                 &wave.units,
                 &wave.ai_behavior,
                 wave.eyes,
+                wave.look,
                 &mut wave_tracker,
                 &map_res.map,
             );
@@ -277,6 +280,7 @@ pub fn wave_spawner_system(
                 &wave.units,
                 &wave.ai_behavior,
                 wave.eyes,
+                wave.look,
                 &mut wave_tracker,
                 &map_res.map,
             );
@@ -295,6 +299,7 @@ pub fn wave_spawner_system(
                 &wave.units,
                 &wave.ai_behavior,
                 wave.eyes,
+                wave.look,
                 &mut wave_tracker,
                 &map_res.map,
             );
@@ -310,6 +315,7 @@ fn spawn_wave_entities(
     units: &[cc_core::mission::UnitSpawn],
     ai_behavior: &WaveAiBehavior,
     eyes: Option<u32>,
+    wave_look: Option<Look>,
     wave_tracker: &mut WaveTracker,
     map: &GameMap,
 ) {
@@ -324,6 +330,7 @@ fn spawn_wave_entities(
             unit_spawn.kind,
             unit_spawn.position,
             unit_spawn.player_id,
+            unit_spawn.look.or(wave_look),
             Some(wave_membership),
         );
 
@@ -409,6 +416,7 @@ fn spawn_unit(
     kind: UnitKind,
     pos: cc_core::coords::GridPos,
     player_id: u8,
+    look: Option<Look>,
     wave_membership: Option<WaveMember>,
 ) -> Entity {
     let stats = base_stats(kind);
@@ -436,6 +444,9 @@ fn spawn_unit(
         },
     ));
 
+    if let Some(look) = look {
+        entity.insert(look);
+    }
     if let Some(wm) = wave_membership {
         entity.insert(wm);
     }

@@ -31,16 +31,20 @@ use bevy::ui_widgets::{
 };
 
 use cc_client::loading::LoadingTracker;
-use cc_client::renderer::anim_assets::load_anim_assets;
 use cc_client::renderer::animation::{self, AnimIndices, AnimState, AnimTimer, PrevAnimState};
-use cc_client::renderer::building_anim_assets::{BuildingAnimSheets, load_building_anim_assets};
 use cc_client::renderer::building_gen::{
     self, ALL_BUILDING_KINDS, BuildingSprites, building_kind_index, building_scale, building_slug,
 };
 use cc_client::renderer::tweens::{self, TweenState};
-use cc_client::renderer::unit_gen::{self, ALL_KINDS, UnitSprites, kind_index, unit_slug};
-use cc_client::setup::{UnitMesh, team_color, unit_scale};
-use cc_core::components::{AttackStats, Health, UnitType, Velocity};
+use cc_client::renderer::hits::UnitHit;
+use cc_client::renderer::mips::smooth_loaded_sprites;
+use cc_client::renderer::unit_art::{ArtMeasures, UnitArt, UnitArtLibrary, load_unit_art};
+use cc_client::renderer::unit_gen::{self, ALL_KINDS, unit_slug};
+use cc_client::renderer::units::Facing;
+use cc_client::setup::UnitMesh;
+use cc_client::who::Who;
+use cc_core::components::{AttackStats, Health, Position, UnitType, Velocity};
+use cc_core::coords::WorldPos;
 use cc_core::math::{FIXED_ZERO, fixed_from_f32};
 
 // ---------------------------------------------------------------------------
@@ -473,7 +477,7 @@ fn load_candidates(mut commands: Commands, asset_server: Res<AssetServer>) {
 
 fn setup_viewer(
     mut commands: Commands,
-    unit_sprites: Res<UnitSprites>,
+    library: Res<UnitArtLibrary>,
     building_sprites: Res<BuildingSprites>,
 ) {
     // Camera — tight zoom, offset right to account for sidebar
@@ -490,9 +494,8 @@ fn setup_viewer(
 
     // Spawn the viewer unit entity (visible when mode == Unit)
     let kind = ALL_KINDS[0];
-    let idx = kind_index(kind);
-    let scale = unit_scale(kind);
-    let tint = team_color(FACTIONS[0].1);
+    let who = Who::Kind(kind);
+    let art = library.get(who).expect("every kind has art").clone();
 
     commands.spawn((
         ViewerUnit,
@@ -512,17 +515,16 @@ fn setup_viewer(
             attack_speed: 10,
             cooldown_remaining: 0,
         },
-        Sprite {
-            image: unit_sprites.sprites[idx].clone(),
-            color: tint,
-            ..default()
-        },
-        Transform::from_xyz(0.0, 0.0, 10.0).with_scale(Vec3::splat(scale)),
+        Position { world: WorldPos::zero() },
+        Facing::default(),
+        Sprite::from_image(art.idle.clone()),
+        bevy::sprite::Anchor::default(),
+        Transform::from_xyz(0.0, 0.0, 10.0),
         AnimState::default(),
         PrevAnimState::default(),
         AnimIndices::default(),
         AnimTimer::default(),
-        TweenState::new(kind),
+        (TweenState::new(who), art),
     ));
 
     // Spawn the viewer building entity (visible when mode == Building)
@@ -530,7 +532,6 @@ fn setup_viewer(
         ViewerBuilding,
         Sprite {
             image: building_sprites.sprites[0].clone(),
-            color: tint,
             ..default()
         },
         Transform::from_xyz(0.0, 0.0, 10.0).with_scale(Vec3::splat(building_scale(
@@ -1185,14 +1186,13 @@ fn cycle_viewer(time: Res<Time>, mut state: ResMut<ViewerState>) {
 
 fn swap_display(
     mut state: ResMut<ViewerState>,
-    unit_sprites: Res<UnitSprites>,
+    library: Res<UnitArtLibrary>,
     building_sprites: Res<BuildingSprites>,
     candidates: Res<CandidateSprites>,
-    anim_sheets: Option<Res<BuildingAnimSheets>>,
     mut unit_query: Query<
         (
             &mut UnitType,
-            &mut Sprite,
+            (&mut Sprite, &mut UnitArt),
             &mut Transform,
             &mut AnimState,
             &mut PrevAnimState,
@@ -1235,7 +1235,7 @@ fn swap_display(
 
     let Ok((
         mut unit_type,
-        mut unit_sprite,
+        (mut unit_sprite, mut unit_art),
         mut unit_transform,
         mut anim_state,
         mut prev_state,
@@ -1264,18 +1264,17 @@ fn swap_display(
             *bld_vis = Visibility::Hidden;
 
             let kind = ALL_KINDS[state.unit_index];
-            let faction_idx = state.unit_index / UNITS_PER_FACTION;
-            let player_id = FACTIONS[faction_idx].1;
-            let tint = team_color(player_id);
-            let scale = unit_scale(kind);
+            let who = Who::Kind(kind);
+            let art = library.get(who).expect("every kind has art").clone();
+            // About the scale the main picture gets from its measure.
+            let scale = who.size() / 75.0;
 
             unit_type.kind = kind;
-            unit_sprite.image = unit_sprites.sprites[kind_index(kind)].clone();
+            unit_sprite.image = art.idle.clone();
             unit_sprite.texture_atlas = None;
-            unit_sprite.color = tint;
+            *unit_art = art;
             unit_transform.scale = Vec3::splat(scale);
-            *tween = TweenState::new(kind);
-            tween.spawn_timer = 0.0;
+            *tween = TweenState::new(who);
 
             *anim_state = AnimState::Idle;
             *prev_state = PrevAnimState(AnimState::Idle);
@@ -1291,7 +1290,6 @@ fn swap_display(
                     let (_label, handle) = &list[idx];
 
                     cmp_sprite.image = handle.clone();
-                    cmp_sprite.color = tint;
                     cmp_transform.scale = Vec3::splat(scale);
 
                     // For walk/attack sheets (512x128), the cycle_compare_anim system
@@ -1313,56 +1311,16 @@ fn swap_display(
             *cmp_vis = Visibility::Hidden;
 
             let bkind = ALL_BUILDING_KINDS[state.building_index];
-            let faction_idx = state.building_index / BUILDINGS_PER_FACTION;
-            let player_id = FACTIONS[faction_idx].1;
-            let tint = team_color(player_id);
             let bidx = building_kind_index(bkind);
             let has_art = building_sprites.has_art[bidx];
             let scale = building_scale(bkind, has_art);
 
-            bld_sprite.color = tint;
             bld_transform.translation = Vec3::new(0.0, 0.0, 10.0);
             bld_transform.scale = Vec3::splat(scale);
 
-            // Apply building animation phase
-            match state.building_phase {
-                BuildingAnimPhase::Static => {
-                    bld_sprite.image = building_sprites.sprites[bidx].clone();
-                    bld_sprite.texture_atlas = None;
-                }
-                BuildingAnimPhase::Construct => {
-                    let sheet = anim_sheets
-                        .as_ref()
-                        .and_then(|s| s.construct[bidx].as_ref());
-                    if let Some((img, layout)) = sheet {
-                        bld_sprite.image = img.clone();
-                        bld_sprite.texture_atlas = Some(TextureAtlas {
-                            layout: layout.clone(),
-                            index: 0,
-                        });
-                        bld_timer.set_duration(std::time::Duration::from_secs_f32(1.0));
-                        bld_timer.reset();
-                    } else {
-                        bld_sprite.image = building_sprites.sprites[bidx].clone();
-                        bld_sprite.texture_atlas = None;
-                    }
-                }
-                BuildingAnimPhase::Ambient => {
-                    let sheet = anim_sheets.as_ref().and_then(|s| s.ambient[bidx].as_ref());
-                    if let Some((img, layout)) = sheet {
-                        bld_sprite.image = img.clone();
-                        bld_sprite.texture_atlas = Some(TextureAtlas {
-                            layout: layout.clone(),
-                            index: 0,
-                        });
-                        bld_timer.set_duration(std::time::Duration::from_secs_f32(0.6));
-                        bld_timer.reset();
-                    } else {
-                        bld_sprite.image = building_sprites.sprites[bidx].clone();
-                        bld_sprite.texture_atlas = None;
-                    }
-                }
-            }
+            // The game shows the still picture in every phase.
+            bld_sprite.image = building_sprites.sprites[bidx].clone();
+            bld_sprite.texture_atlas = None;
         }
     }
 
@@ -1991,6 +1949,9 @@ fn main() {
         .add_plugins(ScrollbarPlugin)
         .insert_resource(ClearColor(Color::srgb(0.08, 0.08, 0.12)))
         .init_resource::<LoadingTracker>()
+        .init_resource::<ArtMeasures>()
+        .add_message::<UnitHit>()
+        .add_systems(Update, smooth_loaded_sprites)
         .init_resource::<CollapsedFactions>()
         .insert_resource(StatusTimer(Timer::from_seconds(2.0, TimerMode::Once)))
         .add_systems(
@@ -1998,8 +1959,7 @@ fn main() {
             (
                 unit_gen::generate_unit_sprites,
                 building_gen::generate_building_sprites,
-                load_anim_assets,
-                load_building_anim_assets,
+                load_unit_art.after(unit_gen::generate_unit_sprites),
             ),
         )
         .add_systems(Startup, (setup_viewer, load_candidates).chain())

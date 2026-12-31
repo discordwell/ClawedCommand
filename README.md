@@ -131,11 +131,15 @@ and says how each one ended.
 | Left-click | Select unit |
 | Shift+click | Add to selection |
 | Left-drag | Box select |
-| Right-click | Move / Attack-move |
+| Right-click | Move; on an enemy, attack; on a deposit, gather |
+| G, then click | Attack-move |
 | H | Stop (halt) |
 | Shift+H | Hold position |
+| Shift+1 to 9 | Keep the selected units as a group (Ctrl works too, outside a browser) |
+| 1 to 9 | Call that group |
+| B | Build (a Pawdler selected) |
+| Q / W / E / R | Train units; Q / E / R use abilities |
 | Esc | Deselect all |
-| Q / W / E / R | Train units |
 | `` ` `` (hold) | Push-to-talk voice command |
 | Shift+`` ` `` | Toggle open mic |
 | Scroll wheel | Zoom |

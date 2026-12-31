@@ -29,7 +29,7 @@ use crate::explore::ExploreState;
 use crate::input::InputMode;
 use crate::renderer::fog::FogOfWar;
 use crate::ui::briefing::BriefingTypewriter;
-use crate::ui::debrief::{DebriefState, skips_debrief};
+use crate::ui::debrief::skips_debrief;
 use crate::ui::dialogue::DialogueState;
 use crate::ui::pause_menu::PauseMenuOpen;
 
@@ -546,17 +546,15 @@ fn bubbles(
     }
 }
 
-/// Briefings and debriefs, typed by a machine.
+/// Briefings, typed by a machine.
 fn typing(
     mut sounds: Sounds,
     time: Res<Time<Real>>,
     briefing: Res<BriefingTypewriter>,
-    debrief: Res<DebriefState>,
-    mut was: Local<(usize, usize)>,
+    mut was: Local<usize>,
 ) {
-    let now = (briefing.chars_revealed, debrief.chars_revealed);
-    let typed = |now: usize, was: usize| now > was && !skipped(now - was, &time);
-    if typed(now.0, was.0) || typed(now.1, was.1) {
+    let now = briefing.letters();
+    if now > *was && !skipped(now - *was, &time) {
         sounds.write(PlaySound::new(Sound::Letter));
     }
     *was = now;
