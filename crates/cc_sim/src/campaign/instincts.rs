@@ -8,9 +8,9 @@ use std::collections::VecDeque;
 
 use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::{
-    AttackMoveTarget, AttackStats, AttackTarget, Building, ChasingTarget, Dead, Downed, Gathering, GroupPace,
-    Health, HeroIdentity, HoldPosition, MoveTarget, MovementSpeed, Owner, Path, PatrolWaypoints,
-    Position, StatModifiers, UnitType, WaveMember,
+    AttackMoveTarget, AttackStats, AttackTarget, Building, ChasingTarget, Dead, Downed, Gathering,
+    GroupPace, Health, HeroIdentity, HoldPosition, MoveTarget, MovementSpeed, Owner, Path,
+    PatrolWaypoints, Position, StatModifiers, UnitType, WaveMember,
 };
 use cc_core::coords::{GridPos, WorldPos};
 use cc_core::map::GameMap;
@@ -45,9 +45,8 @@ const SLOWEST_PACE: f32 = 0.11;
 const CHARGE_RADIUS: i32 = 4;
 /// So many are sent at one picked enemy that this many blows of each fell it.
 const BLOWS_TO_FELL: i32 = 2;
-/// How long a fallen hero needs help before she gets up, in ticks, how near a
-/// friend must stand and an enemy must not (tiles), and with how much of her
-/// health she is back.
+/// How long a fallen hero needs help, in ticks, how near a friend must stand
+/// and an enemy must not (tiles), and how much health is back after it.
 const HELP_TICKS: u32 = 40;
 const HELP_RADIUS: i32 = 4;
 const DANGER_RADIUS: i32 = 3;
@@ -377,8 +376,8 @@ pub fn break_step_system(
     }
 }
 
-/// A hero of the player's does not die of the last blow: she falls, and takes
-/// no more part. Runs before the cleanup, which would count her among the dead.
+/// A hero of the player's does not die of the last blow, but falls and takes no
+/// more part. Runs before the cleanup, which would count a fallen one as dead.
 pub fn hero_falls_system(
     mut commands: Commands,
     mut heroes: Query<
@@ -402,7 +401,7 @@ pub fn hero_falls_system(
         let helped = friends.iter().any(|(_, o, h)| o.player_id == 0 && h.current > FIXED_ZERO)
             || standing.iter().any(|(e, stands)| *stands && *e != hero);
         if !helped {
-            continue; // Nobody is left to help her up.
+            continue; // Nobody is left to help.
         }
         health.current = FIXED_ONE;
         if down {
@@ -423,8 +422,8 @@ pub fn hero_falls_system(
     }
 }
 
-/// A fallen hero gets up once a friend has stood by her for a while and no
-/// enemy did. When nobody is left who could, she is dead after all.
+/// A fallen hero gets up once a friend has stood by for a while and no enemy
+/// did. When nobody is left who could, the hero is dead after all.
 pub fn hero_gets_up_system(
     mut commands: Commands,
     mut fallen: Query<(Entity, &Position, &mut Health, &mut Downed), Without<Dead>>,

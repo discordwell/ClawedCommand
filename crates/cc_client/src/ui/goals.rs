@@ -286,6 +286,13 @@ fn open_objective(
     Some((text, mark))
 }
 
+/// The same hint on a phone, where a long press is the right click.
+fn finger_hint(hint: &str) -> String {
+    hint.replace("Right-click", "Hold a finger on")
+        .replace("right-click", "hold a finger on")
+        .replace("Click", "Tap")
+}
+
 /// Say what to do now.
 pub fn update_goals(
     time: Res<Time>,
@@ -299,6 +306,7 @@ pub fn update_goals(
     mut hint_q: Query<&mut Text, (With<GoalHint>, Without<GoalText>)>,
     mut hint_row: Query<&mut Node, (With<GoalHintRow>, Without<HintMouse>)>,
     mut mouse: Query<(&mut ImageNode, &mut Node), With<HintMouse>>,
+    mut fingers: Local<bool>,
 ) {
     let Ok((mut vis, mut border)) = panel.single_mut() else {
         return;
@@ -314,6 +322,9 @@ pub fn update_goals(
         return;
     };
 
+    if campaign.is_changed() {
+        *fingers = kit::by_finger();
+    }
     goal.ticked -= time.delta_secs();
     let now = (campaign.mission_generation, campaign.guide_step);
     if goal.step.is_some_and(|before| before.0 == now.0 && before.1 < now.1) {
@@ -360,7 +371,7 @@ pub fn update_goals(
         color.0 = if done { kit::ACCENT } else { kit::INK };
     }
     if let Ok(mut line) = hint_q.single_mut() {
-        kit::put(&mut line, &hint);
+        kit::put(&mut line, &if *fingers { finger_hint(&hint) } else { hint.clone() });
     }
     if let Ok(mut row) = hint_row.single_mut() {
         let display = if hint.is_empty() { Display::None } else { Display::Flex };
@@ -371,7 +382,8 @@ pub fn update_goals(
     if let Ok((mut image, mut node)) = mouse.single_mut() {
         let click = hint.to_lowercase();
         let right = click.starts_with("right-click");
-        let shown = right || click.starts_with("click") || click.starts_with("drag");
+        let shown =
+            !*fingers && (right || click.starts_with("click") || click.starts_with("drag"));
         let display = if shown { Display::Flex } else { Display::None };
         if node.display != display {
             node.display = display;

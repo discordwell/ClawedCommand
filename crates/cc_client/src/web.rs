@@ -14,6 +14,12 @@ pub fn query_value(name: &str) -> Option<String> {
     })
 }
 
+/// Whether the player's pointer is a finger and not a mouse.
+pub fn by_finger() -> bool {
+    let query = web_sys::window().and_then(|w| w.match_media("(pointer: coarse)").ok()?);
+    query.is_some_and(|q| q.matches())
+}
+
 thread_local! {
     static STATE_WANTED: Cell<bool> = const { Cell::new(false) };
     static STATE: RefCell<String> = RefCell::new(String::from("null"));

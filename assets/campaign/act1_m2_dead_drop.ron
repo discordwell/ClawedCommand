@@ -103,7 +103,7 @@
         ),
         (
             text: "Run home! To the stream",
-            hint: "Right-click ahead of you, and do not stop",
+            hint: "Right-click the arrow, and do not stop",
             when: TriggerFired("seen"),
             done: HeroAtPos(hero: Kelpie, position: (x: 8, y: 10), radius: 3),
             mark: Some(Pos((x: 8, y: 10))),
