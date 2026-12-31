@@ -775,6 +775,7 @@ mod tests {
                 Visibility::Inherited,
             ))
             .id();
+        app.world_mut().init_resource::<crate::skirmish::SkirmishMenuOpen>();
         app.world_mut().run_system_once(update_campaign_menu).unwrap();
         app.world_mut().despawn(button);
     }

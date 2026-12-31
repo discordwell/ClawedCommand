@@ -1,0 +1,388 @@
+#![enable(implicit_some)]
+// Explore scene for dream_office ("The Desk"). Schema: docs/design/explore_scenes.md
+//
+// Kell works a desk grind on a military base. Only three things do anything:
+// work at the desk, buy an energy drink, work out. After six sessions Kell
+// forces a drink every 2-3 sessions and a workout every 3-4; a drink that comes
+// due first pushes the workout back, so a workout can wait 5. At 20 sessions
+// he passes out at the desk. Everything else is a refusal that shows who he is.
+(
+    hero: KellFisher,
+    walk_speed: 3.5,
+    portrait: Some("portrait_kell_fisher"),
+    clock: Some((start_hour: 8.0, start_day: 1, tint: true)),
+    hud: Some("SESSION {counter:work_sessions}/20  |  Day {day}  |  {time}"),
+    hud_lines: [
+        (when: FlagSet("need_drink"), text: "Kell needs an energy drink."),
+        (when: FlagSet("need_workout"), text: "Kell needs to work out."),
+    ],
+    speakers: {
+        "Cmdr. Kell Fisher": "portrait_kell_fisher",
+        "Lt. Rex Harmon": "portrait_rex_human",
+    },
+    interact_radius: 1,
+    seed: 1953,
+
+    rules: [
+        (id: "opening", when: Always, effects: [PlayCutscene("opening")]),
+    ],
+
+    cutscenes: [
+        (id: "opening", steps: [
+            // Rex and Kell at the desk. The lines live in dream_office.ron `dialogue`.
+            ShowDialogue([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]),
+            MoveNpc(npc: "rex", to: (x: 27, y: 15)),
+        ]),
+        (id: "passout", steps: [
+            Say("Just one more..."),
+            Fade(to: 1.0, seconds: 3.0),
+            Wait(3.0),
+            CompleteObjective("complete_work"),
+            EndMission(result: Victory),
+        ]),
+    ],
+
+    interactables: [
+        // === The grind ===
+        (
+            id: "desk",
+            pos: (x: 47, y: 30),
+            prompt: "Work",
+            sprite: Some("sprites/dream/desk_pc.png"),
+            priority: 1,
+            responses: [
+                (when: Some(Any([FlagSet("need_drink"), FlagSet("need_workout")])), style: Some(Disabled)),
+                (effects: [
+                    Busy(seconds: 2.5, label: "Working"),
+                    AddCounter("work_sessions", 1),
+                    AddCounter("since_drink", 1),
+                    AddCounter("since_workout", 1),
+                    AdvanceClock(4.0),
+                    If(
+                        when: Counter(name: "work_sessions", op: Ge, value: 20),
+                        then: [PlayCutscene("passout")],
+                        otherwise: [
+                            If(when: Counter(name: "work_sessions", op: Ge, value: 6), then: [
+                                If(
+                                    when: Any([
+                                        Counter(name: "since_drink", op: Ge, value: 3),
+                                        All([Counter(name: "since_drink", op: Ge, value: 2), Chance(50)]),
+                                    ]),
+                                    then: [SetFlag("need_drink")],
+                                    otherwise: [
+                                        If(
+                                            when: Any([
+                                                Counter(name: "since_workout", op: Ge, value: 4),
+                                                All([Counter(name: "since_workout", op: Ge, value: 3), Chance(50)]),
+                                            ]),
+                                            then: [SetFlag("need_workout")],
+                                        ),
+                                    ],
+                                ),
+                            ]),
+                        ],
+                    ),
+                ]),
+            ],
+        ),
+        (
+            id: "vending",
+            pos: (x: 60, y: 44),
+            prompt: "Get Energy Drink",
+            sprite: Some("sprites/dream/vending_machine.png"),
+            priority: 1,
+            responses: [
+                (when: Some(FlagSet("need_drink")), style: Some(Urgent), effects: [
+                    Busy(seconds: 2.5, label: "Drinking"),
+                    SetCounter("since_drink", 0),
+                    ClearFlag("need_drink"),
+                    AdvanceClock(4.0),
+                ]),
+                (when: Some(FlagSet("need_workout")), style: Some(Disabled)),
+                (effects: [
+                    Busy(seconds: 2.5, label: "Drinking"),
+                    SetCounter("since_drink", 0),
+                    AdvanceClock(4.0),
+                ]),
+            ],
+        ),
+        (
+            id: "gym",
+            pos: (x: 25, y: 56),
+            prompt: "Work Out",
+            sprite: Some("sprites/dream/gym_rack.png"),
+            responses: [
+                (when: Some(FlagSet("need_workout")), style: Some(Urgent), effects: [
+                    Busy(seconds: 2.5, label: "Working out"),
+                    SetCounter("since_workout", 0),
+                    ClearFlag("need_workout"),
+                    AdvanceClock(4.0),
+                ]),
+                (when: Some(FlagSet("need_drink")), style: Some(Disabled)),
+                (effects: [
+                    Busy(seconds: 2.5, label: "Working out"),
+                    SetCounter("since_workout", 0),
+                    AdvanceClock(4.0),
+                ]),
+            ],
+        ),
+
+        // === Personal needs: Kell refuses ===
+        (id: "phone", pos: (x: 32, y: 5), prompt: "Call Ada", style: Muted,
+         sprite: Some("sprites/dream/phone.png"),
+         responses: [(effects: [Say("I miss her, but I can't afford the distraction")])]), // human-requested text (2026-04-06)
+        (id: "bunk", pos: (x: 85, y: 50), prompt: "Sleep", style: Muted,
+         sprite: Some("sprites/dream/bed_bunk.png"),
+         responses: [(effects: [Say("Plenty of time when I'm dead.")])]), // human-requested text (2026-04-06)
+        (id: "mess_food", pos: (x: 68, y: 50), prompt: "Eat Something", style: Muted,
+         sprite: Some("sprites/dream/food_tray.png"), priority: 1,
+         responses: [(effects: [Say("I'm not hungry")])]), // human-requested text (2026-04-06)
+        (id: "couch", pos: (x: 22, y: 14), prompt: "Sit Down and Talk", style: Muted,
+         sprite: Some("sprites/dream/couch.png"), priority: 1,
+         responses: [(effects: [Say("Not interested.")])]), // human-requested text (2026-04-06)
+
+        // === Base exploration ===
+        (id: "exit_gate", pos: (x: 8, y: 30), prompt: "Leave the Base", style: Muted,
+         sprite: Some("sprites/dream/exit_gate.png"),
+         responses: [(effects: [Say("The war doesn't pause because I want fresh air.")])]),
+        (id: "armory", pos: (x: 85, y: 17), prompt: "Check the Armory", style: Muted,
+         sprite: Some("sprites/dream/ammo_crate.png"),
+         responses: [(effects: [Say("My code is my weapon")])]), // human-requested text (2026-04-06)
+        (id: "bulletin", pos: (x: 50, y: 9), prompt: "Read Bulletin Board", style: Muted,
+         sprite: Some("sprites/dream/bulletin_board.png"),
+         responses: [(effects: [Say("Safety briefing, morale poster, safety briefing. Same as last week.")])]),
+        (id: "fountain", pos: (x: 55, y: 9), prompt: "Get Water", style: Muted,
+         sprite: Some("sprites/dream/water_fountain.png"),
+         responses: [(effects: [Say("I'm not thirsty I just need the caffeine")])]), // human-requested text (2026-04-06)
+        (id: "window", pos: (x: 8, y: 14), prompt: "Look Outside", style: Muted,
+         sprite: Some("sprites/dream/window_view.png"),
+         responses: [(effects: [Say("I know what's out there. That's why I'm in here.")])]),
+        (id: "briefing_room", pos: (x: 45, y: 5), prompt: "Review the Briefing", style: Muted,
+         sprite: Some("sprites/dream/briefing_map.png"),
+         responses: [(effects: [Say("I wrote that briefing. I don't need to read my own work.")])]),
+        // human-requested: the CO line changes with the time of day (2026-04-06)
+        (id: "co_office", pos: (x: 58, y: 5), prompt: "Visit the CO", style: Muted,
+         sprite: Some("sprites/dream/office_door.png"),
+         responses: [
+            (when: Some(HourBetween(from: 22.0, to: 6.0)),
+             effects: [Say("The Colonel's asleep. Smart man. Wrong priorities, but smart.")]),
+            (effects: [Say("He's busy; no need to interrupt.")]), // human-requested text (2026-04-06)
+         ]),
+        (id: "medical", pos: (x: 37, y: 14), prompt: "See the Medic", style: Muted,
+         sprite: Some("sprites/dream/medical_cabinet.png"),
+         responses: [(effects: [Say("I'm fine")])]), // human-requested text (2026-04-06)
+        (id: "locker", pos: (x: 40, y: 56), prompt: "Check Your Locker", style: Muted,
+         sprite: Some("sprites/dream/locker.png"),
+         responses: [(effects: [Say("Everything I need is at my desk.")])]),
+        (id: "flagpole", pos: (x: 8, y: 47), prompt: "Step Outside", style: Muted,
+         sprite: Some("sprites/dream/flagpole.png"),
+         responses: [(effects: [Say("The smokers are out there swapping rumors. I deal in data, not gossip.")])]),
+        // human-requested: the guard line changes with the time of day (2026-04-06)
+        (id: "guard_post", pos: (x: 19, y: 3), prompt: "Talk to the Guard", style: Muted,
+         sprite: Some("sprites/dream/exit_gate.png"),
+         responses: [
+            (when: Some(HourBetween(from: 8.0, to: 12.0)),
+             effects: [Say("Henderson just relieved the night shift. He looks worse than they did.")]),
+            (when: Some(HourBetween(from: 12.0, to: 18.0)),
+             effects: [Say("Henderson's been on gate duty for six hours. At least he gets to sit.")]),
+            (when: Some(HourBetween(from: 18.0, to: 22.0)),
+             effects: [Say("Henderson's been on gate duty for nine hours. At least he gets to sit.")]),
+            (effects: [Say("Dobbs is on gate now. He's reading a paperback. That's regulation-adjacent.")]),
+         ]),
+        (id: "tv", pos: (x: 18, y: 14), prompt: "Watch the News", style: Muted,
+         sprite: Some("sprites/dream/tv_set.png"),
+         responses: [(effects: [Say("CNN's running the same loop they ran six hours ago. Nothing new.")])]),
+        // human-requested: the photo wall line changes on a repeat visit (2026-04-06)
+        (id: "photos", pos: (x: 25, y: 11), prompt: "Look at the Photos", style: Muted,
+         sprite: Some("sprites/dream/photo_frame.png"),
+         responses: [
+            (when: Some(TimesSeen(id: "photos", op: Ge, value: 1)),
+             effects: [Say("I feel like I should feel something here, but I don't.")]), // human-requested text (2026-04-06)
+            (effects: [Say("My unit.")]), // human-requested text (2026-04-06)
+         ]),
+        (id: "coffee", pos: (x: 63, y: 44), prompt: "Get Coffee", style: Muted,
+         sprite: Some("sprites/dream/coffee_machine.png"),
+         responses: [(effects: [Say("That machine's been broken since March. Energy drinks are better anyway.")])]),
+
+        // === Outer base ===
+        (id: "bench", pos: (x: 8, y: 50), prompt: "Sit on the Bench", style: Muted,
+         sprite: Some("sprites/dream/bench_outdoor.png"),
+         responses: [(effects: [Say("I don't sit unless there's a screen in front of me.")])]), // human-requested text (2026-04-06)
+        (id: "humvee", pos: (x: 8, y: 58), prompt: "Check the Vehicles", style: Muted,
+         sprite: Some("sprites/dream/humvee.png"),
+         responses: [(effects: [Say("I drive a desk. It gets better mileage.")])]), // human-requested text (2026-04-06)
+        (id: "helicopter", pos: (x: 50, y: 56), prompt: "Look at the Helicopter", style: Muted,
+         sprite: Some("sprites/dream/helicopter.png"),
+         responses: [(effects: [Say("That's transport's problem. My war happens at a keyboard.")])]), // human-requested text (2026-04-06)
+        (id: "scif", pos: (x: 72, y: 5), prompt: "Enter the SCIF", style: Muted,
+         sprite: Some("sprites/dream/scif_door.png"),
+         responses: [(effects: [Say("I have the clearance. I don't have the time.")])]), // human-requested text (2026-04-06)
+        // human-requested: the server room line changes on a repeat visit (2026-04-06)
+        (id: "servers", pos: (x: 85, y: 7), prompt: "Check the Servers", style: Muted,
+         sprite: Some("sprites/dream/server_rack.png"),
+         responses: [
+            (when: Some(TimesSeen(id: "servers", op: Ge, value: 1)),
+             effects: [Say("Then I realized that I could heapsort my priorities. Never did it, but knowing was enough.")]), // human-requested text (2026-04-06)
+            (effects: [Say("I used to come here when I felt overwhelmed. I'd spend my break just watching the lights blinking.")]), // human-requested text (2026-04-06)
+         ]),
+        (id: "microwave", pos: (x: 20, y: 11), prompt: "Use the Microwave", style: Muted,
+         sprite: Some("sprites/dream/microwave.png"),
+         responses: [(effects: [Say("If I wanted to eat, I'd eat. The vending machine is faster.")])]), // human-requested text (2026-04-06)
+        (id: "supplies", pos: (x: 87, y: 26), prompt: "Grab Supplies", style: Muted,
+         sprite: Some("sprites/dream/supply_shelf.png"),
+         responses: [(effects: [Say("I don't need anything that comes in a box.")])]), // human-requested text (2026-04-06)
+        (id: "chapel", pos: (x: 87, y: 35), prompt: "Sit and Reflect", style: Muted,
+         sprite: Some("sprites/dream/chapel_pew.png"),
+         responses: [(effects: [Say("We've built wonders. There are Gods everywhere. Sometimes I think that it's the most religious who are the real atheists.")])]), // human-requested text (2026-04-06)
+        (id: "pool", pos: (x: 23, y: 47), prompt: "Play Pool", style: Muted,
+         sprite: Some("sprites/dream/pool_table.png"),
+         responses: [(effects: [Say("I don't play games that don't have a win condition.")])]), // human-requested text (2026-04-06)
+        (id: "arcade", pos: (x: 17, y: 44), prompt: "Play the Arcade", style: Muted,
+         sprite: Some("sprites/dream/arcade_cabinet.png"),
+         responses: [(effects: [Say("Waste of quarters.")])]), // human-requested text (2026-04-06)
+        (id: "laundry", pos: (x: 36, y: 47), prompt: "Do Laundry", style: Muted,
+         sprite: Some("sprites/dream/washing_machine.png"),
+         responses: [(effects: [Say("Same uniform every day. It's fine.")])]), // human-requested text (2026-04-06)
+        (id: "menu_board", pos: (x: 71, y: 48), prompt: "Read the Menu Board", style: Muted,
+         sprite: Some("sprites/dream/menu_board.png"),
+         responses: [(effects: [Say("Chicken, steak, or mystery. Same answer: not hungry.")])]), // human-requested text (2026-04-06)
+        (id: "mess_table", pos: (x: 65, y: 53), prompt: "Sit with the Others", style: Muted,
+         sprite: Some("sprites/dream/mess_table.png"),
+         responses: [(effects: [Say("They talk about home. I don't want to think about home.")])]), // human-requested text (2026-04-06)
+        (id: "letter", pos: (x: 80, y: 60), prompt: "Read Someone's Letter", style: Muted,
+         sprite: Some("sprites/dream/letter_envelope.png"),
+         responses: [(effects: [Say("That's not mine to read. And I don't want to.")])]), // human-requested text (2026-04-06)
+        (id: "track", pos: (x: 8, y: 54), prompt: "Go for a Run", style: Muted,
+         marker: Some((color: (0.4, 0.6, 0.3), label: "[TRACK]")),
+         responses: [(effects: [Say("I get my exercise in the gym. Controlled. Efficient. Done.")])]), // human-requested text (2026-04-06)
+    ],
+
+    npcs: [
+        // Rex stands at Kell's desk for the opening conversation, then walks to
+        // the break room and stays. He is a person here, never a unit.
+        (id: "rex", name: "Lt. Rex Harmon", portrait: "portrait_rex_human",
+         sprite: Some("sprites/heroes/rex_harmon_idle.png"), sprite_scale: 0.4,
+         home: (x: 49, y: 31), radius: 2,
+         talk: [
+            (when: Some(Counter(name: "work_sessions", op: Ge, value: 12)), effects: [Dialogue([
+                (speaker: "Lt. Rex Harmon", text: "You look like hell, Kell."),
+                (speaker: "Cmdr. Kell Fisher", text: "I look like a man who's winning."),
+            ])]),
+            (when: Some(TimesSeen(id: "rex", op: Ge, value: 1)), effects: [Dialogue([
+                (speaker: "Lt. Rex Harmon", text: "Still here. Go back to your desk, Kell. You're going to anyway."),
+            ])]),
+            (effects: [Dialogue([
+                (speaker: "Lt. Rex Harmon", text: "I'm on break. Real break. You should try it."),
+                (speaker: "Cmdr. Kell Fisher", text: "Not interested."),
+            ])]),
+         ]),
+
+        // People rank below props (priority -1): standing equally close to a
+        // prop and to someone beside it, F uses the prop. Walk up to talk.
+        // Gate guards swap at 22:00.
+        (id: "henderson", name: "Cpl. Henderson", color: Some((0.36, 0.42, 0.30)), home: (x: 21, y: 4), priority: -1,
+         present: Some(HourBetween(from: 6.0, to: 22.0)),
+         talk: [(effects: [SayAs(who: "henderson", text: "Gate's quiet, sir. Gate's always quiet.")])]),
+        (id: "dobbs", name: "Pvt. Dobbs", color: Some((0.36, 0.42, 0.30)), home: (x: 21, y: 5), priority: -1,
+         present: Some(HourBetween(from: 22.0, to: 6.0)),
+         talk: [(effects: [SayAs(who: "dobbs", text: "Page two hundred, sir. The butler did it.")])]),
+
+        (id: "medic", name: "Doc Alvarez", color: Some((0.85, 0.85, 0.85)), home: (x: 36, y: 15), priority: -1,
+         movement: Wander(radius: 2),
+         talk: [
+            (when: Some(Counter(name: "work_sessions", op: Ge, value: 10)),
+             effects: [SayAs(who: "medic", text: "Your hands are shaking, Commander.")]),
+            (effects: [SayAs(who: "medic", text: "Hydrate. Water. Not that green stuff.")]),
+         ]),
+        (id: "gym_rat", name: "Sgt. Okoye", color: Some((0.30, 0.35, 0.28)), home: (x: 22, y: 57), priority: -1,
+         movement: Wander(radius: 2),
+         talk: [(effects: [SayAs(who: "gym_rat", text: "Another set, sir? You're up to a lot of sets.")])]),
+        (id: "cook", name: "Cpl. Matsuda", color: Some((0.92, 0.92, 0.88)), home: (x: 69, y: 51), priority: -1,
+         movement: Wander(radius: 2),
+         talk: [(effects: [SayAs(who: "cook", text: "Saved you a plate. Third one this week.")])]),
+        (id: "sleeper", name: "LCpl. Reyes", color: Some((0.36, 0.42, 0.30)), home: (x: 86, y: 49), priority: -1,
+         talk: [(effects: [SayAs(who: "sleeper", text: "Zzz.")])]),
+        (id: "tv_watcher", name: "PFC Byrne", color: Some((0.36, 0.42, 0.30)), home: (x: 19, y: 16), priority: -1,
+         talk: [(effects: [SayAs(who: "tv_watcher", text: "Same loop, sir. I keep hoping.")])]),
+        (id: "runner", name: "Lt. Park", color: Some((0.30, 0.36, 0.40)), home: (x: 50, y: 9), priority: -1,
+         movement: Route(points: [(x: 20, y: 9), (x: 88, y: 9)], pause: Some(1.0)),
+         talk: [(effects: [SayAs(who: "runner", text: "Can't stop, sir. Message for the CO.")])]),
+        (id: "aide", name: "SSgt. Vance", color: Some((0.30, 0.36, 0.40)), home: (x: 58, y: 6), priority: -1,
+         talk: [(effects: [SayAs(who: "aide", text: "The Colonel's in a call. The Colonel is always in a call.")])]),
+        (id: "corridor", name: "Pvt. Kim", color: Some((0.36, 0.42, 0.30)), home: (x: 30, y: 41), priority: -1,
+         movement: Route(points: [(x: 18, y: 41), (x: 76, y: 41)], pause: Some(2.0)),
+         talk: [(effects: [SayAs(who: "corridor", text: "Morning, sir. Or night. Hard to tell in here.")])]),
+        (id: "chaplain", name: "Chaplain Moore", color: Some((0.15, 0.15, 0.18)), home: (x: 86, y: 37), priority: -1,
+         talk: [(effects: [SayAs(who: "chaplain", text: "Door's always open, Commander. Even for you.")])]),
+        (id: "smoker_1", name: "Cpl. Dunn", color: Some((0.36, 0.42, 0.30)), home: (x: 6, y: 47), priority: -1,
+         movement: Wander(radius: 1),
+         talk: [(effects: [SayAs(who: "smoker_1", text: "Heard Third Battalion's getting pulled back. Don't quote me.")])]),
+        (id: "smoker_2", name: "LCpl. Haas", color: Some((0.36, 0.42, 0.30)), home: (x: 10, y: 49), priority: -2,
+         movement: Wander(radius: 1),
+         talk: [(effects: [SayAs(who: "smoker_2", text: "Want one? No. Course not.")])]),
+        (id: "mechanic", name: "Sgt. Petrov", color: Some((0.45, 0.40, 0.30)), home: (x: 10, y: 58), priority: -1,
+         movement: Wander(radius: 2),
+         talk: [(effects: [SayAs(who: "mechanic", text: "Humvee three needs a part we stopped making.")])]),
+        (id: "analyst", name: "Lt. Osei", color: Some((0.30, 0.36, 0.40)), home: (x: 72, y: 6), priority: -1,
+         talk: [(effects: [SayAs(who: "analyst", text: "Your intercepts were right again, sir. Nobody upstairs read them.")])]),
+        (id: "tech", name: "Spc. Lindqvist", color: Some((0.30, 0.36, 0.40)), home: (x: 83, y: 5), priority: -1,
+         movement: Wander(radius: 2),
+         talk: [(effects: [SayAs(who: "tech", text: "Rack nine runs hot. Like you, sir.")])]),
+        (id: "pool_player", name: "PFC Ortiz", color: Some((0.36, 0.42, 0.30)), home: (x: 24, y: 49), priority: -1,
+         movement: Wander(radius: 1),
+         talk: [(effects: [SayAs(who: "pool_player", text: "Eight ball, corner pocket. You in, sir? Didn't think so.")])]),
+        (id: "launderer", name: "Pvt. Shaw", color: Some((0.36, 0.42, 0.30)), home: (x: 35, y: 45), priority: -1,
+         talk: [(effects: [SayAs(who: "launderer", text: "Lost a sock. Third war, same sock.")])]),
+        (id: "diner_1", name: "Cpl. Nguyen", color: Some((0.36, 0.42, 0.30)), home: (x: 63, y: 52), priority: -1,
+         talk: [(effects: [SayAs(who: "diner_1", text: "My kid lost a tooth. She mailed it to me.")])]),
+        (id: "diner_2", name: "LCpl. Baker", color: Some((0.36, 0.42, 0.30)), home: (x: 75, y: 52), priority: -1,
+         talk: [(effects: [SayAs(who: "diner_2", text: "Mystery meat's chicken today. Probably.")])]),
+        (id: "bunk_reader", name: "PFC Silva", color: Some((0.36, 0.42, 0.30)), home: (x: 78, y: 59), priority: -1,
+         talk: [(effects: [SayAs(who: "bunk_reader", text: "Mail call was light. Again.")])]),
+
+        // Ops centre night and day shift: desks fill and empty with the hour.
+        (id: "desk_w01", name: "", color: Some((0.30, 0.36, 0.40)), home: (x: 20, y: 23)),
+        (id: "desk_w02", name: "", color: Some((0.30, 0.36, 0.40)), home: (x: 28, y: 23), present: Some(HourBetween(from: 5.0, to: 24.0))),
+        (id: "desk_w03", name: "", color: Some((0.30, 0.36, 0.40)), home: (x: 36, y: 23), present: Some(HourBetween(from: 6.0, to: 24.0))),
+        (id: "desk_w04", name: "", color: Some((0.30, 0.36, 0.40)), home: (x: 44, y: 23), present: Some(HourBetween(from: 6.0, to: 23.0))),
+        (id: "desk_w05", name: "", color: Some((0.30, 0.36, 0.40)), home: (x: 52, y: 23), present: Some(HourBetween(from: 7.0, to: 22.0))),
+        (id: "desk_w06", name: "", color: Some((0.30, 0.36, 0.40)), home: (x: 60, y: 23), present: Some(HourBetween(from: 7.0, to: 21.0))),
+        (id: "desk_w07", name: "", color: Some((0.30, 0.36, 0.40)), home: (x: 68, y: 23), present: Some(HourBetween(from: 8.0, to: 21.0))),
+        (id: "desk_w08", name: "", color: Some((0.30, 0.36, 0.40)), home: (x: 20, y: 27), present: Some(HourBetween(from: 8.0, to: 20.0))),
+        (id: "desk_w09", name: "", color: Some((0.30, 0.36, 0.40)), home: (x: 28, y: 27), present: Some(HourBetween(from: 9.0, to: 20.0))),
+        (id: "desk_w10", name: "", color: Some((0.30, 0.36, 0.40)), home: (x: 36, y: 27), present: Some(HourBetween(from: 10.0, to: 19.0))),
+        (id: "desk_w11", name: "", color: Some((0.30, 0.36, 0.40)), home: (x: 52, y: 27), present: Some(HourBetween(from: 10.0, to: 19.0))),
+        (id: "desk_w12", name: "", color: Some((0.30, 0.36, 0.40)), home: (x: 60, y: 27), present: Some(HourBetween(from: 11.0, to: 19.0))),
+        (id: "desk_w13", name: "", color: Some((0.30, 0.36, 0.40)), home: (x: 20, y: 31), present: Some(HourBetween(from: 11.0, to: 18.0))),
+        (id: "desk_w14", name: "", color: Some((0.30, 0.36, 0.40)), home: (x: 28, y: 31), present: Some(HourBetween(from: 12.0, to: 18.0))),
+        (id: "desk_w15", name: "", color: Some((0.30, 0.36, 0.40)), home: (x: 36, y: 31), present: Some(HourBetween(from: 12.0, to: 18.0))),
+    ],
+
+    // The ops centre's other desks.
+    decor: [
+        (pos: (x: 20, y: 22), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35),
+        (pos: (x: 28, y: 22), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35),
+        (pos: (x: 36, y: 22), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35),
+        (pos: (x: 44, y: 22), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35),
+        (pos: (x: 52, y: 22), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35),
+        (pos: (x: 60, y: 22), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35),
+        (pos: (x: 68, y: 22), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35),
+        (pos: (x: 20, y: 26), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35),
+        (pos: (x: 28, y: 26), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35),
+        (pos: (x: 36, y: 26), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35),
+        (pos: (x: 52, y: 26), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35),
+        (pos: (x: 60, y: 26), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35),
+        (pos: (x: 20, y: 30), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35),
+        (pos: (x: 28, y: 30), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35),
+        (pos: (x: 36, y: 30), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35),
+        (pos: (x: 56, y: 30), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35, tint: Some((0.6, 0.6, 0.6, 0.8))),
+        (pos: (x: 68, y: 30), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35, tint: Some((0.6, 0.6, 0.6, 0.8))),
+        (pos: (x: 20, y: 34), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35, tint: Some((0.6, 0.6, 0.6, 0.8))),
+        (pos: (x: 28, y: 34), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35, tint: Some((0.6, 0.6, 0.6, 0.8))),
+        (pos: (x: 36, y: 34), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35, tint: Some((0.6, 0.6, 0.6, 0.8))),
+        (pos: (x: 44, y: 34), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35, tint: Some((0.6, 0.6, 0.6, 0.8))),
+        (pos: (x: 52, y: 34), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35, tint: Some((0.6, 0.6, 0.6, 0.8))),
+        (pos: (x: 60, y: 34), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35, tint: Some((0.6, 0.6, 0.6, 0.8))),
+        (pos: (x: 68, y: 34), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35, tint: Some((0.6, 0.6, 0.6, 0.8))),
+    ],
+)
