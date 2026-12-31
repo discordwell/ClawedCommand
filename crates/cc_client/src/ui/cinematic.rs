@@ -1,66 +1,5 @@
 use bevy::prelude::*;
 
-/// Fade-in animation component. Interpolates BackgroundColor/TextColor alpha.
-#[derive(Component)]
-pub struct FadeIn {
-    pub timer: Timer,
-    pub from_alpha: f32,
-    pub to_alpha: f32,
-}
-
-impl FadeIn {
-    pub fn new(duration_secs: f32) -> Self {
-        Self {
-            timer: Timer::from_seconds(duration_secs, TimerMode::Once),
-            from_alpha: 0.0,
-            to_alpha: 1.0,
-        }
-    }
-}
-
-/// Slide-in animation component. Interpolates Node left position.
-#[derive(Component)]
-pub struct SlideIn {
-    pub timer: Timer,
-    pub from_x: f32,
-    pub to_x: f32,
-}
-
-/// System: animate FadeIn components by interpolating BackgroundColor alpha.
-pub fn animate_fade_in(
-    time: Res<Time>,
-    mut query: Query<(
-        &mut FadeIn,
-        Option<&mut BackgroundColor>,
-        Option<&mut TextColor>,
-    )>,
-) {
-    for (mut fade, bg, text_color) in query.iter_mut() {
-        fade.timer.tick(time.delta());
-        let t = fade.timer.fraction();
-        let alpha = fade.from_alpha + (fade.to_alpha - fade.from_alpha) * t;
-
-        if let Some(mut bg) = bg {
-            let c = bg.0.to_srgba();
-            bg.0 = Color::srgba(c.red, c.green, c.blue, alpha);
-        }
-        if let Some(mut tc) = text_color {
-            let c = tc.0.to_srgba();
-            tc.0 = Color::srgba(c.red, c.green, c.blue, alpha);
-        }
-    }
-}
-
-/// System: animate SlideIn components by interpolating Node left position.
-pub fn animate_slide_in(time: Res<Time>, mut query: Query<(&mut SlideIn, &mut Node)>) {
-    for (mut slide, mut node) in query.iter_mut() {
-        slide.timer.tick(time.delta());
-        let t = slide.timer.fraction();
-        let x = slide.from_x + (slide.to_x - slide.from_x) * t;
-        node.left = Val::Px(x);
-    }
-}
-
 /// Returns the faction accent color for a given act number.
 pub fn faction_accent_color(act: u32) -> Color {
     match act {
@@ -125,13 +64,5 @@ mod tests {
     fn hero_portraits_all_acts() {
         assert_eq!(faction_hero_portrait(0), "hero_kelpie");
         assert_eq!(faction_hero_portrait(4), "hero_king_ringtail");
-    }
-
-    #[test]
-    fn fade_in_new() {
-        let fade = FadeIn::new(1.0);
-        assert_eq!(fade.from_alpha, 0.0);
-        assert_eq!(fade.to_alpha, 1.0);
-        assert!(!fade.timer.just_finished());
     }
 }

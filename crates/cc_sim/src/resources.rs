@@ -21,24 +21,19 @@ pub struct QueuedCommand {
 #[derive(Resource, Default)]
 pub struct CommandQueue {
     pub commands: Vec<QueuedCommand>,
+    /// How many commands were ever pushed. A system that looks on without
+    /// draining tells from it which commands are new.
+    pub pushed: u64,
 }
 
 impl CommandQueue {
     pub fn push(&mut self, cmd: GameCommand) {
-        self.commands.push(QueuedCommand {
-            player_id: None,
-            source: CommandSource::default(),
-            command: cmd,
-        });
+        self.push_sourced(None, CommandSource::default(), cmd);
     }
 
     /// Push a command tagged with the issuing player's ID.
     pub fn push_for_player(&mut self, player_id: u8, cmd: GameCommand) {
-        self.commands.push(QueuedCommand {
-            player_id: Some(player_id),
-            source: CommandSource::default(),
-            command: cmd,
-        });
+        self.push_sourced(Some(player_id), CommandSource::default(), cmd);
     }
 
     /// Push a command with explicit source and player ID.
@@ -48,6 +43,7 @@ impl CommandQueue {
             source,
             command: cmd,
         });
+        self.pushed += 1;
     }
 
     /// Drain all commands, interleaving per-player commands for fairness.

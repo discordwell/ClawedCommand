@@ -5,11 +5,11 @@ use cc_core::components::{Building, Owner, Producer, Selected};
 use crate::LOCAL_PLAYER;
 use crate::input::InputMode;
 
-const PAN_SPEED: f32 = 300.0;
+const PAN_SPEED: f32 = 900.0;
 const ZOOM_SPEED: f32 = 0.1;
 const KEY_ZOOM_SPEED: f32 = 1.0;
 const EDGE_SCROLL_MARGIN: f32 = 20.0;
-const EDGE_SCROLL_SPEED: f32 = 200.0;
+const EDGE_SCROLL_SPEED: f32 = 800.0;
 const MIN_ZOOM: f32 = 0.5;
 const MAX_ZOOM: f32 = 3.5;
 

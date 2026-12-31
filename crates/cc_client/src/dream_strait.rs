@@ -24,6 +24,8 @@ use cc_sim::strait_sim::*;
 
 pub use cc_sim::strait_sim::StraitState;
 
+use crate::audio::{PlaySound, Sound};
+
 // ---------------------------------------------------------------------------
 // Look
 // ---------------------------------------------------------------------------
@@ -785,13 +787,32 @@ fn strait_input(
 // Drawing
 // ---------------------------------------------------------------------------
 
-fn strait_collect_fx(mut state: ResMut<StraitState>, mut fx: ResMut<FxQueue>, time: Res<Time>) {
+fn sound_of(fx: StraitFx) -> PlaySound {
+    let (sound, rate, x, y) = match fx {
+        StraitFx::Bomb { x, y } => (Sound::Explosion, 1.15, x, y),
+        StraitFx::Airstrike { x, y } => (Sound::Explosion, 0.9, x, y),
+        StraitFx::TankerHit { x, y } => (Sound::Collapse, 0.9, x, y),
+        StraitFx::TankerLost { x, y } => (Sound::Splash, 0.7, x, y),
+        StraitFx::DroneLost { x, y } => (Sound::Splash, 1.2, x, y),
+        StraitFx::Intercept { x, y } => (Sound::Zap, 1.0, x, y),
+        StraitFx::BaseHit => return PlaySound::new(Sound::Alarm),
+    };
+    PlaySound::new(sound).at(to_screen(x, y)).rate(rate)
+}
+
+fn strait_collect_fx(
+    mut state: ResMut<StraitState>,
+    mut fx: ResMut<FxQueue>,
+    time: Res<Time>,
+    mut sounds: MessageWriter<PlaySound>,
+) {
     let dt = time.delta_secs();
     for f in fx.0.iter_mut() {
         f.1 += dt;
     }
     fx.0.retain(|f| f.1 < 1.2);
     for f in state.fx.drain(..) {
+        sounds.write(sound_of(f));
         fx.0.push((f, 0.0));
     }
 }
@@ -1009,7 +1030,7 @@ fn strait_prelude_dialogue(
         *flag = true;
         let lines: Vec<_> = idx.iter().filter_map(|&i| mission.dialogue.get(i).cloned()).collect();
         if !lines.is_empty() {
-            writer.write(DialogueEvent { lines });
+            writer.write(DialogueEvent { lines, hold: false });
         }
     };
     let lost = state.allies_lost;

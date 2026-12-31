@@ -14,13 +14,9 @@ use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use super::npc::ExploreNpc;
 use super::{ExploreEntity, ExploreScenes, ExploreState, iso_on, is_explore_mission};
 use crate::renderer::minimap::MinimapNode;
-use crate::ui::ability_bar::AbilityBarRoot;
 use crate::ui::agent_chat::AgentChatRoot;
-use crate::ui::build_menu::BuildMenuRoot;
-use crate::ui::building_info::BuildingInfoRoot;
-use crate::ui::command_card::CommandCardRoot;
 use crate::ui::resource_bar::ResourceBarRoot;
-use crate::ui::unit_info::UnitInfoRoot;
+use crate::ui::unit_panel::UnitPanelRoot;
 
 #[derive(Component)]
 pub struct ExploreProp {
@@ -504,7 +500,8 @@ pub fn spawn_overlays(commands: &mut Commands) {
                     flex_direction: FlexDirection::Column,
                     row_gap: Val::Px(10.0),
                     padding: UiRect::all(Val::Px(24.0)),
-                    width: Val::Px(560.0),
+                    width: Val::Percent(94.0),
+                    max_width: Val::Px(560.0),
                     border_radius: BorderRadius::all(Val::Px(10.0)),
                     ..default()
                 },
@@ -693,6 +690,7 @@ pub fn update_explore_ui(
     state: Res<ExploreState>,
     campaign: Res<CampaignState>,
     window: Single<&Window>,
+    scale: Option<Res<bevy::ui::UiScale>>,
     camera: Single<(&Camera, &GlobalTransform), With<Camera2d>>,
     heroes: Query<&Position>,
     npcs: Query<&ExploreNpc>,
@@ -824,7 +822,9 @@ pub fn update_explore_ui(
 
     // Speech lines over heads.
     let (cam, cam_t) = *camera;
-    let width = window.width();
+    // UI is laid out in its own measure; the window's is `scale` times that.
+    let scale = scale.map_or(1.0, |s| s.0);
+    let (width, height) = (window.width() / scale, window.height() / scale);
     for (e, slot, children) in m.say_nodes.iter() {
         let i = slot.0;
         let placed = state.says.iter().filter(|b| b.shown()).nth(i).map(|b| {
@@ -838,12 +838,12 @@ pub fn update_explore_ui(
             };
             match anchor.and_then(|a| cam.world_to_viewport(cam_t, a.extend(0.0) + Vec3::Y * 44.0).ok()) {
                 Some(vp) => (
-                    (vp.x - SAY_WIDTH / 2.0).clamp(8.0, (width - SAY_WIDTH - 8.0).max(8.0)),
-                    (vp.y - 70.0 - i as f32 * 46.0).max(8.0),
+                    (vp.x / scale - SAY_WIDTH / 2.0).clamp(8.0, (width - SAY_WIDTH - 8.0).max(8.0)),
+                    (vp.y / scale - 70.0 - i as f32 * 46.0).max(8.0),
                     text,
                 ),
                 // Off screen or no anchor: bottom centre.
-                None => ((width - SAY_WIDTH) / 2.0, window.height() - 230.0, text),
+                None => ((width - SAY_WIDTH) / 2.0, height - 230.0, text),
             }
         });
         w.show(e, placed.is_some());
@@ -894,11 +894,7 @@ pub fn hide_rts_ui(
         (&mut Visibility, Has<AgentChatRoot>, Has<MinimapNode>),
         Or<(
             With<ResourceBarRoot>,
-            With<BuildMenuRoot>,
-            With<CommandCardRoot>,
-            With<AbilityBarRoot>,
-            With<UnitInfoRoot>,
-            With<BuildingInfoRoot>,
+            With<UnitPanelRoot>,
             With<AgentChatRoot>,
             With<MinimapNode>,
         )>,

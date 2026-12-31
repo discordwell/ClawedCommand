@@ -8,11 +8,11 @@ use bevy::prelude::*;
 use cc_core::components::*;
 use cc_core::coords::{GridPos, WorldPos};
 use cc_core::map::GameMap;
-use cc_core::mission::MissionDefinition;
+use cc_core::mission::{EnemyWave, MissionDefinition, UnitSpawn, WaveTrigger};
 use cc_core::unit_stats::base_stats;
 use cc_sim::campaign::mutator_state::MutatorState;
 use cc_sim::campaign::state::{
-    CampaignPhase, CampaignState, MissionFailedEvent, MissionResult, MissionVictoryEvent,
+    CampaignPhase, CampaignState, MissionFailedEvent, MissionResult, MissionVictoryEvent, Talk,
     mission_objective_system,
 };
 use cc_sim::campaign::triggers::{
@@ -411,4 +411,99 @@ fn skirmish_hq_rule_does_not_end_campaign_missions() {
         *app.world().resource::<cc_sim::resources::GameState>(),
         cc_sim::resources::GameState::Playing
     );
+}
+
+/// A mission with one enemy now, one more at tick 5, and a cat for the player.
+fn two_waves() -> MissionDefinition {
+    let mut mission = mission_ron(
+        "m",
+        r#"(id: "wipe", description: "Wipe", primary: true, condition: EliminateAll),"#,
+        "",
+        "",
+    );
+    let wave = |id: &str, trigger, player_id| EnemyWave {
+        wave_id: id.into(),
+        trigger,
+        units: vec![UnitSpawn {
+            position: GridPos::new(10, 4),
+            player_id,
+            ..mission.enemy_waves[0].units[0].clone()
+        }],
+        ..mission.enemy_waves[0].clone()
+    };
+    let more = [wave("later", WaveTrigger::AtTick(5), 1), wave("cats", WaveTrigger::Immediate, 0)];
+    mission.enemy_waves.extend(more);
+    mission
+}
+
+fn kill_wave(world: &mut World, id: &str) {
+    let members: Vec<Entity> = world
+        .query::<(Entity, &WaveMember)>()
+        .iter(world)
+        .filter(|(_, m)| m.wave_id == id)
+        .map(|(e, _)| e)
+        .collect();
+    assert!(!members.is_empty(), "wave {id} is not here");
+    for e in members {
+        world.entity_mut(e).insert(Dead);
+    }
+}
+
+/// Regression: Pond Defense was won 18 seconds in, after the first of three
+/// waves, because nobody hostile was alive in the pause between them.
+#[test]
+fn a_mission_is_not_won_while_a_wave_is_still_to_come() {
+    let (mut world, mut schedule) = make_sim();
+    start(&mut world, two_waves());
+    schedule.run(&mut world);
+    kill_wave(&mut world, "foes");
+    schedule.run(&mut world);
+    assert_eq!(world.resource::<CampaignState>().phase, CampaignPhase::InMission);
+
+    for _ in 0..5 {
+        schedule.run(&mut world);
+    }
+    kill_wave(&mut world, "later");
+    schedule.run(&mut world);
+    let campaign = world.resource::<CampaignState>();
+    assert_eq!(campaign.last_mission_result, Some(MissionResult::Victory));
+}
+
+/// Regression: a reinforcement of the player's that died counted as a kill,
+/// which set off the triggers and goals that wait for a number of kills.
+#[test]
+fn only_dead_enemies_are_kills() {
+    let (mut world, mut schedule) = make_sim();
+    start(&mut world, two_waves());
+    schedule.run(&mut world);
+    kill_wave(&mut world, "cats");
+    schedule.run(&mut world);
+    assert_eq!(world.resource::<CampaignState>().enemy_kill_count, 0);
+    kill_wave(&mut world, "foes");
+    schedule.run(&mut world);
+    assert_eq!(world.resource::<CampaignState>().enemy_kill_count, 1);
+}
+
+/// Regression: a mission ended in the tick of its last goal, so the lines that
+/// goal set off were never seen.
+#[test]
+fn a_won_mission_ends_after_its_last_words() {
+    let (mut world, mut schedule) = make_sim();
+    world.init_resource::<Talk>();
+    start(&mut world, mission_ron("m", GOAL_PLUS_HERO_DIED, "", ""));
+    schedule.run(&mut world);
+    complete(&mut world, "goal");
+    schedule.run(&mut world);
+    world.resource_mut::<Talk>().speaking = true;
+    for _ in 0..50 {
+        schedule.run(&mut world);
+    }
+    assert_eq!(world.resource::<CampaignState>().phase, CampaignPhase::InMission);
+    // What is won stays won.
+    let (kelpie, _) = heroes(&mut world)[0];
+    world.entity_mut(kelpie).insert(Dead);
+    world.resource_mut::<Talk>().speaking = false;
+    schedule.run(&mut world);
+    let campaign = world.resource::<CampaignState>();
+    assert_eq!(campaign.last_mission_result, Some(MissionResult::Victory));
 }

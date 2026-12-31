@@ -474,6 +474,12 @@ pub fn is_rts_only_condition(c: &TriggerCondition) -> bool {
             | TriggerCondition::HeroHpBelow { .. }
             | TriggerCondition::HazardLevel { .. }
             | TriggerCondition::Periodic { .. }
+            | TriggerCondition::AfterTrigger { .. }
+            | TriggerCondition::UnitsAt { .. }
+            | TriggerCondition::UnitsAlive { .. }
+            | TriggerCondition::Selected(_)
+            | TriggerCondition::OrderedInWords
+            | TriggerCondition::BuildingAt(_)
     )
 }
 
@@ -531,7 +537,13 @@ impl Eval<'_> {
             | TriggerCondition::WaveEliminated(_)
             | TriggerCondition::HeroHpBelow { .. }
             | TriggerCondition::HazardLevel { .. }
-            | TriggerCondition::Periodic { .. } => false,
+            | TriggerCondition::Periodic { .. }
+            | TriggerCondition::AfterTrigger { .. }
+            | TriggerCondition::UnitsAt { .. }
+            | TriggerCondition::UnitsAlive { .. }
+            | TriggerCondition::Selected(_)
+            | TriggerCondition::OrderedInWords
+            | TriggerCondition::BuildingAt(_) => false,
         }
     }
 }
@@ -1151,7 +1163,7 @@ impl ExploreRuntime {
                     self.set_wait(Wait::Dialogue);
                 }
             }
-            TriggerAction::ShowDialogue(indices) => {
+            TriggerAction::ShowDialogue(indices) | TriggerAction::Scene(indices) => {
                 if !indices.is_empty() {
                     self.outputs
                         .push(ExploreOutput::MissionDialogue(indices.clone()));
@@ -1204,6 +1216,9 @@ impl ExploreRuntime {
                     }
                     None => self.errors.push(format!("unknown cutscene '{id}'")),
                 }
+            }
+            TriggerAction::SendWave { .. } => {
+                self.errors.push("SendWave works in mission triggers only".into());
             }
             TriggerAction::Hide(id) => {
                 self.visibility.insert(id.clone(), false);
@@ -1679,7 +1694,7 @@ pub fn validate_scene(
                     {
                         errors.push(format!("{owner}: CameraFocus on unknown interactable '{id}'"));
                     }
-                    TriggerAction::ShowDialogue(idx) => {
+                    TriggerAction::ShowDialogue(idx) | TriggerAction::Scene(idx) => {
                         for i in idx {
                             if *i >= mission.dialogue.len() {
                                 errors.push(format!("{owner}: dialogue index {i} out of range"));

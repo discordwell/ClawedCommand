@@ -1,9 +1,22 @@
-use std::collections::HashMap;
+//! The talk: one box, one line at a time.
+//!
+//! In a mission the lines go on by themselves at reading speed and the fight
+//! goes on under them; a click on the box or Space goes faster. A `Scene`
+//! holds the fight until its lines are over. Scenes one walks through (the
+//! explore scenes and the dream) wait for the reader at every line.
+
+use std::collections::{HashMap, HashSet};
 
 use bevy::prelude::*;
 
 use cc_core::mission::{DialogueLine, VoiceStyle};
+use cc_core::mutator::is_dream_mission;
+use cc_sim::campaign::state::{CampaignPhase, CampaignState, Talk};
 use cc_sim::campaign::triggers::DialogueEvent;
+
+use super::kit;
+use crate::explore::ExploreState;
+use crate::input::InputMode;
 
 /// Lazy-loaded portrait image handles, keyed by portrait asset key.
 #[derive(Resource, Default)]
@@ -11,14 +24,18 @@ pub struct PortraitHandles {
     pub handles: HashMap<String, Handle<Image>>,
 }
 
-/// Dialogue UI state — manages the typewriter effect and line queue.
-#[derive(Resource)]
+/// The lines waiting and the one on show.
+#[derive(Resource, Default)]
 pub struct DialogueState {
     pub queue: Vec<DialogueLine>,
+    /// For each line of the queue: does the fight hold for it?
+    holds: Vec<bool>,
     pub current_index: usize,
     pub chars_revealed: usize,
     pub char_timer: f32,
     pub active: bool,
+    /// How long the line on show has been fully there, in seconds.
+    read_for: f32,
     /// First unique speaker detected in queue → left portrait.
     pub left_speaker: Option<String>,
     /// Second unique speaker detected in queue → right portrait.
@@ -29,23 +46,27 @@ pub struct DialogueState {
     pub right_portrait: Option<String>,
 }
 
-impl Default for DialogueState {
-    fn default() -> Self {
-        Self {
-            queue: Vec::new(),
-            current_index: 0,
-            chars_revealed: 0,
-            char_timer: 0.0,
-            active: false,
-            left_speaker: None,
-            right_speaker: None,
-            left_portrait: None,
-            right_portrait: None,
-        }
-    }
+/// The lines the player has seen in this mission. A retry skips them.
+#[derive(Resource, Default)]
+pub struct HeardLines {
+    pub seen: HashSet<String>,
+    /// This is a retry: leave out what was seen.
+    pub skip: bool,
 }
 
-const TYPEWRITER_SPEED: f32 = 40.0;
+const LETTERS_A_SECOND: f32 = 60.0;
+
+/// How long a line stays once it is all there: the time a person needs to read
+/// it, less the time it took to appear. Many lines waiting make it shorter, or
+/// the talk would fall behind the fight.
+fn reading_time(letters: usize, waiting: usize) -> f32 {
+    let haste = match waiting {
+        0..=2 => 1.0,
+        3..=5 => 0.75,
+        _ => 0.55,
+    };
+    (0.9 + letters as f32 * 0.042) * haste
+}
 
 /// Scan dialogue lines to assign speakers to left/right positions.
 /// First unique speaker → left, second unique speaker → right.
@@ -80,39 +101,41 @@ pub fn detect_speakers(
     (left_speaker, right_speaker, left_portrait, right_portrait)
 }
 
-/// Returns true if any line in the slice has a non-empty portrait key.
-pub fn has_portraits(lines: &[DialogueLine]) -> bool {
-    lines.iter().any(|l| !l.portrait.is_empty())
-}
-
 impl DialogueState {
     /// Show lines now, or append them to the open conversation.
     pub fn push_lines(&mut self, lines: &[DialogueLine]) {
+        self.push(lines, false);
+    }
+
+    /// The same, holding the fight for them if `hold`.
+    pub fn push(&mut self, lines: &[DialogueLine], hold: bool) {
         if lines.is_empty() {
             return;
         }
         if self.active {
             self.queue.extend(lines.iter().cloned());
         } else {
-            self.queue = lines.to_vec();
-            self.current_index = 0;
-            self.chars_revealed = 0;
-            self.char_timer = 0.0;
-            self.active = true;
+            *self = Self { queue: lines.to_vec(), active: true, ..default() };
             let (ls, rs, lp, rp) = detect_speakers(&self.queue);
             self.left_speaker = ls;
             self.right_speaker = rs;
             self.left_portrait = lp;
             self.right_portrait = rp;
         }
+        self.holds.resize(self.queue.len(), hold);
         self.seat_current_speaker();
     }
 
-    /// Put the current line's speaker in a portrait slot. A third speaker
-    /// takes the slot of whoever did not speak the previous line, so the
-    /// highlighted portrait always belongs to the person talking.
-    /// Go to the next line, or close the box after the last one. Space on a
-    /// fully shown line, and "next" by voice.
+    pub fn line(&self) -> Option<&DialogueLine> {
+        self.queue.get(self.current_index).filter(|_| self.active)
+    }
+
+    /// Does the fight hold for the line on show, or for one that waits?
+    pub fn holds(&self) -> bool {
+        self.active && self.holds.iter().skip(self.current_index).any(|h| *h)
+    }
+
+    /// Go to the next line, or close the box after the last one.
     pub fn next_line(&mut self) {
         let next = self.current_index + 1;
         if next >= self.queue.len() {
@@ -122,9 +145,42 @@ impl DialogueState {
         self.current_index = next;
         self.chars_revealed = 0;
         self.char_timer = 0.0;
+        self.read_for = 0.0;
         self.seat_current_speaker();
     }
 
+    /// The reader wants to go on: show all of the line, or the next one.
+    pub fn go_on(&mut self) {
+        match self.line().map(|l| l.text.chars().count()) {
+            Some(letters) if self.chars_revealed < letters => self.chars_revealed = letters,
+            Some(_) => self.next_line(),
+            None => {}
+        }
+    }
+
+    /// Let time pass. `by_itself`: a line that has been read makes room.
+    pub fn pass_time(&mut self, seconds: f32, by_itself: bool) {
+        let Some(letters) = self.line().map(|l| l.text.chars().count()) else {
+            self.active = false;
+            return;
+        };
+        if self.chars_revealed < letters {
+            self.char_timer += seconds;
+            let shown = (self.char_timer * LETTERS_A_SECOND) as usize;
+            self.char_timer -= shown as f32 / LETTERS_A_SECOND;
+            self.chars_revealed = (self.chars_revealed + shown).min(letters);
+            return;
+        }
+        self.read_for += seconds;
+        let waiting = self.queue.len() - self.current_index - 1;
+        if by_itself && self.read_for >= reading_time(letters, waiting) {
+            self.next_line();
+        }
+    }
+
+    /// Put the current line's speaker in a portrait slot. A third speaker
+    /// takes the slot of whoever did not speak the previous line, so the
+    /// highlighted portrait always belongs to the person talking.
     pub fn seat_current_speaker(&mut self) {
         let Some(line) = self.queue.get(self.current_index) else {
             return;
@@ -163,311 +219,270 @@ impl DialogueState {
 /// Read incoming DialogueEvents and queue them for display.
 pub fn dialogue_event_reader(
     mut events: MessageReader<DialogueEvent>,
+    heard: Res<HeardLines>,
     mut state: ResMut<DialogueState>,
 ) {
     for event in events.read() {
-        state.push_lines(&event.lines);
+        let new = event.lines.iter().filter(|l| !(heard.skip && heard.seen.contains(&l.text)));
+        state.push(&new.cloned().collect::<Vec<_>>(), event.hold);
     }
 }
 
-/// Marker for the dialogue box root.
+/// Whether the talk waits for the reader: in explore scenes and in the dream.
+fn read_by_hand(campaign: &CampaignState, explore: Option<&ExploreState>) -> bool {
+    explore.is_some_and(|e| e.is_scene)
+        || campaign.current_mission.as_ref().is_some_and(|m| is_dream_mission(&m.mutators))
+}
+
+/// Marker for the dialogue box root. It takes the pointer: a click on it goes on.
 #[derive(Component)]
 pub struct DialogueRoot;
+
+/// The strip across the window that holds the box at its height.
+#[derive(Component)]
+pub struct DialogueStrip;
 
 /// Marker for the dialogue speaker name.
 #[derive(Component)]
 pub struct DialogueSpeaker;
 
-/// Marker for the dialogue text content.
+/// Marker for the part of the line that has appeared.
 #[derive(Component)]
 pub struct DialogueText;
+
+/// The rest of the line: there, but not to be seen yet, so that words do not
+/// jump to the next row while the line appears.
+#[derive(Component)]
+pub struct DialogueRest;
 
 /// Marker for the advance prompt text.
 #[derive(Component)]
 pub struct DialoguePrompt;
 
-/// Marker for the left portrait image.
-#[derive(Component)]
-pub struct LeftPortrait;
-
-/// Marker for the right portrait image.
-#[derive(Component)]
-pub struct RightPortrait;
+/// A portrait beside the text.
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+pub enum DialoguePortrait {
+    Left,
+    Right,
+}
 
 pub fn spawn_dialogue(mut commands: Commands) {
-    commands
+    let portrait = |side| {
+        (
+            side,
+            ImageNode::default(),
+            Node { flex_shrink: 0.0, display: Display::None, ..default() },
+            BackgroundColor(Color::srgba(0.2, 0.2, 0.3, 0.5)),
+        )
+    };
+    // Above the explore fade (40), so a line can be spoken over black; below title
+    // cards (60) and choice prompts (55).
+    commands.spawn((DialogueStrip, kit::strip(50))).with_children(|strip| {
+        strip
         .spawn((
             DialogueRoot,
+            Interaction::default(),
             Node {
-                position_type: PositionType::Absolute,
-                bottom: Val::Px(20.0),
-                left: Val::Percent(50.0),
-                margin: UiRect::left(Val::Px(-400.0)),
-                width: Val::Px(800.0),
-                padding: UiRect::all(Val::Px(16.0)),
-                flex_direction: FlexDirection::Row,
+                width: Val::Percent(100.0),
+                padding: UiRect::all(Val::Px(12.0)),
                 column_gap: Val::Px(12.0),
                 align_items: AlignItems::FlexStart,
                 border_radius: BorderRadius::all(Val::Px(8.0)),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.8)),
+            BackgroundColor(Color::srgba(0.02, 0.03, 0.05, 0.86)),
             Visibility::Hidden,
-            // Above the explore fade (40), so a line can be spoken over black; below title
-            // cards (60) and choice prompts (55).
-            ZIndex(50),
         ))
         .with_children(|parent| {
-            // Left portrait (96x96)
-            parent.spawn((
-                LeftPortrait,
-                ImageNode::default(),
-                Node {
-                    width: Val::Px(96.0),
-                    height: Val::Px(96.0),
-                    flex_shrink: 0.0,
-                    display: Display::None,
-                    ..default()
-                },
-                BackgroundColor(Color::srgba(0.2, 0.2, 0.3, 0.5)),
-            ));
-
-            // Center column: speaker + text + prompt
+            parent.spawn(portrait(DialoguePortrait::Left));
             parent
                 .spawn(Node {
                     flex_direction: FlexDirection::Column,
                     flex_grow: 1.0,
-                    row_gap: Val::Px(4.0),
+                    flex_basis: Val::Px(0.0),
+                    row_gap: Val::Px(3.0),
                     ..default()
                 })
                 .with_children(|col| {
-                    col.spawn((
-                        DialogueSpeaker,
-                        Text::new(""),
-                        TextColor(Color::srgb(1.0, 1.0, 1.0)),
-                        TextFont {
-                            font_size: 15.0,
-                            ..default()
-                        },
-                    ));
-                    col.spawn((
-                        DialogueText,
-                        Text::new(""),
-                        TextColor(Color::srgb(0.9, 0.9, 0.9)),
-                        TextFont {
-                            font_size: 14.0,
-                            ..default()
-                        },
+                    col.spawn((DialogueSpeaker, kit::label("", 14.0, kit::INK)));
+                    col.spawn((DialogueText, kit::label("", 16.0, kit::INK))).with_child((
+                        DialogueRest,
+                        TextSpan::new(""),
+                        TextColor(Color::NONE),
+                        TextFont { font_size: 16.0, ..default() },
                     ));
                     col.spawn((
                         DialoguePrompt,
-                        Text::new(""),
-                        TextColor(Color::srgb(0.6, 0.6, 0.6)),
-                        TextFont {
-                            font_size: 10.0,
-                            ..default()
-                        },
-                        Node {
-                            align_self: AlignSelf::FlexEnd,
-                            ..default()
-                        },
+                        kit::label("", 11.0, kit::FAINT),
+                        Node { align_self: AlignSelf::FlexEnd, ..default() },
                     ));
                 });
-
-            // Right portrait (96x96)
-            parent.spawn((
-                RightPortrait,
-                ImageNode::default(),
-                Node {
-                    width: Val::Px(96.0),
-                    height: Val::Px(96.0),
-                    flex_shrink: 0.0,
-                    display: Display::None,
-                    ..default()
-                },
-                BackgroundColor(Color::srgba(0.2, 0.2, 0.3, 0.5)),
-            ));
+            parent.spawn(portrait(DialoguePortrait::Right));
         });
+    });
 }
 
+/// Let the talk go on: by time, by a click on the box, by Space.
 pub fn update_dialogue(
-    mut state: ResMut<DialogueState>,
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
+    mode: Option<Res<InputMode>>,
+    campaign: Res<CampaignState>,
+    explore: Option<Res<ExploreState>>,
+    mut state: ResMut<DialogueState>,
+    mut heard: ResMut<HeardLines>,
+    clicked: Query<&Interaction, (With<DialogueRoot>, Changed<Interaction>)>,
+) {
+    if !state.active {
+        return;
+    }
+    let typing = mode.is_some_and(|m| *m == InputMode::Prompt);
+    let go_on = clicked.iter().any(|i| *i == Interaction::Pressed)
+        || !typing && keys.just_pressed(KeyCode::Space);
+    if go_on {
+        state.go_on();
+    }
+    state.pass_time(time.delta_secs(), !read_by_hand(&campaign, explore.as_deref()));
+    if let Some(line) = state.line()
+        && !heard.seen.contains(&line.text)
+    {
+        heard.seen.insert(line.text.clone());
+    }
+}
+
+/// Tell the simulation whether somebody is speaking and whether to hold the
+/// fight, for a scene or for a question.
+pub fn tell_the_simulation(
+    state: Res<DialogueState>,
+    explore: Option<Res<ExploreState>>,
+    mut talk: ResMut<Talk>,
+) {
+    talk.speaking = state.active;
+    talk.holds = state.holds() || explore.is_some_and(|e| !e.is_scene && e.choice.is_some());
+}
+
+/// Draw the box. In a mission it stands under the goal line, small, with the
+/// speaker alone; in a scene one walks through at the bottom, with both faces.
+pub fn draw_dialogue(
+    state: Res<DialogueState>,
+    campaign: Res<CampaignState>,
+    explore: Option<Res<ExploreState>>,
     asset_server: Res<AssetServer>,
     mut portraits: ResMut<PortraitHandles>,
-    mut root_vis: Query<
-        &mut Visibility,
-        (
-            With<DialogueRoot>,
-            Without<DialogueSpeaker>,
-            Without<DialogueText>,
-            Without<DialoguePrompt>,
-        ),
-    >,
-    mut speaker_q: Query<
-        (&mut Text, &mut TextColor),
-        (
-            With<DialogueSpeaker>,
-            Without<DialogueRoot>,
-            Without<DialogueText>,
-            Without<DialoguePrompt>,
-        ),
-    >,
-    mut text_q: Query<
-        &mut Text,
-        (
-            With<DialogueText>,
-            Without<DialogueRoot>,
-            Without<DialogueSpeaker>,
-            Without<DialoguePrompt>,
-        ),
-    >,
+    goals: Query<&ComputedNode, With<super::goals::GoalPanel>>,
+    mut strip: Query<&mut Node, (With<DialogueStrip>, Without<DialogueRoot>)>,
+    mut root: Query<(&mut Visibility, &mut Node), With<DialogueRoot>>,
+    mut speaker_q: Query<(&mut Text, &mut TextColor), With<DialogueSpeaker>>,
+    mut text_q: Query<&mut Text, (With<DialogueText>, Without<DialogueSpeaker>)>,
+    mut rest_q: Query<&mut TextSpan, With<DialogueRest>>,
     mut prompt_q: Query<
-        &mut Text,
+        (&mut Text, &mut Node),
         (
             With<DialoguePrompt>,
-            Without<DialogueRoot>,
             Without<DialogueSpeaker>,
             Without<DialogueText>,
+            Without<DialogueRoot>,
+            Without<DialogueStrip>,
         ),
     >,
-    mut left_q: Query<
-        (&mut ImageNode, &mut Node, &mut BackgroundColor),
-        (With<LeftPortrait>, Without<RightPortrait>),
-    >,
-    mut right_q: Query<
-        (&mut ImageNode, &mut Node, &mut BackgroundColor),
-        (With<RightPortrait>, Without<LeftPortrait>),
+    mut portrait_q: Query<
+        (&DialoguePortrait, &mut ImageNode, &mut Node, &mut BackgroundColor),
+        (Without<DialogueRoot>, Without<DialogueStrip>, Without<DialoguePrompt>),
     >,
 ) {
-    if !state.active || state.queue.is_empty() {
-        for mut vis in root_vis.iter_mut() {
-            *vis = Visibility::Hidden;
-        }
-        return;
-    }
-
-    for mut vis in root_vis.iter_mut() {
-        *vis = Visibility::Inherited;
-    }
-
-    let dt = time.delta_secs();
-
-    let Some(line) = state.queue.get(state.current_index) else {
-        state.active = false;
+    let Ok((mut vis, mut node)) = root.single_mut() else {
         return;
     };
-    let line = line.clone();
-
-    let total_chars = line.text.chars().count();
-    let fully_revealed = state.chars_revealed >= total_chars;
-
-    // Handle Space input
-    if keys.just_pressed(KeyCode::Space) {
-        if fully_revealed {
-            state.next_line();
-            if !state.active {
-                return;
-            }
-        } else {
-            state.chars_revealed = total_chars;
-        }
-    }
-
-    // Typewriter timer
-    if !fully_revealed {
-        state.char_timer += dt;
-        let chars_to_add = (state.char_timer * TYPEWRITER_SPEED) as usize;
-        if chars_to_add > 0 {
-            state.chars_revealed = (state.chars_revealed + chars_to_add).min(total_chars);
-            state.char_timer = 0.0;
-        }
-    }
-
-    // Re-read current line
-    let Some(current_line) = state.queue.get(state.current_index) else {
-        state.active = false;
+    let playing = matches!(campaign.phase, CampaignPhase::InMission | CampaignPhase::Inactive);
+    let line = state.line().filter(|_| playing);
+    kit::show(&mut vis, line.is_some());
+    let Some(line) = line else {
         return;
     };
+    let by_hand = read_by_hand(&campaign, explore.as_deref());
 
-    let visible_text: String = current_line
-        .text
-        .chars()
-        .take(state.chars_revealed)
-        .collect();
-
-    let speaker_color = match current_line.voice_style {
-        VoiceStyle::Normal => Color::srgb(1.0, 1.0, 1.0),
-        VoiceStyle::AiVoice => Color::srgb(0.4, 1.0, 0.4),
-        VoiceStyle::Whisper => Color::srgb(0.7, 0.7, 0.8),
-        VoiceStyle::Shout => Color::srgb(1.0, 0.4, 0.4),
+    let under_goals = goals.iter().next().map_or(0.0, |g| g.size().y * g.inverse_scale_factor());
+    let (top, bottom, width) = if by_hand {
+        (Val::Auto, Val::Px(20.0), 800.0)
+    } else {
+        (Val::Px(18.0 + under_goals), Val::Auto, 560.0)
     };
+    if node.max_width != Val::Px(width) {
+        node.max_width = Val::Px(width);
+    }
+    if let Ok(mut strip) = strip.single_mut()
+        && (strip.top != top || strip.bottom != bottom)
+    {
+        strip.top = top;
+        strip.bottom = bottom;
+    }
 
+    let shown = |text: &str| match line.voice_style {
+        VoiceStyle::Shout => text.to_uppercase(),
+        _ => text.to_string(),
+    };
+    let letters: Vec<char> = line.text.chars().collect();
+    let (now, later) = letters.split_at(state.chars_revealed.min(letters.len()));
     if let Ok((mut text, mut color)) = speaker_q.single_mut() {
-        text.0 = current_line.speaker.clone();
-        color.0 = speaker_color;
-    }
-
-    if let Ok(mut text) = text_q.single_mut() {
-        text.0 = match current_line.voice_style {
-            VoiceStyle::Shout => visible_text.to_uppercase(),
-            _ => visible_text,
+        kit::put(&mut text, &line.speaker);
+        color.0 = match line.voice_style {
+            VoiceStyle::Normal => kit::INK,
+            VoiceStyle::AiVoice => Color::srgb(0.4, 1.0, 0.4),
+            VoiceStyle::Whisper => Color::srgb(0.7, 0.7, 0.8),
+            VoiceStyle::Shout => kit::RED,
         };
     }
-
-    let fully_done = state.chars_revealed >= current_line.text.chars().count();
-    if let Ok(mut prompt) = prompt_q.single_mut() {
-        if fully_done {
-            let is_last = state.current_index + 1 >= state.queue.len();
-            prompt.0 = if is_last {
-                "[Space] Close".to_string()
-            } else {
-                "[Space] Continue".to_string()
-            };
-        } else {
-            prompt.0 = String::new();
+    if let Ok(mut text) = text_q.single_mut() {
+        kit::put(&mut text, &shown(&now.iter().collect::<String>()));
+    }
+    if let Ok(mut rest) = rest_q.single_mut() {
+        let hidden = shown(&later.iter().collect::<String>());
+        if rest.0 != hidden {
+            rest.0 = hidden;
         }
     }
-
-    // --- Portrait rendering ---
-    let show_portraits = state.left_portrait.is_some() || state.right_portrait.is_some();
-    let is_left_speaker = state.left_speaker.as_deref() == Some(&current_line.speaker);
-
-    // Helper: load or retrieve a portrait handle
-    let load_portrait = crate::ui::portraits::portrait_image;
-
-    // Left portrait
-    if let Ok((mut img, mut node, mut bg)) = left_q.single_mut() {
-        if show_portraits {
-            if let Some(ref key) = state.left_portrait {
-                node.display = Display::Flex;
-                img.image = load_portrait(key, &mut portraits, &asset_server);
-                let alpha = if is_left_speaker { 1.0 } else { 0.4 };
-                img.color = Color::srgba(1.0, 1.0, 1.0, alpha);
-                bg.0 = Color::srgba(0.2, 0.2, 0.3, 0.5 * alpha);
-            } else {
-                node.display = Display::None;
-            }
-        } else {
-            node.display = Display::None;
+    if let Ok((mut prompt, mut node)) = prompt_q.single_mut() {
+        let display = if by_hand { Display::Flex } else { Display::None };
+        if node.display != display {
+            node.display = display;
         }
+        let last = state.current_index + 1 >= state.queue.len();
+        let text = match (by_hand && later.is_empty(), last) {
+            (true, true) => "[Space] Close",
+            (true, false) => "[Space] Continue",
+            _ => "",
+        };
+        kit::put(&mut prompt, text);
     }
 
-    // Right portrait
-    if let Ok((mut img, mut node, mut bg)) = right_q.single_mut() {
-        if show_portraits {
-            if let Some(ref key) = state.right_portrait {
-                node.display = Display::Flex;
-                img.image = load_portrait(key, &mut portraits, &asset_server);
-                let alpha = if !is_left_speaker { 1.0 } else { 0.4 };
-                img.color = Color::srgba(1.0, 1.0, 1.0, alpha);
-                bg.0 = Color::srgba(0.2, 0.2, 0.3, 0.5 * alpha);
-            } else {
-                node.display = Display::None;
+    let speaks_left = state.left_speaker.as_deref() == Some(&line.speaker);
+    for (side, mut image, mut node, mut back) in portrait_q.iter_mut() {
+        let (key, speaks) = match side {
+            DialoguePortrait::Left => (&state.left_portrait, speaks_left),
+            DialoguePortrait::Right => (&state.right_portrait, !speaks_left),
+        };
+        // In a mission the speaker's face is on the left, whoever it is.
+        let (key, speaks) = match (by_hand, side) {
+            (true, _) => (key, speaks),
+            (false, DialoguePortrait::Left) if !speaks_left => (&state.right_portrait, true),
+            (false, DialoguePortrait::Left) => (key, true),
+            (false, DialoguePortrait::Right) => (&None, false),
+        };
+        let display = if key.is_some() { Display::Flex } else { Display::None };
+        let size = Val::Px(if by_hand { 96.0 } else { 60.0 });
+        if node.display != display || node.width != size {
+            node.display = display;
+            node.width = size;
+            node.height = size;
+        }
+        if let Some(key) = key {
+            let alpha = if speaks { 1.0 } else { 0.4 };
+            let handle = super::portraits::portrait_image(key, &mut portraits, &asset_server);
+            if image.image != handle {
+                image.image = handle;
             }
-        } else {
-            node.display = Display::None;
+            image.color = Color::srgba(1.0, 1.0, 1.0, alpha);
+            back.0 = Color::srgba(0.2, 0.2, 0.3, 0.5 * alpha);
         }
     }
 }
@@ -545,16 +560,20 @@ mod tests {
         assert_eq!(state.right_speaker.as_deref(), Some("Pete"));
     }
 
+    /// Regression: only the space bar moved the talk on, so by mouse alone the
+    /// first lines stood on the screen for the whole mission.
     #[test]
-    fn has_portraits_detects_presence() {
-        let with = vec![make_line("A", "portrait_a")];
-        let without = vec![make_line("A", "")];
-        assert!(has_portraits(&with));
-        assert!(!has_portraits(&without));
-    }
-
-    #[test]
-    fn has_portraits_empty_queue() {
-        assert!(!has_portraits(&[]));
+    fn talk_in_a_mission_goes_on_by_itself() {
+        let mut state = DialogueState::default();
+        state.push(&[make_line("A", ""), make_line("B", "")], true);
+        for _ in 0..100 {
+            state.pass_time(0.1, false);
+        }
+        assert!(state.active, "a scene one walks through waits for the reader");
+        for _ in 0..100 {
+            state.pass_time(0.1, true);
+        }
+        assert!(!state.active);
+        assert!(!state.holds());
     }
 }

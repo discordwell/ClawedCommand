@@ -1,14 +1,37 @@
+//! The campaign mission format (`assets/campaign/<id>.ron`).
+//!
+//! What makes a mission playable by somebody new:
+//!
+//! - `map: Drawn(rows: [..])` is a map one can read in the file: a letter a tile.
+//! - `guide` is the line at the top of the screen: one [`GuideStep`] at a time
+//!   says what to do and which click does it. It is ticked off when its `done`
+//!   holds, and an arrow stands at the place `done` speaks of. End no step on
+//!   something the player can miss: give `done` a second way (`Any`).
+//! - Time is counted from what happened, not from the start: `AfterTrigger`
+//!   instead of `AtTick`. Ten ticks are a second.
+//! - `ShowDialogue` talks over the fight. `Scene` holds the fight, and
+//!   `PanCamera` beside it looks at a place until the scene is over. `Choice`
+//!   holds it too, and sets the flag `<id>.<option>`.
+//! - Waves that `Hunt` come to the player; `Raid` goes to a place first. `Idle`
+//!   waves fight whoever comes within six tiles. With `eyes` they are lookouts,
+//!   who give an alarm instead (counter `alarms`). `SendWave` moves a wave later.
+//!   A wave of player 0 is help. A mission with timed waves to come is not won.
+//! - The player's units fight back, keep apart, walk at one pace and recover
+//!   out of the fight (`cc_sim::campaign::instincts`). A hero who falls gets up
+//!   when a friend stands by; the mission is lost only when nobody can.
+//! - It ends when the last lines are spoken. A retry skips the lines heard;
+//!   `PersistentCounter("<id>.failures")` can send help after a defeat.
+//!
+//! `cargo run --example mission_walk -- <id> --log` plays it like a newcomer.
+
 use serde::{Deserialize, Serialize};
 
-use crate::components::{BuildingKind, UnitKind};
+use crate::components::{BuildingKind, Look, UnitKind};
 use crate::coords::GridPos;
 use crate::hero::HeroId;
 use crate::mutator::MissionMutator;
 use crate::terrain::TerrainType;
 
-// ---------------------------------------------------------------------------
-// Mission Definition — RON-serializable campaign mission format
-// ---------------------------------------------------------------------------
 
 /// A complete mission definition, loadable from RON files.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -23,6 +46,10 @@ pub struct MissionDefinition {
     pub mission_index: u32,
     /// Map configuration.
     pub map: MissionMap,
+    /// What this mission calls spots on its map, for orders in words ("hold
+    /// the lily pond"). Ponds, ruins, woods and bridges are found without.
+    #[serde(default)]
+    pub places: Vec<NamedPlace>,
     /// Player starting setup.
     pub player_setup: PlayerSetup,
     /// Enemy wave definitions.
@@ -65,6 +92,83 @@ pub struct MissionDefinition {
     /// (every story mission); enemy waves follow their own `ai_behavior`.
     #[serde(default)]
     pub skirmish_ai_player: Option<u8>,
+    /// Pictures that stand on the map and do nothing.
+    #[serde(default)]
+    pub scenery: Vec<Scenery>,
+    /// What to tell the player to do, one step at a time. Empty: the open
+    /// objectives stand in for it.
+    #[serde(default)]
+    pub guide: Vec<GuideStep>,
+}
+
+/// A picture on the map.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Scenery {
+    /// `assets/sprites/scenery/<picture>.png`.
+    pub picture: String,
+    pub at: GridPos,
+    /// How wide it is drawn; a tile is 64 wide.
+    pub width: f32,
+    /// The trigger that takes it away.
+    #[serde(default)]
+    pub until: Option<String>,
+}
+
+/// One order to the player: shown on the goal line until `done` holds, then
+/// the next step takes its place. Steps come in the order of the list.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GuideStep {
+    /// What to do, in a few words ("Take the ruins").
+    pub text: String,
+    /// Which click or key does it ("Right-click the ruins").
+    #[serde(default)]
+    pub hint: String,
+    /// Holds the step back until this is true.
+    #[serde(default = "always")]
+    pub when: TriggerCondition,
+    pub done: TriggerCondition,
+    /// Where on the map. `None`: read from `done` (the place to reach, the
+    /// wave to beat).
+    #[serde(default)]
+    pub mark: Option<GuideMark>,
+}
+
+/// Where the mark of a guide step stands.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum GuideMark {
+    Pos(GridPos),
+    /// The nearest living unit of this wave.
+    Wave(String),
+    /// No mark at all.
+    Nowhere,
+}
+
+fn always() -> TriggerCondition {
+    TriggerCondition::Always
+}
+
+impl GuideStep {
+    /// The mark to show: the step's own, else what its `done` speaks of.
+    pub fn mark(&self) -> Option<GuideMark> {
+        fn read(c: &TriggerCondition) -> Option<GuideMark> {
+            match c {
+                TriggerCondition::HeroAtPos { position, .. }
+                | TriggerCondition::UnitsAt { position, .. } => Some(GuideMark::Pos(*position)),
+                TriggerCondition::WaveEliminated(wave) => Some(GuideMark::Wave(wave.clone())),
+                TriggerCondition::Not(c) => match c.as_ref() {
+                    TriggerCondition::BuildingAt(pos) => Some(GuideMark::Pos(*pos)),
+                    _ => None,
+                },
+                TriggerCondition::All(cs) | TriggerCondition::Any(cs) => cs.iter().find_map(read),
+                _ => None,
+            }
+        }
+        match &self.mark {
+            Some(GuideMark::Nowhere) => None,
+            Some(mark) => Some(mark.clone()),
+            None => read(&self.done),
+        }
+    }
 }
 
 impl Default for MissionDefinition {
@@ -80,6 +184,7 @@ impl Default for MissionDefinition {
                 tiles: vec![TerrainType::Grass],
                 elevation: vec![0],
             },
+            places: Vec::new(),
             player_setup: PlayerSetup::default(),
             enemy_waves: Vec::new(),
             objectives: Vec::new(),
@@ -95,6 +200,8 @@ impl Default for MissionDefinition {
             failure_text: String::new(),
             category: MissionCategory::Story,
             skirmish_ai_player: None,
+            scenery: Vec::new(),
+            guide: Vec::new(),
         }
     }
 }
@@ -147,6 +254,7 @@ impl MissionDefinition {
 
 /// Map source for a mission.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(try_from = "MissionMapFile")]
 pub enum MissionMap {
     /// Procedurally generated from a seed.
     Generated { seed: u64, width: u32, height: u32 },
@@ -158,6 +266,79 @@ pub enum MissionMap {
         /// Per-tile elevation (0-3). Same length as tiles.
         elevation: Vec<u8>,
     },
+}
+
+/// A name for a spot on the map.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NamedPlace {
+    /// As the story says it: "Lily pond".
+    pub name: String,
+    /// Other ways to say it: "lily".
+    #[serde(default)]
+    pub also: Vec<String>,
+    pub at: GridPos,
+}
+
+/// A map as a mission file may write it. `Drawn` is for people: one letter a
+/// tile, one line a row. It becomes an `Inline` map when the file is read.
+#[derive(Deserialize)]
+enum MissionMapFile {
+    Generated { seed: u64, width: u32, height: u32 },
+    Inline { width: u32, height: u32, tiles: Vec<TerrainType>, elevation: Vec<u8> },
+    Drawn {
+        rows: Vec<String>,
+        /// A digit a tile. Left out: rock stands one up, all else is flat.
+        #[serde(default)]
+        heights: Vec<String>,
+    },
+}
+
+impl TryFrom<MissionMapFile> for MissionMap {
+    type Error = String;
+
+    fn try_from(file: MissionMapFile) -> Result<Self, String> {
+        let (rows, heights) = match file {
+            MissionMapFile::Generated { seed, width, height } => {
+                return Ok(Self::Generated { seed, width, height });
+            }
+            MissionMapFile::Inline { width, height, tiles, elevation } => {
+                return Ok(Self::Inline { width, height, tiles, elevation });
+            }
+            MissionMapFile::Drawn { rows, heights } => (rows, heights),
+        };
+        let width = rows.first().map_or(0, |r| r.chars().count());
+        let mut tiles = Vec::with_capacity(width * rows.len());
+        for (y, row) in rows.iter().enumerate() {
+            if row.chars().count() != width {
+                return Err(format!("map row {y} is not {width} tiles long"));
+            }
+            for letter in row.chars() {
+                tiles.push(match letter {
+                    '.' => TerrainType::Grass,
+                    ',' => TerrainType::Dirt,
+                    ':' => TerrainType::Sand,
+                    'T' => TerrainType::Forest,
+                    '~' => TerrainType::Water,
+                    '-' => TerrainType::Shallows,
+                    '#' => TerrainType::Rock,
+                    '/' => TerrainType::Ramp,
+                    '=' => TerrainType::Road,
+                    'R' => TerrainType::TechRuins,
+                    other => return Err(format!("map row {y}: no tile is written '{other}'")),
+                });
+            }
+        }
+        let elevation: Vec<u8> = if heights.is_empty() {
+            tiles.iter().map(|t| u8::from(*t == TerrainType::Rock)).collect()
+        } else {
+            heights
+                .iter()
+                .flat_map(|r| r.chars())
+                .map(|c| c.to_digit(10).map(|d| d as u8).ok_or(format!("height '{c}' is no digit")))
+                .collect::<Result<_, _>>()?
+        };
+        Ok(Self::Inline { width: width as u32, height: rows.len() as u32, tiles, elevation })
+    }
 }
 
 /// Initial player setup when the mission loads.
@@ -193,6 +374,9 @@ pub struct UnitSpawn {
     pub kind: UnitKind,
     pub position: GridPos,
     pub player_id: u8,
+    /// Dress it as somebody else (`look: Some(FeralMonkey)`).
+    #[serde(default)]
+    pub look: Option<Look>,
 }
 
 /// Where/how to spawn a building.
@@ -203,6 +387,9 @@ pub struct BuildingSpawn {
     pub player_id: u8,
     /// If true, building spawns already constructed.
     pub pre_built: bool,
+    /// How much it stands, where that is not what its kind stands.
+    #[serde(default)]
+    pub health: Option<u32>,
 }
 
 // ---------------------------------------------------------------------------
@@ -220,6 +407,14 @@ pub struct EnemyWave {
     pub units: Vec<UnitSpawn>,
     /// Default AI behavior for spawned units.
     pub ai_behavior: WaveAiBehavior,
+    /// How many tiles these units see. Set, they are lookouts: they start no
+    /// fight, but who stays in their sight for long gives the alarm
+    /// (counter `alarms`), and then the wave hunts.
+    #[serde(default)]
+    pub eyes: Option<u32>,
+    /// The look of every unit here that names none of its own.
+    #[serde(default)]
+    pub look: Option<Look>,
 }
 
 /// What causes a wave to spawn.
@@ -244,6 +439,10 @@ pub enum WaveAiBehavior {
     Defend,
     /// Stand still until engaged.
     Idle,
+    /// Go for the nearest enemy, wherever it is, until none is left.
+    Hunt,
+    /// Fight the way to a place, then hunt from there.
+    Raid(GridPos),
 }
 
 // ---------------------------------------------------------------------------
@@ -359,6 +558,18 @@ pub enum TriggerCondition {
     HourBetween { from: f32, to: f32 },
     /// True `percent`% of the time, from a deterministic per-mission roll.
     Chance(u32),
+    /// This many ticks have gone by since a trigger fired.
+    AfterTrigger { id: String, ticks: u64 },
+    /// At least this many living units of a player stand near a place.
+    UnitsAt { player: u8, position: GridPos, radius: i32, at_least: u32 },
+    /// Compares how many living units a player has.
+    UnitsAlive { player: u8, op: CmpOp, value: i64 },
+    /// The local player has at least this many units selected.
+    Selected(u32),
+    /// An order was given in words (spoken or typed) this mission.
+    OrderedInWords,
+    /// A building stands on this tile.
+    BuildingAt(GridPos),
 }
 
 /// Comparison operator for counter conditions.
@@ -417,11 +628,27 @@ pub struct ChoiceOption {
     pub effects: Vec<TriggerAction>,
 }
 
+/// How a wave goes where `SendWave` sends it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Errand {
+    /// Fight whatever it meets on the way.
+    Fight,
+    /// Only run, and stay there.
+    Run,
+    /// Run and be gone. Who is gone counts as beaten, but not as a kill.
+    Leave,
+}
+
 /// Actions performed when a trigger fires.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum TriggerAction {
-    /// Show dialogue lines (by indices into mission dialogue array).
+    /// Show dialogue lines (by indices into mission dialogue array). The
+    /// fight goes on meanwhile.
     ShowDialogue(Vec<usize>),
+    /// Show dialogue lines and hold the fight until they are over.
+    Scene(Vec<usize>),
+    /// Send what lives of a wave to a place.
+    SendWave { wave: String, to: GridPos, how: Errand },
     /// Spawn an enemy wave by wave_id.
     SpawnWave(String),
     /// Set a narrative flag.
@@ -709,10 +936,15 @@ impl MissionDefinition {
                         trigger.id, c
                     ));
                 }
+                if let TriggerCondition::AfterTrigger { id, .. } = c
+                    && !self.triggers.iter().any(|t| &t.id == id)
+                {
+                    errors.push(format!("Trigger '{}' waits for unknown trigger '{id}'", trigger.id));
+                }
             }
             for action in nested {
                 match action {
-                    TriggerAction::ShowDialogue(indices) => {
+                    TriggerAction::ShowDialogue(indices) | TriggerAction::Scene(indices) => {
                         for &idx in indices {
                             if idx >= self.dialogue.len() {
                                 errors.push(format!(
@@ -724,7 +956,8 @@ impl MissionDefinition {
                             }
                         }
                     }
-                    TriggerAction::SpawnWave(wave_id) => {
+                    TriggerAction::SpawnWave(wave_id)
+                    | TriggerAction::SendWave { wave: wave_id, .. } => {
                         if !wave_ids.contains(&wave_id.as_str()) {
                             errors.push(format!(
                                 "Trigger '{}' references unknown wave '{}'",
@@ -783,6 +1016,26 @@ impl MissionDefinition {
                     | TriggerAction::Card { .. }
                     | TriggerAction::EndMission { .. }
                     | TriggerAction::If { .. } => {}
+                }
+            }
+        }
+
+        // A guide step that waits for something that never comes would stand on
+        // the goal line for ever.
+        for step in &self.guide {
+            let mut conditions = Vec::new();
+            step.when.visit(&mut |c| conditions.push(c));
+            step.done.visit(&mut |c| conditions.push(c));
+            for c in conditions {
+                let known = match c {
+                    TriggerCondition::WaveEliminated(wave) => wave_ids.contains(&wave.as_str()),
+                    TriggerCondition::TriggerFired(id) | TriggerCondition::AfterTrigger { id, .. } => {
+                        self.triggers.iter().any(|t| &t.id == id)
+                    }
+                    _ => true,
+                };
+                if !known {
+                    errors.push(format!("Guide step '{}' waits for unknown {c:?}", step.text));
                 }
             }
         }
@@ -880,8 +1133,11 @@ mod tests {
                     kind: UnitKind::Nuisance,
                     position: GridPos::new(1, 1),
                     player_id: 1,
+                    look: None,
                 }],
                 ai_behavior: WaveAiBehavior::Idle,
+                eyes: None,
+                look: None,
             }],
             objectives: vec![MissionObjective {
                 id: "obj1".into(),

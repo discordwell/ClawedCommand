@@ -5,6 +5,7 @@
 /// Local player ID (TODO: make configurable for multiplayer).
 pub const LOCAL_PLAYER: u8 = 0;
 
+pub mod audio;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod automation;
 pub mod background;
@@ -18,6 +19,7 @@ pub mod explore;
 pub mod input;
 pub mod loading;
 pub mod mission_loader;
+pub mod mission_view;
 pub mod probe;
 pub mod renderer;
 pub mod setup;
@@ -29,3 +31,4 @@ pub mod voice_demo;
 pub mod voice_scenes;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
+pub mod who;

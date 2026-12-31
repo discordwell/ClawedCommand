@@ -118,6 +118,7 @@ pub fn build_showcase_mission() -> MissionDefinition {
                 position: GridPos::new(gx, gy),
                 player_id,
                 pre_built: true,
+                health: None,
             });
         }
     }

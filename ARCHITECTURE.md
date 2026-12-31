@@ -454,6 +454,7 @@ ClawedCommand/
 │   ├── cc_client/              # Bevy app, renderer, input, UI
 │   │   ├── src/
 │   │   │   ├── renderer/       # Isometric rendering, camera, sprites
+│   │   │   ├── audio/          # Sounds and music: cues, mixer, native and web back ends
 │   │   │   ├── input/          # Mouse/keyboard handling
 │   │   │   ├── ui/             # HUD, minimap, agent chat panel
 │   │   │   └── main.rs
