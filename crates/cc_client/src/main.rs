@@ -5,7 +5,9 @@ use cc_agent::AgentPlugin;
 use cc_client::mission_loader::{
     MissionEntry, MissionLoaderPlugin, MissionRequest, MissionSource, PendingMissionRequest,
 };
-use cc_client::{cutscene, dream, explore, input, loading, renderer, setup, showcase, skirmish, ui, voice_demo};
+use cc_client::{
+    audio, cutscene, dream, explore, input, loading, renderer, setup, showcase, skirmish, ui, voice_demo,
+};
 use cc_sim::SimPlugin;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 #[cfg(feature = "native")]
@@ -201,6 +203,7 @@ fn main() {
         .add_plugins(explore::ExplorePlugin)
         .add_plugins(loading::LoadingPlugin)
         .add_plugins(skirmish::SkirmishPlugin)
+        .add_plugins(audio::SoundPlugin)
         .add_systems(
             PreStartup,
             setup::setup_game
