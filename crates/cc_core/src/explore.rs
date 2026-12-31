@@ -138,11 +138,15 @@ pub enum PromptStyle {
     Disabled,
 }
 
-/// Fallback look for a prop with no sprite.
+/// Fallback look for a prop with no sprite, or a sign.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Marker {
     pub color: (f32, f32, f32),
     pub label: String,
+    /// Draw the label large on a plate of `color` (a room sign) instead of
+    /// small over a square.
+    #[serde(default)]
+    pub sign: bool,
 }
 
 /// Something the hero can press F at.
@@ -423,6 +427,23 @@ pub fn hour_in_range(hour: f32, from: f32, to: f32) -> bool {
     } else {
         h >= from || h < to
     }
+}
+
+/// Evaluate a condition against flags and counters alone: no hero, no clock,
+/// no scene. `Chance` rolls with seed 0.
+pub fn condition_holds(c: &TriggerCondition, store: &dyn ScriptStore) -> bool {
+    let seen = HashMap::new();
+    let fired = HashSet::new();
+    Eval {
+        store,
+        hero: None,
+        seen: &seen,
+        hour: None,
+        fired_rules: &fired,
+        seed: 0,
+        rolls: 0,
+    }
+    .eval(c)
 }
 
 /// Conditions that need the RTS world and are false in explore rules and
@@ -1378,7 +1399,7 @@ pub fn reachable_tiles(map: &GameMap, start: GridPos) -> HashSet<GridPos> {
 }
 
 /// Check a scene against its mission and map. `asset_exists` takes a path
-/// under `assets/` ("portraits/x.png", "sprites/dream/tv.png").
+/// under `assets/` ("portraits/x.png", "sprites/dream/tv_set.png").
 pub fn validate_scene(
     scene: &ExploreScene,
     mission: &MissionDefinition,

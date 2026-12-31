@@ -74,7 +74,7 @@ The HUD template accepts these placeholders:
     pos: (x: 25, y: 11),
     prompt: "Look at the Photos",       // shown as "[F]  Look at the Photos"
     style: Muted,                       // Normal | Muted | Urgent | Disabled
-    sprite: "sprites/dream/photo_frame.png",   // or a marker:
+    sprite: "sprites/dream/bulletin_board.png",   // or a marker:
     // marker: (color: (0.4, 0.6, 0.3), label: "[TRACK]"),
     sprite_scale: 0.5,
     radius: 1,                          // default: the scene's interact_radius
@@ -143,6 +143,17 @@ Use decor for props that do nothing: a sprite or marker with an optional
 ```ron
 (pos: (x: 56, y: 30), sprite: "sprites/dream/desk_pc.png", scale: 0.35, tint: (0.6, 0.6, 0.6, 0.8)),
 ```
+
+A marker with `sign: true` draws its label large on a plate of its colour, for
+room signs:
+
+```ron
+(pos: (x: 26, y: 16), marker: (color: (0.18, 0.2, 0.24), label: "BREAK ROOM", sign: true)),
+```
+
+The dream base's furniture is drawn by `tools/draw_dream_props.py` (boxes and
+cylinders projected to the game's view, used at `scale: 0.5`) and placed by
+`tools/gen_dream_base.py`.
 
 ## Rules
 
@@ -247,6 +258,19 @@ the map.
 These effects only work in explore scenes, and mission validation rejects them
 in `triggers`: `Hide`, `Show`, `MoveNpc`, `MoveHero`, `SayAs`,
 `PlayCutscene`, `AdvanceClock`.
+
+## Briefings that change
+
+A mission can show another briefing while a condition holds, read from campaign
+flags and counters. The first variant that holds wins; an empty `text` skips the
+briefing screen. The dream base and the Strait skip theirs once Kell has failed
+the Strait:
+
+```ron
+briefing_variants: [
+    (when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1)),
+],
+```
 
 ## Operator text
 

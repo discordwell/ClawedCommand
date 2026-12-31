@@ -16,7 +16,6 @@
 
 - [ ] Lorraine hero sprite (`assets/sprites/heroes/lorraine_idle.png`, `_walk.png`) and portrait (`portrait_lorraine.png`). Until then she renders as the MechCommander fallback
 - [ ] NPC sprites for the office soldiers: they are coloured placeholder figures now
-- [ ] Running track sprite (`assets/sprites/dream/running_track.png`): "Go for a Run" uses a marker
 
 ## From Strait Dream Sequence (DEFCON Interlude)
 
@@ -242,3 +241,6 @@
 - [ ] The catGPT FSM researches Siege Training as its third upgrade even though its unit mix has no Catnapper (AI work): food it should spend on army
 - [ ] Counter-turtle units add no more against a held line than in the open (doc's counter-turtle table); held lines already lose to attackers at equal value. If counter-turtle is meant to be a distinct role, it needs design, not numbers
 - [ ] The Rat King's Maze is easier after the Swarmer changes (headless: by tick 3000 the starting army loses 10 of 18 units and kills 41 enemies; before, 13 and 26). Retune its wave sizes with a playtest
+
+## Dream base art (2026-12-06, dreambase stream)
+- [ ] Painted art for the dream base props that `tools/draw_dream_props.py` draws from flat-shaded boxes (humvee, helicopter, Patriot launchers, drone airframes, pumps, washers, mess tables, door frames and the rest). They read at a glance but are plainer than the painted sprites beside them. A painted replacement keeps the file name and the anchor (tile centre 12 px below the image centre at scale 0.5).

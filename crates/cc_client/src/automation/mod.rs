@@ -11,6 +11,8 @@ pub mod conditions;
 pub mod report;
 pub mod runner;
 pub mod scenario;
+#[cfg(feature = "native")]
+pub mod strait_autopilot;
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -172,6 +174,8 @@ impl Launch {
             .init_resource::<runner::CapturedShots>()
             .add_systems(PreUpdate, runner::drive.before(InputSystems))
             .add_systems(PostUpdate, runner::clear_injected_cursor);
+        #[cfg(feature = "native")]
+        strait_autopilot::install(app);
     }
 }
 

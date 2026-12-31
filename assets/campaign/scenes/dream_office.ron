@@ -1,20 +1,30 @@
 #![enable(implicit_some)]
-// Explore scene for dream_office ("The Desk"). Schema: docs/design/explore_scenes.md
+// Explore scene for dream_office: Kell Fisher's base. Script and canon:
+// story/interlude_dream_base.md. Schema: docs/design/explore_scenes.md.
+// Map and furniture: tools/gen_dream_base.py (rooms in its docstring).
 //
-// Kell works a desk grind on a military base. Only three things do anything:
-// work at the desk, buy an energy drink, work out. After six sessions Kell
-// forces a drink every 2-3 sessions and a workout every 3-4; a drink that comes
-// due first pushes the workout back, so a workout can wait 5. At 20 sessions
-// he passes out at the desk. Everything else is a refusal that shows who he is.
+// First pass (dream_strait.failures == 0): the rant, then the grind. Only
+// three things do anything: work at the desk, buy an energy drink, work out.
+// After six sessions Kell forces a drink every 2-3 sessions and a workout
+// every 3-4. At 20 sessions he passes out, and the dream moves to the lake.
+// Exploring costs nothing: the clock moves only when Kell works, drinks or
+// trains.
+//
+// Each failed Strait (f = dream_strait.failures >= 1): Kell wakes at his
+// desk at 03:40 on day 4, Rex gives the hint for f, and the C2 console (or
+// one more session) runs the C2 beat and goes straight back into the Strait.
+// Hint words live in assets/data/strait_hints.ron; the lines below quote them.
 (
     hero: KellFisher,
     walk_speed: 3.5,
-    portrait: Some("portrait_kell_fisher"),
-    clock: Some((start_hour: 8.0, start_day: 1, tint: true)),
-    hud: Some("SESSION {counter:work_sessions}/20  |  Day {day}  |  {time}"),
+    portrait: "portrait_kell_fisher",
+    clock: (start_hour: 8.0, start_day: 1, tint: true),
+    hud: "SESSION {counter:work_sessions}/20  |  Day {day}  |  {time}",
     hud_lines: [
         (when: FlagSet("need_drink"), text: "Kell needs an energy drink."),
-        (when: FlagSet("need_workout"), text: "Kell needs to work out."),
+        (when: FlagSet("need_workout"), text: "Kell needs to move."),
+        (when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1),
+         text: "Convoy at 0600. Take the C2 console, or work one more session."),
     ],
     speakers: {
         "Cmdr. Kell Fisher": "portrait_kell_fisher",
@@ -24,365 +34,1321 @@
     seed: 1953,
 
     rules: [
-        (id: "opening", when: Always, effects: [PlayCutscene("opening")]),
+        (id: "first_pass", when: PersistentCounter(name: "dream_strait.failures", op: Eq, value: 0),
+         effects: [PlayCutscene("opening")]),
+        (id: "wake", when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1),
+         effects: [PlayCutscene("wake")]),
+        // Rex went for air after the rant; he is back at his desk by noon.
+        (id: "rex_back", when: All([
+            PersistentCounter(name: "dream_strait.failures", op: Eq, value: 0),
+            Counter(name: "work_sessions", op: Ge, value: 1),
+         ]), effects: [MoveNpc(npc: "rex", to: (x: 61, y: 28))]),
     ],
 
     cutscenes: [
+        // The rant: the operator's beat. Lines in dream_office.ron `dialogue`.
         (id: "opening", steps: [
-            // Rex and Kell at the desk. The lines live in dream_office.ron `dialogue`.
-            ShowDialogue([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]),
-            MoveNpc(npc: "rex", to: (x: 27, y: 15)),
+            ShowDialogue([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]),
+            MoveNpc(npc: "rex", to: (x: 22, y: 27)),
         ]),
+
+        // One work session: four hours. After session 6 Kell forces a drink
+        // every 2-3 sessions; a drink that comes due first pushes the workout
+        // back, so a workout comes every 3-4 (at most 5).
+        (id: "work_session", steps: [
+            Busy(seconds: 4.0, label: "Working"),
+            AddCounter("work_sessions", 1),
+            AddCounter("since_drink", 1),
+            AddCounter("since_workout", 1),
+            AdvanceClock(4.0),
+            If(
+                when: Counter(name: "work_sessions", op: Ge, value: 20),
+                then: [PlayCutscene("passout")],
+                otherwise: [
+                    If(when: Counter(name: "work_sessions", op: Eq, value: 19), then: [Say("One more.")]),
+                    If(when: Counter(name: "work_sessions", op: Ge, value: 6), then: [
+                        If(
+                            when: Any([
+                                Counter(name: "since_drink", op: Ge, value: 3),
+                                All([Counter(name: "since_drink", op: Ge, value: 2), Chance(50)]),
+                            ]),
+                            then: [SetFlag("need_drink"), Say("Hands are shaking. Fine.")],
+                            otherwise: [
+                                If(
+                                    when: Any([
+                                        Counter(name: "since_workout", op: Ge, value: 4),
+                                        All([Counter(name: "since_workout", op: Ge, value: 3), Chance(50)]),
+                                    ]),
+                                    then: [SetFlag("need_workout"), Say("Can't think. Need to move.")],
+                                ),
+                            ],
+                        ),
+                    ]),
+                ],
+            ),
+        ]),
+
+        // Session 20. The cursor blinks. The screen swims. He keeps typing.
         (id: "passout", steps: [
-            Say("Just one more..."),
+            Say("One more..."),
             Fade(to: 1.0, seconds: 3.0),
             Wait(3.0),
+            CompleteObjective("complete_work"),
+            EndMission(result: Victory),
+        ]),
+
+        // ---- The loop: Kell wakes at his desk after a failed Strait. ----
+        (id: "wake", steps: [
+            Fade(to: 1.0, seconds: 0.0),
+            SetPersistentFlag("dream_strait.looping"),
+            SetCounter("work_sessions", 19),
+            // 08:00 day 1 plus 67h40m: 03:40 on day 4. Same night every time.
+            AdvanceClock(67.6667),
+            Card(text: "SESSION 19/20  |  Day 4  |  03:40", seconds: 2.5),
+            Fade(to: 0.0, seconds: 2.0),
+            Wait(2.0),
+            If(when: PersistentCounter(name: "dream_strait.failures", op: Eq, value: 1), then: [PlayCutscene("wake_1")], otherwise: [
+            If(when: PersistentCounter(name: "dream_strait.failures", op: Eq, value: 2), then: [PlayCutscene("wake_2")], otherwise: [
+            If(when: PersistentCounter(name: "dream_strait.failures", op: Eq, value: 3), then: [PlayCutscene("wake_3")], otherwise: [
+            If(when: PersistentCounter(name: "dream_strait.failures", op: Eq, value: 4), then: [PlayCutscene("wake_4")], otherwise: [
+            If(when: PersistentCounter(name: "dream_strait.failures", op: Eq, value: 5), then: [PlayCutscene("wake_5")], otherwise: [
+                PlayCutscene("wake_all"),
+            ])])])])]),
+        ]),
+        // Kell's first words follow how he lost (dream_strait.last_loss:
+        // 1 tankers sunk, 2 base destroyed, 3 base destroyed before they sailed).
+        (id: "loss_line", steps: [
+            If(when: PersistentCounter(name: "dream_strait.last_loss", op: Eq, value: 3),
+               then: [Dialogue([(speaker: "Cmdr. Kell Fisher", text: "They never sailed. I never let them sail.")])],
+               otherwise: [
+            If(when: PersistentCounter(name: "dream_strait.last_loss", op: Eq, value: 2),
+               then: [Dialogue([(speaker: "Cmdr. Kell Fisher", text: "They hit the base. Not the boats. The base.")])],
+               otherwise: [Dialogue([(speaker: "Cmdr. Kell Fisher", text: "The tankers. They were burning. Right in the lane.")])])]),
+        ]),
+        // Wake 1: it was all a dream. Hint 1, the_shore.
+        (id: "wake_1", steps: [
+            Dialogue([(speaker: "Lt. Rex Harmon", text: "Kell. Hey. Kell. You were out.")]),
+            PlayCutscene("loss_line"),
+            Dialogue([
+                (speaker: "Lt. Rex Harmon", text: "Convoy's not till 0600, Kell."),
+                (speaker: "Cmdr. Kell Fisher", text: "..."),
+                (speaker: "Lt. Rex Harmon", text: "It was a dream. You've been up three days."),
+                (speaker: "Cmdr. Kell Fisher", text: "Little men on the beach. Right by the lane. Missiles out of nowhere. I flew over all of it, all night."),
+                (speaker: "Lt. Rex Harmon", text: "Your birds flew right over the shore. Whatever sank those tankers was standing on it. Bomb the beach. And the trucks that fired the missiles. You had airstrikes all night."),
+                (speaker: "Cmdr. Kell Fisher", text: "I'd have seen that."),
+                (speaker: "Lt. Rex Harmon", text: "You'd have seen it if you'd looked down."),
+                (speaker: "Cmdr. Kell Fisher", text: "Not interested."), // human-requested text (2026-04-06)
+                (speaker: "Lt. Rex Harmon", text: "Never are.", voice_style: Whisper),
+            ]),
+        ]),
+        // Wake 2: hint 2, launch_window. Kell argues.
+        (id: "wake_2", steps: [
+            Dialogue([(speaker: "Lt. Rex Harmon", text: "You're doing it again. The twitch.")]),
+            PlayCutscene("loss_line"),
+            Dialogue([
+                (speaker: "Lt. Rex Harmon", text: "Let me guess. You sent them the minute you sat down."),
+                (speaker: "Cmdr. Kell Fisher", text: "I know how a convoy works, Rex."),
+                (speaker: "Lt. Rex Harmon", text: "Sure. You know how everything works."),
+                (speaker: "Lt. Rex Harmon", text: "You sailed them into a shore that was still shooting. Hold them in port till it goes quiet. Then send them all."),
+                (speaker: "Cmdr. Kell Fisher", text: "...Fine."),
+            ]),
+        ]),
+        // Wake 3: hint 3, patriots_for_missiles.
+        (id: "wake_3", steps: [
+            Dialogue([
+                (speaker: "Cmdr. Kell Fisher", text: "Ran out of Patriots. Halfway through. On drones you could knock down with a broom."),
+                (speaker: "Lt. Rex Harmon", text: "The battery shot at everything that came over. Including the cheap stuff. Then the missiles came."),
+                (speaker: "Cmdr. Kell Fisher", text: "Noted."),
+                (speaker: "Lt. Rex Harmon", text: "Noted?"),
+            ]),
+        ]),
+        // Wake 4: hint 4, guard_the_base. Kell listens.
+        (id: "wake_4", steps: [
+            PlayCutscene("loss_line"),
+            Dialogue([
+                (speaker: "Lt. Rex Harmon", text: "Who was watching the base?"),
+                (speaker: "Cmdr. Kell Fisher", text: "The Patriots."),
+                (speaker: "Lt. Rex Harmon", text: "The suicide drones went for the base and the battery shot itself empty. Leave three birds at home."),
+                (speaker: "Cmdr. Kell Fisher", text: "Three birds doing nothing."),
+                (speaker: "Lt. Rex Harmon", text: "Three birds keeping you alive."),
+                (speaker: "Cmdr. Kell Fisher", text: "...Three."),
+            ]),
+        ]),
+        // Wake 5: hint 5, swarm_aa. Kell asks.
+        (id: "wake_5", steps: [
+            Dialogue([
+                (speaker: "Cmdr. Kell Fisher", text: "They took my birds. One at a time."),
+                (speaker: "Lt. Rex Harmon", text: "You sent them in one at a time. Like Vance did. One AA site can kill one bird. It can't hold three. And Pruitt's got birds in the bay. Ask him."),
+                (speaker: "Cmdr. Kell Fisher", text: "I'm not Vance."),
+                (speaker: "Lt. Rex Harmon", text: "No. Vance learned it in one night."),
+                (speaker: "Cmdr. Kell Fisher", text: "...Threes."),
+                (speaker: "Cmdr. Kell Fisher", text: "Anything else?"),
+                (speaker: "Lt. Rex Harmon", text: "You've never asked me that."),
+                (speaker: "Lt. Rex Harmon", text: "That's everything I've got."),
+            ]),
+        ]),
+        // Wake 6 and after: every trick told. Rex ends on the trick for how
+        // the last run was lost.
+        (id: "wake_all", steps: [
+            Dialogue([
+                (speaker: "Lt. Rex Harmon", text: "Again?"),
+                (speaker: "Cmdr. Kell Fisher", text: "Tell me again."),
+                (speaker: "Lt. Rex Harmon", text: "Soldiers on the beach. Launchers when they set up. Spend the airstrikes. Hold the convoy till the shore's quiet. Patriots for missiles. Three birds at home. Threes against the AA. Rebuild what you lose."),
+                (speaker: "Cmdr. Kell Fisher", text: "Again."),
+            ]),
+            If(when: PersistentCounter(name: "dream_strait.last_loss", op: Eq, value: 3),
+               then: [Dialogue([(speaker: "Lt. Rex Harmon", text: "Don't press Enter at the start. Clear the shore. When no trail has gone up and no soldier has shown for half a minute, launch. Never later than five minutes in.")])],
+               otherwise: [
+            If(when: PersistentCounter(name: "dream_strait.last_loss", op: Eq, value: 2),
+               then: [Dialogue([(speaker: "Lt. Rex Harmon", text: "Box three drones and press G. They sit over Dubai and knock the suicide drones down before they reach the battery.")])],
+               otherwise: [Dialogue([(speaker: "Lt. Rex Harmon", text: "Four birds to a stretch. Box them, press P, click one end of the north shore, then the other. Four groups, end to end. A red cross shows up, you press B on it.")])])]),
+        ]),
+
+        // The C2 beat on a loop: the short one. Kell walks onto the floor
+        // from his desk. Once every trick is told (f >= 6) he keeps the
+        // people he spent the night ignoring.
+        (id: "c2_loop", steps: [
+            MoveHero(to: (x: 90, y: 27), wait: true),
+            MoveNpc(npc: "rex", to: (x: 88, y: 28)),
+            If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 6),
+               then: [
+                   MoveNpc(npc: "park", to: (x: 86, y: 25)),
+                   MoveNpc(npc: "ortiz", to: (x: 94, y: 28)),
+                   Dialogue([
+                       (speaker: "Cmdr. Kell Fisher", text: "Harmon stays. Park, Ortiz, Vance. You stay too. Everyone else, clear the floor."),
+                       (speaker: "Cmdr. Kell Fisher", text: "I am assuming direct control."), // human-requested text (2026-05-02)
+                   ]),
+               ],
+               otherwise: [
+                   Dialogue([
+                       (speaker: "Cmdr. Kell Fisher", text: "All other stations, off your consoles. Lt. Harmon stays. The rest of you, clear the floor."),
+                       (speaker: "Cmdr. Kell Fisher", text: "I am assuming direct control."), // human-requested text (2026-05-02)
+                   ]),
+               ]),
+            Hide("c2_crew_1"),
+            Hide("c2_crew_2"),
+            Hide("c2_crew_3"),
+            Hide("c2_crew_4"),
+            Wait(1.5),
+            Fade(to: 1.0, seconds: 2.0),
+            Wait(2.0),
             CompleteObjective("complete_work"),
             EndMission(result: Victory),
         ]),
     ],
 
     interactables: [
-        // === The grind ===
-        (
-            id: "desk",
-            pos: (x: 47, y: 30),
-            prompt: "Work",
-            sprite: Some("sprites/dream/desk_pc.png"),
-            priority: 1,
-            responses: [
-                (when: Some(Any([FlagSet("need_drink"), FlagSet("need_workout")])), style: Some(Disabled)),
-                (effects: [
-                    Busy(seconds: 2.5, label: "Working"),
-                    AddCounter("work_sessions", 1),
-                    AddCounter("since_drink", 1),
-                    AddCounter("since_workout", 1),
-                    AdvanceClock(4.0),
-                    If(
-                        when: Counter(name: "work_sessions", op: Ge, value: 20),
-                        then: [PlayCutscene("passout")],
-                        otherwise: [
-                            If(when: Counter(name: "work_sessions", op: Ge, value: 6), then: [
-                                If(
-                                    when: Any([
-                                        Counter(name: "since_drink", op: Ge, value: 3),
-                                        All([Counter(name: "since_drink", op: Ge, value: 2), Chance(50)]),
-                                    ]),
-                                    then: [SetFlag("need_drink")],
-                                    otherwise: [
-                                        If(
-                                            when: Any([
-                                                Counter(name: "since_workout", op: Ge, value: 4),
-                                                All([Counter(name: "since_workout", op: Ge, value: 3), Chance(50)]),
-                                            ]),
-                                            then: [SetFlag("need_workout")],
-                                        ),
-                                    ],
-                                ),
-                            ]),
-                        ],
-                    ),
-                ]),
-            ],
-        ),
-        (
-            id: "vending",
-            pos: (x: 60, y: 44),
-            prompt: "Get Energy Drink",
-            sprite: Some("sprites/dream/vending_machine.png"),
-            priority: 1,
-            responses: [
-                (when: Some(FlagSet("need_drink")), style: Some(Urgent), effects: [
-                    Busy(seconds: 2.5, label: "Drinking"),
-                    SetCounter("since_drink", 0),
-                    ClearFlag("need_drink"),
-                    AdvanceClock(4.0),
-                ]),
-                (when: Some(FlagSet("need_workout")), style: Some(Disabled)),
-                (effects: [
-                    Busy(seconds: 2.5, label: "Drinking"),
-                    SetCounter("since_drink", 0),
-                    AdvanceClock(4.0),
-                ]),
-            ],
-        ),
-        (
-            id: "gym",
-            pos: (x: 25, y: 56),
-            prompt: "Work Out",
-            sprite: Some("sprites/dream/gym_rack.png"),
-            responses: [
-                (when: Some(FlagSet("need_workout")), style: Some(Urgent), effects: [
-                    Busy(seconds: 2.5, label: "Working out"),
-                    SetCounter("since_workout", 0),
-                    ClearFlag("need_workout"),
-                    AdvanceClock(4.0),
-                ]),
-                (when: Some(FlagSet("need_drink")), style: Some(Disabled)),
-                (effects: [
-                    Busy(seconds: 2.5, label: "Working out"),
-                    SetCounter("since_workout", 0),
-                    AdvanceClock(4.0),
-                ]),
-            ],
-        ),
-
-        // === Personal needs: Kell refuses ===
-        (id: "phone", pos: (x: 32, y: 5), prompt: "Call Ada", style: Muted,
-         sprite: Some("sprites/dream/phone.png"),
-         responses: [(effects: [Say("I miss her, but I can't afford the distraction")])]), // human-requested text (2026-04-06)
-        (id: "bunk", pos: (x: 85, y: 50), prompt: "Sleep", style: Muted,
-         sprite: Some("sprites/dream/bed_bunk.png"),
-         responses: [(effects: [Say("Plenty of time when I'm dead.")])]), // human-requested text (2026-04-06)
-        (id: "mess_food", pos: (x: 68, y: 50), prompt: "Eat Something", style: Muted,
-         sprite: Some("sprites/dream/food_tray.png"), priority: 1,
-         responses: [(effects: [Say("I'm not hungry")])]), // human-requested text (2026-04-06)
-        (id: "couch", pos: (x: 22, y: 14), prompt: "Sit Down and Talk", style: Muted,
-         sprite: Some("sprites/dream/couch.png"), priority: 1,
-         responses: [(effects: [Say("Not interested.")])]), // human-requested text (2026-04-06)
-
-        // === Base exploration ===
-        (id: "exit_gate", pos: (x: 8, y: 30), prompt: "Leave the Base", style: Muted,
-         sprite: Some("sprites/dream/exit_gate.png"),
-         responses: [(effects: [Say("The war doesn't pause because I want fresh air.")])]),
-        (id: "armory", pos: (x: 85, y: 17), prompt: "Check the Armory", style: Muted,
-         sprite: Some("sprites/dream/ammo_crate.png"),
-         responses: [(effects: [Say("My code is my weapon")])]), // human-requested text (2026-04-06)
-        (id: "bulletin", pos: (x: 50, y: 9), prompt: "Read Bulletin Board", style: Muted,
-         sprite: Some("sprites/dream/bulletin_board.png"),
-         responses: [(effects: [Say("Safety briefing, morale poster, safety briefing. Same as last week.")])]),
-        (id: "fountain", pos: (x: 55, y: 9), prompt: "Get Water", style: Muted,
-         sprite: Some("sprites/dream/water_fountain.png"),
-         responses: [(effects: [Say("I'm not thirsty I just need the caffeine")])]), // human-requested text (2026-04-06)
-        (id: "window", pos: (x: 8, y: 14), prompt: "Look Outside", style: Muted,
-         sprite: Some("sprites/dream/window_view.png"),
-         responses: [(effects: [Say("I know what's out there. That's why I'm in here.")])]),
-        (id: "briefing_room", pos: (x: 45, y: 5), prompt: "Review the Briefing", style: Muted,
-         sprite: Some("sprites/dream/briefing_map.png"),
-         responses: [(effects: [Say("I wrote that briefing. I don't need to read my own work.")])]),
-        // human-requested: the CO line changes with the time of day (2026-04-06)
-        (id: "co_office", pos: (x: 58, y: 5), prompt: "Visit the CO", style: Muted,
-         sprite: Some("sprites/dream/office_door.png"),
+        // The grind. Kell starts here.
+        (id: "work", pos: (x: 57, y: 27), prompt: "Work", priority: 2,
+         sprite: "sprites/dream/desk_pc.png",
          responses: [
-            (when: Some(HourBetween(from: 22.0, to: 6.0)),
-             effects: [Say("The Colonel's asleep. Smart man. Wrong priorities, but smart.")]),
-            (effects: [Say("He's busy; no need to interrupt.")]), // human-requested text (2026-04-06)
-         ]),
-        (id: "medical", pos: (x: 37, y: 14), prompt: "See the Medic", style: Muted,
-         sprite: Some("sprites/dream/medical_cabinet.png"),
-         responses: [(effects: [Say("I'm fine")])]), // human-requested text (2026-04-06)
-        (id: "locker", pos: (x: 40, y: 56), prompt: "Check Your Locker", style: Muted,
-         sprite: Some("sprites/dream/locker.png"),
-         responses: [(effects: [Say("Everything I need is at my desk.")])]),
-        (id: "flagpole", pos: (x: 8, y: 47), prompt: "Step Outside", style: Muted,
-         sprite: Some("sprites/dream/flagpole.png"),
-         responses: [(effects: [Say("The smokers are out there swapping rumors. I deal in data, not gossip.")])]),
-        // human-requested: the guard line changes with the time of day (2026-04-06)
-        (id: "guard_post", pos: (x: 19, y: 3), prompt: "Talk to the Guard", style: Muted,
-         sprite: Some("sprites/dream/exit_gate.png"),
+            (when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1), effects: [
+                Busy(seconds: 4.0, label: "Working"),
+                AddCounter("work_sessions", 1),
+                Say("One more."),
+                PlayCutscene("c2_loop"),
+            ]),
+            (when: Any([FlagSet("need_drink"), FlagSet("need_workout")]), style: Disabled, effects: [Say("Not yet. Can't focus.")]),
+            (effects: [
+                PlayCutscene("work_session"),
+            ]),
+        ]),
+        (id: "desk_photo", pos: (x: 55, y: 27), prompt: "Look at the Photo", style: Muted, priority: 1,
+         sprite: "sprites/dream/photo_frame.png", sprite_scale: 0.5,
          responses: [
-            (when: Some(HourBetween(from: 8.0, to: 12.0)),
-             effects: [Say("Henderson just relieved the night shift. He looks worse than they did.")]),
-            (when: Some(HourBetween(from: 12.0, to: 18.0)),
-             effects: [Say("Henderson's been on gate duty for six hours. At least he gets to sit.")]),
-            (when: Some(HourBetween(from: 18.0, to: 22.0)),
-             effects: [Say("Henderson's been on gate duty for nine hours. At least he gets to sit.")]),
-            (effects: [Say("Dobbs is on gate now. He's reading a paperback. That's regulation-adjacent.")]),
-         ]),
-        (id: "tv", pos: (x: 18, y: 14), prompt: "Watch the News", style: Muted,
-         sprite: Some("sprites/dream/tv_set.png"),
-         responses: [(effects: [Say("CNN's running the same loop they ran six hours ago. Nothing new.")])]),
-        // human-requested: the photo wall line changes on a repeat visit (2026-04-06)
-        (id: "photos", pos: (x: 25, y: 11), prompt: "Look at the Photos", style: Muted,
-         sprite: Some("sprites/dream/photo_frame.png"),
+            (when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 3), effects: [Say("She's in the mountains this month. No signal. That's what she said.")]),
+            (when: TimesSeen(id: "desk_photo", op: Ge, value: 1), effects: [Say("She sends a picture of every wall. I keep meaning to reply.")]),
+            (effects: [Say("Ada, in a hard hat, in front of a wall she poured. She's smiling at the wall.")]),
+        ]),
+        (id: "desk_printout", pos: (x: 59, y: 27), prompt: "Look at the Printout", style: Muted, priority: 1,
+         sprite: "sprites/dream/printer.png", sprite_scale: 0.5,
          responses: [
-            (when: Some(TimesSeen(id: "photos", op: Ge, value: 1)),
-             effects: [Say("I feel like I should feel something here, but I don't.")]), // human-requested text (2026-04-06)
+            (when: TimesSeen(id: "desk_printout", op: Ge, value: 1), effects: [Say("Then they fired me. Kept the constraints.")]),
+            (effects: [Say("Six chat windows. Every one of them says 'We understand the constraints.' I framed it.")]),
+        ]),
+        (id: "sticky_note", pos: (x: 57, y: 29), prompt: "Read the Note", style: Muted,
+         sprite: "sprites/dream/partition.png", sprite_scale: 0.5,
+         responses: [
+            (when: TimesSeen(id: "sticky_note", op: Ge, value: 1), effects: [Say("Still there.")]),
+            (effects: [Say("'Call Ada.' My handwriting. I don't remember writing it.")]),
+        ]),
+        (id: "status_board", pos: (x: 47, y: 17), prompt: "Check the Board", style: Muted,
+         sprite: "sprites/dream/briefing_map.png", sprite_scale: 0.4,
+         responses: [
+            (when: HourBetween(from: 0.0, to: 6.0), effects: [Say("Nobody updates the board at night. Nothing changes at night. That's the theory.")]),
+            (when: TimesSeen(id: "status_board", op: Ge, value: 1), effects: [Say("Third Battalion's marker hasn't moved in nine days.")]),
+            (effects: [Say("The map says we hold the ridge. The map was printed in June.")]),
+        ]),
+        (id: "window", pos: (x: 40, y: 17), prompt: "Look Outside", style: Muted,
+         sprite: "sprites/dream/window_view.png",
+         responses: [
+            (effects: [Say("I know what's out there. That's why I'm in here.")]),
+        ]),
+        // human-requested: the photo wall line changes on a repeat visit (2026-04-06). Near desk_photo: the contrast is the point.
+        (id: "photo_wall", pos: (x: 51, y: 25), prompt: "Look at the Photos", style: Muted,
+         sprite: "sprites/dream/bulletin_board.png", sprite_scale: 0.4,
+         responses: [
+            (when: TimesSeen(id: "photo_wall", op: Ge, value: 1), effects: [Say("I feel like I should feel something here, but I don't.")]), // human-requested text (2026-04-06)
             (effects: [Say("My unit.")]), // human-requested text (2026-04-06)
-         ]),
-        (id: "coffee", pos: (x: 63, y: 44), prompt: "Get Coffee", style: Muted,
-         sprite: Some("sprites/dream/coffee_machine.png"),
-         responses: [(effects: [Say("That machine's been broken since March. Energy drinks are better anyway.")])]),
-
-        // === Outer base ===
-        (id: "bench", pos: (x: 8, y: 50), prompt: "Sit on the Bench", style: Muted,
-         sprite: Some("sprites/dream/bench_outdoor.png"),
-         responses: [(effects: [Say("I don't sit unless there's a screen in front of me.")])]), // human-requested text (2026-04-06)
-        (id: "humvee", pos: (x: 8, y: 58), prompt: "Check the Vehicles", style: Muted,
-         sprite: Some("sprites/dream/humvee.png"),
-         responses: [(effects: [Say("I drive a desk. It gets better mileage.")])]), // human-requested text (2026-04-06)
-        (id: "helicopter", pos: (x: 50, y: 56), prompt: "Look at the Helicopter", style: Muted,
-         sprite: Some("sprites/dream/helicopter.png"),
-         responses: [(effects: [Say("That's transport's problem. My war happens at a keyboard.")])]), // human-requested text (2026-04-06)
-        (id: "scif", pos: (x: 72, y: 5), prompt: "Enter the SCIF", style: Muted,
-         sprite: Some("sprites/dream/scif_door.png"),
-         responses: [(effects: [Say("I have the clearance. I don't have the time.")])]), // human-requested text (2026-04-06)
-        // human-requested: the server room line changes on a repeat visit (2026-04-06)
-        (id: "servers", pos: (x: 85, y: 7), prompt: "Check the Servers", style: Muted,
-         sprite: Some("sprites/dream/server_rack.png"),
+        ]),
+        (id: "vance_desk", pos: (x: 65, y: 31), prompt: "Look at Vance's Desk", style: Muted,
+         sprite: "sprites/dream/desk_pc.png", sprite_scale: 0.35,
          responses: [
-            (when: Some(TimesSeen(id: "servers", op: Ge, value: 1)),
-             effects: [Say("Then I realized that I could heapsort my priorities. Never did it, but knowing was enough.")]), // human-requested text (2026-04-06)
+            (when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1), effects: [Say("A note on Vance's chair. 'Back in 20.' The chair's cold.")]),
+            (effects: [Say("Vance's desk. Twelve sticky notes, all the same word. 'Focus.'")]),
+        ]),
+        (id: "c2_console", pos: (x: 90, y: 26), prompt: "Take the Console", priority: 1,
+         sprite: "sprites/dream/desk_pc.png", sprite_scale: 0.4,
+         responses: [
+            (when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1), prompt: "Take the Console", style: Urgent, effects: [
+                PlayCutscene("c2_loop"),
+            ]),
+            (effects: [Say("Not yet. Harmon has the watch.")]),
+        ]),
+        (id: "big_board", pos: (x: 90, y: 18), prompt: "Read the Big Board", style: Muted,
+         sprite: "sprites/dream/briefing_map.png", sprite_scale: 0.5,
+         responses: [
+            (when: TimesSeen(id: "big_board", op: Ge, value: 1), effects: [Say("Three hundred klicks of coastline. Every klick of it shooting.")]),
+            (effects: [Say("Twelve tankers in the queue. Same twelve as yesterday.")]),
+        ]),
+        (id: "patriot_display", pos: (x: 101, y: 22), prompt: "Check Air Defense", style: Muted,
+         sprite: "sprites/dream/desk_pc.png", sprite_scale: 0.4,
+         responses: [
+            (when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 4), effects: [Say("The system shoots at anything that flies. It doesn't care what anything costs.")]),
+            (effects: [Say("Fourteen interceptors on the board. The number only goes one way.")]),
+        ]),
+        (id: "tv", pos: (x: 26, y: 21), prompt: "Watch the News", style: Muted,
+         sprite: "sprites/dream/tv_set.png", sprite_scale: 0.5,
+         responses: [
+            (when: PersistentFlag("yaac_weapon"), effects: [Say("The strivers thing again. Pete's still upset about it.")]),
+            (when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 3), effects: [Say("They're running the weather on a loop. It's sunny everywhere.")]),
+            (effects: [Say("Same loop they ran six hours ago. Nothing new.")]),
+        ]),
+        (id: "microwave", pos: (x: 30, y: 17), prompt: "Use the Microwave", style: Muted,
+         sprite: "sprites/dream/microwave.png", sprite_scale: 0.4,
+         responses: [
+            (effects: [Say("If I wanted to eat, I'd eat. The vending machine is faster.")]), // human-requested text (2026-04-06)
+        ]),
+        (id: "fridge", pos: (x: 26, y: 17), prompt: "Open the Fridge", style: Muted,
+         sprite: "sprites/dream/locker.png", sprite_scale: 0.35,
+         responses: [
+            (when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 4), effects: [Say("Half the names are crossed out. The food's still here.")]),
+            (effects: [Say("Everything in here has a name on it. Nothing in here has been eaten.")]),
+        ]),
+        (id: "pete_flyer", pos: (x: 35, y: 24), prompt: "Read the Flyer", style: Muted,
+         sprite: "sprites/dream/bulletin_board.png", sprite_scale: 0.3,
+         responses: [
+            (when: TimesSeen(id: "pete_flyer", op: Ge, value: 1), effects: [Say("There's a sign-up sheet. Pete's the only name on it. Twice.")]),
+            (effects: [Say("'WHO BUILT THE PYRAMIDS? NOT WHO YOU THINK. P.' Pete's been busy.")]),
+        ]),
+        // People talk at Kell. He doesn't sit down.
+        (id: "talk", pos: (x: 31, y: 25), prompt: "Sit Down and Talk", style: Muted, priority: 1,
+         sprite: "sprites/dream/couch.png", sprite_scale: 0.45,
+         responses: [
+            (effects: [Say("Not interested.")]), // human-requested text (2026-04-06)
+        ]),
+        (id: "coffee_machine", pos: (x: 34, y: 17), prompt: "Get Coffee", style: Muted,
+         sprite: "sprites/dream/coffee_machine.png", sprite_scale: 0.4,
+         responses: [
+            (effects: [Say("That machine's been broken since March. Energy drinks are better anyway.")]),
+        ]),
+        // The grind: a drink.
+        (id: "energy_drink", pos: (x: 31, y: 29), prompt: "Get Energy Drink", priority: 1,
+         sprite: "sprites/dream/vending_machine.png",
+         responses: [
+            (when: FlagSet("need_drink"), style: Urgent, effects: [
+                Busy(seconds: 3.0, label: "Drinking"),
+                SetCounter("since_drink", 0),
+                ClearFlag("need_drink"),
+                AdvanceClock(0.5),
+                Say("There it is."),
+            ]),
+            (when: FlagSet("need_workout"), style: Disabled, effects: [Say("Not yet. Can't focus.")]),
+            (when: TimesSeen(id: "energy_drink", op: Eq, value: 0), effects: [
+                Busy(seconds: 3.0, label: "Drinking"),
+                SetCounter("since_drink", 0),
+                AdvanceClock(0.5),
+                Say("Breakfast."),
+            ]),
+            (effects: [
+                Busy(seconds: 3.0, label: "Drinking"),
+                SetCounter("since_drink", 0),
+                AdvanceClock(0.5),
+            ]),
+        ]),
+        (id: "vending_selection", pos: (x: 28, y: 29), prompt: "Look at the Machine", style: Muted,
+         sprite: "sprites/dream/vending_machine.png",
+         responses: [
+            (when: TimesSeen(id: "vending_selection", op: Ge, value: 1), effects: [Say("Somebody wrote 'K.F. ONLY' on the slot. Funny.")]),
+            (effects: [Say("Sold out of everything except mine. I've done the math on that.")]),
+        ]),
+        (id: "call_ada", pos: (x: 27, y: 4), prompt: "Call Ada", style: Muted,
+         sprite: "sprites/dream/phone_stand.png", sprite_scale: 0.5,
+         responses: [
+            (effects: [Say("I miss her, but I can't afford the distraction")]), // human-requested text (2026-04-06)
+        ]),
+        (id: "comms_log", pos: (x: 31, y: 8), prompt: "Read the Call Log", style: Muted,
+         sprite: "sprites/dream/desk_pc.png", sprite_scale: 0.3,
+         responses: [
+            (when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 2), effects: [Say("Ada called the duty desk twice this week. I'll call her when this is over.")]),
+            (effects: [Say("Morale calls are capped at fifteen minutes. Mine are capped at zero. Saves time.")]),
+        ]),
+        (id: "briefing_room", pos: (x: 40, y: 3), prompt: "Review the Briefing", style: Muted,
+         sprite: "sprites/dream/briefing_map.png",
+         responses: [
+            (effects: [Say("I wrote that briefing. I don't need to read my own work.")]),
+        ]),
+        (id: "briefing_whiteboard", pos: (x: 45, y: 4), prompt: "Look at the Whiteboard", style: Muted,
+         sprite: "sprites/dream/bulletin_board.png", sprite_scale: 0.4,
+         responses: [
+            (when: TimesSeen(id: "briefing_whiteboard", op: Ge, value: 1), effects: [Say("It's a good cat. I'm not erasing it.")]),
+            (effects: [Say("Somebody drew a cat on the Strait. Somebody always draws a cat.")]),
+        ]),
+        // human-requested: the CO line changes with the time of day (2026-04-06)
+        (id: "co_office", pos: (x: 52, y: 10), prompt: "Visit the CO", style: Muted,
+         sprite: "sprites/dream/co_door.png", sprite_scale: 0.4,
+         responses: [
+            (when: HourBetween(from: 22.0, to: 6.0), effects: [Say("The Colonel's asleep. Smart man. Wrong priorities, but smart.")]), // human-requested text (2026-04-06)
+            (effects: [Say("He's busy; no need to interrupt.")]), // human-requested text (2026-04-06)
+        ]),
+        (id: "co_commendation", pos: (x: 49, y: 3), prompt: "Look at the Commendation", style: Muted,
+         sprite: "sprites/dream/medal_frame.png", sprite_scale: 0.5,
+         responses: [
+            (when: TimesSeen(id: "co_commendation", op: Ge, value: 1), effects: [Say("He dusts it. I've seen him.")]),
+            (effects: [Say("Bronze Star. A war we won. It's from before this one.")]),
+        ]),
+        (id: "scif", pos: (x: 63, y: 12), prompt: "Enter the SCIF", style: Muted,
+         sprite: "sprites/dream/doorframe_u_scif.png", sprite_scale: 0.5,
+         responses: [
+            (effects: [Say("I have the clearance. I don't have the time.")]), // human-requested text (2026-04-06)
+        ]),
+        (id: "scif_summary", pos: (x: 66, y: 4), prompt: "Read the Daily Summary", style: Muted,
+         sprite: "sprites/dream/letter_envelope.png", sprite_scale: 0.3,
+         responses: [
+            (when: TimesSeen(id: "scif_summary", op: Ge, value: 1), effects: [Say("Somebody has to.")]),
+            (effects: [Say("Today's classified summary. I wrote the parts that say we're winning.")]),
+        ]),
+        // human-requested: the server room line changes on a repeat visit (2026-04-06)
+        (id: "check_servers", pos: (x: 86, y: 9), prompt: "Check the Servers", style: Muted,
+         sprite: "sprites/dream/server_rack.png", sprite_scale: 0.45,
+         responses: [
+            (when: TimesSeen(id: "check_servers", op: Ge, value: 1), effects: [Say("Then I realized that I could heapsort my priorities. Never did it, but knowing was enough.")]), // human-requested text (2026-04-06)
             (effects: [Say("I used to come here when I felt overwhelmed. I'd spend my break just watching the lights blinking.")]), // human-requested text (2026-04-06)
-         ]),
-        (id: "microwave", pos: (x: 20, y: 11), prompt: "Use the Microwave", style: Muted,
-         sprite: Some("sprites/dream/microwave.png"),
-         responses: [(effects: [Say("If I wanted to eat, I'd eat. The vending machine is faster.")])]), // human-requested text (2026-04-06)
-        (id: "supplies", pos: (x: 87, y: 26), prompt: "Grab Supplies", style: Muted,
-         sprite: Some("sprites/dream/supply_shelf.png"),
-         responses: [(effects: [Say("I don't need anything that comes in a box.")])]), // human-requested text (2026-04-06)
-        (id: "chapel", pos: (x: 87, y: 35), prompt: "Sit and Reflect", style: Muted,
-         sprite: Some("sprites/dream/chapel_pew.png"),
-         responses: [(effects: [Say("We've built wonders. There are Gods everywhere. Sometimes I think that it's the most religious who are the real atheists.")])]), // human-requested text (2026-04-06)
-        (id: "pool", pos: (x: 23, y: 47), prompt: "Play Pool", style: Muted,
-         sprite: Some("sprites/dream/pool_table.png"),
-         responses: [(effects: [Say("I don't play games that don't have a win condition.")])]), // human-requested text (2026-04-06)
-        (id: "arcade", pos: (x: 17, y: 44), prompt: "Play the Arcade", style: Muted,
-         sprite: Some("sprites/dream/arcade_cabinet.png"),
-         responses: [(effects: [Say("Waste of quarters.")])]), // human-requested text (2026-04-06)
-        (id: "laundry", pos: (x: 36, y: 47), prompt: "Do Laundry", style: Muted,
-         sprite: Some("sprites/dream/washing_machine.png"),
-         responses: [(effects: [Say("Same uniform every day. It's fine.")])]), // human-requested text (2026-04-06)
-        (id: "menu_board", pos: (x: 71, y: 48), prompt: "Read the Menu Board", style: Muted,
-         sprite: Some("sprites/dream/menu_board.png"),
-         responses: [(effects: [Say("Chicken, steak, or mystery. Same answer: not hungry.")])]), // human-requested text (2026-04-06)
-        (id: "mess_table", pos: (x: 65, y: 53), prompt: "Sit with the Others", style: Muted,
-         sprite: Some("sprites/dream/mess_table.png"),
-         responses: [(effects: [Say("They talk about home. I don't want to think about home.")])]), // human-requested text (2026-04-06)
-        (id: "letter", pos: (x: 80, y: 60), prompt: "Read Someone's Letter", style: Muted,
-         sprite: Some("sprites/dream/letter_envelope.png"),
-         responses: [(effects: [Say("That's not mine to read. And I don't want to.")])]), // human-requested text (2026-04-06)
-        (id: "track", pos: (x: 8, y: 54), prompt: "Go for a Run", style: Muted,
-         marker: Some((color: (0.4, 0.6, 0.3), label: "[TRACK]")),
-         responses: [(effects: [Say("I get my exercise in the gym. Controlled. Efficient. Done.")])]), // human-requested text (2026-04-06)
+        ]),
+        (id: "interface_rack", pos: (x: 102, y: 6), prompt: "Look at the Last Rack", style: Muted,
+         sprite: "sprites/dream/server_rack.png", sprite_scale: 0.45,
+         responses: [
+            (when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 5), effects: [Say("The lights are blinking faster. Everyone's asking it something.")]),
+            (when: TimesSeen(id: "interface_rack", op: Ge, value: 1), effects: [Say("I left the off switch on a whiteboard in a lab. Somebody's probably erased it.")]),
+            (effects: [Say("This one runs my protocol. Every model they use still answers to it.")]),
+        ]),
+        (id: "medical", pos: (x: 84, y: 56), prompt: "See the Medic", style: Muted,
+         sprite: "sprites/dream/locker.png", sprite_scale: 0.35,
+         responses: [
+            (effects: [Say("I'm fine")]), // human-requested text (2026-04-06)
+        ]),
+        (id: "medical_sign", pos: (x: 91, y: 55), prompt: "Read the Sign", style: Muted,
+         sprite: "sprites/dream/bulletin_board.png", sprite_scale: 0.3,
+         responses: [
+            (effects: [Say("Walk-in hours cut. Mental health by appointment. Next appointment, September.")]),
+        ]),
+        (id: "medical_scale", pos: (x: 97, y: 57), prompt: "Step on the Scale", style: Muted,
+         sprite: "sprites/dream/medical_scale.png", sprite_scale: 0.5,
+         responses: [
+            (effects: [Say("No.")]),
+        ]),
+        (id: "storage", pos: (x: 48, y: 56), prompt: "Check the Armory", style: Muted,
+         sprite: "sprites/dream/ammo_crates.png", sprite_scale: 0.5,
+         responses: [
+            (effects: [Say("My code is my weapon")]), // human-requested text (2026-04-06)
+        ]),
+        (id: "supplies", pos: (x: 57, y: 56), prompt: "Grab Supplies", style: Muted,
+         sprite: "sprites/dream/shelf.png", sprite_scale: 0.5,
+         responses: [
+            (effects: [Say("I don't need anything that comes in a box.")]), // human-requested text (2026-04-06)
+        ]),
+        (id: "sit_and_reflect", pos: (x: 69, y: 58), prompt: "Sit and Reflect", style: Muted,
+         sprite: "sprites/dream/chapel_pew.png", sprite_scale: 0.4,
+         responses: [
+            (effects: [Say("We've built wonders. There are Gods everywhere. Sometimes I think that it's the most religious who are the real atheists.")]), // human-requested text (2026-04-06)
+        ]),
+        (id: "prayer_box", pos: (x: 75, y: 56), prompt: "Look at the Prayer Box", style: Muted,
+         sprite: "sprites/dream/letter_envelope.png", sprite_scale: 0.3,
+         responses: [
+            (when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 7), effects: [Say("A note on the pulpit. 'Gone ahead. Back Tuesday. L.'")]),
+            (effects: [Say("Full. They emptied it Tuesday. It's full.")]),
+        ]),
+        (id: "memorial_wall", pos: (x: 63, y: 55), prompt: "Look at the Wall", style: Muted,
+         sprite: "sprites/dream/memorial_wall.png", sprite_scale: 0.5,
+         responses: [
+            (when: TimesSeen(id: "memorial_wall", op: Ge, value: 1), effects: [Say("They planned for more. Somebody always plans for more.")]),
+            (effects: [Say("Names. Somebody left room at the bottom.")]),
+        ]),
+        (id: "pool", pos: (x: 66, y: 44), prompt: "Play Pool", style: Muted,
+         sprite: "sprites/dream/pool_table.png", sprite_scale: 0.5,
+         responses: [
+            (effects: [Say("I don't play games that don't have a win condition.")]), // human-requested text (2026-04-06)
+        ]),
+        (id: "arcade", pos: (x: 75, y: 43), prompt: "Play the Arcade", style: Muted,
+         sprite: "sprites/dream/arcade_cabinet.png", sprite_scale: 0.4,
+         responses: [
+            (effects: [Say("Waste of quarters.")]), // human-requested text (2026-04-06)
+        ]),
+        (id: "board_game", pos: (x: 70, y: 47), prompt: "Look at the Board Game", style: Muted,
+         sprite: "sprites/dream/risk_table.png", sprite_scale: 0.5,
+         responses: [
+            (when: TimesSeen(id: "board_game", op: Ge, value: 1), effects: [Say("Nobody's finished a game since spring.")]),
+            (effects: [Say("Risk. Half the pieces are missing. The half that's left is winning.")]),
+        ]),
+        (id: "card_table", pos: (x: 75, y: 47), prompt: "Look at the Card Game", style: Muted,
+         sprite: "sprites/dream/card_table.png", sprite_scale: 0.5,
+         responses: [
+            (effects: [Say("Spades. They deal me in out of habit. I say no out of habit.")]),
+        ]),
+        (id: "laundry", pos: (x: 37, y: 56), prompt: "Do Laundry", style: Muted,
+         sprite: "sprites/dream/washer.png", sprite_scale: 0.5,
+         responses: [
+            (effects: [Say("Same uniform every day. It's fine.")]), // human-requested text (2026-04-06)
+        ]),
+        (id: "lost_and_found", pos: (x: 41, y: 57), prompt: "Check Lost and Found", style: Muted,
+         sprite: "sprites/dream/lost_found_box.png", sprite_scale: 0.5,
+         responses: [
+            (effects: [Say("A PT shirt. 'PETE' in marker on the collar, the hem and both sleeves. He says they're watching.")]),
+        ]),
+        (id: "locker_room", pos: (x: 27, y: 56), prompt: "Check Your Locker", style: Muted,
+         sprite: "sprites/dream/locker.png", sprite_scale: 0.4,
+         responses: [
+            (effects: [Say("Everything I need is at my desk.")]),
+        ]),
+        (id: "kell_locker", pos: (x: 31, y: 58), prompt: "Open Kell's Locker", style: Muted,
+         sprite: "sprites/dream/locker.png", sprite_scale: 0.4,
+         responses: [
+            (when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 4), effects: [Say("I opened it. She drew a floor plan. A room under a mountain, two chairs. 'If it comes to it.'")]),
+            (when: TimesSeen(id: "kell_locker", op: Ge, value: 1), effects: [Say("When this is over.")]),
+            (effects: [Say("Dress blues, still in the plastic. A letter from Ada. I'll read it when this is over.")]),
+        ]),
+        // The grind: a workout.
+        (id: "work_out", pos: (x: 29, y: 44), prompt: "Work Out", priority: 1,
+         sprite: "sprites/dream/gym_rack.png", sprite_scale: 0.45,
+         responses: [
+            (when: FlagSet("need_workout"), style: Urgent, effects: [
+                Busy(seconds: 4.0, label: "Working out"),
+                SetCounter("since_workout", 0),
+                ClearFlag("need_workout"),
+                AdvanceClock(1.0),
+                Say("Fine. Twenty minutes."),
+            ]),
+            (when: FlagSet("need_drink"), style: Disabled, effects: [Say("Not yet. Can't focus.")]),
+            (effects: [
+                Busy(seconds: 4.0, label: "Working out"),
+                SetCounter("since_workout", 0),
+                AdvanceClock(1.0),
+            ]),
+        ]),
+        (id: "pr_board", pos: (x: 35, y: 42), prompt: "Read the Record Board", style: Muted,
+         sprite: "sprites/dream/bulletin_board.png", sprite_scale: 0.35,
+         responses: [
+            (when: TimesSeen(id: "pr_board", op: Ge, value: 1), effects: [Say("Somebody added 'DELTA' next to Pete's name and crossed it out. Pete's handwriting, both times.")]),
+            (effects: [Say("Pete's numbers. Every one circled. Mine aren't on there. I don't compete. I maintain.")]),
+        ]),
+        (id: "gym_mirror", pos: (x: 38, y: 46), prompt: "Look in the Mirror", style: Muted,
+         sprite: "sprites/dream/mirror.png", sprite_scale: 0.5,
+         responses: [
+            (effects: [Say("It doesn't tell me anything I need.")]),
+        ]),
+        (id: "eat", pos: (x: 52, y: 42), prompt: "Eat Something", style: Muted, priority: 1,
+         sprite: "sprites/dream/chow_line.png", sprite_scale: 0.5,
+         responses: [
+            (effects: [Say("I'm not hungry")]), // human-requested text (2026-04-06)
+        ]),
+        (id: "menu_board", pos: (x: 45, y: 42), prompt: "Read the Menu Board", style: Muted,
+         sprite: "sprites/dream/menu_board.png", sprite_scale: 0.4,
+         responses: [
+            (effects: [Say("Chicken, steak, or mystery. Same answer: not hungry.")]), // human-requested text (2026-04-06)
+        ]),
+        (id: "sit_with_others", pos: (x: 49, y: 47), prompt: "Sit with the Others", style: Muted,
+         sprite: "sprites/dream/mess_table.png", sprite_scale: 0.5,
+         responses: [
+            (effects: [Say("They talk about home. I don't want to think about home.")]), // human-requested text (2026-04-06)
+        ]),
+        (id: "hot_sauce", pos: (x: 58, y: 47), prompt: "Look at the Hot Sauce", style: Muted,
+         sprite: "sprites/dream/mess_table_sauce.png", sprite_scale: 0.5,
+         responses: [
+            (effects: [Say("'DO NOT TAKE. THIS MEANS YOU. P.' There's a lock on it.")]),
+        ]),
+        (id: "sleep", pos: (x: 83, y: 44), prompt: "Sleep", style: Muted,
+         sprite: "sprites/dream/bunk_bed.png", sprite_scale: 0.4,
+         responses: [
+            (effects: [Say("Plenty of time when I'm dead.")]), // human-requested text (2026-04-06)
+        ]),
+        (id: "read_letter", pos: (x: 97, y: 47), prompt: "Read Someone's Letter", style: Muted,
+         sprite: "sprites/dream/letter_envelope.png", sprite_scale: 0.3,
+         responses: [
+            (effects: [Say("That's not mine to read. And I don't want to.")]), // human-requested text (2026-04-06)
+        ]),
+        (id: "kell_bunk", pos: (x: 87, y: 47), prompt: "Look at Kell's Bunk", style: Muted,
+         sprite: "sprites/dream/bunk_bed.png", sprite_scale: 0.4,
+         responses: [
+            (when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 2), effects: [Say("Still made. Which Tuesday.")]),
+            (effects: [Say("Made. Corners tight. I haven't been in it since Tuesday.")]),
+        ]),
+        (id: "rex_bunk", pos: (x: 91, y: 44), prompt: "Look at Harmon's Bunk", style: Muted,
+         sprite: "sprites/dream/bunk_bed.png", sprite_scale: 0.4,
+         responses: [
+            (effects: [Say("A paperback on the pillow. He reads about wars that ended.")]),
+        ]),
+        (id: "courtyard", pos: (x: 21, y: 26), prompt: "Step Outside", style: Muted,
+         sprite: "sprites/dream/doorframe_v_exit.png", sprite_scale: 0.5,
+         responses: [
+            (effects: [Say("The smokers are out there swapping rumors. I deal in data, not gossip.")]),
+        ]),
+        (id: "bench", pos: (x: 16, y: 31), prompt: "Sit on the Bench", style: Muted,
+         sprite: "sprites/dream/bench.png", sprite_scale: 0.5,
+         responses: [
+            (effects: [Say("I don't sit unless there's a screen in front of me.")]), // human-requested text (2026-04-06)
+        ]),
+        (id: "run", pos: (x: 10, y: 15), prompt: "Go for a Run", style: Muted,
+         sprite: "sprites/dream/track_sign.png", sprite_scale: 0.5,
+         responses: [
+            (effects: [Say("I get my exercise in the gym. Controlled. Efficient. Done.")]), // human-requested text (2026-04-06)
+        ]),
+        (id: "flagpole", pos: (x: 6, y: 20), prompt: "Look at the Flag", style: Muted,
+         sprite: "sprites/dream/flagpole.png", sprite_scale: 0.5,
+         responses: [
+            (when: TimesSeen(id: "flagpole", op: Ge, value: 1), effects: [Say("It's been at half-staff so long the rope's faded at that height.")]),
+            (effects: [Say("Half-staff again. I stopped asking who.")]),
+        ]),
+        (id: "bulletin_board", pos: (x: 19, y: 22), prompt: "Read Bulletin Board", style: Muted,
+         sprite: "sprites/dream/bulletin_board.png", sprite_scale: 0.4,
+         responses: [
+            (when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 5), effects: [Say("New sheet. 'Pump house hours: 0600 to 2200. All personnel welcome.'")]),
+            (effects: [Say("Safety briefing, morale poster, safety briefing. Same as last week.")]),
+        ]),
+        (id: "water_fountain", pos: (x: 19, y: 33), prompt: "Get Water", style: Muted,
+         sprite: "sprites/dream/fountain.png", sprite_scale: 0.5,
+         responses: [
+            (effects: [Say("I'm not thirsty I just need the caffeine")]), // human-requested text (2026-04-06)
+        ]),
+        (id: "vehicles", pos: (x: 7, y: 44), prompt: "Check the Vehicles", style: Muted,
+         sprite: "sprites/dream/humvee.png", sprite_scale: 0.5,
+         responses: [
+            (effects: [Say("I drive a desk. It gets better mileage.")]), // human-requested text (2026-04-06)
+        ]),
+        (id: "fuel_sign", pos: (x: 17, y: 42), prompt: "Read the Fuel Sign", style: Muted,
+         sprite: "sprites/dream/bulletin_board.png", sprite_scale: 0.3,
+         responses: [
+            (effects: [Say("Fuel restricted to official use. Nothing on this base is unofficial anymore.")]),
+        ]),
+        (id: "helicopter", pos: (x: 9, y: 56), prompt: "Look at the Helicopter", style: Muted,
+         sprite: "sprites/dream/helicopter.png", sprite_scale: 0.5,
+         responses: [
+            (effects: [Say("That's transport's problem. My war happens at a keyboard.")]), // human-requested text (2026-04-06)
+        ]),
+        (id: "leave_base", pos: (x: 2, y: 6), prompt: "Leave the Base", style: Muted,
+         sprite: "sprites/dream/gate_barrier.png", sprite_scale: 0.5,
+         responses: [
+            (effects: [Say("The war doesn't pause because I want fresh air.")]),
+        ]),
+        // human-requested: the guard line changes with the time of day (2026-04-06)
+        (id: "guard_post", pos: (x: 14, y: 4), prompt: "Talk to the Guard", style: Muted,
+         sprite: "sprites/dream/guard_booth.png", sprite_scale: 0.5,
+         responses: [
+            (when: HourBetween(from: 8.0, to: 12.0), effects: [Say("Henderson just relieved the night shift. He looks worse than they did.")]), // human-requested text (2026-04-06)
+            (when: HourBetween(from: 12.0, to: 18.0), effects: [Say("Henderson's been on gate duty for six hours. At least he gets to sit.")]), // human-requested text (2026-04-06)
+            (when: HourBetween(from: 18.0, to: 22.0), effects: [Say("Henderson's been on gate duty for nine hours. At least he gets to sit.")]), // human-requested text (2026-04-06)
+            (effects: [Say("Dobbs is on gate now. He's reading a paperback. That's regulation-adjacent.")]), // human-requested text (2026-04-06)
+        ]),
+        (id: "patriot_launchers", pos: (x: 17, y: 73), prompt: "Look at the Battery", style: Muted,
+         sprite: "sprites/dream/patriot_radar.png", sprite_scale: 0.5,
+         responses: [
+            (when: TimesSeen(id: "patriot_launchers", op: Ge, value: 1), effects: [Say("Bell talks to them. I've heard her.")]),
+            (effects: [Say("Four launchers. Fourteen shots between them. The resupply was due last month.")]),
+        ]),
+        (id: "hangar_bay", pos: (x: 42, y: 70), prompt: "Look in the Rebuild Bay", style: Muted,
+         sprite: "sprites/dream/drone_airframe.png", sprite_scale: 0.5,
+         responses: [
+            (when: TimesSeen(id: "hangar_bay", op: Ge, value: 1), effects: [Say("Pruitt numbers them. These are eleven and twelve.")]),
+            (effects: [Say("Two airframes on the stands. Built out of four that crashed.")]),
+        ]),
+        (id: "pump_house", pos: (x: 80, y: 69), prompt: "Look in the Pump House", style: Muted,
+         sprite: "sprites/dream/pump.png", sprite_scale: 0.5,
+         responses: [
+            (when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 5), effects: [
+                Say("There's a bench in there now. Warm light. A second door."),
+                Say("Not interested."), // human-requested text (2026-04-06)
+            ]),
+            (effects: [Say("Engineers in and out all week. Nobody will say what they're installing.")]),
+        ]),
+        (id: "river", pos: (x: 60, y: 76), prompt: "Look at the River", style: Muted,
+         sprite: "sprites/dream/river_gauge.png", sprite_scale: 0.5,
+         responses: [
+            (when: TimesSeen(id: "river", op: Ge, value: 1), effects: [Say("Somebody's going to pull something out of there someday.")]),
+            (effects: [Say("The Millstone. Brown and slow. I've never once looked at it.")]),
+        ]),
     ],
 
+    // People talk at Kell; he answers in a word or not at all. People rank
+    // below props (priority -1): beside a prop, F uses the prop; step closer to
+    // talk. Hint owners say their hint first (vague before Rex has given it,
+    // explicit after; words from assets/data/strait_hints.ron), then their
+    // other lines in turn, then the hint again.
     npcs: [
-        // Rex stands at Kell's desk for the opening conversation, then walks to
-        // the break room and stays. He is a person here, never a unit.
-        (id: "rex", name: "Lt. Rex Harmon", portrait: "portrait_rex_human",
-         sprite: Some("sprites/heroes/rex_harmon_idle.png"), sprite_scale: 0.4,
-         home: (x: 49, y: 31), radius: 2,
+        // Kell's colleague, the next desk. Gives the main hint at every wake.
+        (id: "rex", name: "Lt. Rex Harmon", home: (x: 61, y: 28), priority: -1,
+         sprite: "sprites/heroes/rex_harmon_idle.png", sprite_scale: 0.4,
+         portrait: "portrait_rex_human",
+         present: Not(HourBetween(from: 20.0, to: 22.0)),
          talk: [
-            (when: Some(Counter(name: "work_sessions", op: Ge, value: 12)), effects: [Dialogue([
-                (speaker: "Lt. Rex Harmon", text: "You look like hell, Kell."),
-                (speaker: "Cmdr. Kell Fisher", text: "I look like a man who's winning."),
-            ])]),
-            (when: Some(TimesSeen(id: "rex", op: Ge, value: 1)), effects: [Dialogue([
-                (speaker: "Lt. Rex Harmon", text: "Still here. Go back to your desk, Kell. You're going to anyway."),
-            ])]),
-            (effects: [Dialogue([
-                (speaker: "Lt. Rex Harmon", text: "I'm on break. Real break. You should try it."),
-                (speaker: "Cmdr. Kell Fisher", text: "Not interested."),
-            ])]),
-         ]),
-
-        // People rank below props (priority -1): standing equally close to a
-        // prop and to someone beside it, F uses the prop. Walk up to talk.
-        // Gate guards swap at 22:00.
-        (id: "henderson", name: "Cpl. Henderson", color: Some((0.36, 0.42, 0.30)), home: (x: 21, y: 4), priority: -1,
-         present: Some(HourBetween(from: 6.0, to: 22.0)),
-         talk: [(effects: [SayAs(who: "henderson", text: "Gate's quiet, sir. Gate's always quiet.")])]),
-        (id: "dobbs", name: "Pvt. Dobbs", color: Some((0.36, 0.42, 0.30)), home: (x: 21, y: 5), priority: -1,
-         present: Some(HourBetween(from: 22.0, to: 6.0)),
-         talk: [(effects: [SayAs(who: "dobbs", text: "Page two hundred, sir. The butler did it.")])]),
-
-        (id: "medic", name: "Doc Alvarez", color: Some((0.85, 0.85, 0.85)), home: (x: 36, y: 15), priority: -1,
-         movement: Wander(radius: 2),
+            (when: All([PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1), TimesSeen(id: "rex", op: Eq, value: 0)]), effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Eq, value: 1), then: [Dialogue([(speaker: "Lt. Rex Harmon", text: "Your birds flew right over the shore. Whatever sank those tankers was standing on it. Bomb the beach. And the trucks that fired the missiles. You had airstrikes all night.")])], otherwise: [If(when: PersistentCounter(name: "dream_strait.failures", op: Eq, value: 2), then: [Dialogue([(speaker: "Lt. Rex Harmon", text: "You sailed them into a shore that was still shooting. Hold them in port till it goes quiet. Then send them all.")])], otherwise: [If(when: PersistentCounter(name: "dream_strait.failures", op: Eq, value: 3), then: [Dialogue([(speaker: "Lt. Rex Harmon", text: "The battery shot at everything that came over. Including the cheap stuff. Then the missiles came.")])], otherwise: [If(when: PersistentCounter(name: "dream_strait.failures", op: Eq, value: 4), then: [Dialogue([(speaker: "Lt. Rex Harmon", text: "The suicide drones went for the base and the battery shot itself empty. Leave three birds at home.")])], otherwise: [If(when: PersistentCounter(name: "dream_strait.failures", op: Eq, value: 5), then: [Dialogue([(speaker: "Lt. Rex Harmon", text: "You sent them in one at a time. Like Vance did. One AA site can kill one bird. It can't hold three. And Pruitt's got birds in the bay. Ask him.")])], otherwise: [Dialogue([(speaker: "Lt. Rex Harmon", text: "Soldiers on the beach. Launchers when they set up. Spend the airstrikes. Hold the convoy till the shore's quiet. Patriots for missiles. Three birds at home. Threes against the AA. Rebuild what you lose.")])])])])])]),
+            ]),
+            (when: All([PersistentCounter(name: "dream_strait.failures", op: Ge, value: 4), TimesSeen(id: "rex", op: Eq, value: 1)]), effects: [SayAs(who: "rex", text: "Half the night shift put in for leave this week. All approved. Nobody approves leave.")]),
+            (when: All([PersistentCounter(name: "dream_strait.failures", op: Ge, value: 2), TimesSeen(id: "rex", op: Eq, value: 1)]), effects: [SayAs(who: "rex", text: "You keep looking at me like I already said something.")]),
+            (when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1), effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Eq, value: 1), then: [Dialogue([(speaker: "Lt. Rex Harmon", text: "Your birds flew right over the shore. Whatever sank those tankers was standing on it. Bomb the beach. And the trucks that fired the missiles. You had airstrikes all night.")])], otherwise: [If(when: PersistentCounter(name: "dream_strait.failures", op: Eq, value: 2), then: [Dialogue([(speaker: "Lt. Rex Harmon", text: "You sailed them into a shore that was still shooting. Hold them in port till it goes quiet. Then send them all.")])], otherwise: [If(when: PersistentCounter(name: "dream_strait.failures", op: Eq, value: 3), then: [Dialogue([(speaker: "Lt. Rex Harmon", text: "The battery shot at everything that came over. Including the cheap stuff. Then the missiles came.")])], otherwise: [If(when: PersistentCounter(name: "dream_strait.failures", op: Eq, value: 4), then: [Dialogue([(speaker: "Lt. Rex Harmon", text: "The suicide drones went for the base and the battery shot itself empty. Leave three birds at home.")])], otherwise: [If(when: PersistentCounter(name: "dream_strait.failures", op: Eq, value: 5), then: [Dialogue([(speaker: "Lt. Rex Harmon", text: "You sent them in one at a time. Like Vance did. One AA site can kill one bird. It can't hold three. And Pruitt's got birds in the bay. Ask him.")])], otherwise: [Dialogue([(speaker: "Lt. Rex Harmon", text: "Soldiers on the beach. Launchers when they set up. Spend the airstrikes. Hold the convoy till the shore's quiet. Patriots for missiles. Three birds at home. Threes against the AA. Rebuild what you lose.")])])])])])]),
+            ]),
+            (when: TimesSeen(id: "rex", op: Eq, value: 1), effects: [
+                Dialogue([
+                    (speaker: "Lt. Rex Harmon", text: "You ever miss the lab?"),
+                    (speaker: "Cmdr. Kell Fisher", text: "They fired me."),
+                    (speaker: "Lt. Rex Harmon", text: "That's not what I asked."),
+                ]),
+            ]),
+            (when: HourBetween(from: 6.0, to: 12.0), effects: [
+                Dialogue([
+                    (speaker: "Lt. Rex Harmon", text: "You eat today?"),
+                    (speaker: "Cmdr. Kell Fisher", text: "I'm not hungry"), // human-requested text (2026-04-06)
+                ]),
+            ]),
+            (when: HourBetween(from: 12.0, to: 20.0), effects: [SayAs(who: "rex", text: "Ada called the duty desk. I said you were in a meeting. You're always in a meeting.")]),
+            (when: HourBetween(from: 22.0, to: 2.0), effects: [SayAs(who: "rex", text: "Go to bed, Kell. I'll wake you if the war ends.")]),
+            (effects: [Say("Asleep on his arms. Somebody should be.")]),
+        ]),
+        (id: "rex_court", name: "Lt. Rex Harmon", home: (x: 14, y: 30), priority: -1,
+         sprite: "sprites/heroes/rex_harmon_idle.png", sprite_scale: 0.4,
+         portrait: "portrait_rex_human",
+         present: HourBetween(from: 20.0, to: 22.0),
          talk: [
-            (when: Some(Counter(name: "work_sessions", op: Ge, value: 10)),
-             effects: [SayAs(who: "medic", text: "Your hands are shaking, Commander.")]),
-            (effects: [SayAs(who: "medic", text: "Hydrate. Water. Not that green stuff.")]),
-         ]),
-        (id: "gym_rat", name: "Sgt. Okoye", color: Some((0.30, 0.35, 0.28)), home: (x: 22, y: 57), priority: -1,
-         movement: Wander(radius: 2),
-         talk: [(effects: [SayAs(who: "gym_rat", text: "Another set, sir? You're up to a lot of sets.")])]),
-        (id: "cook", name: "Cpl. Matsuda", color: Some((0.92, 0.92, 0.88)), home: (x: 69, y: 51), priority: -1,
-         movement: Wander(radius: 2),
-         talk: [(effects: [SayAs(who: "cook", text: "Saved you a plate. Third one this week.")])]),
-        (id: "sleeper", name: "LCpl. Reyes", color: Some((0.36, 0.42, 0.30)), home: (x: 86, y: 49), priority: -1,
-         talk: [(effects: [SayAs(who: "sleeper", text: "Zzz.")])]),
-        (id: "tv_watcher", name: "PFC Byrne", color: Some((0.36, 0.42, 0.30)), home: (x: 19, y: 16), priority: -1,
-         talk: [(effects: [SayAs(who: "tv_watcher", text: "Same loop, sir. I keep hoping.")])]),
-        (id: "runner", name: "Lt. Park", color: Some((0.30, 0.36, 0.40)), home: (x: 50, y: 9), priority: -1,
-         movement: Route(points: [(x: 20, y: 9), (x: 88, y: 9)], pause: Some(1.0)),
-         talk: [(effects: [SayAs(who: "runner", text: "Can't stop, sir. Message for the CO.")])]),
-        (id: "aide", name: "SSgt. Vance", color: Some((0.30, 0.36, 0.40)), home: (x: 58, y: 6), priority: -1,
-         talk: [(effects: [SayAs(who: "aide", text: "The Colonel's in a call. The Colonel is always in a call.")])]),
-        (id: "corridor", name: "Pvt. Kim", color: Some((0.36, 0.42, 0.30)), home: (x: 30, y: 41), priority: -1,
-         movement: Route(points: [(x: 18, y: 41), (x: 76, y: 41)], pause: Some(2.0)),
-         talk: [(effects: [SayAs(who: "corridor", text: "Morning, sir. Or night. Hard to tell in here.")])]),
-        (id: "chaplain", name: "Chaplain Moore", color: Some((0.15, 0.15, 0.18)), home: (x: 86, y: 37), priority: -1,
-         talk: [(effects: [SayAs(who: "chaplain", text: "Door's always open, Commander. Even for you.")])]),
-        (id: "smoker_1", name: "Cpl. Dunn", color: Some((0.36, 0.42, 0.30)), home: (x: 6, y: 47), priority: -1,
-         movement: Wander(radius: 1),
-         talk: [(effects: [SayAs(who: "smoker_1", text: "Heard Third Battalion's getting pulled back. Don't quote me.")])]),
-        (id: "smoker_2", name: "LCpl. Haas", color: Some((0.36, 0.42, 0.30)), home: (x: 10, y: 49), priority: -2,
-         movement: Wander(radius: 1),
-         talk: [(effects: [SayAs(who: "smoker_2", text: "Want one? No. Course not.")])]),
-        (id: "mechanic", name: "Sgt. Petrov", color: Some((0.45, 0.40, 0.30)), home: (x: 10, y: 58), priority: -1,
-         movement: Wander(radius: 2),
-         talk: [(effects: [SayAs(who: "mechanic", text: "Humvee three needs a part we stopped making.")])]),
-        (id: "analyst", name: "Lt. Osei", color: Some((0.30, 0.36, 0.40)), home: (x: 72, y: 6), priority: -1,
-         talk: [(effects: [SayAs(who: "analyst", text: "Your intercepts were right again, sir. Nobody upstairs read them.")])]),
-        (id: "tech", name: "Spc. Lindqvist", color: Some((0.30, 0.36, 0.40)), home: (x: 83, y: 5), priority: -1,
-         movement: Wander(radius: 2),
-         talk: [(effects: [SayAs(who: "tech", text: "Rack nine runs hot. Like you, sir.")])]),
-        (id: "pool_player", name: "PFC Ortiz", color: Some((0.36, 0.42, 0.30)), home: (x: 24, y: 49), priority: -1,
-         movement: Wander(radius: 1),
-         talk: [(effects: [SayAs(who: "pool_player", text: "Eight ball, corner pocket. You in, sir? Didn't think so.")])]),
-        (id: "launderer", name: "Pvt. Shaw", color: Some((0.36, 0.42, 0.30)), home: (x: 35, y: 45), priority: -1,
-         talk: [(effects: [SayAs(who: "launderer", text: "Lost a sock. Third war, same sock.")])]),
-        (id: "diner_1", name: "Cpl. Nguyen", color: Some((0.36, 0.42, 0.30)), home: (x: 63, y: 52), priority: -1,
-         talk: [(effects: [SayAs(who: "diner_1", text: "My kid lost a tooth. She mailed it to me.")])]),
-        (id: "diner_2", name: "LCpl. Baker", color: Some((0.36, 0.42, 0.30)), home: (x: 75, y: 52), priority: -1,
-         talk: [(effects: [SayAs(who: "diner_2", text: "Mystery meat's chicken today. Probably.")])]),
-        (id: "bunk_reader", name: "PFC Silva", color: Some((0.36, 0.42, 0.30)), home: (x: 78, y: 59), priority: -1,
-         talk: [(effects: [SayAs(who: "bunk_reader", text: "Mail call was light. Again.")])]),
-
-        // Ops centre night and day shift: desks fill and empty with the hour.
-        (id: "desk_w01", name: "", color: Some((0.30, 0.36, 0.40)), home: (x: 20, y: 23)),
-        (id: "desk_w02", name: "", color: Some((0.30, 0.36, 0.40)), home: (x: 28, y: 23), present: Some(HourBetween(from: 5.0, to: 24.0))),
-        (id: "desk_w03", name: "", color: Some((0.30, 0.36, 0.40)), home: (x: 36, y: 23), present: Some(HourBetween(from: 6.0, to: 24.0))),
-        (id: "desk_w04", name: "", color: Some((0.30, 0.36, 0.40)), home: (x: 44, y: 23), present: Some(HourBetween(from: 6.0, to: 23.0))),
-        (id: "desk_w05", name: "", color: Some((0.30, 0.36, 0.40)), home: (x: 52, y: 23), present: Some(HourBetween(from: 7.0, to: 22.0))),
-        (id: "desk_w06", name: "", color: Some((0.30, 0.36, 0.40)), home: (x: 60, y: 23), present: Some(HourBetween(from: 7.0, to: 21.0))),
-        (id: "desk_w07", name: "", color: Some((0.30, 0.36, 0.40)), home: (x: 68, y: 23), present: Some(HourBetween(from: 8.0, to: 21.0))),
-        (id: "desk_w08", name: "", color: Some((0.30, 0.36, 0.40)), home: (x: 20, y: 27), present: Some(HourBetween(from: 8.0, to: 20.0))),
-        (id: "desk_w09", name: "", color: Some((0.30, 0.36, 0.40)), home: (x: 28, y: 27), present: Some(HourBetween(from: 9.0, to: 20.0))),
-        (id: "desk_w10", name: "", color: Some((0.30, 0.36, 0.40)), home: (x: 36, y: 27), present: Some(HourBetween(from: 10.0, to: 19.0))),
-        (id: "desk_w11", name: "", color: Some((0.30, 0.36, 0.40)), home: (x: 52, y: 27), present: Some(HourBetween(from: 10.0, to: 19.0))),
-        (id: "desk_w12", name: "", color: Some((0.30, 0.36, 0.40)), home: (x: 60, y: 27), present: Some(HourBetween(from: 11.0, to: 19.0))),
-        (id: "desk_w13", name: "", color: Some((0.30, 0.36, 0.40)), home: (x: 20, y: 31), present: Some(HourBetween(from: 11.0, to: 18.0))),
-        (id: "desk_w14", name: "", color: Some((0.30, 0.36, 0.40)), home: (x: 28, y: 31), present: Some(HourBetween(from: 12.0, to: 18.0))),
-        (id: "desk_w15", name: "", color: Some((0.30, 0.36, 0.40)), home: (x: 36, y: 31), present: Some(HourBetween(from: 12.0, to: 18.0))),
+            (effects: [SayAs(who: "rex_court", text: "Third Battalion's pulling back off the ridge. Nobody's calling it a retreat.")]),
+        ]),
+        (id: "pete", name: "Pete", home: (x: 33, y: 46), priority: -1,
+         color: (0.33, 0.4, 0.27),
+         movement: Wander(radius: 1, pause: 3.0),
+         present: Any([HourBetween(from: 6.0, to: 10.0), HourBetween(from: 16.0, to: 18.0)]),
+         talk: [
+            (when: TimesSeen(id: "pete", op: Eq, value: 0), effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1), then: [Dialogue([(speaker: "Pete", text: "Four birds to a stretch, sir. Box them, press P, click one end of the north shore, then the other. Four groups, end to end. A red cross shows up, you press B on it.")])], otherwise: [Dialogue([(speaker: "Pete", text: "Boats don't sink from the sky, sir. They sink from the beach.")])]),
+            ]),
+            (when: TimesSeen(id: "pete", op: Eq, value: 1), effects: [SayAs(who: "pete", text: "Sir. You ever notice nobody on this base has a grandfather? Think about it.")]),
+            (when: TimesSeen(id: "pete", op: Eq, value: 2), effects: [SayAs(who: "pete", text: "Made it to the last week of Delta selection. They said I asked too many questions. I asked how they knew.")]),
+            (when: TimesSeen(id: "pete", op: Eq, value: 3), effects: [SayAs(who: "pete", text: "You're curling in the squat rack, sir. I'm not saying it's a crime. I'm writing it down.")]),
+            (when: All([TimesSeen(id: "pete", op: Eq, value: 4), PersistentCounter(name: "dream_strait.failures", op: Ge, value: 3)]), effects: [SayAs(who: "pete", text: "Pump house guys won't say what they're putting in. I asked is it a portal. They said it's a bench. Which is what a portal would say.")]),
+            (effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1), then: [Dialogue([(speaker: "Pete", text: "Four birds to a stretch, sir. Box them, press P, click one end of the north shore, then the other. Four groups, end to end. A red cross shows up, you press B on it.")])], otherwise: [Dialogue([(speaker: "Pete", text: "Boats don't sink from the sky, sir. They sink from the beach.")])]),
+            ]),
+        ]),
+        (id: "pete_break", name: "Pete", home: (x: 29, y: 23), priority: -1,
+         color: (0.33, 0.4, 0.27),
+         present: Any([HourBetween(from: 12.0, to: 16.0), HourBetween(from: 20.0, to: 22.0)]),
+         talk: [
+            (when: TimesSeen(id: "pete_break", op: Eq, value: 0), effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1), then: [Dialogue([(speaker: "Pete", text: "Four birds to a stretch, sir. Box them, press P, click one end of the north shore, then the other. Four groups, end to end. A red cross shows up, you press B on it.")])], otherwise: [Dialogue([(speaker: "Pete", text: "Boats don't sink from the sky, sir. They sink from the beach.")])]),
+            ]),
+            (when: TimesSeen(id: "pete_break", op: Eq, value: 1), effects: [SayAs(who: "pete_break", text: "Sir. You ever notice nobody on this base has a grandfather? Think about it.")]),
+            (when: TimesSeen(id: "pete_break", op: Eq, value: 2), effects: [SayAs(who: "pete_break", text: "Made it to the last week of Delta selection. They said I asked too many questions. I asked how they knew.")]),
+            (when: TimesSeen(id: "pete_break", op: Eq, value: 3), effects: [SayAs(who: "pete_break", text: "Energy drinks are a psyop, sir. I'm not saying stop. I'm saying know.")]),
+            (when: All([TimesSeen(id: "pete_break", op: Eq, value: 4), PersistentCounter(name: "dream_strait.failures", op: Ge, value: 3)]), effects: [SayAs(who: "pete_break", text: "Pump house guys won't say what they're putting in. I asked is it a portal. They said it's a bench. Which is what a portal would say.")]),
+            (effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1), then: [Dialogue([(speaker: "Pete", text: "Four birds to a stretch, sir. Box them, press P, click one end of the north shore, then the other. Four groups, end to end. A red cross shows up, you press B on it.")])], otherwise: [Dialogue([(speaker: "Pete", text: "Boats don't sink from the sky, sir. They sink from the beach.")])]),
+            ]),
+        ]),
+        (id: "pete_bunk", name: "Pete", home: (x: 99, y: 44), priority: -1,
+         color: (0.33, 0.4, 0.27),
+         present: HourBetween(from: 22.0, to: 6.0),
+         talk: [
+            (when: TimesSeen(id: "pete_bunk", op: Eq, value: 0), effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1), then: [Dialogue([(speaker: "Pete", text: "Four birds to a stretch, sir. Box them, press P, click one end of the north shore, then the other. Four groups, end to end. A red cross shows up, you press B on it.")])], otherwise: [Dialogue([(speaker: "Pete", text: "Boats don't sink from the sky, sir. They sink from the beach.")])]),
+            ]),
+            (when: TimesSeen(id: "pete_bunk", op: Eq, value: 1), effects: [SayAs(who: "pete_bunk", text: "Sir. You ever notice nobody on this base has a grandfather? Think about it.")]),
+            (when: TimesSeen(id: "pete_bunk", op: Eq, value: 2), effects: [SayAs(who: "pete_bunk", text: "Made it to the last week of Delta selection. They said I asked too many questions. I asked how they knew.")]),
+            (when: All([TimesSeen(id: "pete_bunk", op: Eq, value: 3), PersistentCounter(name: "dream_strait.failures", op: Ge, value: 3)]), effects: [SayAs(who: "pete_bunk", text: "Pump house guys won't say what they're putting in. I asked is it a portal. They said it's a bench. Which is what a portal would say.")]),
+            (effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1), then: [Dialogue([(speaker: "Pete", text: "Four birds to a stretch, sir. Box them, press P, click one end of the north shore, then the other. Four groups, end to end. A red cross shows up, you press B on it.")])], otherwise: [Dialogue([(speaker: "Pete", text: "Boats don't sink from the sky, sir. They sink from the beach.")])]),
+            ]),
+        ]),
+        (id: "colonel", name: "The Colonel", home: (x: 55, y: 5), priority: -1,
+         color: (0.28, 0.33, 0.25),
+         present: All([HourBetween(from: 6.0, to: 22.0), PersistentCounter(name: "dream_strait.failures", op: Eq, value: 0)]),
+         talk: [
+            (when: TimesSeen(id: "colonel", op: Eq, value: 0), effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 2), then: [Dialogue([(speaker: "The Colonel", text: "Don't press Enter at the start. Clear the shore. When no trail has gone up and no soldier has shown for half a minute, launch. Never later than five minutes in.")])], otherwise: [Dialogue([(speaker: "The Colonel", text: "A convoy that sails into fire has already lost, Commander.")])]),
+            ]),
+            (when: TimesSeen(id: "colonel", op: Eq, value: 1), effects: [SayAs(who: "colonel", text: "Commander. The Strait opens at 0600. I'd like it to stay open.")]),
+            (when: TimesSeen(id: "colonel", op: Eq, value: 2), effects: [SayAs(who: "colonel", text: "Command says we're winning. Command says that a lot this month.")]),
+            (when: TimesSeen(id: "colonel", op: Eq, value: 3), effects: [SayAs(who: "colonel", text: "Your wife called. The duty desk is not a switchboard, Commander. Call her back.")]),
+            (when: All([TimesSeen(id: "colonel", op: Eq, value: 4), PersistentCounter(name: "dream_strait.failures", op: Ge, value: 4)]), effects: [SayAs(who: "colonel", text: "Two of my staff put in for leave this week. Both approved. I'm not sure by whom.")]),
+            (effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 2), then: [Dialogue([(speaker: "The Colonel", text: "Don't press Enter at the start. Clear the shore. When no trail has gone up and no soldier has shown for half a minute, launch. Never later than five minutes in.")])], otherwise: [Dialogue([(speaker: "The Colonel", text: "A convoy that sails into fire has already lost, Commander.")])]),
+            ]),
+        ]),
+        // On a loop the Colonel is on the C2 floor for the 0600 transit.
+        (id: "colonel_c2", name: "The Colonel", home: (x: 96, y: 30), priority: -1,
+         color: (0.28, 0.33, 0.25),
+         present: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1),
+         talk: [
+            (when: TimesSeen(id: "colonel_c2", op: Eq, value: 0), effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 2), then: [Dialogue([(speaker: "The Colonel", text: "Don't press Enter at the start. Clear the shore. When no trail has gone up and no soldier has shown for half a minute, launch. Never later than five minutes in.")])], otherwise: [Dialogue([(speaker: "The Colonel", text: "A convoy that sails into fire has already lost, Commander.")])]),
+            ]),
+            (when: TimesSeen(id: "colonel_c2", op: Eq, value: 1), effects: [SayAs(who: "colonel_c2", text: "Commander. The Strait opens at 0600. I'd like it to stay open.")]),
+            (when: TimesSeen(id: "colonel_c2", op: Eq, value: 2), effects: [SayAs(who: "colonel_c2", text: "Command says we're winning. Command says that a lot this month.")]),
+            (when: TimesSeen(id: "colonel_c2", op: Eq, value: 3), effects: [SayAs(who: "colonel_c2", text: "Your wife called. The duty desk is not a switchboard, Commander. Call her back.")]),
+            (when: All([TimesSeen(id: "colonel_c2", op: Eq, value: 4), PersistentCounter(name: "dream_strait.failures", op: Ge, value: 4)]), effects: [SayAs(who: "colonel_c2", text: "Two of my staff put in for leave this week. Both approved. I'm not sure by whom.")]),
+            (effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 2), then: [Dialogue([(speaker: "The Colonel", text: "Don't press Enter at the start. Clear the shore. When no trail has gone up and no soldier has shown for half a minute, launch. Never later than five minutes in.")])], otherwise: [Dialogue([(speaker: "The Colonel", text: "A convoy that sails into fire has already lost, Commander.")])]),
+            ]),
+        ]),
+        (id: "henderson", name: "Cpl. Henderson", home: (x: 14, y: 7), priority: -1,
+         color: (0.36, 0.42, 0.3),
+         present: Any([HourBetween(from: 8.0, to: 22.0), PersistentCounter(name: "dream_strait.failures", op: Ge, value: 8)]),
+         talk: [
+            (when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 8), effects: [SayAs(who: "henderson", text: "Nobody left to relieve us, sir. Dobbs and me, we just both stay.")]),
+            (when: All([PersistentCounter(name: "dream_strait.failures", op: Ge, value: 5), TimesSeen(id: "henderson", op: Eq, value: 0)]), effects: [SayAs(who: "henderson", text: "Lot of people walking down to the pump house this week, sir. Didn't know we had so much plumbing.")]),
+            (when: HourBetween(from: 8.0, to: 12.0), effects: [SayAs(who: "henderson", text: "Morning, sir. Night shift says it was quiet. Night shift always says that.")]),
+            (when: HourBetween(from: 12.0, to: 18.0), effects: [SayAs(who: "henderson", text: "Gate log's empty, sir. Nobody in, nobody out. Nobody wants in.")]),
+            (effects: [SayAs(who: "henderson", text: "Nine hours. I've counted the cones. There's eleven.")]),
+        ]),
+        (id: "dobbs", name: "Pvt. Dobbs", home: (x: 17, y: 7), priority: -2,
+         color: (0.36, 0.42, 0.3),
+         present: HourBetween(from: 22.0, to: 8.0),
+         talk: [
+            (when: TimesSeen(id: "dobbs", op: Eq, value: 0), effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1), then: [Dialogue([(speaker: "Pvt. Dobbs", text: "When a missile goes up, press O and click where the trail starts. The satellite sees the truck even when it hides. Then bomb it, or call the airstrike.")])], otherwise: [Dialogue([(speaker: "Pvt. Dobbs", text: "Guy in my book says you don't hunt the missile. You hunt the truck.")])]),
+            ]),
+            (when: TimesSeen(id: "dobbs", op: Eq, value: 1), effects: [SayAs(who: "dobbs", text: "Evening, sir. Book's about a war that ended. I like knowing how it goes.")]),
+            (when: TimesSeen(id: "dobbs", op: Eq, value: 2), effects: [SayAs(who: "dobbs", text: "Guy in this book hunts missile trucks in the desert. Thirty years ago. Same desert, give or take.")]),
+            (when: TimesSeen(id: "dobbs", op: Eq, value: 3), effects: [SayAs(who: "dobbs", text: "I'd lend it to you, sir, but you'd say no.")]),
+            (effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1), then: [Dialogue([(speaker: "Pvt. Dobbs", text: "When a missile goes up, press O and click where the trail starts. The satellite sees the truck even when it hides. Then bomb it, or call the airstrike.")])], otherwise: [Dialogue([(speaker: "Pvt. Dobbs", text: "Guy in my book says you don't hunt the missile. You hunt the truck.")])]),
+            ]),
+        ]),
+        (id: "park", name: "Lt. Park", home: (x: 53, y: 28), priority: -1,
+         color: (0.3, 0.36, 0.4),
+         present: Any([All([HourBetween(from: 6.0, to: 18.0), PersistentCounter(name: "dream_strait.failures", op: Eq, value: 0)]), PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1)]),
+         talk: [
+            (when: TimesSeen(id: "park", op: Eq, value: 0), effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1), then: [Dialogue([(speaker: "Lt. Park", text: "Press X and click the launch pad. Airstrikes don't need a drone overhead. You get three, and they come back.")])], otherwise: [Dialogue([(speaker: "Lt. Park", text: "We had airstrikes on the board the whole watch. Nobody touched them.")])]),
+            ]),
+            (when: TimesSeen(id: "park", op: Eq, value: 1), effects: [SayAs(who: "park", text: "Sir.")]),
+            (when: TimesSeen(id: "park", op: Eq, value: 2), effects: [SayAs(who: "park", text: "I've got the board, sir. You don't have to watch me.")]),
+            (when: All([TimesSeen(id: "park", op: Eq, value: 3), PersistentCounter(name: "dream_strait.failures", op: Ge, value: 3)]), effects: [SayAs(who: "park", text: "I keep dreaming about the median line.")]),
+            (effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1), then: [Dialogue([(speaker: "Lt. Park", text: "Press X and click the launch pad. Airstrikes don't need a drone overhead. You get three, and they come back.")])], otherwise: [Dialogue([(speaker: "Lt. Park", text: "We had airstrikes on the board the whole watch. Nobody touched them.")])]),
+            ]),
+        ]),
+        (id: "park_mess", name: "Lt. Park", home: (x: 44, y: 45), priority: -1,
+         color: (0.3, 0.36, 0.4),
+         present: All([HourBetween(from: 18.0, to: 20.0), PersistentCounter(name: "dream_strait.failures", op: Eq, value: 0)]),
+         talk: [
+            (when: TimesSeen(id: "park_mess", op: Eq, value: 0), effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1), then: [Dialogue([(speaker: "Lt. Park", text: "Press X and click the launch pad. Airstrikes don't need a drone overhead. You get three, and they come back.")])], otherwise: [Dialogue([(speaker: "Lt. Park", text: "We had airstrikes on the board the whole watch. Nobody touched them.")])]),
+            ]),
+            (when: TimesSeen(id: "park_mess", op: Eq, value: 1), effects: [SayAs(who: "park_mess", text: "Sir.")]),
+            (effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1), then: [Dialogue([(speaker: "Lt. Park", text: "Press X and click the launch pad. Airstrikes don't need a drone overhead. You get three, and they come back.")])], otherwise: [Dialogue([(speaker: "Lt. Park", text: "We had airstrikes on the board the whole watch. Nobody touched them.")])]),
+            ]),
+        ]),
+        (id: "ortiz", name: "Lt. Ortiz", home: (x: 53, y: 24), priority: -1,
+         color: (0.3, 0.36, 0.4),
+         present: Any([All([HourBetween(from: 8.0, to: 20.0), PersistentCounter(name: "dream_strait.failures", op: Eq, value: 0)]), PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1)]),
+         talk: [
+            (when: TimesSeen(id: "ortiz", op: Eq, value: 0), effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 4), then: [Dialogue([(speaker: "Lt. Ortiz", text: "Box three drones and press G. They sit over Dubai and knock the suicide drones down before they reach the battery.")])], otherwise: [Dialogue([(speaker: "Lt. Ortiz", text: "We all flew north. Nobody stayed home.")])]),
+            ]),
+            (when: TimesSeen(id: "ortiz", op: Eq, value: 1), effects: [SayAs(who: "ortiz", text: "Thermal ghost on the north shore again. Every time I look, it's gone.")]),
+            (when: TimesSeen(id: "ortiz", op: Eq, value: 2), effects: [SayAs(who: "ortiz", text: "My mom asks if I'm eating. Are you eating, sir? I'll tell her you are.")]),
+            (when: All([TimesSeen(id: "ortiz", op: Eq, value: 3), PersistentCounter(name: "dream_strait.failures", op: Ge, value: 2)]), effects: [SayAs(who: "ortiz", text: "You look like you already know what I'm going to say.")]),
+            (effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 4), then: [Dialogue([(speaker: "Lt. Ortiz", text: "Box three drones and press G. They sit over Dubai and knock the suicide drones down before they reach the battery.")])], otherwise: [Dialogue([(speaker: "Lt. Ortiz", text: "We all flew north. Nobody stayed home.")])]),
+            ]),
+        ]),
+        (id: "ortiz_break", name: "Lt. Ortiz", home: (x: 33, y: 20), priority: -1,
+         color: (0.3, 0.36, 0.4),
+         present: All([HourBetween(from: 20.0, to: 22.0), PersistentCounter(name: "dream_strait.failures", op: Eq, value: 0)]),
+         talk: [
+            (when: TimesSeen(id: "ortiz_break", op: Eq, value: 0), effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 4), then: [Dialogue([(speaker: "Lt. Ortiz", text: "Box three drones and press G. They sit over Dubai and knock the suicide drones down before they reach the battery.")])], otherwise: [Dialogue([(speaker: "Lt. Ortiz", text: "We all flew north. Nobody stayed home.")])]),
+            ]),
+            (when: TimesSeen(id: "ortiz_break", op: Eq, value: 1), effects: [SayAs(who: "ortiz_break", text: "My mom asks if I'm eating. Are you eating, sir? I'll tell her you are.")]),
+            (effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 4), then: [Dialogue([(speaker: "Lt. Ortiz", text: "Box three drones and press G. They sit over Dubai and knock the suicide drones down before they reach the battery.")])], otherwise: [Dialogue([(speaker: "Lt. Ortiz", text: "We all flew north. Nobody stayed home.")])]),
+            ]),
+        ]),
+        (id: "vance", name: "Lt. Vance", home: (x: 65, y: 32), priority: -1,
+         color: (0.3, 0.36, 0.4),
+         present: HourBetween(from: 16.0, to: 2.0),
+         talk: [
+            (when: TimesSeen(id: "vance", op: Eq, value: 0), effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 5), then: [Dialogue([(speaker: "Lt. Vance", text: "Three birds at once, sir. Box the three nearest with a bomb ready, press B, click the red diamond.")])], otherwise: [Dialogue([(speaker: "Lt. Vance", text: "I keep thinking about how we went in.")])]),
+            ]),
+            (when: TimesSeen(id: "vance", op: Eq, value: 1), effects: [SayAs(who: "vance", text: "Eleven down. I counted them again in my sleep.")]),
+            (when: TimesSeen(id: "vance", op: Eq, value: 2), effects: [SayAs(who: "vance", text: "I'm fine, sir.")]),
+            (effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 5), then: [Dialogue([(speaker: "Lt. Vance", text: "Three birds at once, sir. Box the three nearest with a bomb ready, press B, click the red diamond.")])], otherwise: [Dialogue([(speaker: "Lt. Vance", text: "I keep thinking about how we went in.")])]),
+            ]),
+        ]),
+        // Smoking. 'I'm fine, sir.' is Kell's own line; Kell notices and says nothing.
+        (id: "vance_court", name: "Lt. Vance", home: (x: 9, y: 31), priority: -1,
+         color: (0.3, 0.36, 0.4),
+         present: HourBetween(from: 2.0, to: 6.0),
+         talk: [
+            (when: TimesSeen(id: "vance_court", op: Eq, value: 0), effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 5), then: [Dialogue([(speaker: "Lt. Vance", text: "Three birds at once, sir. Box the three nearest with a bomb ready, press B, click the red diamond.")])], otherwise: [Dialogue([(speaker: "Lt. Vance", text: "I keep thinking about how we went in.")])]),
+            ]),
+            (when: All([TimesSeen(id: "vance_court", op: Eq, value: 1), PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1)]), effects: [SayAs(who: "vance_court", text: "Needed air. Back in twenty.")]),
+            (when: TimesSeen(id: "vance_court", op: Eq, value: 2), effects: [SayAs(who: "vance_court", text: "I'm fine, sir.")]),
+            (effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 5), then: [Dialogue([(speaker: "Lt. Vance", text: "Three birds at once, sir. Box the three nearest with a bomb ready, press B, click the red diamond.")])], otherwise: [Dialogue([(speaker: "Lt. Vance", text: "I keep thinking about how we went in.")])]),
+            ]),
+        ]),
+        (id: "bell", name: "SSgt. Bell", home: (x: 16, y: 69), priority: -1,
+         color: (0.36, 0.42, 0.3),
+         present: Any([All([HourBetween(from: 6.0, to: 18.0), PersistentCounter(name: "dream_strait.failures", op: Eq, value: 0)]), PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1)]),
+         talk: [
+            (when: TimesSeen(id: "bell", op: Eq, value: 0), effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 3), then: [Dialogue([(speaker: "SSgt. Bell", text: "Press M first thing, sir. The Patriots go to missiles only. Let the drones handle the cheap stuff.")])], otherwise: [Dialogue([(speaker: "SSgt. Bell", text: "Fourteen interceptors, sir. Nobody's making more.")])]),
+            ]),
+            (when: TimesSeen(id: "bell", op: Eq, value: 1), effects: [SayAs(who: "bell", text: "Battery's up, sir. Fourteen ready. Resupply was due last month.")]),
+            (when: TimesSeen(id: "bell", op: Eq, value: 2), effects: [SayAs(who: "bell", text: "The system's not picky. It shoots whatever comes over. I'm picky.")]),
+            (when: All([TimesSeen(id: "bell", op: Eq, value: 3), PersistentCounter(name: "dream_strait.failures", op: Ge, value: 6)]), effects: [SayAs(who: "bell", text: "I named them. Don't tell anyone.")]),
+            (effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 3), then: [Dialogue([(speaker: "SSgt. Bell", text: "Press M first thing, sir. The Patriots go to missiles only. Let the drones handle the cheap stuff.")])], otherwise: [Dialogue([(speaker: "SSgt. Bell", text: "Fourteen interceptors, sir. Nobody's making more.")])]),
+            ]),
+        ]),
+        (id: "bell_mess", name: "SSgt. Bell", home: (x: 56, y: 45), priority: -1,
+         color: (0.36, 0.42, 0.3),
+         present: All([HourBetween(from: 18.0, to: 20.0), PersistentCounter(name: "dream_strait.failures", op: Eq, value: 0)]),
+         talk: [
+            (when: TimesSeen(id: "bell_mess", op: Eq, value: 0), effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 3), then: [Dialogue([(speaker: "SSgt. Bell", text: "Press M first thing, sir. The Patriots go to missiles only. Let the drones handle the cheap stuff.")])], otherwise: [Dialogue([(speaker: "SSgt. Bell", text: "Fourteen interceptors, sir. Nobody's making more.")])]),
+            ]),
+            (when: TimesSeen(id: "bell_mess", op: Eq, value: 1), effects: [SayAs(who: "bell_mess", text: "The system's not picky. It shoots whatever comes over. I'm picky.")]),
+            (effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 3), then: [Dialogue([(speaker: "SSgt. Bell", text: "Press M first thing, sir. The Patriots go to missiles only. Let the drones handle the cheap stuff.")])], otherwise: [Dialogue([(speaker: "SSgt. Bell", text: "Fourteen interceptors, sir. Nobody's making more.")])]),
+            ]),
+        ]),
+        (id: "pruitt", name: "Gunny Pruitt", home: (x: 36, y: 68), priority: -1,
+         color: (0.4, 0.38, 0.3),
+         movement: Wander(radius: 2, pause: 4.0),
+         talk: [
+            (when: TimesSeen(id: "pruitt", op: Eq, value: 0), effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 5), then: [Dialogue([(speaker: "Gunny Pruitt", text: "Lose a bird, press R. I push one out. Two in the bay, and the parts come back.")])], otherwise: [Dialogue([(speaker: "Gunny Pruitt", text: "Two airframes in the bay, Commander. Nobody's asked for them.")])]),
+            ]),
+            (when: TimesSeen(id: "pruitt", op: Eq, value: 1), effects: [SayAs(who: "pruitt", text: "Two airframes in the bay, Commander. Built out of four that crashed.")]),
+            (when: TimesSeen(id: "pruitt", op: Eq, value: 2), effects: [SayAs(who: "pruitt", text: "Parts come on the Thursday truck. Truck didn't come Thursday.")]),
+            (when: All([TimesSeen(id: "pruitt", op: Eq, value: 3), PersistentCounter(name: "dream_strait.failures", op: Ge, value: 3)]), effects: [SayAs(who: "pruitt", text: "Nobody comes down here but me, sir. Nice to see a face.")]),
+            (effects: [
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 5), then: [Dialogue([(speaker: "Gunny Pruitt", text: "Lose a bird, press R. I push one out. Two in the bay, and the parts come back.")])], otherwise: [Dialogue([(speaker: "Gunny Pruitt", text: "Two airframes in the bay, Commander. Nobody's asked for them.")])]),
+            ]),
+        ]),
+        (id: "amari", name: "Doc Amari", home: (x: 88, y: 58), priority: -1,
+         color: (0.85, 0.85, 0.85),
+         movement: Wander(radius: 1, pause: 4.0),
+         present: HourBetween(from: 8.0, to: 20.0),
+         talk: [
+            (when: All([PersistentCounter(name: "dream_strait.failures", op: Ge, value: 5), TimesSeen(id: "amari", op: Eq, value: 0)]), effects: [SayAs(who: "amari", text: "Three people asked me this week if the pump house is safe. I said I'm a doctor, not a plumber.")]),
+            (when: HourBetween(from: 18.0, to: 20.0), effects: [SayAs(who: "amari", text: "Can't sleep either? I've got something for that. You won't take it.")]),
+            (when: TimesSeen(id: "amari", op: Eq, value: 1), effects: [SayAs(who: "amari", text: "Your emergency contact is A. Fisher. She called to check it's still her.")]),
+            (effects: [SayAs(who: "amari", text: "You're due for a physical, Commander. You were due in June.")]),
+        ]),
+        (id: "lusk", name: "Chaplain Lusk", home: (x: 72, y: 58), priority: -1,
+         color: (0.15, 0.15, 0.18),
+         present: All([HourBetween(from: 8.0, to: 18.0), PersistentCounter(name: "dream_strait.failures", op: Lt, value: 7)]),
+         talk: [
+            (when: TimesSeen(id: "lusk", op: Eq, value: 1), effects: [SayAs(who: "lusk", text: "The atheists are the ones who come in to argue. You're welcome anytime.")]),
+            (when: TimesSeen(id: "lusk", op: Ge, value: 2), effects: [SayAs(who: "lusk", text: "I pray for the people on the other end of your screens. Somebody should.")]),
+            (effects: [SayAs(who: "lusk", text: "You came in, Commander. That's further than most.")]),
+        ]),
+        (id: "tran", name: "Mess Sgt. Tran", home: (x: 55, y: 42), priority: -1,
+         color: (0.92, 0.92, 0.88),
+         present: HourBetween(from: 6.0, to: 20.0),
+         talk: [
+            (when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 4), effects: [SayAs(who: "tran", text: "Cooking for forty. Thirty showed up.")]),
+            (when: TimesSeen(id: "tran", op: Ge, value: 1), effects: [SayAs(who: "tran", text: "Mystery's chicken. Don't tell anyone.")]),
+            (effects: [SayAs(who: "tran", text: "Steak's been off the menu since May, Commander. Nobody announced it.")]),
+        ]),
+        (id: "dunn", name: "Cpl. Dunn", home: (x: 10, y: 25), priority: -1,
+         color: (0.36, 0.42, 0.3),
+         movement: Wander(radius: 1, pause: 3.0),
+         present: PersistentCounter(name: "dream_strait.failures", op: Lt, value: 4),
+         talk: [
+            (effects: [SayAs(who: "dunn", text: "Heard Third Battalion's getting pulled back. Don't quote me.")]),
+        ]),
+        (id: "haas", name: "LCpl. Haas", home: (x: 13, y: 28), priority: -2,
+         color: (0.36, 0.42, 0.3),
+         movement: Wander(radius: 1, pause: 3.0),
+         present: PersistentCounter(name: "dream_strait.failures", op: Lt, value: 2),
+         talk: [
+            (effects: [SayAs(who: "haas", text: "Want one? No. Course not.")]),
+        ]),
+        (id: "okoye", name: "Sgt. Okoye", home: (x: 3, y: 16), priority: -1,
+         color: (0.36, 0.42, 0.3),
+         movement: Route(points: [(x: 18, y: 15), (x: 18, y: 37), (x: 3, y: 37), (x: 3, y: 15)], pause: 0.5),
+         speed: 2.5,
+         present: All([HourBetween(from: 6.0, to: 20.0), PersistentCounter(name: "dream_strait.failures", op: Lt, value: 6)]),
+         talk: [
+            (effects: [SayAs(who: "okoye", text: "Another lap, sir? You're welcome to join. No? Didn't think so.")]),
+        ]),
+        (id: "petrov", name: "Sgt. Petrov", home: (x: 13, y: 48), priority: -1,
+         color: (0.45, 0.4, 0.3),
+         movement: Wander(radius: 2, pause: 3.0),
+         present: PersistentCounter(name: "dream_strait.failures", op: Lt, value: 5),
+         talk: [
+            (effects: [SayAs(who: "petrov", text: "Humvee three needs a part we stopped making.")]),
+        ]),
+        (id: "lindqvist", name: "Spc. Lindqvist", home: (x: 78, y: 9), priority: -1,
+         color: (0.3, 0.36, 0.4),
+         movement: Wander(radius: 2, pause: 3.0),
+         present: PersistentCounter(name: "dream_strait.failures", op: Lt, value: 6),
+         talk: [
+            (effects: [SayAs(who: "lindqvist", text: "Rack nine runs hot. Like you, sir.")]),
+        ]),
+        (id: "osei", name: "Lt. Osei", home: (x: 61, y: 7), priority: -1,
+         color: (0.3, 0.36, 0.4),
+         present: All([HourBetween(from: 6.0, to: 22.0), PersistentCounter(name: "dream_strait.failures", op: Lt, value: 3)]),
+         talk: [
+            (effects: [SayAs(who: "osei", text: "Your intercepts were right again, sir. Nobody upstairs read them.")]),
+        ]),
+        (id: "kim", name: "Pvt. Kim", home: (x: 30, y: 39), priority: -1,
+         color: (0.36, 0.42, 0.3),
+         movement: Route(points: [(x: 100, y: 39), (x: 30, y: 39)], pause: 2.0),
+         speed: 2.0,
+         present: PersistentCounter(name: "dream_strait.failures", op: Lt, value: 5),
+         talk: [
+            (effects: [SayAs(who: "kim", text: "Morning, sir. Or night. Hard to tell in here.")]),
+        ]),
+        (id: "reyes", name: "Cpl. Reyes", home: (x: 26, y: 14), priority: -1,
+         color: (0.36, 0.42, 0.3),
+         movement: Route(points: [(x: 100, y: 14), (x: 26, y: 14)], pause: 1.0),
+         speed: 2.5,
+         present: All([HourBetween(from: 6.0, to: 22.0), PersistentCounter(name: "dream_strait.failures", op: Lt, value: 4)]),
+         talk: [
+            (effects: [SayAs(who: "reyes", text: "Can't stop, sir. Message for the CO.")]),
+        ]),
+        (id: "nguyen", name: "Cpl. Nguyen", home: (x: 47, y: 44), priority: -1,
+         color: (0.36, 0.42, 0.3),
+         present: All([HourBetween(from: 6.0, to: 20.0), PersistentCounter(name: "dream_strait.failures", op: Lt, value: 2)]),
+         talk: [
+            (effects: [SayAs(who: "nguyen", text: "My kid lost a tooth. She mailed it to me.")]),
+        ]),
+        (id: "baker", name: "LCpl. Baker", home: (x: 60, y: 44), priority: -1,
+         color: (0.36, 0.42, 0.3),
+         present: All([HourBetween(from: 6.0, to: 20.0), PersistentCounter(name: "dream_strait.failures", op: Lt, value: 6)]),
+         talk: [
+            (effects: [SayAs(who: "baker", text: "Mystery meat's chicken today. Probably.")]),
+        ]),
+        (id: "shaw", name: "PFC Shaw", home: (x: 66, y: 47), priority: -1,
+         color: (0.36, 0.42, 0.3),
+         present: All([HourBetween(from: 10.0, to: 24.0), PersistentCounter(name: "dream_strait.failures", op: Lt, value: 3)]),
+         talk: [
+            (effects: [SayAs(who: "shaw", text: "Eight ball, corner pocket. You in, sir? Didn't think so.")]),
+        ]),
+        (id: "matsuda", name: "Pvt. Matsuda", home: (x: 39, y: 60), priority: -1,
+         color: (0.36, 0.42, 0.3),
+         present: PersistentCounter(name: "dream_strait.failures", op: Lt, value: 4),
+         talk: [
+            (effects: [SayAs(who: "matsuda", text: "Lost a sock. Third war, same sock.")]),
+        ]),
+        (id: "byrne", name: "PFC Byrne", home: (x: 27, y: 24), priority: -2,
+         color: (0.36, 0.42, 0.3),
+         present: All([HourBetween(from: 6.0, to: 22.0), PersistentCounter(name: "dream_strait.failures", op: Lt, value: 3)]),
+         talk: [
+            (effects: [SayAs(who: "byrne", text: "Same loop, sir. I keep hoping.")]),
+        ]),
+        (id: "silva", name: "PFC Silva", home: (x: 102, y: 48), priority: -1,
+         color: (0.36, 0.42, 0.3),
+         present: PersistentCounter(name: "dream_strait.failures", op: Lt, value: 2),
+         talk: [
+            (effects: [SayAs(who: "silva", text: "Mail call was light. Again.")]),
+        ]),
+        (id: "sleeper_1", name: "", home: (x: 94, y: 47), priority: -1,
+         color: (0.36, 0.42, 0.3),
+         present: All([Any([HourBetween(from: 22.0, to: 24.0), HourBetween(from: 0.0, to: 8.0)]), PersistentCounter(name: "dream_strait.failures", op: Lt, value: 7)])),
+        (id: "sleeper_2", name: "", home: (x: 81, y: 47), priority: -1,
+         color: (0.36, 0.42, 0.3),
+         present: All([Any([HourBetween(from: 22.0, to: 24.0), HourBetween(from: 0.0, to: 8.0)]), PersistentCounter(name: "dream_strait.failures", op: Lt, value: 4)])),
+        (id: "sleeper_3", name: "", home: (x: 101, y: 44), priority: -1,
+         color: (0.36, 0.42, 0.3),
+         present: All([Any([HourBetween(from: 22.0, to: 24.0), HourBetween(from: 0.0, to: 8.0)]), PersistentCounter(name: "dream_strait.failures", op: Lt, value: 3)])),
+        (id: "c2_crew_1", name: "", home: (x: 82, y: 25), priority: -1,
+         color: (0.3, 0.36, 0.4),
+         present: PersistentCounter(name: "dream_strait.failures", op: Lt, value: 3)),
+        (id: "c2_crew_2", name: "", home: (x: 86, y: 29), priority: -1,
+         color: (0.3, 0.36, 0.4),
+         present: PersistentCounter(name: "dream_strait.failures", op: Lt, value: 5)),
+        (id: "c2_crew_3", name: "", home: (x: 94, y: 25), priority: -1,
+         color: (0.3, 0.36, 0.4),
+         present: PersistentCounter(name: "dream_strait.failures", op: Lt, value: 7)),
+        (id: "c2_crew_4", name: "", home: (x: 98, y: 29), priority: -1,
+         color: (0.3, 0.36, 0.4),
+         present: PersistentCounter(name: "dream_strait.failures", op: Lt, value: 99)),
+        (id: "ops_d1", name: "", home: (x: 49, y: 28), priority: -1,
+         color: (0.3, 0.36, 0.4),
+         present: All([HourBetween(from: 7.0, to: 16.0), PersistentCounter(name: "dream_strait.failures", op: Lt, value: 2)])),
+        (id: "ops_d2", name: "", home: (x: 53, y: 32), priority: -1,
+         color: (0.3, 0.36, 0.4),
+         present: All([HourBetween(from: 7.0, to: 16.0), PersistentCounter(name: "dream_strait.failures", op: Lt, value: 4)])),
+        (id: "ops_d3", name: "", home: (x: 61, y: 32), priority: -1,
+         color: (0.3, 0.36, 0.4),
+         present: All([HourBetween(from: 7.0, to: 16.0), PersistentCounter(name: "dream_strait.failures", op: Lt, value: 6)])),
+        (id: "ops_d4", name: "", home: (x: 57, y: 32), priority: -1,
+         color: (0.3, 0.36, 0.4),
+         present: All([HourBetween(from: 7.0, to: 16.0), PersistentCounter(name: "dream_strait.failures", op: Lt, value: 8)])),
+        (id: "ops_d5", name: "", home: (x: 61, y: 24), priority: -1,
+         color: (0.3, 0.36, 0.4),
+         present: All([HourBetween(from: 7.0, to: 16.0), PersistentCounter(name: "dream_strait.failures", op: Lt, value: 10)])),
+        (id: "ops_d6", name: "", home: (x: 57, y: 24), priority: -1,
+         color: (0.3, 0.36, 0.4),
+         present: All([HourBetween(from: 7.0, to: 16.0), PersistentCounter(name: "dream_strait.failures", op: Lt, value: 12)])),
+        (id: "ops_s1", name: "", home: (x: 45, y: 28), priority: -1,
+         color: (0.3, 0.36, 0.4),
+         present: All([HourBetween(from: 15.0, to: 24.0), PersistentCounter(name: "dream_strait.failures", op: Lt, value: 14)])),
+        (id: "ops_s2", name: "", home: (x: 69, y: 28), priority: -1,
+         color: (0.3, 0.36, 0.4),
+         present: All([HourBetween(from: 15.0, to: 24.0), PersistentCounter(name: "dream_strait.failures", op: Lt, value: 16)])),
+        (id: "ops_s3", name: "", home: (x: 49, y: 32), priority: -1,
+         color: (0.3, 0.36, 0.4),
+         present: All([HourBetween(from: 16.0, to: 23.0), PersistentCounter(name: "dream_strait.failures", op: Lt, value: 18)])),
+        (id: "ops_n1", name: "", home: (x: 65, y: 24), priority: -1,
+         color: (0.3, 0.36, 0.4),
+         present: All([HourBetween(from: 20.0, to: 2.0), PersistentCounter(name: "dream_strait.failures", op: Lt, value: 20)])),
+        (id: "ops_n2", name: "", home: (x: 49, y: 24), priority: -1,
+         color: (0.3, 0.36, 0.4),
+         present: All([HourBetween(from: 20.0, to: 24.0), PersistentCounter(name: "dream_strait.failures", op: Lt, value: 22)])),
     ],
 
-    // The ops centre's other desks.
+    // The furniture and room signs.
     decor: [
-        (pos: (x: 20, y: 22), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35),
-        (pos: (x: 28, y: 22), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35),
-        (pos: (x: 36, y: 22), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35),
-        (pos: (x: 44, y: 22), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35),
-        (pos: (x: 52, y: 22), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35),
-        (pos: (x: 60, y: 22), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35),
-        (pos: (x: 68, y: 22), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35),
-        (pos: (x: 20, y: 26), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35),
-        (pos: (x: 28, y: 26), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35),
-        (pos: (x: 36, y: 26), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35),
-        (pos: (x: 52, y: 26), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35),
-        (pos: (x: 60, y: 26), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35),
-        (pos: (x: 20, y: 30), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35),
-        (pos: (x: 28, y: 30), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35),
-        (pos: (x: 36, y: 30), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35),
-        (pos: (x: 56, y: 30), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35, tint: Some((0.6, 0.6, 0.6, 0.8))),
-        (pos: (x: 68, y: 30), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35, tint: Some((0.6, 0.6, 0.6, 0.8))),
-        (pos: (x: 20, y: 34), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35, tint: Some((0.6, 0.6, 0.6, 0.8))),
-        (pos: (x: 28, y: 34), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35, tint: Some((0.6, 0.6, 0.6, 0.8))),
-        (pos: (x: 36, y: 34), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35, tint: Some((0.6, 0.6, 0.6, 0.8))),
-        (pos: (x: 44, y: 34), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35, tint: Some((0.6, 0.6, 0.6, 0.8))),
-        (pos: (x: 52, y: 34), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35, tint: Some((0.6, 0.6, 0.6, 0.8))),
-        (pos: (x: 60, y: 34), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35, tint: Some((0.6, 0.6, 0.6, 0.8))),
-        (pos: (x: 68, y: 34), sprite: Some("sprites/dream/desk_pc.png"), scale: 0.35, tint: Some((0.6, 0.6, 0.6, 0.8))),
+        // BEGIN GENERATED DECOR (tools/gen_dream_base.py; do not edit by hand)
+        (pos: (x: 2, y: 1), marker: (color: (0.18, 0.2, 0.24), label: "GATE", sign: true)),
+        (pos: (x: 2, y: 13), marker: (color: (0.18, 0.2, 0.24), label: "COURTYARD AND TRACK", sign: true)),
+        (pos: (x: 2, y: 40), marker: (color: (0.18, 0.2, 0.24), label: "MOTOR POOL AND HELIPAD", sign: true)),
+        (pos: (x: 3, y: 64), marker: (color: (0.18, 0.2, 0.24), label: "PATRIOT BATTERY", sign: true)),
+        (pos: (x: 31, y: 65), marker: (color: (0.18, 0.2, 0.24), label: "DRONE HANGAR", sign: true)),
+        (pos: (x: 75, y: 65), marker: (color: (0.18, 0.2, 0.24), label: "PUMP HOUSE", sign: true)),
+        (pos: (x: 26, y: 2), marker: (color: (0.18, 0.2, 0.24), label: "COMMS ROOM", sign: true)),
+        (pos: (x: 36, y: 2), marker: (color: (0.18, 0.2, 0.24), label: "BRIEFING ROOM", sign: true)),
+        (pos: (x: 49, y: 2), marker: (color: (0.18, 0.2, 0.24), label: "CO'S OFFICE", sign: true)),
+        (pos: (x: 60, y: 2), marker: (color: (0.18, 0.2, 0.24), label: "SCIF", sign: true)),
+        (pos: (x: 71, y: 2), marker: (color: (0.18, 0.2, 0.24), label: "SERVER ROOM", sign: true)),
+        (pos: (x: 26, y: 16), marker: (color: (0.18, 0.2, 0.24), label: "BREAK ROOM", sign: true)),
+        (pos: (x: 26, y: 28), marker: (color: (0.18, 0.2, 0.24), label: "VENDING NOOK", sign: true)),
+        (pos: (x: 39, y: 16), marker: (color: (0.18, 0.2, 0.24), label: "OPS FLOOR", sign: true)),
+        (pos: (x: 78, y: 16), marker: (color: (0.18, 0.2, 0.24), label: "C2 FLOOR", sign: true)),
+        (pos: (x: 26, y: 41), marker: (color: (0.18, 0.2, 0.24), label: "GYM", sign: true)),
+        (pos: (x: 42, y: 41), marker: (color: (0.18, 0.2, 0.24), label: "MESS HALL", sign: true)),
+        (pos: (x: 64, y: 41), marker: (color: (0.18, 0.2, 0.24), label: "REC ROOM", sign: true)),
+        (pos: (x: 80, y: 41), marker: (color: (0.18, 0.2, 0.24), label: "BARRACKS", sign: true)),
+        (pos: (x: 26, y: 54), marker: (color: (0.18, 0.2, 0.24), label: "LOCKER ROOM", sign: true)),
+        (pos: (x: 35, y: 54), marker: (color: (0.18, 0.2, 0.24), label: "LAUNDRY", sign: true)),
+        (pos: (x: 45, y: 54), marker: (color: (0.18, 0.2, 0.24), label: "ARMORY", sign: true)),
+        (pos: (x: 55, y: 54), marker: (color: (0.18, 0.2, 0.24), label: "SUPPLY CLOSET", sign: true)),
+        (pos: (x: 62, y: 54), marker: (color: (0.18, 0.2, 0.24), label: "CHAPEL AND MEMORIAL WALL", sign: true)),
+        (pos: (x: 79, y: 54), marker: (color: (0.18, 0.2, 0.24), label: "MEDICAL", sign: true)),
+        (pos: (x: 29, y: 69), sprite: "sprites/dream/doorframe_v.png", scale: 0.5),
+        (pos: (x: 41, y: 64), sprite: "sprites/dream/doorframe_u.png", scale: 0.5),
+        (pos: (x: 79, y: 64), sprite: "sprites/dream/doorframe_u.png", scale: 0.5),
+        (pos: (x: 85, y: 74), sprite: "sprites/dream/doorframe_u.png", scale: 0.5),
+        (pos: (x: 21, y: 13), sprite: "sprites/dream/doorframe_v_exit.png", scale: 0.5),
+        (pos: (x: 21, y: 45), sprite: "sprites/dream/doorframe_v_exit.png", scale: 0.5),
+        (pos: (x: 22, y: 62), sprite: "sprites/dream/doorframe_u_exit.png", scale: 0.5),
+        (pos: (x: 104, y: 38), sprite: "sprites/dream/doorframe_v_exit.png", scale: 0.5),
+        (pos: (x: 29, y: 12), sprite: "sprites/dream/doorframe_u.png", scale: 0.5),
+        (pos: (x: 40, y: 12), sprite: "sprites/dream/doorframe_u.png", scale: 0.5),
+        (pos: (x: 52, y: 12), sprite: "sprites/dream/doorframe_u.png", scale: 0.5),
+        (pos: (x: 86, y: 12), sprite: "sprites/dream/doorframe_u.png", scale: 0.5),
+        (pos: (x: 30, y: 15), sprite: "sprites/dream/doorframe_u.png", scale: 0.5),
+        (pos: (x: 44, y: 15), sprite: "sprites/dream/doorframe_u.png", scale: 0.5),
+        (pos: (x: 68, y: 15), sprite: "sprites/dream/doorframe_u.png", scale: 0.5),
+        (pos: (x: 89, y: 15), sprite: "sprites/dream/doorframe_u.png", scale: 0.5),
+        (pos: (x: 30, y: 37), sprite: "sprites/dream/doorframe_u.png", scale: 0.5),
+        (pos: (x: 50, y: 37), sprite: "sprites/dream/doorframe_u.png", scale: 0.5),
+        (pos: (x: 64, y: 37), sprite: "sprites/dream/doorframe_u.png", scale: 0.5),
+        (pos: (x: 89, y: 37), sprite: "sprites/dream/doorframe_u.png", scale: 0.5),
+        (pos: (x: 24, y: 20), sprite: "sprites/dream/doorframe_v.png", scale: 0.5),
+        (pos: (x: 37, y: 21), sprite: "sprites/dream/doorframe_v.png", scale: 0.5),
+        (pos: (x: 37, y: 31), sprite: "sprites/dream/doorframe_v.png", scale: 0.5),
+        (pos: (x: 76, y: 26), sprite: "sprites/dream/doorframe_v.png", scale: 0.5),
+        (pos: (x: 31, y: 40), sprite: "sprites/dream/doorframe_u.png", scale: 0.5),
+        (pos: (x: 50, y: 40), sprite: "sprites/dream/doorframe_u.png", scale: 0.5),
+        (pos: (x: 70, y: 40), sprite: "sprites/dream/doorframe_u.png", scale: 0.5),
+        (pos: (x: 90, y: 40), sprite: "sprites/dream/doorframe_u.png", scale: 0.5),
+        (pos: (x: 35, y: 50), sprite: "sprites/dream/doorframe_u.png", scale: 0.5),
+        (pos: (x: 46, y: 50), sprite: "sprites/dream/doorframe_u.png", scale: 0.5),
+        (pos: (x: 70, y: 50), sprite: "sprites/dream/doorframe_u.png", scale: 0.5),
+        (pos: (x: 85, y: 50), sprite: "sprites/dream/doorframe_u.png", scale: 0.5),
+        (pos: (x: 24, y: 45), sprite: "sprites/dream/doorframe_v.png", scale: 0.5),
+        (pos: (x: 28, y: 53), sprite: "sprites/dream/doorframe_u.png", scale: 0.5),
+        (pos: (x: 38, y: 53), sprite: "sprites/dream/doorframe_u.png", scale: 0.5),
+        (pos: (x: 48, y: 53), sprite: "sprites/dream/doorframe_u.png", scale: 0.5),
+        (pos: (x: 68, y: 53), sprite: "sprites/dream/doorframe_u.png", scale: 0.5),
+        (pos: (x: 90, y: 53), sprite: "sprites/dream/doorframe_u.png", scale: 0.5),
+        (pos: (x: 53, y: 57), sprite: "sprites/dream/doorframe_v.png", scale: 0.5),
+        (pos: (x: 24, y: 57), sprite: "sprites/dream/doorframe_v.png", scale: 0.5),
+        (pos: (x: 41, y: 19), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 45, y: 19), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 49, y: 19), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 53, y: 19), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 61, y: 19), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 65, y: 19), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 69, y: 19), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 73, y: 19), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 41, y: 23), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 45, y: 23), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 49, y: 23), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 53, y: 23), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 61, y: 23), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 65, y: 23), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 69, y: 23), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 73, y: 23), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 41, y: 27), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 45, y: 27), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 49, y: 27), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 53, y: 27), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 61, y: 27), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 65, y: 27), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 69, y: 27), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 73, y: 27), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 41, y: 31), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 45, y: 31), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 49, y: 31), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 53, y: 31), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 61, y: 31), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 69, y: 31), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 73, y: 31), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 41, y: 34), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 45, y: 34), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 49, y: 34), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 53, y: 34), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 61, y: 34), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 65, y: 34), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 69, y: 34), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 73, y: 34), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 57, y: 19), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 57, y: 23), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 57, y: 31), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 57, y: 34), sprite: "sprites/dream/desk_pc.png", scale: 0.35),
+        (pos: (x: 80, y: 17), sprite: "sprites/dream/briefing_map.png", scale: 0.35, tint: (0.65, 0.65, 0.7, 0.85)),
+        (pos: (x: 84, y: 17), sprite: "sprites/dream/briefing_map.png", scale: 0.35, tint: (0.65, 0.65, 0.7, 0.85)),
+        (pos: (x: 88, y: 17), sprite: "sprites/dream/briefing_map.png", scale: 0.35, tint: (0.65, 0.65, 0.7, 0.85)),
+        (pos: (x: 92, y: 17), sprite: "sprites/dream/briefing_map.png", scale: 0.35, tint: (0.65, 0.65, 0.7, 0.85)),
+        (pos: (x: 96, y: 17), sprite: "sprites/dream/briefing_map.png", scale: 0.35, tint: (0.65, 0.65, 0.7, 0.85)),
+        (pos: (x: 100, y: 17), sprite: "sprites/dream/briefing_map.png", scale: 0.35, tint: (0.65, 0.65, 0.7, 0.85)),
+        (pos: (x: 82, y: 24), sprite: "sprites/dream/desk_pc.png", scale: 0.35, tint: (0.65, 0.65, 0.7, 0.85)),
+        (pos: (x: 86, y: 24), sprite: "sprites/dream/desk_pc.png", scale: 0.35, tint: (0.65, 0.65, 0.7, 0.85)),
+        (pos: (x: 90, y: 24), sprite: "sprites/dream/desk_pc.png", scale: 0.35, tint: (0.65, 0.65, 0.7, 0.85)),
+        (pos: (x: 94, y: 24), sprite: "sprites/dream/desk_pc.png", scale: 0.35, tint: (0.65, 0.65, 0.7, 0.85)),
+        (pos: (x: 98, y: 24), sprite: "sprites/dream/desk_pc.png", scale: 0.35, tint: (0.65, 0.65, 0.7, 0.85)),
+        (pos: (x: 82, y: 28), sprite: "sprites/dream/desk_pc.png", scale: 0.35, tint: (0.65, 0.65, 0.7, 0.85)),
+        (pos: (x: 86, y: 28), sprite: "sprites/dream/desk_pc.png", scale: 0.35, tint: (0.65, 0.65, 0.7, 0.85)),
+        (pos: (x: 90, y: 28), sprite: "sprites/dream/desk_pc.png", scale: 0.35, tint: (0.65, 0.65, 0.7, 0.85)),
+        (pos: (x: 94, y: 28), sprite: "sprites/dream/desk_pc.png", scale: 0.35, tint: (0.65, 0.65, 0.7, 0.85)),
+        (pos: (x: 98, y: 28), sprite: "sprites/dream/desk_pc.png", scale: 0.35, tint: (0.65, 0.65, 0.7, 0.85)),
+        (pos: (x: 26, y: 25), sprite: "sprites/dream/couch.png", scale: 0.35, tint: (0.65, 0.65, 0.7, 0.85)),
+        (pos: (x: 29, y: 20), sprite: "sprites/dream/side_table.png", scale: 0.5),
+        (pos: (x: 34, y: 29), sprite: "sprites/dream/vending_machine.png", scale: 0.35, tint: (0.65, 0.65, 0.7, 0.85)),
+        (pos: (x: 26, y: 33), sprite: "sprites/dream/vending_machine.png", scale: 0.35, tint: (0.65, 0.65, 0.7, 0.85)),
+        (pos: (x: 29, y: 3), sprite: "sprites/dream/desk_pc.png", scale: 0.3, tint: (0.65, 0.65, 0.7, 0.85)),
+        (pos: (x: 32, y: 3), sprite: "sprites/dream/desk_pc.png", scale: 0.3, tint: (0.65, 0.65, 0.7, 0.85)),
+        (pos: (x: 37, y: 8), sprite: "sprites/dream/chair.png", scale: 0.5),
+        (pos: (x: 39, y: 8), sprite: "sprites/dream/chair.png", scale: 0.5),
+        (pos: (x: 41, y: 8), sprite: "sprites/dream/chair.png", scale: 0.5),
+        (pos: (x: 43, y: 8), sprite: "sprites/dream/chair.png", scale: 0.5),
+        (pos: (x: 45, y: 8), sprite: "sprites/dream/chair.png", scale: 0.5),
+        (pos: (x: 37, y: 10), sprite: "sprites/dream/chair.png", scale: 0.5),
+        (pos: (x: 39, y: 10), sprite: "sprites/dream/chair.png", scale: 0.5),
+        (pos: (x: 41, y: 10), sprite: "sprites/dream/chair.png", scale: 0.5),
+        (pos: (x: 43, y: 10), sprite: "sprites/dream/chair.png", scale: 0.5),
+        (pos: (x: 45, y: 10), sprite: "sprites/dream/chair.png", scale: 0.5),
+        (pos: (x: 55, y: 4), sprite: "sprites/dream/desk_pc.png", scale: 0.4),
+        (pos: (x: 49, y: 10), sprite: "sprites/dream/couch.png", scale: 0.3),
+        (pos: (x: 61, y: 4), sprite: "sprites/dream/desk_pc.png", scale: 0.3, tint: (0.65, 0.65, 0.7, 0.85)),
+        (pos: (x: 67, y: 4), sprite: "sprites/dream/desk_pc.png", scale: 0.3, tint: (0.65, 0.65, 0.7, 0.85)),
+        (pos: (x: 61, y: 9), sprite: "sprites/dream/desk_pc.png", scale: 0.3, tint: (0.65, 0.65, 0.7, 0.85)),
+        (pos: (x: 67, y: 9), sprite: "sprites/dream/desk_pc.png", scale: 0.3, tint: (0.65, 0.65, 0.7, 0.85)),
+        (pos: (x: 73, y: 4), sprite: "sprites/dream/server_rack.png", scale: 0.4),
+        (pos: (x: 77, y: 4), sprite: "sprites/dream/server_rack.png", scale: 0.4),
+        (pos: (x: 81, y: 4), sprite: "sprites/dream/server_rack.png", scale: 0.4),
+        (pos: (x: 85, y: 4), sprite: "sprites/dream/server_rack.png", scale: 0.4),
+        (pos: (x: 89, y: 4), sprite: "sprites/dream/server_rack.png", scale: 0.4),
+        (pos: (x: 93, y: 4), sprite: "sprites/dream/server_rack.png", scale: 0.4),
+        (pos: (x: 97, y: 4), sprite: "sprites/dream/server_rack.png", scale: 0.4),
+        (pos: (x: 101, y: 4), sprite: "sprites/dream/server_rack.png", scale: 0.4),
+        (pos: (x: 73, y: 7), sprite: "sprites/dream/server_rack.png", scale: 0.4),
+        (pos: (x: 77, y: 7), sprite: "sprites/dream/server_rack.png", scale: 0.4),
+        (pos: (x: 81, y: 7), sprite: "sprites/dream/server_rack.png", scale: 0.4),
+        (pos: (x: 85, y: 7), sprite: "sprites/dream/server_rack.png", scale: 0.4),
+        (pos: (x: 89, y: 7), sprite: "sprites/dream/server_rack.png", scale: 0.4),
+        (pos: (x: 93, y: 7), sprite: "sprites/dream/server_rack.png", scale: 0.4),
+        (pos: (x: 97, y: 7), sprite: "sprites/dream/server_rack.png", scale: 0.4),
+        (pos: (x: 101, y: 7), sprite: "sprites/dream/server_rack.png", scale: 0.4),
+        (pos: (x: 81, y: 60), sprite: "sprites/dream/bunk_bed.png", scale: 0.3, tint: (0.9, 0.95, 1.0, 1.0)),
+        (pos: (x: 86, y: 60), sprite: "sprites/dream/bunk_bed.png", scale: 0.3, tint: (0.9, 0.95, 1.0, 1.0)),
+        (pos: (x: 91, y: 60), sprite: "sprites/dream/bunk_bed.png", scale: 0.3, tint: (0.9, 0.95, 1.0, 1.0)),
+        (pos: (x: 96, y: 60), sprite: "sprites/dream/bunk_bed.png", scale: 0.3, tint: (0.9, 0.95, 1.0, 1.0)),
+        (pos: (x: 101, y: 60), sprite: "sprites/dream/bunk_bed.png", scale: 0.3, tint: (0.9, 0.95, 1.0, 1.0)),
+        (pos: (x: 46, y: 59), sprite: "sprites/dream/locker.png", scale: 0.3, tint: (0.65, 0.65, 0.7, 0.85)),
+        (pos: (x: 51, y: 59), sprite: "sprites/dream/locker.png", scale: 0.3, tint: (0.65, 0.65, 0.7, 0.85)),
+        (pos: (x: 46, y: 61), sprite: "sprites/dream/locker.png", scale: 0.3, tint: (0.65, 0.65, 0.7, 0.85)),
+        (pos: (x: 51, y: 61), sprite: "sprites/dream/locker.png", scale: 0.3, tint: (0.65, 0.65, 0.7, 0.85)),
+        (pos: (x: 55, y: 60), sprite: "sprites/dream/shelf.png", scale: 0.5),
+        (pos: (x: 58, y: 60), sprite: "sprites/dream/shelf.png", scale: 0.5),
+        (pos: (x: 64, y: 60), sprite: "sprites/dream/chapel_pew.png", scale: 0.3),
+        (pos: (x: 67, y: 60), sprite: "sprites/dream/chapel_pew.png", scale: 0.3),
+        (pos: (x: 70, y: 60), sprite: "sprites/dream/chapel_pew.png", scale: 0.3),
+        (pos: (x: 73, y: 60), sprite: "sprites/dream/chapel_pew.png", scale: 0.3),
+        (pos: (x: 72, y: 43), sprite: "sprites/dream/arcade_cabinet.png", scale: 0.35, tint: (0.65, 0.65, 0.7, 0.85)),
+        (pos: (x: 35, y: 60), sprite: "sprites/dream/washer.png", scale: 0.5),
+        (pos: (x: 36, y: 60), sprite: "sprites/dream/washer.png", scale: 0.5),
+        (pos: (x: 41, y: 60), sprite: "sprites/dream/washer.png", scale: 0.5),
+        (pos: (x: 42, y: 60), sprite: "sprites/dream/washer.png", scale: 0.5),
+        (pos: (x: 26, y: 60), sprite: "sprites/dream/locker.png", scale: 0.3),
+        (pos: (x: 31, y: 60), sprite: "sprites/dream/locker.png", scale: 0.3),
+        (pos: (x: 27, y: 48), sprite: "sprites/dream/gym_rack.png", scale: 0.35),
+        (pos: (x: 37, y: 48), sprite: "sprites/dream/gym_rack.png", scale: 0.35),
+        (pos: (x: 44, y: 44), sprite: "sprites/dream/mess_table.png", scale: 0.5),
+        (pos: (x: 49, y: 44), sprite: "sprites/dream/mess_table.png", scale: 0.5),
+        (pos: (x: 54, y: 44), sprite: "sprites/dream/mess_table.png", scale: 0.5),
+        (pos: (x: 59, y: 44), sprite: "sprites/dream/mess_table.png", scale: 0.5),
+        (pos: (x: 44, y: 47), sprite: "sprites/dream/mess_table.png", scale: 0.5),
+        (pos: (x: 54, y: 47), sprite: "sprites/dream/mess_table.png", scale: 0.5),
+        (pos: (x: 82, y: 43), sprite: "sprites/dream/bunk_bed.png", scale: 0.35),
+        (pos: (x: 86, y: 43), sprite: "sprites/dream/bunk_bed.png", scale: 0.35),
+        (pos: (x: 90, y: 43), sprite: "sprites/dream/bunk_bed.png", scale: 0.35),
+        (pos: (x: 94, y: 43), sprite: "sprites/dream/bunk_bed.png", scale: 0.35),
+        (pos: (x: 98, y: 43), sprite: "sprites/dream/bunk_bed.png", scale: 0.35),
+        (pos: (x: 102, y: 43), sprite: "sprites/dream/bunk_bed.png", scale: 0.35),
+        (pos: (x: 82, y: 48), sprite: "sprites/dream/bunk_bed.png", scale: 0.35),
+        (pos: (x: 86, y: 48), sprite: "sprites/dream/bunk_bed.png", scale: 0.35),
+        (pos: (x: 90, y: 48), sprite: "sprites/dream/bunk_bed.png", scale: 0.35),
+        (pos: (x: 94, y: 48), sprite: "sprites/dream/bunk_bed.png", scale: 0.35),
+        (pos: (x: 98, y: 48), sprite: "sprites/dream/bunk_bed.png", scale: 0.35),
+        (pos: (x: 102, y: 48), sprite: "sprites/dream/bunk_bed.png", scale: 0.35),
+        (pos: (x: 6, y: 35), sprite: "sprites/dream/bench.png", scale: 0.5),
+        (pos: (x: 3, y: 44), sprite: "sprites/dream/humvee.png", scale: 0.5),
+        (pos: (x: 11, y: 44), sprite: "sprites/dream/humvee.png", scale: 0.5),
+        (pos: (x: 15, y: 44), sprite: "sprites/dream/humvee.png", scale: 0.5),
+        (pos: (x: 18, y: 48), sprite: "sprites/dream/ammo_crates.png", scale: 0.5),
+        (pos: (x: 6, y: 67), sprite: "sprites/dream/m903_launcher.png", scale: 0.5),
+        (pos: (x: 12, y: 67), sprite: "sprites/dream/m903_launcher.png", scale: 0.5),
+        (pos: (x: 6, y: 72), sprite: "sprites/dream/m903_launcher.png", scale: 0.5),
+        (pos: (x: 12, y: 72), sprite: "sprites/dream/m903_launcher.png", scale: 0.5),
+        (pos: (x: 34, y: 72), sprite: "sprites/dream/drone_wreck.png", scale: 0.5),
+        (pos: (x: 48, y: 72), sprite: "sprites/dream/drone_wreck.png", scale: 0.5),
+        (pos: (x: 49, y: 68), sprite: "sprites/dream/drone_airframe.png", scale: 0.5),
+        (pos: (x: 32, y: 72), sprite: "sprites/dream/ammo_crates.png", scale: 0.5),
+        (pos: (x: 76, y: 67), sprite: "sprites/dream/pump.png", scale: 0.5),
+        (pos: (x: 76, y: 71), sprite: "sprites/dream/pump.png", scale: 0.5),
+        (pos: (x: 84, y: 67), sprite: "sprites/dream/shelf.png", scale: 0.5),
+        // END GENERATED DECOR
     ],
 )

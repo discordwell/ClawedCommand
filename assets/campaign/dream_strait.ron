@@ -39,11 +39,19 @@
         ),
     ],
     triggers: [
-        // Opening: Kell wakes up at the C2 console
+        // Opening: Kell wakes up at the C2 console. First pass only: on a
+        // loop (after a failed Strait) he walked here from his desk, so the
+        // sword line is gone.
         (
             id: "opening",
-            condition: AtTick(5),
+            condition: All([AtTick(5), PersistentCounter(name: "dream_strait.failures", op: Eq, value: 0)]),
             actions: [ShowDialogue([0, 1, 2, 3])],
+            once: true,
+        ),
+        (
+            id: "opening_loop",
+            condition: All([AtTick(5), PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1)]),
+            actions: [ShowDialogue([1, 2, 3])],
             once: true,
         ),
         // Deployment hint
@@ -157,7 +165,14 @@
     // human-requested text (2026-05-02): "I am assuming direct control."
     briefing_text: "You wake at the C2 console, the dream of the code-sword still cooling in your fingers. The floor is full — operators on every shift, headsets, glowing boards, the hum of a hundred screens.\n\nYou don\'t need them.\n\n\"All other stations, off your consoles. Lt. Harmon stays. The rest of you — clear the floor.\"\n\nBoots. Doors. Then quiet.\n\n\"I am assuming direct control.\"",
     debrief_text: "",
+    // On a loop the C2 beat plays on the base (scenes/dream_office.ron), so
+    // the Strait opens straight onto the board.
+    briefing_variants: [
+        (when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1)),
+    ],
     next_mission: Fixed("act4_m14_junkyard_fort"),
+    // A loss wakes Kell at his desk: it was a dream. He goes back in.
+    next_on_failure: Some(Fixed("dream_office")),
     mutators: [
         DreamSequence(
             skip_briefing: false,

@@ -169,6 +169,32 @@ fn a_loss_ends_the_mission_with_a_reason() {
     assert!(reason.contains("5 tankers lost"), "reason: {reason}");
 }
 
+/// The wake scene picks Kell's first line from how he lost.
+#[test]
+fn a_loss_records_how_it_was_lost() {
+    use cc_core::strait::{LastLoss, STRAIT_LAST_LOSS};
+    let lose = |tankers_destroyed: u32, base_hp: Option<u32>, spawned: u32| -> i64 {
+        let mut app = campaign_app(include_str!("../../../assets/campaign/dream_strait.ron"));
+        start_strait(app.world_mut(), StraitConfig::default());
+        app.update();
+        {
+            let mut s = app.world_mut().resource_mut::<StraitState>();
+            s.tankers_destroyed = tankers_destroyed;
+            s.tankers_spawned = spawned;
+            if let Some(hp) = base_hp {
+                s.base_hp = hp;
+            }
+        }
+        for _ in 0..(END_BANNER_TICKS + 10) {
+            app.update();
+        }
+        app.world().resource::<CampaignState>().persistent.counter(STRAIT_LAST_LOSS)
+    };
+    assert_eq!(lose(5, None, 6), LastLoss::Tankers as i64);
+    assert_eq!(lose(0, Some(0), 3), LastLoss::Base as i64);
+    assert_eq!(lose(0, Some(0), 0), LastLoss::Waiting as i64);
+}
+
 #[test]
 fn a_win_completes_the_convoy_objective() {
     let mut app = campaign_app(include_str!("../../../assets/campaign/dream_strait.ron"));

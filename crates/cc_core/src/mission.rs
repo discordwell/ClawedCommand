@@ -35,6 +35,12 @@ pub struct MissionDefinition {
     pub dialogue: Vec<DialogueLine>,
     /// Text shown on the briefing screen.
     pub briefing_text: String,
+    /// Briefings that replace `briefing_text` while their condition holds;
+    /// the first that holds wins. An empty `text` skips the briefing screen.
+    /// Conditions read campaign flags and counters, e.g. the Strait's
+    /// `PersistentCounter(name: "dream_strait.failures", ...)`.
+    #[serde(default)]
+    pub briefing_variants: Vec<BriefingVariant>,
     /// Text shown after mission completion.
     pub debrief_text: String,
     /// AI tool tier allowed in this mission (None = default/all).
@@ -80,6 +86,7 @@ impl Default for MissionDefinition {
             triggers: Vec::new(),
             dialogue: Vec::new(),
             briefing_text: String::new(),
+            briefing_variants: Vec::new(),
             debrief_text: String::new(),
             ai_tool_tier: None,
             next_mission: NextMission::None,
@@ -90,6 +97,15 @@ impl Default for MissionDefinition {
             skirmish_ai_player: None,
         }
     }
+}
+
+/// A briefing shown in place of `briefing_text` while `when` holds.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BriefingVariant {
+    pub when: TriggerCondition,
+    /// Empty: no briefing screen, straight into the mission.
+    #[serde(default)]
+    pub text: String,
 }
 
 /// World-map grouping of a mission.
@@ -106,6 +122,15 @@ pub enum MissionCategory {
 }
 
 impl MissionDefinition {
+    /// The briefing to show given the campaign's flags and counters: the first
+    /// variant whose condition holds, else `briefing_text`. Empty: skip it.
+    pub fn briefing_for(&self, store: &dyn crate::explore::ScriptStore) -> &str {
+        self.briefing_variants
+            .iter()
+            .find(|v| crate::explore::condition_holds(&v.when, store))
+            .map_or(self.briefing_text.as_str(), |v| v.text.as_str())
+    }
+
     /// Mission ids this mission can lead to on victory (both arms of a branch).
     pub fn successors(&self) -> Vec<&str> {
         self.next_mission.targets()
@@ -792,6 +817,29 @@ impl MissionDefinition {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn briefing_variants_pick_the_first_that_holds_and_empty_skips() {
+        use crate::explore::{MemoryStore, ScriptStore};
+        let mission: MissionDefinition = ron::from_str(
+            r#"(id: "m", name: "M", act: 3, mission_index: 1,
+                map: Inline(width: 1, height: 1, tiles: [Grass], elevation: [0]),
+                player_setup: (heroes: [], units: [], buildings: [], starting_food: 0, starting_gpu: 0, starting_nfts: 0),
+                enemy_waves: [], objectives: [], triggers: [], dialogue: [],
+                briefing_text: "first pass", debrief_text: "",
+                briefing_variants: [
+                    (when: PersistentCounter(name: "m.failures", op: Ge, value: 6), text: "every trick told"),
+                    (when: PersistentCounter(name: "m.failures", op: Ge, value: 1)),
+                ])"#,
+        )
+        .unwrap();
+        let mut store = MemoryStore::default();
+        assert_eq!(mission.briefing_for(&store), "first pass");
+        store.set_persistent_counter("m.failures", 2);
+        assert_eq!(mission.briefing_for(&store), "");
+        store.set_persistent_counter("m.failures", 6);
+        assert_eq!(mission.briefing_for(&store), "every trick told");
+    }
+
     use super::*;
 
     fn minimal_mission() -> MissionDefinition {
@@ -2077,9 +2125,12 @@ mod tests {
             ron::from_str(ron_str).expect("Failed to parse dream_office.ron");
         assert_eq!(mission.id, "dream_office");
         assert_eq!(mission.act, 3);
+        // First pass: the lake. After a failed Strait (the wake sets the
+        // flag): straight back to the Strait.
         assert!(matches!(
             mission.next_mission,
-            NextMission::Fixed(ref id) if id == "dream_lake"
+            NextMission::Branching { ref flag, ref on_true, ref on_false }
+                if flag == "dream_strait.looping" && on_true == "dream_strait" && on_false == "dream_lake"
         ));
         // Must have DreamSequence mutator with Office scene type
         assert!(mission.mutators.iter().any(|m| matches!(
@@ -2091,14 +2142,14 @@ mod tests {
         )));
         // Inline map dimensions
         if let MissionMap::Inline { width, height, ref tiles, ref elevation } = mission.map {
-            assert_eq!(width, 96);
-            assert_eq!(height, 64);
+            assert_eq!(width, 112);
+            assert_eq!(height, 84);
             assert_eq!(tiles.len(), (width * height) as usize);
             assert_eq!(elevation.len(), (width * height) as usize);
         } else {
             panic!("Expected Inline map for dream_office");
         }
-        assert_eq!(mission.dialogue.len(), 10);
+        assert_eq!(mission.dialogue.len(), 12, "the rant");
         mission.validate().expect("dream_office validation failed");
     }
 
@@ -2135,8 +2186,8 @@ mod tests {
             o.condition,
             ObjectiveCondition::Manual
         )));
-        // Claude dialogue
-        assert_eq!(mission.dialogue.len(), 5);
+        // Claude dialogue: refuses, then helps.
+        assert_eq!(mission.dialogue.len(), 8);
         mission.validate().expect("dream_lake validation failed");
     }
 

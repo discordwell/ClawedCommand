@@ -1,14 +1,16 @@
 //! Win rate per hint-ladder level over many seeds.
 //!
-//! Usage: strait_ladder [seeds=20] [field=value ...]
+//! Usage: strait_ladder [seeds=20] [ladder=A+B,C,...] [field=value ...]
 //! `field=value` overrides a `StraitConfig` field (JSON value) for tuning.
-//! Level 0 is the naive player; level N adds the first N tricks of
-//! `strait_policy::LADDER`.
+//! `ladder=` tries another hint order: hints separated by commas, the tricks
+//! of one hint joined by `+` (names as in `strait_policy::Trick`).
+//! Level 0 is the naive player; level N adds the first N hints of the ladder
+//! (`strait_policy::LADDER` unless `ladder=` is given).
 
 use std::collections::BTreeMap;
 
 use cc_core::strait::StraitConfig;
-use cc_agent::strait_policy::{HumanPolicy, LADDER};
+use cc_agent::strait_policy::{HumanPolicy, LADDER, Trick};
 
 use cc_harness::strait_headless::play;
 use cc_sim::strait_sim::{LossCauses, StraitLoss, StraitOutcome};
@@ -17,8 +19,16 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let seeds: u64 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(20);
     let mut base = serde_json::to_value(StraitConfig::default()).expect("config serializes");
+    let mut ladder: Vec<Vec<Trick>> = LADDER.iter().map(|h| h.to_vec()).collect();
     for kv in args.iter().skip(2) {
         let (k, v) = kv.split_once('=').expect("override is field=value");
+        if k == "ladder" {
+            ladder = v
+                .split(',')
+                .map(|hint| hint.split('+').map(|n| Trick::parse(n).unwrap_or_else(|| panic!("unknown trick {n}"))).collect())
+                .collect();
+            continue;
+        }
         let v: serde_json::Value = serde_json::from_str(v).expect("override value is JSON");
         assert!(base.get(k).is_some(), "unknown config field {k}");
         base[k] = v;
@@ -27,14 +37,15 @@ fn main() {
     println!("| Level | Adds | Wins | Win rate | Avg through (wins) | Avg through (all games) | Losses | Tankers sunk by missiles / shore fire / shaheeds |");
     println!("|---|---|---|---|---|---|---|---|");
     let results: Vec<Vec<(Option<StraitOutcome>, LossCauses, u32)>> = std::thread::scope(|scope| {
-        let handles: Vec<_> = (0..=LADDER.len())
+        let handles: Vec<_> = (0..=ladder.len())
             .map(|level| {
                 let base = base.clone();
+                let tricks: Vec<Trick> = ladder[..level].concat();
                 scope.spawn(move || {
                     (1..=seeds)
                         .map(|seed| {
                             let config = StraitConfig { seed, ..base.clone() };
-                            play(config, HumanPolicy::at_level(level), 20_000)
+                            play(config, HumanPolicy::with_tricks(&tricks), 20_000)
                         })
                         .collect()
                 })
@@ -63,7 +74,11 @@ fn main() {
                 _ => *losses.entry("unfinished").or_default() += 1,
             }
         }
-        let adds = if level == 0 { "naive".to_string() } else { format!("{:?}", LADDER[level - 1]) };
+        let adds = if level == 0 {
+            "naive".to_string()
+        } else {
+            ladder[level - 1].iter().map(|t| format!("{t:?}")).collect::<Vec<_>>().join(" + ")
+        };
         let avg = if wins > 0 { format!("{:.1}", arrived_sum as f32 / wins as f32) } else { "-".into() };
         let loss_str: Vec<String> = losses.iter().map(|(k, v)| format!("{k} {v}")).collect();
         println!(
@@ -77,22 +92,25 @@ fn main() {
         );
     }
 
-    // Each trick on its own, to check the ladder order.
+    if std::env::var_os("LADDER_SINGLES").is_none() {
+        return;
+    }
+    // Each hint on its own, to check the ladder order.
     println!();
     println!("| Naive player plus only | Wins | Avg tankers through (all games) |");
     println!("|---|---|---|");
-    for trick in LADDER {
+    for hint in &ladder {
         let games: Vec<_> = std::thread::scope(|scope| {
             let handles: Vec<_> = (1..=seeds)
                 .map(|seed| {
                     let config = StraitConfig { seed, ..base.clone() };
-                    scope.spawn(move || play(config, HumanPolicy::with_tricks(&[trick]), 20_000))
+                    scope.spawn(move || play(config, HumanPolicy::with_tricks(hint), 20_000))
                 })
                 .collect();
             handles.into_iter().map(|h| h.join().expect("seed thread")).collect()
         });
         let wins = games.iter().filter(|(o, _, _)| matches!(o, Some(StraitOutcome::Win { .. }))).count();
         let through: u32 = games.iter().map(|(_, _, arrived)| arrived).sum();
-        println!("| {trick:?} | {wins}/{seeds} | {:.1} |", through as f32 / seeds as f32);
+        println!("| {hint:?} | {wins}/{seeds} | {:.1} |", through as f32 / seeds as f32);
     }
 }

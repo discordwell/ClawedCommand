@@ -1,0 +1,23 @@
+// A Strait won by a player who knows every hint (the ladder policy at level 5, with the
+// player's own gestures) continues to the next campaign mission.
+Scenario(
+    args: ["--mission", "dream_strait", "--no-briefing"],
+    fixed_dt: Some(0.1),
+    timeout_secs: 1200,
+    steps: [
+        WaitUntil(LoadingDone, 900),
+        WaitUntil(Phase(InMission), 30),
+        WaitUntil(TextVisible("CONVOY"), 10),
+        StraitPolicy(5),
+        PressUntil(Space, Not(DialogueActive), 10),
+        WaitUntil(TextVisible("THROUGH 4/8"), 600),
+        Shot("01_strait_convoy_sailing"),
+        WaitUntil(TextVisible("CONVOY THROUGH"), 900),
+        Shot("02_strait_won"),
+        WaitUntil(MissionId("act4_m14_junkyard_fort"), 60),
+        WaitUntil(Any([Phase(Briefing), Phase(InMission)]), 30),
+        Wait(2),
+        Shot("03_next_mission"),
+        Assert(PersistentCounter(name: "dream_strait.failures", op: Eq, value: 0)),
+    ],
+)

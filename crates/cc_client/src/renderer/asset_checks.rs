@@ -330,3 +330,103 @@ fn frame_faults_name_each_kind_of_broken_frame() {
         faults(vec![on_edge, whole(), whole(), whole()]).contains("frame 0: art on the frame edge")
     );
 }
+
+/// What a prop image is made of, over its art pixels (alpha >= 96).
+struct PropInk {
+    /// Share of the frame that is art.
+    art: f32,
+    /// Share of the art that is dark ink (luminance < 50): the inked outline every finished
+    /// prop sprite has.
+    ink: f32,
+    /// Share of the art that is near-white (luminance > 200).
+    white: f32,
+    /// Mean HSV saturation of the art.
+    saturation: f32,
+}
+
+impl PropInk {
+    /// Why this does not look like a finished prop, if it does not.
+    fn fault(&self) -> Option<&'static str> {
+        if self.art < 0.1 {
+            Some("almost empty")
+        } else if self.ink < 0.1 {
+            Some("no inked outline (a blur)")
+        } else if self.white > 0.2 && self.saturation < 0.1 {
+            Some("grey lines on a white card (a pencil sketch)")
+        } else {
+            None
+        }
+    }
+}
+
+fn prop_ink(path: &Path) -> PropInk {
+    let image = Image::from_buffer(
+        &std::fs::read(path).unwrap(),
+        ImageType::Extension("png"),
+        CompressedImageFormats::NONE,
+        true,
+        ImageSampler::Default,
+        RenderAssetUsages::default(),
+    )
+    .unwrap();
+    let rgba = image.data.as_ref().unwrap();
+    let (mut solid, mut ink, mut white, mut saturation) = (0usize, 0usize, 0usize, 0f32);
+    for px in rgba.chunks_exact(4) {
+        if px[3] < SOLID {
+            continue;
+        }
+        solid += 1;
+        let lum = 0.3 * px[0] as f32 + 0.59 * px[1] as f32 + 0.11 * px[2] as f32;
+        if lum < 50.0 {
+            ink += 1;
+        } else if lum > 200.0 {
+            white += 1;
+        }
+        let (hi, lo) = (px[0].max(px[1]).max(px[2]), px[0].min(px[1]).min(px[2]));
+        if hi > 0 {
+            saturation += (hi - lo) as f32 / hi as f32;
+        }
+    }
+    let share = |n: usize| if solid == 0 { 0.0 } else { n as f32 / solid as f32 };
+    PropInk {
+        art: solid as f32 / (rgba.len() / 4) as f32,
+        ink: share(ink),
+        white: share(white),
+        saturation: if solid == 0 { 0.0 } else { saturation / solid as f32 },
+    }
+}
+
+/// Regression: half the dream base's prop sprites drew a blur, a pencil sketch on a white
+/// square, or nothing (helicopter.png, washing_machine.png, scif_door.png, microwave.png...),
+/// and the base showed grey squares where its rooms should be. A finished prop has art on at
+/// least a tenth of the frame, an inked outline, and colour rather than grey lines on white.
+#[test]
+fn every_dream_prop_sprite_is_finished_art() {
+    let mut pngs = Vec::new();
+    files_under(&Path::new(ASSETS).join("sprites/dream"), "png", &mut pngs);
+    let props: Vec<&PathBuf> = pngs
+        .iter()
+        .filter(|p| {
+            let name = p.file_stem().unwrap().to_string_lossy();
+            !name.starts_with("wall_") && name != "desk_occupied_sheet"
+        })
+        .collect();
+    assert!(props.len() >= 10, "found only {} props", props.len());
+    let unfinished: Vec<String> = props
+        .iter()
+        .filter_map(|p| {
+            let m = prop_ink(p);
+            m.fault().map(|why| {
+                format!(
+                    "{}: {why} (art {:.2} of the frame; of the art: ink {:.3}, white {:.3}, saturation {:.3})",
+                    p.display(),
+                    m.art,
+                    m.ink,
+                    m.white,
+                    m.saturation
+                )
+            })
+        })
+        .collect();
+    assert!(unfinished.is_empty(), "blurred, sketched or empty prop sprites:\n{}", unfinished.join("\n"));
+}
