@@ -97,6 +97,9 @@ pub enum Step {
     Assert(Condition),
     /// Print a line to stderr and the report.
     Log(String),
+    /// Let this many frames pass and report how long the game's own systems took per frame
+    /// (drawing excluded) and how many entities there are.
+    Timing(u32),
 }
 
 /// Where a click lands.

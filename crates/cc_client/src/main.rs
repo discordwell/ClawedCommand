@@ -141,7 +141,7 @@ fn main() {
             })
             .set(ImagePlugin::default_nearest()),
     )
-    .insert_resource(ClearColor(Color::srgb(0.06, 0.06, 0.10)));
+    .insert_resource(ClearColor(Color::srgb(0.085, 0.105, 0.140)));
 
     #[cfg(not(target_arch = "wasm32"))]
     match &demo_mode {
@@ -208,7 +208,7 @@ fn main() {
             PreStartup,
             setup::setup_game
                 .after(renderer::unit_gen::generate_unit_sprites)
-                .after(renderer::resource_nodes::generate_resource_sprites),
+                .after(renderer::resource_nodes::load_resource_sprites),
         )
         .add_systems(
             Update,

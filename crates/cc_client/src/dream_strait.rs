@@ -363,8 +363,7 @@ fn teardown_ui(world: &mut World) {
 /// Hide or show the parts of the normal game view the strait replaces.
 fn set_world_chrome(world: &mut World, vis: Visibility) {
     let mut q = world.query_filtered::<&mut Visibility, Or<(
-        With<crate::renderer::tilemap::TileSprite>,
-        With<crate::renderer::fog::FogOverlay>,
+        With<crate::renderer::ground::MapVisual>,
         With<crate::renderer::minimap::MinimapNode>,
     )>>();
     for mut v in q.iter_mut(world) {
