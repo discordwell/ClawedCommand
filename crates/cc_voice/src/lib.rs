@@ -3,9 +3,13 @@
 //!
 //! Audio ([`audio`]) -> endpointing ([`endpoint`]) -> Whisper
 //! ([`transcriber`]) -> [`events::VoiceCommandEvent`] -> the consumer for the
-//! active [`grammar::VoiceScene`]: the RTS parser ([`intent`]) or a scene
-//! grammar ([`grammar`]). [`status::VoiceStatus`] says what is going on, for
-//! the HUD. See VOICE.md.
+//! active [`grammar::VoiceScene`]: in an RTS mission [`words`], which also
+//! takes typed lines, else a scene grammar ([`grammar`]).
+//! [`status::VoiceStatus`] says what is going on, for the HUD. See VOICE.md.
+//!
+//! Without the `voice` feature (the browser) there is no microphone and no
+//! Whisper here; typed lines and the browser's own speech recognition write
+//! the same [`events::VoiceCommandEvent`]s.
 
 pub mod audio;
 pub mod config;
@@ -18,6 +22,7 @@ pub mod pipeline;
 pub mod scene;
 pub mod status;
 pub mod transcriber;
+pub mod words;
 
 use bevy::prelude::*;
 
@@ -55,6 +60,8 @@ impl Plugin for VoicePlugin {
         app.init_resource::<VoiceStatus>()
             .init_resource::<VoiceScene>()
             .init_resource::<VoiceGrammars>()
+            .init_resource::<words::world::LeChat>()
+            .init_resource::<words::world::Sight>()
             .init_resource::<pipeline::VoiceKeysBlocked>()
             .init_resource::<scene::VoiceOnlyMission>();
 
@@ -74,7 +81,8 @@ impl Plugin for VoicePlugin {
                 (pipeline::voice_keys, pipeline::poll_pipeline)
                     .chain()
                     .in_set(VoiceSet::Input),
-                (intent::voice_intent_system, grammar::route_voice_intents)
+                (words::world::hear_words, words::world::keep_duties, grammar::route_voice_intents)
+                    .chain()
                     .in_set(VoiceSet::Consume),
                 (
                     pipeline::record_outcomes,
@@ -85,5 +93,6 @@ impl Plugin for VoicePlugin {
                     .in_set(VoiceSet::Report),
             ),
         );
+        app.add_systems(PostUpdate, words::world::mouse_overrules);
     }
 }

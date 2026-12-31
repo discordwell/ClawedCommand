@@ -54,6 +54,16 @@ pub fn asset_exists(path: &str) -> bool {
     }
 }
 
+/// The names of the sound effects, without `.mp3`; the music is fetched when it
+/// is wanted.
+#[cfg(target_arch = "wasm32")]
+pub fn sound_effects() -> impl Iterator<Item = &'static str> {
+    ASSETS
+        .iter()
+        .filter_map(|p| p.strip_prefix("audio/")?.strip_suffix(".mp3"))
+        .filter(|name| !name.starts_with("music_"))
+}
+
 /// Every picture and sound the build knows of, sorted.
 #[cfg(target_arch = "wasm32")]
 static ASSETS: &[&str] = include!(concat!(env!("OUT_DIR"), "/asset_list.rs"));

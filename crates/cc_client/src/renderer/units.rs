@@ -2,6 +2,7 @@ use bevy::prelude::*;
 
 use crate::LOCAL_PLAYER;
 use crate::renderer::animation::{AnimIndices, AnimState, AnimTimer, PrevAnimState};
+use crate::renderer::ground::relief::height_at;
 use crate::renderer::hero_sprites::HeroSprites;
 use crate::renderer::tweens::TweenState;
 use crate::renderer::unit_gen::{UnitSprites, kind_index};
@@ -9,7 +10,6 @@ use crate::renderer::zoom_lod::{self, ZoomTier};
 use crate::setup::{TeamMaterials, UnitMesh, team_color, unit_scale};
 use cc_core::components::{HeroIdentity, Owner, Position, UnitType};
 use cc_core::coords::{depth_z, world_to_screen};
-use cc_core::terrain::ELEVATION_PIXEL_OFFSET;
 use cc_sim::resources::MapResource;
 
 /// Sync unit mesh Transform positions from their simulation Position each frame.
@@ -19,8 +19,7 @@ pub fn sync_unit_sprites(
 ) {
     for (pos, mut transform) in query.iter_mut() {
         let screen = world_to_screen(pos.world);
-        let grid = pos.world.to_grid();
-        let elevation_offset = map_res.map.elevation_at(grid) as f32 * ELEVATION_PIXEL_OFFSET;
+        let elevation_offset = height_at(&map_res.map, pos.world);
         transform.translation.x = screen.x;
         transform.translation.y = -screen.y + elevation_offset;
         transform.translation.z = depth_z(pos.world);
@@ -45,8 +44,7 @@ pub fn spawn_unit_visuals(
 ) {
     for (entity, unit_type, owner, pos, hero_identity) in new_units.iter() {
         let screen = world_to_screen(pos.world);
-        let grid = pos.world.to_grid();
-        let elev = map_res.map.elevation_at(grid) as f32 * ELEVATION_PIXEL_OFFSET;
+        let elev = height_at(&map_res.map, pos.world);
         let scale = unit_scale(unit_type.kind);
         let tint = team_color(owner.player_id);
 

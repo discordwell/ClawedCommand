@@ -2,11 +2,25 @@ use bevy::prelude::*;
 
 use cc_core::coords::GridPos;
 
-/// One transcribed utterance from the voice pipeline ("all attack", "hisser
-/// stop", "move north"). Write one yourself to inject text without audio.
+/// One sentence for the game: transcribed speech ("all attack", "hisser
+/// stop", "move north") or a line somebody typed. Write one yourself to
+/// inject text without audio.
 #[derive(Message, Debug, Clone)]
 pub struct VoiceCommandEvent {
     pub text: String,
+    /// Typed words say what they say; heard ones may be misheard names, so
+    /// they are read with care ([`crate::words::careful`]).
+    pub typed: bool,
+}
+
+impl VoiceCommandEvent {
+    pub fn heard(text: impl Into<String>) -> Self {
+        Self { text: text.into(), typed: false }
+    }
+
+    pub fn typed(text: impl Into<String>) -> Self {
+        Self { text: text.into(), typed: true }
+    }
 }
 
 /// What a voice command became, for the HUD. Every consumer of
@@ -15,8 +29,8 @@ pub struct VoiceCommandEvent {
 pub struct VoiceOutcome {
     /// What Whisper heard.
     pub text: String,
-    /// `Ok(summary)` of the command it became ("Hissers: attack"), or
-    /// `Err(reason)` it did nothing ("didn't catch that").
+    /// `Ok(what was done or answered)`, or `Err(why nothing happened)`
+    /// ("didn't catch that").
     pub result: Result<String, String>,
     /// What kind of speech it was, which decides where the words go next.
     pub heard: Heard,
@@ -88,4 +102,6 @@ pub struct VoicePingRequest {
     pub target: GridPos,
     /// Terrain elevation at the target tile (for vertical offset).
     pub elevation: u8,
+    /// The order goes against someone there.
+    pub hostile: bool,
 }

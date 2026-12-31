@@ -1,46 +1,93 @@
-use bevy::prelude::*;
+//! Fog of war: which tiles the player sees, one sheet of fog over the map, and
+//! enemies out of sight.
 
-use cc_core::components::{GridCell, Owner, UnitType};
-use cc_core::coords::{GridPos, TILE_HALF_HEIGHT, TILE_HALF_WIDTH, WorldPos, world_to_screen};
-use cc_core::terrain::ELEVATION_PIXEL_OFFSET;
+use bevy::asset::{RenderAssetUsages, embedded_asset};
+use bevy::camera::visibility::NoFrustumCulling;
+use bevy::image::{ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
+use bevy::mesh::{Indices, PrimitiveTopology};
+use bevy::prelude::*;
+use bevy::render::render_resource::{AsBindGroup, Extent3d, TextureDimension, TextureFormat};
+use bevy::shader::ShaderRef;
+use bevy::sprite_render::{AlphaMode2d, Material2d, Material2dPlugin};
+
+use cc_core::components::{Building, GridCell, Owner, Position, UnitType};
+use cc_core::coords::{GridPos, TILE_HALF_HEIGHT, TILE_HALF_WIDTH};
 use cc_sim::campaign::mutator_state::FogState;
 use cc_sim::resources::MapResource;
 
+use super::ground::relief::tile_at;
+use super::ground::{GroundNoise, MapVisual};
 use crate::LOCAL_PLAYER;
 
-/// Per-tile rendering state for dirty tracking.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum TileFogState {
-    Unexplored,
-    Explored,
-    Visible,
-    Disabled,
+/// Above everything in the world, below the user interface.
+const FOG_Z: f32 = 100.0;
+/// The sheet reaches this many tiles past the map, over the crests at its rim.
+const MARGIN: f32 = 4.0;
+/// How far units and buildings see, in tiles: what scripts and the commander
+/// are told as well (`cc_agent::snapshot::SIGHT_RANGE_UNIT` and `_BUILDING`).
+const UNIT_SIGHT: i32 = 8;
+const BUILDING_SIGHT: i32 = 6;
+/// How often the picture of the fog is redrawn while it changes, in seconds.
+const REDRAW: f32 = 1.0 / 20.0;
+/// How long fog takes to lift or to settle, in seconds.
+const FADE: f32 = 0.35;
+
+#[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
+pub struct FogMaterial {
+    #[uniform(0)]
+    colour: Vec4,
+    #[uniform(0)]
+    size: Vec4,
+    #[texture(1)]
+    #[sampler(2)]
+    sight: Handle<Image>,
+    #[texture(3)]
+    #[sampler(4)]
+    noise: Handle<Image>,
 }
 
-/// Per-tile fog of war state.
+impl Material2d for FogMaterial {
+    fn fragment_shader() -> ShaderRef {
+        "embedded://cc_client/renderer/fog.wgsl".into()
+    }
+
+    fn alpha_mode(&self) -> AlphaMode2d {
+        AlphaMode2d::Blend
+    }
+}
+
+pub struct FogPlugin;
+
+impl Plugin for FogPlugin {
+    fn build(&self, app: &mut App) {
+        embedded_asset!(app, "fog.wgsl");
+        app.add_plugins(Material2dPlugin::<FogMaterial>::default())
+            .init_resource::<FogOfWar>()
+            .add_systems(
+                Update,
+                (toggle_fog_hotkey, update_fog_visibility, draw_fog, hide_enemies_in_fog).chain(),
+            );
+    }
+}
+
+/// What the player sees of the map, one entry per tile, row by row.
 #[derive(Resource)]
 pub struct FogOfWar {
-    /// Whether fog rendering is enabled.
+    /// Whether there is any fog on this map.
     pub enabled: bool,
-    /// Which tiles have been explored (seen at least once).
+    /// Seen at least once.
     pub explored: Vec<bool>,
-    /// Which tiles are currently visible (in unit vision range).
+    /// In sight of one of the player's units or buildings now.
     pub visible: Vec<bool>,
-    /// Default vision range in tiles.
-    pub vision_range: u32,
-    /// Map dimensions for indexing.
     pub width: u32,
     pub height: u32,
-    /// Shared material for unexplored tiles (alpha 0.85).
-    mat_unexplored: Handle<ColorMaterial>,
-    /// Shared material for explored-but-not-visible tiles (alpha 0.45).
-    mat_explored: Handle<ColorMaterial>,
-    /// Fog overlay entity per tile for O(1) lookup.
-    entities: Vec<Entity>,
-    /// Previous frame's computed state per tile (dirty tracking).
-    prev_state: Vec<TileFogState>,
-    /// Whether fog was enabled last frame.
-    prev_enabled: bool,
+    /// Where somebody looks from and how far, when `visible` was last worked out.
+    lookouts: Vec<(GridPos, i32)>,
+    /// What is on the screen: like `explored` and `visible`, but fading.
+    shown: Vec<[f32; 2]>,
+    /// Seconds since the picture was last redrawn; none before the first time,
+    /// which shows everything at once instead of fading in.
+    since_redraw: Option<f32>,
 }
 
 impl Default for FogOfWar {
@@ -49,206 +96,215 @@ impl Default for FogOfWar {
             enabled: true,
             explored: Vec::new(),
             visible: Vec::new(),
-            vision_range: 5,
             width: 0,
             height: 0,
-            mat_unexplored: Handle::default(),
-            mat_explored: Handle::default(),
-            entities: Vec::new(),
-            prev_state: Vec::new(),
-            prev_enabled: true,
+            lookouts: Vec::new(),
+            shown: Vec::new(),
+            since_redraw: None,
         }
     }
 }
 
 impl FogOfWar {
-    fn index(&self, x: i32, y: i32) -> Option<usize> {
-        if x >= 0 && y >= 0 && (x as u32) < self.width && (y as u32) < self.height {
-            Some(y as usize * self.width as usize + x as usize)
+    fn index(&self, at: GridPos) -> Option<usize> {
+        (at.x >= 0 && at.y >= 0 && (at.x as u32) < self.width && (at.y as u32) < self.height)
+            .then(|| at.y as usize * self.width as usize + at.x as usize)
+    }
+
+    /// Whether the player sees this tile now.
+    pub fn in_sight(&self, at: GridPos) -> bool {
+        !self.enabled || self.index(at).is_none_or(|i| self.visible.get(i) != Some(&false))
+    }
+
+    /// Whether the player has ever seen this tile.
+    pub fn known(&self, at: GridPos) -> bool {
+        !self.enabled || self.index(at).is_none_or(|i| self.explored.get(i) != Some(&false))
+    }
+
+    /// (ever seen, in sight now) for a tile, as numbers from 0 to 1.
+    fn target(&self, i: usize) -> [f32; 2] {
+        if self.enabled {
+            [f32::from(u8::from(self.explored[i])), f32::from(u8::from(self.visible[i]))]
         } else {
-            None
+            [1.0, 1.0]
         }
     }
 }
 
-/// Marker component for fog overlay entities.
-#[derive(Component)]
-pub struct FogOverlay;
-
-/// Initialize the FogOfWar resource and create shared materials.
-pub fn init_fog(
-    mut fog: ResMut<FogOfWar>,
-    map_res: Res<MapResource>,
-    mut materials: ResMut<Assets<ColorMaterial>>,
-) {
-    let w = map_res.map.width;
-    let h = map_res.map.height;
-    let size = (w * h) as usize;
-    fog.width = w;
-    fog.height = h;
-    fog.explored = vec![false; size];
-    fog.visible = vec![false; size];
-    fog.prev_state = vec![TileFogState::Unexplored; size];
-    fog.prev_enabled = true;
-    // Only 2 shared materials instead of 4,096 unique ones
-    fog.mat_unexplored =
-        materials.add(ColorMaterial::from_color(Color::srgba(0.0, 0.0, 0.0, 0.85)));
-    fog.mat_explored = materials.add(ColorMaterial::from_color(Color::srgba(0.0, 0.0, 0.0, 0.45)));
-}
-
-/// Spawn fog overlay entities using shared materials.
-pub fn spawn_fog_overlays(
+/// Start a map unseen, under a fresh sheet of fog.
+pub fn spawn_fog(
     mut commands: Commands,
-    map_res: Res<MapResource>,
     mut fog: ResMut<FogOfWar>,
+    map_res: Res<MapResource>,
+    noise: Res<GroundNoise>,
+    backdrop: Res<ClearColor>,
+    mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<FogMaterial>>,
 ) {
-    let map = &map_res.map;
+    let (w, h) = (map_res.map.width, map_res.map.height);
+    let tiles = (w * h) as usize;
+    *fog = FogOfWar {
+        enabled: fog.enabled,
+        explored: vec![false; tiles],
+        visible: vec![false; tiles],
+        shown: vec![[0.0; 2]; tiles],
+        width: w,
+        height: h,
+        ..default()
+    };
 
-    let fog_mesh = meshes.add(Rhombus::new(TILE_HALF_WIDTH * 2.0, TILE_HALF_HEIGHT * 2.0));
+    let mut sight = Image::new(
+        Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        vec![0; tiles * 2],
+        TextureFormat::Rg8Unorm,
+        RenderAssetUsages::default(),
+    );
+    sight.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        mag_filter: ImageFilterMode::Linear,
+        min_filter: ImageFilterMode::Linear,
+        ..default()
+    });
 
-    // Z=100.0 puts fog above all game entities but below UI elements.
-    const FOG_Z: f32 = 100.0;
+    let corners = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)].map(|(u, v)| {
+        [
+            -0.5 - MARGIN + u * (w as f32 + 2.0 * MARGIN),
+            -0.5 - MARGIN + v * (h as f32 + 2.0 * MARGIN),
+        ]
+    });
+    let sheet = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+        .with_inserted_attribute(
+            Mesh::ATTRIBUTE_POSITION,
+            corners
+                .map(|[x, y]| [(x - y) * TILE_HALF_WIDTH, -(x + y) * TILE_HALF_HEIGHT, 0.0])
+                .to_vec(),
+        )
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, corners.to_vec())
+        .with_inserted_indices(Indices::U32(vec![0, 1, 2, 0, 2, 3]));
 
-    let size = (map.width * map.height) as usize;
-    fog.entities = Vec::with_capacity(size);
-
-    // All tiles start as unexplored — use shared unexplored material
-    let mat = fog.mat_unexplored.clone();
-
-    for y in 0..map.height as i32 {
-        for x in 0..map.width as i32 {
-            let grid = GridPos::new(x, y);
-            let tile = map.get(grid).unwrap();
-            let world = WorldPos::from_grid(grid);
-            let screen = world_to_screen(world);
-            let elevation_offset = tile.elevation as f32 * ELEVATION_PIXEL_OFFSET;
-
-            let entity = commands
-                .spawn((
-                    FogOverlay,
-                    Mesh2d(fog_mesh.clone()),
-                    MeshMaterial2d(mat.clone()),
-                    Transform::from_xyz(screen.x, -screen.y + elevation_offset, FOG_Z),
-                ))
-                .id();
-
-            fog.entities.push(entity);
-        }
-    }
+    commands.spawn((
+        MapVisual,
+        Mesh2d(meshes.add(sheet)),
+        MeshMaterial2d(materials.add(FogMaterial {
+            colour: backdrop.0.to_linear().to_vec4(),
+            size: Vec4::new(w as f32, h as f32, 0.0, 0.0),
+            sight: images.add(sight),
+            noise: noise.0.clone(),
+        })),
+        Transform::from_xyz(0.0, 0.0, FOG_Z),
+        NoFrustumCulling,
+    ));
 }
 
-/// Recompute fog visibility based on player unit positions.
+/// Work out what the player's units and buildings see.
 pub fn update_fog_visibility(
     mut fog: ResMut<FogOfWar>,
     fog_state: Option<Res<FogState>>,
-    units: Query<(&GridCell, &Owner), With<UnitType>>,
+    lookouts: Query<(&GridCell, &Owner, Has<Building>), Or<(With<UnitType>, With<Building>)>>,
 ) {
-    if !fog.enabled {
+    if !fog.enabled || fog.visible.is_empty() {
+        return;
+    }
+    // Dense fog shortens the view except while it clears.
+    let reduction = fog_state.map_or(0, |f| if f.currently_clear { 0 } else { f.vision_reduction });
+    let mut from: Vec<(GridPos, i32)> = lookouts
+        .iter()
+        .filter(|(_, owner, _)| owner.player_id == LOCAL_PLAYER)
+        .map(|(cell, _, building)| {
+            let sight = if building { BUILDING_SIGHT } else { UNIT_SIGHT };
+            (cell.pos, sight - reduction as i32)
+        })
+        .collect();
+    from.sort_by_key(|(at, range)| (at.x, at.y, *range));
+    from.dedup();
+    if from == fog.lookouts {
         return;
     }
 
-    let w = fog.width;
-    let h = fog.height;
-    if w == 0 || h == 0 {
-        return;
-    }
-
-    // Clear visible state
+    let fog = &mut *fog;
     fog.visible.fill(false);
-
-    // Apply DenseFog vision reduction (bypassed when fog is periodically cleared)
-    let effective_range = if let Some(fs) = &fog_state {
-        if fs.currently_clear {
-            fog.vision_range
-        } else {
-            fog.vision_range.saturating_sub(fs.vision_reduction)
-        }
-    } else {
-        fog.vision_range
-    };
-    let range = effective_range as i32;
-
-    // Mark tiles visible around each player unit
-    for (grid_cell, owner) in units.iter() {
-        if owner.player_id != LOCAL_PLAYER {
-            continue;
-        }
-        let ux = grid_cell.pos.x;
-        let uy = grid_cell.pos.y;
-
+    for &(at, range) in &from {
         for dy in -range..=range {
             for dx in -range..=range {
-                // Circular vision: check distance
-                if dx * dx + dy * dy > range * range {
-                    continue;
-                }
-                let tx = ux + dx;
-                let ty = uy + dy;
-                if let Some(idx) = fog.index(tx, ty) {
-                    fog.visible[idx] = true;
-                    fog.explored[idx] = true;
+                if dx * dx + dy * dy <= range * range
+                    && let Some(i) = fog.index(GridPos::new(at.x + dx, at.y + dy))
+                {
+                    fog.visible[i] = true;
+                    fog.explored[i] = true;
                 }
             }
         }
     }
+    fog.lookouts = from;
 }
 
-/// Update fog overlay visibility — only touches tiles whose state changed.
-pub fn render_fog_overlays(
+/// Let the sheet of fog follow what is seen.
+fn draw_fog(
+    time: Res<Time<Real>>,
     mut fog: ResMut<FogOfWar>,
-    mut query: Query<(&mut MeshMaterial2d<ColorMaterial>, &mut Visibility), With<FogOverlay>>,
+    sheet: Query<&MeshMaterial2d<FogMaterial>>,
+    mut materials: ResMut<Assets<FogMaterial>>,
+    mut images: ResMut<Assets<Image>>,
 ) {
-    if fog.width == 0 || fog.entities.is_empty() {
+    let fog = &mut *fog;
+    let step = match &mut fog.since_redraw {
+        None => 1.0,
+        Some(passed) => {
+            *passed += time.delta_secs();
+            if *passed < REDRAW {
+                return;
+            }
+            *passed / FADE
+        }
+    };
+    fog.since_redraw = Some(0.0);
+    let mut changed = false;
+    for i in 0..fog.shown.len() {
+        let target = fog.target(i);
+        if fog.shown[i] != target {
+            for (now, goal) in fog.shown[i].iter_mut().zip(target) {
+                *now += (goal - *now).clamp(-step, step);
+            }
+            changed = true;
+        }
+    }
+    if !changed {
         return;
     }
-
-    let size = (fog.width * fog.height) as usize;
-    let enabled_changed = fog.enabled != fog.prev_enabled;
-    fog.prev_enabled = fog.enabled;
-
-    // Clone handles outside loop to avoid borrow issues
-    let mat_unexplored = fog.mat_unexplored.clone();
-    let mat_explored = fog.mat_explored.clone();
-
-    for idx in 0..size {
-        let new_state = if !fog.enabled {
-            TileFogState::Disabled
-        } else if fog.visible[idx] {
-            TileFogState::Visible
-        } else if fog.explored[idx] {
-            TileFogState::Explored
-        } else {
-            TileFogState::Unexplored
-        };
-
-        // Skip unchanged tiles — the key optimization
-        if new_state == fog.prev_state[idx] && !enabled_changed {
-            continue;
-        }
-        fog.prev_state[idx] = new_state;
-
-        let entity = fog.entities[idx];
-        if let Ok((mut mat_handle, mut visibility)) = query.get_mut(entity) {
-            match new_state {
-                TileFogState::Disabled | TileFogState::Visible => {
-                    *visibility = Visibility::Hidden;
-                }
-                TileFogState::Explored => {
-                    *visibility = Visibility::Inherited;
-                    mat_handle.0 = mat_explored.clone();
-                }
-                TileFogState::Unexplored => {
-                    *visibility = Visibility::Inherited;
-                    mat_handle.0 = mat_unexplored.clone();
-                }
-            }
+    // Asking for the material as well makes Bevy bind the new picture to it.
+    let Some(material) = sheet.iter().next().and_then(|m| materials.get_mut(&m.0)) else {
+        return;
+    };
+    if let Some(data) = images.get_mut(&material.sight).and_then(|image| image.data.as_mut()) {
+        for (texel, shown) in data.chunks_exact_mut(2).zip(&fog.shown) {
+            texel[0] = (shown[0] * 255.0) as u8;
+            texel[1] = (shown[1] * 255.0) as u8;
         }
     }
 }
 
-/// F10: Toggle fog of war visibility.
-pub fn toggle_fog_hotkey(keyboard: Res<ButtonInput<KeyCode>>, mut fog: ResMut<FogOfWar>) {
+/// The player sees no enemy unit outside of sight, and no enemy building in
+/// land never seen.
+fn hide_enemies_in_fog(
+    fog: Res<FogOfWar>,
+    mut things: Query<
+        (&Position, &Owner, Has<Building>, &mut Visibility),
+        Or<(With<UnitType>, With<Building>)>,
+    >,
+) {
+    for (at, owner, building, mut visibility) in things.iter_mut() {
+        if owner.player_id == LOCAL_PLAYER {
+            continue;
+        }
+        let tile = tile_at(at.world);
+        let seen = if building { fog.known(tile) } else { fog.in_sight(tile) };
+        visibility.set_if_neq(if seen { Visibility::Inherited } else { Visibility::Hidden });
+    }
+}
+
+/// F10: turn the fog off and on.
+fn toggle_fog_hotkey(keyboard: Res<ButtonInput<KeyCode>>, mut fog: ResMut<FogOfWar>) {
     if keyboard.just_pressed(KeyCode::F10) {
         fog.enabled = !fog.enabled;
         info!("Fog of war: {}", if fog.enabled { "on" } else { "off" });

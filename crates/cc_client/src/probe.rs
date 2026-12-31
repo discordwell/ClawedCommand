@@ -11,12 +11,13 @@ use cc_core::components::{
     AttackMoveTarget, AttackTarget, Building, Dead, Health, HeroIdentity, HoldPosition, MoveTarget,
     Owner, Position, ResourceDeposit, Selected, UnitType,
 };
-use cc_core::coords::{WorldPos, world_to_screen};
+use cc_core::coords::WorldPos;
 use cc_sim::campaign::state::CampaignState;
-use cc_sim::resources::{GameState, PlayerResources, SimClock};
+use cc_sim::resources::{GameState, MapResource, PlayerResources, SimClock};
 use serde_json::{Value, json};
 
 use crate::LOCAL_PLAYER;
+use crate::renderer::ground::relief::on_ground;
 use crate::ui::dialogue::DialogueState;
 use crate::ui::goals::GoalLine;
 
@@ -74,13 +75,13 @@ fn opaque(color: Option<&TextColor>) -> bool {
 /// Projects a map position through the game camera, as the mouse code does in
 /// reverse.
 pub fn world_to_viewport(world: &mut World, at: WorldPos) -> Result<Vec2, String> {
-    let s = world_to_screen(at);
+    let place = on_ground(&world.resource::<MapResource>().map, at).extend(0.0);
     let mut cameras = world.query_filtered::<(&Camera, &GlobalTransform), With<Camera2d>>();
     let (camera, transform) = cameras
         .single(world)
         .map_err(|e| format!("no single game camera: {e}"))?;
     camera
-        .world_to_viewport(transform, Vec3::new(s.x, -s.y, 0.0))
+        .world_to_viewport(transform, place)
         .map_err(|e| format!("cannot project onto the screen: {e:?}"))
 }
 

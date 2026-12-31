@@ -5,11 +5,13 @@
 
 Reads tools/asset_pipeline/originals/{buildings,portraits}/ and writes the same
 names to assets/. A building is drawn about 100 pixels wide, so its frame is 256
-pixels here and 1024 there; the four-frame sheets shrink with it. The files are
-reduced to 256 colours, which these flat drawings do not show.
+pixels here and 1024 there; the four-frame sheets shrink with it. Needs Pillow
+and pngquant.
 """
 
+import subprocess
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw
@@ -41,23 +43,27 @@ def without_white_card(img: Image.Image) -> Image.Image:
     return img
 
 
+def make(job: tuple[Path, Path, float]) -> tuple[int, int]:
+    src, dst, factor = job
+    img = without_white_card(Image.open(src).convert("RGBA"))
+    small = premultiplied_resize(img, (round(img.width / factor), round(img.height / factor)))
+    small.save(dst, optimize=True)
+    # 256 colours of its own per picture; pngquant leaves alone what would suffer.
+    subprocess.run(
+        ["pngquant", "--quality", "85-99", "--strip", "--force", "--ext", ".png", "--", dst],
+        stderr=subprocess.DEVNULL,
+    )
+    return src.stat().st_size, dst.stat().st_size
+
+
 def main() -> int:
     for name, out_dir, factor in JOBS:
         out_dir.mkdir(parents=True, exist_ok=True)
-        before = after = 0
-        files = sorted((ORIGINALS / name).glob("*.png"))
-        for src in files:
-            img = without_white_card(Image.open(src).convert("RGBA"))
-            small = premultiplied_resize(
-                img, (round(img.width / factor), round(img.height / factor))
-            )
-            dst = out_dir / src.name
-            small.quantize(256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).save(
-                dst, optimize=True
-            )
-            before += src.stat().st_size
-            after += dst.stat().st_size
-        print(f"{name}: {len(files)} files, {before >> 20} MB -> {after / 1e6:.1f} MB")
+        jobs = [(f, out_dir / f.name, factor) for f in sorted((ORIGINALS / name).glob("*.png"))]
+        with ProcessPoolExecutor(max_workers=4) as pool:
+            sizes = list(pool.map(make, jobs))
+        before, after = (sum(s[i] for s in sizes) for i in (0, 1))
+        print(f"{name}: {len(jobs)} files, {before >> 20} MB -> {after / 1e6:.1f} MB")
     return 0
 
 

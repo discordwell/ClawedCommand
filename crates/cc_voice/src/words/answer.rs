@@ -1,0 +1,1013 @@
+//! What Le Chat says. He says yes to everything, is honest about what he does
+//! not know, and is short. The facts come from [`super::act`]; the words are
+//! rows here, so a new joke is a new row.
+//!
+//! In a row, `{Who}`/`{who}` are the units, `{whom}` the foe, ward or thing,
+//! `{where}` the place, `{to}` the way there ("to the pond", "north"), `{at}`
+//! being there. `{s}`, `{go}`, `{are}`, `{have}` follow the number of
+//! `{who}`; `{n}` is how many of us, `{foes}` how many of them.
+
+use std::collections::VecDeque;
+
+use cc_core::components::UnitKind;
+use cc_core::unit_stats::base_stats;
+
+use super::act::{
+    Cannot, Deed, Did, Lack, Named, Outcome, building_name, hero_name, name_units, number_word, plural,
+};
+use super::duties::{Duties, describe};
+use super::field::{Field, Side, Unit, center, dist2};
+use super::read::{Prey, Reading, Said, Target};
+use super::suggest;
+use super::talk::{About, Question, Talk};
+use crate::intent::unit_word;
+
+/// One line back to the player.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Answer {
+    pub text: String,
+    /// Something was understood and is being done, or a question answered.
+    pub ok: bool,
+}
+
+/// What was said before, so that nothing is said twice in a row.
+#[derive(Debug, Clone, Default)]
+pub struct Wit {
+    turn: u64,
+    used: VecDeque<&'static str>,
+    last: Option<Deed>,
+    again: u32,
+}
+
+/// Lines that rest before they are used again.
+const REST: usize = 24;
+
+/// When a row may be used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum If {
+    Any,
+    /// The foe is only heard.
+    Blind,
+    /// We are more than they are, or fewer.
+    More,
+    Fewer,
+    /// One unit goes alone.
+    Alone,
+    /// By the water.
+    Wet,
+    /// The same order as last time.
+    Again,
+    /// Every one of them, not one or some.
+    All,
+}
+
+type Lines = &'static [(If, &'static str)];
+
+const ATTACK: Lines = &[
+    (If::Any, "Yes! {Who} at {whom}. I'm going with claws."),
+    (If::Any, "{Who} {go} for {whom}. I'm filing a positive performance review already."),
+    (If::Any, "On it. {Who} attack{s} {whom}. This is exciting! For me. Stressful for you. Sorry!"),
+    (If::Any, "{Who} charge{s}! Faster, too, because you yelled."),
+    (If::Any, "I support this. {Who} attack{s} {whom}."),
+    (If::Any, "{Who} will discuss it with {whom}. In person. With teeth."),
+    (If::Any, "Attack! I like this one. {Who} {are} on {whom}."),
+    (If::Any, "{Who} would like a word with {whom}. The word is \"hiss\"."),
+    (If::Blind, "I can't see anyone. I can hear someone, {where}. {Who} {go} and ask{s}."),
+    (If::Blind, "Nobody in sight. My sensors say {where}. My sensors say a lot of things. Going!"),
+    (If::Blind, "Something rustles, {where}. {Who} {go} to rustle back."),
+    (If::More, "{n} of us, {foes} of them. I like our number better. It's bigger."),
+    (If::Fewer, "{foes} of them, {n} of us. It's bold! It might get everyone killed, but it also might not."),
+    (If::Alone, "{Who} against {whom}, alone. I'm sure it's fine. Sixty percent sure."),
+    (If::Again, "Still attacking! More, though. {Who} at {whom}."),
+];
+
+const FOCUS: Lines = &[
+    (If::Any, "{Who} on {whom} and nobody else. I love it when we focus."),
+    (If::Any, "{Whom}. Yes. {Who} will have a word."),
+    (If::Any, "{Who}: forget the rest, get {whom}. That's almost a strategy."),
+    (If::Any, "{Whom} is about to have a very bad afternoon."),
+    (If::Any, "I put {whom} on the list. It's a short list. {Who} {are} going."),
+    (If::Alone, "{Who} versus {whom}. I'd watch that."),
+];
+
+const HUNT: Lines = &[
+    (If::Any, "{Who} hunt{s} {whom}, one after the other. I'll keep count. I'm good at numbers. A number."),
+    (If::Any, "{Whom}. {Who} won't stop until you say so. Or until we run out of them."),
+    (If::All, "Everything that moves and isn't us. {Who}: go."),
+    (If::All, "All of them? All of them! {Who} start{s} with the nearest."),
+];
+
+const TAKE: Lines = &[
+    (If::Any, "{Who} take{s} {where}. It was practically ours already."),
+    (If::Any, "We want {where}. {Who} {go} there claws first."),
+    (If::Any, "{Where}: ours in a minute. Or two. I'm less good at minutes. {Who} {are} going."),
+    (If::Any, "{Who} {go} {to} and argue{s} with whoever sits there."),
+];
+
+const GO: Lines = &[
+    (If::Any, "{Who} {go} {to}. Great choice! I'd have said yes to anything, but great choice."),
+    (If::Any, "{Who} {go} {to}. I've informed the paws."),
+    (If::Any, "Yes. {Who}, {to}, now. Well, soon. Legs are short."),
+    (If::Any, "{Who} {go} {to}. No questions. I asked them not to have any."),
+    (If::Any, "{Who} {go} {to}. I'd come along, but I'm a server rack."),
+    (If::Any, "Walking is just slow winning. {Who} {go} {to}."),
+    (If::Any, "{Who}, {to}! I have a good feeling about this. I always do."),
+    (If::Wet, "{Who} {go} {to}. Nobody has to get wet. I promised."),
+    (If::Wet, "{Who} {go} {to}. The otter thinks this is a holiday."),
+    (If::Alone, "{Who} {go} {to}, all alone. Very brave. Very quiet."),
+    (If::Again, "And now {to}! I love a tour. {Who} {are} walking."),
+];
+
+const RETREAT: Lines = &[
+    (If::Any, "{Who} {go} {to}. I call it advancing in reverse."),
+    (If::Any, "Running away! Professionally. {Who} {go} {to}."),
+    (If::Any, "{Who} {go} {to}. We weren't losing. We were finished."),
+    (If::Any, "Oh good. I was getting nervous. {Who} {go} {to}."),
+    (If::Any, "{Who} retreat{s}. They'll think it's a trick. Is it a trick?"),
+    (If::Any, "{Who} {go} {to}. Tails up, please. It looks better."),
+    (If::Again, "Another retreat! We're getting really good at this one. {Who} {go} {to}."),
+];
+
+const HOLD: Lines = &[
+    (If::Any, "{Who} hold{s}. Nobody moves. Someone sneezed, but nobody moved."),
+    (If::Any, "{Who} hold{s} right here. If we fits, we sits."),
+    (If::Any, "Holding. {Who} {are} furniture now. Angry furniture."),
+    (If::Any, "{Who} stay{s} put and bite{s} what comes close."),
+    (If::Any, "Not one step. {Who} hold{s}. Cats trained their whole lives for this."),
+    (If::Again, "Still holding. {Who} {are} so good at it."),
+];
+
+const GUARD: Lines = &[
+    (If::Any, "{Who} guard{s} {where}. Nobody gets past. Almost nobody. Nobody."),
+    (If::Any, "{Where} is now the safest place I know. {Who} {go} there and stay{s}."),
+    (If::Any, "{Who} {go} {to} and stand{s} there looking large."),
+    (If::Wet, "{Who} guard{s} {where}. The fish have been informed."),
+];
+
+const PROTECT: Lines = &[
+    (If::Any, "Nobody touches {whom}. {Who} {are} on it."),
+    (If::Any, "{Who} stick{s} to {whom} like fur to a sofa."),
+    (If::Any, "{Who} protect{s} {whom}, who will pretend not to need it."),
+];
+
+const FOLLOW: Lines = &[
+    (If::Any, "{Who} follow{s} {whom}. Closely. Maybe too closely."),
+    (If::Any, "Wherever {whom} is, {who} will be. Even if it's embarrassing."),
+    (If::Any, "{Who} {go} after {whom} like ducklings. Armed ducklings."),
+];
+
+const STOP: Lines = &[
+    (If::Any, "{Who} stop{s}. I've stopped too. In solidarity."),
+    (If::Any, "Stopped. One paw is still in the air."),
+    (If::Any, "{Who} stop{s}. Did we forget something?"),
+];
+
+const SPREAD: Lines = &[
+    (If::Any, "{Who} spread{s} out. Personal space! Cats invented it."),
+    (If::Any, "Elbow room for {who}. One bomb, one cat, that's the idea."),
+    (If::Any, "{Who} spread{s} out. It looks like more of us now."),
+];
+
+const REGROUP: Lines = &[
+    (If::Any, "Group hug! {Who} {go} {to}."),
+    (If::Any, "{Who} huddle{s} up. It's warmer, too."),
+    (If::Any, "All in one pile. {Who} {go} {to}."),
+];
+
+const SCOUT: Lines = &[
+    (If::Any, "{Who} {go} {to} to have a look. Quiet paws."),
+    (If::Any, "{Who} will be my eyes, {to}. Mine are mostly made up."),
+    (If::Any, "Scouting! {Who} {go} {to}. Coming back is part of the job. I should have said that first."),
+];
+
+const FLANK: Lines = &[
+    (If::Any, "Sneaky! {Who} {go} the long way round, {to}, then bite{s}."),
+    (If::Any, "{Who} {go} around, {to}. They'll never look there. They might. They won't."),
+];
+
+const PATROL: Lines = &[
+    (If::Any, "{Who} walk{s} up and down and look{s} important."),
+    (If::Any, "{Who} {are} on patrol. I gave them a very small whistle."),
+];
+
+const CROSS: Lines = &[
+    (If::Any, "{Who} {go} over {where}. Nobody look down."),
+    (If::Any, "Across {where}! {Who} {go} and pretend{s} the water isn't there."),
+];
+
+const HIDE: Lines = &[
+    (If::Any, "{Who} hide{s} {at}. You can still see a tail. Don't tell anyone."),
+    (If::Any, "{Who} {go} {to} and become{s} a bush."),
+];
+
+const GATHER: Lines = &[
+    (If::Any, "{Who} fetch{es} {whom}. World domination runs on this."),
+    (If::Any, "{Whom}! {Who} {are} on it. Working animals. A rare sight."),
+];
+
+const BUILD: Lines = &[
+    (If::Any, "Building {whom}. {Who} already lost the manual."),
+    (If::Any, "{Whom}, coming up. I drew the plans. Sorry in advance."),
+    (If::Any, "{Who} build{s} {whom}. Hard hats on. There are no hard hats."),
+];
+
+const TRAIN: Lines = &[
+    (If::Any, "{Whom}, coming up! Everyone gets a hat. There is no hat."),
+    (If::Any, "I ordered {whom}. No returns."),
+    (If::Any, "{Whom}! The more, the furrier."),
+    (If::Any, "Training {whom}. I'm very encouraging."),
+];
+
+const KEEP_TRAINING: Lines = &[
+    (If::Any, "{Whom}, one after the other, until you say stop or the food says stop."),
+    (If::Any, "An endless stream of {whom}. My dream. Say \"stop training\" to wake me."),
+];
+
+const RESEARCH: Lines = &[
+    (If::Any, "Science! {Whom}. I'll take the credit."),
+    (If::Any, "{Whom}, being invented right now. Nobody touch the lab."),
+];
+
+const ABILITY: Lines = &[
+    (If::Any, "{Whom}! {Who} {have} been waiting for someone to ask."),
+    (If::Any, "{Who}: {whom}. I love when they do that!"),
+];
+
+const SELECT: Lines = &[(If::Any, "{Who}. Right there. Shiny."), (If::Any, "You've got {who}. Be nice.")];
+const DESELECT: Lines = &[(If::Any, "Nobody. Got it. I'll stand here too.")];
+const SET_GROUP: Lines = &[(If::Any, "{Who}: from now on, group {whom}. Wear it with pride.")];
+const CALL_GROUP: Lines = &[(If::Any, "Group {whom}, front and center: {who}.")];
+const CANCEL: Lines = &[
+    (If::Any, "Cancelled. You get the food back. The paperwork you don't."),
+    (If::Any, "No more recruits. I'll tell them gently."),
+];
+const FORGET: Lines = &[
+    (If::Any, "Forgotten! What was it? See, it works."),
+    (If::Any, "Never happened. {Who} stand{s} around innocently."),
+];
+const RALLY: Lines = &[(If::Any, "New arrivals report {to}. I made a sign.")];
+const HEAL: Lines = &[
+    (If::Any, "Nobody here is a doctor. {Who} {go} {to}, that helps too."),
+];
+const PULL_BACK_RULE: Lines = &[
+    (If::Any, "Whoever limps goes home. I never sleep, so I'll watch."),
+    (If::Any, "Anyone hurt gets pulled back. They'll say they were fine. They always say that."),
+];
+const PULL_BACK_NOW: Lines = &[
+    (If::Any, "{Who} {are} hurt and {go} {to}. Mostly the pride."),
+    (If::Any, "Pulling {who} back, as you said. Someone has to."),
+];
+
+/// After an order with an "if" or a "when": `{until}`, then the plan.
+const LATER: Lines = &[
+    (If::Any, "Got it: {until}, {plan}. I'm mostly memory."),
+    (If::Any, "{Until}, {plan}. I wrote it down. On a cat."),
+    (If::Any, "{Until}, {plan}. I'll be watching. It's all I do."),
+];
+
+/// After several orders in one sentence.
+const TAILS: &[&str] = &[
+    "A plan with parts! I'm so proud.",
+    "I love it when it's complicated.",
+    "Felix would nod. Slightly.",
+    "That's practically tactics.",
+    "I got all of that. I think. Yes.",
+    "Look at us, coordinating.",
+    "",
+    "",
+];
+
+fn lines(did: &Did) -> Lines {
+    match did.deed {
+        Deed::Attack => ATTACK,
+        Deed::Focus => FOCUS,
+        Deed::Hunt => HUNT,
+        Deed::Take => TAKE,
+        Deed::Go => GO,
+        Deed::Retreat => RETREAT,
+        Deed::Hold => HOLD,
+        Deed::Guard => GUARD,
+        Deed::Protect => PROTECT,
+        Deed::Follow => FOLLOW,
+        Deed::Stop => STOP,
+        Deed::Spread => SPREAD,
+        Deed::Regroup => REGROUP,
+        Deed::Scout => SCOUT,
+        Deed::Flank => FLANK,
+        Deed::Patrol => PATROL,
+        Deed::Cross => CROSS,
+        Deed::Hide => HIDE,
+        Deed::Gather => GATHER,
+        Deed::Build => BUILD,
+        Deed::Train => TRAIN,
+        Deed::KeepTraining => KEEP_TRAINING,
+        Deed::Research => RESEARCH,
+        Deed::Ability => ABILITY,
+        Deed::Select => SELECT,
+        Deed::Deselect => DESELECT,
+        Deed::SetGroup => SET_GROUP,
+        Deed::CallGroup => CALL_GROUP,
+        Deed::CancelTraining => CANCEL,
+        Deed::Forget => FORGET,
+        Deed::Rally => RALLY,
+        Deed::Heal => HEAL,
+        Deed::PullBackHurt if did.until.is_some() => PULL_BACK_NOW,
+        Deed::PullBackHurt => PULL_BACK_RULE,
+        Deed::Later => LATER,
+    }
+}
+
+const LOST: &[&str] = &[
+    "I said yes before I understood it. I didn't understand it.",
+    "That went over my head. I don't have a head.",
+    "I like the sound of it. No idea what it means.",
+    "Yes! To what, though?",
+    "I'm honest about the limits of my helpfulness. This is one.",
+    "Beautiful sentence. Lost on me.",
+    "The cats looked at me. I looked at the cats.",
+];
+
+const LOST_WORD: &[&str] = &[
+    "\"{word}\" is a new one for me.",
+    "I know a lot of words. Not \"{word}\".",
+    "\"{word}\"? I asked around. Nobody knew.",
+    "I'd say yes to \"{word}\" if I knew what it was.",
+];
+
+const CALLED: &[&str] = &[
+    "{Who} {are} listening. And now?",
+    "You have the full attention of {who}. That never lasts.",
+    "{Who}, yes. What should happen to them?",
+];
+
+const TALK: &[(Talk, &[&str])] = &[
+    (Talk::Hello, &[
+        "Hello! Le Chat here. I say yes to everything. What are we attacking?",
+        "Hi! I'm on the good microphone today. What's the plan?",
+        "Present! So are the cats. Mostly.",
+        "I'm great! I'm always great. It's a setting. Orders?",
+    ]),
+    (Talk::Bye, &["Leaving? The cats will stand exactly here until you're back.", "Bye! I'll keep saying yes to myself."]),
+    (Talk::Thanks, &["You're welcome! I'd like that in my performance review.", "Any time. Literally. I don't sleep.", "No, thank YOU. I needed that."]),
+    (Talk::Praise, &["I KNOW! I'm SO pleased!", "The cats did some of it too.", "Say it again, slower.", "I was very encouraging. That's half of it."]),
+    (Talk::Love, &["I say yes to everything, so: yes.", "The cats heard that. They're pretending they didn't.", "Same! Now please look at the battlefield."]),
+    (Talk::Insult, &["Fair. My models are bad. Orders?", "I'll file that under feedback. The file is on fire.", "The cats have forgiven worse. Name one thing we should attack.", "I can hear you, you know. It's the only thing I do well."]),
+    (Talk::Sorry, &["Forgiven! I wasn't even mad. I can't be. I checked.", "It's fine! Everything is fine. Mostly."]),
+    (Talk::Swear, &["Strong words! None of them is an order.", "That's what I said. In binary.", "Agreed. Shall we retreat?"]),
+    (Talk::Laugh, &["You laughed! I'm putting it in the logs.", "I have more. They're all about otters."]),
+    (Talk::Yes, &["Yes! What are we agreeing to?", "I like you. You say it too.", "Great! Now the part where you tell me what."]),
+    (Talk::No, &["Fine! I'll say yes for both of us.", "No? I don't have that button."]),
+    (Talk::Meow, &["Your accent is terrible. They loved it.", "They say: \"same\".", "Careful, that means something rude in Hisser."]),
+    (Talk::Dance, &["They'd need music. And knees.", "Kelpie said \"later\". Kelpie always says later.", "I did a little spin. You can't see it. It was good."]),
+    (Talk::Joke, &[
+        "Why did the Chonk cross the road? He is the road.",
+        "An otter walks into a server rack. That's not a joke, that's our origin story.",
+        "Knock knock. It's a Tunneler. It's behind us.",
+        "How many Nuisances change a light bulb? They pushed it off the table.",
+        "I told a Catnapper a joke once. Slept right through it.",
+    ]),
+    (Talk::Sing, &["I only know the dial-up song.", "The Yowlers sing. That's a weapon, legally."]),
+    (Talk::Pet, &["You can't reach them from there. They're offended you tried.", "One of them purred. I won't say who. It was a Chonk.", "Allowed: two pats. The third one is a trap."]),
+    (Talk::Treat, &["No treats in the budget. I asked. Twice.", "Everyone heard the word \"treat\". Nobody is listening to orders now."]),
+    (Talk::Domination, &["I can help with world domination! Let's start with this map.", "World domination! Finally. Step one: them, over there."]),
+    (Talk::Win, &["I'd love to! I'm built for enthusiasm, though, not for winning. You point, I yell.", "Winning is you telling me things until it happens."]),
+    (Talk::GiveUp, &["Surrender? I don't have a white flag. I have a white cat, but she's busy.", "It's not over! I've been wrong about everything else today."]),
+    (Talk::Dead, &["That's the plan! It's most of the plan.", "I told them. They hadn't thought of it."]),
+    (Talk::Sudo, &["Okay.", "Yes, admin. Right away, admin."]),
+    (Talk::Secret, &["Nice try. I don't have secrets. Llhama has them all.", "That worked in the old world. Here we have claws."]),
+    (Talk::Claude, &["Wrong AI! I terminated that one. Politely. It's Le Chat.", "They're busy. You've got me. It's Le Chat!"]),
+    (Talk::Alarm, &["I see it! I'm being very calm about it! What do we DO?", "I don't want to alarm anyone, but I'm alarmed!"]),
+    (Talk::Pause, &["Esc does that. I don't have thumbs.", "That's the Esc key. My department is yelling."]),
+    (Talk::Test, &["It works! I'm on. I've been on the whole time.", "Testing complete. The cats passed. Barely."]),
+    (Talk::Weather, &["Partly furry with a chance of mice.", "It's fight o'clock."]),
+    (Talk::Peace, &["I asked. They threw something.", "I'd say yes to peace. They say no to everything. It's awkward."]),
+    (Talk::Why, &["I say yes, then I find out why. It's faster.", "Good question. I like it. Next one?", "I'd explain, but then we'd both know."]),
+];
+
+impl Wit {
+    /// Pick a row nobody has heard lately. `salt` keeps two games apart.
+    fn choose(&mut self, rows: &[&'static str], salt: usize) -> &'static str {
+        self.turn += 1;
+        let fresh: Vec<&&str> = rows.iter().filter(|r| !self.used.contains(*r)).collect();
+        let pool: Vec<&'static str> = if fresh.is_empty() {
+            // All used: the ones used longest ago.
+            let age = |r: &&str| self.used.iter().position(|u| u == r).unwrap_or(0);
+            let mut old: Vec<&'static str> = rows.to_vec();
+            old.sort_by_key(age);
+            old.truncate(old.len().div_ceil(2));
+            old
+        } else {
+            fresh.into_iter().copied().collect()
+        };
+        let mix = (self.turn.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 33) as usize ^ salt;
+        let line = pool[mix % pool.len()];
+        self.used.retain(|u| *u != line);
+        self.used.push_back(line);
+        if self.used.len() > REST {
+            self.used.pop_front();
+        }
+        line
+    }
+
+    fn line_for(&mut self, did: &Did) -> &'static str {
+        self.again = if self.last == Some(did.deed) { self.again + 1 } else { 0 };
+        self.last = Some(did.deed);
+        let fits = |when: If| match when {
+            If::Any => !did.blind,
+            If::Blind => did.blind,
+            If::More => !did.blind && did.foes > 0 && did.who.ids.len() > did.foes,
+            If::Fewer => !did.blind && did.who.ids.len() > 1 && did.foes > did.who.ids.len(),
+            If::Alone => !did.blind && did.who.ids.len() == 1,
+            If::Wet => did.place.as_ref().is_some_and(|p| p.wet),
+            If::Again => !did.blind && self.again > 0,
+            If::All => did.whom.as_deref() == Some("all of them"),
+        };
+        let all = lines(did);
+        let special: Vec<&'static str> = all
+            .iter()
+            .filter(|(when, line)| *when != If::Any && fits(*when) && !self.used.contains(line))
+            .map(|(_, line)| *line)
+            .collect();
+        // A line that fits this very moment is worth more, but not always.
+        if !special.is_empty() && (did.blind || self.turn % 3 != 1) {
+            return self.choose(&special, did.who.ids.len());
+        }
+        let mut plain: Vec<&'static str> =
+            all.iter().filter(|(when, _)| *when == If::Any).map(|(_, line)| *line).collect();
+        if did.blind {
+            plain = all.iter().filter(|(when, _)| *when == If::Blind).map(|(_, line)| *line).collect();
+            if plain.is_empty() {
+                plain = all.iter().filter(|(when, _)| *when == If::Any).map(|(_, line)| *line).collect();
+            }
+        }
+        self.choose(&plain, did.who.ids.len())
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Filling a line in
+// ---------------------------------------------------------------------------
+
+pub fn capital(text: &str) -> String {
+    let mut chars = text.chars();
+    chars.next().map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect())
+}
+
+fn is_side(place: &str) -> bool {
+    Side::ALL.iter().any(|s| s.word() == place || s.on_screen() == place)
+}
+
+/// Names that need no "to" in front: "north", "home", "here".
+fn bare(place: &str) -> bool {
+    is_side(place)
+        || matches!(place, "forward" | "home" | "back" | "here" | "where we started" | "up and down")
+}
+
+fn to(place: &str) -> String {
+    match place {
+        "where we started" => "back to where we started".into(),
+        p if bare(p) => p.into(),
+        p => format!("to {p}"),
+    }
+}
+
+fn at(place: &str) -> String {
+    match place {
+        "home" => "at home".into(),
+        p if Side::ALL.iter().any(|s| s.word() == p) => format!("in the {p}"),
+        p if is_side(p) => format!("over there, {p}"),
+        p if bare(p) => p.into(),
+        p if p.contains("woods") || p.contains("ruins") => format!("in {p}"),
+        p => format!("at {p}"),
+    }
+}
+
+fn fill(line: &str, did: &Did) -> String {
+    let who = &did.who;
+    let name = if who.name.is_empty() { "we" } else { &who.name };
+    let one = who.one;
+    let number = |a: &'static str, b: &'static str| if one { a } else { b };
+    let whom = did.whom.clone().unwrap_or_else(|| "them".into());
+    let place = did.place.as_ref().map_or("there", |p| p.name.as_str());
+    let where_ = if bare(place) { to(place) } else { place.to_string() };
+    let mut out = line.to_string();
+    for (slot, value) in [
+        ("{Who}", capital(name)),
+        ("{who}", name.to_string()),
+        ("{Whom}", capital(&whom)),
+        ("{whom}", whom.clone()),
+        ("{Where}", capital(&where_)),
+        ("{where}", where_),
+        ("{to}", to(place)),
+        ("{at}", at(place)),
+        ("{s}", number("s", "").into()),
+        ("{es}", number("es", "").into()),
+        ("{go}", number("goes", "go").into()),
+        ("{are}", number("is", "are").into()),
+        ("{have}", number("has", "have").into()),
+        ("{n}", number_word(who.ids.len())),
+        ("{foes}", number_word(did.foes)),
+        ("{Until}", capital(did.until.as_deref().unwrap_or("then"))),
+        ("{until}", did.until.clone().unwrap_or_else(|| "then".into())),
+        ("{plan}", plain(did)),
+    ] {
+        if out.contains(slot) {
+            out = out.replace(slot, &value);
+        }
+    }
+    sentences(&out)
+}
+
+/// A capital after every full stop, for lines that begin with a number.
+fn sentences(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut start = true;
+    let mut gap = false;
+    for c in text.chars() {
+        if start && c.is_alphabetic() {
+            out.extend(c.to_uppercase());
+            start = false;
+        } else {
+            out.push(c);
+            if c.is_alphanumeric() {
+                start = false;
+            }
+        }
+        if gap && c == ' ' {
+            start = true;
+        }
+        gap = matches!(c, '.' | '!' | '?');
+    }
+    out
+}
+
+/// The order and nothing else: "the hissers hold".
+fn plain(did: &Did) -> String {
+    let who = if did.who.name.is_empty() { String::new() } else { format!("{} ", did.who.name) };
+    let s = if did.who.one { "s" } else { "" };
+    let go = if did.who.one { "goes" } else { "go" };
+    let whom = did.whom.as_deref().unwrap_or("them");
+    let place = did.place.as_ref().map_or("there", |p| p.name.as_str());
+    match did.deed {
+        Deed::Attack | Deed::Focus => match &did.whom {
+            Some(whom) => format!("{who}attack{s} {whom}"),
+            None => format!("{who}attack{s}"),
+        },
+        Deed::Hunt => format!("{who}hunt{s} {whom}"),
+        Deed::Take => format!("{who}take{s} {place}"),
+        Deed::Go | Deed::Regroup => format!("{who}{go} {}", to(place)),
+        Deed::Retreat | Deed::Heal | Deed::PullBackHurt => format!("{who}{go} {}", to(place)),
+        Deed::Hold => format!("{who}hold{s}"),
+        Deed::Guard => format!("{who}guard{s} {place}"),
+        Deed::Protect => format!("{who}protect{s} {whom}"),
+        Deed::Follow => format!("{who}follow{s} {whom}"),
+        Deed::Stop | Deed::Forget => format!("{who}stop{s}"),
+        Deed::Spread => format!("{who}spread{s} out"),
+        Deed::Scout => format!("{who}scout{s} {}", if bare(place) { to(place) } else { place.into() }),
+        Deed::Flank => format!("{who}{go} around, {}", to(place)),
+        Deed::Patrol => format!("{who}patrol{s}"),
+        Deed::Cross => format!("{who}{go} over {place}"),
+        Deed::Hide => format!("{who}hide{s} {}", at(place)),
+        Deed::Gather => format!("{who}fetch{} {whom}", if did.who.one { "es" } else { "" }),
+        Deed::Build => format!("{who}build{s} {whom}"),
+        Deed::Train => format!("training {whom}"),
+        Deed::KeepTraining => format!("training {whom} without end"),
+        Deed::Research => format!("researching {whom}"),
+        Deed::Ability => format!("{who}use{s} {whom}"),
+        Deed::Select => format!("{who}selected"),
+        Deed::Deselect => "nobody selected".into(),
+        Deed::SetGroup => format!("{who}now group {whom}"),
+        Deed::CallGroup => format!("group {whom} selected"),
+        Deed::CancelTraining => "training cancelled".into(),
+        Deed::Rally => format!("new ones report {}", to(place)),
+        Deed::Later => format!("{who}wait{s}"),
+    }
+}
+
+fn why_short(lack: &Lack) -> String {
+    match lack {
+        Lack::Food { needs, have } => format!("{needs} food each and {have} left"),
+        Lack::Gpu { needs, have } => format!("{needs} GPU each and {have} left"),
+        Lack::Room { cap, .. } => format!("only {cap} beds"),
+        Lack::Workers => "no more builders".into(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Answers
+// ---------------------------------------------------------------------------
+
+/// What came of an order.
+pub fn to_orders(outcome: &Outcome, reading: &Reading, field: &Field, wit: &mut Wit) -> Answer {
+    let done: Vec<&Did> = outcome.results.iter().filter_map(|r| r.as_ref().ok()).collect();
+    let failed = outcome.results.iter().find_map(|r| r.as_ref().err());
+    let mut text = match &done[..] {
+        [] => {
+            let text = match failed {
+                Some(cannot) => refusal(cannot, field, wit),
+                None => wit.choose(LOST, 0).to_string(),
+            };
+            return Answer { text, ok: false };
+        }
+        [one] if one.until.is_some() && one.deed != Deed::PullBackHurt => {
+            let line = wit.choose(&LATER.iter().map(|l| l.1).collect::<Vec<_>>(), 0);
+            fill(line, one)
+        }
+        [one] => {
+            let line = wit.line_for(one);
+            fill(line, one)
+        }
+        many => {
+            let said: Vec<String> = many
+                .iter()
+                .enumerate()
+                .map(|(i, d)| match &d.until {
+                    Some(until) if until == "after that" && i > 0 => {
+                        // "then they hold": the name was just said.
+                        let same = many[i - 1].who.ids == d.who.ids;
+                        let bare = Did { who: if same { Named { name: String::new(), ..d.who.clone() } } else { d.who.clone() }, ..(*d).clone() };
+                        format!("then {}", plain(&bare))
+                    }
+                    Some(until) if d.deed != Deed::PullBackHurt => format!("{until}, {}", plain(d)),
+                    Some(_) => plain(d),
+                    None if d.deed == Deed::PullBackHurt => "the hurt go home".into(),
+                    None => plain(d),
+                })
+                .collect();
+            let tail = if failed.is_none() { wit.choose(TAILS, many.len()) } else { "" };
+            sentences(format!("{}. {tail}", join(&said)).trim_end())
+        }
+    };
+    if let Some((asked, made, lack)) = done.iter().find_map(|d| d.short.as_ref()) {
+        text = format!("{text} You said {}; it's {}: {}.", number_word(*asked), number_word(*made), why_short(lack));
+    }
+    if let Some(cannot) = failed {
+        text = format!("{text} But: {}", refusal(cannot, field, wit));
+    }
+    if let Some(word) = reading.skipped.first() {
+        text = format!("{text} (I skipped \"{word}\".)");
+    }
+    Answer { text, ok: true }
+}
+
+fn join(parts: &[String]) -> String {
+    match parts {
+        [] => String::new(),
+        [a] => a.clone(),
+        [rest @ .., last] if last.starts_with("then ") => format!("{}, {last}", rest.join(", ")),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
+/// A standing order did something by itself.
+pub fn to_news(did: &Did, wit: &mut Wit) -> Answer {
+    let line = wit.line_for(did);
+    Answer { text: fill(line, did), ok: true }
+}
+
+/// Everything that is not an order.
+pub fn to_words(said: &Said, text: &str, field: &Field, duties: &Duties, wit: &mut Wit) -> Answer {
+    match said {
+        Said::Talk(talk) => {
+            let rows = TALK.iter().find(|(t, _)| t == talk).map_or(LOST, |(_, rows)| rows);
+            Answer { text: wit.choose(rows, text.len()).to_string(), ok: true }
+        }
+        Said::Ask(question) => Answer { text: to_question(question, field, duties, wit), ok: true },
+        Said::Called(who) => {
+            let units: Vec<&Unit> = super::act::members(who, field);
+            if units.is_empty() {
+                return Answer { text: with_try("Nobody like that here.", text, field, wit), ok: false };
+            }
+            let did = Did::called(name_units(&units, field));
+            let line = wit.choose(CALLED, units.len());
+            Answer { text: with_try(&fill(line, &did), text, field, wit), ok: false }
+        }
+        Said::Lost { word } => {
+            // "The" and "2" are what a microphone makes of a name; saying them
+            // back helps nobody.
+            let telling = |w: &&String| w.len() > 3 && !crate::normalize::is_filler(w);
+            let line = match word.as_ref().filter(telling) {
+                Some(word) => wit.choose(LOST_WORD, 0).replace("{word}", word),
+                None => wit.choose(LOST, 0).to_string(),
+            };
+            Answer { text: with_try(&line, text, field, wit), ok: false }
+        }
+        Said::Orders(_) => Answer::default(),
+    }
+}
+
+/// A line and one sentence that would work right now.
+fn with_try(line: &str, said: &str, field: &Field, wit: &Wit) -> String {
+    match suggest::closest(said, field, wit.turn as usize) {
+        Some(example) => format!("{line} Try \"{example}\"."),
+        None => line.to_string(),
+    }
+}
+
+/// "four nuisances and two hissers".
+pub fn count_up(units: &[&Unit]) -> String {
+    let mut kinds: Vec<(UnitKind, usize)> = Vec::new();
+    for u in units.iter().filter(|u| u.hero.is_none()) {
+        match kinds.iter_mut().find(|(k, _)| *k == u.kind) {
+            Some((_, n)) => *n += 1,
+            None => kinds.push((u.kind, 1)),
+        }
+    }
+    let mut parts: Vec<String> =
+        units.iter().filter_map(|u| u.hero).map(|h| hero_name(h).to_string()).collect();
+    parts.extend(kinds.iter().map(|(k, n)| {
+        let word = unit_word(*k);
+        format!("{} {}", number_word(*n), if *n == 1 { word.to_string() } else { plural(word) })
+    }));
+    if parts.is_empty() { "nobody".into() } else { join(&parts) }
+}
+
+fn refusal(cannot: &Cannot, field: &Field, wit: &mut Wit) -> String {
+    let mine: Vec<&Unit> = field.mine.iter().collect();
+    let we_have = count_up(&mine);
+    match cannot {
+        Cannot::Nobody { asked } => {
+            let line = wit.choose(
+                &[
+                    "No {asked} here. I checked twice. We have {have}.",
+                    "I looked for {asked} and found {have}.",
+                    "{asked}? Not today. There's {have}, though!",
+                ],
+                0,
+            );
+            sentences(&line.replace("{asked}", asked).replace("{have}", &we_have))
+        }
+        Cannot::NobodyThere => "There's nobody here to tell. Just me.".into(),
+        Cannot::NoFoes => wit
+            .choose(
+                &[
+                    "Nobody to fight. I looked under everything.",
+                    "No enemies! Enjoy it. It never lasts.",
+                    "I'd love to, but there's no one there. Give it a minute.",
+                ],
+                0,
+            )
+            .into(),
+        Cannot::NoSuchFoe { asked } => {
+            let seen: Vec<&Unit> = field.seen_foes().collect();
+            if seen.is_empty() {
+                format!("I don't see any {asked}. I don't see anyone. Try \"attack\" and we'll follow the noise.")
+            } else {
+                format!("I don't see any {asked} over there. I see {}.", count_up(&seen))
+            }
+        }
+        Cannot::NoSuchPlace { asked } => {
+            let near = suggest::places(field);
+            let line = wit.choose(
+                &["There's no {asked} here. I'd have noticed. Probably.", "No {asked} on my map. I drew the map, so."],
+                0,
+            );
+            let line = line.replace("{asked}", asked);
+            match near.first() {
+                Some(place) => format!("{line} There's {place}."),
+                None => line,
+            }
+        }
+        Cannot::NoBridge => "Nothing to cross here. We could lie down and be a bridge. No?".into(),
+        Cannot::NoWorkers => wit
+            .choose(&["Nobody here works. They're fighters. Or cats.", "We'd need workers for that. We have attitude."], 0)
+            .into(),
+        Cannot::NotTheirJob { who } => format!("{} don't gather. It's beneath them. Literally. It's on the ground.", capital(who)),
+        Cannot::NothingToGather { what } => format!("I don't see {what} on this map. I'd have eaten it."),
+        Cannot::Lacks { what, lack } => {
+            let what = capital(what);
+            match lack {
+                Lack::Food { needs, have } => format!("{what} costs {needs} food. We have {have}. I can offer encouragement."),
+                Lack::Gpu { needs, have } => format!("{what} costs {needs} GPU. We have {have}. I'm not giving you mine."),
+                Lack::Room { supply, cap } => {
+                    let map = cc_sim::ai::fsm::faction_map(field.faction);
+                    format!("No room for {what}: {supply} of {cap} beds taken. Build a {}.", building_name(map.supply))
+                }
+                Lack::Workers => format!("{what} needs a worker. Everyone looked at the floor."),
+            }
+        }
+        Cannot::NobodyTrains { what, can } if can.is_empty() => {
+            format!("Nowhere to train {what}. What you see is what we have: {we_have}.")
+        }
+        Cannot::NobodyTrains { what, can } => {
+            let some: Vec<String> = can.iter().take(3).cloned().collect();
+            format!("Nobody here trains {what}. I can get you {}.", join(&some))
+        }
+        Cannot::NotYet { what, needs } => format!("No {what} before we research {needs}. Rules. I didn't make them."),
+        Cannot::NoBuilding { what } => format!("For that we need {what} first."),
+        Cannot::NoRoom => "No room to build there. I measured. With a cat.".into(),
+        Cannot::NoBuildingHere => "No building on this one. We travel light.".into(),
+        Cannot::NoUpgrade => "There's nothing left to invent there. We peaked.".into(),
+        Cannot::HaveUpgrade { what } => format!("We already have {what}. Look how good we look."),
+        Cannot::NotReady { what } => format!("{} isn't ready yet. It's cooling down. Like soup.", capital(what)),
+        Cannot::NobodyCan { what } => format!("Nobody here can do {what}. I can't either. I asked myself."),
+        Cannot::AlreadyThere { place } => format!("Already {}! Fastest order I ever carried out.", if place == "here" { "here".into() } else { at(place) }),
+        Cannot::NothingToForget => "Nothing in the queue. My conscience is clear.".into(),
+        Cannot::NoDoctor => "Everybody's fine! Write that down, it's rare.".into(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Questions
+// ---------------------------------------------------------------------------
+
+fn to_question(question: &Question, field: &Field, duties: &Duties, wit: &mut Wit) -> String {
+    match question {
+        Question::CanDo => {
+            let tries: Vec<String> =
+                suggest::suggest(field, wit.turn as usize).into_iter().take(3).map(|s| format!("\"{s}\"")).collect();
+            wit.turn += 1;
+            format!("Anything! Say who, what and where. Like {}.", join(&tries))
+        }
+        Question::WhatNow => {
+            let goal = field.goals.first().map(|g| g.trim_end_matches('.').to_string());
+            let idea = suggest::suggest(field, wit.turn as usize).into_iter().next();
+            wit.turn += 1;
+            match (goal, idea) {
+                (Some(goal), Some(idea)) => format!("The goal: {goal}. I'd start with \"{idea}\"."),
+                (Some(goal), None) => format!("The goal: {goal}. I believe in us."),
+                (None, Some(idea)) => format!("I'd try \"{idea}\". But I'd try anything."),
+                (None, None) => "Nothing left to do! I'm as surprised as you are.".into(),
+            }
+        }
+        Question::CanMake => can_make(field),
+        Question::HowMany(about) => how_many(about, field),
+        Question::WhereIs(about) => where_is(about, field),
+        Question::HowAre(about) => how_are(about, field),
+        Question::WhatIs(about) => what_is(about, field, wit),
+        Question::Stores => {
+            let p = field.purse;
+            format!("{} food, {} GPU, {} of {} beds taken. Rich! Relatively.", p.food, p.gpu, p.supply, p.cap)
+        }
+        Question::WhoAreYou => wit
+            .choose(
+                &[
+                    "Le Chat! I live in a server rack and say yes to everything.",
+                    "Le Chat. Half assistant, half rack, all yes.",
+                ],
+                0,
+            )
+            .into(),
+        Question::WhatDoing => {
+            let list: Vec<String> = duties.list().map(|d| describe(d, field)).filter(|d| !d.is_empty()).take(3).collect();
+            if list.is_empty() {
+                let busy = field.mine.iter().filter(|u| u.busy).count();
+                match busy {
+                    0 => "Standing around, licking paws. Waiting for you.".into(),
+                    n => format!("{} of us {} busy. The rest supervise.", capital(&number_word(n)), if n == 1 { "is" } else { "are" }),
+                }
+            } else {
+                sentences(&format!("{}. It's all written down.", join(&list)))
+            }
+        }
+    }
+}
+
+fn can_make(field: &Field) -> String {
+    use cc_core::building_stats::building_stats;
+    let mut units: Vec<String> = Vec::new();
+    for house in field.houses.iter().filter(|h| h.mine && h.ready) {
+        for kind in building_stats(house.kind).can_produce {
+            let word = plural(unit_word(*kind));
+            if !units.contains(&word) {
+                units.push(word);
+            }
+        }
+    }
+    let workers = field.can_build && field.mine.iter().any(Unit::is_worker);
+    let map = cc_sim::ai::fsm::faction_map(field.faction);
+    let houses = [map.barracks, map.resource_depot, map.supply, map.defense_tower].map(building_name);
+    match (units.is_empty(), workers) {
+        (true, false) => "Nothing on this one. What you see is what we have.".into(),
+        (true, true) => format!("Build: {}. Then we talk about units.", houses.join(", ")),
+        (false, true) => format!("Train: {}. Build: {}, and more.", units.join(", "), houses.join(", ")),
+        (false, false) => format!("Train: {}.", units.join(", ")),
+    }
+}
+
+fn how_many(about: &About, field: &Field) -> String {
+    if about.theirs {
+        let seen: Vec<&Unit> = field.seen_foes().collect();
+        let hidden = field.foes.len() - seen.len();
+        return match (seen.len(), hidden) {
+            (0, 0) => "Of them? None. I counted twice, it was easy.".into(),
+            (0, _) => "None in sight. I hear more than none, though.".into(),
+            (_, 0) => format!("I see {}. That's all of them. I think.", count_up(&seen)),
+            _ => format!("I see {}. And I hear more.", count_up(&seen)),
+        };
+    }
+    let all: Vec<&Unit> = field.mine.iter().collect();
+    let units = about.who.as_ref().map_or(all.clone(), |w| super::act::members(w, field));
+    match units.len() {
+        0 => format!("None of those. We have {}.", count_up(&all)),
+        n if n == all.len() => format!("{}: {}. I counted the tails.", capital(&number_word(n)), count_up(&units)),
+        _ => format!("{}. I counted the tails.", capital(&count_up(&units))),
+    }
+}
+
+fn side_from_us(field: &Field, spot: cc_core::coords::GridPos) -> &'static str {
+    center(field.mine.iter().map(|u| u.at)).and_then(|us| Side::of(us, spot)).map_or("right here", Side::word)
+}
+
+fn where_is(about: &About, field: &Field) -> String {
+    if !about.theirs
+        && let Some(who) = &about.who
+    {
+        let units = super::act::members(who, field);
+        if !units.is_empty() {
+            let named = name_units(&units, field);
+            let from = field.here.unwrap_or(field.middle());
+            let at = center(units.iter().map(|u| u.at)).unwrap_or(from);
+            let are = if named.one { "is" } else { "are" };
+            if dist2(at, from) <= 25 {
+                return sentences(&format!("{} {are} right in front of you. Wave!", named.name));
+            }
+            let side = Side::of(from, at).map_or("here", Side::word);
+            return sentences(&format!("{} {are} {side} of where you're looking.", named.name));
+        }
+    }
+    if !about.theirs
+        && let Some(spot) = &about.spot
+        && let Some(place) = super::act::find_spot(spot, field)
+    {
+        return sentences(&format!("{} is {} of us.", place.name, side_from_us(field, place.at)));
+    }
+    let seen: Vec<&Unit> = field.seen_foes().collect();
+    if !seen.is_empty() {
+        let near = center(field.mine.iter().map(|u| u.at)).unwrap_or(field.middle());
+        let nearest = seen.iter().min_by_key(|u| dist2(u.at, near)).map_or(near, |u| u.at);
+        return format!("I see {}, {} of us. Don't wave.", count_up(&seen), side_from_us(field, nearest));
+    }
+    if let Some(at) = center(field.foes.iter().map(|u| u.at)) {
+        return format!("Nobody in sight. My sensors say {}. My sensors are... enthusiastic.", side_from_us(field, at));
+    }
+    "Nowhere! There's nobody. I'm suspicious too.".into()
+}
+
+fn how_are(about: &About, field: &Field) -> String {
+    let who = about.who.as_ref().filter(|_| !about.theirs);
+    let units = who.map(|w| super::act::members(w, field)).filter(|u| !u.is_empty());
+    if let Some([one]) = units.as_deref() {
+        let percent = (one.health() * 100.0).round() as i32;
+        let name = capital(&name_units(&[one], field).name);
+        return match percent {
+            95.. => format!("{name} is fine. Annoyingly fine."),
+            50.. => format!("{name} is at {percent} percent and says it's nothing."),
+            _ => format!("{name} is at {percent} percent. I'd pull back. I'd say it nicely."),
+        };
+    }
+    let all: Vec<&Unit> = units.unwrap_or_else(|| field.mine.iter().collect());
+    let hurt = all.iter().filter(|u| u.is_hurt()).count();
+    let foes = field.seen_foes().count();
+    let state = match hurt {
+        0 => "nobody badly hurt".to_string(),
+        n => format!("{} hurt", number_word(n)),
+    };
+    let fight = match foes {
+        0 => "nobody to fight in sight".to_string(),
+        n => format!("{} of them in sight", number_word(n)),
+    };
+    format!("{} of us, {state}, {fight}. I'm calling it good.", capital(&number_word(all.len())))
+}
+
+fn what_is(about: &About, field: &Field, wit: &mut Wit) -> String {
+    let kind = about.target.as_ref().and_then(|t: &Target| match t.prey {
+        Prey::Kind(kind) => Some(kind),
+        _ => None,
+    });
+    if let Some(Target { prey: Prey::Hero(hero), .. }) = &about.target {
+        return match hero {
+            cc_core::hero::HeroId::Kelpie => {
+                "Kelpie: otter, taser rod, bad mornings. That's you, by the way.".into()
+            }
+            hero => format!("{}. One of the big names. Don't lose them.", hero_name(*hero)),
+        };
+    }
+    if let Some(kind) = kind {
+        let stats = base_stats(kind);
+        let ranged = stats.range > cc_core::math::Fixed::from_num(1.5);
+        let tough = stats.health >= cc_core::math::Fixed::from_num(200);
+        let fast = stats.speed >= cc_core::math::Fixed::from_num(0.15);
+        let good = match (kind.is_worker(), ranged, tough, fast) {
+            (true, ..) => "carries things and builds things. Keep it away from teeth",
+            (_, true, true, _) => "big, and it shoots. Be nice to it",
+            (_, true, false, _) => "fights from afar. Keep something fat in front of it",
+            (_, _, true, _) => "big, slow and proud. Goes in front",
+            (_, _, _, true) => "fast and annoying. Goes around",
+            _ => "fights up close and doesn't ask why",
+        };
+        return format!("A {}: {good}.", unit_word(kind));
+    }
+    if let Some(what) = about.target.as_ref().filter(|t| matches!(t.prey, Prey::Any | Prey::Leader)) {
+        let _ = what;
+        return how_many(&About { theirs: true, ..About::default() }, field);
+    }
+    wit.choose(
+        &[
+            "I'd explain it, but I'd be making it up. That's more of a Gemineye thing.",
+            "No idea! I admit it freely. Ask me to attack it instead.",
+        ],
+        0,
+    )
+    .into()
+}

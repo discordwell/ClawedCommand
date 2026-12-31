@@ -36,22 +36,22 @@ mod store {
             .map(|home| PathBuf::from(home).join(".clawed_command"))
     }
 
-    fn save_path() -> Option<PathBuf> {
-        save_dir().map(|dir| dir.join("campaign_save.ron"))
+    fn path_of(name: &str) -> Option<PathBuf> {
+        save_dir().map(|dir| dir.join(format!("{name}.ron")))
     }
 
-    pub fn exists() -> bool {
-        save_path().is_some_and(|p| p.exists())
+    pub fn exists(name: &str) -> bool {
+        path_of(name).is_some_and(|p| p.exists())
     }
 
-    pub fn read() -> Result<String, String> {
-        let path = save_path().ok_or("Could not determine save path")?;
+    pub fn read(name: &str) -> Result<String, String> {
+        let path = path_of(name).ok_or("Could not determine save path")?;
         std::fs::read_to_string(&path).map_err(|e| format!("Failed to read save: {e}"))
     }
 
     /// Write then rename, so a crash mid-write never leaves half a save.
-    pub fn write(text: &str) -> Result<(), String> {
-        let path = save_path().ok_or("Could not determine save path")?;
+    pub fn write(name: &str, text: &str) -> Result<(), String> {
+        let path = path_of(name).ok_or("Could not determine save path")?;
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|e| format!("Failed to create save dir: {e}"))?;
         }
@@ -63,32 +63,45 @@ mod store {
 
 #[cfg(target_arch = "wasm32")]
 mod store {
-    const KEY: &str = "cc_campaign_save";
+    fn key(name: &str) -> String {
+        format!("cc_{name}")
+    }
 
     fn storage() -> Option<web_sys::Storage> {
         web_sys::window()?.local_storage().ok()?
     }
 
-    pub fn exists() -> bool {
-        read().is_ok()
+    pub fn exists(name: &str) -> bool {
+        read(name).is_ok()
     }
 
-    pub fn read() -> Result<String, String> {
+    pub fn read(name: &str) -> Result<String, String> {
         storage()
-            .and_then(|s| s.get_item(KEY).ok()?)
+            .and_then(|s| s.get_item(&key(name)).ok()?)
             .ok_or_else(|| "no save in this browser".into())
     }
 
-    pub fn write(text: &str) -> Result<(), String> {
+    pub fn write(name: &str, text: &str) -> Result<(), String> {
         storage()
-            .and_then(|s| s.set_item(KEY, text).ok())
+            .and_then(|s| s.set_item(&key(name), text).ok())
             .ok_or_else(|| "this browser keeps no saves".into())
     }
 }
 
+const SAVE: &str = "campaign_save";
+
 /// Returns true if there is a save.
 pub fn save_exists() -> bool {
-    store::exists()
+    store::exists(SAVE)
+}
+
+/// A setting of this player on this machine, kept beside the save.
+pub fn read_setting(name: &str) -> Option<String> {
+    store::read(name).ok()
+}
+
+pub fn write_setting(name: &str, text: &str) -> Result<(), String> {
+    store::write(name, text)
 }
 
 /// The mission CONTINUE should start for this campaign state.
@@ -112,7 +125,7 @@ pub fn save_campaign(state: &CampaignState) -> Result<(), String> {
     };
     let ron_str = ron::ser::to_string_pretty(&data, ron::ser::PrettyConfig::default())
         .map_err(|e| format!("Failed to serialize save: {e}"))?;
-    store::write(&ron_str)?;
+    store::write(SAVE, &ron_str)?;
     info!("Campaign saved");
     Ok(())
 }
@@ -120,7 +133,7 @@ pub fn save_campaign(state: &CampaignState) -> Result<(), String> {
 /// Load campaign state from disk.
 pub fn load_campaign() -> Result<CampaignSaveData, String> {
     let data: CampaignSaveData =
-        ron::from_str(&store::read()?).map_err(|e| format!("Failed to parse save: {e}"))?;
+        ron::from_str(&store::read(SAVE)?).map_err(|e| format!("Failed to parse save: {e}"))?;
     Ok(data)
 }
 

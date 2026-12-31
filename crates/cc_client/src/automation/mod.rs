@@ -11,6 +11,7 @@ pub mod conditions;
 pub mod report;
 pub mod runner;
 pub mod scenario;
+mod timing;
 #[cfg(feature = "native")]
 pub mod strait_autopilot;
 
@@ -187,7 +188,8 @@ impl Launch {
         app.insert_resource(runner::Runner::new(run.scenario, run.out_dir, report))
             .init_resource::<runner::CapturedShots>()
             .add_systems(PreUpdate, runner::drive.before(InputSystems))
-            .add_systems(PostUpdate, runner::clear_injected_cursor);
+            .add_systems(PostUpdate, runner::clear_injected_cursor)
+            .add_plugins(timing::TimingPlugin);
         #[cfg(feature = "native")]
         strait_autopilot::install(app);
     }
