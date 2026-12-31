@@ -4,7 +4,7 @@
 #   site/build.sh          the real build (several minutes)
 #   site/build.sh --fast   an unoptimized game for trying things out
 # Needs: the wasm32-unknown-unknown target, wasm-bindgen (the version in
-# Cargo.lock), and for the real build wasm-opt and brotli.
+# Cargo.lock), and for the real build wasm-opt, brotli and pngquant.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -31,6 +31,12 @@ mkdir -p dist/play/assets
 cp -r assets/sprites assets/portraits dist/play/assets/
 [ -d assets/audio ] && cp -r assets/audio dist/play/assets/
 find dist -name '.gitkeep' -delete
+# 256 colours of its own per picture are plenty for this art; pngquant leaves the few alone where
+# they are not (exit codes 98 and 99).
+if [ "$out" = wasm-release ]; then
+  find dist/play/assets -name '*.png' -print0 \
+    | xargs -0 -P 4 -n 24 pngquant --quality 80-97 --skip-if-larger --strip --force --ext .png -- || true
+fi
 
 # A server that finds x.br beside x sends it as it is, without packing it anew
 # for every visitor (Caddy: `file_server { precompressed br gzip }`).

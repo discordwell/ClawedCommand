@@ -23,6 +23,10 @@ name = "wet-test"
 path = "src/bin/wet_test.rs"
 required-features = ["harness"]
 
+[[example]]
+name = "mission_walk"
+required-features = ["harness"]
+
 [dev-dependencies]
 # Enables `harness` for this crate's own tests, so `cargo test --workspace`
 # runs the wet tests without a feature flag.
