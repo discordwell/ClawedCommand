@@ -9,7 +9,6 @@ pub mod cinematic;
 pub mod command_card;
 pub mod debrief;
 pub mod dialogue;
-pub mod game_over;
 pub mod notifications;
 pub mod pause_menu;
 pub mod portraits;
@@ -64,7 +63,6 @@ impl Plugin for UiPlugin {
                     command_card::spawn_command_card,
                     ability_bar::spawn_ability_bar,
                     notifications::spawn_notifications,
-                    game_over::spawn_game_over,
                     dialogue::spawn_dialogue,
                     briefing::spawn_briefing,
                     campaign_menu::spawn_campaign_menu,
@@ -84,7 +82,6 @@ impl Plugin for UiPlugin {
                     building_info::update_building_info,
                     unit_info::update_unit_info,
                     notifications::update_notifications,
-                    game_over::update_game_over,
                     dialogue::dialogue_event_reader,
                     briefing::update_briefing,
                     briefing::briefing_input_system,
