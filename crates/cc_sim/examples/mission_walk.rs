@@ -215,14 +215,15 @@ fn play(id: &str, log: bool, pick: usize) -> Result<String, String> {
                 }
                 None => longest_idle = longest_idle.max(tick - idle_since),
             }
-            if log && tick % 300 == 0 {
+            if log && tick % 60 == 0 {
                 let health: f32 = mine.iter().map(|u| u.hp).sum();
-                let foes: Vec<_> = units(&mut app, false).iter().map(|u| (u.at.x, u.at.y)).collect();
+                let foes = units(&mut app, false);
                 let step = app.world().resource::<CampaignState>().guide_step;
                 println!(
-                    "    {:>4}s step {step}  mine {} ({health:.0} hp)  foes {foes:?}",
+                    "    {:>4}s step {step}  mine {} ({health:.0} hp)  foes {}",
                     tick / 10,
                     mine.len(),
+                    foes.len(),
                 );
             }
             continue;

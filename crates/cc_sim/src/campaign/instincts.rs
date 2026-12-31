@@ -8,7 +8,7 @@ use std::collections::VecDeque;
 
 use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::{
-    AttackMoveTarget, AttackTarget, Building, ChasingTarget, Dead, Downed, Gathering, GroupPace,
+    AttackMoveTarget, AttackStats, AttackTarget, Building, ChasingTarget, Dead, Downed, Gathering, GroupPace,
     Health, HeroIdentity, HoldPosition, MoveTarget, MovementSpeed, Owner, Path, PatrolWaypoints,
     Position, StatModifiers, UnitType, WaveMember,
 };
@@ -43,6 +43,8 @@ const HIDDEN_RADIUS: i32 = 1;
 const SLOWEST_PACE: f32 = 0.11;
 /// So near to its target (tiles) a group breaks step and charges.
 const CHARGE_RADIUS: i32 = 4;
+/// So many are sent at one picked enemy that this many blows of each fell it.
+const BLOWS_TO_FELL: i32 = 2;
 /// How long a fallen hero needs help before she gets up, in ticks, how near a
 /// friend must stand and an enemy must not (tiles), and with how much of her
 /// health she is back.
@@ -270,6 +272,8 @@ pub fn spread_orders_system(
     map: Res<MapResource>,
     mut queue: ResMut<CommandQueue>,
     speeds: Query<&MovementSpeed>,
+    fighters: Query<(&Position, &AttackStats)>,
+    targets: Query<(&Position, &Health)>,
 ) {
     let entity = |id: &EntityId| Entity::from_bits(id.0);
     for order in std::mem::take(&mut queue.commands) {
@@ -302,6 +306,41 @@ pub fn spread_orders_system(
                 if ids.len() > 1 =>
             {
                 target
+            }
+            // As many as it takes go for the one that was picked. The others
+            // fight what is around it, or a whole army would run after one
+            // mouse while the rest of them bite.
+            GameCommand::Attack { target, .. }
+                if ids.len() > 1 && order.player_id.unwrap_or(0) == 0 =>
+            {
+                if let Ok((at, health)) = targets.get(entity(&target)) {
+                    let mut near: Vec<(Fixed, Fixed, EntityId)> = ids
+                        .iter()
+                        .filter_map(|id| {
+                            let (pos, stats) = fighters.get(entity(id)).ok()?;
+                            Some((pos.world.distance_squared(at.world), stats.damage, *id))
+                        })
+                        .collect();
+                    near.sort_by_key(|(distance, _, id)| (*distance, id.0));
+                    let mut enough = FIXED_ZERO;
+                    let (mut hunters, mut others) = (Vec::new(), Vec::new());
+                    for (_, damage, id) in near {
+                        let list = if enough < health.current { &mut hunters } else { &mut others };
+                        list.push(id);
+                        enough += damage * Fixed::from_num(BLOWS_TO_FELL);
+                    }
+                    let mut push = |command| {
+                        queue.push_sourced(order.player_id, order.source, command);
+                    };
+                    push(GameCommand::Attack { unit_ids: hunters, target });
+                    if !others.is_empty() {
+                        let target = at.world.to_grid();
+                        push(GameCommand::AttackMove { unit_ids: others, target });
+                    }
+                } else {
+                    queue.commands.push(order);
+                }
+                continue;
             }
             _ => {
                 queue.commands.push(order);

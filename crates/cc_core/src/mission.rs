@@ -1,3 +1,29 @@
+//! The campaign mission format (`assets/campaign/<id>.ron`).
+//!
+//! What makes a mission playable by somebody new:
+//!
+//! - `map: Drawn(rows: [..])` is a map one can read in the file: a letter a tile.
+//! - `guide` is the line at the top of the screen: one [`GuideStep`] at a time
+//!   says what to do and which click does it. It is ticked off when its `done`
+//!   holds, and an arrow stands at the place `done` speaks of. End no step on
+//!   something the player can miss: give `done` a second way (`Any`).
+//! - Time is counted from what happened, not from the start: `AfterTrigger`
+//!   instead of `AtTick`. Ten ticks are a second.
+//! - `ShowDialogue` talks over the fight. `Scene` holds the fight, and
+//!   `PanCamera` beside it looks at a place until the scene is over. `Choice`
+//!   holds it too, and sets the flag `<id>.<option>`.
+//! - Waves that `Hunt` come to the player; `Raid` goes to a place first. `Idle`
+//!   waves fight whoever comes within six tiles. With `eyes` they are lookouts,
+//!   who give an alarm instead (counter `alarms`). `SendWave` moves a wave later.
+//!   A wave of player 0 is help. A mission with timed waves to come is not won.
+//! - The player's units fight back, keep apart, walk at one pace and recover
+//!   out of the fight (`cc_sim::campaign::instincts`). A hero who falls gets up
+//!   when a friend stands by; the mission is lost only when nobody can.
+//! - It ends when the last lines are spoken. A retry skips the lines heard;
+//!   `PersistentCounter("<id>.failures")` can send help after a defeat.
+//!
+//! `cargo run --example mission_walk -- <id> --log` plays it like a newcomer.
+
 use serde::{Deserialize, Serialize};
 
 use crate::components::{BuildingKind, UnitKind};
@@ -6,9 +32,6 @@ use crate::hero::HeroId;
 use crate::mutator::MissionMutator;
 use crate::terrain::TerrainType;
 
-// ---------------------------------------------------------------------------
-// Mission Definition — RON-serializable campaign mission format
-// ---------------------------------------------------------------------------
 
 /// A complete mission definition, loadable from RON files.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -65,10 +88,26 @@ pub struct MissionDefinition {
     /// (every story mission); enemy waves follow their own `ai_behavior`.
     #[serde(default)]
     pub skirmish_ai_player: Option<u8>,
+    /// Pictures that stand on the map and do nothing.
+    #[serde(default)]
+    pub scenery: Vec<Scenery>,
     /// What to tell the player to do, one step at a time. Empty: the open
     /// objectives stand in for it.
     #[serde(default)]
     pub guide: Vec<GuideStep>,
+}
+
+/// A picture on the map.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Scenery {
+    /// `assets/sprites/scenery/<picture>.png`.
+    pub picture: String,
+    pub at: GridPos,
+    /// How wide it is drawn; a tile is 64 wide.
+    pub width: f32,
+    /// The trigger that takes it away.
+    #[serde(default)]
+    pub until: Option<String>,
 }
 
 /// One order to the player: shown on the goal line until `done` holds, then
@@ -156,6 +195,7 @@ impl Default for MissionDefinition {
             failure_text: String::new(),
             category: MissionCategory::Story,
             skirmish_ai_player: None,
+            scenery: Vec::new(),
             guide: Vec::new(),
         }
     }
@@ -328,6 +368,9 @@ pub struct BuildingSpawn {
     pub player_id: u8,
     /// If true, building spawns already constructed.
     pub pre_built: bool,
+    /// How much it stands, where that is not what its kind stands.
+    #[serde(default)]
+    pub health: Option<u32>,
 }
 
 // ---------------------------------------------------------------------------

@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 
 use cc_core::components::{Dead, MoveTarget, Owner, Position, Selected, UnitType};
-use cc_core::coords::{TILE_HALF_HEIGHT, TILE_HALF_WIDTH, WorldPos};
+use cc_core::coords::{TILE_HALF_HEIGHT, TILE_HALF_WIDTH, WorldPos, depth_z};
 use cc_core::mission::FocusTarget;
 use cc_sim::campaign::instincts::{ALARM_TICKS, Lookout};
 use cc_sim::campaign::state::{CampaignPhase, CampaignState, Talk};
@@ -119,6 +119,48 @@ pub fn look_there(
         }
     };
     camera.translation += ((to - here) * share).extend(0.0);
+}
+
+/// A picture of the mission's `scenery`, and the trigger that takes it away.
+#[derive(Component)]
+pub struct SceneryPicture(Option<String>);
+
+/// Stand the scenery of a mission on its map, once a mission.
+pub fn place_scenery(
+    mut commands: Commands,
+    campaign: Res<CampaignState>,
+    map: Res<MapResource>,
+    assets: Res<AssetServer>,
+    pictures: Query<(Entity, &SceneryPicture)>,
+    mut placed: Local<u64>,
+) {
+    let up = campaign.current_mission.as_ref().filter(|_| campaign.phase != CampaignPhase::MainMenu);
+    if up.is_none() || *placed != campaign.mission_generation {
+        for (picture, _) in pictures.iter() {
+            commands.entity(picture).despawn();
+        }
+        *placed = if up.is_some() { campaign.mission_generation } else { 0 };
+        for thing in up.iter().flat_map(|m| &m.scenery) {
+            let at = WorldPos::from_grid(thing.at);
+            // It stands on the lower third of its picture.
+            let foot = Vec2::Y * thing.width * 0.36;
+            commands.spawn((
+                SceneryPicture(thing.until.clone()),
+                Sprite {
+                    image: assets.load(format!("sprites/scenery/{}.png", thing.picture)),
+                    custom_size: Some(Vec2::splat(thing.width)),
+                    ..default()
+                },
+                Transform::from_translation((iso_on(&map.map, at) + foot).extend(depth_z(at))),
+            ));
+        }
+        return;
+    }
+    for (picture, SceneryPicture(until)) in pictures.iter() {
+        if until.as_ref().is_some_and(|t| campaign.fired_triggers.contains(t)) {
+            commands.entity(picture).despawn();
+        }
+    }
 }
 
 /// Seconds after the player moved the view before the camera helps again.

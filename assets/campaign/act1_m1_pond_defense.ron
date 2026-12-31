@@ -65,9 +65,9 @@
             (kind: Mouser, position: (x: 10, y: 20), player_id: 0),
         ],
         buildings: [
-            (kind: FishMarket, position: (x: 14, y: 9), player_id: 0, pre_built: true),
-            (kind: FishMarket, position: (x: 25, y: 16), player_id: 0, pre_built: true),
-            (kind: FishMarket, position: (x: 13, y: 27), player_id: 0, pre_built: true),
+            (kind: FishMarket, position: (x: 14, y: 9), player_id: 0, pre_built: true, health: Some(700)),
+            (kind: FishMarket, position: (x: 25, y: 16), player_id: 0, pre_built: true, health: Some(700)),
+            (kind: FishMarket, position: (x: 13, y: 27), player_id: 0, pre_built: true, health: Some(700)),
         ],
         starting_food: 0,
         starting_gpu: 0,

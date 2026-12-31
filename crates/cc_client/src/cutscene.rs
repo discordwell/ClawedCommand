@@ -93,24 +93,28 @@ fn build_scene_1() -> MissionDefinition {
             position: GridPos::new(6, 15),
             player_id: 3,
             pre_built: true,
+            health: None,
         },
         BuildingSpawn {
             kind: BuildingKind::BulwarkGate,
             position: GridPos::new(6, 11),
             player_id: 3,
             pre_built: true,
+            health: None,
         },
         BuildingSpawn {
             kind: BuildingKind::TheParliament,
             position: GridPos::new(34, 15),
             player_id: 1,
             pre_built: true,
+            health: None,
         },
         BuildingSpawn {
             kind: BuildingKind::Watchtower,
             position: GridPos::new(34, 11),
             player_id: 1,
             pre_built: true,
+            health: None,
         },
     ];
 
@@ -294,30 +298,35 @@ fn build_scene_2() -> MissionDefinition {
             position: GridPos::new(6, 15),
             player_id: 0,
             pre_built: true,
+            health: None,
         },
         BuildingSpawn {
             kind: BuildingKind::ServerRack,
             position: GridPos::new(6, 11),
             player_id: 0,
             pre_built: true,
+            health: None,
         },
         BuildingSpawn {
             kind: BuildingKind::CatTree,
             position: GridPos::new(10, 15),
             player_id: 0,
             pre_built: true,
+            health: None,
         },
         BuildingSpawn {
             kind: BuildingKind::TheBurrow,
             position: GridPos::new(34, 15),
             player_id: 2,
             pre_built: true,
+            health: None,
         },
         BuildingSpawn {
             kind: BuildingKind::NestingBox,
             position: GridPos::new(34, 11),
             player_id: 2,
             pre_built: true,
+            health: None,
         },
     ];
 
@@ -500,24 +509,28 @@ fn build_scene_3() -> MissionDefinition {
             position: GridPos::new(6, 15),
             player_id: 5,
             pre_built: true,
+            health: None,
         },
         BuildingSpawn {
             kind: BuildingKind::ScrapHeap,
             position: GridPos::new(6, 11),
             player_id: 5,
             pre_built: true,
+            health: None,
         },
         BuildingSpawn {
             kind: BuildingKind::TheGrotto,
             position: GridPos::new(34, 15),
             player_id: 4,
             pre_built: true,
+            health: None,
         },
         BuildingSpawn {
             kind: BuildingKind::SpawningPools,
             position: GridPos::new(34, 11),
             player_id: 4,
             pre_built: true,
+            health: None,
         },
     ];
 

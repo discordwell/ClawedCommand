@@ -7,6 +7,7 @@ use cc_core::components::*;
 use cc_core::coords::WorldPos;
 use cc_core::hero::{hero_base_kind, hero_modifiers};
 use cc_core::map::GameMap;
+use cc_core::math::Fixed;
 use cc_core::mission::{WaveAiBehavior, WaveTrigger};
 use cc_core::terrain::FactionId;
 use cc_core::unit_stats::base_stats;
@@ -149,6 +150,7 @@ pub fn ensure_mission_setup(
         // Spawn player buildings (from mission setup)
         for bspawn in &mission.player_setup.buildings {
             let bstats = building_stats(bspawn.kind);
+            let health = bspawn.health.map_or(bstats.health, Fixed::from_num);
             commands.spawn((
                 Position {
                     world: WorldPos::from_grid(bspawn.position),
@@ -162,8 +164,8 @@ pub fn ensure_mission_setup(
                 },
                 Building { kind: bspawn.kind },
                 Health {
-                    current: bstats.health,
-                    max: bstats.health,
+                    current: health,
+                    max: health,
                 },
                 Producer,
                 ProductionQueue::default(),
