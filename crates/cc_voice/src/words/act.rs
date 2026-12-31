@@ -482,6 +482,9 @@ impl<'a> Hand<'a, '_> {
                 }
                 return self.camp(from, walk);
             }
+            PlaceWord::Goal if self.field.goal.is_some() => {
+                return Ok(there(self.field.goal.unwrap_or(from), "the goal"));
+            }
             PlaceWord::Camp | PlaceWord::Front | PlaceWord::Goal => return self.camp(from, walk),
         };
         for kind in kinds {
@@ -898,7 +901,12 @@ impl<'a> Hand<'a, '_> {
             }
             Act::Take(spot) => {
                 let place = self.spot(spot, from, &walk, false)?;
-                self.order(&ids, fight_to(place.at));
+                // "Smash the first tunnel" is a building that has to fall.
+                let house = self.field.houses.iter().filter(|h| !h.mine).find(|h| dist2(h.at, place.at) <= 2);
+                match house {
+                    Some(house) => self.order(&ids, GameCommand::Attack { unit_ids: ids.clone(), target: house.id }),
+                    None => self.order(&ids, fight_to(place.at)),
+                }
                 self.out.fired_up.extend(&ids);
                 self.out.marks.push(Mark { at: place.at, hostile: true });
                 Ok(Did { place: Some(place), ..done(Deed::Take) })

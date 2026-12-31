@@ -39,8 +39,10 @@ pub struct Field {
     pub can_build: bool,
     /// Kinds this mission lets me train; `None` is all.
     pub trainable: Option<Vec<UnitKind>>,
-    /// Goals still open, as the mission words them.
+    /// Goals still open, as the mission words them, the next thing to do first.
     pub goals: Vec<String>,
+    /// Where the next thing to do is.
+    pub goal: Option<GridPos>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -122,6 +124,7 @@ impl Field {
             can_build: true,
             trainable: None,
             goals: Vec::new(),
+            goal: None,
         }
     }
 

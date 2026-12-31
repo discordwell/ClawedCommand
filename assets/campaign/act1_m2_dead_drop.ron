@@ -51,6 +51,13 @@
             "####################################################",
         ],
     ),
+    places: [
+        (name: "the clearing", also: ["clearing"], at: (x: 29, y: 24)),
+        (name: "the ridge", also: ["ridge"], at: (x: 36, y: 11)),
+        (name: "the stream", also: ["stream", "home", "river"], at: (x: 8, y: 10)),
+        (name: "the trail", also: ["trail"], at: (x: 13, y: 32)),
+        (name: "the post", also: ["post", "server", "drop", "clawed post"], at: (x: 45, y: 11)),
+    ],
     player_setup: (
         heroes: [
             (hero_id: Kelpie, position: (x: 5, y: 34), mission_critical: true),

@@ -10,12 +10,14 @@ use cc_core::components::{
     AbilitySlots, AttackMoveTarget, AttackTarget, BuildOrder, Building, ChasingTarget, CursorGridPos, Dead,
     Faction, Gathering, Health, HeroIdentity, MoveTarget, Owner, Path, Position, ProductionQueue,
     ResourceDeposit, Selected, UnderConstruction, UnitType,
+    WaveMember,
 };
 use cc_core::coords::GridPos;
-use cc_core::mission::ObjectiveCondition;
+use cc_core::mission::{GuideMark, ObjectiveCondition};
 use cc_core::status_effects::StatusEffects;
 use cc_sim::campaign::mutator_state::ControlRestrictions;
 use cc_sim::campaign::state::CampaignState;
+use cc_sim::campaign::triggers::WORD_ORDERS;
 use cc_sim::resources::{
     CommandQueue, ControlGroups, GameState, MapResource, PlayerResources, SimClock, VoiceOverride,
 };
@@ -123,6 +125,7 @@ pub struct Eyes<'w, 's> {
     busy: Query<'w, 's, (), Busy>,
     houses: Query<'w, 's, HouseRow, Without<Dead>>,
     deposits: Query<'w, 's, (Entity, &'static Position, &'static ResourceDeposit)>,
+    waves: Query<'w, 's, (&'static WaveMember, &'static Position), Without<Dead>>,
     map: Res<'w, MapResource>,
     groups: Res<'w, ControlGroups>,
     cursor: Option<Res<'w, CursorGridPos>>,
@@ -214,6 +217,17 @@ impl Eyes<'_, '_> {
             // "Kelpie must survive" is a rule, not something to go and do.
             goals.sort_by_key(|o| (matches!(o.condition, ObjectiveCondition::HeroDied(_)), !o.primary));
             field.goals = goals.into_iter().map(|o| o.description.clone()).collect();
+            // A guided mission says what comes next.
+            if let Some(step) = mission.guide.get(campaign.guide_step) {
+                field.goals.insert(0, step.text.clone());
+                field.goal = step.mark().and_then(|mark| match mark {
+                    GuideMark::Pos(at) => Some(at),
+                    GuideMark::Wave(wave) => {
+                        self.waves.iter().find(|(w, _)| w.wave_id == wave).map(|(_, p)| p.world.to_grid())
+                    }
+                    GuideMark::Nowhere => None,
+                });
+            }
             named = mission
                 .places
                 .iter()
@@ -298,6 +312,15 @@ pub fn hear_words(
             Said::Orders(clauses) => {
                 let outcome = carry_out(clauses, &field, &mut le_chat.memory, listening);
                 hands.apply(&outcome, &field);
+                // The mission counts orders in words by their commands
+                // (`word_order_system`). "Protect Kelpie" may have none yet.
+                if outcome.commands.is_empty() && outcome.results.iter().any(Result::is_ok) {
+                    hands.commands.queue(|world: &mut World| {
+                        if let Some(mut campaign) = world.get_resource_mut::<CampaignState>() {
+                            *campaign.counters.entry(WORD_ORDERS.into()).or_insert(0) += 1;
+                        }
+                    });
+                }
                 le_chat.duties.take_in(&outcome, clock.as_ref().map_or(0, |c| c.tick));
                 (answer::to_orders(&outcome, &reading, &field, &mut le_chat.wit), Heard::Order)
             }
