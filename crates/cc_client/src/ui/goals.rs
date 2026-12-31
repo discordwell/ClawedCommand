@@ -96,15 +96,13 @@ pub fn spawn_goals(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
     };
     let arrow = images.add(arrow_picture());
     commands
-        .spawn((
+        .spawn(kit::strip(45))
+        .with_child((
             GoalPanel,
             Node {
-                position_type: PositionType::Absolute,
-                top: Val::Px(10.0),
-                left: Val::Px(12.0),
-                right: Val::Px(12.0),
+                margin: UiRect::top(Val::Px(10.0)),
+                width: Val::Percent(100.0),
                 max_width: Val::Px(560.0),
-                margin: UiRect::horizontal(Val::Auto),
                 padding: UiRect::axes(Val::Px(16.0), Val::Px(9.0)),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
@@ -116,33 +114,31 @@ pub fn spawn_goals(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
             BackgroundColor(kit::PANEL),
             BorderColor::all(kit::GOLD),
             Visibility::Hidden,
-            ZIndex(45),
-        ))
-        .with_children(|panel| {
-            panel.spawn((
-                GoalText,
-                kit::label("", 20.0, kit::INK),
-                TextLayout::new_with_justify(Justify::Center),
-            ));
-            panel
-                .spawn((
+            children![
+                (
+                    GoalText,
+                    kit::label("", 20.0, kit::INK),
+                    TextLayout::new_with_justify(Justify::Center),
+                ),
+                (
                     GoalHintRow,
                     Node { column_gap: Val::Px(8.0), align_items: AlignItems::Center, ..default() },
-                ))
-                .with_children(|row| {
-                    row.spawn((
-                        HintMouse,
-                        ImageNode::new(pictures.left_button.clone()),
-                        Node {
-                            width: Val::Px(15.0),
-                            height: Val::Px(20.0),
-                            flex_shrink: 0.0,
-                            ..default()
-                        },
-                    ));
-                    row.spawn((GoalHint, kit::label("", 15.0, kit::GOLD)));
-                });
-        });
+                    children![
+                        (
+                            HintMouse,
+                            ImageNode::new(pictures.left_button.clone()),
+                            Node {
+                                width: Val::Px(15.0),
+                                height: Val::Px(20.0),
+                                flex_shrink: 0.0,
+                                ..default()
+                            },
+                        ),
+                        (GoalHint, kit::label("", 15.0, kit::GOLD)),
+                    ],
+                ),
+            ],
+        ));
     commands.spawn((
         GoalArrow,
         ImageNode::new(arrow),

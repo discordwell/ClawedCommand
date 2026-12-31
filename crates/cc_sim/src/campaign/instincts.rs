@@ -14,6 +14,7 @@ use cc_core::components::{
 };
 use cc_core::coords::{GridPos, WorldPos};
 use cc_core::map::GameMap;
+use cc_core::mission::Errand;
 use cc_core::math::{FIXED_ONE, FIXED_ZERO, Fixed, approx_distance};
 use cc_core::terrain::{FactionId, TerrainType};
 
@@ -21,6 +22,7 @@ use crate::pathfinding;
 use crate::resources::{CommandQueue, MapResource, SimClock};
 
 use super::state::CampaignState;
+use super::wave_spawner::WaveTracker;
 
 /// An idle unit goes for enemies this near (tiles).
 const GUARD_RADIUS: i32 = 6;
@@ -39,6 +41,8 @@ const HIDDEN_RADIUS: i32 = 1;
 /// A group never goes slower than this (tiles a tick), so that one Chonk does
 /// not make a march of every walk.
 const SLOWEST_PACE: f32 = 0.11;
+/// So near to its target (tiles) a group breaks step and charges.
+const CHARGE_RADIUS: i32 = 4;
 /// How long a fallen hero needs help before she gets up, in ticks, how near a
 /// friend must stand and an enemy must not (tiles), and with how much of her
 /// health she is back.
@@ -52,6 +56,10 @@ const ALARMS: &str = "alarms";
 /// Goes for the nearest enemy, again and again (`WaveAiBehavior::Hunt`).
 #[derive(Component)]
 pub struct Hunting;
+
+/// Runs off the map (`Errand::Leave`).
+#[derive(Component)]
+pub struct Leaving;
 
 /// Watches and calls the others instead of fighting (`EnemyWave::eyes`).
 #[derive(Component, Debug)]
@@ -109,6 +117,7 @@ pub fn fight_back_system(
             Without<Gathering>,
             Without<Lookout>,
             Without<Downed>,
+            Without<Leaving>,
         ),
     >,
     others: Query<
@@ -165,6 +174,23 @@ pub fn hunt_system(
     }
 }
 
+/// Who leaves is gone once the way is done.
+pub fn leave_system(
+    mut commands: Commands,
+    mut waves: ResMut<WaveTracker>,
+    leaving: Query<
+        (Entity, &WaveMember),
+        (With<Leaving>, Without<MoveTarget>, Without<Dead>),
+    >,
+) {
+    for (unit, member) in leaving.iter() {
+        if let Some((_, alive)) = waves.waves.get_mut(&member.wave_id) {
+            *alive = alive.saturating_sub(1);
+        }
+        commands.entity(unit).despawn();
+    }
+}
+
 /// `SendWave` orders of this tick.
 pub fn wave_order_system(
     mut commands: Commands,
@@ -180,7 +206,11 @@ pub fn wave_order_system(
             if member.wave_id == order.wave {
                 commands.entity(unit).remove::<(Hunting, Lookout)>();
                 let from = pos.world.to_grid();
-                send(&mut commands, &map.map, unit, from, order.to, owner.player_id, order.fight);
+                let fight = order.how == Errand::Fight;
+                send(&mut commands, &map.map, unit, from, order.to, owner.player_id, fight);
+                if order.how == Errand::Leave {
+                    commands.entity(unit).insert(Leaving);
+                }
             }
         }
     }
@@ -234,34 +264,51 @@ pub fn lookout_system(
 
 /// A group sent to one tile goes there together and stands around it, not on
 /// it: an order to many becomes one order each, with a tile of their own near
-/// the place and the pace of the slowest.
+/// the place. Whoever goes together goes at the pace of the slowest.
 pub fn spread_orders_system(
     mut commands: Commands,
     map: Res<MapResource>,
     mut queue: ResMut<CommandQueue>,
     speeds: Query<&MovementSpeed>,
 ) {
-    let ordered = queue.commands.iter().filter_map(|q| q.command.unit_ids());
-    for unit in ordered.flatten() {
-        if let Ok(mut unit) = commands.get_entity(Entity::from_bits(unit.0)) {
-            unit.remove::<GroupPace>();
-        }
-    }
-    if !queue.commands.iter().any(|q| group_order(&q.command).is_some()) {
-        return;
-    }
+    let entity = |id: &EntityId| Entity::from_bits(id.0);
     for order in std::mem::take(&mut queue.commands) {
-        let Some((ids, target)) = group_order(&order.command) else {
+        let Some(ids) = order.command.unit_ids().cloned() else {
             queue.commands.push(order);
             continue;
         };
-        let slowest = ids.iter().filter_map(|id| Some(speeds.get(Entity::from_bits(id.0)).ok()?.speed)).min();
-        let pace = slowest.map(|s| GroupPace(s.max(Fixed::from_num(SLOWEST_PACE))));
-        let tiles = tiles_around(&map.map, target, ids.len());
-        for (id, target) in ids.iter().zip(tiles) {
-            if let (Some(pace), Ok(mut unit)) = (pace, commands.get_entity(Entity::from_bits(id.0))) {
-                unit.insert(pace);
+        let pace = match order.command {
+            GameCommand::Move { .. } | GameCommand::AttackMove { .. } | GameCommand::Attack { .. }
+                if ids.len() > 1 =>
+            {
+                let speeds = ids.iter().filter_map(|id| speeds.get(entity(id)).ok());
+                speeds.map(|s| s.speed).min().map(|s| s.max(Fixed::from_num(SLOWEST_PACE)))
             }
+            _ => None,
+        };
+        if !matches!(order.command, GameCommand::Select { .. }) {
+            for id in &ids {
+                let Ok(mut unit) = commands.get_entity(entity(id)) else {
+                    continue;
+                };
+                match pace {
+                    Some(pace) => unit.insert(GroupPace(pace)),
+                    None => unit.remove::<GroupPace>(),
+                };
+            }
+        }
+        let target = match order.command {
+            GameCommand::Move { target, .. } | GameCommand::AttackMove { target, .. }
+                if ids.len() > 1 =>
+            {
+                target
+            }
+            _ => {
+                queue.commands.push(order);
+                continue;
+            }
+        };
+        for (id, target) in ids.iter().zip(tiles_around(&map.map, target, ids.len())) {
             let unit_ids = vec![*id];
             let command = match order.command {
                 GameCommand::AttackMove { .. } => GameCommand::AttackMove { unit_ids, target },
@@ -272,16 +319,22 @@ pub fn spread_orders_system(
     }
 }
 
-/// A group breaks up when its fight begins or its way is done.
+/// A group breaks up when it is near its target or its way is done.
 pub fn break_step_system(
     mut commands: Commands,
     marching: Query<
-        Entity,
-        (With<GroupPace>, Or<(With<AttackTarget>, Without<MoveTarget>)>),
+        (Entity, &Position, Option<&AttackTarget>, Has<MoveTarget>),
+        With<GroupPace>,
     >,
+    positions: Query<&Position>,
 ) {
-    for unit in marching.iter() {
-        commands.entity(unit).remove::<GroupPace>();
+    for (unit, pos, target, moving) in marching.iter() {
+        let there = target
+            .and_then(|t| positions.get(Entity::from_bits(t.target.0)).ok())
+            .map(|p| pos.world.distance_squared(p.world) <= square(CHARGE_RADIUS));
+        if there.unwrap_or(!moving) {
+            commands.entity(unit).remove::<GroupPace>();
+        }
     }
 }
 
@@ -293,13 +346,22 @@ pub fn hero_falls_system(
         (Entity, &Owner, &mut Health, Has<Downed>),
         (With<HeroIdentity>, Without<Dead>),
     >,
-    friends: Query<(Entity, &Owner), (With<UnitType>, Without<Dead>, Without<Downed>)>,
+    friends: Query<
+        (Entity, &Owner, &Health),
+        (With<UnitType>, Without<HeroIdentity>, Without<Dead>),
+    >,
 ) {
+    // Heroes who still stand can help too, but not one who falls just now.
+    let standing: Vec<(Entity, bool)> = heroes
+        .iter()
+        .map(|(e, o, h, down)| (e, o.player_id == 0 && !down && h.current > FIXED_ZERO))
+        .collect();
     for (hero, owner, mut health, down) in heroes.iter_mut() {
         if owner.player_id != 0 || health.current > FIXED_ZERO {
             continue;
         }
-        let helped = friends.iter().any(|(e, o)| e != hero && o.player_id == 0);
+        let helped = friends.iter().any(|(_, o, h)| o.player_id == 0 && h.current > FIXED_ZERO)
+            || standing.iter().any(|(e, stands)| *stands && *e != hero);
         if !helped {
             continue; // Nobody is left to help her up.
         }
@@ -348,17 +410,6 @@ pub fn hero_gets_up_system(
             continue;
         }
         commands.entity(hero).remove::<(Downed, StatModifiers)>();
-    }
-}
-
-fn group_order(command: &GameCommand) -> Option<(&[EntityId], GridPos)> {
-    match command {
-        GameCommand::Move { unit_ids, target } | GameCommand::AttackMove { unit_ids, target }
-            if unit_ids.len() > 1 =>
-        {
-            Some((unit_ids, *target))
-        }
-        _ => None,
     }
 }
 

@@ -55,6 +55,21 @@ pub fn screen(backdrop: Color, z: i32) -> impl Bundle {
     )
 }
 
+/// A strip as wide as the window that holds one box in its middle. Clicks
+/// beside the box go to the map.
+pub fn strip(z: i32) -> impl Bundle {
+    (
+        Node {
+            position_type: PositionType::Absolute,
+            width: Val::Percent(100.0),
+            justify_content: JustifyContent::Center,
+            padding: UiRect::horizontal(Val::Px(12.0)),
+            ..default()
+        },
+        ZIndex(z),
+    )
+}
+
 /// The card in the middle of a [`screen`].
 pub fn card(max_width: f32) -> impl Bundle {
     (

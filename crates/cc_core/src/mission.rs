@@ -563,6 +563,17 @@ pub struct ChoiceOption {
     pub effects: Vec<TriggerAction>,
 }
 
+/// How a wave goes where `SendWave` sends it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Errand {
+    /// Fight whatever it meets on the way.
+    Fight,
+    /// Only run, and stay there.
+    Run,
+    /// Run and be gone. Who is gone counts as beaten, but not as a kill.
+    Leave,
+}
+
 /// Actions performed when a trigger fires.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum TriggerAction {
@@ -571,9 +582,8 @@ pub enum TriggerAction {
     ShowDialogue(Vec<usize>),
     /// Show dialogue lines and hold the fight until they are over.
     Scene(Vec<usize>),
-    /// Send what lives of a wave to a place: to fight its way there, or only
-    /// to run.
-    SendWave { wave: String, to: GridPos, fight: bool },
+    /// Send what lives of a wave to a place.
+    SendWave { wave: String, to: GridPos, how: Errand },
     /// Spawn an enemy wave by wave_id.
     SpawnWave(String),
     /// Set a narrative flag.

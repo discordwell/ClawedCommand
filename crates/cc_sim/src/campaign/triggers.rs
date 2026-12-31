@@ -186,11 +186,11 @@ impl ActionSink<'_> {
                     // Mark wave as pending spawn — actual spawning handled by mission loader
                     self.campaign.spawned_waves.insert(wave_id.clone());
                 }
-                TriggerAction::SendWave { wave, to, fight } => {
+                TriggerAction::SendWave { wave, to, how } => {
                     self.campaign.wave_orders.push(WaveOrder {
                         wave: wave.clone(),
                         to: *to,
-                        fight: *fight,
+                        how: *how,
                     });
                 }
                 TriggerAction::CompleteObjective(obj_id) => {

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use cc_core::components::{Dead, HeroIdentity, Owner, Position, UnitType};
 use cc_core::coords::GridPos;
 use cc_core::hero::hero_data;
-use cc_core::mission::{MissionDefinition, ObjectiveCondition};
+use cc_core::mission::{Errand, MissionDefinition, ObjectiveCondition};
 
 use crate::resources::SimClock;
 
@@ -132,7 +132,7 @@ pub struct ObjectiveStatus {
 pub struct WaveOrder {
     pub wave: String,
     pub to: GridPos,
-    pub fight: bool,
+    pub how: Errand,
 }
 
 /// What the screen is telling the player right now. The client writes it; a

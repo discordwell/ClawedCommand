@@ -238,6 +238,10 @@ fn read_by_hand(campaign: &CampaignState, explore: Option<&ExploreState>) -> boo
 #[derive(Component)]
 pub struct DialogueRoot;
 
+/// The strip across the window that holds the box at its height.
+#[derive(Component)]
+pub struct DialogueStrip;
+
 /// Marker for the dialogue speaker name.
 #[derive(Component)]
 pub struct DialogueSpeaker;
@@ -271,15 +275,15 @@ pub fn spawn_dialogue(mut commands: Commands) {
             BackgroundColor(Color::srgba(0.2, 0.2, 0.3, 0.5)),
         )
     };
-    commands
+    // Above the explore fade (40), so a line can be spoken over black; below title
+    // cards (60) and choice prompts (55).
+    commands.spawn((DialogueStrip, kit::strip(50))).with_children(|strip| {
+        strip
         .spawn((
             DialogueRoot,
             Interaction::default(),
             Node {
-                position_type: PositionType::Absolute,
-                left: Val::Px(12.0),
-                right: Val::Px(12.0),
-                margin: UiRect::horizontal(Val::Auto),
+                width: Val::Percent(100.0),
                 padding: UiRect::all(Val::Px(12.0)),
                 column_gap: Val::Px(12.0),
                 align_items: AlignItems::FlexStart,
@@ -288,9 +292,6 @@ pub fn spawn_dialogue(mut commands: Commands) {
             },
             BackgroundColor(Color::srgba(0.02, 0.03, 0.05, 0.86)),
             Visibility::Hidden,
-            // Above the explore fade (40), so a line can be spoken over black; below title
-            // cards (60) and choice prompts (55).
-            ZIndex(50),
         ))
         .with_children(|parent| {
             parent.spawn(portrait(DialoguePortrait::Left));
@@ -318,6 +319,7 @@ pub fn spawn_dialogue(mut commands: Commands) {
                 });
             parent.spawn(portrait(DialoguePortrait::Right));
         });
+    });
 }
 
 /// Let the talk go on: by time, by a click on the box, by Space.
@@ -368,17 +370,24 @@ pub fn draw_dialogue(
     asset_server: Res<AssetServer>,
     mut portraits: ResMut<PortraitHandles>,
     goals: Query<&ComputedNode, With<super::goals::GoalPanel>>,
-    mut root: Query<(&mut Visibility, &mut Node), (With<DialogueRoot>, Without<DialoguePortrait>)>,
+    mut strip: Query<&mut Node, (With<DialogueStrip>, Without<DialogueRoot>)>,
+    mut root: Query<(&mut Visibility, &mut Node), With<DialogueRoot>>,
     mut speaker_q: Query<(&mut Text, &mut TextColor), With<DialogueSpeaker>>,
     mut text_q: Query<&mut Text, (With<DialogueText>, Without<DialogueSpeaker>)>,
     mut rest_q: Query<&mut TextSpan, With<DialogueRest>>,
     mut prompt_q: Query<
-        &mut Text,
-        (With<DialoguePrompt>, Without<DialogueSpeaker>, Without<DialogueText>),
+        (&mut Text, &mut Node),
+        (
+            With<DialoguePrompt>,
+            Without<DialogueSpeaker>,
+            Without<DialogueText>,
+            Without<DialogueRoot>,
+            Without<DialogueStrip>,
+        ),
     >,
     mut portrait_q: Query<
         (&DialoguePortrait, &mut ImageNode, &mut Node, &mut BackgroundColor),
-        Without<DialogueRoot>,
+        (Without<DialogueRoot>, Without<DialogueStrip>, Without<DialoguePrompt>),
     >,
 ) {
     let Ok((mut vis, mut node)) = root.single_mut() else {
@@ -398,10 +407,14 @@ pub fn draw_dialogue(
     } else {
         (Val::Px(18.0 + under_goals), Val::Auto, 560.0)
     };
-    if node.top != top || node.bottom != bottom || node.max_width != Val::Px(width) {
-        node.top = top;
-        node.bottom = bottom;
+    if node.max_width != Val::Px(width) {
         node.max_width = Val::Px(width);
+    }
+    if let Ok(mut strip) = strip.single_mut()
+        && (strip.top != top || strip.bottom != bottom)
+    {
+        strip.top = top;
+        strip.bottom = bottom;
     }
 
     let shown = |text: &str| match line.voice_style {
@@ -428,7 +441,11 @@ pub fn draw_dialogue(
             rest.0 = hidden;
         }
     }
-    if let Ok(mut prompt) = prompt_q.single_mut() {
+    if let Ok((mut prompt, mut node)) = prompt_q.single_mut() {
+        let display = if by_hand { Display::Flex } else { Display::None };
+        if node.display != display {
+            node.display = display;
+        }
         let last = state.current_index + 1 >= state.queue.len();
         let text = match (by_hand && later.is_empty(), last) {
             (true, true) => "[Space] Close",

@@ -307,7 +307,7 @@
             id: "chip",
             condition: WaveEliminated("leader"),
             actions: [
-                SendWave(wave: "pack", to: (x: 45, y: 15), fight: false),
+                SendWave(wave: "pack", to: (x: 45, y: 15), how: Leave),
                 ShowDialogue([20, 21, 22, 23, 24]),
             ],
             once: true,

@@ -48,6 +48,7 @@ impl Plugin for CampaignPlugin {
             .add_systems(
                 FixedUpdate,
                 (
+                    instincts::leave_system,
                     instincts::wave_order_system,
                     instincts::lookout_system,
                     instincts::fight_back_system,

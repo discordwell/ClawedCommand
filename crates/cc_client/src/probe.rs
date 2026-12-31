@@ -209,8 +209,13 @@ pub fn snapshot(world: &mut World) -> Value {
             "x": g.tip.map(|t| t.x.round()), "y": g.tip.map(|t| t.y.round()),
         })
     });
+    let choice = world
+        .get_resource::<crate::explore::ExploreState>()
+        .and_then(|e| e.choice.as_ref())
+        .map(|c| json!({"prompt": c.prompt, "options": c.options}));
     json!({
         "goal": goal,
+        "choice": choice,
         "phase": format!("{:?}", campaign.phase),
         "mission": campaign.current_mission.as_ref().map(|m| m.id.clone()),
         "result": campaign.last_mission_result.as_ref().map(|r| format!("{r:?}")),

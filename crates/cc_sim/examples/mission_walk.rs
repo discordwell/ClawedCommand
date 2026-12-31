@@ -93,6 +93,12 @@ fn follow_guide(app: &mut App, mine: &[Unit]) -> Option<GridPos> {
         order(app, click, GameCommand::Select { unit_ids: ids.clone() });
     }
     let here = middle(mine);
+    let runs = step.hint.contains("do not stop") || step.hint.contains("trees");
+    let near = units(app, false).into_iter().filter(|f| mine.iter().any(|u| apart(u.at, f.at) <= 5));
+    if let Some(foe) = near.min_by_key(|f| apart(f.at, here)).filter(|_| !runs) {
+        order(app, click, GameCommand::Attack { unit_ids: ids, target: foe.id });
+        return Some(foe.at);
+    }
     let wave = match step.mark()? {
         GuideMark::Pos(target) => {
             let words = asks.iter().any(|c| matches!(c, TriggerCondition::OrderedInWords));
