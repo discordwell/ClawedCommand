@@ -99,7 +99,7 @@ pub fn find_places(map: &GameMap, named: &[NamedSpot]) -> Vec<Place> {
     for tiles in patches(map, 2, crossing) {
         if tiles.len() >= 3 {
             let paved = tiles.iter().any(|t| {
-                matches!(terrain(*t), Some(TerrainType::Road | TerrainType::Boardwalk))
+                matches!(terrain(*t), Some(TerrainType::Road | TerrainType::Boardwalk | TerrainType::Dirt))
             });
             found.push((if paved { PlaceKind::Bridge } else { PlaceKind::Ford }, tiles));
         }

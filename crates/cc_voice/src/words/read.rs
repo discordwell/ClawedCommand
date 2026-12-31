@@ -409,7 +409,10 @@ pub fn read_with(text: &str, field: &Field, names: &Names) -> Reading {
         Err(said) => said,
     };
     let said = match said {
-        Said::Lost { .. } => talk::anywhere(&words).map_or(said, Said::Talk),
+        // Words with an order in them that made none are no small talk.
+        Said::Lost { .. } if !lexed.iter().any(|l| matches!(l.word, Word::Verb(_))) => {
+            talk::anywhere(&words).map_or(said, Said::Talk)
+        }
         other => other,
     };
     Reading { said, loose: reader.loose, skipped: reader.skipped }
@@ -482,7 +485,9 @@ impl Reader<'_> {
         }
         let mut clauses: Vec<Clause> = Vec::new();
         let mut verb: Option<Verb> = None;
-        for (link, words) in cut(lexed) {
+        let cuts = cut(lexed);
+        let several = cuts.len() > 1;
+        for (link, spoken, words) in cuts {
             let (mut clause, said_verb) = match self.clause(words, verb) {
                 Ok(done) => done,
                 // "take the pond, you beautiful idiots": the order stands.
@@ -498,6 +503,11 @@ impl Reader<'_> {
                 Err(said) => return Err(said),
             };
             verb = said_verb.or(verb);
+            // "Hold. Let's gather." and "Select, pull, visit.": orders to
+            // nobody with only a pause between them are misheard names.
+            if several && !spoken && clause.who.is_none() {
+                self.loose = true;
+            }
             let same_people = clause.who.is_none()
                 || clause.who.as_ref().is_some_and(|w| {
                     w.except.is_empty() && matches!(&w.parts[..], [p] if p.head == Head::Them)
@@ -505,7 +515,7 @@ impl Reader<'_> {
             if let Some(before) = clauses.last() {
                 clause.after = match link {
                     Link::Then => true,
-                    Link::And => same_people && takes_time(&before.act),
+                    Link::And => same_people && takes_time(&before.act) && names_nobody_else(&clause.act),
                     Link::Together | Link::First => false,
                 };
                 if clause.who.is_none() && names_nobody_else(&clause.act) {
@@ -601,7 +611,11 @@ impl Reader<'_> {
             phrase.theirs |= theirs;
             phrase.side = phrase.side.or(side);
             phrase.far |= far;
-            phrase.items.push(item);
+            // "Group two, hissers attack": the hissers of group two.
+            match (phrase.items.last_mut(), item.head) {
+                (Some(group), NounHead::Kind(_)) if group.head == NounHead::Group => group.head = item.head,
+                _ => phrase.items.push(item),
+            }
             i = next;
             // "the hissers and the chonks", "hissers, chonks and Kelpie".
             let mut j = i;
@@ -937,6 +951,19 @@ impl Reader<'_> {
                         self.loose = true;
                     }
                 }
+                // "everyone attack except the hissers"
+                Word::Except | Word::Not if !parts.verbs.is_empty() && except_people(&lexed[i + 1..]) => {
+                    if lexed[i + 1..].iter().find(|l| l.word != Word::The).is_some_and(|l| l.word == Word::Unknown) {
+                        let word = lexed[i + 1..].iter().find(|l| l.word == Word::Unknown).map(|l| l.text.clone());
+                        return Err(Said::Lost { word });
+                    }
+                    let (phrase, next) = self.phrase(lexed, i + 1);
+                    if let Some(who) = phrase.and_then(|p| self.people(&p)) {
+                        parts.except.extend(who.parts);
+                    }
+                    i = next.max(i + 1);
+                    continue;
+                }
                 Word::And | Word::Then | Word::If | Word::Until | Word::Except => self.loose = true,
                 Word::Always => parts.always = true,
                 Word::Not => {
@@ -1017,7 +1044,7 @@ impl Reader<'_> {
                 .flatten();
             match as_people {
                 Some(named) if who.is_none() => {
-                    if named.parts.iter().any(|p| matches!(p.head, Head::Them | Head::Me | Head::Listeners)) {
+                    if named.parts.iter().any(|p| matches!(p.head, Head::Them | Head::Me | Head::Listeners | Head::Rest)) {
                         self.loose = true;
                     }
                     if phrase.items.iter().any(|n| n.head == NounHead::None && n.quals.is_empty()) {
@@ -1063,6 +1090,9 @@ impl Reader<'_> {
         };
 
         let act = self.act(verb, &mut who, &mut rest, &parts)?;
+        if !parts.except.is_empty() {
+            who.get_or_insert_with(|| Who::of(Head::Listeners)).except.append(&mut parts.except);
+        }
         if !rest.is_empty() {
             self.loose = true;
         }
@@ -1177,6 +1207,15 @@ impl Reader<'_> {
                     Act::Attack(ANY)
                 }
             }
+            // "Hissers behind the chonks"
+            Verb::Go | Verb::Send
+                if who.is_some()
+                    && rest.iter().any(|p| p.prep == Some(Prep::Behind) && p.items.iter().all(|n| n.head.is_people()) && !p.theirs) =>
+            {
+                let at = rest.iter().position(|p| p.prep == Some(Prep::Behind)).unwrap_or(0);
+                let phrase = rest.remove(at);
+                self.people(&phrase).map(Act::Follow).ok_or(Said::Lost { word: None })?
+            }
             Verb::Go | Verb::Come | Verb::Send => match spot(self, rest) {
                 Some(Spot::Back) => Act::Retreat,
                 Some(Spot::Foes(target)) => Act::Attack(target),
@@ -1190,6 +1229,10 @@ impl Reader<'_> {
                     if let Some(at) = rest.iter().position(|p| self.is_foe(p)) {
                         let phrase = rest.remove(at);
                         return self.target(&phrase).map(Act::Attack).ok_or(Said::Lost { word: None });
+                    }
+                    // "Send" and "pull" want someone or somewhere.
+                    if verb == Verb::Send && who.is_none() {
+                        return Err(Said::Lost { word: parts.unknown.first().map(|(w, _)| w.clone()) });
                     }
                     Act::Go(None)
                 }
@@ -1417,6 +1460,8 @@ impl Reader<'_> {
                     rest.clear();
                     Act::CallGroup(n)
                 }
+                // "Select" alone names nobody.
+                _ if who.is_none() => return Err(Said::Lost { word: parts.unknown.first().map(|(w, _)| w.clone()) }),
                 _ => Act::Select,
             },
             Verb::Deselect => {
@@ -1584,10 +1629,11 @@ fn delay(lexed: &[Lex]) -> Option<(usize, Vec<Lex>)> {
     orders.then_some((n * unit(&lexed[at])?, rest))
 }
 
-/// Cut a sentence into clauses.
-fn cut(lexed: &[Lex]) -> Vec<(Link, &[Lex])> {
+/// Cut a sentence into clauses: how each hangs on the one before, whether a
+/// word said so ("and") or only a pause, and its words.
+fn cut(lexed: &[Lex]) -> Vec<(Link, bool, &[Lex])> {
     let mut out = Vec::new();
-    let (mut start, mut link) = (0, Link::First);
+    let (mut start, mut link, mut spoken) = (0, Link::First, false);
     let mut i = 0;
     while i < lexed.len() {
         let here = &lexed[i].word;
@@ -1601,7 +1647,6 @@ fn cut(lexed: &[Lex]) -> Vec<(Link, &[Lex])> {
                     (Word::And | Word::Comma, Link::Together) if *here != Word::Stop && *here != Word::Except => Link::And,
                     (Word::And | Word::Comma | Word::Stop, now) => now,
                     (Word::Except, now) if end == i => now,
-                    (Word::Filler, now) if end > i => now,
                     _ => break,
                 };
                 end += 1;
@@ -1609,7 +1654,8 @@ fn cut(lexed: &[Lex]) -> Vec<(Link, &[Lex])> {
             let left = &lexed[start..i];
             let right = &lexed[end..];
             if stands_alone(left) && follows_alone(left, right, here) {
-                out.push((link, left));
+                out.push((link, spoken, left));
+                spoken = has(&lexed[i..end], |w| matches!(w, Word::And | Word::Then));
                 (start, link) = (end, next);
                 i = end;
                 continue;
@@ -1618,7 +1664,7 @@ fn cut(lexed: &[Lex]) -> Vec<(Link, &[Lex])> {
         i += 1;
     }
     if start < lexed.len() {
-        out.push((link, &lexed[start..]));
+        out.push((link, spoken, &lexed[start..]));
     }
     out
 }
@@ -1666,6 +1712,11 @@ fn follows_alone(left: &[Lex], right: &[Lex], separator: &Word) -> bool {
         || *separator == Word::Then
 }
 
+/// Is what follows "except" people, or a word that may have been some?
+fn except_people(next: &[Lex]) -> bool {
+    next.iter().find(|l| l.word != Word::The).is_some_and(|l| starts_people(&l.word) || l.word == Word::Unknown)
+}
+
 fn starts_people(w: &Word) -> bool {
     matches!(
         w,
@@ -1693,6 +1744,8 @@ struct Parts {
     /// Words nobody knows, and whether they came before the verb.
     unknown: Vec<(String, bool)>,
     ahead: Option<bool>,
+    /// Said behind the verb: "everyone attack except the hissers".
+    except: Vec<Part>,
     negated: bool,
     always: bool,
 }

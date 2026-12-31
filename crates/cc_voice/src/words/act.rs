@@ -15,7 +15,7 @@ use cc_core::upgrade_stats::upgrade_stats;
 use cc_sim::ai::fsm::faction_map;
 
 use super::duties::{Duty, Gate, Job, Quarry};
-use super::field::{Field, Side, Unit, Walk, center, dist, dist2};
+use super::field::{Field, Purse, Side, Unit, Walk, center, dist, dist2};
 use super::lexicon::{FACTIONS, Goods, PlaceWord, Quality, buildings_of};
 use super::places::{Place, PlaceKind};
 use super::read::{Act, Clause, Count, Head, House, Part, Prey, Spot, Target, When, Who, words_of_name};
@@ -146,6 +146,16 @@ pub struct Named {
     pub one: bool,
 }
 
+impl Named {
+    /// Next to the one they are for: "everyone else protects Kelpie".
+    fn but_them(mut self) -> Self {
+        if self.name.starts_with("everyone but ") {
+            self.name = "everyone else".into();
+        }
+        self
+    }
+}
+
 /// What an order wants shown on the map.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Mark {
@@ -164,8 +174,10 @@ pub struct Outcome {
     pub fired_up: Vec<EntityId>,
     /// Everybody who got an order; older standing orders end for them.
     pub ordered: Vec<EntityId>,
-    /// Standing orders end for these, or for all.
+    /// Standing orders end for these.
     pub forget: Option<Vec<EntityId>>,
+    /// What this sentence has already spent.
+    pub(super) spent: Purse,
 }
 
 /// How a crowd is chosen when nobody was named.
@@ -285,6 +297,8 @@ impl<'a> Hand<'a, '_> {
                 };
                 if them.is_empty() { self.listeners() } else { them }
             }
+            // "The others": not those already told, or not those selected.
+            Head::Rest if self.named.is_empty() => mine().filter(|u| !u.selected && !u.is_worker()).collect(),
             Head::Rest => mine().filter(|u| !self.named.contains(&u.id) && !u.is_worker()).collect(),
             Head::Me => self.me().into_iter().collect(),
             Head::Listeners => self.listeners(),
@@ -650,9 +664,11 @@ impl<'a> Hand<'a, '_> {
         }
         .clause(&rest);
         self.out.duties.push(Duty { who: who.ids.clone(), job: Job::Then { gate, clause: rest } });
-        let place = plan.as_ref().ok().and_then(|d| d.place.clone());
-        let deed = plan.map_or(Deed::Later, |d| d.deed);
-        Ok(Did { deed, place, until: Some(until), ..Did::new(Deed::Later, who) })
+        let did = Did { until: Some(until), ..Did::new(Deed::Later, who) };
+        Ok(match plan {
+            Ok(plan) => Did { deed: plan.deed, place: plan.place, whom: plan.whom, ..did },
+            Err(_) => did,
+        })
     }
 
     fn when(&mut self, clause: &Clause, when: &When) -> Result<Did, Cannot> {
@@ -751,7 +767,7 @@ impl<'a> Hand<'a, '_> {
                 self.out.marks.push(Mark { at, hostile: false });
                 self.out.ordered.extend(&who.ids);
                 self.out.duties.push(Duty { who: who.ids.clone(), job: Job::Protect { ward: ward_name.ids } });
-                return Ok(Did { whom: Some(ward_name.name), ..Did::new(Deed::Protect, who) });
+                return Ok(Did { whom: Some(ward_name.name), ..Did::new(Deed::Protect, who.but_them()) });
             }
             Act::Follow(leader) => {
                 let leaders = self.crowd(Some(leader), None)?;
@@ -767,7 +783,7 @@ impl<'a> Hand<'a, '_> {
                 self.out.marks.push(Mark { at, hostile: false });
                 self.out.ordered.extend(&named.ids);
                 self.out.duties.push(Duty { who: named.ids.clone(), job: Job::Follow { leader: leader.ids } });
-                return Ok(Did { whom: Some(leader.name), ..Did::new(Deed::Follow, named) });
+                return Ok(Did { whom: Some(leader.name), ..Did::new(Deed::Follow, named.but_them()) });
             }
             _ => {}
         }
@@ -1151,6 +1167,23 @@ impl<'a> Hand<'a, '_> {
         Ok(Did { whom: Some(goods_word(deposit.what).into()), ..Did::new(Deed::Gather, who) })
     }
 
+    /// What is left after the orders before this one.
+    fn purse(&self) -> Purse {
+        let (have, spent) = (self.field.purse, self.out.spent);
+        Purse {
+            food: have.food.saturating_sub(spent.food),
+            gpu: have.gpu.saturating_sub(spent.gpu),
+            supply: have.supply + spent.supply,
+            cap: have.cap,
+        }
+    }
+
+    fn spend(&mut self, food: u32, gpu: u32, supply: u32) {
+        self.out.spent.food += food;
+        self.out.spent.gpu += gpu;
+        self.out.spent.supply += supply;
+    }
+
     fn build(&mut self, house: House, count: usize, near: Option<&Spot>) -> Result<Did, Cannot> {
         if !self.field.can_build {
             return Err(Cannot::NoBuildingHere);
@@ -1161,19 +1194,33 @@ impl<'a> Hand<'a, '_> {
         if workers.is_empty() {
             return Err(Cannot::NoWorkers);
         }
+        // The one who builds the barracks does not build the tower as well.
+        if workers.iter().any(|u| !self.out.ordered.contains(&u.id)) {
+            workers.retain(|u| !self.out.ordered.contains(&u.id));
+        }
         let stats = building_stats(kind);
-        let (mut food, mut gpu) = (self.field.purse.food, self.field.purse.gpu);
+        let purse = self.purse();
+        let (mut food, mut gpu) = (purse.food, purse.gpu);
         let base = self.field.my_base().map(|b| b.at).unwrap_or(workers[0].at);
         let walk = self.field.walk_from(middle_unit(&workers));
         let wish = match near {
             Some(spot) => self.spot(spot, base, &walk, false)?,
-            None => Where { at: walk.nearest_to(base), name: "home".into(), wet: false },
+            // Who talks points with the mouse; who types has it on the line.
+            None => {
+                let at = self.field.here.filter(|_| self.listening == Listening::All).unwrap_or(base);
+                Where { at: walk.nearest_to(at), name: "home".into(), wet: false }
+            }
         };
+        let planned = self.out.commands.iter().filter_map(|c| match c {
+            GameCommand::Build { position, .. } => Some(*position),
+            _ => None,
+        });
         let mut taken: Vec<GridPos> = self
             .field
             .houses
             .iter()
             .map(|h| h.at)
+            .chain(planned)
             .chain(self.field.deposits.iter().map(|d| d.at))
             .collect();
         let mut builders = Vec::new();
@@ -1196,6 +1243,7 @@ impl<'a> Hand<'a, '_> {
                 break;
             };
             (food, gpu) = (food - stats.food_cost, gpu - stats.gpu_cost);
+            self.spend(stats.food_cost, stats.gpu_cost, 0);
             taken.push(site);
             self.order(&[builder.id], GameCommand::Build { builder: builder.id, building_kind: kind, position: site });
             self.out.marks.push(Mark { at: site, hostile: false });
@@ -1261,7 +1309,7 @@ impl<'a> Hand<'a, '_> {
             return Err(Cannot::NotYet { what: plural(word), needs: words_of_name(&format!("{needs:?}")) });
         }
         let stats = base_stats(kind);
-        let mut purse = field.purse;
+        let mut purse = self.purse();
         let mut queues: Vec<(usize, EntityId, GridPos)> = makers()
             .filter(|h| building_stats(h.kind).can_produce.contains(&kind))
             .map(|h| (h.queued, h.id, h.at))
@@ -1284,6 +1332,7 @@ impl<'a> Hand<'a, '_> {
             purse.food -= stats.food_cost;
             purse.gpu -= stats.gpu_cost;
             purse.supply += stats.supply_cost;
+            self.spend(stats.food_cost, stats.gpu_cost, stats.supply_cost);
             queues.sort_by_key(|q| q.0);
             queues[0].0 += 1;
             let (_, building, at) = queues[0];
@@ -1339,8 +1388,8 @@ impl<'a> Hand<'a, '_> {
     }
 
     fn cancel_training(&mut self) -> Result<Did, Cannot> {
-        let busy = self.field.houses.iter().filter(|h| h.mine).max_by_key(|h| h.queued);
-        let house = busy.filter(|h| h.queued > 0 || !building_stats(h.kind).can_produce.is_empty());
+        let trains = |h: &&super::field::House| h.mine && !building_stats(h.kind).can_produce.is_empty();
+        let house = self.field.houses.iter().filter(trains).max_by_key(|h| h.queued);
         let house = house.ok_or(Cannot::NothingToForget)?;
         self.out.commands.push(GameCommand::CancelQueue { building: house.id });
         self.out.duties.push(Duty { who: Vec::new(), job: Job::StopTraining });

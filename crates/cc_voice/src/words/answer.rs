@@ -505,7 +505,7 @@ fn fill(line: &str, did: &Did) -> String {
         ("{go}", number("goes", "go").into()),
         ("{are}", number("is", "are").into()),
         ("{have}", number("has", "have").into()),
-        ("{n}", capital(&number_word(who.ids.len()))),
+        ("{n}", number_word(who.ids.len())),
         ("{foes}", number_word(did.foes)),
         ("{Until}", capital(did.until.as_deref().unwrap_or("then"))),
         ("{until}", did.until.clone().unwrap_or_else(|| "then".into())),
@@ -683,7 +683,10 @@ pub fn to_words(said: &Said, text: &str, field: &Field, duties: &Duties, wit: &m
             Answer { text: with_try(&fill(line, &did), text, field, wit), ok: false }
         }
         Said::Lost { word } => {
-            let line = match word {
+            // "The" and "2" are what a microphone makes of a name; saying them
+            // back helps nobody.
+            let telling = |w: &&String| w.len() > 3 && !crate::normalize::is_filler(w);
+            let line = match word.as_ref().filter(telling) {
                 Some(word) => wit.choose(LOST_WORD, 0).replace("{word}", word),
                 None => wit.choose(LOST, 0).to_string(),
             };
@@ -827,6 +830,7 @@ fn to_question(question: &Question, field: &Field, duties: &Duties, wit: &mut Wi
                 (None, None) => "Nothing left to do! I'm as surprised as you are.".into(),
             }
         }
+        Question::CanMake => can_make(field),
         Question::HowMany(about) => how_many(about, field),
         Question::WhereIs(about) => where_is(about, field),
         Question::HowAre(about) => how_are(about, field),
@@ -856,6 +860,28 @@ fn to_question(question: &Question, field: &Field, duties: &Duties, wit: &mut Wi
                 sentences(&format!("{}. It's all written down.", join(&list)))
             }
         }
+    }
+}
+
+fn can_make(field: &Field) -> String {
+    use cc_core::building_stats::building_stats;
+    let mut units: Vec<String> = Vec::new();
+    for house in field.houses.iter().filter(|h| h.mine && h.ready) {
+        for kind in building_stats(house.kind).can_produce {
+            let word = plural(unit_word(*kind));
+            if !units.contains(&word) {
+                units.push(word);
+            }
+        }
+    }
+    let workers = field.can_build && field.mine.iter().any(Unit::is_worker);
+    let map = cc_sim::ai::fsm::faction_map(field.faction);
+    let houses = [map.barracks, map.resource_depot, map.supply, map.defense_tower].map(building_name);
+    match (units.is_empty(), workers) {
+        (true, false) => "Nothing on this one. What you see is what we have.".into(),
+        (true, true) => format!("Build: {}. Then we talk about units.", houses.join(", ")),
+        (false, true) => format!("Train: {}. Build: {}, and more.", units.join(", "), houses.join(", ")),
+        (false, false) => format!("Train: {}.", units.join(", ")),
     }
 }
 

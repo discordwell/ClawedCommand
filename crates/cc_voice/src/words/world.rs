@@ -187,6 +187,8 @@ impl Eyes<'_, '_> {
         let cursor = self.cursor.as_ref().and_then(|c| c.pos);
         field.here = if typing { view.or(cursor) } else { cursor.or(view) };
         field.faction = self.my_faction(&field);
+        // A world without an economy counts no costs.
+        field.purse = Purse { food: 100_000, gpu: 100_000, supply: 0, cap: 1000 };
         if let Some(mine) = self.purses.as_ref().and_then(|p| p.players.get(ME as usize)) {
             field.purse = Purse {
                 food: mine.food,

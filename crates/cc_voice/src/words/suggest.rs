@@ -8,8 +8,8 @@ use cc_core::unit_stats::base_stats;
 use super::act::{Listening, Memory, building_name, carry_out, hero_name, plural};
 use super::field::{Field, Unit, center, dist2};
 use super::read::{Said, read};
-use crate::intent::unit_word;
-use crate::normalize::phrase_likeness;
+use crate::intent::{RTS_EXAMPLES, unit_word};
+use crate::normalize::{closest_phrase, phrase_likeness};
 
 /// The places here by name, the nearest first.
 pub fn places(field: &Field) -> Vec<String> {
@@ -145,6 +145,11 @@ pub fn suggest(field: &Field, turn: usize) -> Vec<String> {
 
 /// The sentence that works and is most like what was said.
 pub fn closest(said: &str, field: &Field, turn: usize) -> Option<String> {
+    // One of the plain commands, nearly said: "full bag" is "fall back".
+    let plain = RTS_EXAMPLES.iter().copied().filter(|s| works(s, field));
+    if let Some(near) = closest_phrase(said, plain) {
+        return Some(near.to_string());
+    }
     let all: Vec<String> =
         ideas(field).into_iter().flatten().filter(|s| !s.ends_with('?')).filter(|s| works(s, field)).collect();
     let best = all

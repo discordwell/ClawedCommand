@@ -292,7 +292,7 @@ const CROWDS: Rows<Crowd> = &[
         "team", "squad", "gang", "kitties", "kittens", "folks", "people", "you all", "yall", "all yall",
         "boys", "girls", "lads", "ladies", "units", "friends", "my friends", "whole army", "entire army",
         "whole team", "whole gang", "whole squad", "crew", "gentlecats", "comrades", "everycat", "both of you",
-        "everyone else", "party", "my people", "both", "each of you", "all cats", "all my cats", "my cats", "all my units",
+        "party", "my people", "both", "each of you", "all cats", "all my cats", "my cats", "all my units",
         "the lot of you", "every unit", "every cat", "each unit",
     ]),
     (Crowd::Fighters, &[
@@ -446,7 +446,7 @@ const SCREEN_SIDES: Rows<Side> = &[
 ];
 
 const AHEAD: Rows<bool> = &[
-    (true, &["forward", "forwards", "ahead", "onward", "onwards", "straight ahead", "straight"]),
+    (true, &["in front", "up front", "to the front", "forward", "forwards", "ahead", "onward", "onwards", "straight ahead", "straight"]),
     (false, &["back", "backward", "backwards"]),
 ];
 
@@ -514,7 +514,7 @@ const LITTLE: &[(Word, &[&str])] = &[
     (Word::The, &["the", "teh", "hte", "th", "a", "an", "your", "some of the", "every", "each", "our own", "one of the", "one of", "one of our", "one of my", "another", "whatever", "which", "its"]),
     (Word::Half, &["half", "half of", "half the", "half of the", "50 percent of"]),
     (Word::Few, &["few", "a few", "some", "some of", "several", "a couple", "a couple of", "couple", "couple of", "a bunch of", "a bunch", "bunch of"]),
-    (Word::Rest, &["rest", "the rest", "others", "the others", "remaining", "other", "the other", "rest of", "the rest of", "other half", "the other half", "remainder"]),
+    (Word::Rest, &["everyone else", "everybody else", "anyone else", "rest", "the rest", "others", "the others", "remaining", "other", "the other", "rest of", "the rest of", "other half", "the other half", "remainder"]),
     (Word::One, &["ones", "one", "guy", "dude", "fellow", "critter"]),
 ];
 

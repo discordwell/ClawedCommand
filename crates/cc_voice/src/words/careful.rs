@@ -21,8 +21,13 @@ pub fn roster(field: &Field) -> Vec<UnitKind> {
 /// Read a sentence somebody said.
 pub fn read_heard(text: &str, field: &Field) -> Reading {
     let reading = read(text, field);
-    let acts = matches!(reading.said, Said::Orders(_));
-    if !acts || !reading.loose {
+    let sure = match reading.said {
+        Said::Orders(_) => !reading.loose,
+        // The careful grammar knows more ways to mishear: "set group to".
+        Said::Lost { .. } => false,
+        Said::Ask(_) | Said::Talk(_) | Said::Called(_) => true,
+    };
+    if sure {
         return reading;
     }
     let parsed = parse_voice_command(text, &roster(field));
@@ -46,6 +51,10 @@ fn order(parsed: &ParsedVoiceCommand) -> Option<Clause> {
     let group = parsed.group_number.map(usize::from);
     if parsed.is_group_recall() {
         return Some(clause(None, Act::CallGroup(group?)));
+    }
+    // "Group, stop": which one? Not everyone.
+    if parsed.selects_control_group() && group.is_none() {
+        return None;
     }
     let act = match parsed.action? {
         AgentAction::Attack | AgentAction::Siege => Act::Attack(any()),

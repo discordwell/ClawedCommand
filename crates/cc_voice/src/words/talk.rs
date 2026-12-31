@@ -7,6 +7,8 @@ use super::read::{Spot, Target, Who};
 pub enum Question {
     /// "What can you do", "help".
     CanDo,
+    /// "What can we build".
+    CanMake,
     /// "What should I do".
     WhatNow,
     HowMany(About),
@@ -34,6 +36,7 @@ pub struct About {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Topic {
     CanDo,
+    CanMake,
     WhatNow,
     HowMany,
     WhereIs,
@@ -48,6 +51,7 @@ impl Topic {
     pub fn about(self, about: About) -> Question {
         match self {
             Topic::CanDo => Question::CanDo,
+            Topic::CanMake => Question::CanMake,
             Topic::WhatNow => Question::WhatNow,
             Topic::HowMany => Question::HowMany(about),
             Topic::WhereIs => Question::WhereIs(about),
@@ -62,6 +66,10 @@ impl Topic {
 
 /// How a question begins. The first row that fits wins.
 const QUESTIONS: &[(Topic, &[&str])] = &[
+    (Topic::CanMake, &[
+        "what can i build", "what can we build", "what can i train", "what can we train", "what can you build",
+        "what can i make", "what units can", "what buildings", "which units can", "what can be built", "what is there to build",
+    ]),
     (Topic::CanDo, &[
         "what can you do", "what can i do", "what can i say", "what can i type", "what can we do", "what do i say",
         "what do i type", "what do you understand", "what else can", "what are the commands", "list commands",
@@ -195,7 +203,13 @@ pub fn whole(words: &[String]) -> Option<Talk> {
         let row = split(row);
         row == words || (!said.is_empty() && row == said) || (!said.is_empty() && bare(&row) == said && row.len() > 1)
     };
-    TALK.iter().find(|(_, rows)| rows.iter().any(|r| fits(r))).map(|(talk, _)| *talk)
+    let one = TALK.iter().find(|(_, rows)| rows.iter().any(|r| fits(r))).map(|(talk, _)| *talk);
+    // "Good morning, how are you": one after the other; the last one counts.
+    one.or_else(|| {
+        let opens = |row: &str| Some(split(row).len()).filter(|n| *n < words.len() && words.starts_with(&split(row)));
+        let first = TALK.iter().flat_map(|(_, rows)| rows.iter()).filter_map(|r| opens(r)).max()?;
+        whole(&words[first..])
+    })
 }
 
 /// Talk somewhere in a sentence that made no order.

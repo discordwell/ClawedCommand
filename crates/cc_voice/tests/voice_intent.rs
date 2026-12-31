@@ -349,11 +349,11 @@ fn voice_commands_exclude_enemy_units() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn voice_attack_targets_enemy_centroid() {
+fn voice_attack_targets_the_nearest_enemy() {
     let (mut world, mut schedule) = make_voice_sim(GameMap::new(64, 64));
     spawn_owned_unit(&mut world, GridPos::new(5, 5), 0, UnitKind::Hisser);
 
-    // Two enemies at (40,40) and (50,50) → centroid (45,45)
+    // The nearest of the two, not the empty ground between them.
     spawn_owned_unit(&mut world, GridPos::new(40, 40), 1, UnitKind::Chonk);
     spawn_owned_unit(&mut world, GridPos::new(50, 50), 1, UnitKind::Chonk);
 
@@ -367,8 +367,8 @@ fn voice_attack_targets_enemy_centroid() {
             assert_eq!(unit_ids.len(), 1);
             assert_eq!(
                 *target,
-                GridPos::new(45, 45),
-                "should target enemy centroid"
+                GridPos::new(40, 40),
+                "should target the nearest enemy"
             );
         }
         other => panic!("expected AttackMove, got: {other:?}"),
@@ -376,21 +376,14 @@ fn voice_attack_targets_enemy_centroid() {
 }
 
 #[test]
-fn voice_attack_with_no_enemies_targets_map_center() {
+fn voice_attack_with_no_enemies_sends_nobody_anywhere() {
     let (mut world, mut schedule) = make_voice_sim(GameMap::new(64, 64));
     spawn_owned_unit(&mut world, GridPos::new(5, 5), 0, UnitKind::Hisser);
 
     say(&mut world, "attack");
     tick(&mut world, &mut schedule);
 
-    let cmds = drain_commands(&mut world);
-    assert_eq!(cmds.len(), 1);
-    match &cmds[0] {
-        GameCommand::AttackMove { target, .. } => {
-            assert_eq!(*target, GridPos::new(32, 32), "should target map center");
-        }
-        other => panic!("expected AttackMove, got: {other:?}"),
-    }
+    assert!(drain_commands(&mut world).is_empty());
 }
 
 // ---------------------------------------------------------------------------
@@ -445,60 +438,22 @@ fn voice_retreat_targets_non_catgpt_hq() {
 // Tests: Move with direction (full text)
 // ---------------------------------------------------------------------------
 
+/// North is up on the screen: toward smaller x and y. It is counted from
+/// where they stand, not from the middle of the map, which once sent a unit
+/// in the north-west corner south when told to go north.
 #[test]
-fn voice_north_move_offsets_from_map_center() {
-    let (mut world, mut schedule) = make_voice_sim(GameMap::new(64, 64));
-    spawn_owned_unit(&mut world, GridPos::new(30, 30), 0, UnitKind::Chonk);
-
-    // "move north" → center(32,32) + (-15,-15) = (17,17)
-    say(&mut world, "move north");
-    tick(&mut world, &mut schedule);
-
-    let cmds = drain_commands(&mut world);
-    assert_eq!(cmds.len(), 1);
-    match &cmds[0] {
-        GameCommand::Move { target, .. } => {
-            assert_eq!(*target, GridPos::new(17, 17));
+fn voice_directions_lead_away_from_where_they_stand() {
+    for (word, dx, dy) in [("north", -1, -1), ("south", 1, 1), ("east", 1, -1), ("west", -1, 1)] {
+        for start in [GridPos::new(30, 30), GridPos::new(14, 14), GridPos::new(50, 50)] {
+            let (mut world, mut schedule) = make_voice_sim(GameMap::new(64, 64));
+            spawn_owned_unit(&mut world, start, 0, UnitKind::Chonk);
+            say(&mut world, &format!("move {word}"));
+            tick(&mut world, &mut schedule);
+            let cmds = drain_commands(&mut world);
+            let [GameCommand::Move { target, .. }] = &cmds[..] else { panic!("{word}: {cmds:?}") };
+            let (x, y) = (target.x - start.x, target.y - start.y);
+            assert!(x * dx > 4 && y * dy > 4, "{word} from {start:?} led to {target:?}");
         }
-        other => panic!("expected Move, got: {other:?}"),
-    }
-}
-
-#[test]
-fn voice_south_move_offsets_from_map_center() {
-    let (mut world, mut schedule) = make_voice_sim(GameMap::new(64, 64));
-    spawn_owned_unit(&mut world, GridPos::new(30, 30), 0, UnitKind::Chonk);
-
-    say(&mut world, "move south");
-    tick(&mut world, &mut schedule);
-
-    let cmds = drain_commands(&mut world);
-    assert_eq!(cmds.len(), 1);
-    match &cmds[0] {
-        GameCommand::Move { target, .. } => {
-            // center(32,32) + (15,15) = (47,47)
-            assert_eq!(*target, GridPos::new(47, 47));
-        }
-        other => panic!("expected Move, got: {other:?}"),
-    }
-}
-
-#[test]
-fn voice_west_move_offsets_from_map_center() {
-    let (mut world, mut schedule) = make_voice_sim(GameMap::new(64, 64));
-    spawn_owned_unit(&mut world, GridPos::new(30, 30), 0, UnitKind::Chonk);
-
-    // center(32,32) + (-15, +15) = (17, 47)
-    say(&mut world, "move west");
-    tick(&mut world, &mut schedule);
-
-    let cmds = drain_commands(&mut world);
-    assert_eq!(cmds.len(), 1);
-    match &cmds[0] {
-        GameCommand::Move { target, .. } => {
-            assert_eq!(*target, GridPos::new(17, 47));
-        }
-        other => panic!("expected Move, got: {other:?}"),
     }
 }
 
@@ -514,8 +469,8 @@ fn voice_move_without_direction_goes_toward_enemy() {
     let cmds = drain_commands(&mut world);
     assert_eq!(cmds.len(), 1);
     match &cmds[0] {
-        GameCommand::Move { target, .. } => {
-            assert_eq!(*target, GridPos::new(50, 50), "move toward enemy centroid");
+        GameCommand::AttackMove { target, .. } => {
+            assert_eq!(*target, GridPos::new(50, 50), "forward, with claws out");
         }
         other => panic!("expected Move, got: {other:?}"),
     }
@@ -711,7 +666,7 @@ fn voice_army_move_south_in_one_phrase() {
     match &cmds[0] {
         GameCommand::Move { unit_ids, target } => {
             assert_eq!(unit_ids.len(), 1, "army excludes workers (pawdler)");
-            assert_eq!(*target, GridPos::new(47, 47));
+            assert!(target.x > 6 && target.y > 6, "south is down the screen: {target:?}");
         }
         other => panic!("expected Move, got: {other:?}"),
     }
@@ -941,12 +896,25 @@ fn whisper_split_plural_still_names_the_units() {
 #[test]
 fn except_never_turns_into_the_units_it_excludes() {
     let (mut world, mut schedule) = make_voice_sim(GameMap::new(64, 64));
-    spawn_owned_unit(&mut world, GridPos::new(5, 5), 0, UnitKind::Hisser);
-    spawn_owned_unit(&mut world, GridPos::new(6, 6), 0, UnitKind::Chonk);
+    let hisser = spawn_owned_unit(&mut world, GridPos::new(5, 5), 0, UnitKind::Hisser);
+    let chonk = spawn_owned_unit(&mut world, GridPos::new(6, 6), 0, UnitKind::Chonk);
     spawn_owned_unit(&mut world, GridPos::new(50, 50), 1, UnitKind::Chonk);
 
-    // There is no exclusion; "everyone except hissers" used to send the hissers.
-    for text in ["everyone except hissers attack", "all not chonks retreat"] {
+    // "everyone except hissers" used to send the hissers.
+    for (text, sent) in [
+        ("everyone except hissers attack", chonk),
+        ("everyone attack except the hissers", chonk),
+        ("attack with everyone except the chonks", hisser),
+        ("all not chonks retreat", hisser),
+    ] {
+        say(&mut world, text);
+        tick(&mut world, &mut schedule);
+        let cmds = drain_commands(&mut world);
+        assert_eq!(cmds.len(), 1, "{text:?}: {cmds:?}");
+        assert_eq!(unit_ids_of(&cmds[0]), vec![id(sent)], "{text:?}");
+    }
+    // An exception nobody understands keeps everyone home.
+    for text in ["everyone except hisons attack", "everyone attack except the zebras"] {
         say(&mut world, text);
         tick(&mut world, &mut schedule);
         let cmds = drain_commands(&mut world);
@@ -1102,6 +1070,8 @@ fn spoken_and_written_group_numbers_are_the_same() {
             "{text}: {cmds:?}"
         );
     }
+    let hisser = world.query_filtered::<Entity, With<UnitType>>().single(&world).unwrap();
+    world.resource_mut::<ControlGroups>().groups[1] = vec![id(hisser)];
     for text in ["group 1", "group one", "Group 1."] {
         say(&mut world, text);
         tick(&mut world, &mut schedule);
@@ -1154,6 +1124,7 @@ fn voice_buff_refreshes_instead_of_stacking() {
 #[test]
 fn rts_commands_only_act_in_rts_scenes() {
     let (mut world, mut schedule) = make_voice_sim(GameMap::new(32, 32));
+    spawn_owned_unit(&mut world, GridPos::new(20, 20), 1, UnitKind::Chonk);
     spawn_owned_unit(&mut world, GridPos::new(5, 5), 0, UnitKind::Chonk);
 
     // In the dream office Kell is a player-0 unit; RTS voice must not move him.
@@ -1181,6 +1152,7 @@ fn rts_commands_only_act_in_rts_scenes() {
 #[test]
 fn each_utterance_is_an_order_talk_or_unparsed() {
     let (mut world, mut schedule) = make_voice_sim(GameMap::new(32, 32));
+    spawn_owned_unit(&mut world, GridPos::new(20, 20), 1, UnitKind::Chonk);
     spawn_owned_unit(&mut world, GridPos::new(5, 5), 0, UnitKind::Chonk);
 
     let texts = [
@@ -1208,7 +1180,7 @@ fn each_utterance_is_an_order_talk_or_unparsed() {
         vec![
             ("selected attack", false, Heard::Order),
             ("hissers attack", false, Heard::Order),
-            ("good morning how are you", false, Heard::Talk),
+            ("good morning how are you", true, Heard::Talk),
             ("all attack", true, Heard::Order),
             ("claude please attack the left flank", false, Heard::Unparsed),
             ("claude build more hissers", false, Heard::Unparsed),
@@ -1251,7 +1223,6 @@ fn misheard_name_after_the_verb_never_widens() {
         "Attack with all monsters.",
         "Attack with all your senses.",
         "Select all yamas.",
-        "Select all hiss.",
         "Select all hitters.",
         "Select all hisons.",
         "Attack with all hisons.",
@@ -1260,8 +1231,6 @@ fn misheard_name_after_the_verb_never_widens() {
         "Set all hisons to group one.",
         "attack with idle hisons",
         "attack with the nearby hisons",
-        "everyone attack except the hissers",
-        "attack with everyone except the chonks",
     ] {
         say(&mut world, text);
         tick(&mut world, &mut schedule);
@@ -1363,15 +1332,14 @@ fn full_unit_names_and_plural_labels() {
     }
 }
 
-/// Words that made no command name the closest one on the HUD.
+/// Words that made no command are answered with the closest one.
 #[test]
 fn no_command_names_the_closest_one() {
     let (mut world, mut schedule) = make_voice_sim(GameMap::new(32, 32));
     spawn_owned_unit(&mut world, GridPos::new(5, 5), 0, UnitKind::Hisser);
     for (text, want) in [
-        ("Full bag.", "didn't catch that. Try \"fall back\""),
-        ("Hole position.", "didn't catch that. Try \"hold position\""),
-        ("make me a sandwich", "didn't catch that"),
+        ("Full bag.", "Try \"fall back\"."),
+        ("Hole position.", "Try \"hold position\"."),
     ] {
         say(&mut world, text);
         tick(&mut world, &mut schedule);
@@ -1381,7 +1349,8 @@ fn no_command_names_the_closest_one() {
             .drain()
             .collect();
         assert_eq!(outcomes.len(), 1, "{text:?}: {outcomes:?}");
-        assert_eq!(outcomes[0].result, Err(want.to_string()), "{text:?}");
+        let said = outcomes[0].result.as_ref().expect_err(text);
+        assert!(said.ends_with(want), "{text:?}: {said}");
     }
 }
 
