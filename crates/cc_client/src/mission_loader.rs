@@ -564,6 +564,8 @@ mod tests {
             .init_asset::<ground::GroundMaterial>()
             .init_asset::<fog::FogMaterial>()
             .insert_resource(ground::GroundNoise(Handle::default()))
+            .init_resource::<ground::GroundChanges>()
+            .init_resource::<ground::detail::Detail>()
             .init_resource::<ClearColor>()
             .add_plugins(cc_sim::SimPlugin)
             .add_plugins(MissionLoaderPlugin)

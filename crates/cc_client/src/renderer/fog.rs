@@ -15,6 +15,7 @@ use cc_core::coords::{GridPos, TILE_HALF_HEIGHT, TILE_HALF_WIDTH};
 use cc_sim::campaign::mutator_state::FogState;
 use cc_sim::resources::MapResource;
 
+use super::ground::detail::Detail;
 use super::ground::relief::tile_at;
 use super::ground::{GroundNoise, MapVisual};
 use crate::LOCAL_PLAYER;
@@ -56,6 +57,12 @@ impl Material2d for FogMaterial {
     }
 }
 
+impl FogMaterial {
+    pub fn set_plain(&mut self, plain: bool) {
+        self.size.z = f32::from(u8::from(plain));
+    }
+}
+
 pub struct FogPlugin;
 
 impl Plugin for FogPlugin {
@@ -83,11 +90,15 @@ pub struct FogOfWar {
     pub height: u32,
     /// Where somebody looks from and how far, when `visible` was last worked out.
     lookouts: Vec<(GridPos, i32)>,
+    /// Goes up whenever what is seen changes.
+    pub version: u32,
     /// What is on the screen: like `explored` and `visible`, but fading.
     shown: Vec<[f32; 2]>,
     /// Seconds since the picture was last redrawn; none before the first time,
     /// which shows everything at once instead of fading in.
     since_redraw: Option<f32>,
+    /// Whether the sheet is put away because this map has no fog.
+    put_away: bool,
 }
 
 impl Default for FogOfWar {
@@ -99,8 +110,10 @@ impl Default for FogOfWar {
             width: 0,
             height: 0,
             lookouts: Vec::new(),
+            version: 0,
             shown: Vec::new(),
             since_redraw: None,
+            put_away: false,
         }
     }
 }
@@ -137,6 +150,7 @@ pub fn spawn_fog(
     mut fog: ResMut<FogOfWar>,
     map_res: Res<MapResource>,
     noise: Res<GroundNoise>,
+    detail: Res<Detail>,
     backdrop: Res<ClearColor>,
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -151,6 +165,7 @@ pub fn spawn_fog(
         shown: vec![[0.0; 2]; tiles],
         width: w,
         height: h,
+        version: fog.version + 1,
         ..default()
     };
 
@@ -188,7 +203,7 @@ pub fn spawn_fog(
         Mesh2d(meshes.add(sheet)),
         MeshMaterial2d(materials.add(FogMaterial {
             colour: backdrop.0.to_linear().to_vec4(),
-            size: Vec4::new(w as f32, h as f32, 0.0, 0.0),
+            size: Vec4::new(w as f32, h as f32, detail.plain(), 0.0),
             sight: images.add(sight),
             noise: noise.0.clone(),
         })),
@@ -237,13 +252,14 @@ pub fn update_fog_visibility(
         }
     }
     fog.lookouts = from;
+    fog.version += 1;
 }
 
 /// Let the sheet of fog follow what is seen.
 fn draw_fog(
     time: Res<Time<Real>>,
     mut fog: ResMut<FogOfWar>,
-    sheet: Query<&MeshMaterial2d<FogMaterial>>,
+    mut sheet: Query<(&MeshMaterial2d<FogMaterial>, &mut Visibility)>,
     mut materials: ResMut<Assets<FogMaterial>>,
     mut images: ResMut<Assets<Image>>,
 ) {
@@ -269,11 +285,20 @@ fn draw_fog(
             changed = true;
         }
     }
+    // A clear sheet over the whole window still costs; without fog there is none.
+    let Some((sheet, mut visibility)) = sheet.iter_mut().next() else {
+        return;
+    };
+    let put_away = !fog.enabled && !changed;
+    if put_away != fog.put_away {
+        fog.put_away = put_away;
+        *visibility = if put_away { Visibility::Hidden } else { Visibility::Inherited };
+    }
     if !changed {
         return;
     }
     // Asking for the material as well makes Bevy bind the new picture to it.
-    let Some(material) = sheet.iter().next().and_then(|m| materials.get_mut(&m.0)) else {
+    let Some(material) = materials.get_mut(&sheet.0) else {
         return;
     };
     if let Some(data) = images.get_mut(&material.sight).and_then(|image| image.data.as_mut()) {
