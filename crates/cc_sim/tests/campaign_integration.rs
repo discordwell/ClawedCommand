@@ -176,8 +176,10 @@ fn test_mission() -> MissionDefinition {
                 kind: UnitKind::Nuisance,
                 position: GridPos::new(10, 10),
                 player_id: 1,
+                look: None,
             }],
             ai_behavior: WaveAiBehavior::Idle,
+            look: None,
         }],
         objectives: vec![
             MissionObjective {
@@ -1345,14 +1347,17 @@ fn wave_test_mission() -> MissionDefinition {
                         kind: UnitKind::Nuisance,
                         position: GridPos::new(10, 10),
                         player_id: 1,
+                        look: None,
                     },
                     UnitSpawn {
                         kind: UnitKind::Nuisance,
                         position: GridPos::new(11, 10),
                         player_id: 1,
+                        look: None,
                     },
                 ],
                 ai_behavior: WaveAiBehavior::Idle,
+                look: None,
             },
             EnemyWave {
                 wave_id: "tick_wave".into(),
@@ -1361,8 +1366,10 @@ fn wave_test_mission() -> MissionDefinition {
                     kind: UnitKind::Hisser,
                     position: GridPos::new(12, 12),
                     player_id: 1,
+                    look: None,
                 }],
                 ai_behavior: WaveAiBehavior::Defend,
+                look: None,
             },
             EnemyWave {
                 wave_id: "trigger_wave".into(),
@@ -1371,8 +1378,10 @@ fn wave_test_mission() -> MissionDefinition {
                     kind: UnitKind::Chonk,
                     position: GridPos::new(14, 14),
                     player_id: 1,
+                    look: None,
                 }],
                 ai_behavior: WaveAiBehavior::Idle,
+                look: None,
             },
         ],
         objectives: vec![MissionObjective {

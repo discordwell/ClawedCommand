@@ -30,11 +30,12 @@
         (
             wave_id: "initial_ferals",
             trigger: Immediate,
+            look: Some(FeralMonkey),
             units: [
                 (kind: Nuisance, position: (x: 30, y: 21), player_id: 1),
                 (kind: Nuisance, position: (x: 32, y: 22), player_id: 1),
                 (kind: Nuisance, position: (x: 31, y: 24), player_id: 1),
-                (kind: Nuisance, position: (x: 33, y: 23), player_id: 1),
+                (kind: Nuisance, position: (x: 33, y: 23), player_id: 1, look: Some(FeralBruiser)),
             ],
             ai_behavior: AttackMove((x: 12, y: 24)),
         ),
@@ -42,11 +43,12 @@
         (
             wave_id: "flanking_wave",
             trigger: OnTrigger("spawn_flankers"),
+            look: Some(FeralMonkey),
             units: [
                 (kind: Nuisance, position: (x: 14, y: 40), player_id: 1),
                 (kind: Nuisance, position: (x: 15, y: 41), player_id: 1),
                 (kind: Nuisance, position: (x: 14, y: 42), player_id: 1),
-                (kind: Nuisance, position: (x: 16, y: 40), player_id: 1),
+                (kind: Nuisance, position: (x: 16, y: 40), player_id: 1, look: Some(FeralBruiser)),
             ],
             ai_behavior: AttackMove((x: 12, y: 24)),
         ),
@@ -54,6 +56,7 @@
         (
             wave_id: "pack_leader",
             trigger: OnTrigger("spawn_pack_leader"),
+            look: Some(PackLeader),
             units: [
                 (kind: Chonk, position: (x: 36, y: 24), player_id: 1),
             ],

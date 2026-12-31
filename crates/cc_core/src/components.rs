@@ -1219,6 +1219,22 @@ pub struct HeroIdentity {
     pub mission_critical: bool,
 }
 
+/// What a unit looks like and is called, when that is not its kind. A mission
+/// dresses the units it has as somebody else: the ferals of the prologue fight
+/// like Nuisances and Chonks, but they are monkeys. Changes nothing in a fight.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]
+pub enum Look {
+    /// Thin, with a circuit board for a club.
+    FeralMonkey,
+    /// Large, in a torn hoodie, with a pipe wrench.
+    FeralBruiser,
+    /// Old and scarred, with a car antenna for a spear.
+    PackLeader,
+    /// Another kind's picture and name.
+    As(UnitKind),
+}
+
 /// Marks an entity as belonging to a specific enemy wave (for WaveEliminated tracking).
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]

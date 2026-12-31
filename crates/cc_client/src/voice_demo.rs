@@ -116,47 +116,56 @@ pub fn build_voice_demo_mission() -> MissionDefinition {
             kind: UnitKind::Chonk,
             position: GridPos::new(6, 11),
             player_id: 0,
+            look: None,
         },
         UnitSpawn {
             kind: UnitKind::Chonk,
             position: GridPos::new(6, 14),
             player_id: 0,
+            look: None,
         },
         UnitSpawn {
             kind: UnitKind::Chonk,
             position: GridPos::new(6, 17),
             player_id: 0,
+            look: None,
         },
         UnitSpawn {
             kind: UnitKind::Chonk,
             position: GridPos::new(6, 20),
             player_id: 0,
+            look: None,
         },
         // 5 Hissers: exposed in center at x=18-19
         UnitSpawn {
             kind: UnitKind::Hisser,
             position: GridPos::new(18, 10),
             player_id: 0,
+            look: None,
         },
         UnitSpawn {
             kind: UnitKind::Hisser,
             position: GridPos::new(19, 13),
             player_id: 0,
+            look: None,
         },
         UnitSpawn {
             kind: UnitKind::Hisser,
             position: GridPos::new(18, 15),
             player_id: 0,
+            look: None,
         },
         UnitSpawn {
             kind: UnitKind::Hisser,
             position: GridPos::new(19, 17),
             player_id: 0,
+            look: None,
         },
         UnitSpawn {
             kind: UnitKind::Hisser,
             position: GridPos::new(18, 20),
             player_id: 0,
+            look: None,
         },
     ];
 
@@ -167,38 +176,45 @@ pub fn build_voice_demo_mission() -> MissionDefinition {
             kind: UnitKind::Swarmer,
             position: GridPos::new(32, 12),
             player_id: 1,
+            look: None,
         },
         UnitSpawn {
             kind: UnitKind::Swarmer,
             position: GridPos::new(33, 15),
             player_id: 1,
+            look: None,
         },
         UnitSpawn {
             kind: UnitKind::Swarmer,
             position: GridPos::new(32, 18),
             player_id: 1,
+            look: None,
         },
         // 2 Shriekers
         UnitSpawn {
             kind: UnitKind::Shrieker,
             position: GridPos::new(34, 13),
             player_id: 1,
+            look: None,
         },
         UnitSpawn {
             kind: UnitKind::Shrieker,
             position: GridPos::new(34, 17),
             player_id: 1,
+            look: None,
         },
         // 2 Quillbacks
         UnitSpawn {
             kind: UnitKind::Quillback,
             position: GridPos::new(30, 14),
             player_id: 1,
+            look: None,
         },
         UnitSpawn {
             kind: UnitKind::Quillback,
             position: GridPos::new(30, 16),
             player_id: 1,
+            look: None,
         },
     ];
 
@@ -294,6 +310,7 @@ pub fn build_voice_demo_mission() -> MissionDefinition {
             trigger: WaveTrigger::Immediate,
             units: mouse_units,
             ai_behavior: WaveAiBehavior::Idle,
+            look: None,
         }],
         objectives: vec![MissionObjective {
             id: "voice_demo".into(),
