@@ -1,5 +1,4 @@
 use std::collections::HashSet;
-use std::path::PathBuf;
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -21,25 +20,75 @@ pub struct CampaignSaveData {
 
 const SAVE_VERSION: u32 = 2;
 
-/// Directory for saves: `$CC_SAVE_DIR` if set (scenario isolation), else
-/// `~/.clawed_command`.
-pub fn save_dir() -> Option<PathBuf> {
-    if let Some(dir) = std::env::var_os("CC_SAVE_DIR").filter(|d| !d.is_empty()) {
-        return Some(PathBuf::from(dir));
+/// Where the save lives: a file natively, the browser's local storage on the
+/// web.
+#[cfg(not(target_arch = "wasm32"))]
+mod store {
+    use std::path::PathBuf;
+
+    /// `$CC_SAVE_DIR` if set (scenario isolation), else `~/.clawed_command`.
+    fn save_dir() -> Option<PathBuf> {
+        if let Some(dir) = std::env::var_os("CC_SAVE_DIR").filter(|d| !d.is_empty()) {
+            return Some(PathBuf::from(dir));
+        }
+        std::env::var("HOME")
+            .ok()
+            .map(|home| PathBuf::from(home).join(".clawed_command"))
     }
-    std::env::var("HOME")
-        .ok()
-        .map(|home| PathBuf::from(home).join(".clawed_command"))
+
+    fn save_path() -> Option<PathBuf> {
+        save_dir().map(|dir| dir.join("campaign_save.ron"))
+    }
+
+    pub fn exists() -> bool {
+        save_path().is_some_and(|p| p.exists())
+    }
+
+    pub fn read() -> Result<String, String> {
+        let path = save_path().ok_or("Could not determine save path")?;
+        std::fs::read_to_string(&path).map_err(|e| format!("Failed to read save: {e}"))
+    }
+
+    /// Write then rename, so a crash mid-write never leaves half a save.
+    pub fn write(text: &str) -> Result<(), String> {
+        let path = save_path().ok_or("Could not determine save path")?;
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("Failed to create save dir: {e}"))?;
+        }
+        let tmp = path.with_extension("ron.tmp");
+        std::fs::write(&tmp, text).map_err(|e| format!("Failed to write save: {e}"))?;
+        std::fs::rename(&tmp, &path).map_err(|e| format!("Failed to move save into place: {e}"))
+    }
 }
 
-/// The save file path.
-pub fn save_path() -> Option<PathBuf> {
-    save_dir().map(|dir| dir.join("campaign_save.ron"))
+#[cfg(target_arch = "wasm32")]
+mod store {
+    const KEY: &str = "cc_campaign_save";
+
+    fn storage() -> Option<web_sys::Storage> {
+        web_sys::window()?.local_storage().ok()?
+    }
+
+    pub fn exists() -> bool {
+        read().is_ok()
+    }
+
+    pub fn read() -> Result<String, String> {
+        storage()
+            .and_then(|s| s.get_item(KEY).ok()?)
+            .ok_or_else(|| "no save in this browser".into())
+    }
+
+    pub fn write(text: &str) -> Result<(), String> {
+        storage()
+            .and_then(|s| s.set_item(KEY, text).ok())
+            .ok_or_else(|| "this browser keeps no saves".into())
+    }
 }
 
-/// Returns true if a save file exists.
+/// Returns true if there is a save.
 pub fn save_exists() -> bool {
-    save_path().is_some_and(|p| p.exists())
+    store::exists()
 }
 
 /// The mission CONTINUE should start for this campaign state.
@@ -55,10 +104,6 @@ pub fn resume_mission_id(state: &CampaignState) -> Option<String> {
 
 /// Save campaign state to disk.
 pub fn save_campaign(state: &CampaignState) -> Result<(), String> {
-    let path = save_path().ok_or("Could not determine save path")?;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("Failed to create save dir: {e}"))?;
-    }
     let data = CampaignSaveData {
         version: SAVE_VERSION,
         completed_missions: state.completed_missions.clone(),
@@ -67,21 +112,15 @@ pub fn save_campaign(state: &CampaignState) -> Result<(), String> {
     };
     let ron_str = ron::ser::to_string_pretty(&data, ron::ser::PrettyConfig::default())
         .map_err(|e| format!("Failed to serialize save: {e}"))?;
-    // Write then rename, so a crash mid-write never leaves half a save.
-    let tmp = path.with_extension("ron.tmp");
-    std::fs::write(&tmp, ron_str).map_err(|e| format!("Failed to write save: {e}"))?;
-    std::fs::rename(&tmp, &path).map_err(|e| format!("Failed to move save into place: {e}"))?;
-    info!("Campaign saved to {}", path.display());
+    store::write(&ron_str)?;
+    info!("Campaign saved");
     Ok(())
 }
 
 /// Load campaign state from disk.
 pub fn load_campaign() -> Result<CampaignSaveData, String> {
-    let path = save_path().ok_or("Could not determine save path")?;
-    let ron_str =
-        std::fs::read_to_string(&path).map_err(|e| format!("Failed to read save: {e}"))?;
     let data: CampaignSaveData =
-        ron::from_str(&ron_str).map_err(|e| format!("Failed to parse save: {e}"))?;
+        ron::from_str(&store::read()?).map_err(|e| format!("Failed to parse save: {e}"))?;
     Ok(data)
 }
 

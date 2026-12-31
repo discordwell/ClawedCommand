@@ -144,7 +144,7 @@ pub fn spawn_scene(
         let sprite = it
             .sprite
             .as_ref()
-            .filter(|s| crate::renderer::asset_exists_on_disk(s));
+            .filter(|s| crate::content::asset_exists(s));
         match sprite {
             Some(path) => {
                 commands.spawn((
@@ -183,7 +183,7 @@ pub fn spawn_scene(
         let sprite = d
             .sprite
             .as_ref()
-            .filter(|s| crate::renderer::asset_exists_on_disk(s));
+            .filter(|s| crate::content::asset_exists(s));
         if let Some(path) = sprite {
             let tint = d.tint.map(|t| Color::srgba(t.0, t.1, t.2, t.3)).unwrap_or(Color::WHITE);
             commands.spawn((
@@ -211,7 +211,7 @@ pub fn spawn_scene(
         let sprite = npc
             .sprite
             .as_ref()
-            .filter(|s| crate::renderer::asset_exists_on_disk(s));
+            .filter(|s| crate::content::asset_exists(s));
         let (r, g, b) = npc.color.unwrap_or((0.42, 0.47, 0.33));
         let uniform = materials.add(ColorMaterial::from_color(Color::srgb(r, g, b)));
         commands

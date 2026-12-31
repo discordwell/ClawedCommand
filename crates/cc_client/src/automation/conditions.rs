@@ -15,6 +15,7 @@ use cc_sim::resources::SimClock;
 use serde::Deserialize;
 
 use crate::loading::LoadingTracker;
+use crate::probe::visible_text_nodes;
 use crate::ui::dialogue::DialogueState;
 
 #[derive(Debug, Clone, Deserialize)]
@@ -242,58 +243,8 @@ fn joined(obs: &[Observation]) -> String {
         .join("; ")
 }
 
-/// A text entity a player could read right now, with its full string (spans included).
-pub struct VisibleText {
-    pub entity: Entity,
-    pub text: String,
-}
-
-/// Every UI and world text a player could see: visible, laid out with a non-zero size (UI), and
-/// not faded out.
-pub fn visible_text_nodes(world: &mut World) -> Vec<VisibleText> {
-    let mut found: Vec<(Entity, String)> = Vec::new();
-    let mut ui = world.query::<(
-        Entity,
-        &Text,
-        &InheritedVisibility,
-        Option<&ComputedNode>,
-        Option<&TextColor>,
-    )>();
-    for (e, text, vis, node, color) in ui.iter(world) {
-        let sized = node.is_none_or(|n| n.size().x > 0.0 && n.size().y > 0.0);
-        if vis.get() && sized && opaque(color) {
-            found.push((e, text.0.clone()));
-        }
-    }
-    let mut world_text =
-        world.query::<(Entity, &Text2d, &InheritedVisibility, Option<&TextColor>)>();
-    for (e, text, vis, color) in world_text.iter(world) {
-        if vis.get() && opaque(color) {
-            found.push((e, text.0.clone()));
-        }
-    }
-    found
-        .into_iter()
-        .map(|(entity, mut text)| {
-            if let Some(children) = world.get::<Children>(entity) {
-                for child in children.iter() {
-                    if let Some(span) = world.get::<TextSpan>(child) {
-                        text.push_str(&span.0);
-                    }
-                }
-            }
-            VisibleText { entity, text }
-        })
-        .filter(|t| !t.text.trim().is_empty())
-        .collect()
-}
-
 fn visible_texts(world: &mut World) -> Vec<String> {
     visible_text_nodes(world).into_iter().map(|t| t.text).collect()
-}
-
-fn opaque(color: Option<&TextColor>) -> bool {
-    color.is_none_or(|c| c.0.alpha() > 0.05)
 }
 
 #[cfg(test)]

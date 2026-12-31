@@ -14,6 +14,7 @@ pub mod fonts;
 pub mod health_bars;
 pub mod hero_sprites;
 pub mod minimap;
+pub mod mips;
 pub mod projectile_assets;
 pub mod projectiles;
 pub mod props;
@@ -37,20 +38,6 @@ use bevy::prelude::*;
 
 /// Default building sprite/mesh size in pixels (width and height).
 pub const BUILDING_SPRITE_SIZE: f32 = 28.0;
-
-/// Check whether an asset file exists on disk relative to the workspace assets/ directory.
-/// Returns `false` on WASM (no filesystem access).
-#[cfg(not(target_arch = "wasm32"))]
-pub fn asset_exists_on_disk(relative_path: &str) -> bool {
-    std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets"))
-        .join(relative_path)
-        .exists()
-}
-
-#[cfg(target_arch = "wasm32")]
-pub fn asset_exists_on_disk(_relative_path: &str) -> bool {
-    false
-}
 
 pub struct RenderPlugin;
 
@@ -185,6 +172,7 @@ impl Plugin for RenderPlugin {
                         .run_if(zoom_lod::is_tactical),
                 ),
             )
+            .add_systems(Update, mips::smooth_loaded_sprites)
             // VFX particle systems
             .add_systems(
                 Update,

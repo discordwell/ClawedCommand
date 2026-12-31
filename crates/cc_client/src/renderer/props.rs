@@ -279,7 +279,7 @@ pub fn spawn_wall_props(
 }
 
 fn try_load_wall_sprite(asset_server: &AssetServer, path: &'static str) -> Option<Handle<Image>> {
-    if super::asset_exists_on_disk(path) {
+    if crate::content::asset_exists(path) {
         Some(asset_server.load(path))
     } else {
         None

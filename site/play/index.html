@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Clawed Command</title>
+<link rel="icon" type="image/png" href="../assets/favicon.png">
+<link rel="preload" href="cc_client_bg.wasm" as="fetch" type="application/wasm" crossorigin>
+<link rel="modulepreload" href="cc_client.js">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1017; }
+  body { font-family: ui-monospace, Menlo, Consolas, monospace; color: #e8eef2; }
+  #game-canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; outline: none; touch-action: none; }
+  #loading {
+    position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 18px; background: #0b1017; transition: opacity .4s; z-index: 2;
+  }
+  #loading.gone { opacity: 0; pointer-events: none; }
+  #loading img { width: min(38vh, 60vw); height: auto; }
+  #loading h1 { margin: 0; font-size: clamp(24px, 6vw, 44px); letter-spacing: .06em; }
+  #bar { width: min(320px, 70vw); height: 6px; border-radius: 3px; background: #1d2935; overflow: hidden; }
+  #bar i { display: block; height: 100%; width: 0; background: #73d9c7; transition: width .15s; }
+  #status { font-size: 13px; color: #8fa1b0; min-height: 1.3em; text-align: center; max-width: 80vw; }
+</style>
+</head>
+<body>
+<canvas id="game-canvas" tabindex="0"></canvas>
+<div id="loading">
+  <img src="assets/portraits/hero_kelpie.png" alt="Kelpie, an otter in a flak vest" width="512" height="512">
+  <h1>CLAWED COMMAND</h1>
+  <div id="bar"><i></i></div>
+  <div id="status">Loading</div>
+</div>
+<script type="module" src="play.js"></script>
+</body>
+</html>

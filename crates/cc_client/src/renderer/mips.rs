@@ -1,0 +1,98 @@
+//! Smooth small sprites. Units and buildings are drawn at a quarter to a half
+//! of their picture's size; picking single pixels out of it (the game's
+//! default sampler) makes them crawl and sparkle as they move. Every sprite
+//! picture gets halved copies of itself when it loads, and the graphics card
+//! blends between them.
+
+use bevy::image::{ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
+use bevy::prelude::*;
+use bevy::render::render_resource::TextureFormat;
+
+/// Halved copies per picture. Sheets hold 128 pixel frames side by side; more
+/// copies would blend one frame into the next.
+const LEVELS: u32 = 4;
+
+/// Folders with pictures of things, as opposed to ground tiles (whose edges
+/// must stay hard to meet without a seam).
+const SMOOTH: [&str; 7] = [
+    "sprites/units",
+    "sprites/heroes",
+    "sprites/buildings",
+    "sprites/resources",
+    "sprites/dream",
+    "sprites/city",
+    "portraits",
+];
+
+pub fn smooth_loaded_sprites(
+    mut events: MessageReader<AssetEvent<Image>>,
+    server: Res<AssetServer>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    for event in events.read() {
+        let AssetEvent::LoadedWithDependencies { id } = event else {
+            continue;
+        };
+        let smooth = server
+            .get_path(*id)
+            .is_some_and(|p| SMOOTH.iter().any(|dir| p.path().starts_with(dir)));
+        if smooth && let Some(image) = images.get_mut(*id) {
+            add_mips(image);
+        }
+    }
+}
+
+fn add_mips(image: &mut Image) {
+    let size = image.texture_descriptor.size;
+    let rgba8 = image.texture_descriptor.format == TextureFormat::Rgba8UnormSrgb;
+    if !rgba8 || image.texture_descriptor.mip_level_count > 1 {
+        return;
+    }
+    let Some(data) = image.data.as_mut() else {
+        return;
+    };
+    let (mut w, mut h) = (size.width as usize, size.height as usize);
+    let mut level = data.clone();
+    let mut count = 1;
+    while count < LEVELS && w > 1 && h > 1 {
+        level = halve(&level, w, h);
+        (w, h) = (w / 2, h / 2);
+        data.extend_from_slice(&level);
+        count += 1;
+    }
+    image.texture_descriptor.mip_level_count = count;
+    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        mag_filter: ImageFilterMode::Linear,
+        min_filter: ImageFilterMode::Linear,
+        mipmap_filter: ImageFilterMode::Linear,
+        ..default()
+    });
+}
+
+/// Average each 2×2 block, weighing colour by alpha so clear pixels leave no
+/// fringe.
+fn halve(src: &[u8], w: usize, h: usize) -> Vec<u8> {
+    let (hw, hh) = (w / 2, h / 2);
+    let mut out = Vec::with_capacity(hw * hh * 4);
+    for y in 0..hh {
+        for x in 0..hw {
+            let mut sum = [0u32; 4];
+            for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                let i = ((2 * y + dy) * w + 2 * x + dx) * 4;
+                let a = src[i + 3] as u32;
+                for c in 0..3 {
+                    sum[c] += src[i + c] as u32 * a;
+                }
+                sum[3] += a;
+            }
+            let a = sum[3].max(1);
+            out.extend([
+                (sum[0] / a) as u8,
+                (sum[1] / a) as u8,
+                (sum[2] / a) as u8,
+                (sum[3] / 4) as u8,
+            ]);
+        }
+    }
+    out
+}

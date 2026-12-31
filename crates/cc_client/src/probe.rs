@@ -1,0 +1,226 @@
+//! The game's state as text: what is on the screen, and where to click for it.
+//!
+//! The scenario runner reads the visible texts natively. In a browser a page
+//! script asks with `cc_state()` and gets JSON, so a tool can play the real
+//! page: every text and button with its place, every unit with its place on
+//! the screen, the mission, its goals and how it ended.
+
+use bevy::prelude::*;
+use bevy::ui::UiGlobalTransform;
+use cc_core::components::{
+    AttackMoveTarget, AttackTarget, Building, Dead, Health, HeroIdentity, HoldPosition, MoveTarget,
+    Owner, Position, ResourceDeposit, Selected, UnitType,
+};
+use cc_core::coords::{WorldPos, world_to_screen};
+use cc_sim::campaign::state::CampaignState;
+use cc_sim::resources::{GameState, PlayerResources, SimClock};
+use serde_json::{Value, json};
+
+use crate::LOCAL_PLAYER;
+use crate::ui::dialogue::DialogueState;
+
+/// A text entity a player could read right now, with its full string (spans included).
+pub struct VisibleText {
+    pub entity: Entity,
+    pub text: String,
+}
+
+/// Every UI and world text a player could see: visible, laid out with a non-zero size (UI), and
+/// not faded out.
+pub fn visible_text_nodes(world: &mut World) -> Vec<VisibleText> {
+    let mut found: Vec<(Entity, String)> = Vec::new();
+    let mut ui = world.query::<(
+        Entity,
+        &Text,
+        &InheritedVisibility,
+        Option<&ComputedNode>,
+        Option<&TextColor>,
+    )>();
+    for (e, text, vis, node, color) in ui.iter(world) {
+        let sized = node.is_none_or(|n| n.size().x > 0.0 && n.size().y > 0.0);
+        if vis.get() && sized && opaque(color) {
+            found.push((e, text.0.clone()));
+        }
+    }
+    let mut world_text =
+        world.query::<(Entity, &Text2d, &InheritedVisibility, Option<&TextColor>)>();
+    for (e, text, vis, color) in world_text.iter(world) {
+        if vis.get() && opaque(color) {
+            found.push((e, text.0.clone()));
+        }
+    }
+    found
+        .into_iter()
+        .map(|(entity, mut text)| {
+            if let Some(children) = world.get::<Children>(entity) {
+                for child in children.iter() {
+                    if let Some(span) = world.get::<TextSpan>(child) {
+                        text.push_str(&span.0);
+                    }
+                }
+            }
+            VisibleText { entity, text }
+        })
+        .filter(|t| !t.text.trim().is_empty())
+        .collect()
+}
+
+fn opaque(color: Option<&TextColor>) -> bool {
+    color.is_none_or(|c| c.0.alpha() > 0.05)
+}
+
+
+/// Projects a map position through the game camera, as the mouse code does in
+/// reverse.
+pub fn world_to_viewport(world: &mut World, at: WorldPos) -> Result<Vec2, String> {
+    let s = world_to_screen(at);
+    let mut cameras = world.query_filtered::<(&Camera, &GlobalTransform), With<Camera2d>>();
+    let (camera, transform) = cameras
+        .single(world)
+        .map_err(|e| format!("no single game camera: {e}"))?;
+    camera
+        .world_to_viewport(transform, Vec3::new(s.x, -s.y, 0.0))
+        .map_err(|e| format!("cannot project onto the screen: {e:?}"))
+}
+
+/// The nearest ancestor (or the node itself) that takes clicks.
+pub fn clickable_ancestor(world: &World, entity: Entity) -> Option<Entity> {
+    let mut cur = Some(entity);
+    while let Some(node) = cur {
+        if world.get::<Interaction>(node).is_some() {
+            return Some(node);
+        }
+        cur = world.get::<ChildOf>(node).map(|c| c.parent());
+    }
+    None
+}
+
+/// Center of a laid-out UI node in logical pixels.
+pub fn node_center(world: &World, node: Entity) -> Option<Vec2> {
+    let transform = world.get::<UiGlobalTransform>(node)?;
+    let computed = world.get::<ComputedNode>(node)?;
+    Some(transform.translation * computed.inverse_scale_factor())
+}
+
+/// Everything a tool needs to play the game, as JSON.
+pub fn snapshot(world: &mut World) -> Value {
+    let texts: Vec<Value> = visible_text_nodes(world)
+        .into_iter()
+        .filter_map(|t| {
+            let button = clickable_ancestor(world, t.entity);
+            let at = node_center(world, button.unwrap_or(t.entity))?;
+            Some(json!({
+                "text": t.text, "x": at.x.round(), "y": at.y.round(), "button": button.is_some(),
+            }))
+        })
+        .collect();
+
+    let mut unit_q = world.query_filtered::<(
+        Entity,
+        &Position,
+        &Owner,
+        &UnitType,
+        &Health,
+        Option<&HeroIdentity>,
+        Has<Selected>,
+        (Has<AttackTarget>, Has<AttackMoveTarget>, Has<MoveTarget>, Has<HoldPosition>),
+    ), Without<Dead>>();
+    let found: Vec<_> = unit_q
+        .iter(world)
+        .map(|(e, pos, owner, kind, hp, hero, selected, order)| {
+            let order = match order {
+                (true, ..) => "attack",
+                (_, true, ..) => "attack-move",
+                (_, _, true, _) => "move",
+                (.., true) => "hold",
+                _ => "idle",
+            };
+            let kind = hero.map_or(format!("{:?}", kind.kind), |h| format!("{:?}", h.hero_id));
+            (e, pos.world, owner.player_id, kind, *hp, selected, order)
+        })
+        .collect();
+    let units: Vec<Value> = found
+        .into_iter()
+        .map(|(e, pos, player, kind, hp, selected, order)| {
+            let (sx, sy) = screen(world, pos);
+            json!({
+                "id": e.to_bits().to_string(), "kind": kind, "player": player,
+                "x": pos.x.to_num::<f32>(), "y": pos.y.to_num::<f32>(), "sx": sx, "sy": sy,
+                "hp": hp.current.to_num::<f32>().round(), "max": hp.max.to_num::<f32>().round(),
+                "selected": selected, "order": order,
+            })
+        })
+        .collect();
+
+    let mut building_q =
+        world.query_filtered::<(&Position, &Owner, &Building, Has<Selected>), Without<Dead>>();
+    let found: Vec<_> = building_q
+        .iter(world)
+        .map(|(p, o, b, s)| (p.world, o.player_id, format!("{:?}", b.kind), s))
+        .collect();
+    let buildings: Vec<Value> = found
+        .into_iter()
+        .map(|(pos, player, kind, selected)| {
+            let (sx, sy) = screen(world, pos);
+            json!({
+                "kind": kind, "player": player, "x": pos.x.to_num::<f32>(),
+                "y": pos.y.to_num::<f32>(), "sx": sx, "sy": sy, "selected": selected,
+            })
+        })
+        .collect();
+
+    let mut deposit_q = world.query_filtered::<&Position, With<ResourceDeposit>>();
+    let found: Vec<_> = deposit_q.iter(world).map(|p| p.world).collect();
+    let deposits: Vec<Value> = found
+        .into_iter()
+        .map(|pos| {
+            let (sx, sy) = screen(world, pos);
+            json!({"x": pos.x.to_num::<f32>(), "y": pos.y.to_num::<f32>(), "sx": sx, "sy": sy})
+        })
+        .collect();
+
+    let campaign = world.resource::<CampaignState>();
+    let goals = campaign.current_mission.iter().flat_map(|m| &m.objectives);
+    let objectives: Vec<Value> = goals
+        .map(|goal| {
+            let done = campaign.objective_status.iter().any(|o| o.id == goal.id && o.completed);
+            json!({"id": goal.id, "text": goal.description, "primary": goal.primary, "done": done})
+        })
+        .collect();
+    let resources = world.get_resource::<PlayerResources>().and_then(|r| {
+        let mine = r.players.get(LOCAL_PLAYER as usize)?;
+        Some(json!({
+            "food": mine.food, "gpu": mine.gpu_cores, "supply": mine.supply, "cap": mine.supply_cap,
+        }))
+    });
+    let dialogue = world.get_resource::<DialogueState>().filter(|d| d.active).and_then(|d| {
+        let line = d.queue.get(d.current_index)?;
+        Some(json!({
+            "speaker": line.speaker, "text": line.text,
+            "left": d.queue.len() - d.current_index - 1,
+        }))
+    });
+    json!({
+        "phase": format!("{:?}", campaign.phase),
+        "mission": campaign.current_mission.as_ref().map(|m| m.id.clone()),
+        "result": campaign.last_mission_result.as_ref().map(|r| format!("{r:?}")),
+        "why": campaign.last_failure_reason,
+        "kills": campaign.enemy_kill_count,
+        "objectives": objectives,
+        "game": world.get_resource::<GameState>().map(|s| format!("{s:?}")),
+        "tick": world.get_resource::<SimClock>().map(|c| c.tick),
+        "resources": resources,
+        "dialogue": dialogue,
+        "texts": texts,
+        "units": units,
+        "buildings": buildings,
+        "deposits": deposits,
+    })
+}
+
+fn screen(world: &mut World, pos: WorldPos) -> (Option<f32>, Option<f32>) {
+    match world_to_viewport(world, pos) {
+        Ok(p) => (Some(p.x.round()), Some(p.y.round())),
+        Err(_) => (None, None),
+    }
+}

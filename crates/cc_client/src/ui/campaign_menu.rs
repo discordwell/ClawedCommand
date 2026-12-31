@@ -87,6 +87,10 @@ pub fn spawn_campaign_menu(mut commands: Commands, asset_server: Res<AssetServer
                     (TitleButton::Skirmish, "SKIRMISH"),
                     (TitleButton::Quit, "QUIT"),
                 ] {
+                    // A browser tab has nothing to quit to.
+                    if button == TitleButton::Quit && cfg!(target_arch = "wasm32") {
+                        continue;
+                    }
                     col.spawn((
                         button,
                         Button,

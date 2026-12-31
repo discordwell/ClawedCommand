@@ -172,8 +172,20 @@ fn main() {
         }
         None => title_screen(&mut app),
     }
+    // `/play/?mission=<id>` opens a mission directly, with `&no-briefing`
+    // straight into play.
     #[cfg(target_arch = "wasm32")]
-    title_screen(&mut app);
+    match cc_client::web::query_value("mission") {
+        Some(id) => {
+            let entry = if cc_client::web::query_value("no-briefing").is_some() {
+                MissionEntry::InMission
+            } else {
+                MissionEntry::Briefing
+            };
+            request(&mut app, MissionRequest::Start { source: MissionSource::Id(id), entry });
+        }
+        None => title_screen(&mut app),
+    }
 
     app.add_plugins(SimPlugin)
         .add_plugins(MissionLoaderPlugin)
@@ -219,6 +231,8 @@ fn main() {
 
     #[cfg(not(target_arch = "wasm32"))]
     launch.install(&mut app);
+    #[cfg(target_arch = "wasm32")]
+    app.add_systems(Last, cc_client::web::answer_state_request);
 
     let exit = app.run();
     #[cfg(not(target_arch = "wasm32"))]

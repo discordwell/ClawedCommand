@@ -20,10 +20,10 @@ use cc_core::math::Fixed;
 use cc_sim::resources::MapResource;
 
 use super::EXIT_HUNG;
-use super::conditions::visible_text_nodes;
 use super::report::{Failure, Report, RunResult, SharedReport, StepRecord, StepStatus};
 use super::scenario::{KeyName, Scenario, Step, Target, key_code_from_name};
 use crate::LOCAL_PLAYER;
+use crate::probe::{clickable_ancestor, node_center, visible_text_nodes, world_to_viewport};
 use crate::renderer::minimap::MinimapNode;
 
 /// How long a screenshot may take to reach disk before its step fails.
@@ -791,18 +791,6 @@ fn resolve_target(world: &mut World, target: &Target) -> Result<Vec2, String> {
     Ok(pos)
 }
 
-/// Projects a map position through the game camera, as the mouse code does in reverse.
-fn world_to_viewport(world: &mut World, at: WorldPos) -> Result<Vec2, String> {
-    let s = world_to_screen(at);
-    let mut cameras = world.query_filtered::<(&Camera, &GlobalTransform), With<Camera2d>>();
-    let (camera, transform) = cameras
-        .single(world)
-        .map_err(|e| format!("no single game camera: {e}"))?;
-    camera
-        .world_to_viewport(transform, Vec3::new(s.x, -s.y, 0.0))
-        .map_err(|e| format!("cannot project onto the screen: {e:?}"))
-}
-
 /// Center of the clickable node whose visible text contains `needle`: the nearest ancestor with
 /// an `Interaction` (a button), else the text node itself.
 fn ui_text_center(world: &mut World, needle: &str) -> Result<Vec2, String> {
@@ -816,27 +804,11 @@ fn ui_text_center(world: &mut World, needle: &str) -> Result<Vec2, String> {
         let seen: Vec<&str> = texts.iter().take(30).map(|t| t.text.as_str()).collect();
         return Err(format!("no visible text contains {needle:?}; visible: {seen:?}"));
     }
-    let clickable = |e: Entity| {
-        let mut cur = Some(e);
-        while let Some(node) = cur {
-            if world.get::<Interaction>(node).is_some() {
-                return Some(node);
-            }
-            cur = world.get::<ChildOf>(node).map(|c| c.parent());
-        }
-        None
-    };
     let node = matches
         .iter()
-        .find_map(|&e| clickable(e))
+        .find_map(|&e| clickable_ancestor(world, e))
         .unwrap_or(matches[0]);
     node_center(world, node).ok_or_else(|| format!("text {needle:?} is not a laid-out UI node"))
-}
-
-fn node_center(world: &World, node: Entity) -> Option<Vec2> {
-    let transform = world.get::<UiGlobalTransform>(node)?;
-    let computed = world.get::<ComputedNode>(node)?;
-    Some(transform.translation * computed.inverse_scale_factor())
 }
 
 /// The minimap point for a tile. The minimap image fills the `MinimapNode` border box and maps

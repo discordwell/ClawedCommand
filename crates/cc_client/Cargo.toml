@@ -7,6 +7,8 @@ edition = "2024"
 default = ["native"]
 native = ["dep:cc_agent", "dep:cc_voice", "dep:image"]
 wasm-agent = ["dep:cc_agent"]
+# The 3D rendering experiment in examples/.
+poc_3d = ["bevy/3d"]
 
 [dependencies]
 cc_core = { path = "../cc_core", features = ["bevy"] }
@@ -26,13 +28,19 @@ ttf-parser = "0.25"
 
 [[example]]
 name = "poc_3d"
-required-features = []
+required-features = ["poc_3d"]
 
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+bevy = { workspace = true, features = [
+    "bevy_winit", "multi_threaded", "x11", "wayland", "default_font", "bevy_audio", "vorbis",
+] }
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-bevy = { workspace = true, features = ["webgl2"] }
+bevy = { workspace = true, features = ["bevy_winit", "webgl2", "web", "default_font"] }
 getrandom = { version = "0.2", features = ["js"] }
 wasm-bindgen = "0.2"
+web-sys = { version = "0.3", features = ["Location", "Storage", "Window"] }

@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Build everything clawedcommand.com serves into dist/: the landing page, the
+# game at /play/, and its art. Plain files, any web server will do.
+#   site/build.sh          the real build (several minutes)
+#   site/build.sh --fast   an unoptimized game for trying things out
+# Needs: the wasm32-unknown-unknown target, wasm-bindgen (the version in
+# Cargo.lock), and for the real build wasm-opt and brotli.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+target_dir="${CC_WEB_TARGET_DIR:-$root/target}"
+if [ "${1:-}" = "--fast" ]; then profile=dev out=debug; else profile=wasm-release out=wasm-release; fi
+
+cargo build -p cc_client --bin cc_client --target wasm32-unknown-unknown \
+  --no-default-features --features wasm-agent --profile "$profile" --target-dir "$target_dir"
+
+rm -rf dist
+mkdir -p dist/play
+cp -r site/index.html site/assets dist/
+cp site/play/* dist/play/
+wasm-bindgen "$target_dir/wasm32-unknown-unknown/$out/cc_client.wasm" \
+  --out-dir dist/play --target web --no-typescript
+if [ "$out" = wasm-release ]; then
+  wasm-opt -O3 --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext \
+    --enable-mutable-globals --enable-reference-types --enable-multivalue \
+    dist/play/cc_client_bg.wasm -o dist/play/cc_client_bg.wasm
+fi
+
+# The art the game loads. Missions and the UI font are inside the program.
+mkdir -p dist/play/assets
+cp -r assets/sprites assets/portraits dist/play/assets/
+[ -d assets/audio ] && cp -r assets/audio dist/play/assets/
+find dist -name '.gitkeep' -delete
+
+# A server that finds x.br beside x sends it as it is, without packing it anew
+# for every visitor (Caddy: `file_server { precompressed br gzip }`).
+if [ "$out" = wasm-release ]; then
+  find dist -type f \( -name '*.wasm' -o -name '*.js' -o -name '*.html' -o -name '*.css' \) -print0 \
+    | xargs -0 -P 4 -n 1 sh -c 'brotli -kf -q 11 "$0"; gzip -kf -9 "$0"'
+fi
+du -sh dist dist/play/cc_client_bg.wasm* | sed 's/^/  /'

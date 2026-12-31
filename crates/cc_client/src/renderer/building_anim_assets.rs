@@ -1,6 +1,6 @@
 use bevy::prelude::*;
 
-use crate::renderer::building_gen::{ALL_BUILDING_KINDS, building_slug};
+use crate::renderer::building_gen::{ALL_BUILDING_KINDS, BUILDING_ART_SIZE, building_slug};
 
 /// Sprite sheet asset handles for building construction and ambient animations.
 /// Each building has up to two sheets (construct, ambient) stored as texture atlas layouts.
@@ -14,8 +14,8 @@ pub struct BuildingAnimSheets {
     pub ambient: [Option<(Handle<Image>, Handle<TextureAtlasLayout>)>; 48],
 }
 
-/// Frame size for building animation sheets: 1024x1024 pixels per frame, 4 frames per row.
-const BUILDING_SHEET_FRAME_SIZE: UVec2 = UVec2::new(1024, 1024);
+/// One frame of a building sheet is as large as the still picture; 4 frames in a row.
+const BUILDING_SHEET_FRAME_SIZE: UVec2 = UVec2::splat(BUILDING_ART_SIZE);
 const BUILDING_SHEET_COLUMNS: u32 = 4;
 const BUILDING_SHEET_ROWS: u32 = 1;
 
@@ -46,13 +46,13 @@ pub fn load_building_anim_assets(
 
         // Construction sheet
         let construct_path = format!("sprites/buildings/{slug}_construct.png");
-        if super::asset_exists_on_disk(&construct_path) {
+        if crate::content::asset_exists(&construct_path) {
             construct[i] = Some((asset_server.load(construct_path), layout_handle.clone()));
         }
 
         // Ambient sheet
         let ambient_path = format!("sprites/buildings/{slug}_ambient.png");
-        if super::asset_exists_on_disk(&ambient_path) {
+        if crate::content::asset_exists(&ambient_path) {
             ambient[i] = Some((asset_server.load(ambient_path), layout_handle.clone()));
         }
     }
@@ -63,17 +63,6 @@ pub fn load_building_anim_assets(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn building_sheet_frame_size_is_1024() {
-        assert_eq!(BUILDING_SHEET_FRAME_SIZE, UVec2::new(1024, 1024));
-    }
-
-    #[test]
-    fn building_sheet_layout_is_4x1() {
-        assert_eq!(BUILDING_SHEET_COLUMNS, 4);
-        assert_eq!(BUILDING_SHEET_ROWS, 1);
-    }
 
     #[test]
     fn construct_paths_are_consistent() {

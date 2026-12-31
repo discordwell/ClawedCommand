@@ -219,23 +219,25 @@ pub fn building_role(kind: BuildingKind) -> BuildingRole {
     }
 }
 
-/// Display scale by building role.
-/// When `has_art` is true, uses smaller scales for high-res (1024×1024) art sprites.
-/// When false, uses larger scales for small procedural sprites (~48×48).
+/// Width in pixels of one building picture (`tools/game_art.py` makes them).
+pub const BUILDING_ART_SIZE: u32 = 256;
+
+/// Display scale by building role: a width in map pixels for a picture, a
+/// plain factor for the small drawn placeholders (about 48×48).
 pub fn building_scale(kind: BuildingKind, has_art: bool) -> f32 {
     let role = building_role(kind);
     if has_art {
-        // 1024px art → ~80-100px on screen (2-3× unit size)
-        match role {
-            BuildingRole::Hq => 0.10,
-            BuildingRole::Barracks => 0.08,
-            BuildingRole::ResourceDepot => 0.07,
-            BuildingRole::TechBuilding => 0.08,
-            BuildingRole::Research => 0.07,
-            BuildingRole::SupplyDepot => 0.065,
-            BuildingRole::Garrison => 0.065,
-            BuildingRole::DefenseTower => 0.06,
-        }
+        let width = match role {
+            BuildingRole::Hq => 104.0,
+            BuildingRole::Barracks => 82.0,
+            BuildingRole::ResourceDepot => 72.0,
+            BuildingRole::TechBuilding => 82.0,
+            BuildingRole::Research => 72.0,
+            BuildingRole::SupplyDepot => 66.0,
+            BuildingRole::Garrison => 66.0,
+            BuildingRole::DefenseTower => 62.0,
+        };
+        width / BUILDING_ART_SIZE as f32
     } else {
         // Larger scales for small procedural placeholder sprites
         match role {
@@ -285,7 +287,7 @@ pub fn generate_building_sprites(
     for kind in ALL_BUILDING_KINDS {
         let asset_path = building_sprite_path(kind);
 
-        let use_disk = super::asset_exists_on_disk(&asset_path);
+        let use_disk = crate::content::asset_exists(&asset_path);
 
         if use_disk {
             let handle = asset_server.load(asset_path);

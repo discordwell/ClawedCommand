@@ -429,14 +429,12 @@ fn text(font_size: f32, color: Color) -> (Text, TextFont, TextColor) {
 
 /// The hint ladder's words (`assets/data/strait_hints.ron`).
 fn strait_hints() -> Vec<StraitHint> {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets").join(STRAIT_HINTS_ASSET);
-    match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| parse_strait_hints(&t).map_err(|e| e.to_string())) {
-        Ok(hints) => hints,
-        Err(e) => {
-            error!("strait hints {}: {e}", path.display());
+    crate::content::read(STRAIT_HINTS_ASSET)
+        .and_then(|t| parse_strait_hints(&t).map_err(|e| e.to_string()))
+        .unwrap_or_else(|e| {
+            error!("strait hints: {e}");
             Vec::new()
-        }
-    }
+        })
 }
 
 /// The tips Kell has been given: one per failed Strait, in ladder order.

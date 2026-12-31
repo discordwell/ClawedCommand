@@ -6,8 +6,6 @@
 //! the next frame and calls [`start_mission`] / [`start_skirmish`], which tear
 //! the old world down completely and build the new one from its definition.
 
-use std::path::PathBuf;
-
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 
@@ -27,6 +25,7 @@ use cc_sim::resources::{
     PlayerResources, SimClock, SimRng, SpawnPositions, VoiceOverride,
 };
 
+use crate::content;
 use crate::cutscene::CutsceneCamera;
 use crate::dream::DreamEntity;
 use crate::dream_strait::StraitInput;
@@ -108,16 +107,9 @@ impl Plugin for MissionLoaderPlugin {
 // Mission files
 // ---------------------------------------------------------------------------
 
-/// Directory holding the campaign mission RON files.
-pub fn campaign_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/campaign")
-}
-
 /// Read, parse and validate `assets/campaign/<id>.ron`.
 pub fn load_mission_definition(id: &str) -> Result<MissionDefinition, String> {
-    let path = campaign_dir().join(format!("{id}.ron"));
-    let text = std::fs::read_to_string(&path)
-        .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+    let text = content::read(&format!("campaign/{id}.ron"))?;
     let mission: MissionDefinition =
         ron::from_str(&text).map_err(|e| format!("failed to parse {id}.ron: {e}"))?;
     if mission.id != id {
@@ -129,7 +121,6 @@ pub fn load_mission_definition(id: &str) -> Result<MissionDefinition, String> {
     Ok(mission)
 }
 
-/// Every mission file in the campaign directory (demos included), sorted by id.
 /// The missions a player can reach: every id except the `demo_` and `test_`
 /// fixtures.
 pub fn campaign_mission_ids() -> Vec<String> {
@@ -139,18 +130,9 @@ pub fn campaign_mission_ids() -> Vec<String> {
         .collect()
 }
 
+/// Every mission file in the campaign directory (demos included), sorted by id.
 pub fn all_mission_ids() -> Vec<String> {
-    let Ok(entries) = std::fs::read_dir(campaign_dir()) else {
-        return Vec::new();
-    };
-    let mut ids: Vec<String> = entries
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|ext| ext == "ron"))
-        .filter_map(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned()))
-        .collect();
-    ids.sort();
-    ids
+    content::ron_names("campaign")
 }
 
 // ---------------------------------------------------------------------------
@@ -481,7 +463,7 @@ fn clear_demo_extras(world: &mut World) {
     world.remove_resource::<CutsceneCamera>();
     world.insert_resource(MultiAiState::default());
     #[cfg(any(feature = "native", feature = "wasm-agent"))]
-    reset_if_present::<cc_agent::runner::ScriptRegistry>(world);
+    reset_if_present::<cc_agent::script_registry::ScriptRegistry>(world);
 }
 
 /// Rebuild the tilemap, props, fog and minimap from `MapResource`. Skipped

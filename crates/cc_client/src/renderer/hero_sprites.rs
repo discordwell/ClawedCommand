@@ -39,13 +39,13 @@ pub fn load_hero_sprites(
 
         // Idle sprite
         let idle_path = format!("sprites/heroes/{slug}_idle.png");
-        if super::asset_exists_on_disk(&idle_path) {
+        if crate::content::asset_exists(&idle_path) {
             sprites.insert(hero, asset_server.load(idle_path));
         }
 
         // Walk sheet
         let walk_path = format!("sprites/heroes/{slug}_walk.png");
-        if super::asset_exists_on_disk(&walk_path) {
+        if crate::content::asset_exists(&walk_path) {
             walk_sheets.insert(hero, (asset_server.load(walk_path), walk_layout.clone()));
         }
     }

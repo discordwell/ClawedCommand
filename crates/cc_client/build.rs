@@ -1,0 +1,64 @@
+//! The web build has no disk. So it carries the missions (every `.ron` under
+//! `assets/campaign` and `assets/data`, as a table of path and text) and the
+//! list of pictures that exist, both for `src/content.rs`.
+
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+
+fn main() {
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets");
+    let web = std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("wasm32");
+    let mut files = Vec::new();
+    if web {
+        for dir in ["campaign", "campaign/scenes", "data"] {
+            println!("cargo:rerun-if-changed={}", assets.join(dir).display());
+            files.extend(ron_files(&assets, dir));
+        }
+        files.sort();
+    } else {
+        println!("cargo:rerun-if-changed=build.rs");
+    }
+
+    let mut table = String::from("&[\n");
+    for rel in &files {
+        let path = assets.join(rel).canonicalize().expect("content file");
+        writeln!(table, "    ({rel:?}, include_str!({path:?})),").unwrap();
+    }
+    table.push(']');
+    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("content_table.rs");
+    std::fs::write(out, table).expect("write content table");
+
+    let mut art = Vec::new();
+    if web {
+        for dir in ["sprites", "portraits", "audio"] {
+            println!("cargo:rerun-if-changed={}", assets.join(dir).display());
+            list_files(&assets, dir, &mut art);
+        }
+        art.sort();
+    }
+    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("asset_list.rs");
+    std::fs::write(out, format!("&{art:?}")).expect("write asset list");
+}
+
+fn list_files(assets: &Path, dir: &str, found: &mut Vec<String>) {
+    for entry in std::fs::read_dir(assets.join(dir)).into_iter().flatten().flatten() {
+        let Ok(name) = entry.file_name().into_string() else { continue };
+        let rel = format!("{dir}/{name}");
+        if entry.path().is_dir() {
+            list_files(assets, &rel, found);
+        } else {
+            found.push(rel);
+        }
+    }
+}
+
+fn ron_files(assets: &Path, dir: &str) -> Vec<String> {
+    std::fs::read_dir(assets.join(dir))
+        .expect("content directory")
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().into_string().ok()?;
+            name.ends_with(".ron").then(|| format!("{dir}/{name}"))
+        })
+        .collect()
+}

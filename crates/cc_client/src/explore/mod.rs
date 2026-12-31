@@ -29,6 +29,7 @@ use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::campaign::triggers::{ScriptEffectEvent, end_mission};
 
 use crate::LOCAL_PLAYER;
+use crate::content;
 use crate::ui::dialogue::DialogueState;
 
 pub use npc::ExploreNpc;
@@ -45,24 +46,14 @@ impl ExploreScenes {
 
 /// Load every scene file at startup.
 pub fn load_explore_scenes(mut scenes: ResMut<ExploreScenes>) {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/campaign/scenes");
-    let Ok(entries) = std::fs::read_dir(&dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.extension().is_none_or(|e| e != "ron") {
-            continue;
-        }
-        let id = path.file_stem().unwrap_or_default().to_string_lossy().to_string();
-        match std::fs::read_to_string(&path)
-            .map_err(|e| e.to_string())
+    for id in content::ron_names("campaign/scenes") {
+        match content::read(&format!("campaign/scenes/{id}.ron"))
             .and_then(|s| ron::from_str::<ExploreScene>(&s).map_err(|e| e.to_string()))
         {
             Ok(scene) => {
                 scenes.0.insert(id, Arc::new(scene));
             }
-            Err(e) => error!("explore scene {}: {e}", path.display()),
+            Err(e) => error!("explore scene {id}: {e}"),
         }
     }
     info!("Loaded {} explore scenes", scenes.0.len());

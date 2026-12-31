@@ -40,13 +40,13 @@ pub fn load_anim_assets(
 
         // Walk sheet
         let walk_path = format!("sprites/units/{slug}_walk.png");
-        if super::asset_exists_on_disk(&walk_path) {
+        if crate::content::asset_exists(&walk_path) {
             walk[i] = Some((asset_server.load(walk_path), layout_handle.clone()));
         }
 
         // Attack sheet
         let attack_path = format!("sprites/units/{slug}_attack.png");
-        if super::asset_exists_on_disk(&attack_path) {
+        if crate::content::asset_exists(&attack_path) {
             attack[i] = Some((asset_server.load(attack_path), layout_handle.clone()));
         }
     }

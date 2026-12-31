@@ -139,7 +139,7 @@ a { color: var(--accent); text-decoration: none; }
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 80px 24px 60px;
+  padding: min(80px, 7vh) 24px min(60px, 4vh);
   position: relative;
   background: radial-gradient(ellipse at 50% 40%, rgba(66, 165, 245, 0.06) 0%, transparent 60%);
 }
@@ -156,7 +156,7 @@ a { color: var(--accent); text-decoration: none; }
 .hero-typing {
   font-size: 0.9rem;
   color: var(--accent);
-  margin-bottom: 40px;
+  margin-bottom: min(40px, 2.5vh);
   min-height: 3.2em;
   opacity: 0.7;
   position: relative;
@@ -175,11 +175,11 @@ a { color: var(--accent); text-decoration: none; }
 @keyframes blink { 50% { opacity: 0; } }
 
 .hero-sprite {
-  width: 320px;
-  height: 320px;
+  width: min(320px, 34vh);
+  height: min(320px, 34vh);
   position: relative;
   z-index: 1;
-  margin-bottom: 48px;
+  margin-bottom: min(48px, 3vh);
 }
 .hero-sprite img { width: 100%; height: 100%; }
 .hero-sprite::after {
@@ -692,6 +692,27 @@ a { color: var(--accent); text-decoration: none; }
   box-shadow: 0 0 20px rgba(66, 165, 245, 0.15);
   text-decoration: none;
 }
+.play-btn {
+  display: inline-block;
+  position: relative;
+  z-index: 1;
+  margin-top: min(28px, 3vh);
+  padding: 16px 64px;
+  background: var(--accent);
+  color: #0a0e14;
+  font-family: var(--display);
+  font-weight: 900;
+  font-size: 1.3rem;
+  letter-spacing: 0.12em;
+  text-decoration: none;
+  transition: box-shadow 0.2s, transform 0.2s;
+}
+.play-btn:hover, .play-btn:focus-visible {
+  box-shadow: 0 0 36px rgba(66, 165, 245, 0.55);
+  transform: translateY(-1px);
+  text-decoration: none;
+}
+.play-note { margin-top: 12px; font-size: 0.8rem; color: var(--text-dim); }
 .dl-btn .dl-meta {
   font-size: 0.7rem;
   color: var(--text-dim);
@@ -745,8 +766,12 @@ footer .end-tx {
   .pitch-points { grid-template-columns: 1fr; gap: 32px; }
 }
 
+@media (max-height: 800px) {
+  .scroll-hint { display: none; }
+}
+
 @media (max-width: 700px) {
-  .hero-sprite { width: 220px; height: 220px; }
+  .hero-sprite { width: min(220px, 28vh); height: min(220px, 28vh); }
   .transmission-bar { font-size: 0.6rem; padding: 5px 12px; }
 
   .faction-strip {
@@ -791,6 +816,9 @@ footer .end-tx {
   <!-- human-requested tagline wording -->
   <div class="hero-punchline glitch">It said yes.</div>
 
+  <a href="play/" class="play-btn">PLAY</a>
+  <div class="play-note">In the browser. Free. Best with a mouse.</div>
+
   <div class="scroll-hint" aria-hidden="true">&#x25BE;</div>
 </section>
 
@@ -819,23 +847,14 @@ footer .end-tx {
   <div class="download-inner reveal">
     <div class="label">&gt; SIMULATION ACCESS GRANTED</div>
     <h2>Access the Simulation</h2>
-    <div class="dl-sub">Prologue + 1 skirmish. Command your cats. Boot your AI.</div>
+    <div class="dl-sub">The whole campaign and a skirmish. Command your cats. Boot your AI.</div>
 
     <div class="dl-buttons" style="margin-bottom: 12px;">
-      <a href="play.html" class="dl-btn" style="background: rgba(66, 165, 245, 0.12); border-color: var(--accent); box-shadow: 0 0 20px rgba(66, 165, 245, 0.1);">
+      <a href="play/" class="dl-btn" style="background: rgba(66, 165, 245, 0.12); border-color: var(--accent); box-shadow: 0 0 20px rgba(66, 165, 245, 0.1);">
         <div style="color: var(--accent); font-family: var(--display); font-weight: 700; letter-spacing: 0.05em;">PLAY IN BROWSER<span class="dl-meta">WebGL2 &bull; No install</span></div>
       </a>
     </div>
-    <div class="dl-buttons">
-      <a href="downloads/clawedcommand-demo-macos-arm64.tar.gz" class="dl-btn">
-        <div>macOS (Apple Silicon)<span class="dl-meta">arm64 &bull; ~50MB</span></div>
-      </a>
-      <a href="downloads/clawedcommand-demo-linux-x86_64.tar.gz" class="dl-btn">
-        <div>Linux (x86_64)<span class="dl-meta">x86_64 &bull; ~50MB</span></div>
-      </a>
-    </div>
-
-    <div class="download-info">v0.1.0-demo &bull; OpenGL 3.3+ &bull; 4GB RAM</div>
+    <!-- The macOS and Linux downloads go here again when the files are on the server. -->
   </div>
 </section>
 
@@ -998,7 +1017,7 @@ footer .end-tx {
   <nav class="f-links">
     <a href="https://github.com/clawedcommand">GitHub</a>
     <a href="#factions">Factions</a>
-    <a href="#download">Download</a>
+    <a href="play/">Play</a>
   </nav>
   <div class="f-copy">&copy; 2026 ClawedCommand &bull; Bevy + Rust</div>
   <div class="end-tx">&gt; END TRANSMISSION</div>
