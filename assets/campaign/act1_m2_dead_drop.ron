@@ -74,8 +74,8 @@
         (
             text: "Follow the trail",
             hint: "Right-click the arrow",
-            done: Any([HeroAtPos(hero: Kelpie, position: (x: 12, y: 33), radius: 2), HeroAtPos(hero: Kelpie, position: (x: 16, y: 28), radius: 3)]),
-            mark: Some(Pos((x: 13, y: 32))),
+            done: Any([HeroAtPos(hero: Kelpie, position: (x: 10, y: 34), radius: 2), HeroAtPos(hero: Kelpie, position: (x: 16, y: 28), radius: 3)]),
+            mark: Some(Pos((x: 10, y: 34))),
         ),
         (
             text: "Slip past the patrol",
@@ -115,10 +115,10 @@
             wave_id: "patrol",
             trigger: Immediate,
             units: [
+                (kind: Swarmer, position: (x: 12, y: 26), player_id: 1),
                 (kind: Swarmer, position: (x: 12, y: 27), player_id: 1),
-                (kind: Swarmer, position: (x: 13, y: 26), player_id: 1),
             ],
-            ai_behavior: Patrol([(x: 12, y: 27), (x: 20, y: 28)]),
+            ai_behavior: Patrol([(x: 13, y: 26), (x: 19, y: 26)]),
             eyes: Some(4),
         ),
         (
@@ -263,7 +263,7 @@
         ),
         (
             id: "patrol_ahead",
-            condition: HeroAtPos(hero: Kelpie, position: (x: 12, y: 33), radius: 3),
+            condition: HeroAtPos(hero: Kelpie, position: (x: 10, y: 34), radius: 2),
             actions: [
                 ShowDialogue([3, 4]),
             ],

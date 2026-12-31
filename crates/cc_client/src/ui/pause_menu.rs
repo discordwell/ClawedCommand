@@ -186,9 +186,13 @@ pub fn pause_menu_toggle(
 }
 
 /// Run condition: game input (hotkeys, mouse orders) is live only while the
-/// pause menu is closed.
-pub fn pause_menu_closed(open: Option<Res<PauseMenuOpen>>) -> bool {
-    !open.is_some_and(|open| open.0)
+/// pause menu is closed and no screen covers the map. Without the second, the
+/// click that closes a briefing took the selection from the army behind it.
+pub fn pause_menu_closed(
+    open: Option<Res<PauseMenuOpen>>,
+    campaign: Option<Res<CampaignState>>,
+) -> bool {
+    !open.is_some_and(|open| open.0) && campaign.is_none_or(|c| is_playing(&c))
 }
 
 /// Open the menu and pause the game, as Esc does ("pause" by voice).
