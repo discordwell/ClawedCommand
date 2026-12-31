@@ -136,6 +136,7 @@ pub fn spawn_campaign_menu(mut commands: Commands, asset_server: Res<AssetServer
 pub fn update_campaign_menu(
     mut campaign: ResMut<CampaignState>,
     mut requests: ResMut<PendingMissionRequest>,
+    mut skirmish: ResMut<crate::skirmish::SkirmishMenuOpen>,
     mut exit: MessageWriter<AppExit>,
     mut has_save: Local<Option<bool>>,
     mut root_vis: Query<&mut Visibility, (With<TitleScreenRoot>, Without<TitleButton>)>,
@@ -193,7 +194,7 @@ pub fn update_campaign_menu(
             }
             Err(e) => warn!("Failed to load campaign save: {e}"),
         },
-        Some(TitleButton::Skirmish) => requests.set(MissionRequest::Skirmish),
+        Some(TitleButton::Skirmish) => skirmish.0 = true,
         Some(TitleButton::Quit) => {
             exit.write(AppExit::Success);
         }

@@ -103,26 +103,26 @@ Server Racks increase your AI action rate cap. Destroying enemy racks degrades t
 
 ## Running
 
-Voice control needs a speech model once per checkout (148 MB, gitignored):
+**In a browser:** clawedcommand.com/play, or your own build:
 
 ```bash
-scripts/fetch_voice_model.sh
+site/build.sh --fast            # needs the wasm32 target and wasm-bindgen, see site/README.md
+python3 -m http.server -d dist  # http://localhost:8000/play/
 ```
 
-Without it the game runs normally and the voice panel says how to turn voice on.
+**On your machine:**
 
 ```bash
-# Standard game
-cargo run -p cc_client
-
-# Demo modes
-cargo run -p cc_client -- --demo canyon       # Canyon battle scenario
-cargo run -p cc_client -- --demo canyon 3     # Canyon with hero units
-cargo run -p cc_client -- --demo showcase     # Building showcase
-cargo run -p cc_client -- --demo cutscene 1   # Faction cutscene with dialogue
-cargo run -p cc_client -- --demo voice        # Voice command demo
-cargo run -p cc_client -- --demo match        # AI mirror match
+cargo run -p cc_client                            # the title screen
+cargo run -p cc_client -- --mission act1_m1_pond_defense
+cargo run -p cc_client -- --demo canyon           # also: showcase, cutscene, voice, match
 ```
+
+Voice control in the native build needs a speech model once per checkout (148 MB, gitignored):
+`scripts/fetch_voice_model.sh`. Without it the game runs normally. Typed orders need no model.
+
+`cargo run --example mission_walk --features cc_sim/harness` plays every mission without a screen
+and says how each one ended.
 
 ### Controls
 

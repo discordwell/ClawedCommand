@@ -1,8 +1,8 @@
-//! Asset loading progress tracker for the WASM play page.
+//! How far the pictures are.
 //!
-//! Tracks Bevy asset loading and exposes progress to JavaScript
-//! via a `#[wasm_bindgen]` export. The play.html loading bar uses
-//! this to show real asset loading progress (50%-100% range).
+//! The play page lifts its curtain as soon as the title screen's own picture
+//! is there (`cc_get_loading_progress`); units and buildings go on arriving
+//! behind the menu. Scenarios wait for all of them (`complete`).
 
 use bevy::asset::UntypedAssetId;
 use bevy::prelude::*;
@@ -13,12 +13,11 @@ use std::sync::atomic::{AtomicU32, Ordering};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 
-/// Atomic progress value accessible from JS (stores f32 bits).
-/// 0.0 = no assets loaded, 1.0 = all loaded.
+/// 0.0 = the title's picture is on its way, 1.0 = it is there (f32 bits).
 #[cfg(target_arch = "wasm32")]
 static LOADING_PROGRESS: AtomicU32 = AtomicU32::new(0);
 
-/// JS-callable: get the current asset loading progress (0.0 to 1.0).
+/// For the page: 1.0 once the title screen can be shown.
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 pub fn cc_get_loading_progress() -> f32 {
@@ -59,15 +58,27 @@ fn track_loading_system(asset_server: Res<AssetServer>, mut tracker: ResMut<Load
         })
         .count();
 
-    #[cfg(target_arch = "wasm32")]
-    {
-        let progress = loaded as f32 / total as f32;
-        LOADING_PROGRESS.store(progress.to_bits(), Ordering::Relaxed);
-    }
-
     if loaded == total {
         tracker.complete = true;
         info!("All {} tracked assets loaded", total);
+    }
+}
+
+/// The one picture the title screen needs.
+#[cfg(target_arch = "wasm32")]
+#[derive(Resource)]
+struct TitlePicture(Handle<Image>);
+
+#[cfg(target_arch = "wasm32")]
+fn load_title_picture(mut commands: Commands, asset_server: Res<AssetServer>) {
+    commands.insert_resource(TitlePicture(asset_server.load("portraits/hero_kelpie.png")));
+}
+
+#[cfg(target_arch = "wasm32")]
+fn report_title_picture(asset_server: Res<AssetServer>, title: Res<TitlePicture>) {
+    use bevy::asset::LoadState;
+    if let Some(LoadState::Loaded | LoadState::Failed(_)) = asset_server.get_load_state(&title.0) {
+        LOADING_PROGRESS.store(1.0f32.to_bits(), Ordering::Relaxed);
     }
 }
 
@@ -77,5 +88,9 @@ impl Plugin for LoadingPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<LoadingTracker>()
             .add_systems(Update, track_loading_system);
+        // Before the other pictures ask, so it is first in the queue.
+        #[cfg(target_arch = "wasm32")]
+        app.add_systems(PreStartup, load_title_picture.before(crate::renderer::unit_gen::generate_unit_sprites))
+            .add_systems(Update, report_title_picture);
     }
 }
