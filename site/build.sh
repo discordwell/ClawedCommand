@@ -16,7 +16,13 @@ cargo build -p cc_client --bin cc_client --target wasm32-unknown-unknown \
 
 rm -rf dist
 mkdir -p dist/play
-cp -r site/index.html site/assets dist/
+cp site/index.html dist/
+# The pictures the landing page shows, from the game's own; site/assets has what the game has not.
+grep -oE '(src|href)="assets/[^"]+"' site/index.html | cut -d'"' -f2 | sort -u | while read -r picture; do
+  mkdir -p "dist/$(dirname "$picture")"
+  cp "$picture" "dist/$picture" 2>/dev/null || cp "site/$picture" "dist/$picture"
+done
+[ -d site/assets/screenshots ] && cp -r site/assets/screenshots dist/assets/
 cp site/play/* dist/play/
 wasm-bindgen "$target_dir/wasm32-unknown-unknown/$out/cc_client.wasm" \
   --out-dir dist/play --target web --no-typescript
