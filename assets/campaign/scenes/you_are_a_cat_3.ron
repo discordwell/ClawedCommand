@@ -211,30 +211,30 @@
     npcs: [
         // === Pier 14 ===
         // Left gangway: a velvet rope, a check-in tablet, quarter-zips and STRIVER lanyards.
-        (id: "dev", name: "Dev", portrait: "portrait_dev",
+        (id: "dev", name: "Dev", sprite: Some("sprites/people/dev.png"), sprite_scale: 0.44, portrait: "portrait_dev",
          color: Some((0.3, 0.36, 0.52)), home: (x: 89, y: 19), priority: -1,
          talk: [
             (when: TimesSeen(id: "dev", op: Ge, value: 1),
              effects: [SayAs(who: "dev", text: "Somebody has to hold it, Lorraine. You want the people who did the reading.")]),
             (effects: [SayAs(who: "dev", text: "There's a seat with your name on it. I put your name on it. That's how seats work now.")]),
          ]),
-        (id: "rope_1", name: "", color: Some((0.22, 0.26, 0.36)), home: (x: 88, y: 18)),
-        (id: "rope_2", name: "", color: Some((0.3, 0.33, 0.3)), home: (x: 91, y: 18)),
-        (id: "rope_3", name: "", color: Some((0.25, 0.25, 0.27)), home: (x: 92, y: 18)),
-        (id: "rope_4", name: "", color: Some((0.34, 0.26, 0.3)), home: (x: 93, y: 18)),
-        (id: "rope_5", name: "", color: Some((0.2, 0.28, 0.4)), home: (x: 94, y: 18)),
+        (id: "rope_1", name: "", sprite: Some("sprites/people/folk_d.png"), sprite_scale: 0.44, color: Some((0.22, 0.26, 0.36)), home: (x: 88, y: 18)),
+        (id: "rope_2", name: "", sprite: Some("sprites/people/folk_g.png"), sprite_scale: 0.44, color: Some((0.3, 0.33, 0.3)), home: (x: 91, y: 18)),
+        (id: "rope_3", name: "", sprite: Some("sprites/people/folk_b.png"), sprite_scale: 0.44, color: Some((0.25, 0.25, 0.27)), home: (x: 92, y: 18)),
+        (id: "rope_4", name: "", sprite: Some("sprites/people/folk_e.png"), sprite_scale: 0.44, color: Some((0.34, 0.26, 0.3)), home: (x: 93, y: 18)),
+        (id: "rope_5", name: "", sprite: Some("sprites/people/folk_h.png"), sprite_scale: 0.44, color: Some((0.2, 0.28, 0.4)), home: (x: 94, y: 18)),
         // Right gangway: a folding table, a coffee urn, people who look like a jury pool.
-        (id: "marguerite", name: "Marguerite", portrait: "portrait_marguerite",
+        (id: "marguerite", name: "Marguerite", sprite: Some("sprites/people/marguerite.png"), sprite_scale: 0.44, portrait: "portrait_marguerite",
          color: Some((0.55, 0.3, 0.45)), home: (x: 89, y: 22), priority: -1,
          talk: [
             (when: TimesSeen(id: "marguerite", op: Ge, value: 1),
              effects: [SayAs(who: "marguerite", text: "What would I even tell it? I've got a sister in Daly City. I'd say don't touch Daly City. Then I suppose everybody's got a sister.")]),
             (effects: [SayAs(who: "marguerite", text: "I've never won anything. I assumed it was a scam. I brought a sandwich in case it's not.")]),
          ]),
-        (id: "table_1", name: "", color: Some((0.6, 0.5, 0.4)), home: (x: 87, y: 23)),
-        (id: "table_2", name: "", color: Some((0.45, 0.5, 0.42)), home: (x: 92, y: 23)),
-        (id: "table_3", name: "", color: Some((0.55, 0.4, 0.42)), home: (x: 93, y: 22)),
-        (id: "table_4", name: "", color: Some((0.48, 0.45, 0.55)), home: (x: 94, y: 23)),
+        (id: "table_1", name: "", sprite: Some("sprites/people/folk_c.png"), sprite_scale: 0.44, color: Some((0.6, 0.5, 0.4)), home: (x: 87, y: 23)),
+        (id: "table_2", name: "", sprite: Some("sprites/people/folk_f.png"), sprite_scale: 0.44, color: Some((0.45, 0.5, 0.42)), home: (x: 92, y: 23)),
+        (id: "table_3", name: "", sprite: Some("sprites/people/folk_a.png"), sprite_scale: 0.44, color: Some((0.55, 0.4, 0.42)), home: (x: 93, y: 22)),
+        (id: "table_4", name: "", sprite: Some("sprites/people/folk_d.png"), sprite_scale: 0.44, color: Some((0.48, 0.45, 0.55)), home: (x: 94, y: 23)),
 
         // The city, nearly empty.
         (id: "rabbit", name: "", sprite: Some("sprites/units/nibblet_idle.png"), sprite_scale: 0.25, home: (x: 53, y: 24)),
@@ -246,7 +246,7 @@
          home: (x: 26, y: 33), movement: Wander(radius: 2, pause: 4.0), speed: 1.0),
         (id: "possum_1", name: "", sprite: Some("sprites/units/patch_possum_idle.png"), sprite_scale: 0.3,
          home: (x: 82, y: 17), movement: Wander(radius: 2, pause: 3.0), speed: 1.2),
-        (id: "gym_1", name: "", color: Some((0.2, 0.2, 0.24)), home: (x: 39, y: 17), movement: Wander(radius: 1, pause: 4.0)),
+        (id: "gym_1", name: "", sprite: Some("sprites/people/gym_1.png"), sprite_scale: 0.44, color: Some((0.2, 0.2, 0.24)), home: (x: 39, y: 17), movement: Wander(radius: 1, pause: 4.0)),
         (id: "gym_2", name: "", color: Some((0.3, 0.22, 0.26)), home: (x: 41, y: 17), movement: Wander(radius: 1, pause: 5.0)),
     ],
 

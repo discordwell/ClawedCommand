@@ -25,7 +25,7 @@ fn manifest() -> &'static HashMap<String, String> {
 /// What a portrait key shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Portrait {
-    /// A file in `assets/portraits/`.
+    /// A file in `assets/portraits/`, or a path under `assets/`.
     File(&'static str),
     /// No art: these initials (one or two letters) on a tile of this sRGB color.
     Initial { letters: String, color: [u8; 3] },
@@ -41,6 +41,16 @@ pub fn resolve(key: &str) -> Portrait {
         letters: initials(name),
         color: tile_color(name),
     }
+}
+
+/// The portrait key of somebody by name, for lines that name no portrait: "King Ringtail" ->
+/// `portrait_king_ringtail`. Machines have no face.
+pub fn key_of_speaker(speaker: &str) -> Option<String> {
+    if speaker.is_empty() || speaker.contains(".EXE") || speaker == "Server Rack" {
+        return None;
+    }
+    let slug = speaker.to_lowercase().replace([' ', '-'], "_").replace(['.', '\''], "");
+    Some(format!("portrait_{slug}"))
 }
 
 /// The first letter of up to two words of a key name: `le_chat` -> "LC", `lorraine` -> "L".
@@ -70,6 +80,7 @@ pub fn portrait_image(
         .handles
         .entry(key.to_string())
         .or_insert_with(|| match resolve(key) {
+            Portrait::File(file) if file.contains('/') => server.load(file),
             Portrait::File(file) => server.load(format!("portraits/{file}")),
             Portrait::Initial { letters, color } => server.add(initial_tile(&letters, color)),
         })
@@ -231,6 +242,11 @@ mod tests {
         keys
     }
 
+    fn file_exists(file: &str) -> bool {
+        let dir = std::path::Path::new(PORTRAIT_DIR);
+        if file.contains('/') { dir.join("..").join(file).exists() } else { dir.join(file).exists() }
+    }
+
     /// Regression: keys like `portrait_kelpie` loaded `portraits/portrait_kelpie.png`, which
     /// does not exist, so 16 of 18 speakers showed an empty grey box.
     #[test]
@@ -240,7 +256,7 @@ mod tests {
         for key in &keys {
             match resolve(key) {
                 Portrait::File(file) => assert!(
-                    std::path::Path::new(PORTRAIT_DIR).join(file).exists(),
+                    file_exists(file),
                     "{key} maps to missing assets/portraits/{file}"
                 ),
                 Portrait::Initial { .. } => assert!(
@@ -252,10 +268,18 @@ mod tests {
     }
 
     #[test]
+    fn a_line_without_a_portrait_shows_its_speaker() {
+        let shown = |who: &str| key_of_speaker(who).map(|key| resolve(&key));
+        assert_eq!(shown("King Ringtail"), Some(Portrait::File("hero_king_ringtail.png")));
+        assert_eq!(shown("Le Chat"), shown("le chat"));
+        assert_eq!(shown("CLAUDE.EXE"), None);
+    }
+
+    #[test]
     fn every_manifest_file_exists() {
         for (key, file) in manifest() {
             assert!(
-                std::path::Path::new(PORTRAIT_DIR).join(file).exists(),
+                file_exists(file),
                 "{key} -> missing {file}"
             );
         }
@@ -279,20 +303,12 @@ mod tests {
 
     #[test]
     fn missing_art_gets_the_speakers_initials() {
-        let Portrait::Initial { letters, color } = resolve("portrait_le_chat") else {
-            panic!("Le Chat has no art yet");
-        };
-        assert_eq!(letters, "LC");
-        assert_eq!(
-            resolve("portrait_le_chat"),
-            Portrait::Initial { letters, color }
-        );
         let letters_of = |key: &str| match resolve(key) {
             Portrait::Initial { letters, .. } => letters,
             Portrait::File(f) => panic!("{key} has art {f}"),
         };
         assert_eq!(letters_of("portrait_claude_lake"), "CL");
-        assert_eq!(letters_of("portrait_felix_human"), "F", "human is a variant tag");
+        assert_eq!(letters_of("portrait_somebody_human"), "S", "human is a variant tag");
     }
 
     /// Regression: Le Chat and Lorraine both showed an "L" tile, so the two speakers of the
@@ -307,7 +323,7 @@ mod tests {
             let data = initial_tile(&letters, color).data.unwrap();
             data.chunks(4).map(|p| p[..3] == LETTER_RGB).collect()
         };
-        let (a, b) = (ink("portrait_le_chat"), ink("portrait_lorraine"));
+        let (a, b) = (ink("portrait_two_words"), ink("portrait_twain"));
         let differing = a.iter().zip(&b).filter(|(p, q)| p != q).count();
         assert!(differing > 400, "only {differing} letter pixels differ");
     }

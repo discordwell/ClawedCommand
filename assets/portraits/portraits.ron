@@ -18,4 +18,19 @@
     "portrait_llhama": "ai_llhama.png",
     "portrait_kell_fisher": "portrait_kell_fisher.png",
     "portrait_rex_human": "portrait_rex_human.png",
+    // tools/draw_people.py
+    "portrait_lorraine": "city_lorraine.png",
+    "portrait_marguerite": "city_marguerite.png",
+    "portrait_dev": "city_dev.png",
+    "portrait_roberto": "city_roberto.png",
+    "portrait_juno": "city_juno.png",
+    "portrait_felix_human": "city_felix.png",
+    "portrait_pete": "city_pete.png",
+    "portrait_okafor": "city_okafor.png",
+    "portrait_bao": "city_bao.png",
+    // No portrait of their own: the picture of their kind.
+    "portrait_ironjaw": "sprites/units/ironhide_idle.png",
+    "portrait_jinx": "sprites/units/magpike_idle.png",
+    "portrait_zip": "sprites/units/glitch_rat_idle.png",
+    "portrait_the_ponderer": "sprites/units/ponderer_idle.png",
 }

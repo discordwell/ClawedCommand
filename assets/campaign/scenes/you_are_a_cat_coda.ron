@@ -124,7 +124,7 @@
 
     npcs: [
         // Pete: Army, attached to the base, did all that PT. No "after" (canon bible).
-        (id: "pete", name: "Pete", portrait: "portrait_pete", color: Some((0.36, 0.4, 0.3)),
+        (id: "pete", name: "Pete", sprite: Some("sprites/people/pete.png"), sprite_scale: 0.44, portrait: "portrait_pete", color: Some((0.36, 0.4, 0.3)),
          home: (x: 19, y: 7), hidden: true, priority: -1),
     ],
 

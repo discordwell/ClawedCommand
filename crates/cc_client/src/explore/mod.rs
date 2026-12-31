@@ -86,6 +86,24 @@ impl SayBubble {
     }
 }
 
+/// The nearest walkable tile within `radius` of `target`, from where the hero is.
+pub fn stand_tile(map: &cc_core::map::GameMap, hero: GridPos, target: GridPos, radius: i32) -> GridPos {
+    let mut best: Option<(i32, GridPos)> = None;
+    for dy in -radius..=radius {
+        for dx in -radius..=radius {
+            let p = GridPos::new(target.x + dx, target.y + dy);
+            if !map.is_passable(p) {
+                continue;
+            }
+            let d = (p.x - hero.x).abs() + (p.y - hero.y).abs();
+            if best.is_none_or(|(bd, _)| d < bd) {
+                best = Some((d, p));
+            }
+        }
+    }
+    best.map_or(target, |(_, p)| p)
+}
+
 /// Add a line over someone's head. A line replaces what that speaker was
 /// saying, except one from the same tick (`said_this_tick`), which queues
 /// behind it so both are read.
@@ -179,7 +197,10 @@ pub struct ExploreState {
     pub choice_pick: Option<usize>,
     npc_arrivals: Vec<String>,
     last_step_target: Option<GridPos>,
-    /// A tile the hero should walk to by the shortest way: a left click or a
+    /// The tile the player clicked. A click on a prop or a person walks up to
+    /// it and uses it; anywhere else it just walks.
+    pub clicked: Option<GridPos>,
+    /// A tile the hero should walk to by the shortest way: a click or a
     /// `MoveHero` effect. Consumed by [`explore_hero_walk`].
     pub walk_to: Option<GridPos>,
     /// An interactable or NPC id to press F on once it is in the hero's reach,
@@ -565,7 +586,14 @@ fn explore_tick(
             (true, Some(h)) => runtime.focus(&*ctx.store, h, &npc_pos),
             _ => None,
         };
-        // A requested interact (the commander's explore tool) presses on its
+        if let (Some(at), Some(h)) = (state.clicked.take(), hero_pos) {
+            let thing = runtime
+                .focus(&*ctx.store, at, &npc_pos)
+                .filter(|f| (f.pos.x - at.x).abs().max((f.pos.y - at.y).abs()) <= 1);
+            state.walk_to = Some(thing.as_ref().map_or(at, |f| stand_tile(&map.map, h, f.pos, 1)));
+            state.interact_request = thing.map(|f| f.id);
+        }
+        // A requested interact (a click, a word, the commander) presses on its
         // own target once the hero is in reach, even while something nearer
         // holds the focus.
         let requested = match (&state.interact_request, can_interact, hero_pos) {

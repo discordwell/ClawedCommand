@@ -110,8 +110,11 @@ impl Plugin for MissionLoaderPlugin {
 /// Read, parse and validate `assets/campaign/<id>.ron`.
 pub fn load_mission_definition(id: &str) -> Result<MissionDefinition, String> {
     let text = content::read(&format!("campaign/{id}.ron"))?;
-    let mission: MissionDefinition =
+    let mut mission: MissionDefinition =
         ron::from_str(&text).map_err(|e| format!("failed to parse {id}.ron: {e}"))?;
+    for line in mission.dialogue.iter_mut().filter(|l| l.portrait.is_empty()) {
+        line.portrait = crate::ui::portraits::key_of_speaker(&line.speaker).unwrap_or_default();
+    }
     if mission.id != id {
         return Err(format!("{id}.ron declares id '{}'", mission.id));
     }
@@ -245,7 +248,7 @@ pub fn start_mission(world: &mut World, mission: MissionDefinition, entry: Missi
     // places its own).
     if let Some(def) = generated
         && let Err(e) =
-            world.run_system_once_with(crate::setup::spawn_skirmish_entities, (def, false))
+            world.run_system_once_with(crate::setup::spawn_deposits, def)
     {
         warn!("Resource deposits failed: {e}");
     }
@@ -265,7 +268,7 @@ pub fn start_mission(world: &mut World, mission: MissionDefinition, entry: Missi
 }
 
 /// Tear down whatever is running and start the classic skirmish: the seed-42
-/// large map, a base and workers per player, and the built-in AI as player 1.
+/// large map, a base per player, and the built-in AI as the picked enemy.
 pub fn start_skirmish(world: &mut World) {
     info!("Starting skirmish");
     teardown_world(world);
@@ -293,8 +296,11 @@ pub fn start_skirmish(world: &mut World) {
         .iter()
         .find(|sp| sp.player == crate::LOCAL_PLAYER)
         .map(|sp| GridPos::new(sp.pos.0, sp.pos.1));
-    if let Err(e) = world.run_system_once_with(crate::setup::spawn_skirmish_entities, (def, true))
-    {
+    let spawn_points = def.spawn_points.clone();
+    if let Err(e) = world.run_system_once_with(crate::setup::spawn_deposits, def) {
+        warn!("Resource deposits failed: {e}");
+    }
+    if let Err(e) = world.run_system_once_with(crate::skirmish::spawn_bases, spawn_points) {
         warn!("Skirmish setup failed: {e}");
     }
     rebuild_world_visuals(world);
@@ -772,6 +778,7 @@ mod tests {
                 Visibility::Inherited,
             ))
             .id();
+        app.world_mut().init_resource::<crate::skirmish::SkirmishMenuOpen>();
         app.world_mut().run_system_once(update_campaign_menu).unwrap();
         app.world_mut().despawn(button);
     }
