@@ -294,6 +294,7 @@ pub fn build_voice_demo_mission() -> MissionDefinition {
             trigger: WaveTrigger::Immediate,
             units: mouse_units,
             ai_behavior: WaveAiBehavior::Idle,
+            eyes: None,
         }],
         objectives: vec![MissionObjective {
             id: "voice_demo".into(),

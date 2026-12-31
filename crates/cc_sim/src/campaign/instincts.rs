@@ -1,0 +1,291 @@
+//! What units do in a mission without being told: fight whatever comes near,
+//! keep off each other's toes, get their breath back, hunt, keep a lookout.
+//! Skirmish and the balance harness know none of this.
+
+use bevy::prelude::*;
+use std::collections::VecDeque;
+
+use cc_core::components::{
+    AttackMoveTarget, AttackTarget, Building, ChasingTarget, Dead, Gathering, Health, HoldPosition,
+    MoveTarget, Owner, Path, PatrolWaypoints, Position, UnitType, WaveMember,
+};
+use cc_core::coords::{GridPos, WorldPos};
+use cc_core::map::GameMap;
+use cc_core::math::{FIXED_ZERO, Fixed, approx_distance};
+use cc_core::terrain::{FactionId, TerrainType};
+
+use crate::pathfinding;
+use crate::resources::{MapResource, SimClock};
+
+use super::state::CampaignState;
+
+/// An idle unit goes for enemies this near (tiles).
+const GUARD_RADIUS: i32 = 6;
+/// Units nearer to each other than this (tiles) step apart, by at most `STEP`
+/// a tick.
+const ELBOW_ROOM: f32 = 0.75;
+const STEP: f32 = 0.06;
+/// Ticks without a scratch before the player's units start to recover, and
+/// how much of their health comes back a tick.
+const BREATHER_TICKS: u64 = 40;
+const RECOVERY: f32 = 0.004;
+/// Ticks in sight of a lookout before it gives the alarm.
+pub const ALARM_TICKS: u32 = 18;
+/// How near one must come to be seen among trees while standing still.
+const HIDDEN_RADIUS: i32 = 1;
+/// The mission counter of alarms given.
+const ALARMS: &str = "alarms";
+
+/// Goes for the nearest enemy, again and again (`WaveAiBehavior::Hunt`).
+#[derive(Component)]
+pub struct Hunting;
+
+/// Watches and calls the others instead of fighting (`EnemyWave::eyes`).
+#[derive(Component, Debug)]
+pub struct Lookout {
+    /// How far it sees, in tiles.
+    pub sight: u32,
+    /// How long it has had somebody in sight, in ticks.
+    pub noticed: u32,
+}
+
+/// When a unit was last hurt, and the health it had then.
+#[derive(Component)]
+pub struct Breather {
+    since: u64,
+    health: Fixed,
+}
+
+/// Send a unit to a tile: fighting whatever it meets, or only running.
+pub fn send(
+    commands: &mut Commands,
+    map: &GameMap,
+    unit: Entity,
+    from: GridPos,
+    to: GridPos,
+    player: u8,
+    fight: bool,
+) {
+    let mut unit = commands.entity(unit);
+    unit.remove::<(AttackTarget, ChasingTarget, AttackMoveTarget, PatrolWaypoints, HoldPosition)>();
+    if fight {
+        unit.insert(AttackMoveTarget { target: to });
+    }
+    if let Some(waypoints) = pathfinding::find_path(map, from, to, FactionId::for_player(player)) {
+        unit.insert(MoveTarget { target: WorldPos::from_grid(waypoints[0]) });
+        unit.insert(Path { waypoints: VecDeque::from(waypoints) });
+    }
+}
+
+fn square(tiles: i32) -> Fixed {
+    Fixed::from_num(tiles * tiles)
+}
+
+/// Units with nothing to do go for enemies near them. A lookout that has not
+/// noticed anybody is left alone: whether to jump it is the player's call.
+pub fn fight_back_system(
+    mut commands: Commands,
+    map: Res<MapResource>,
+    idle: Query<
+        (Entity, &Position, &Owner, Has<AttackMoveTarget>, Has<PatrolWaypoints>, Has<MoveTarget>),
+        (
+            With<UnitType>,
+            Without<Dead>,
+            Without<AttackTarget>,
+            Without<HoldPosition>,
+            Without<Gathering>,
+            Without<Lookout>,
+        ),
+    >,
+    others: Query<(&Position, &Owner), (With<UnitType>, Without<Dead>, Without<Lookout>)>,
+) {
+    for (unit, pos, owner, fighting, patrols, moving) in idle.iter() {
+        if moving && !patrols {
+            continue;
+        }
+        let nearest = others
+            .iter()
+            .filter(|(_, o)| o.player_id != owner.player_id)
+            .map(|(p, _)| (pos.world.distance_squared(p.world), p.world.to_grid()))
+            .filter(|(d, _)| *d <= square(GUARD_RADIUS))
+            .min_by_key(|(d, _)| *d);
+        match nearest {
+            Some((_, at)) => {
+                send(&mut commands, &map.map, unit, pos.world.to_grid(), at, owner.player_id, true);
+            }
+            // There. Without this it would stay on the attack for ever and run
+            // off after things far away.
+            None if fighting => {
+                commands.entity(unit).remove::<AttackMoveTarget>();
+            }
+            None => {}
+        }
+    }
+}
+
+/// Hunters without a target go for the nearest enemy unit or building.
+pub fn hunt_system(
+    mut commands: Commands,
+    map: Res<MapResource>,
+    hunters: Query<
+        (Entity, &Position, &Owner),
+        (With<Hunting>, Without<Dead>, Without<AttackTarget>, Without<MoveTarget>),
+    >,
+    prey: Query<(&Position, &Owner), (Or<(With<UnitType>, With<Building>)>, Without<Dead>)>,
+) {
+    for (unit, pos, owner) in hunters.iter() {
+        let nearest = prey
+            .iter()
+            .filter(|(_, o)| o.player_id != owner.player_id)
+            .map(|(p, _)| (pos.world.distance_squared(p.world), p.world.to_grid()))
+            .min_by_key(|(d, _)| *d);
+        if let Some((_, at)) = nearest {
+            send(&mut commands, &map.map, unit, pos.world.to_grid(), at, owner.player_id, true);
+        }
+    }
+}
+
+/// `SendWave` orders of this tick.
+pub fn wave_order_system(
+    mut commands: Commands,
+    map: Res<MapResource>,
+    mut campaign: ResMut<CampaignState>,
+    members: Query<(Entity, &WaveMember, &Position, &Owner), Without<Dead>>,
+) {
+    if campaign.wave_orders.is_empty() {
+        return;
+    }
+    for order in std::mem::take(&mut campaign.wave_orders) {
+        for (unit, member, pos, owner) in members.iter() {
+            if member.wave_id == order.wave {
+                commands.entity(unit).remove::<(Hunting, Lookout)>();
+                let from = pos.world.to_grid();
+                send(&mut commands, &map.map, unit, from, order.to, owner.player_id, order.fight);
+            }
+        }
+    }
+}
+
+/// Lookouts notice the player's units in their sight, and after a moment give
+/// the alarm: one alarm a wave, and all of the wave hunts. Among trees and
+/// standing still nobody is seen from afar.
+pub fn lookout_system(
+    mut commands: Commands,
+    map: Res<MapResource>,
+    mut campaign: ResMut<CampaignState>,
+    mut lookouts: Query<(Entity, &Position, &Owner, &WaveMember, &mut Lookout), Without<Dead>>,
+    others: Query<
+        (&Position, &Owner, Has<MoveTarget>, Has<AttackTarget>),
+        (With<UnitType>, Without<Dead>),
+    >,
+) {
+    let mut alarmed: Vec<String> = Vec::new();
+    for (_, pos, owner, member, mut lookout) in lookouts.iter_mut() {
+        let seen = others.iter().any(|(p, o, moving, fighting)| {
+            let trees = map.map.terrain_at(p.world.to_grid()) == Some(TerrainType::Forest);
+            let sight = if trees && !moving && !fighting {
+                HIDDEN_RADIUS
+            } else {
+                lookout.sight as i32
+            };
+            o.player_id != owner.player_id
+                && pos.world.distance_squared(p.world) <= square(sight)
+        });
+        let noticed = if seen { lookout.noticed + 1 } else { lookout.noticed.saturating_sub(1) };
+        if noticed != lookout.noticed {
+            lookout.noticed = noticed;
+        }
+        if noticed >= ALARM_TICKS && !alarmed.contains(&member.wave_id) {
+            alarmed.push(member.wave_id.clone());
+        }
+    }
+    for wave in alarmed {
+        *campaign.counters.entry(ALARMS.into()).or_insert(0) += 1;
+        for (unit, _, _, member, _) in lookouts.iter() {
+            if member.wave_id == wave {
+                commands
+                    .entity(unit)
+                    .remove::<(Lookout, PatrolWaypoints, MoveTarget, Path, HoldPosition)>()
+                    .insert(Hunting);
+            }
+        }
+    }
+}
+
+/// Units that stand in each other step apart, so that an army is seen as many
+/// and not as one.
+pub fn keep_apart_system(
+    map: Res<MapResource>,
+    mut units: Query<(Entity, &mut Position, &Owner), (With<UnitType>, Without<Dead>)>,
+) {
+    let at: Vec<(Entity, WorldPos, u8)> =
+        units.iter().map(|(e, p, o)| (e, p.world, o.player_id)).collect();
+    let room = Fixed::from_num(ELBOW_ROOM);
+    let step = Fixed::from_num(STEP);
+    for (i, &(unit, here, player)) in at.iter().enumerate() {
+        let (mut dx, mut dy) = (FIXED_ZERO, FIXED_ZERO);
+        for (j, &(_, there, _)) in at.iter().enumerate() {
+            if i == j {
+                continue;
+            }
+            let (x, y) = (here.x - there.x, here.y - there.y);
+            if x.abs() >= room || y.abs() >= room {
+                continue;
+            }
+            let apart = approx_distance(x, y);
+            if apart >= room {
+                continue;
+            }
+            if apart <= Fixed::from_num(0.01) {
+                // One on top of the other: each takes a direction of its own.
+                const WAYS: [(f32, f32); 5] =
+                    [(1.0, 0.2), (-0.8, 0.7), (0.3, -1.0), (-0.9, -0.5), (0.4, 0.9)];
+                let (x, y) = WAYS[i % WAYS.len()];
+                dx += Fixed::from_num(x);
+                dy += Fixed::from_num(y);
+            } else {
+                dx += x / apart;
+                dy += y / apart;
+            }
+        }
+        let length = approx_distance(dx, dy);
+        if length <= FIXED_ZERO {
+            continue;
+        }
+        let to = WorldPos::new(here.x + dx * step / length, here.y + dy * step / length);
+        let (from_tile, to_tile) = (here.to_grid(), to.to_grid());
+        let open = from_tile == to_tile
+            || map.map.is_passable_for(to_tile, FactionId::for_player(player))
+                && map.map.can_move_between(from_tile, to_tile);
+        if open && let Ok((_, mut pos, _)) = units.get_mut(unit) {
+            pos.world = to;
+        }
+    }
+}
+
+/// The player's units recover once nobody has hurt them for a while.
+pub fn recover_system(
+    mut commands: Commands,
+    clock: Res<SimClock>,
+    mut mine: Query<
+        (Entity, &Owner, &mut Health, Option<&mut Breather>),
+        (With<UnitType>, Without<Dead>),
+    >,
+) {
+    for (unit, owner, mut health, breather) in mine.iter_mut() {
+        if owner.player_id != 0 {
+            continue;
+        }
+        let Some(mut breather) = breather else {
+            commands.entity(unit).insert(Breather { since: clock.tick, health: health.current });
+            continue;
+        };
+        if health.current < breather.health {
+            breather.since = clock.tick;
+        } else if health.current < health.max && clock.tick >= breather.since + BREATHER_TICKS {
+            health.current =
+                (health.current + health.max * Fixed::from_num(RECOVERY)).min(health.max);
+        }
+        breather.health = health.current;
+    }
+}

@@ -1,19 +1,26 @@
 use bevy::ecs::message::Messages;
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
-use cc_core::components::{Dead, Health, HeroIdentity, Owner, Position, UnitType};
+use cc_core::commands::{CommandSource, GameCommand};
+use cc_core::components::{
+    Building, Dead, Health, HeroIdentity, Owner, Position, Selected, UnitType,
+};
+use cc_core::coords::GridPos;
 use cc_core::mission::{DialogueLine, MissionOutcome, TriggerAction, TriggerCondition};
 
-use crate::resources::SimClock;
+use crate::resources::{CommandQueue, QueuedCommand, SimClock};
 
 use super::mutator_state::MutatorState;
-use super::state::{CampaignPhase, CampaignState, MissionResult, count_hostile_units};
+use super::state::{CampaignPhase, CampaignState, MissionResult, WaveOrder, count_hostile_units};
 use super::wave_spawner::WaveTracker;
 
 /// Message: dialogue lines to display.
 #[derive(Message)]
 pub struct DialogueEvent {
     pub lines: Vec<DialogueLine>,
+    /// Hold the fight until these lines are over (`TriggerAction::Scene`).
+    pub hold: bool,
 }
 
 /// Message: a specific trigger has fired (for chaining).
@@ -35,10 +42,40 @@ pub struct ObjectiveCompleteEvent {
     pub objective_id: String,
 }
 
+/// Everything conditions ask about the world, as it is this tick.
+#[derive(SystemParam)]
+pub struct Facts<'w, 's> {
+    pub clock: Res<'w, SimClock>,
+    heroes: Query<
+        'w,
+        's,
+        (&'static HeroIdentity, &'static Position, &'static Health),
+    >,
+    units: Query<
+        'w,
+        's,
+        (&'static Owner, &'static Position, Has<Selected>),
+        (With<UnitType>, Without<Dead>),
+    >,
+    buildings: Query<'w, 's, &'static Position, (With<Building>, Without<Dead>)>,
+    waves: Res<'w, WaveTracker>,
+}
+
+impl Facts<'_, '_> {
+    fn enemies(&self, campaign: &CampaignState) -> u32 {
+        count_hostile_units(self.units.iter().map(|(owner, ..)| (owner, false)))
+            + self.waves.on_their_way(campaign)
+    }
+}
+
+fn near(a: GridPos, b: GridPos, radius: i32) -> bool {
+    (a.x - b.x).abs() <= radius && (a.y - b.y).abs() <= radius
+}
+
 /// System: evaluate all scripted triggers each tick during a mission.
 /// Runs after combat (to see Dead markers) and before cleanup (entities still exist).
 pub fn trigger_check_system(
-    clock: Res<SimClock>,
+    facts: Facts,
     mut campaign: ResMut<CampaignState>,
     mut mutator_state: ResMut<MutatorState>,
     mut dialogue_writer: MessageWriter<DialogueEvent>,
@@ -46,9 +83,6 @@ pub fn trigger_check_system(
     mut objective_writer: MessageWriter<ObjectiveCompleteEvent>,
     // Optional so sim-only worlds without a client runner still tick.
     mut script_writer: Option<ResMut<Messages<ScriptEffectEvent>>>,
-    heroes: Query<(&HeroIdentity, &Position, &Owner, &Health, Has<Dead>)>,
-    enemies: Query<(&Owner, Has<Dead>), With<UnitType>>,
-    wave_tracker: Res<WaveTracker>,
 ) {
     if campaign.phase != CampaignPhase::InMission {
         return;
@@ -59,8 +93,6 @@ pub fn trigger_check_system(
         return;
     };
 
-    let living_enemies = count_hostile_units(enemies.iter());
-
     // Collect triggers to fire this tick
     let mut triggers_to_fire: Vec<String> = Vec::new();
 
@@ -70,14 +102,7 @@ pub fn trigger_check_system(
             continue;
         }
 
-        if evaluate_condition(
-            &trigger.condition,
-            clock.tick,
-            &campaign,
-            &heroes,
-            living_enemies,
-            &wave_tracker,
-        ) {
+        if holds(&trigger.condition, &campaign, &facts) {
             triggers_to_fire.push(trigger.id.clone());
         }
     }
@@ -95,24 +120,15 @@ pub fn trigger_check_system(
             objectives: Vec::new(),
             forward: Vec::new(),
         };
-        sink.apply(&trigger.actions, &mission, &|c, campaign| {
-            evaluate_condition(
-                c,
-                clock.tick,
-                campaign,
-                &heroes,
-                living_enemies,
-                &wave_tracker,
-            )
-        });
+        sink.apply(&trigger.actions, &mission, &|c, campaign| holds(c, campaign, &facts));
         let ActionSink {
             dialogues,
             objectives,
             forward,
             ..
         } = sink;
-        for lines in dialogues {
-            dialogue_writer.write(DialogueEvent { lines });
+        for event in dialogues {
+            dialogue_writer.write(event);
         }
         for objective_id in objectives {
             objective_writer.write(ObjectiveCompleteEvent { objective_id });
@@ -123,6 +139,7 @@ pub fn trigger_check_system(
             writer.write(ScriptEffectEvent { effects: forward });
         }
 
+        campaign.fired_at.insert(trigger_id.clone(), facts.clock.tick);
         // Mark trigger as fired
         if trigger.once {
             campaign.fired_triggers.insert(trigger_id.clone());
@@ -137,7 +154,7 @@ pub fn trigger_check_system(
 struct ActionSink<'a> {
     campaign: &'a mut CampaignState,
     mutator_state: &'a mut MutatorState,
-    dialogues: Vec<Vec<DialogueLine>>,
+    dialogues: Vec<DialogueEvent>,
     objectives: Vec<String>,
     /// Presentation effects for the client, in order.
     forward: Vec<TriggerAction>,
@@ -155,18 +172,26 @@ impl ActionSink<'_> {
                 continue;
             }
             match action {
-                TriggerAction::ShowDialogue(indices) => {
+                TriggerAction::ShowDialogue(indices) | TriggerAction::Scene(indices) => {
                     let lines: Vec<DialogueLine> = indices
                         .iter()
                         .filter_map(|&idx| mission.dialogue.get(idx).cloned())
                         .collect();
                     if !lines.is_empty() {
-                        self.dialogues.push(lines);
+                        let hold = matches!(action, TriggerAction::Scene(_));
+                        self.dialogues.push(DialogueEvent { lines, hold });
                     }
                 }
                 TriggerAction::SpawnWave(wave_id) => {
                     // Mark wave as pending spawn — actual spawning handled by mission loader
                     self.campaign.spawned_waves.insert(wave_id.clone());
+                }
+                TriggerAction::SendWave { wave, to, fight } => {
+                    self.campaign.wave_orders.push(WaveOrder {
+                        wave: wave.clone(),
+                        to: *to,
+                        fight: *fight,
+                    });
                 }
                 TriggerAction::CompleteObjective(obj_id) => {
                     self.objectives.push(obj_id.clone());
@@ -220,15 +245,9 @@ pub fn end_mission(campaign: &mut CampaignState, result: MissionOutcome, reason:
     campaign.phase = CampaignPhase::Debriefing;
 }
 
-/// Recursively evaluate a trigger condition.
-fn evaluate_condition(
-    condition: &TriggerCondition,
-    tick: u64,
-    campaign: &CampaignState,
-    heroes: &Query<(&HeroIdentity, &Position, &Owner, &Health, Has<Dead>)>,
-    living_enemies: u32,
-    wave_tracker: &WaveTracker,
-) -> bool {
+/// Whether a condition holds right now.
+fn holds(condition: &TriggerCondition, campaign: &CampaignState, facts: &Facts) -> bool {
+    let tick = facts.clock.tick;
     match condition {
         TriggerCondition::AtTick(t) => tick == *t,
 
@@ -236,26 +255,21 @@ fn evaluate_condition(
             hero,
             position,
             radius,
-        } => {
-            for (identity, pos, _owner, _health, _is_dead) in heroes.iter() {
-                if identity.hero_id == *hero {
-                    let grid = pos.world.to_grid();
-                    let dx = (grid.x - position.x).abs();
-                    let dy = (grid.y - position.y).abs();
-                    return dx <= *radius && dy <= *radius;
-                }
-            }
-            false
-        }
+        } => facts
+            .heroes
+            .iter()
+            .find(|(identity, ..)| identity.hero_id == *hero)
+            .is_some_and(|(_, pos, _)| near(pos.world.to_grid(), *position, *radius)),
 
         TriggerCondition::EnemyKillCount(target) => campaign.enemy_kill_count >= *target,
 
-        TriggerCondition::AllEnemiesDead => living_enemies == 0,
+        TriggerCondition::AllEnemiesDead => facts.enemies(campaign) == 0,
 
         TriggerCondition::WaveEliminated(wave_id) => {
             // Use WaveTracker for accurate counts (wave_tracking_system already
             // processed dead entities and decremented alive counts).
-            wave_tracker
+            facts
+                .waves
                 .waves
                 .get(wave_id)
                 .is_some_and(|(total, alive)| *total > 0 && *alive == 0)
@@ -265,35 +279,28 @@ fn evaluate_condition(
 
         TriggerCondition::TriggerFired(trigger_id) => campaign.fired_triggers.contains(trigger_id),
 
-        TriggerCondition::All(conditions) => conditions
-            .iter()
-            .all(|c| evaluate_condition(c, tick, campaign, heroes, living_enemies, wave_tracker)),
+        TriggerCondition::All(conditions) => conditions.iter().all(|c| holds(c, campaign, facts)),
 
-        TriggerCondition::Any(conditions) => conditions
-            .iter()
-            .any(|c| evaluate_condition(c, tick, campaign, heroes, living_enemies, wave_tracker)),
+        TriggerCondition::Any(conditions) => conditions.iter().any(|c| holds(c, campaign, facts)),
 
-        TriggerCondition::HeroHpBelow { hero, percentage } => {
-            for (identity, _pos, _owner, health, _is_dead) in heroes.iter() {
-                if identity.hero_id == *hero {
-                    let hp_pct = if health.max > cc_core::math::Fixed::ZERO {
-                        (health.current * cc_core::math::Fixed::from_num(100)) / health.max
-                    } else {
-                        cc_core::math::Fixed::ZERO
-                    };
-                    return hp_pct < cc_core::math::Fixed::from_num(*percentage);
-                }
-            }
-            false
-        }
+        TriggerCondition::HeroHpBelow { hero, percentage } => facts
+            .heroes
+            .iter()
+            .find(|(identity, ..)| identity.hero_id == *hero)
+            .is_some_and(|(_, _, health)| {
+                let hp_pct = if health.max > cc_core::math::Fixed::ZERO {
+                    (health.current * cc_core::math::Fixed::from_num(100)) / health.max
+                } else {
+                    cc_core::math::Fixed::ZERO
+                };
+                hp_pct < cc_core::math::Fixed::from_num(*percentage)
+            }),
 
         TriggerCondition::PersistentFlag(flag) => campaign.persistent.has_flag(flag),
 
         TriggerCondition::HazardLevel { .. } => false, // TODO: implement hazard level tracking
         TriggerCondition::Always => true,
-        TriggerCondition::Not(inner) => {
-            !evaluate_condition(inner, tick, campaign, heroes, living_enemies, wave_tracker)
-        }
+        TriggerCondition::Not(inner) => !holds(inner, campaign, facts),
         TriggerCondition::Counter { name, op, value } => {
             op.compare(campaign.counters.get(name).copied().unwrap_or(0), *value)
         }
@@ -312,6 +319,75 @@ fn evaluate_condition(
                 && tick >= *offset_ticks
                 && (tick - *offset_ticks).is_multiple_of(*interval_ticks)
         }
+
+        TriggerCondition::AfterTrigger { id, ticks } => {
+            campaign.fired_at.get(id).is_some_and(|at| tick >= at + ticks)
+        }
+        TriggerCondition::UnitsAt {
+            player,
+            position,
+            radius,
+            at_least,
+        } => {
+            let there = facts.units.iter().filter(|(owner, pos, _)| {
+                owner.player_id == *player && near(pos.world.to_grid(), *position, *radius)
+            });
+            there.count() >= *at_least as usize
+        }
+        TriggerCondition::UnitsAlive { player, op, value } => {
+            let alive = facts.units.iter().filter(|(owner, ..)| owner.player_id == *player);
+            op.compare(alive.count() as i64, *value)
+        }
+        TriggerCondition::Selected(at_least) => {
+            let mine = facts.units.iter().filter(|(owner, _, picked)| *picked && owner.player_id == 0);
+            mine.count() >= *at_least as usize
+        }
+        TriggerCondition::OrderedInWords => {
+            campaign.counters.get(WORD_ORDERS).is_some_and(|n| *n > 0)
+        }
+        TriggerCondition::BuildingAt(tile) => {
+            facts.buildings.iter().any(|pos| pos.world.to_grid() == *tile)
+        }
+    }
+}
+
+/// The mission counter of orders given in words, spoken or typed.
+const WORD_ORDERS: &str = "orders.words";
+
+/// System: count orders given in words before the command system takes them.
+pub fn word_order_system(queue: Res<CommandQueue>, mut campaign: ResMut<CampaignState>) {
+    let words = |c: &QueuedCommand| {
+        c.source == CommandSource::VoiceCommand
+            && !matches!(c.command, GameCommand::Select { .. } | GameCommand::Deselect)
+    };
+    let n = queue.commands.iter().filter(|c| words(c)).count() as i64;
+    if n > 0 {
+        *campaign.counters.entry(WORD_ORDERS.into()).or_insert(0) += n;
+    }
+}
+
+/// System: move the goal line on. A step shows once its `when` holds and is
+/// done when `done` holds; one that is done before it could show is passed
+/// over.
+pub fn guide_system(facts: Facts, mut campaign: ResMut<CampaignState>) {
+    if campaign.phase != CampaignPhase::InMission {
+        return;
+    }
+    let Some(mission) = campaign.current_mission.clone() else {
+        return;
+    };
+    while let Some(step) = mission.guide.get(campaign.guide_step) {
+        if !campaign.guide_shown {
+            if !holds(&step.when, &campaign, &facts) {
+                return;
+            }
+            campaign.guide_shown = true;
+        }
+        if !holds(&step.done, &campaign, &facts) {
+            return;
+        }
+        campaign.guide_step += 1;
+        campaign.guide_shown = false;
     }
 }
 

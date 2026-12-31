@@ -1,3 +1,4 @@
+pub mod instincts;
 pub mod mutator_state;
 pub mod mutator_systems;
 pub mod script_store;
@@ -7,7 +8,7 @@ pub mod wave_spawner;
 
 use bevy::prelude::*;
 
-use crate::systems::cleanup_system;
+use crate::systems::{cleanup_system, command_system};
 
 /// Campaign plugin — registers resources, messages, and systems for mission play.
 pub struct CampaignPlugin;
@@ -33,6 +34,7 @@ impl Plugin for CampaignPlugin {
                     wave_spawner::wave_tracking_system,
                     triggers::trigger_check_system,
                     wave_spawner::wave_spawner_system,
+                    triggers::guide_system,
                     state::mission_objective_system,
                     mutator_systems::environmental_hazard_system,
                     mutator_systems::wind_displacement_system,
@@ -41,7 +43,34 @@ impl Plugin for CampaignPlugin {
                 )
                     .chain()
                     .after(cleanup_system::cleanup_system)
-                    .run_if(crate::systems::game_is_playing),
+                    .run_if(crate::systems::sim_advances),
+            )
+            .add_systems(
+                FixedUpdate,
+                (
+                    instincts::wave_order_system,
+                    instincts::lookout_system,
+                    instincts::fight_back_system,
+                    instincts::hunt_system,
+                    instincts::keep_apart_system,
+                    instincts::recover_system,
+                )
+                    .chain()
+                    .after(mutator_systems::mutator_tick_system)
+                    .run_if(crate::systems::sim_advances)
+                    .run_if(in_mission),
+            )
+            .add_systems(
+                FixedUpdate,
+                triggers::word_order_system
+                    .before(command_system::process_commands)
+                    .run_if(crate::systems::sim_advances)
+                    .run_if(in_mission),
             );
     }
+}
+
+/// Run condition: a mission is being played (not a skirmish).
+fn in_mission(campaign: Res<state::CampaignState>) -> bool {
+    campaign.phase == state::CampaignPhase::InMission
 }

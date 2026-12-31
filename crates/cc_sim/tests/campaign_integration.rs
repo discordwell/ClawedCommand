@@ -178,6 +178,7 @@ fn test_mission() -> MissionDefinition {
                 player_id: 1,
             }],
             ai_behavior: WaveAiBehavior::Idle,
+            eyes: None,
         }],
         objectives: vec![
             MissionObjective {
@@ -1353,6 +1354,7 @@ fn wave_test_mission() -> MissionDefinition {
                     },
                 ],
                 ai_behavior: WaveAiBehavior::Idle,
+                eyes: None,
             },
             EnemyWave {
                 wave_id: "tick_wave".into(),
@@ -1363,6 +1365,7 @@ fn wave_test_mission() -> MissionDefinition {
                     player_id: 1,
                 }],
                 ai_behavior: WaveAiBehavior::Defend,
+                eyes: None,
             },
             EnemyWave {
                 wave_id: "trigger_wave".into(),
@@ -1373,6 +1376,7 @@ fn wave_test_mission() -> MissionDefinition {
                     player_id: 1,
                 }],
                 ai_behavior: WaveAiBehavior::Idle,
+                eyes: None,
             },
         ],
         objectives: vec![MissionObjective {
