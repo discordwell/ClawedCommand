@@ -5,8 +5,7 @@
 
 Reads tools/asset_pipeline/originals/{buildings,portraits}/ and writes the same
 names to assets/. A building is drawn about 100 pixels wide, so its frame is 256
-pixels here and 1024 there; the four-frame sheets shrink with it. Needs Pillow
-and pngquant.
+pixels here and 1024 there. Needs Pillow and pngquant.
 """
 
 import subprocess
@@ -59,7 +58,14 @@ def make(job: tuple[Path, Path, float]) -> tuple[int, int]:
 def main() -> int:
     for name, out_dir, factor in JOBS:
         out_dir.mkdir(parents=True, exist_ok=True)
-        jobs = [(f, out_dir / f.name, factor) for f in sorted((ORIGINALS / name).glob("*.png"))]
+        # The *_ambient and *_construct sheets are other drawings of the same
+        # buildings, cut badly. The game shows the still pictures.
+        files = sorted(
+            f
+            for f in (ORIGINALS / name).glob("*.png")
+            if not f.stem.endswith(("_ambient", "_construct"))
+        )
+        jobs = [(f, out_dir / f.name, factor) for f in files]
         with ProcessPoolExecutor(max_workers=4) as pool:
             sizes = list(pool.map(make, jobs))
         before, after = (sum(s[i] for s in sizes) for i in (0, 1))

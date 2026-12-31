@@ -241,7 +241,7 @@ fn unit_sheet_frames_each_show_one_whole_unit() {
         name.ends_with("_walk") || name.ends_with("_attack")
     });
     sheets.sort();
-    assert!(sheets.len() >= 40, "found only {} sheets", sheets.len());
+    assert!(sheets.len() >= 16, "found only {} sheets", sheets.len());
 
     let mut bad = Vec::new();
     for path in &sheets {

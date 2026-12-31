@@ -19,7 +19,9 @@ use cc_core::terrain::{ELEVATION_PIXEL_OFFSET, TerrainType};
 use cc_sim::resources::MapResource;
 
 use super::MapVisual;
+use super::detail::{Detail, Level};
 use super::mesh::hash;
+use super::scatter_sheet::{CELL_PIXELS, USED};
 
 const SHEET: &str = "sprites/terrain/scatter.png";
 const COLUMNS: f32 = 8.0;
@@ -32,6 +34,13 @@ const FOOT: Vec2 = Vec2::new(0.5, 0.875);
 const HIDES: f32 = 20.0;
 /// Behind every unit; the vertices carry their own depth.
 const SCATTER_Z: f32 = -5.0;
+
+/// Marks the drawings of small things among the map's.
+#[derive(Component)]
+pub struct Scatter;
+
+/// Share of the trees left when a computer cannot draw them all.
+const SPARSE: f32 = 0.4;
 
 /// A cell of the sheet: column, row.
 type Picture = (u8, u8);
@@ -65,7 +74,7 @@ struct Thing {
 
 /// Choose what stands on every tile. The middle of a tile stays free: that is
 /// where units walk and stand.
-fn choose(map: &GameMap, taken: &[GridPos]) -> Vec<Thing> {
+fn choose(map: &GameMap, taken: &[GridPos], share: f32) -> Vec<Thing> {
     let mut things = Vec::new();
     for y in 0..map.height as i32 {
         for x in 0..map.width as i32 {
@@ -164,6 +173,9 @@ fn choose(map: &GameMap, taken: &[GridPos]) -> Vec<Thing> {
             }
         }
     }
+    if share < 1.0 {
+        things.retain(|t| hash((t.at.x * 8.0) as i32, (t.at.y * 8.0) as i32, 160) < share);
+    }
     things.sort_by(|a, b| (a.at.x + a.at.y).total_cmp(&(b.at.x + b.at.y)));
     things
 }
@@ -180,9 +192,15 @@ fn mesh<'a>(things: impl Iterator<Item = &'a Thing>, lower_part: bool) -> Mesh {
         );
         // The same depth a unit at this place has (`depth_z`).
         let z = (thing.at.x + thing.at.y) * 0.01 - SCATTER_Z;
-        let from = if lower_part { (FOOT.y - HIDES / size).max(0.0) } else { 0.0 };
+        // Only the used part of the cell: empty pixels cost as much as full ones.
+        let used = USED[thing.picture.1 as usize][thing.picture.0 as usize];
+        let [left, mut top, right, bottom] =
+            [used.0, used.1, used.2, used.3].map(|p| f32::from(p) / CELL_PIXELS);
+        if lower_part {
+            top = top.max(FOOT.y - HIDES / size);
+        }
         let first = positions.len() as u32;
-        for (u, v) in [(0.0, from), (1.0, from), (1.0, 1.0), (0.0, 1.0)] {
+        for (u, v) in [(left, top), (right, top), (right, bottom), (left, bottom)] {
             positions.push([foot.x + (u - FOOT.x) * size, foot.y - (v - FOOT.y) * size, z]);
             uvs.push([(f32::from(thing.picture.0) + u) / COLUMNS, (f32::from(thing.picture.1) + v) / ROWS]);
             colours.push([thing.tint, thing.tint, thing.tint, 1.0]);
@@ -203,9 +221,11 @@ pub fn spawn_scatter(
     taken: Query<&GridCell, Or<(With<ResourceDeposit>, With<Building>)>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
+    detail: Res<Detail>,
 ) {
+    let share = if detail.level == Level::Sparse { SPARSE } else { 1.0 };
     let taken: Vec<GridPos> = taken.iter().map(|cell| cell.pos).collect();
-    let things = choose(&map_res.map, &taken);
+    let things = choose(&map_res.map, &taken, share);
     let sheet: Handle<Image> = server.load(SHEET);
     for (lower_part, alpha_mode) in [(false, AlphaMode2d::Blend), (true, AlphaMode2d::Mask(0.6))] {
         let shown = things.iter().filter(|t| !lower_part || t.tall);
@@ -214,6 +234,7 @@ pub fn spawn_scatter(
         }
         commands.spawn((
             MapVisual,
+            Scatter,
             Mesh2d(meshes.add(mesh(shown, lower_part))),
             MeshMaterial2d(materials.add(ColorMaterial {
                 alpha_mode,

@@ -92,7 +92,7 @@
         ),
         (
             text: "Tell them: \"take the ruins\"",
-            hint: "Press Enter, type it, press Enter",
+            hint: "Click Tell them (or press Enter), and type it",
             when: AfterTrigger(id: "tell", ticks: 15),
             done: Any([OrderedInWords, UnitsAt(player: 0, position: (x: 32, y: 15), radius: 4, at_least: 4), WaveEliminated("ruins")]),
             mark: Some(Pos((x: 32, y: 15))),

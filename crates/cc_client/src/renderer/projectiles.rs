@@ -6,14 +6,16 @@ use cc_core::math::FIXED_ZERO;
 use super::ground::relief::height_at;
 use cc_sim::resources::MapResource;
 
-use crate::renderer::projectile_assets::{ProjectileSprites, kind_color, kind_size, kind_to_index};
+use crate::renderer::projectile_assets::{ProjectileSprites, kind_size, kind_to_index};
+
+/// Shots fly at the height of the bodies they come from, in map pixels.
+pub const SHOT_HEIGHT: f32 = 20.0;
 
 /// Marker for projectile sprites (distinguishes from unit sprites).
 #[derive(Component)]
 pub struct ProjectileSprite;
 
-/// Attach a visual sprite to projectile entities that don't have one yet.
-/// Uses per-kind color, size, and optionally a sprite image.
+/// Give every shot its picture.
 pub fn spawn_projectile_sprites(
     mut commands: Commands,
     proj_sprites: Option<Res<ProjectileSprites>>,
@@ -22,24 +24,16 @@ pub fn spawn_projectile_sprites(
         (With<Projectile>, Without<ProjectileSprite>),
     >,
 ) {
+    let Some(sprites) = proj_sprites else {
+        return;
+    };
     for (entity, proj_kind) in projectiles.iter() {
         let kind = proj_kind.copied().unwrap_or_default();
-        let color = kind_color(kind);
-        let size = kind_size(kind);
-
-        let mut sprite = Sprite {
-            color,
-            custom_size: Some(size),
+        let sprite = Sprite {
+            image: sprites.sprites[kind_to_index(kind)].clone(),
+            custom_size: Some(kind_size(kind)),
             ..default()
         };
-
-        // Use art sprite if available
-        if let Some(ref sprites) = proj_sprites {
-            sprite.image = sprites.sprites[kind_to_index(kind)].clone();
-            // When using a sprite image, don't override custom_size for art-loaded
-            // sprites — keep custom_size so the tint color works as overlay
-        }
-
         commands
             .entity(entity)
             .insert((ProjectileSprite, sprite, Transform::default()));
@@ -56,7 +50,7 @@ pub fn sync_projectile_sprites(
         let screen = world_to_screen(pos.world);
         let elevation_offset = height_at(&map_res.map, pos.world);
         transform.translation.x = screen.x;
-        transform.translation.y = -screen.y + elevation_offset;
+        transform.translation.y = SHOT_HEIGHT - screen.y + elevation_offset;
         // Projectiles render above units
         transform.translation.z = depth_z(pos.world) + 0.5;
 
@@ -64,10 +58,9 @@ pub fn sync_projectile_sprites(
         if vel.dx != FIXED_ZERO || vel.dy != FIXED_ZERO {
             let vx: f32 = vel.dx.to_num();
             let vy: f32 = vel.dy.to_num();
-            // Isometric projection: screen_x = (dx + dy), screen_y = (dy - dx) / 2
-            // Y is negated for screen coords
-            let screen_vx = vx + vy;
-            let screen_vy = -(vy - vx) * 0.5;
+            // As world_to_screen projects, with y up.
+            let screen_vx = vx - vy;
+            let screen_vy = -(vx + vy) * 0.5;
             let angle = screen_vy.atan2(screen_vx);
             transform.rotation = Quat::from_rotation_z(angle);
         }

@@ -10,7 +10,7 @@ use bevy::prelude::*;
 
 use cc_core::commands::{CommandSource, EntityId, GameCommand};
 use cc_core::components::{
-    AttackStats, AttackType, AttackTypeMarker, Building, Dead, Gathering, Health, HeroIdentity,
+    AttackStats, AttackType, AttackTypeMarker, Building, Dead, Gathering, Health, HeroIdentity, Look,
     Owner, Position, ProductionQueue, Projectile, ProjectileKind, Selected, UnderConstruction,
     UnitKind, UnitType,
 };
@@ -29,7 +29,7 @@ use crate::explore::ExploreState;
 use crate::input::InputMode;
 use crate::renderer::fog::FogOfWar;
 use crate::ui::briefing::BriefingTypewriter;
-use crate::ui::debrief::{DebriefState, skips_debrief};
+use crate::ui::debrief::skips_debrief;
 use crate::ui::dialogue::DialogueState;
 use crate::ui::pause_menu::PauseMenuOpen;
 
@@ -118,10 +118,15 @@ fn spoken_orders(mut sounds: Sounds, mut outcomes: MessageReader<cc_voice::event
 
 // ------------------------------------------------------------------ units answer
 
-type Unit = (&'static UnitType, Option<&'static HeroIdentity>);
+type Unit = (&'static UnitType, Option<&'static HeroIdentity>, Option<&'static Look>);
 
-fn animal((unit, hero): (&UnitType, Option<&HeroIdentity>)) -> Animal {
-    Animal::of(unit.kind, hero.map(|h| h.hero_id))
+/// Who it is to the eye, whatever the simulation makes it fight like.
+fn animal((unit, hero, look): (&UnitType, Option<&HeroIdentity>, Option<&Look>)) -> Animal {
+    match look {
+        Some(Look::FeralMonkey | Look::FeralBruiser | Look::PackLeader) => Animal::Monkey,
+        Some(Look::As(kind)) => Animal::of(*kind, None),
+        None => Animal::of(unit.kind, hero.map(|h| h.hero_id)),
+    }
 }
 
 fn selection(
@@ -163,7 +168,7 @@ fn orders(
         }
         let answers = |ids: &[EntityId]| {
             let found = |id: &EntityId| units.get(Entity::try_from_bits(id.0)?).ok();
-            let unit = ids.iter().filter_map(found).max_by_key(|(_, hero)| hero.is_some())?;
+            let unit = ids.iter().filter_map(found).max_by_key(|(_, hero, _)| hero.is_some())?;
             Some(Sound::Accept(animal(unit)))
         };
         let sound = match &order.command {
@@ -331,18 +336,14 @@ fn blows(
 fn deaths(
     mut sounds: Sounds,
     ears: Ears,
-    campaign: Res<CampaignState>,
-    units: Query<(Unit, &Position, &Owner), Added<Dead>>,
+    units: Query<(Unit, &Position), Added<Dead>>,
     buildings: Query<&Position, (Added<Dead>, With<Building>)>,
 ) {
-    let prologue = campaign.current_mission.as_ref().is_some_and(|m| m.id == "prologue");
-    for (unit, pos, owner) in &units {
+    for (unit, pos) in &units {
         if ears.fogged(pos.world) {
             continue;
         }
-        // The feral monkeys of the prologue are cats to the simulation.
-        let animal = if prologue && owner.player_id != LOCAL_PLAYER { Animal::Monkey } else { animal(unit) };
-        sounds.write(PlaySound::new(Sound::Death(animal)).at(drawn_at(pos.world)));
+        sounds.write(PlaySound::new(Sound::Death(animal(unit))).at(drawn_at(pos.world)));
     }
     for pos in &buildings {
         if !ears.fogged(pos.world) {
@@ -546,17 +547,15 @@ fn bubbles(
     }
 }
 
-/// Briefings and debriefs, typed by a machine.
+/// Briefings, typed by a machine.
 fn typing(
     mut sounds: Sounds,
     time: Res<Time<Real>>,
     briefing: Res<BriefingTypewriter>,
-    debrief: Res<DebriefState>,
-    mut was: Local<(usize, usize)>,
+    mut was: Local<usize>,
 ) {
-    let now = (briefing.chars_revealed, debrief.chars_revealed);
-    let typed = |now: usize, was: usize| now > was && !skipped(now - was, &time);
-    if typed(now.0, was.0) || typed(now.1, was.1) {
+    let now = briefing.letters();
+    if now > *was && !skipped(now - *was, &time) {
         sounds.write(PlaySound::new(Sound::Letter));
     }
     *was = now;

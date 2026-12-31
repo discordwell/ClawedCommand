@@ -1219,12 +1219,12 @@ pub struct HeroIdentity {
     pub mission_critical: bool,
 }
 
-/// A hero of the player's who has fallen in a mission. She takes no orders and
-/// no harm, and gets up again once a friend stands by her and no enemy does.
+/// A hero of the player's who has fallen in a mission: takes no orders and no
+/// harm, and gets up again once a friend stands by and no enemy does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]
 pub struct Downed {
-    /// Ticks of help she still needs.
+    /// Ticks of help still needed.
     pub help_needed: u32,
 }
 
@@ -1233,6 +1233,22 @@ pub struct Downed {
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]
 pub struct GroupPace(pub Fixed);
+
+/// What a unit looks like and is called, when that is not its kind. A mission
+/// dresses the units it has as somebody else: the ferals of the prologue fight
+/// like Nuisances and Chonks, but they are monkeys. Changes nothing in a fight.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]
+pub enum Look {
+    /// Thin, with a circuit board for a club.
+    FeralMonkey,
+    /// Large, in a torn hoodie, with a pipe wrench.
+    FeralBruiser,
+    /// Old and scarred, with a car antenna for a spear.
+    PackLeader,
+    /// Another kind's picture and name.
+    As(UnitKind),
+}
 
 /// Marks an entity as belonging to a specific enemy wave (for WaveEliminated tracking).
 #[derive(Debug, Clone)]

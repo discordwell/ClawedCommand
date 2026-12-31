@@ -1,13 +1,10 @@
-pub mod ability_bar;
 pub mod act_title_card;
 pub mod briefing;
 pub mod build_menu;
-pub mod building_info;
 pub mod campaign_menu;
 pub mod campaign_save;
 pub mod cinematic;
 pub mod command_line;
-pub mod command_card;
 pub mod debrief;
 pub mod dialogue;
 pub mod goals;
@@ -16,7 +13,7 @@ pub mod notifications;
 pub mod pause_menu;
 pub mod portraits;
 pub mod resource_bar;
-pub mod unit_info;
+pub mod unit_panel;
 pub mod world_map;
 
 // Agent-dependent UI modules — need cc_agent crate
@@ -62,11 +59,8 @@ impl Plugin for UiPlugin {
                 Startup,
                 (
                     resource_bar::spawn_resource_bar,
-                    build_menu::spawn_build_menu,
-                    building_info::spawn_building_info,
-                    unit_info::spawn_unit_info,
-                    command_card::spawn_command_card,
-                    ability_bar::spawn_ability_bar,
+                    build_menu::spawn_placement_hint,
+                    unit_panel::spawn_unit_panel,
                     notifications::spawn_notifications,
                     dialogue::spawn_dialogue,
                     goals::spawn_goals,
@@ -84,9 +78,9 @@ impl Plugin for UiPlugin {
                 Update,
                 (
                     resource_bar::update_resource_bar,
-                    build_menu::update_build_menu,
-                    building_info::update_building_info,
-                    unit_info::update_unit_info,
+                    build_menu::update_placement_hint,
+                    unit_panel::update_unit_panel,
+                    unit_panel::update_order_buttons,
                     notifications::update_notifications,
                     dialogue::dialogue_event_reader,
                     briefing::update_briefing,
@@ -168,11 +162,10 @@ impl Plugin for UiPlugin {
 /// HUD systems that read keys and clicks as game orders; the pause menu
 /// holds them while it is open (see [`pause_menu::GameHotkeys`]).
 pub fn add_hud_input_systems(app: &mut App) {
-    app.add_systems(
+    app.init_resource::<unit_panel::ShownKinds>().add_systems(
         Update,
         (
-            command_card::update_command_card,
-            ability_bar::update_ability_bar,
+            unit_panel::click_unit_panel.after(crate::input::orders::update_order_card),
             dialogue::update_dialogue,
         )
             .in_set(pause_menu::GameHotkeys),

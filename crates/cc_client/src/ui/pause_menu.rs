@@ -186,9 +186,13 @@ pub fn pause_menu_toggle(
 }
 
 /// Run condition: game input (hotkeys, mouse orders) is live only while the
-/// pause menu is closed.
-pub fn pause_menu_closed(open: Option<Res<PauseMenuOpen>>) -> bool {
-    !open.is_some_and(|open| open.0)
+/// pause menu is closed and no screen covers the map. Without the second, the
+/// click that closes a briefing took the selection from the army behind it.
+pub fn pause_menu_closed(
+    open: Option<Res<PauseMenuOpen>>,
+    campaign: Option<Res<CampaignState>>,
+) -> bool {
+    !open.is_some_and(|open| open.0) && campaign.is_none_or(|c| is_playing(&c))
 }
 
 /// Open the menu and pause the game, as Esc does ("pause" by voice).
@@ -282,11 +286,7 @@ pub fn hud_visibility(
         &mut Node,
         Or<(
             With<super::resource_bar::ResourceBarRoot>,
-            With<super::build_menu::BuildMenuRoot>,
-            With<super::command_card::CommandCardRoot>,
-            With<super::ability_bar::AbilityBarRoot>,
-            With<super::unit_info::UnitInfoRoot>,
-            With<super::building_info::BuildingInfoRoot>,
+            With<super::unit_panel::UnitPanelRoot>,
             With<MinimapNode>,
             With<super::dialogue::DialogueRoot>,
         )>,
@@ -297,11 +297,7 @@ pub fn hud_visibility(
             With<super::agent_chat::AgentChatRoot>,
             Without<MinimapNode>,
             Without<super::resource_bar::ResourceBarRoot>,
-            Without<super::build_menu::BuildMenuRoot>,
-            Without<super::command_card::CommandCardRoot>,
-            Without<super::ability_bar::AbilityBarRoot>,
-            Without<super::unit_info::UnitInfoRoot>,
-            Without<super::building_info::BuildingInfoRoot>,
+            Without<super::unit_panel::UnitPanelRoot>,
             Without<super::dialogue::DialogueRoot>,
         ),
     >,
@@ -584,10 +580,8 @@ mod tests {
 
     /// The native app plus the HUD systems that read keys and clicks, wired
     /// the way UiPlugin wires them, a selected TheBox and a selected hisser.
-    fn hud_app() -> (App, Entity) {
-        use cc_core::components::{
-            AbilitySlots, Building, BuildingKind, Owner, Producer, Selected, UnitKind, UnitType,
-        };
+    fn hud_app() -> App {
+        use cc_core::components::{Building, BuildingKind, Owner, Producer, Selected};
         let mut app = native_app();
         app.add_plugins(AssetPlugin::default())
             .init_resource::<crate::ui::dialogue::DialogueState>()
@@ -603,18 +597,7 @@ mod tests {
             Producer,
             Selected,
         ));
-        let hisser = world
-            .spawn((
-                UnitType {
-                    kind: UnitKind::Hisser,
-                },
-                Owner { player_id: 0 },
-                AbilitySlots::from_abilities(cc_core::abilities::unit_abilities(UnitKind::Hisser)),
-                Selected,
-            ))
-            .id();
-        world.spawn((super::super::ability_bar::AbilityBarRoot, Node::default()));
-        (app, hisser)
+        app
     }
 
     fn queued(app: &mut App) -> Vec<cc_core::commands::GameCommand> {
@@ -629,13 +612,13 @@ mod tests {
         .collect()
     }
 
-    /// Regression (lifecycle verifier): HUD hotkeys, ability-bar clicks and
+    /// Regression (lifecycle verifier): HUD hotkeys, order button clicks and
     /// the dialogue's Space acted under the pause menu, so orders queued
     /// while PAUSED ran on resume and dialogue moved on behind the menu.
     #[test]
     fn hud_input_under_the_pause_menu_issues_no_orders() {
         use cc_core::commands::GameCommand;
-        let (mut app, _) = hud_app();
+        let mut app = hud_app();
         app.world_mut()
             .resource_mut::<crate::ui::dialogue::DialogueState>()
             .push_lines(&["One.", "Two."].map(|text| cc_core::mission::DialogueLine {
@@ -651,11 +634,11 @@ mod tests {
         assert!(app.world().resource::<PauseMenuOpen>().0, "menu open");
         queued(&mut app);
 
-        for key in [KeyCode::KeyQ, KeyCode::KeyA, KeyCode::Space] {
+        for key in [KeyCode::KeyQ, KeyCode::KeyG, KeyCode::Space] {
             tap(&mut app, key);
         }
         app.world_mut().spawn((
-            super::super::ability_bar::AbilityButton { slot: 0 },
+            super::super::unit_panel::OrderButton(0),
             Interaction::Pressed,
         ));
         app.world_mut().run_schedule(Update);
@@ -664,7 +647,7 @@ mod tests {
         assert_eq!(
             *app.world().resource::<InputMode>(),
             InputMode::Normal,
-            "A armed attack-move under the menu"
+            "G armed attack-move under the menu"
         );
         assert_eq!(
             app.world()
@@ -674,15 +657,16 @@ mod tests {
             "Space moved the dialogue under the menu"
         );
 
-        // Control: with the menu closed the same keys act.
+        // Control: with the menu closed the same keys act, and once. (Regression: the
+        // command card and the keyboard handler both listened for Q, so one press
+        // trained two units.)
         tap(&mut app, KeyCode::Escape);
         tap(&mut app, KeyCode::KeyQ);
-        assert!(
-            queued(&mut app)
-                .iter()
-                .any(|c| matches!(c, GameCommand::TrainUnit { .. })),
-            "Q trains with the menu closed"
-        );
+        let trained = queued(&mut app)
+            .iter()
+            .filter(|c| matches!(c, GameCommand::TrainUnit { .. }))
+            .count();
+        assert_eq!(trained, 1, "one press of Q trains one unit");
     }
 
     /// The menu's dimmed backdrop takes the pointer, so a click on a menu

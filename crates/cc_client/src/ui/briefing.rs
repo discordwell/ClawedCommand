@@ -24,7 +24,8 @@ pub struct BriefingTypewriter {
 }
 
 impl BriefingTypewriter {
-    fn letters(&self) -> usize {
+    /// How many letters have appeared.
+    pub fn letters(&self) -> usize {
         let all = self.full_text.chars().count();
         if self.complete { all } else { all.min((self.shown_for * LETTERS_A_SECOND) as usize) }
     }
@@ -55,7 +56,7 @@ pub enum BriefingLine {
 #[derive(Component)]
 pub struct BriefingRest;
 
-/// Marker for the START button.
+/// Marker for the BEGIN MISSION button.
 #[derive(Component)]
 pub struct BriefingStartButton;
 
@@ -110,7 +111,7 @@ pub fn spawn_briefing(mut commands: Commands) {
                 Spawn((BriefingLine::Goals, kit::label("", 15.0, kit::GOLD))),
                 Spawn((
                     Node { align_self: AlignSelf::Center, ..default() },
-                    children![kit::button(BriefingStartButton, "START", kit::MAIN)],
+                    children![kit::button(BriefingStartButton, "BEGIN MISSION", kit::MAIN)],
                 )),
             )),
         ));

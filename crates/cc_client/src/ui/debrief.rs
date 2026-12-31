@@ -338,7 +338,7 @@ pub fn debrief_interaction(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cc_core::mission::MissionDefinition;
+    use cc_core::mission::{MissionDefinition, NextMission};
 
     fn ended(result: MissionResult, next_on_failure: Option<NextMission>) -> CampaignState {
         let mut campaign = CampaignState::default();

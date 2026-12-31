@@ -136,11 +136,13 @@ fn build_scene_1() -> MissionDefinition {
             kind: UnitKind::Wardenmother,
             position: GridPos::new(18, 15),
             player_id: 3,
+            look: None,
         },
         UnitSpawn {
             kind: UnitKind::CorvusRex,
             position: GridPos::new(22, 15),
             player_id: 1,
+            look: None,
         },
     ];
 
@@ -346,11 +348,13 @@ fn build_scene_2() -> MissionDefinition {
             kind: UnitKind::MechCommander,
             position: GridPos::new(18, 15),
             player_id: 0,
+            look: None,
         },
         UnitSpawn {
             kind: UnitKind::WarrenMarshal,
             position: GridPos::new(22, 15),
             player_id: 2,
+            look: None,
         },
     ];
 
@@ -550,11 +554,13 @@ fn build_scene_3() -> MissionDefinition {
             kind: UnitKind::JunkyardKing,
             position: GridPos::new(18, 15),
             player_id: 5,
+            look: None,
         },
         UnitSpawn {
             kind: UnitKind::MurkCommander,
             position: GridPos::new(22, 15),
             player_id: 4,
+            look: None,
         },
     ];
 
