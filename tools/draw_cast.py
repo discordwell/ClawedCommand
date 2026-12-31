@@ -387,6 +387,281 @@ def jab():
     ]
 
 
+# --------------------------------------------------------- the other heroes
+
+STEEL = ("#2f353d", "#5d6873", "#96a3ae")
+BRONZE = ("#43321c", "#7f6236", "#b8955a")
+SLATE = ("#25222e", "#4a4557", "#7b7590")
+CALICO = ("#c9b79a", "#f1e6d2", "#fffaf0")
+MOUSE = ("#7d7a74", "#b3aea6", "#d9d5cd")
+
+HEADS = {
+    "patches": ([(85, 55), (455, 90), (450, 190), (425, 290), (412, 335), (345, 385), (245, 412), (165, 398), (132, 350), (130, 300), (85, 290)], False),
+    "felix_nine": ([(122, 96), (165, 98), (208, 128), (300, 130), (352, 122), (388, 118), (386, 165), (372, 205), (366, 262), (330, 290), (292, 312), (255, 332), (228, 340), (198, 326), (168, 300), (140, 275), (90, 285), (90, 240), (140, 235), (138, 185), (126, 135)], False),
+    "thimble": ([(180, 45), (250, 32), (345, 45), (372, 100), (376, 140), (425, 110), (468, 150), (462, 215), (432, 252), (398, 262), (392, 292), (360, 312), (318, 335), (280, 345), (245, 365), (215, 392), (185, 372), (163, 330), (150, 300), (156, 252), (118, 236), (86, 180), (92, 120), (150, 104), (168, 118)], True),
+    "mother_granite": ([(0, 0), (512, 0), (512, 262), (440, 300), (352, 334), (300, 354), (240, 368), (180, 362), (110, 332), (0, 292)], False),
+    "rex_solstice": ([(0, 0), (512, 0), (512, 262), (420, 300), (352, 345), (300, 372), (230, 388), (165, 372), (110, 332), (0, 262)], False),
+}
+
+
+def head_of(slug, x, y, w):
+    cut, white = HEADS[slug]
+    return picture(portrait_head(slug, cut, white), x, y, w, mirror=True)
+
+
+def patched(d, colors, spots, seed=1, angle=100):
+    """Calico: big patches of other fur on a light coat."""
+    s, b, li = colors
+    marks = grain(d, s, li, angle, seed)
+    for pts, coat in spots:
+        p = blob([(*q, 1.6) for q in pts], seed + 3, 3.4)
+        marks += fill(p, coat[1]) + f'<g opacity="0.8">{grain(p, coat[0], coat[2], angle, seed + 4)}</g>'
+    return cel(d, s, b, li, inside=marks)
+
+
+GINGER = ("#b05a1c", "#e08a32", "#f4b566")
+SOOT = ("#2b2422", "#4a403c", "#6e625c")
+
+
+def patches():
+    coat = CALICO
+    tail_d = blob([(48, 88), (38, 92), (26, 88), (20, 76), (22, 60), (16, 57), (11, 68), (12, 86), (22, 100), (40, 103), (52, 98)], 3, 4)
+    tail = patched(tail_d, coat, [([(10, 54), (26, 54), (24, 72), (10, 74)], SOOT), ([(18, 88), (32, 86), (34, 104), (20, 104)], GINGER)], 3, 200)
+
+    def leg(x, y, seed, spot):
+        thigh = blob([(x - 7, y - 4), (x + 6, y - 4), (x + 8, y + 7, 1), (x + 4, y + 15), (x - 5, y + 15), (x - 8, y + 7, 1.2)], seed, 4)
+        foot = blob([(x - 6, y + 14), (x + 2, y + 11), (x + 11, y + 15), (x + 13, y + 20), (x + 3, y + 22), (x - 6, y + 21)], seed)
+        return patched(thigh, coat, [([(x - 9, y - 6), (x + 9, y - 6), (x + 6, y + 6), (x - 8, y + 9)], spot)], seed) + cel(foot, *coat) + line(f"M{x + 5},{y + 20}l0.8,-3M{x + 9},{y + 19.6}l0.6,-2.6", 1.2)
+
+    torso = blob([(48, 60), (62, 55), (77, 58), (82, 70), (82, 86, 1), (77, 97, 1.6), (64, 100, 1.8), (52, 97, 1.4), (46, 85, 1), (45, 71)], 4, 4.2)
+    body = patched(torso, coat, [([(42, 56), (57, 56), (59, 72), (50, 84), (42, 82)], GINGER), ([(74, 66), (86, 64), (86, 92), (76, 94)], SOOT)], 5)
+    # A scout's strap with a radio, and nothing else to weigh her down.
+    body += line("M50,60L80,90", 5.4) + line("M50,60L80,90", 3, "#4b5560")
+    body += cel("M69,83L80,80L83,91L72,94Z", *STEEL, (1.2, -1.2), 1.5) + ellipse(76, 87, 2.6, 2.6, "#5fe6ff", 1.1)
+
+    def arm(pts, seed, hand, spot):
+        d = blob(pts, seed, 4)
+        paw = blob([(hand[0] - 5.4, hand[1]), (hand[0], hand[1] - 5), (hand[0] + 5.4, hand[1]), (hand[0], hand[1] + 5)], seed)
+        x, y = pts[0]
+        return patched(d, coat, [([(x - 8, y - 4), (x + 12, y - 4), (x + 10, y + 12), (x - 9, y + 12)], spot)], seed) + cel(paw, *coat) + line(f"M{hand[0] - 1},{hand[1] + 4}l0.4,-3M{hand[0] + 2.4},{hand[1] + 3.6}l0.2,-2.8", 1.1)
+
+    near = arm([(45, 62), (52, 63), (53, 74), (49, 85), (42, 88), (37, 83), (39, 72)], 11, (44, 89), SOOT)
+    far = arm([(77, 62), (84, 62), (92, 70), (99, 74), (97, 81), (89, 81), (80, 74)], 12, (98, 77), GINGER)
+    claws = "".join(swoosh(f"M{96 + k * 7},{42 + k * 3}Q{122 + k * 3},{56 + k * 5} {102 + k * 6},{92 + k * 2}", "#8fe9ff", width=4) for k in range(3))
+    head = head_of("patches", 26, -4, 80)
+    return [
+        Part("tail", (50, 95), tail, "body"),
+        Part("far_leg", (73, 92), leg(73, 92, 21, SOOT)),
+        Part("near_leg", (55, 93), leg(55, 93, 22, GINGER)),
+        Part("body", (64, 97), body),
+        Part("far_arm", (80, 65), far, "body"),
+        Part("head", (66, 60), head, "body"),
+        Part("near_arm", (48, 65), near, "body"),
+        Part("spark", (100, 70), claws, "", glow=True),
+        Part("spark2", (100, 70), burst(116, 74, 9, "#8fe9ff"), "", glow=True),
+    ]
+
+
+def plate(d, metal, shift=(2.2, -2.2), inside=""):
+    return cel(d, *metal, shift=shift, stroke=1.9, inside=inside)
+
+
+def lamp(x, y, w, h, color, rot=0):
+    return f'<g transform="rotate({rot} {x} {y})">' + fill(f"M{x - w / 2},{y - h / 2}h{w}v{h}h{-w}Z", color, 1.3) + fill(f"M{x - w / 4},{y - h / 4}h{w / 2}v{h / 2}h{-w / 2}Z", "#ffffff") + "</g>"
+
+
+def suit_leg(x, y, metal, light):
+    """A powered boot and shin."""
+    out = plate(f"M{x - 8},{y - 8}L{x + 8},{y - 8}L{x + 9},{y + 4}L{x - 9},{y + 4}Z", metal)
+    out += plate(f"M{x - 9},{y + 2}L{x + 9},{y + 2}L{x + 11},{y + 14}L{x + 17},{y + 18}L{x + 17},{y + 23}L{x - 11},{y + 23}L{x - 11},{y + 12}Z", metal)
+    out += line(f"M{x - 10},{y + 18}L{x + 16},{y + 18.6}", 1.5) + lamp(x + 1, y + 9, 5, 4, light)
+    return out
+
+
+def suit_body(metal, light, wide=0):
+    """Chest, waist and shoulder yoke of a powered suit."""
+    w = wide
+    out = plate(f"M{46 - w},82L{84 + w},82L{80 + w},99L{50 - w},99Z", (metal[0], metal[0], metal[1]))
+    out += plate(f"M{40 - w},58L{52 - w},50L{80 + w},50L{90 + w},58L{88 + w},78L{76 + w},88L{54 - w},88L{42 - w},78Z", metal)
+    out += line(f"M{42 - w},70L{56},74L{76},74L{89 + w},69M56,74L58,88M76,74L74,88", 1.7)
+    for x, y in ((48 - w, 63), (84 + w, 63), (60, 80), (72, 80), (54 - w, 96), (76 + w, 96)):
+        out += ellipse(x, y, 1.5, 1.5, metal[0]) + ellipse(x + 0.4, y - 0.4, 0.7, 0.7, metal[2])
+    out += line(f"M{52 - w},51L{60},58L{72},58L{80 + w},51", 1.5) + line(f"M{44 - w},60L{50 - w},54", 1.6, "#ffffff").replace("/>", ' opacity="0.45"/>')
+    out += lamp(66, 80.5, 9, 5, light) + line(f"M{50 - w},93L{80 + w},93", 1.5)
+    return out
+
+
+def suit_arm(shoulder, hand, metal, r=11):
+    """Round shoulder plate, elbow, gauntlet."""
+    (x, y), (hx, hy) = shoulder, hand
+    mx, my = (x + hx) / 2, (y + hy) / 2
+    out = line(f"M{x},{y}L{hx},{hy}", 14) + line(f"M{x},{y}L{hx},{hy}", 10, metal[0])
+    out += plate("M" + "L".join(f"{mx + dx},{my + dy}" for dx, dy in ((-7, -5), (6, -6), (8, 5), (-6, 7))) + "Z", metal)
+    out += plate("M" + "L".join(f"{hx + dx},{hy + dy}" for dx, dy in ((-7, -7), (6, -8), (9, 1), (5, 8), (-6, 8), (-9, 1))) + "Z", metal)
+    out += line(f"M{hx - 7},{hy + 1}L{hx + 7},{hy}M{hx - 2},{hy + 2}l0,5M{hx + 2.4},{hy + 2}l0,5", 1.4)
+    out += plate("M" + "L".join(f"{x + dx * r / 11},{y + dy * r / 11}" for dx, dy in ((-11, 2), (-9, -8), (0, -12), (9, -8), (11, 2), (6, 8), (-7, 8))) + "Z", metal)
+    return out + line(f"M{x - 9 * r / 11},{y + 1}L{x + 9 * r / 11},{y + 1}", 1.6)
+
+
+def felix_nine():
+    blue = "#38c8ff"
+    pack = plate("M30,32L46,24L88,24L102,32L100,62L32,62Z", STEEL) + plate("M22,40L34,34L36,58L24,60Z", STEEL) + lamp(29, 47, 5, 8, blue)
+    pack += line("M38,26L30,4", 4.2) + line("M38,26L30,4", 1.8, "#9aa6b0") + ellipse(30, 4, 2.4, 2.4, "#ff5a4a", 1.4)
+    # The left arm is dead: it hangs, with a cable out.
+    near = suit_arm((38, 62), (32, 92), STEEL, 13) + line("M36,78q-9,3 -5,9", 3.4) + line("M36,78q-9,3 -5,9", 1.5, "#e0a03c")
+    gun = plate("M88,70L112,64L116,78L92,86Z", STEEL) + plate("M110,61L122,58.6L126,76L114,80Z", STEEL) + ellipse(123.6, 67.6, 3.6, 7.2, "#123049", 1.6, -13) + ellipse(124, 67.6, 2, 4.6, blue, 0, -13)
+    far = gun + suit_arm((88, 58), (94, 76), STEEL, 11) + lamp(104, 73.4, 7, 4, blue, -14)
+    collar = plate("M44,58Q66,72 88,56L90,64Q66,82 42,66Z", STEEL) + line("M50,65Q66,74 83,62.6", 2.4, blue)
+    blast = burst(136, 63, 13, "#5fdcff") + ellipse(136, 63, 4, 4, "#fff")
+    return [
+        Part("tail", (66, 60), pack, "body"),
+        Part("far_leg", (77, 92), suit_leg(77, 91, STEEL, blue)),
+        Part("near_leg", (53, 93), suit_leg(53, 93, STEEL, blue)),
+        Part("body", (65, 97), suit_body(STEEL, blue, 2)),
+        Part("far_arm", (88, 58), far, "body"),
+        Part("head", (66, 58), head_of("felix_nine", 36, 2, 62) + collar, "body"),
+        Part("near_arm", (38, 62), near, "body"),
+        Part("spark", (122, 68), blast, "far_arm", glow=True),
+        Part("spark2", (122, 68), burst(134, 64, 8, "#5fdcff"), "far_arm", glow=True),
+    ]
+
+
+def recoil():
+    """A gun arm: aim, fire, kick back, settle."""
+    return [
+        Pose({"far_arm": (4, -2, 0), "body": (2, 0, 0)}, at_x=-6),
+        Pose({"far_arm": (-2, -5, 0), "body": (-4, -2, 0), "head": (2, 0, 0), "tail": (0, -1, 0)}, {"spark"}, at_x=-10),
+        Pose({"far_arm": (-8, -8, -1), "body": (-7, -4, 0.5), "head": (4, 0, 0), "tail": (0, -2, 0)}, {"spark2"}, at_x=-10),
+        Pose({"far_arm": (-3, -3, 0), "body": (-2, -1, 0), "head": (1, 0, 0)}, at_x=-6),
+    ]
+
+
+def thimble():
+    coat = OLIVE
+    tail = line("M50,98C34,110 16,108 12,94C10,86 16,80 20,84", 6) + line("M50,98C34,110 16,108 12,94C10,86 16,80 20,84", 3, "#d39a8a")
+
+    def leg(x, y, seed):
+        shin = blob([(x - 5, y), (x + 5, y), (x + 5, y + 14), (x - 5, y + 14)], seed)
+        foot = blob([(x - 6, y + 13), (x + 2, y + 11), (x + 12, y + 15), (x + 15, y + 20), (x + 3, y + 22), (x - 6, y + 21)], seed)
+        return cel(shin, *MOUSE) + cel(foot, "#a5695c", "#d39a8a", "#ebbdae")
+
+    # The coat is three sizes too big: it nearly hides the feet.
+    body = cel("M48,56L62,52L78,55L86,72L92,106L82,109L78,105L70,110L62,106L54,110L46,106L38,107L42,76Z", *coat, inside=line("M44,80l-2,24M54,84l-1,22M80,82l5,22", 1.4, coat[0]))
+    body += cel("M60,54L74,54L72,74L66,82L60,72Z", *MOUSE, stroke=1.3) + cel("M48,56L60,53L66,80L58,76L48,68Z", *coat) + cel("M76,54L84,60L84,70L74,78L66,80Z", *coat)
+    body += line("M66,80L67,107", 1.7) + line("M43,88Q66,95 88,86", 5) + line("M43,88Q66,95 88,86", 2.6, "#7a4a26") + cel("M63,87.6h8v7h-8Z", "#8c6a24", "#e0ba62", None, (1, -1), 1.3)
+    body += ellipse(76, 64, 2, 2, "#f0cd62", 1) + ellipse(80, 68, 1.8, 1.8, "#e8635a", 1)
+
+    def sleeve(pts, seed, hand):
+        paw = blob([(hand[0] - 5, hand[1]), (hand[0], hand[1] - 5), (hand[0] + 5, hand[1]), (hand[0], hand[1] + 5)], seed)
+        return cel(paw, "#a5695c", "#d39a8a", "#ebbdae") + cel(blob(pts, seed), *coat)
+
+    near = sleeve([(44, 60), (53, 60), (55, 74), (52, 88), (42, 91), (34, 85), (38, 72)], 11, (43, 92)) + line("M35,83L51,87", 1.6, "#f0cd62")
+    needle = line("M92,84L124,40", 5.2) + line("M92,84L124,40", 2.8, "#c3ced6") + line("M93.4,82.6L124,40", 1, "#ffffff") + line("M88,77L100,86", 5) + line("M88,77L100,86", 2.6, "#d8b25a")
+    far = needle + sleeve([(78, 60), (86, 62), (94, 72), (97, 80), (90, 86), (82, 80), (78, 72)], 12, (96, 82))
+    slash = swoosh("M112,18Q138,46 118,86", "#f4f7ff", width=5)
+    return [
+        Part("tail", (50, 98), tail, "body"),
+        Part("far_leg", (74, 94), leg(73, 92, 21)),
+        Part("near_leg", (57, 95), leg(56, 93, 22)),
+        Part("body", (65, 100), body),
+        Part("far_arm", (82, 64), far, "body"),
+        Part("head", (68, 58), head_of("thimble", 25, -14, 84), "body"),
+        Part("near_arm", (48, 64), near, "body"),
+        Part("spark", (100, 70), slash, "", glow=True),
+        Part("spark2", (100, 70), burst(126, 70, 9, "#ffe08a"), "", glow=True),
+    ]
+
+
+def mother_granite():
+    amber = "#ffb03a"
+    near = suit_arm((32, 62), (30, 94), BRONZE, 15) + lamp(32, 60, 7, 5, amber)
+    haft = line("M88,104L112,36", 7) + line("M88,104L112,36", 3.6, "#8a6238")
+    maul = haft + plate("M94,16L124,26L118,46L88,36Z", ("#3b3a3c", "#76757a", "#aeb0b6")) + line("M100,18L94,38M118,24L112,44", 1.7) + lamp(106, 31, 7, 7, amber, 18)
+    far = maul + suit_arm((98, 60), (100, 82), BRONZE, 13)
+    boom = burst(120, 92, 14, "#ffb648")
+    return [
+        Part("tail", (66, 60), plate("M26,44L46,34L90,34L108,44L104,74L30,74Z", BRONZE), "body"),
+        Part("far_leg", (80, 92), suit_leg(80, 91, BRONZE, amber)),
+        Part("near_leg", (50, 93), suit_leg(50, 93, BRONZE, amber)),
+        Part("body", (65, 97), suit_body(BRONZE, amber, 7)),
+        Part("far_arm", (98, 60), far, "body"),
+        Part("head", (66, 60), head_of("mother_granite", 22, -8, 88), "body"),
+        Part("near_arm", (32, 62), near, "body"),
+        Part("spark", (100, 70), swoosh("M104,2Q142,28 128,80", "#ffd9a0", width=6), "", glow=True),
+        Part("spark2", (100, 70), boom, "", glow=True),
+    ]
+
+
+def pound():
+    low = {"body": (9, -2, 1), "near_arm": (20, 0, 0), "head": (-6, 0, 1), "near_leg": (6, -3, 0), "far_leg": (-8, 0, 0)}
+    return [
+        Pose({"body": (-8, -4, 0), "far_arm": (-30, 0, -8), "near_arm": (-10, 0, 0), "head": (5, 0, 0)}, at_x=-6),
+        Pose({**low, "far_arm": (34, -6, 2)}, {"spark"}, at_x=-14),
+        Pose({**low, "far_arm": (44, -8, 3)}, {"spark2"}, at_x=-14),
+        Pose({"body": (2, -1, 0), "far_arm": (10, 0, 0), "near_arm": (6, 0, 0)}, at_x=-8),
+    ]
+
+
+CROW = ("#17151d", "#2f2b3b", "#565069")
+
+
+def rex_solstice():
+    violet = "#b48cff"
+
+    def wing(root, side, seed):
+        """Three rows of feathers fanned from the shoulder."""
+        import math
+
+        x, y = root
+        out = ""
+        for row, (ln, wd, n, tone) in enumerate(((52, 9, 7, CROW), (36, 8, 6, CROW), (22, 7, 5, SLATE))):
+            for k in range(n):
+                a = math.radians(-58 + k * 118 / (n - 1)) if side > 0 else math.radians(238 - k * 118 / (n - 1))
+                q = ln * (1 - 0.055 * k)
+                ex, ey = x + math.cos(a) * q, y + math.sin(a) * q
+                px, py = -math.sin(a) * wd / 2, math.cos(a) * wd / 2
+                mx, my = x + math.cos(a) * q * 0.7, y + math.sin(a) * q * 0.7
+                d = f"M{x + px * 0.4:.1f},{y + py * 0.4:.1f}L{mx + px:.1f},{my + py:.1f}L{ex:.1f},{ey:.1f}L{mx - px:.1f},{my - py:.1f}L{x - px * 0.4:.1f},{y - py * 0.4:.1f}Z"
+                out += cel(d, *tone, shift=(1.2, -1.4), stroke=1.4)
+        r = 9
+        out += plate("M" + "L".join(f"{x + dx},{y + dy}" for dx, dy in ((-r, 3), (-r, -6), (0, -r - 2), (r, -6), (r, 3), (0, r))) + "Z", SLATE) + lamp(x, y - 1, 6, 5, violet)
+        return out
+
+    def talon(x, y):
+        return line(f"M{x},{y - 6}L{x + 1},{y + 10}", 8) + line(f"M{x},{y - 6}L{x + 1},{y + 10}", 4.6, "#6a6275") + line(f"M{x + 1},{y + 10}l-7,8M{x + 1},{y + 10}l3,10M{x + 1},{y + 10}l11,7", 5) + line(f"M{x + 1},{y + 10}l-7,8M{x + 1},{y + 10}l3,10M{x + 1},{y + 10}l11,7", 2.2, "#a79fb4")
+
+    fan = "".join(cel(f"M{58 + k * 3},88L{44 + k * 7},112L{51 + k * 7},116L{64 + k * 2},92Z", *CROW, shift=(1, -1), stroke=1.4) for k in range(5))
+    torso = blob([(48, 60), (64, 54), (80, 58), (86, 72), (80, 90, 2), (66, 100, 2.6), (54, 92, 2), (46, 76)], 5, 4)
+    body = fan + fur(torso, CROW, 6, 95) + plate("M48,58L64,64L82,56L86,70L76,84L66,88L56,84L46,72Z", SLATE) + lamp(66, 75, 8, 6, violet) + line("M48,68L58,72L56,84M84,68L74,72L76,84", 1.6)
+    bolt = burst(122, 56, 12, "#c7a4ff")
+    return [
+        Part("near_wing", (46, 58), wing((44, 58), -1, 2), "body"),
+        Part("far_wing", (86, 56), wing((87, 56), 1, 3), "body"),
+        Part("far_leg", (74, 88), talon(74, 92), "body"),
+        Part("near_leg", (60, 90), talon(59, 94), "body"),
+        Part("body", (65, 80), body),
+        Part("head", (66, 56), head_of("rex_solstice", 31, -4, 72), "body"),
+        Part("spark", (100, 70), bolt, "", glow=True),
+        Part("spark2", (100, 70), burst(126, 58, 8, "#c7a4ff"), "", glow=True),
+    ]
+
+
+def flap():
+    out = []
+    for up, rise in ((-26, 1), (4, -2), (30, -4), (6, -1)):
+        out.append(Pose({"near_wing": (-up, 0, 0), "far_wing": (up, 0, 0), "body": (6, 0, rise), "head": (-4, 0, 0), "near_leg": (20, 0, -2), "far_leg": (20, 0, -2)}))
+    return out
+
+
+def swoop():
+    return [
+        Pose({"near_wing": (34, 0, 0), "far_wing": (-34, 0, 0), "body": (-6, -4, -3), "near_leg": (6, 0, 0), "far_leg": (6, 0, 0)}, at_x=-6),
+        Pose({"near_wing": (-24, 0, 0), "far_wing": (24, 0, 0), "body": (14, -2, 2), "head": (-6, 1, 0), "near_leg": (-30, 2, -4), "far_leg": (-34, 2, -4)}, {"spark"}, at_x=-10),
+        Pose({"near_wing": (-30, 0, 0), "far_wing": (30, 0, 0), "body": (12, -2, 2), "head": (-6, 0, 0), "near_leg": (-26, 2, -4), "far_leg": (-28, 2, -4)}, {"spark2"}, at_x=-10),
+        Pose({"near_wing": (4, 0, 0), "far_wing": (-4, 0, 0), "body": (3, 0, 0)}, at_x=-4),
+    ]
+
+
 def write(folder, slug, parts, walk, attack, size):
     folder = ROOT / "assets/sprites" / folder
     folder.mkdir(parents=True, exist_ok=True)
@@ -398,6 +673,11 @@ def write(folder, slug, parts, walk, attack, size):
 def main() -> int:
     cast = {
         "kelpie": lambda: ("heroes", kelpie(), biped_walk(), thrust(), 0.84),
+        "patches": lambda: ("heroes", patches(), biped_walk(), thrust(), 0.78),
+        "felix_nine": lambda: ("heroes", felix_nine(), biped_walk(), recoil(), 0.92),
+        "thimble": lambda: ("heroes", thimble(), biped_walk(), pound(), 0.78),
+        "mother_granite": lambda: ("heroes", mother_granite(), biped_walk(), pound(), 0.85),
+        "rex_solstice": lambda: ("heroes", rex_solstice(), flap(), swoop(), 0.92),
         "feral_monkey": lambda: ("looks", monkey(APE, board_club, 40, 0.86), lope(), smash(), 0.78),
         "feral_bruiser": lambda: ("looks", monkey(APE, pipe_wrench, 60, 1.12, outfit="hoodie"), lope(), smash(), 0.86),
         "pack_leader": lambda: ("looks", monkey(OLD_APE, antenna_spear, 80, 1.25, True, True, "chief"), lope(), jab(), 0.92),
