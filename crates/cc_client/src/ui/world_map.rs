@@ -646,7 +646,6 @@ mod tests {
             .add_plugins(bevy::camera::CameraPlugin)
             .init_asset::<Mesh>()
             .add_plugins(bevy::text::TextPlugin)
-            .add_plugins(bevy::picking::DefaultPickingPlugins)
             .add_plugins(bevy::ui::UiPlugin)
             .init_resource::<CampaignState>()
             .init_resource::<PendingMissionRequest>()

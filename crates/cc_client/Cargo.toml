@@ -9,6 +9,8 @@ native = ["dep:cc_agent", "dep:cc_voice", "dep:image"]
 wasm-agent = ["dep:cc_agent"]
 # The 3D rendering experiment in examples/.
 poc_3d = ["bevy/3d"]
+# The sprite viewer in examples/.
+unit_viewer = ["bevy/bevy_picking", "bevy/ui_picking", "bevy/experimental_bevy_ui_widgets"]
 
 [dependencies]
 cc_core = { path = "../cc_core", features = ["bevy"] }
@@ -25,6 +27,10 @@ image = { version = "0.25", default-features = false, features = ["png"], option
 [dev-dependencies]
 # Reads glyph coverage of the bundled UI font in tests.
 ttf-parser = "0.25"
+
+[[example]]
+name = "unit_viewer"
+required-features = ["unit_viewer"]
 
 [[example]]
 name = "poc_3d"

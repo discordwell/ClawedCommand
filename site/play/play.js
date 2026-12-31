@@ -1,6 +1,8 @@
 // Starts the game and gives it what only a page has: loading progress, sound
 // and the browser's speech recognition.
 
+import { touchAsMouse } from './touch.js';
+
 const bar = document.querySelector('#bar i');
 const statusLine = document.getElementById('status');
 const loading = document.getElementById('loading');
@@ -45,6 +47,7 @@ function webgl2() {
 }
 
 let game = null;
+touchAsMouse(canvas);
 
 async function start() {
   if (!webgl2()) {
@@ -59,18 +62,21 @@ async function start() {
 
 /** Lift the curtain once the game has drawn and its first pictures are in. */
 function curtain() {
-  if (game?.cc_get_loading_progress) {
-    const part = game.cc_get_loading_progress();
-    progress(0.75 + 0.25 * part, 'Loading');
-    if (part >= 1) {
-      loading.classList.add('gone');
-      setTimeout(() => loading.remove(), 500);
-      canvas.focus();
-      performance.mark('cc-playable');
-      return;
-    }
+  let part = 0;
+  try {
+    part = game?.cc_get_loading_progress() ?? 0;
+  } catch {
+    // The program is here but has not started yet.
   }
-  requestAnimationFrame(curtain);
+  if (part > 0) progress(0.75 + 0.25 * part, 'Loading');
+  if (part < 1) {
+    requestAnimationFrame(curtain);
+    return;
+  }
+  loading.classList.add('gone');
+  setTimeout(() => loading.remove(), 500);
+  canvas.focus();
+  performance.mark('cc-playable');
 }
 
 // winit leaves its start function by throwing; that one is not a failure.
