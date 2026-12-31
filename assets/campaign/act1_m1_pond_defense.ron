@@ -76,7 +76,7 @@
     guide: [
         (
             text: "Go to the North Pond",
-            hint: "Right-click beside it",
+            hint: "Right-click the arrow",
             done: Any([UnitsAt(player: 0, position: (x: 15, y: 11), radius: 5, at_least: 5), TriggerFired("raid1")]),
             mark: Some(Pos((x: 16, y: 12))),
         ),
