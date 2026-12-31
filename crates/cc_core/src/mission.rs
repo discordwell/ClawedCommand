@@ -23,6 +23,10 @@ pub struct MissionDefinition {
     pub mission_index: u32,
     /// Map configuration.
     pub map: MissionMap,
+    /// What this mission calls spots on its map, for orders in words ("hold
+    /// the lily pond"). Ponds, ruins, woods and bridges are found without.
+    #[serde(default)]
+    pub places: Vec<NamedPlace>,
     /// Player starting setup.
     pub player_setup: PlayerSetup,
     /// Enemy wave definitions.
@@ -65,21 +69,6 @@ pub struct MissionDefinition {
     /// (every story mission); enemy waves follow their own `ai_behavior`.
     #[serde(default)]
     pub skirmish_ai_player: Option<u8>,
-    /// What this mission calls spots on its map, for orders in words ("hold
-    /// the lily pond"). Ponds, ruins, woods and bridges are found without.
-    #[serde(default)]
-    pub places: Vec<NamedPlace>,
-}
-
-/// A name for a spot on the map.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct NamedPlace {
-    /// As the story says it: "Lily pond".
-    pub name: String,
-    /// Other ways to say it: "lily".
-    #[serde(default)]
-    pub also: Vec<String>,
-    pub at: GridPos,
 }
 
 impl Default for MissionDefinition {
@@ -95,6 +84,7 @@ impl Default for MissionDefinition {
                 tiles: vec![TerrainType::Grass],
                 elevation: vec![0],
             },
+            places: Vec::new(),
             player_setup: PlayerSetup::default(),
             enemy_waves: Vec::new(),
             objectives: Vec::new(),
@@ -110,7 +100,6 @@ impl Default for MissionDefinition {
             failure_text: String::new(),
             category: MissionCategory::Story,
             skirmish_ai_player: None,
-            places: Vec::new(),
         }
     }
 }
@@ -174,6 +163,17 @@ pub enum MissionMap {
         /// Per-tile elevation (0-3). Same length as tiles.
         elevation: Vec<u8>,
     },
+}
+
+/// A name for a spot on the map.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NamedPlace {
+    /// As the story says it: "Lily pond".
+    pub name: String,
+    /// Other ways to say it: "lily".
+    #[serde(default)]
+    pub also: Vec<String>,
+    pub at: GridPos,
 }
 
 /// Initial player setup when the mission loads.
