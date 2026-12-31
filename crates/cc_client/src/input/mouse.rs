@@ -6,10 +6,15 @@ use cc_core::components::{
     Building, CursorGridPos, Owner, Position, Producer, ResourceDeposit, Selected,
     UnitType,
 };
+<<<<<<< HEAD
+=======
+use cc_core::map::GameMap;
+>>>>>>> love
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::resources::{CommandQueue, MapResource};
 
 use crate::LOCAL_PLAYER;
+use crate::renderer::ground::relief::{on_ground, pick, tile_at};
 use crate::renderer::minimap::MinimapClickConsumed;
 
 use super::pick::{Hovered, body_height, ground_at};
@@ -96,8 +101,13 @@ pub fn handle_mouse_input(
         return;
     };
 
+<<<<<<< HEAD
     let iso_world = ground_at(&map_res.map, world_pos);
     let cursor_grid = iso_world.to_grid();
+=======
+    let iso_world = pick(&map_res.map, world_pos);
+    let cursor_grid = tile_at(iso_world);
+>>>>>>> love
 
     // --- Explore scenes: left-click walks the hero; no RTS mouse at all ---
     if let Some(mut explore) = explore.filter(|e| e.is_scene) {
@@ -179,7 +189,7 @@ pub fn handle_mouse_input(
                 .map(|(entity, _, _, _, _)| EntityId(entity.to_bits()))
                 .collect();
             if !selected_ids.is_empty() {
-                let target = iso_world.to_grid();
+                let target = tile_at(iso_world);
                 state.cmd_queue.push(GameCommand::AttackMove {
                     unit_ids: selected_ids,
                     target,
@@ -198,7 +208,7 @@ pub fn handle_mouse_input(
                 .map(|(entity, _, _, _, _)| EntityId(entity.to_bits()))
                 .collect();
             if !selected_ids.is_empty() {
-                let target = iso_world.to_grid();
+                let target = tile_at(iso_world);
                 state.cmd_queue.push(GameCommand::Move {
                     unit_ids: selected_ids,
                     target,
@@ -243,7 +253,11 @@ pub fn handle_mouse_input(
                     if owner.player_id != LOCAL_PLAYER {
                         continue;
                     }
+<<<<<<< HEAD
                     let unit_screen = unit_to_viewport(figure, camera, camera_transform);
+=======
+                    let unit_screen = unit_to_viewport(&map_res.map, pos, camera, camera_transform);
+>>>>>>> love
                     if let Some(sp) = unit_screen
                         && sp.x >= min_x
                         && sp.x <= max_x
@@ -285,7 +299,11 @@ pub fn handle_mouse_input(
                                 continue;
                             }
                             // Only units actually visible in the viewport
+<<<<<<< HEAD
                             if let Some(vp) = unit_to_viewport(figure, camera, camera_transform)
+=======
+                            if let Some(vp) = unit_to_viewport(&map_res.map, pos, camera, camera_transform)
+>>>>>>> love
                                 && vp.x >= 0.0
                                 && vp.x <= win_w
                                 && vp.y >= 0.0
@@ -396,7 +414,7 @@ pub fn handle_mouse_input(
         }
 
         // Default: right-click on ground → Move
-        let target = iso_world.to_grid();
+        let target = tile_at(iso_world);
         state.cmd_queue.push(GameCommand::Move {
             unit_ids: selected_ids,
             target,
@@ -422,7 +440,11 @@ pub fn update_cursor_grid_pos(
         cursor_grid.pos = None;
         return;
     };
+<<<<<<< HEAD
     cursor_grid.pos = Some(ground_at(&map_res.map, world_pos).to_grid());
+=======
+    cursor_grid.pos = Some(tile_at(pick(&map_res.map, world_pos)));
+>>>>>>> love
 }
 
 /// Distance between a Position and a WorldPos in world units.
@@ -438,10 +460,20 @@ fn world_dist(pos: &Position, iso_world: &cc_core::coords::WorldPos) -> f32 {
 
 /// Where the middle of a drawn unit is on the screen.
 fn unit_to_viewport(
+<<<<<<< HEAD
     (at, tween): (&Transform, Option<&TweenState>),
     camera: &Camera,
     camera_transform: &GlobalTransform,
 ) -> Option<Vec2> {
     let middle = at.translation + Vec3::Y * tween.map_or(0.0, body_height);
     camera.world_to_viewport(camera_transform, middle).ok()
+=======
+    map: &GameMap,
+    pos: &Position,
+    camera: &Camera,
+    camera_transform: &GlobalTransform,
+) -> Option<Vec2> {
+    let bevy_world = on_ground(map, pos.world).extend(0.0);
+    camera.world_to_viewport(camera_transform, bevy_world).ok()
+>>>>>>> love
 }

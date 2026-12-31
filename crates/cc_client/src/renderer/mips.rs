@@ -14,18 +14,24 @@ use crate::renderer::unit_art::{ArtMeasures, measure};
 /// copies would blend one frame into the next.
 const LEVELS: u32 = 4;
 
+<<<<<<< HEAD
 /// Folders with pictures of units, which are measured as they load.
 const FIGURES: [&str; 3] = ["sprites/units", "sprites/heroes", "sprites/looks"];
 
 /// Folders with pictures of things, as opposed to ground tiles (whose edges
 /// must stay hard to meet without a seam).
 const SMOOTH: [&str; 9] = [
+=======
+/// Folders with pictures of things.
+const SMOOTH: [&str; 8] = [
+>>>>>>> love
     "sprites/units",
     "sprites/heroes",
     "sprites/looks",
     "sprites/projectiles",
     "sprites/buildings",
     "sprites/resources",
+    "sprites/terrain",
     "sprites/dream",
     "sprites/city",
     "portraits",
@@ -41,12 +47,20 @@ pub fn smooth_loaded_sprites(
         let AssetEvent::LoadedWithDependencies { id } = event else {
             continue;
         };
+<<<<<<< HEAD
         let Some(path) = server.get_path(*id) else {
             continue;
         };
         let within = |dirs: &[&str]| dirs.iter().any(|dir| path.path().starts_with(dir));
         if !within(&SMOOTH) {
             continue;
+=======
+        let smooth = server
+            .get_path(*id)
+            .is_some_and(|p| SMOOTH.iter().any(|dir| p.path().starts_with(dir)));
+        if smooth && let Some(image) = images.get_mut(*id) {
+            add_mips(image, LEVELS);
+>>>>>>> love
         }
         let Some(image) = images.get_mut(*id) else {
             continue;
@@ -61,9 +75,16 @@ pub fn smooth_loaded_sprites(
     }
 }
 
+<<<<<<< HEAD
 pub fn add_mips(image: &mut Image) {
+=======
+pub(super) fn add_mips(image: &mut Image, levels: u32) {
+>>>>>>> love
     let size = image.texture_descriptor.size;
-    let rgba8 = image.texture_descriptor.format == TextureFormat::Rgba8UnormSrgb;
+    let rgba8 = matches!(
+        image.texture_descriptor.format,
+        TextureFormat::Rgba8UnormSrgb | TextureFormat::Rgba8Unorm
+    );
     if !rgba8 || image.texture_descriptor.mip_level_count > 1 {
         return;
     }
@@ -73,7 +94,7 @@ pub fn add_mips(image: &mut Image) {
     let (mut w, mut h) = (size.width as usize, size.height as usize);
     let mut level = data.clone();
     let mut count = 1;
-    while count < LEVELS && w > 1 && h > 1 {
+    while count < levels && w > 1 && h > 1 {
         level = halve(&level, w, h);
         (w, h) = (w / 2, h / 2);
         data.extend_from_slice(&level);

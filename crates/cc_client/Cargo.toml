@@ -42,7 +42,7 @@ objc2 = "0.6"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 bevy = { workspace = true, features = [
-    "bevy_winit", "multi_threaded", "x11", "wayland", "default_font", "bevy_audio", "vorbis",
+    "bevy_winit", "multi_threaded", "x11", "wayland", "default_font", "bevy_audio", "mp3",
 ] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]

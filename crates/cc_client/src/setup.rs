@@ -6,7 +6,7 @@ use cc_core::map_format::{MapDefinition, ResourceKind};
 use cc_core::terrain::ELEVATION_PIXEL_OFFSET;
 use cc_sim::resources::MapResource;
 
-use crate::renderer::resource_nodes::ResourceNodeSprites;
+use crate::renderer::resource_nodes::{DEPOSIT_SIZE, ResourceNodeSprites};
 
 /// Marker to distinguish unit entities from tile entities in queries.
 #[derive(Component)]
@@ -101,6 +101,7 @@ pub fn spawn_deposits(
                 },
                 Sprite {
                     image: res_sprites.get(resource.kind),
+                    custom_size: Some(DEPOSIT_SIZE),
                     ..default()
                 },
                 Transform::from_xyz(

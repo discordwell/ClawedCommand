@@ -40,7 +40,7 @@
             units: [
                 (kind: Rookclaw, position: (x: 20, y: 30), player_id: 1),
                 (kind: Rookclaw, position: (x: 22, y: 30), player_id: 1),
-                (kind: Sentinel, position: (x: 21, y: 28), player_id: 1),
+                (kind: Sentinel, position: (x: 21, y: 29), player_id: 1),
             ],
             ai_behavior: Patrol([(x: 20, y: 30), (x: 20, y: 20)]),
         ),

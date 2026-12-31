@@ -177,7 +177,7 @@ pub fn spawn_debrief(mut commands: Commands) {
 }
 
 /// True if the current mission ends without a debrief screen (dream chain).
-fn skips_debrief(campaign: &CampaignState) -> bool {
+pub fn skips_debrief(campaign: &CampaignState) -> bool {
     campaign.current_mission.as_ref().is_some_and(|m| {
         m.mutators.iter().any(|mu| {
             matches!(
