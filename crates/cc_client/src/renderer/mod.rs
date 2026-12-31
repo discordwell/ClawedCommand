@@ -2,7 +2,6 @@ pub mod anim_assets;
 pub mod animation;
 #[cfg(test)]
 mod asset_checks;
-pub mod autotile;
 pub mod box_select;
 pub mod building_anim_assets;
 pub mod building_gen;
@@ -11,27 +10,22 @@ pub mod camera;
 pub mod death;
 pub mod fog;
 pub mod fonts;
+pub mod ground;
 pub mod health_bars;
 pub mod hero_sprites;
 pub mod minimap;
 pub mod mips;
 pub mod projectile_assets;
 pub mod projectiles;
-pub mod props;
 pub mod rally_flag;
 pub mod resource_nodes;
 pub mod screenshot;
 pub mod selection;
-pub mod terrain_atlas;
-pub mod terrain_borders;
-pub mod tile_gen;
-pub mod tilemap;
 pub mod tweens;
 pub mod unit_gen;
 pub mod units;
 pub mod vfx;
 pub mod voice_ping;
-pub mod water;
 pub mod zoom_lod;
 
 use bevy::prelude::*;
@@ -45,51 +39,22 @@ impl Plugin for RenderPlugin {
     fn build(&self, app: &mut App) {
         fonts::install_default_font(app);
         app.add_plugins(health_bars::HealthBarPlugin);
-        app.init_resource::<terrain_atlas::TerrainAtlas>()
-            .init_resource::<screenshot::ScreenshotConfig>()
-            .init_resource::<fog::FogOfWar>()
+        // The ground, the fog and the minimap are built per map by `mission_loader`.
+        app.add_plugins((ground::GroundPlugin, fog::FogPlugin));
+        app.init_resource::<screenshot::ScreenshotConfig>()
             .init_resource::<zoom_lod::ZoomTier>()
             .init_resource::<minimap::MinimapClickConsumed>()
-            // Phase 0: Generate sprite assets before anything else (PreStartup)
+            // Generate sprite assets before anything else (PreStartup)
             .add_systems(
                 PreStartup,
                 (
                     unit_gen::generate_unit_sprites,
-                    resource_nodes::generate_resource_sprites,
+                    resource_nodes::load_resource_sprites,
                     building_gen::generate_building_sprites,
                     anim_assets::load_anim_assets,
                     building_anim_assets::load_building_anim_assets,
                     projectile_assets::load_projectile_assets,
                     hero_sprites::load_hero_sprites,
-                ),
-            )
-            // Phase 1: Generate terrain tiles at Startup (no map dependency)
-            .add_systems(Startup, tile_gen::generate_terrain_tiles)
-            // Phase 2: setup_game creates map + spawns units (needs sprite resources)
-            // setup_game is registered in main.rs; tilemap runs after both tile_gen and setup_game
-            .add_systems(
-                Startup,
-                tilemap::spawn_tilemap
-                    .after(tile_gen::generate_terrain_tiles)
-                    .after(crate::setup::setup_game),
-            )
-            // Phase 3: Systems that depend on the tilemap being spawned
-            .add_systems(
-                Startup,
-                (
-                    props::spawn_props.after(tilemap::spawn_tilemap),
-                    props::spawn_wall_props.after(tilemap::spawn_tilemap),
-                ),
-            )
-            .add_systems(
-                Startup,
-                minimap::setup_minimap.after(tilemap::spawn_tilemap),
-            )
-            .add_systems(
-                Startup,
-                (
-                    fog::init_fog.after(tilemap::spawn_tilemap),
-                    fog::spawn_fog_overlays.after(fog::init_fog),
                 ),
             )
             .add_systems(
@@ -110,11 +75,15 @@ impl Plugin for RenderPlugin {
                     death::death_fade_system
                         .after(death::isolate_dead_material)
                         .run_if(zoom_lod::is_tactical),
-                    terrain_borders::draw_terrain_borders.run_if(zoom_lod::is_tactical),
-                    water::animate_water.run_if(zoom_lod::is_tactical),
                     selection::pulse_selection_rings.run_if(zoom_lod::is_tactical),
-                    minimap::update_minimap,
                     minimap::minimap_click.after(camera::camera_system),
+                    (
+                        minimap::collect_minimap_pings,
+                        minimap::update_minimap,
+                        minimap::move_minimap_frame,
+                    )
+                        .chain()
+                        .after(minimap::minimap_click),
                 ),
             )
             // Construction visuals (separate block to avoid tuple size limit)
@@ -148,9 +117,6 @@ impl Plugin for RenderPlugin {
                     rally_flag::rally_flag_system,
                     projectiles::spawn_projectile_sprites,
                     projectiles::sync_projectile_sprites,
-                    fog::update_fog_visibility,
-                    fog::render_fog_overlays.after(fog::update_fog_visibility),
-                    fog::toggle_fog_hotkey,
                     #[cfg(not(target_arch = "wasm32"))]
                     screenshot::screenshot_hotkey,
                     #[cfg(not(target_arch = "wasm32"))]

@@ -1,13 +1,12 @@
 use bevy::prelude::*;
 
 use crate::renderer::health_bars::{HealthBarBg, HealthBarFg};
-use crate::renderer::props::Prop;
 use crate::renderer::selection::SelectionRing;
 use crate::setup::UnitMesh;
 
 /// Zoom level-of-detail tier. Controls which visual elements are shown.
 ///
-/// - **Tactical**: Full sprites, health bars, props, terrain borders, water animation.
+/// - **Tactical**: Full sprites, health bars.
 /// - **Strategic**: Simplified colored-dot icons, most detail hidden for readability.
 #[derive(Resource, PartialEq, Eq, Clone, Copy, Debug, Default)]
 pub enum ZoomTier {
@@ -100,17 +99,13 @@ pub fn detect_zoom_tier(camera: Single<&Projection, With<Camera2d>>, mut tier: R
 pub fn toggle_lod_visuals(
     tier: Res<ZoomTier>,
     unit_query: Query<&Children, With<UnitMesh>>,
-    mut child_query: Query<
-        (
-            &mut Visibility,
-            Has<StrategicIcon>,
-            Has<HealthBarBg>,
-            Has<HealthBarFg>,
-            Has<SelectionRing>,
-        ),
-        Without<Prop>,
-    >,
-    mut prop_query: Query<&mut Visibility, (With<Prop>, Without<UnitMesh>)>,
+    mut child_query: Query<(
+        &mut Visibility,
+        Has<StrategicIcon>,
+        Has<HealthBarBg>,
+        Has<HealthBarFg>,
+        Has<SelectionRing>,
+    )>,
 ) {
     let is_strategic = *tier == ZoomTier::Strategic;
 
@@ -135,15 +130,6 @@ pub fn toggle_lod_visuals(
         }
     }
 
-    // Toggle standalone prop entities
-    let prop_vis = if is_strategic {
-        Visibility::Hidden
-    } else {
-        Visibility::Inherited
-    };
-    for mut vis in prop_query.iter_mut() {
-        *vis = prop_vis;
-    }
 }
 
 #[cfg(test)]

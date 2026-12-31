@@ -25,7 +25,7 @@ use super::timing;
 use super::scenario::{KeyName, Scenario, Step, Target, key_code_from_name};
 use crate::LOCAL_PLAYER;
 use crate::probe::{clickable_ancestor, node_center, visible_text_nodes, world_to_viewport};
-use crate::renderer::minimap::MinimapNode;
+use crate::renderer::minimap::{MinimapNode, to_minimap};
 
 /// How long a screenshot may take to reach disk before its step fails.
 const SHOT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -822,12 +822,11 @@ fn ui_text_center(world: &mut World, needle: &str) -> Result<Vec2, String> {
     node_center(world, node).ok_or_else(|| format!("text {needle:?} is not a laid-out UI node"))
 }
 
-/// The minimap point for a tile. The minimap image fills the `MinimapNode` border box and maps
-/// the whole map onto it, as `minimap_click` reads it.
+/// The minimap point for a tile.
 fn minimap_point(world: &mut World, x: i32, y: i32) -> Result<Vec2, String> {
-    let (map_w, map_h) = {
+    let map = {
         let map = &world.resource::<MapResource>().map;
-        (map.width as f32, map.height as f32)
+        Vec2::new(map.width as f32, map.height as f32)
     };
     let mut minimaps = world.query_filtered::<&Children, With<MinimapNode>>();
     let image = minimaps
@@ -843,8 +842,8 @@ fn minimap_point(world: &mut World, x: i32, y: i32) -> Result<Vec2, String> {
         .ok_or("minimap image has no layout")?;
     let size = computed.size();
     let min = transform.translation - size / 2.0;
-    let frac = Vec2::new((x as f32 + 0.5) / map_w, (y as f32 + 0.5) / map_h);
-    Ok((min + frac * size) * computed.inverse_scale_factor())
+    let at = to_minimap(map, WorldPos::from_grid(GridPos::new(x, y)));
+    Ok((min + at * size) * computed.inverse_scale_factor())
 }
 
 /// Ends a process whose main loop has stopped: writes the report as `hung` and exits.

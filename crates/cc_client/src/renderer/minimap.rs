@@ -1,370 +1,439 @@
-use bevy::image::Image;
-use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat, TextureUsages};
+//! The minimap: the whole map as the camera shows it, small. Same direction,
+//! same colours, so left on it is left on the screen.
 
-use crate::LOCAL_PLAYER;
-use crate::setup::UnitMesh;
-use cc_core::components::{Owner, Position};
-use cc_core::coords;
+use bevy::asset::RenderAssetUsages;
+use bevy::image::{ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
+use bevy::prelude::*;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use bevy::ui::UiGlobalTransform;
+
+use cc_core::components::{Building, Dead, Health, Owner, Position, ResourceDeposit, UnitType};
+use cc_core::coords::{
+    GridPos, ScreenPos, TILE_HALF_HEIGHT, TILE_HALF_WIDTH, WorldPos, screen_to_world, world_to_screen,
+};
+use cc_core::map::GameMap;
 use cc_core::terrain::TerrainType;
 use cc_sim::resources::MapResource;
 
-/// Minimap layout constants — shared between setup and click detection.
-pub const MINIMAP_LEFT: f32 = 10.0;
-pub const MINIMAP_BOTTOM: f32 = 10.0;
-pub const MINIMAP_SIZE: f32 = 200.0;
-pub const MINIMAP_BORDER: f32 = 2.0;
+use super::fog::FogOfWar;
+use super::ground::mesh::Floor;
+use super::ground::palette::look;
+use super::ground::relief::tile_at;
+use super::voice_ping::VoicePing;
+use crate::LOCAL_PLAYER;
 
-/// Timer-gated minimap refresh (every 0.3s).
-#[derive(Resource)]
-pub struct MinimapTimer(pub Timer);
+/// Distance from the lower left corner of the window, in logical pixels.
+const MARGIN: f32 = 10.0;
+/// Size on the screen. A map of any shape seen at the camera's angle is twice as
+/// wide as high.
+const SIZE: Vec2 = Vec2::new(216.0, 108.0);
+/// Space between the map and the edge of its panel.
+const PADDING: f32 = 5.0;
+/// Pixels of the picture per logical pixel.
+const SHARPNESS: f32 = 2.0;
+/// Seconds between two pictures.
+const REDRAW: f32 = 0.2;
+/// How long a ping shows, in seconds.
+const PING_TIME: f32 = 2.4;
+/// No second alarm from a place this close (tiles) while one still shows.
+const ALARM_SPACING: f32 = 8.0;
 
-/// Handle to the minimap image.
-#[derive(Resource)]
-pub struct MinimapImage(pub Handle<Image>);
+const MINE: [u8; 3] = [98, 196, 255];
+const THEIRS: [u8; 3] = [255, 92, 80];
+const DEPOSIT: [u8; 3] = [240, 208, 96];
+const ALARM: [u8; 3] = [255, 70, 60];
+const VOICE: [u8; 3] = [255, 217, 77];
+const OUTLINE: [u8; 3] = [16, 20, 28];
 
-/// Marker for the minimap UI node.
+/// The minimap's panel. Its first child is the picture.
 #[derive(Component)]
 pub struct MinimapNode;
 
-/// Flag set when minimap consumes a click, checked by handle_mouse_input to skip.
+/// The rectangle that shows what the camera sees.
+#[derive(Component)]
+pub struct MinimapFrame;
+
+/// Set while a press that began on the minimap lasts; the mouse code then
+/// leaves it alone.
 #[derive(Resource, Default)]
 pub struct MinimapClickConsumed(pub bool);
+
+/// Places the minimap calls attention to.
+#[derive(Resource, Default)]
+pub struct MinimapPings(Vec<Ping>);
+
+struct Ping {
+    at: WorldPos,
+    colour: [u8; 3],
+    age: f32,
+}
+
+impl MinimapPings {
+    pub fn add(&mut self, at: WorldPos, colour: [u8; 3]) {
+        self.0.push(Ping { at, colour, age: 0.0 });
+    }
+}
+
+/// The picture and what it is painted from.
+#[derive(Resource)]
+pub struct Minimap {
+    image: Handle<Image>,
+    /// Size of the map in tiles.
+    map: Vec2,
+    /// Per pixel, the tile under it (`NO_TILE` outside the map) and its colour.
+    ground: Vec<(u32, [u8; 3])>,
+    since_redraw: f32,
+}
+
+const NO_TILE: u32 = u32::MAX;
+
+/// Where on the minimap a map point lies: 0 to 1 from its left and its top.
+pub fn to_minimap(map: Vec2, at: WorldPos) -> Vec2 {
+    let s = world_to_screen(at);
+    from_screen(map, Vec2::new(s.x, s.y))
+}
+
+/// The same for a point of the flat screen plane, y down.
+fn from_screen(map: Vec2, s: Vec2) -> Vec2 {
+    let tiles = map.x + map.y;
+    Vec2::new(
+        (s.x / TILE_HALF_WIDTH + map.y) / tiles,
+        (s.y / TILE_HALF_HEIGHT + 1.0) / tiles,
+    )
+}
+
+fn to_screen(map: Vec2, at: Vec2) -> Vec2 {
+    let tiles = map.x + map.y;
+    Vec2::new(
+        (at.x * tiles - map.y) * TILE_HALF_WIDTH,
+        (at.y * tiles - 1.0) * TILE_HALF_HEIGHT,
+    )
+}
+
+fn picture_size() -> (u32, u32) {
+    ((SIZE.x * SHARPNESS) as u32, (SIZE.y * SHARPNESS) as u32)
+}
+
+/// Colour of a tile on the minimap: the ground's own, lighter the higher it
+/// lies, dark where nobody can walk.
+fn tile_colour(map: &GameMap, floor: &Floor, at: GridPos) -> [u8; 3] {
+    let Some(tile) = map.get(at) else {
+        return OUTLINE;
+    };
+    let kind = match tile.effective_terrain() {
+        // The rim of rock looks the same everywhere; show what it stands on, darker.
+        TerrainType::Rock => return look(TerrainType::Rock).base.map(|c| (f32::from(c) * 0.62) as u8),
+        kind => floor.get(at.x, at.y).map_or(kind, |f| f.0),
+    };
+    let bright = 0.88 + 0.09 * f32::from(tile.elevation);
+    look(kind).base.map(|c| (f32::from(c) * bright).min(255.0) as u8)
+}
+
+pub fn setup_minimap(
+    mut commands: Commands,
+    mut images: ResMut<Assets<Image>>,
+    map_res: Res<MapResource>,
+) {
+    let map = &map_res.map;
+    let size = Vec2::new(map.width as f32, map.height as f32);
+    let floor = Floor::new(map);
+    let (w, h) = picture_size();
+    let ground = (0..w * h)
+        .map(|i| {
+            let at = Vec2::new((i % w) as f32 + 0.5, (i / w) as f32 + 0.5) / Vec2::new(w as f32, h as f32);
+            let s = to_screen(size, at);
+            let tile = tile_at(screen_to_world(ScreenPos { x: s.x, y: s.y }));
+            if map.in_bounds(tile) {
+                ((tile.y as u32) * map.width + tile.x as u32, tile_colour(map, &floor, tile))
+            } else {
+                (NO_TILE, [0; 3])
+            }
+        })
+        .collect();
+
+    let mut image = Image::new_fill(
+        Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        &[0; 4],
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::default(),
+    );
+    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        mag_filter: ImageFilterMode::Linear,
+        min_filter: ImageFilterMode::Linear,
+        ..default()
+    });
+    let image = images.add(image);
+    commands.insert_resource(Minimap {
+        image: image.clone(),
+        map: size,
+        ground,
+        since_redraw: REDRAW,
+    });
+    commands.insert_resource(MinimapPings::default());
+
+    commands
+        .spawn((
+            MinimapNode,
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(MARGIN),
+                bottom: Val::Px(MARGIN),
+                width: Val::Px(SIZE.x + 2.0 * PADDING),
+                height: Val::Px(SIZE.y + 2.0 * PADDING),
+                padding: UiRect::all(Val::Px(PADDING)),
+                border_radius: BorderRadius::all(Val::Px(8.0)),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            ZIndex(100),
+            BackgroundColor(Color::srgba(0.05, 0.065, 0.09, 0.82)),
+        ))
+        .with_children(|panel| {
+            panel
+                .spawn((
+                    ImageNode::new(image),
+                    Node { width: Val::Px(SIZE.x), height: Val::Px(SIZE.y), ..default() },
+                ))
+                .with_child((
+                    MinimapFrame,
+                    Node {
+                        position_type: PositionType::Absolute,
+                        border: UiRect::all(Val::Px(1.5)),
+                        border_radius: BorderRadius::all(Val::Px(2.0)),
+                        ..default()
+                    },
+                    BorderColor::all(Color::srgba(1.0, 1.0, 1.0, 0.9)),
+                ));
+        });
+}
 
 /// A hidden minimap (the strait hides it) neither repaints nor takes clicks.
 fn is_hidden(node: &Query<&Visibility, With<MinimapNode>>) -> bool {
     node.iter().any(|v| *v == Visibility::Hidden)
 }
 
-/// Write a single pixel into the RGBA data buffer.
-#[inline]
-fn write_pixel(data: &mut [u8], idx: usize, r: u8, g: u8, b: u8) {
-    let base = idx * 4;
-    data[base] = r;
-    data[base + 1] = g;
-    data[base + 2] = b;
-    data[base + 3] = 255;
+/// Keep the frame on what the camera sees.
+pub fn move_minimap_frame(
+    minimap: Option<Res<Minimap>>,
+    camera: Single<(Ref<Transform>, Ref<Projection>), With<Camera2d>>,
+    mut frame: Query<(&mut Node, Ref<MinimapFrame>)>,
+) {
+    let (Some(minimap), Ok((mut node, frame))) = (minimap, frame.single_mut()) else {
+        return;
+    };
+    let (transform, projection) = &*camera;
+    if !(transform.is_changed() || projection.is_changed() || frame.is_added()) {
+        return;
+    }
+    let Projection::Orthographic(view) = &**projection else {
+        return;
+    };
+    // `area` already holds the zoom.
+    let half = view.area.half_size();
+    let middle = Vec2::new(transform.translation.x, -transform.translation.y);
+    let from = from_screen(minimap.map, middle - half) * SIZE;
+    let to = from_screen(minimap.map, middle + half) * SIZE;
+    let px = |v: f32| Val::Px((v * 2.0).round() / 2.0);
+    let place = [px(from.x), px(from.y), px(to.x - from.x), px(to.y - from.y)];
+    if [node.left, node.top, node.width, node.height] != place {
+        [node.left, node.top, node.width, node.height] = place;
+    }
 }
 
-/// Paint terrain colors into the minimap data buffer.
-fn paint_terrain(data: &mut [u8], map: &cc_core::map::GameMap) {
-    let w = map.width as usize;
-    let h = map.height as usize;
-    for y in 0..h {
-        for x in 0..w {
-            let grid = cc_core::coords::GridPos::new(x as i32, y as i32);
-            if let Some(tile) = map.get(grid) {
-                let (r, g, b) = minimap_terrain_color(tile.terrain);
-                write_pixel(data, y * w + x, r, g, b);
+/// Raise an alarm where the player's own are hit, and show voice pings.
+pub fn collect_minimap_pings(
+    mut pings: Option<ResMut<MinimapPings>>,
+    voice: Query<&Transform, Added<VoicePing>>,
+    mine: Query<(Entity, &Position, &Owner, &Health), Changed<Health>>,
+    mut health: Local<std::collections::HashMap<Entity, cc_core::math::Fixed>>,
+) {
+    let Some(pings) = pings.as_mut() else {
+        return;
+    };
+    for at in voice.iter() {
+        let at = screen_to_world(ScreenPos { x: at.translation.x, y: -at.translation.y });
+        pings.add(at, VOICE);
+    }
+    for (entity, at, owner, now) in mine.iter() {
+        if owner.player_id != LOCAL_PLAYER {
+            continue;
+        }
+        let before = health.insert(entity, now.current);
+        if before.is_none_or(|before| now.current >= before) {
+            continue;
+        }
+        let near = |ping: &Ping| {
+            let dx = (ping.at.x - at.world.x).to_num::<f32>();
+            let dy = (ping.at.y - at.world.y).to_num::<f32>();
+            ping.colour == ALARM && dx.hypot(dy) < ALARM_SPACING
+        };
+        if !pings.0.iter().any(near) {
+            pings.add(at.world, ALARM);
+        }
+    }
+}
+
+struct Canvas<'a> {
+    data: &'a mut [u8],
+    size: Vec2,
+}
+
+impl Canvas<'_> {
+    /// Fill the pixels around `middle` (0 to 1) for which `inside` gives a
+    /// colour, as a function of the offset in pixels.
+    fn paint(&mut self, middle: Vec2, reach: f32, inside: impl Fn(Vec2) -> Option<[u8; 3]>) {
+        let middle = middle * self.size;
+        let from = (middle - reach).floor().max(Vec2::ZERO);
+        let to = (middle + reach).ceil().min(self.size - 1.0);
+        for y in from.y as i32..=to.y as i32 {
+            for x in from.x as i32..=to.x as i32 {
+                let offset = Vec2::new(x as f32 + 0.5, y as f32 + 0.5) - middle;
+                if let Some([r, g, b]) = inside(offset) {
+                    let i = (y as usize * self.size.x as usize + x as usize) * 4;
+                    self.data[i..i + 4].copy_from_slice(&[r, g, b, 255]);
+                }
             }
         }
     }
-}
 
-/// Initialize the minimap image and UI node.
-///
-/// The UI box is sized to match the map's aspect ratio (capped at
-/// MINIMAP_SIZE on its long side) so a wide map like the 300x60 Strait
-/// renders as a wide strip rather than a squashed square.
-pub fn setup_minimap(
-    mut commands: Commands,
-    mut images: ResMut<Assets<Image>>,
-    map_res: Res<MapResource>,
-) {
-    let w = map_res.map.width;
-    let h = map_res.map.height;
-
-    // Create RGBA image with correct size
-    let size = Extent3d {
-        width: w,
-        height: h,
-        depth_or_array_layers: 1,
-    };
-    let mut image = Image::new_fill(
-        size,
-        TextureDimension::D2,
-        &[0, 0, 0, 255],
-        TextureFormat::Rgba8UnormSrgb,
-        default(),
-    );
-    image.texture_descriptor.usage =
-        TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST | TextureUsages::RENDER_ATTACHMENT;
-
-    // Paint initial terrain so it's not black on first frame
-    if let Some(data) = image.data.as_mut() {
-        paint_terrain(data, &map_res.map);
+    fn dot(&mut self, middle: Vec2, radius: f32, colour: [u8; 3]) {
+        self.paint(middle, radius + 1.5, |o| match o.length() {
+            d if d <= radius => Some(colour),
+            d if d <= radius + 1.5 => Some(OUTLINE),
+            _ => None,
+        });
     }
 
-    let image_handle = images.add(image);
-
-    commands.insert_resource(MinimapImage(image_handle.clone()));
-    commands.insert_resource(MinimapTimer(Timer::from_seconds(0.3, TimerMode::Repeating)));
-
-    // Aspect-aware UI dimensions — keep the long side at MINIMAP_SIZE.
-    let (ui_w, ui_h) = if w >= h {
-        let scale = MINIMAP_SIZE / w as f32;
-        (MINIMAP_SIZE, (h as f32 * scale).max(20.0))
-    } else {
-        let scale = MINIMAP_SIZE / h as f32;
-        ((w as f32 * scale).max(20.0), MINIMAP_SIZE)
-    };
-
-    // UI node: bottom-left corner, sized to the map aspect.
-    commands
-        .spawn((
-            MinimapNode,
-            Node {
-                position_type: PositionType::Absolute,
-                left: Val::Px(MINIMAP_LEFT),
-                bottom: Val::Px(MINIMAP_BOTTOM),
-                width: Val::Px(ui_w),
-                height: Val::Px(ui_h),
-                border: UiRect::all(Val::Px(MINIMAP_BORDER)),
-                ..default()
-            },
-            ZIndex(100),
-            BorderColor::all(Color::srgba(0.8, 0.8, 0.8, 0.6)),
-            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.8)),
-        ))
-        .with_children(|parent| {
-            parent.spawn((
-                ImageNode::new(image_handle),
-                Node {
-                    width: Val::Percent(100.0),
-                    height: Val::Percent(100.0),
-                    ..default()
-                },
-            ));
+    fn square(&mut self, middle: Vec2, radius: f32, colour: [u8; 3]) {
+        self.paint(middle, radius + 1.5, |o| match o.abs().max_element() {
+            d if d <= radius => Some(colour),
+            d if d <= radius + 1.5 => Some(OUTLINE),
+            _ => None,
         });
+    }
+
+    fn ring(&mut self, middle: Vec2, radius: f32, colour: [u8; 3]) {
+        self.paint(middle, radius + 1.5, |o| ((o.length() - radius).abs() <= 1.5).then_some(colour));
+    }
 }
 
-/// Update the minimap image with terrain colors, unit dots, and viewport indicator.
+/// Paint the picture: ground, fog, deposits, buildings, units, pings.
+#[allow(clippy::type_complexity)]
 pub fn update_minimap(
-    time: Res<Time>,
-    mut timer: ResMut<MinimapTimer>,
-    minimap_img: Option<Res<MinimapImage>>,
+    time: Res<Time<Real>>,
+    minimap: Option<ResMut<Minimap>>,
+    pings: Option<ResMut<MinimapPings>>,
+    fog: Res<FogOfWar>,
     mut images: ResMut<Assets<Image>>,
-    map_res: Res<MapResource>,
-    units: Query<(&Position, &Owner), With<UnitMesh>>,
-    camera_q: Single<(&Transform, &Projection), With<Camera2d>>,
+    units: Query<(&Position, &Owner), (With<UnitType>, Without<Dead>)>,
+    buildings: Query<(&Position, &Owner), With<Building>>,
+    deposits: Query<&Position, With<ResourceDeposit>>,
     node: Query<&Visibility, With<MinimapNode>>,
 ) {
-    timer.0.tick(time.delta());
-    if !timer.0.just_finished() || is_hidden(&node) {
+    let (Some(mut minimap), Some(mut pings)) = (minimap, pings) else {
+        return;
+    };
+    for ping in &mut pings.0 {
+        ping.age += time.delta_secs();
+    }
+    pings.0.retain(|p| p.age < PING_TIME);
+    minimap.since_redraw += time.delta_secs();
+    let wait = if pings.0.is_empty() { REDRAW } else { REDRAW / 2.0 };
+    if minimap.since_redraw < wait || is_hidden(&node) {
         return;
     }
-
-    let Some(minimap_img) = minimap_img else {
+    minimap.since_redraw = 0.0;
+    let Some(data) = images.get_mut(&minimap.image).and_then(|i| i.data.as_mut()) else {
         return;
     };
 
-    let Some(image) = images.get_mut(&minimap_img.0) else {
-        return;
-    };
+    for (texel, &(tile, colour)) in data.chunks_exact_mut(4).zip(&minimap.ground) {
+        if tile == NO_TILE {
+            continue;
+        }
+        let i = tile as usize;
+        let light = if !fog.enabled || fog.visible.get(i) == Some(&true) {
+            256
+        } else if fog.explored.get(i) == Some(&true) {
+            170
+        } else {
+            84
+        };
+        for (out, c) in texel.iter_mut().zip(colour) {
+            *out = ((u32::from(c) * light) >> 8) as u8;
+        }
+        texel[3] = 255;
+    }
 
-    let map = &map_res.map;
-    let w = map.width as usize;
-    let h = map.height as usize;
-
-    let Some(data) = image.data.as_mut() else {
-        return;
-    };
-
-    paint_terrain(data, map);
-
-    // Write unit dots
-    for (pos, owner) in units.iter() {
-        let grid = pos.world.to_grid();
-        if grid.x >= 0 && grid.y >= 0 && (grid.x as u32) < map.width && (grid.y as u32) < map.height
-        {
-            let idx = grid.y as usize * w + grid.x as usize;
-            let (r, g, b) = if owner.player_id == LOCAL_PLAYER {
-                (50, 100, 230) // Blue
-            } else {
-                (230, 50, 50) // Red
-            };
-            write_pixel(data, idx, r, g, b);
+    let (w, h) = picture_size();
+    let mut canvas = Canvas { data, size: Vec2::new(w as f32, h as f32) };
+    let colour = |owner: &Owner| if owner.player_id == LOCAL_PLAYER { MINE } else { THEIRS };
+    for at in deposits.iter().filter(|at| fog.known(tile_at(at.world))) {
+        canvas.square(to_minimap(minimap.map, at.world), 2.0, DEPOSIT);
+    }
+    for (at, owner) in buildings.iter() {
+        if owner.player_id == LOCAL_PLAYER || fog.known(tile_at(at.world)) {
+            canvas.square(to_minimap(minimap.map, at.world), 4.5, colour(owner));
         }
     }
-
-    // Draw viewport indicator (white rectangle outline)
-    let (cam_transform, projection) = *camera_q;
-    let Projection::Orthographic(ref ortho) = *projection else {
-        return;
-    };
-
-    let cam_x = cam_transform.translation.x;
-    let cam_y = cam_transform.translation.y;
-
-    // Compute visible screen-space bounds from camera (accounting for zoom scale)
-    let half_w = (ortho.area.max.x - ortho.area.min.x) * 0.5 * ortho.scale;
-    let half_h = (ortho.area.max.y - ortho.area.min.y) * 0.5 * ortho.scale;
-
-    // 4 viewport corners in bevy world space → isometric world → grid
-    let corners = [
-        (cam_x - half_w, cam_y - half_h),
-        (cam_x + half_w, cam_y - half_h),
-        (cam_x - half_w, cam_y + half_h),
-        (cam_x + half_w, cam_y + half_h),
-    ];
-
-    let mut min_gx = i32::MAX;
-    let mut max_gx = i32::MIN;
-    let mut min_gy = i32::MAX;
-    let mut max_gy = i32::MIN;
-
-    for &(sx, sy) in &corners {
-        // Bevy Y-up → iso Y-down: flip Y
-        let iso = coords::screen_to_world(coords::ScreenPos { x: sx, y: -sy });
-        let grid = iso.to_grid();
-        min_gx = min_gx.min(grid.x);
-        max_gx = max_gx.max(grid.x);
-        min_gy = min_gy.min(grid.y);
-        max_gy = max_gy.max(grid.y);
+    for mine_now in [false, true] {
+        for (at, owner) in units.iter() {
+            let mine = owner.player_id == LOCAL_PLAYER;
+            if mine == mine_now && (mine || fog.in_sight(tile_at(at.world))) {
+                canvas.dot(to_minimap(minimap.map, at.world), 3.5, colour(owner));
+            }
+        }
     }
-
-    // Clamp to map bounds; guard against negative values before usize cast
-    let min_gx = min_gx.max(0) as usize;
-    let max_gx = (max_gx.max(0) as usize).min(w.saturating_sub(1));
-    let min_gy = min_gy.max(0) as usize;
-    let max_gy = (max_gy.max(0) as usize).min(h.saturating_sub(1));
-
-    // Skip if viewport is completely off-map
-    if min_gx > max_gx || min_gy > max_gy {
-        return;
-    }
-
-    // Draw white outline
-    for x in min_gx..=max_gx {
-        write_pixel(data, min_gy * w + x, 255, 255, 255); // Top edge
-        write_pixel(data, max_gy * w + x, 255, 255, 255); // Bottom edge
-    }
-    for y in min_gy..=max_gy {
-        write_pixel(data, y * w + min_gx, 255, 255, 255); // Left edge
-        write_pixel(data, y * w + max_gx, 255, 255, 255); // Right edge
+    for ping in &pings.0 {
+        // Three rings that close in on the place.
+        let phase = (ping.age / PING_TIME * 3.0).fract();
+        canvas.ring(to_minimap(minimap.map, ping.at), 26.0 - 20.0 * phase, ping.colour);
     }
 }
 
-/// Minimap click system — pans camera when player clicks inside the minimap.
-/// Runs before mouse input so it can consume clicks.
+/// A press on the minimap moves the camera there, and dragging goes on moving
+/// it. Runs before the mouse code, which leaves such a press alone.
 pub fn minimap_click(
-    mouse_button: Res<ButtonInput<MouseButton>>,
+    mouse: Res<ButtonInput<MouseButton>>,
     window: Single<&Window>,
-    map_res: Res<MapResource>,
-    mut camera_q: Single<&mut Transform, With<Camera2d>>,
+    minimap: Option<Res<Minimap>>,
+    mut camera: Single<&mut Transform, With<Camera2d>>,
     mut consumed: ResMut<MinimapClickConsumed>,
-    node: Query<&Visibility, With<MinimapNode>>,
+    panel: Query<(&Visibility, &Children), With<MinimapNode>>,
+    picture: Query<(&ComputedNode, &UiGlobalTransform)>,
 ) {
-    if is_hidden(&node) {
+    let picture = panel
+        .iter()
+        .find(|(visibility, _)| **visibility != Visibility::Hidden)
+        .and_then(|(_, children)| picture.get(*children.first()?).ok());
+    let (Some(minimap), Some((node, place))) = (minimap, picture) else {
+        consumed.0 = false;
+        return;
+    };
+    if mouse.just_released(MouseButton::Left) {
+        // The mouse code still has to see this frame's release as ours.
+        return;
+    }
+    if !mouse.pressed(MouseButton::Left) {
         consumed.0 = false;
         return;
     }
-    // Track whether the current press started on the minimap.
-    // On just_pressed, check if cursor is inside minimap → set consumed.
-    // While pressed and consumed, continue panning.
-    // On release, reset consumed.
-    if mouse_button.just_released(MouseButton::Left) {
-        // Don't reset consumed until AFTER mouse input has run this frame.
-        // The flag persists for one frame so handle_mouse_input sees it.
-        return;
-    }
-
-    if mouse_button.just_pressed(MouseButton::Left) {
-        consumed.0 = false; // Reset on new press
-    }
-
-    if !mouse_button.pressed(MouseButton::Left) {
-        consumed.0 = false;
-        return;
-    }
-
-    let Some(cursor_pos) = window.cursor_position() else {
+    let Some(cursor) = window.cursor_position() else {
         return;
     };
-
-    let win_h = window.height();
-
-    // Aspect-aware UI dimensions — must mirror setup_minimap.
-    let map_w = map_res.map.width as f32;
-    let map_h = map_res.map.height as f32;
-    let (ui_w, ui_h) = if map_w >= map_h {
-        let scale = MINIMAP_SIZE / map_w;
-        (MINIMAP_SIZE, (map_h * scale).max(20.0))
-    } else {
-        let scale = MINIMAP_SIZE / map_h;
-        ((map_w * scale).max(20.0), MINIMAP_SIZE)
-    };
-
-    // Minimap content area (inside border)
-    let content_left = MINIMAP_LEFT + MINIMAP_BORDER;
-    let content_bottom = MINIMAP_BOTTOM + MINIMAP_BORDER;
-    let content_w = ui_w - MINIMAP_BORDER * 2.0;
-    let content_h = ui_h - MINIMAP_BORDER * 2.0;
-
-    // Screen-space: origin top-left, Y increases downward
-    let minimap_top = win_h - content_bottom - content_h;
-    let minimap_left = content_left;
-
-    // Check if cursor is inside minimap content bounds
-    let in_minimap = cursor_pos.x >= minimap_left
-        && cursor_pos.x <= minimap_left + content_w
-        && cursor_pos.y >= minimap_top
-        && cursor_pos.y <= minimap_top + content_h;
-
-    if mouse_button.just_pressed(MouseButton::Left) && in_minimap {
-        consumed.0 = true;
+    let scale = node.inverse_scale_factor();
+    let size = node.size() * scale;
+    let at = (cursor - place.translation * scale) / size + 0.5;
+    if mouse.just_pressed(MouseButton::Left) {
+        consumed.0 = at.min_element() >= 0.0 && at.max_element() <= 1.0;
     }
-
     if !consumed.0 {
         return;
     }
-
-    // Even if dragged outside, keep panning while consumed
-    // But clamp to minimap bounds for coordinate conversion
-    let cx = (cursor_pos.x - minimap_left).clamp(0.0, content_w);
-    let cy = (cursor_pos.y - minimap_top).clamp(0.0, content_h);
-
-    // Normalized [0, 1]
-    let nx = cx / content_w;
-    let ny = cy / content_h;
-
-    // Grid coordinates (float)
-    let gx = nx * map_res.map.width as f32;
-    let gy = ny * map_res.map.height as f32;
-
-    // Convert grid → world → screen → camera translation
-    let world_pos = cc_core::coords::WorldPos {
-        x: cc_core::math::Fixed::from_num(gx),
-        y: cc_core::math::Fixed::from_num(gy),
-    };
-    let screen_pos = coords::world_to_screen(world_pos);
-    camera_q.translation.x = screen_pos.x;
-    camera_q.translation.y = -screen_pos.y; // Flip for Bevy's Y-up
-}
-
-fn minimap_terrain_color(terrain: TerrainType) -> (u8, u8, u8) {
-    match terrain {
-        TerrainType::Grass => (72, 140, 64),
-        TerrainType::Dirt => (140, 107, 72),
-        TerrainType::Sand => (217, 199, 140),
-        TerrainType::Forest => (46, 107, 38),
-        TerrainType::Water => (38, 89, 166),
-        TerrainType::Shallows => (107, 178, 230),
-        TerrainType::Rock => (89, 82, 77),
-        TerrainType::Ramp => (128, 115, 97),
-        TerrainType::Road => (158, 138, 107),
-        TerrainType::TechRuins => (110, 110, 122),
-        TerrainType::Concrete => (184, 179, 173),
-        TerrainType::Linoleum => (199, 189, 166),
-        TerrainType::CarpetTile => (115, 122, 140),
-        TerrainType::MetalGrate => (97, 102, 107),
-        TerrainType::DryWall => (217, 212, 204),
-        TerrainType::Sidewalk => (196, 192, 184),
-        TerrainType::Boardwalk => (150, 112, 74),
-        TerrainType::Asphalt => (70, 72, 78),
-        TerrainType::Steps => (170, 166, 158),
-        TerrainType::Facade => (150, 136, 134),
-    }
+    let to = to_screen(minimap.map, at.clamp(Vec2::ZERO, Vec2::ONE));
+    camera.translation.x = to.x;
+    camera.translation.y = -to.y;
 }
 
 #[cfg(test)]
@@ -372,42 +441,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn minimap_click_consumed_default_false() {
-        let consumed = MinimapClickConsumed::default();
-        assert!(!consumed.0);
-    }
-
-    #[test]
-    fn minimap_terrain_colors_are_distinct() {
-        use std::collections::HashSet;
-        let variants = TerrainType::ALL;
-        let mut colors = HashSet::new();
-        for t in &variants {
-            colors.insert(minimap_terrain_color(*t));
+    fn a_place_on_the_minimap_is_the_place_on_the_map() {
+        for (w, h) in [(48.0, 48.0), (96.0, 60.0), (48.0, 64.0)] {
+            let map = Vec2::new(w, h);
+            for (x, y) in [(0, 0), (47, 0), (0, 47), (20, 31)] {
+                let tile = GridPos::new(x, y);
+                let at = to_minimap(map, WorldPos::from_grid(tile));
+                assert!(at.min_element() > 0.0 && at.max_element() < 1.0, "{tile:?} is on it");
+                let s = to_screen(map, at);
+                assert_eq!(tile_at(screen_to_world(ScreenPos { x: s.x, y: s.y })), tile);
+            }
         }
-        assert_eq!(
-            colors.len(),
-            variants.len(),
-            "each terrain should have a unique color"
-        );
-    }
-
-    #[test]
-    fn minimap_constants_consistent() {
-        // Content area should be positive
-        let content = MINIMAP_SIZE - MINIMAP_BORDER * 2.0;
-        assert!(content > 0.0);
-        assert!(MINIMAP_LEFT >= 0.0);
-        assert!(MINIMAP_BOTTOM >= 0.0);
-    }
-
-    #[test]
-    fn write_pixel_sets_rgba() {
-        let mut data = vec![0u8; 16]; // 4 pixels
-        write_pixel(&mut data, 2, 128, 64, 32);
-        assert_eq!(data[8], 128);
-        assert_eq!(data[9], 64);
-        assert_eq!(data[10], 32);
-        assert_eq!(data[11], 255);
     }
 }

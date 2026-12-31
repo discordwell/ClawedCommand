@@ -339,7 +339,8 @@ pub const FLAG_TOXIC: u8 = 0b0000_1000;
 
 /// Elevation constants.
 pub const MAX_ELEVATION: u8 = 2;
-pub const ELEVATION_PIXEL_OFFSET: f32 = 8.0;
+/// How much higher a level is drawn than the one below, in pixels.
+pub const ELEVATION_PIXEL_OFFSET: f32 = 14.0;
 
 /// Vision range bonus per elevation level above ground (stub for Phase 2+).
 pub const VISION_BONUS_PER_LEVEL: i32 = 1;
