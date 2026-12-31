@@ -12,7 +12,7 @@ use bevy::prelude::*;
 use cc_core::mission::{DialogueLine, VoiceStyle};
 use cc_core::mutator::is_dream_mission;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState, Talk};
-use cc_sim::campaign::triggers::DialogueEvent;
+use cc_sim::campaign::triggers::{DialogueEvent, Manner};
 
 use super::kit;
 use crate::explore::ExploreState;
@@ -222,9 +222,9 @@ pub fn dialogue_event_reader(
     heard: Res<HeardLines>,
     mut state: ResMut<DialogueState>,
 ) {
-    for event in events.read() {
+    for event in events.read().filter(|e| e.manner != Manner::Burst) {
         let new = event.lines.iter().filter(|l| !(heard.skip && heard.seen.contains(&l.text)));
-        state.push(&new.cloned().collect::<Vec<_>>(), event.hold);
+        state.push(&new.cloned().collect::<Vec<_>>(), event.manner == Manner::Scene);
     }
 }
 

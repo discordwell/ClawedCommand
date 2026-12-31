@@ -1163,7 +1163,9 @@ impl ExploreRuntime {
                     self.set_wait(Wait::Dialogue);
                 }
             }
-            TriggerAction::ShowDialogue(indices) | TriggerAction::Scene(indices) => {
+            TriggerAction::ShowDialogue(indices)
+            | TriggerAction::Scene(indices)
+            | TriggerAction::Burst(indices) => {
                 if !indices.is_empty() {
                     self.outputs
                         .push(ExploreOutput::MissionDialogue(indices.clone()));
@@ -1694,7 +1696,9 @@ pub fn validate_scene(
                     {
                         errors.push(format!("{owner}: CameraFocus on unknown interactable '{id}'"));
                     }
-                    TriggerAction::ShowDialogue(idx) | TriggerAction::Scene(idx) => {
+                    TriggerAction::ShowDialogue(idx)
+                    | TriggerAction::Scene(idx)
+                    | TriggerAction::Burst(idx) => {
                         for i in idx {
                             if *i >= mission.dialogue.len() {
                                 errors.push(format!("{owner}: dialogue index {i} out of range"));

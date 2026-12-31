@@ -8,7 +8,7 @@ use std::collections::VecDeque;
 
 use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::{
-    AttackMoveTarget, AttackStats, AttackTarget, Building, ChasingTarget, Dead, Downed, Gathering,
+    AttackMoveTarget, AttackStats, AttackTarget, Backdrop, Building, ChasingTarget, Dead, Downed, Gathering,
     GroupPace, Health, HeroIdentity, HoldPosition, MoveTarget, MovementSpeed, Owner, Path,
     PatrolWaypoints, Position, StatModifiers, UnitType, WaveMember,
 };
@@ -123,7 +123,13 @@ pub fn fight_back_system(
     >,
     others: Query<
         (&Position, &Owner),
-        (With<UnitType>, Without<Dead>, Without<Lookout>, Without<Downed>),
+        (
+            With<UnitType>,
+            Without<Dead>,
+            Without<Lookout>,
+            Without<Downed>,
+            Without<Backdrop>,
+        ),
     >,
 ) {
     for (unit, pos, owner, fighting, patrols, moving) in idle.iter() {
@@ -160,7 +166,12 @@ pub fn hunt_system(
     >,
     prey: Query<
         (&Position, &Owner),
-        (Or<(With<UnitType>, With<Building>)>, Without<Dead>, Without<Downed>),
+        (
+            Or<(With<UnitType>, With<Building>)>,
+            Without<Dead>,
+            Without<Downed>,
+            Without<Backdrop>,
+        ),
     >,
 ) {
     for (unit, pos, owner) in hunters.iter() {

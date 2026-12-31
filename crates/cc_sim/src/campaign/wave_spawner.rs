@@ -364,6 +364,9 @@ fn spawn_wave_entities(
             WaveAiBehavior::Idle => {
                 // No additional components needed
             }
+            WaveAiBehavior::Backdrop => {
+                commands.entity(entity_id).insert((HoldPosition, Backdrop));
+            }
             WaveAiBehavior::Hunt => {
                 commands.entity(entity_id).insert(Hunting);
             }
