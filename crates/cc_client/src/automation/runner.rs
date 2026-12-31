@@ -21,6 +21,7 @@ use cc_sim::resources::MapResource;
 
 use super::EXIT_HUNG;
 use super::report::{Failure, Report, RunResult, SharedReport, StepRecord, StepStatus};
+use super::timing;
 use super::scenario::{KeyName, Scenario, Step, Target, key_code_from_name};
 use crate::LOCAL_PLAYER;
 use crate::probe::{clickable_ancestor, node_center, visible_text_nodes, world_to_viewport};
@@ -265,6 +266,16 @@ impl Runner {
             Step::StraitPolicy(level) => start_strait_policy(world, *level),
             Step::Shot(name) => self.shot(world, name),
             Step::Log(msg) => done(msg.clone()),
+            Step::Timing(frames) => {
+                if f == 0 {
+                    timing::start(world);
+                    Progress::Running
+                } else if f >= *frames {
+                    done(timing::report(world))
+                } else {
+                    Progress::Running
+                }
+            }
         }
     }
 
