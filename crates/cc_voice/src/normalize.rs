@@ -39,6 +39,17 @@ pub fn is_filler(word: &str) -> bool {
     FILLER_WORDS.contains(&word)
 }
 
+/// Words that turn an order around, as [`tokenize`] spells them ("don't" is
+/// "dont"). "No" is not one: it answers a yes-or-no choice.
+const NEGATIONS: &[&str] = &[
+    "not", "dont", "never", "cant", "cannot", "wont", "didnt", "doesnt", "shouldnt",
+];
+
+/// True if `word` negates an order ("don't launch", "not that one").
+pub fn is_negation(word: &str) -> bool {
+    NEGATIONS.contains(&word)
+}
+
 /// Lowercase, strip punctuation and apostrophes, split into words, and turn
 /// number words into digits.
 ///
@@ -200,6 +211,19 @@ pub fn match_word(spoken: &str, target: &str) -> Option<MatchQuality> {
         .then_some(MatchQuality::Fuzzy)
 }
 
+/// Compare a spoken token with a name: as [`match_word`], but never more
+/// than one edit apart. A name picks who or what an order acts on, so
+/// "captain" must not reach "chaplain"; two edits off is a hint, not an order.
+pub fn match_name(spoken: &str, target: &str) -> Option<MatchQuality> {
+    match match_word(spoken, target)? {
+        MatchQuality::Fuzzy => stem_candidates(spoken)
+            .iter()
+            .any(|s| edit_distance(s, target) <= 1)
+            .then_some(MatchQuality::Fuzzy),
+        close => Some(close),
+    }
+}
+
 /// Best fuzzy match of `spoken` among `vocabulary` (smallest edit distance,
 /// first entry on ties). Exact and stem matches are the caller's job; this is
 /// the last resort for misheard names.
@@ -219,9 +243,86 @@ pub fn closest_word<'a, T: Copy>(spoken: &str, vocabulary: &'a [(&'a str, T)]) -
         .map(|(_, value)| value)
 }
 
+/// How alike a heard token and a phrase word are, from 0 (nothing alike) to
+/// 1 (the same word or a stem of it).
+pub fn word_likeness(heard: &str, word: &str) -> f32 {
+    if match_word(heard, word).is_some_and(|q| q >= MatchQuality::Stem) {
+        return 1.0;
+    }
+    let longest = heard.chars().count().max(word.chars().count()).max(1);
+    1.0 - edit_distance(heard, word).min(longest) as f32 / longest as f32
+}
+
+/// The non-filler words of `text`, tokenized.
+fn content_words(text: &str) -> Vec<String> {
+    tokenize(text)
+        .into_iter()
+        .filter(|t| !is_filler(t))
+        .collect()
+}
+
+/// How well `phrase` explains words nothing understood, from 0 to 1.
+/// Fillers aside, each phrase word is compared with the heard word most like
+/// it and each heard word with the phrase word most like it; the score is the
+/// average of the two. Only heard words are stemmed: "reader" said is like
+/// "read", but "read" said is not "reader".
+pub fn phrase_likeness(heard: &str, phrase: &str) -> f32 {
+    let (heard, words) = (content_words(heard), content_words(phrase));
+    if heard.is_empty() || words.is_empty() {
+        return 0.0;
+    }
+    let best_for = |h: &String| {
+        words
+            .iter()
+            .map(|w| word_likeness(h, w))
+            .fold(0.0, f32::max)
+    };
+    let heard_explained = heard.iter().map(best_for).sum::<f32>() / heard.len() as f32;
+    let words_said = words
+        .iter()
+        .map(|w| {
+            heard
+                .iter()
+                .map(|h| word_likeness(h, w))
+                .fold(0.0, f32::max)
+        })
+        .sum::<f32>()
+        / words.len() as f32;
+    (heard_explained + words_said) / 2.0
+}
+
+/// The candidate phrase that best explains words nothing understood, for a
+/// "didn't catch that. Try ..." hint: the best [`phrase_likeness`], if at
+/// least one half. Ties go to the earlier phrase. `None` when no phrase is
+/// close.
+pub fn closest_phrase<'a>(
+    heard: &str,
+    candidates: impl IntoIterator<Item = &'a str>,
+) -> Option<&'a str> {
+    let mut best: Option<(f32, &str)> = None;
+    for candidate in candidates {
+        let score = phrase_likeness(heard, candidate);
+        if score >= 0.5 && best.is_none_or(|(b, _)| score > b) {
+            best = Some((score, candidate));
+        }
+    }
+    best.map(|(_, phrase)| phrase)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn closest_phrase_names_the_command_that_was_nearly_said() {
+        let phrases = ["fall back", "hold position", "talk to Rex", "attack"];
+        assert_eq!(closest_phrase("Full bag.", phrases), Some("fall back"));
+        assert_eq!(closest_phrase("hold posit", phrases), Some("hold position"));
+        assert_eq!(closest_phrase("chalk to Rex", phrases), Some("talk to Rex"));
+        assert_eq!(closest_phrase("make me a sandwich", phrases), None);
+        assert_eq!(closest_phrase("", phrases), None);
+        assert_eq!(closest_phrase("the", phrases), None);
+    }
 
     #[test]
     fn tokenize_strips_punctuation_and_apostrophes() {

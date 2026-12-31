@@ -48,6 +48,14 @@ pub struct Scenario {
     /// Wall-clock budget for the whole run, startup included.
     #[serde(default = "default_timeout_secs")]
     pub timeout_secs: f32,
+    /// WAV files (paths from the workspace root) played into the voice pipeline in place of the
+    /// microphone, in order, as `CC_VOICE_INPUT=file:...` would. Voice runs on wall time, so a
+    /// scenario that uses them sets `fixed_dt: None`.
+    #[serde(default)]
+    pub voice_files: Vec<String>,
+    /// Seconds between "voice ready" and the first voice file (`CC_VOICE_INPUT_DELAY`).
+    #[serde(default)]
+    pub voice_delay_secs: f32,
     pub steps: Vec<Step>,
 }
 

@@ -38,15 +38,30 @@ impl Plugin for VoiceHudPlugin {
     }
 }
 
-/// Voice goes nowhere while the campaign menu is open; otherwise to the
-/// scene the campaign is in.
+/// Voice goes nowhere while the campaign menu or the pause menu is open;
+/// otherwise to the scene the campaign is in. Any mission with an explore
+/// scene file listens as an explore scene, dream or not.
 fn route_voice_scene(
     campaign: Option<Res<CampaignState>>,
+    pause: Option<Res<crate::ui::pause_menu::PauseMenuOpen>>,
+    explore: Option<Res<crate::explore::ExploreScenes>>,
     mut scene: ResMut<VoiceScene>,
 ) {
     // The title screen, world map and briefings are campaign phases, which
-    // `from_campaign` maps to Off.
-    let next = campaign.map_or(VoiceScene::Rts, |c| VoiceScene::from_campaign(&c));
+    // `from_campaign` maps to Off. Under the pause menu no order may queue.
+    let paused = pause.is_some_and(|p| p.0);
+    let next = match campaign {
+        _ if paused => VoiceScene::Off,
+        Some(c) => match VoiceScene::from_campaign(&c) {
+            VoiceScene::Rts
+                if explore.is_some_and(|e| crate::explore::is_explore_mission(&c, &e)) =>
+            {
+                VoiceScene::Explore
+            }
+            other => other,
+        },
+        None => VoiceScene::Rts,
+    };
     if *scene != next {
         info!("Voice scene: {next:?}");
         *scene = next;
@@ -146,6 +161,17 @@ pub fn hud_view(status: &VoiceStatus, mission: VoiceOnlyMission, key: &str, now:
 #[derive(Component)]
 struct VoiceHudRoot;
 
+/// Where the panel sits: above the minimap, except in the Strait, whose
+/// key legend fills that corner; there it hangs under the Strait's status
+/// lines. Returns `(top, bottom)`.
+fn panel_anchor(scene: VoiceScene) -> (Val, Val) {
+    match scene {
+        VoiceScene::Strait => (Val::Px(96.0), Val::Auto),
+        // 10 px margin + the 200 px minimap.
+        _ => (Val::Auto, Val::Px(220.0)),
+    }
+}
+
 #[derive(Component)]
 struct VoiceHudDot;
 
@@ -227,7 +253,7 @@ fn update_voice_hud(
     grammars: Res<VoiceGrammars>,
     mission: Res<VoiceOnlyMission>,
     config: Res<VoiceConfig>,
-    mut root: Query<&mut Visibility, With<VoiceHudRoot>>,
+    mut root: Query<(&mut Visibility, &mut Node), (With<VoiceHudRoot>, Without<VoiceHudLine>)>,
     mut dot: Query<&mut BackgroundColor, With<VoiceHudDot>>,
     mut lines: Query<(&VoiceHudLine, &mut Text, &mut TextColor, &mut Node)>,
 ) {
@@ -238,7 +264,7 @@ fn update_voice_hud(
         VoiceScene::Rts => true,
         other => grammars.get(other).is_some(),
     };
-    if let Ok(mut visibility) = root.single_mut() {
+    if let Ok((mut visibility, mut node)) = root.single_mut() {
         let want = if listening_scene {
             Visibility::Inherited
         } else {
@@ -246,6 +272,11 @@ fn update_voice_hud(
         };
         if *visibility != want {
             *visibility = want;
+        }
+        let (top, bottom) = panel_anchor(*scene);
+        if node.top != top || node.bottom != bottom {
+            node.top = top;
+            node.bottom = bottom;
         }
     }
     if !listening_scene {

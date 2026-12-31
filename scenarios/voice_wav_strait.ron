@@ -1,0 +1,33 @@
+// Voice in the Strait, end to end: three spoken WAVs (macOS `say`: Karen, a shouted Samantha,
+// Daniel) go through endpointing, Whisper (prompted with the Strait's words) and the Strait
+// grammar, then into StraitInput / StraitCommands the way the keys do. "Select all drones"
+// selects the fleet, "launch the convoy" (shouted) sails the tankers, and "bomb the launcher"
+// with no launcher in sight arms the bomb click, which the player then gives. Needs the
+// Whisper model. Real time; the clips play back to back 20 s after voice is ready.
+Scenario(
+    args: ["--mission", "dream_strait", "--no-briefing"],
+    fixed_dt: None,
+    timeout_secs: 240,
+    voice_files: [
+        "crates/cc_voice/tests/fixtures/select_all_drones_karen.wav",
+        "crates/cc_voice/tests/fixtures/launch_the_convoy_shouted.wav",
+        "crates/cc_voice/tests/fixtures/bomb_the_launcher_daniel.wav",
+    ],
+    voice_delay_secs: 20,
+    steps: [
+        WaitUntil(LoadingDone, 900),
+        WaitUntil(Phase(InMission), 30),
+        WaitUntil(TextVisible("CONVOY HELD"), 30),
+        Shot("01_before_voice"),
+        WaitUntil(TextVisible("20 DRONES SELECTED"), 90),
+        WaitUntil(TextVisible("Convoy: launch"), 20),
+        Shot("02_heard_launch"),
+        WaitUntil(TextVisible("CONVOY SAILING"), 10),
+        WaitUntil(TextVisible("BOMB: click a target"), 20),
+        Shot("03_bomb_armed_by_voice"),
+        Click(Screen(640, 120)),
+        WaitUntil(TextVisible("20 DRONES SELECTED"), 5),
+        Wait(3),
+        Shot("04_drones_flying_to_bomb"),
+    ],
+)

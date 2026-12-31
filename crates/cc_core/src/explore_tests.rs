@@ -591,3 +591,21 @@ fn a_card_can_carry_a_picture_and_validation_checks_it_exists() {
     assert!(errors.iter().any(|e| e.contains("card image 'sprites/city/cards/fragment_sun.png' does not exist")), "{errors:#?}");
     assert_eq!(validate_scene(&s, &mission, &map, &|_| true), Vec::<String>::new());
 }
+
+#[test]
+fn validation_checks_places() {
+    let mission = tiny_mission((0, 1));
+    let map = inline_map(&mission).unwrap();
+    let s = scene(
+        r#"(hero: KellFisher, places: [
+            (name: "Gym", pos: (x: 1, y: 1)),
+            (name: "gym", pos: (x: 2, y: 0)),
+            (name: "Roof", pos: (x: 4, y: 0), aliases: ["top"]),
+        ])"#,
+    );
+    let errors = validate_scene(&s, &mission, &map, &|_| true);
+    let has = |needle: &str| errors.iter().any(|e| e.contains(needle));
+    assert!(has("duplicate place 'gym'"), "{errors:#?}");
+    assert!(has("place 'Roof' at (4, 0) cannot be reached"), "{errors:#?}");
+    assert!(!has("'Gym'"), "{errors:#?}");
+}

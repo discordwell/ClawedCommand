@@ -46,7 +46,7 @@ initial tiles for portraits. Generate the real art and drop it at the same paths
 - [ ] Satellite scan visual — expanding ring/pulse effect
 - [ ] Implement Lua `ctx.strait:` bindings in `lua_runtime.rs` (data types in `strait_bindings.rs`)
 - [ ] Wire StraitCommand outputs from Lua back into Bevy ECS (patrol updates, satellite scans, zero-day builds)
-- [ ] Add "scan", "exploit", "deploy" to voice keyword vocabulary
+- [ ] Strait voice: "exploit" and "deploy" once zero-days do something (scan, bomb, airstrike, convoy, guard, Patriots and rebuild are voice commands since wave 2)
 - [x] Player click-to-interact: click drone to select, click map to set satellite scan target
 - [ ] Strait mission sound design: radar ping, missile warning, intercept beep, ops center ambient
 - [ ] Strait compute dial and the "pulse exploit": the sim keeps the allocation (Lua `allocate_compute`), but it only feeds zero-day build speed, so the player HUD and keys hide it. Give vision/satellite a cost again once zero-days do something.
@@ -223,6 +223,8 @@ initial tiles for portraits. Generate the real art and drop it at the same paths
 
 - [ ] Add `NSMicrophoneUsageDescription` to Info.plist for macOS mic permission
 - [ ] Voice: score real recorded human commands (yelled, accented) with `cc_voice` `voice_bench`; only TTS clips were measured (2026-12-05)
+- [ ] Voice: "patrol the north shore" in the Strait (a patrol takes two clicks; voice can select, bomb and guard but not patrol)
+- [ ] Voice: "pause" in RTS missions (explore scenes and the Strait have it) and "resume" under the pause menu (voice is off there)
 
 ## 3D Models (Promotional Video Only)
 

@@ -1,0 +1,28 @@
+// Regression (wave-2 voicewire verifier, round 2): reading the second boat aloud, "the one with a
+// sister in Daly City", picked the first boat ("one" counted as option 1, and the first slot match
+// in the sentence won). "That one" picked option 1 too. Text voice (the Voice step), so no Whisper
+// model is needed.
+Scenario(
+    args: ["--demo", "dream", "test_explore_choice"],
+    fixed_dt: None,
+    timeout_secs: 180,
+    steps: [
+        WaitUntil(LoadingDone, 900),
+        WaitUntil(TextVisible("BEGIN MISSION"), 30),
+        Click(UiText("BEGIN MISSION")),
+        WaitUntil(Phase(InMission), 10),
+        Voice("answer the phone"),
+        WaitUntil(TextVisible("Two boats! Which one gets me?"), 15),
+        Voice("that one"),
+        WaitUntil(TextVisible("heard: \"that one\" -> didn't catch that"), 3),
+        Assert(Not(Any([Flag("boat.earned"), Flag("boat.daly")]))),
+        Assert(TextVisible("Two boats! Which one gets me?")),
+        Shot("01_that_one_picks_nothing"),
+        Voice("The one with a sister in Daly City."),
+        WaitUntil(Flag("boat.daly"), 5),
+        Assert(Not(Flag("boat.earned"))),
+        Assert(TextVisible("Picked: The ones with a sister in Daly City.")),
+        WaitUntil(TextVisible("The folding table."), 5),
+        Shot("02_daly_city_boat"),
+    ],
+)

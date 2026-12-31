@@ -824,6 +824,7 @@ fn unit_ids_of(cmd: &GameCommand) -> Vec<EntityId> {
         | GameCommand::Move { unit_ids, .. }
         | GameCommand::Stop { unit_ids }
         | GameCommand::HoldPosition { unit_ids }
+        | GameCommand::Select { unit_ids }
         | GameCommand::SetControlGroup { unit_ids, .. } => unit_ids.clone(),
         other => panic!("command has no unit list: {other:?}"),
     }
@@ -1230,4 +1231,172 @@ fn voice_off_missions_refuse_rather_than_chat() {
         .collect();
     assert_eq!(outcomes.len(), 2);
     assert!(outcomes.iter().all(|o| o.result.is_err() && o.heard == Heard::Order), "{outcomes:?}");
+}
+
+/// Regression (wave-1 voice verifier): after the verb, "all <name>" with the
+/// name misheard became an order for every unit. Whisper's real output for
+/// "attack with all chonks", "select all hissers" and friends, then the same
+/// shape for other verbs. None may command anyone.
+#[test]
+fn misheard_name_after_the_verb_never_widens() {
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(64, 64));
+    spawn_owned_unit(&mut world, GridPos::new(5, 5), 0, UnitKind::Hisser);
+    spawn_owned_unit(&mut world, GridPos::new(6, 6), 0, UnitKind::Chonk);
+    spawn_owned_unit(&mut world, GridPos::new(7, 7), 0, UnitKind::Nuisance);
+    spawn_owned_unit(&mut world, GridPos::new(50, 50), 1, UnitKind::Chonk);
+
+    for text in [
+        "Attack with all shots.",
+        "Attack with all monsters.",
+        "Attack with all your senses.",
+        "Select all yamas.",
+        "Select all hiss.",
+        "Select all hitters.",
+        "Select all hisons.",
+        "Attack with all hisons.",
+        "Retreat all hisons.",
+        "Move all hisons north.",
+        "Set all hisons to group one.",
+        "attack with idle hisons",
+        "attack with the nearby hisons",
+        "everyone attack except the hissers",
+        "attack with everyone except the chonks",
+    ] {
+        say(&mut world, text);
+        tick(&mut world, &mut schedule);
+        let cmds = drain_commands(&mut world);
+        assert!(cmds.is_empty(), "{text:?} must do nothing, got {cmds:?}");
+    }
+}
+
+/// The fix for the test above must not stop the ways players address
+/// everyone after the verb.
+#[test]
+fn selectors_after_the_verb_still_address_everyone() {
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(64, 64));
+    let hisser = spawn_owned_unit(&mut world, GridPos::new(5, 5), 0, UnitKind::Hisser);
+    let chonk = spawn_owned_unit(&mut world, GridPos::new(6, 6), 0, UnitKind::Chonk);
+    spawn_owned_unit(&mut world, GridPos::new(50, 50), 1, UnitKind::Chonk);
+    let mut everyone = vec![id(hisser), id(chonk)];
+    everyone.sort_by_key(|e| e.0);
+
+    for text in [
+        "attack with everyone",
+        "attack with everyone now",
+        "charge, everyone",
+        "attack with all",
+        "attack with all of them",
+        "retreat all units",
+        "move all north",
+        "select all",
+        "Select all units.",
+    ] {
+        say(&mut world, text);
+        tick(&mut world, &mut schedule);
+        let cmds = drain_commands(&mut world);
+        let order = cmds
+            .iter()
+            .find(|c| !matches!(c, GameCommand::Deselect))
+            .unwrap_or_else(|| panic!("{text:?}: no order in {cmds:?}"));
+        let mut ids = unit_ids_of(order);
+        ids.sort_by_key(|e| e.0);
+        assert_eq!(ids, everyone, "{text:?}: {cmds:?}");
+    }
+    say(&mut world, "attack with all hissers");
+    tick(&mut world, &mut schedule);
+    let cmds = drain_commands(&mut world);
+    assert!(
+        matches!(&cmds[..], [c] if unit_ids_of(c) == vec![id(hisser)]),
+        "{cmds:?}"
+    );
+}
+
+/// Regression (wave-1 voice verifier): the second-verb rule took "attack",
+/// "guard" and "scout" in the object of build, train and research for a
+/// misheard name and refused the order.
+#[test]
+fn verbs_inside_an_object_keep_the_first_verb() {
+    use cc_voice::intent::parse_voice_text;
+    for (text, want) in [
+        ("research attack damage", "Research damage"),
+        ("upgrade attack damage", "Research damage"),
+        ("research attack speed", "Research speed"),
+        ("upgrade attack", "Research damage"),
+        ("build a guard tower", "Build defense tower"),
+        ("build a guard", "Build defense tower"),
+        ("train a scout", "Train mouser"),
+        ("train scouts", "Train mouser"),
+        // Unchanged: a second verb after a unit order is still a misheard name.
+        ("Hold. Let's gather.", "Workers: gather"),
+    ] {
+        assert_eq!(
+            parse_voice_text(text).describe().as_deref(),
+            Some(want),
+            "{text:?}"
+        );
+    }
+    for text in ["Hold attack.", "go attack", "Build attack."] {
+        assert_eq!(parse_voice_text(text).describe(), None, "{text:?}");
+    }
+    // A roster with no scout trains nothing, not a worker.
+    let mice = [UnitKind::Nibblet, UnitKind::Swarmer, UnitKind::Shrieker];
+    let parsed = cc_voice::intent::parse_voice_command("train a scout", &mice);
+    assert_eq!(parsed.unheard_word(), Some("scout"), "{parsed:?}");
+}
+
+/// Full unit names parse, and labels read right ("Mechs", not "Meches").
+#[test]
+fn full_unit_names_and_plural_labels() {
+    use cc_voice::intent::parse_voice_text;
+    for (text, want) in [
+        ("flying foxes attack", "Foxes: attack"),
+        ("mech commander, hold", "Mechs: hold"),
+        ("ferret sappers retreat", "Sappers: retreat"),
+        ("mech attack", "Mechs: attack"),
+    ] {
+        assert_eq!(
+            parse_voice_text(text).describe().as_deref(),
+            Some(want),
+            "{text:?}"
+        );
+    }
+}
+
+/// Words that made no command name the closest one on the HUD.
+#[test]
+fn no_command_names_the_closest_one() {
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(32, 32));
+    spawn_owned_unit(&mut world, GridPos::new(5, 5), 0, UnitKind::Hisser);
+    for (text, want) in [
+        ("Full bag.", "didn't catch that. Try \"fall back\""),
+        ("Hole position.", "didn't catch that. Try \"hold position\""),
+        ("make me a sandwich", "didn't catch that"),
+    ] {
+        say(&mut world, text);
+        tick(&mut world, &mut schedule);
+        assert!(drain_commands(&mut world).is_empty(), "{text:?}");
+        let outcomes: Vec<VoiceOutcome> = world
+            .resource_mut::<Messages<VoiceOutcome>>()
+            .drain()
+            .collect();
+        assert_eq!(outcomes.len(), 1, "{text:?}: {outcomes:?}");
+        assert_eq!(outcomes[0].result, Err(want.to_string()), "{text:?}");
+    }
+}
+
+/// A verb said twice is a yell, not a misheard name: it orders everyone.
+/// (Documented in VOICE.md as the one deliberate widening.)
+#[test]
+fn a_repeated_verb_is_a_yell() {
+    use cc_voice::intent::parse_voice_text;
+    for (text, want) in [
+        ("Charge, charge!", "All units: charge"),
+        ("attack attack attack", "All units: attack"),
+    ] {
+        assert_eq!(
+            parse_voice_text(text).describe().as_deref(),
+            Some(want),
+            "{text:?}"
+        );
+    }
 }

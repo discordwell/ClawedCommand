@@ -211,7 +211,11 @@ fn main() {
     }
 
     #[cfg(feature = "native")]
-    app.add_plugins((VoicePlugin, ui::voice_hud::VoiceHudPlugin));
+    app.add_plugins((
+        VoicePlugin,
+        ui::voice_hud::VoiceHudPlugin,
+        cc_client::voice_scenes::VoiceScenesPlugin,
+    ));
 
     #[cfg(not(target_arch = "wasm32"))]
     launch.install(&mut app);

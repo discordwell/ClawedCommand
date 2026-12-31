@@ -1,0 +1,36 @@
+// Voice in an explore scene, end to end: a spoken WAV ("talk to Rex", macOS `say`, Daniel)
+// goes through endpointing, Whisper (prompted with the office's names and places) and the
+// office's grammar. Kell walks from his desk to Rex in the break room and the conversation
+// starts; the voice panel shows what it heard and what it did, and what it would have taken
+// when nothing matched. Needs the Whisper model
+// (scripts/fetch_voice_model.sh). Real time, since the voice thread runs on wall time; the
+// clip plays 30 s after voice is ready, after the opening dialogue.
+Scenario(
+    args: ["--demo", "dream", "office"],
+    fixed_dt: None,
+    timeout_secs: 240,
+    voice_files: ["crates/cc_voice/tests/fixtures/talk_to_rex_daniel.wav"],
+    voice_delay_secs: 30,
+    steps: [
+        WaitUntil(LoadingDone, 900),
+        WaitUntil(TextVisible("BEGIN MISSION"), 30),
+        Click(UiText("BEGIN MISSION")),
+        WaitUntil(Phase(InMission), 10),
+        WaitUntil(DialogueActive, 10),
+        PressUntil(Space, Not(DialogueActive), 40),
+        Assert(Not(HeroNear(KellFisher, 27, 15, 3))),
+        Shot("01_at_the_desk"),
+        // A real mishearing from the scene bench: nothing matches, and the panel names the
+        // closest command.
+        Voice("Speak to dog."),
+        WaitUntil(TextVisible("didn't catch that. Try \"speak to doc\""), 3),
+        Shot("01b_closest_command"),
+        WaitUntil(TextVisible("Talk to Lt. Rex Harmon"), 90),
+        Wait(1.5),
+        Shot("02_heard_and_walking"),
+        WaitUntil(DialogueContains("on break"), 20),
+        Assert(HeroNear(KellFisher, 27, 15, 3)),
+        Wait(1),
+        Shot("03_talking_to_rex"),
+    ],
+)

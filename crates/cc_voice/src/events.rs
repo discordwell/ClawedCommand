@@ -65,6 +65,17 @@ impl VoiceOutcome {
             heard,
         }
     }
+
+    /// "didn't catch that", with the closest command when there is one:
+    /// `didn't catch that. Try "talk to Rex"`.
+    pub fn not_caught_try(text: &str, closest: Option<&str>) -> Self {
+        match closest {
+            Some(phrase) => {
+                Self::heard(text, format!("{NOT_CAUGHT}. Try \"{phrase}\""), Heard::Talk)
+            }
+            None => Self::not_caught(text),
+        }
+    }
 }
 
 /// The HUD line for words that made no command.

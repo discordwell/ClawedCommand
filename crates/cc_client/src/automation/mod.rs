@@ -126,6 +126,20 @@ impl Launch {
             .map_err(|e| format!("cannot create {}: {e}", home.display()))?;
         // SAFETY: called from `main` before the app starts any thread.
         unsafe { std::env::set_var("HOME", &home) };
+        if !run.scenario.voice_files.is_empty() {
+            let root = workspace_root();
+            let files: Vec<String> = run
+                .scenario
+                .voice_files
+                .iter()
+                .map(|f| root.join(f).display().to_string())
+                .collect();
+            // SAFETY: as above; the voice plugin reads these when the app is built.
+            unsafe {
+                std::env::set_var("CC_VOICE_INPUT", format!("file:{}", files.join(",")));
+                std::env::set_var("CC_VOICE_INPUT_DELAY", run.scenario.voice_delay_secs.to_string());
+            }
+        }
         Ok(())
     }
 

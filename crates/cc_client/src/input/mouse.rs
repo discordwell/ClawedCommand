@@ -208,7 +208,9 @@ pub fn handle_mouse_input(
     }
 
     // --- Left click released ---
-    if mouse_button.just_released(MouseButton::Left) {
+    // Only a press that began on the map makes a click or a drag here; a
+    // release after a press the HUD, minimap or a prompt took is not one.
+    if mouse_button.just_released(MouseButton::Left) && state.drag_state.start.is_some() {
         let shift = keyboard.pressed(KeyCode::ShiftLeft) || keyboard.pressed(KeyCode::ShiftRight);
 
         if state.drag_state.active {

@@ -18,6 +18,12 @@ pub struct PauseMenuOpen(pub bool);
 #[derive(Component)]
 pub struct PauseMenuRoot;
 
+/// HUD systems that turn keys and clicks into orders (command card, ability
+/// bar, dialogue Space, agent quick commands, construct mode). They run only
+/// while the menu is closed, and after the menu has taken its own click.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct GameHotkeys;
+
 /// A pause menu button.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PauseButton {
@@ -45,6 +51,9 @@ pub fn spawn_pause_menu(mut commands: Commands) {
                 ..default()
             },
             BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.6)),
+            // The backdrop takes the pointer: HUD buttons under it get no
+            // press, including the one under a menu button's click.
+            bevy::ui::FocusPolicy::Block,
             Visibility::Hidden,
             ZIndex(140),
         ))
@@ -117,7 +126,13 @@ pub fn register_pause_systems(app: &mut App) {
         PreUpdate,
         pause_menu_toggle.after(bevy::input::InputSystems),
     )
-    .add_systems(Update, (update_pause_menu, hud_visibility));
+    .add_systems(Update, (update_pause_menu, hud_visibility))
+    .configure_sets(
+        Update,
+        GameHotkeys
+            .run_if(pause_menu_closed)
+            .after(update_pause_menu),
+    );
 }
 
 /// True while the player is actually playing: a mission in progress or a skirmish.
@@ -165,6 +180,12 @@ pub fn pause_menu_toggle(
 /// pause menu is closed.
 pub fn pause_menu_closed(open: Option<Res<PauseMenuOpen>>) -> bool {
     !open.is_some_and(|open| open.0)
+}
+
+/// Open the menu and pause the game, as Esc does ("pause" by voice).
+pub fn open_pause_menu(open: &mut PauseMenuOpen, game_state: &mut GameState) {
+    open.0 = true;
+    set_paused(game_state, true);
 }
 
 fn set_paused(game_state: &mut GameState, paused: bool) {
@@ -550,6 +571,121 @@ mod tests {
             !app.world().resource::<PauseMenuOpen>().0,
             "one Esc also opened the menu"
         );
+    }
+
+    /// The native app plus the HUD systems that read keys and clicks, wired
+    /// the way UiPlugin wires them, a selected TheBox and a selected hisser.
+    fn hud_app() -> (App, Entity) {
+        use cc_core::components::{
+            AbilitySlots, Building, BuildingKind, Owner, Producer, Selected, UnitKind, UnitType,
+        };
+        let mut app = native_app();
+        app.add_plugins(AssetPlugin::default())
+            .init_resource::<crate::ui::dialogue::DialogueState>()
+            .init_resource::<crate::ui::dialogue::PortraitHandles>();
+        crate::ui::add_hud_input_systems(&mut app);
+        let world = app.world_mut();
+        world.resource_mut::<cc_sim::resources::PlayerResources>().players[0].food = 10_000;
+        world.spawn((
+            Building {
+                kind: BuildingKind::TheBox,
+            },
+            Owner { player_id: 0 },
+            Producer,
+            Selected,
+        ));
+        let hisser = world
+            .spawn((
+                UnitType {
+                    kind: UnitKind::Hisser,
+                },
+                Owner { player_id: 0 },
+                AbilitySlots::from_abilities(cc_core::abilities::unit_abilities(UnitKind::Hisser)),
+                Selected,
+            ))
+            .id();
+        world.spawn((super::super::ability_bar::AbilityBarRoot, Node::default()));
+        (app, hisser)
+    }
+
+    fn queued(app: &mut App) -> Vec<cc_core::commands::GameCommand> {
+        std::mem::take(
+            &mut app
+                .world_mut()
+                .resource_mut::<cc_sim::resources::CommandQueue>()
+                .commands,
+        )
+        .into_iter()
+        .map(|q| q.command)
+        .collect()
+    }
+
+    /// Regression (lifecycle verifier): HUD hotkeys, ability-bar clicks and
+    /// the dialogue's Space acted under the pause menu, so orders queued
+    /// while PAUSED ran on resume and dialogue moved on behind the menu.
+    #[test]
+    fn hud_input_under_the_pause_menu_issues_no_orders() {
+        use cc_core::commands::GameCommand;
+        let (mut app, _) = hud_app();
+        app.world_mut()
+            .resource_mut::<crate::ui::dialogue::DialogueState>()
+            .push_lines(&["One.", "Two."].map(|text| cc_core::mission::DialogueLine {
+                speaker: "Rex".into(),
+                text: text.into(),
+                voice_style: Default::default(),
+                portrait: String::new(),
+            }));
+        app.world_mut()
+            .resource_mut::<crate::ui::dialogue::DialogueState>()
+            .chars_revealed = 99;
+        tap(&mut app, KeyCode::Escape);
+        assert!(app.world().resource::<PauseMenuOpen>().0, "menu open");
+        queued(&mut app);
+
+        for key in [KeyCode::KeyQ, KeyCode::KeyA, KeyCode::Space] {
+            tap(&mut app, key);
+        }
+        app.world_mut().spawn((
+            super::super::ability_bar::AbilityButton { slot: 0 },
+            Interaction::Pressed,
+        ));
+        app.world_mut().run_schedule(Update);
+        let orders = queued(&mut app);
+        assert!(orders.is_empty(), "orders under the menu: {orders:?}");
+        assert_eq!(
+            *app.world().resource::<InputMode>(),
+            InputMode::Normal,
+            "A armed attack-move under the menu"
+        );
+        assert_eq!(
+            app.world()
+                .resource::<crate::ui::dialogue::DialogueState>()
+                .current_index,
+            0,
+            "Space moved the dialogue under the menu"
+        );
+
+        // Control: with the menu closed the same keys act.
+        tap(&mut app, KeyCode::Escape);
+        tap(&mut app, KeyCode::KeyQ);
+        assert!(
+            queued(&mut app)
+                .iter()
+                .any(|c| matches!(c, GameCommand::TrainUnit { .. })),
+            "Q trains with the menu closed"
+        );
+    }
+
+    /// The menu's dimmed backdrop takes the pointer, so a click on a menu
+    /// button never also presses the HUD button under it.
+    #[test]
+    fn the_pause_backdrop_blocks_clicks_to_the_hud() {
+        use bevy::ecs::system::RunSystemOnce;
+        use bevy::ui::FocusPolicy;
+        let mut world = World::new();
+        world.run_system_once(spawn_pause_menu).unwrap();
+        let mut roots = world.query_filtered::<&FocusPolicy, With<PauseMenuRoot>>();
+        assert_eq!(roots.single(&world).ok(), Some(&FocusPolicy::Block));
     }
 
     /// Regression: the click on a pause button stayed a live left press, so

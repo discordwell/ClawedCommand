@@ -111,6 +111,20 @@ impl DialogueState {
     /// Put the current line's speaker in a portrait slot. A third speaker
     /// takes the slot of whoever did not speak the previous line, so the
     /// highlighted portrait always belongs to the person talking.
+    /// Go to the next line, or close the box after the last one. Space on a
+    /// fully shown line, and "next" by voice.
+    pub fn next_line(&mut self) {
+        let next = self.current_index + 1;
+        if next >= self.queue.len() {
+            self.active = false;
+            return;
+        }
+        self.current_index = next;
+        self.chars_revealed = 0;
+        self.char_timer = 0.0;
+        self.seat_current_speaker();
+    }
+
     pub fn seat_current_speaker(&mut self) {
         let Some(line) = self.queue.get(self.current_index) else {
             return;
@@ -352,15 +366,10 @@ pub fn update_dialogue(
     // Handle Space input
     if keys.just_pressed(KeyCode::Space) {
         if fully_revealed {
-            let next = state.current_index + 1;
-            if next >= state.queue.len() {
-                state.active = false;
+            state.next_line();
+            if !state.active {
                 return;
             }
-            state.current_index = next;
-            state.chars_revealed = 0;
-            state.char_timer = 0.0;
-            state.seat_current_speaker();
         } else {
             state.chars_revealed = total_chars;
         }

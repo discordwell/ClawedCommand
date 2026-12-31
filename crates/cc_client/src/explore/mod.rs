@@ -191,8 +191,9 @@ pub struct ExploreState {
     /// A tile the hero should walk to by the shortest way: a left click or a
     /// `MoveHero` effect. Consumed by [`explore_hero_walk`].
     pub walk_to: Option<GridPos>,
-    /// An interactable or NPC id to press F on once the hero's focus is on
-    /// it (the MCP commander's `explore interact`). Cleared when pressed.
+    /// An interactable or NPC id to press F on once it is in the hero's reach,
+    /// even while something nearer holds the focus (the commander's `explore
+    /// interact`, "talk to Rex" by voice). Cleared when pressed.
     pub interact_request: Option<String>,
 }
 
