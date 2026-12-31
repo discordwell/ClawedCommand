@@ -110,8 +110,11 @@ impl Plugin for MissionLoaderPlugin {
 /// Read, parse and validate `assets/campaign/<id>.ron`.
 pub fn load_mission_definition(id: &str) -> Result<MissionDefinition, String> {
     let text = content::read(&format!("campaign/{id}.ron"))?;
-    let mission: MissionDefinition =
+    let mut mission: MissionDefinition =
         ron::from_str(&text).map_err(|e| format!("failed to parse {id}.ron: {e}"))?;
+    for line in mission.dialogue.iter_mut().filter(|l| l.portrait.is_empty()) {
+        line.portrait = crate::ui::portraits::key_of_speaker(&line.speaker).unwrap_or_default();
+    }
     if mission.id != id {
         return Err(format!("{id}.ron declares id '{}'", mission.id));
     }
@@ -768,6 +771,7 @@ mod tests {
                 Visibility::Inherited,
             ))
             .id();
+        app.world_mut().init_resource::<crate::skirmish::SkirmishMenuOpen>();
         app.world_mut().run_system_once(update_campaign_menu).unwrap();
         app.world_mut().despawn(button);
     }

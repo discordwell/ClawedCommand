@@ -14,16 +14,14 @@ use bevy::prelude::*;
 use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::{Dead, Health, HeroIdentity, Owner, Position, UnitType};
 use cc_core::coords::GridPos;
-use cc_core::map::GameMap;
-use cc_core::map_gen::{MapGenParams, generate_map};
-use cc_core::mission::{MissionDefinition, MissionMap, ObjectiveCondition};
+use cc_core::mission::{MissionDefinition, ObjectiveCondition};
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::campaign::wave_spawner::mission_setup_system;
-use cc_sim::harness::{headless_sim_app, step};
+use cc_sim::harness::{headless_sim_app, mission_map, step};
 use cc_sim::resources::CommandQueue;
 
 const CAMPAIGN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/campaign");
-const MAX_TICKS: u64 = 12_000;
+const MAX_TICKS: u64 = 9_000;
 /// Enemies farther than this do not draw the army off its way.
 const SIGHT: i32 = 14;
 
@@ -46,29 +44,6 @@ fn units(app: &mut App, mine: bool) -> Vec<Unit> {
         .collect()
 }
 
-fn game_map(map: &MissionMap) -> GameMap {
-    match map {
-        MissionMap::Inline { width, height, tiles, elevation } => {
-            let mut out = GameMap::new(*width, *height);
-            for (i, (t, e)) in tiles.iter().zip(elevation).enumerate() {
-                let pos = GridPos::new((i as u32 % width) as i32, (i as u32 / width) as i32);
-                let tile = out.get_mut(pos).unwrap();
-                tile.terrain = *t;
-                tile.elevation = *e;
-            }
-            out
-        }
-        MissionMap::Generated { seed, width, height } => generate_map(&MapGenParams {
-            width: *width,
-            height: *height,
-            num_players: 2,
-            seed: *seed,
-            ..Default::default()
-        })
-        .to_game_map(),
-    }
-}
-
 fn middle(units: &[Unit]) -> GridPos {
     let n = units.len().max(1) as i32;
     GridPos::new(
@@ -85,12 +60,14 @@ fn play(id: &str, log: bool) -> Result<String, String> {
     let text = std::fs::read_to_string(format!("{CAMPAIGN}/{id}.ron")).map_err(|e| e.to_string())?;
     let mission: MissionDefinition = ron::from_str(&text).map_err(|e| e.to_string())?;
     let goals = mission.objectives.clone();
-    let mut app = headless_sim_app(game_map(&mission.map), 1);
+    let critical = mission.player_setup.heroes.iter().filter(|h| h.mission_critical).count();
+    let mut app = headless_sim_app(mission_map(&mission.map), 1);
     app.world_mut().resource_mut::<CampaignState>().load_mission(mission);
     app.world_mut().run_system_once(mission_setup_system).map_err(|e| e.to_string())?;
     app.world_mut().resource_mut::<CampaignState>().phase = CampaignPhase::InMission;
 
-    let start = { step(&mut app); units(&mut app, true).len() };
+    step(&mut app);
+    let start = units(&mut app, true).len();
     let mut hero_low: f32 = f32::MAX;
     let mut idle_since = 0;
     let mut longest_idle = 0;
@@ -99,6 +76,17 @@ fn play(id: &str, log: bool) -> Result<String, String> {
         step(&mut app);
         tick += 1;
         if app.world().resource::<CampaignState>().phase != CampaignPhase::InMission {
+            break;
+        }
+        // Without a screen the dead are gone at once, before the goals look.
+        let heroes_left = app
+            .world_mut()
+            .query_filtered::<&HeroIdentity, Without<Dead>>()
+            .iter(app.world())
+            .filter(|h| h.mission_critical)
+            .count();
+        if heroes_left < critical {
+            hero_low = 0.0;
             break;
         }
         for (hp, hero, owner) in app
@@ -160,9 +148,10 @@ fn play(id: &str, log: bool) -> Result<String, String> {
         .map(|g| g.id.as_str())
         .collect();
     Ok(format!(
-        "{:<8} {}:{:02}  units {start} -> {left}  kills {:>2}  hero low {:>3.0}%  longest quiet {:>3}s  {}{}",
+        "{:<9} {}:{:02}  units {start} -> {left}  kills {:>2}  hero low {:>3.0}%  longest quiet {:>3}s  {}{}",
         match campaign.last_mission_result {
             Some(r) => format!("{r:?}"),
+            None if hero_low == 0.0 => "HERO DEAD".into(),
             None => "NO END".into(),
         },
         tick / 600, tick / 10 % 60, campaign.enemy_kill_count, hero_low.min(1.0) * 100.0, longest_idle / 10,

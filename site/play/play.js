@@ -20,20 +20,19 @@ function fail(text) {
 
 // ---------------------------------------------------------------- the program
 
+// The unpacked size of the program, written here by site/build.sh. The server sends it packed, so the
+// answer's own length says nothing about how far the unpacked stream is.
+const PROGRAM_BYTES = 40e6;
+
 /** The program as a stream that reports how much of it has arrived. */
 async function program() {
   const response = await fetch('cc_client_bg.wasm');
   if (!response.ok) throw new Error(`cc_client_bg.wasm: ${response.status}`);
-  // A packed answer states its packed size, but the stream delivers unpacked
-  // bytes, so the share is only known when the server names the full size.
-  const total = Number(response.headers.get('x-full-size') || 0)
-    || (response.headers.get('content-encoding') ? 0 : Number(response.headers.get('content-length') || 0));
   let seen = 0;
   const counted = response.body.pipeThrough(new TransformStream({
     transform(chunk, out) {
       seen += chunk.byteLength;
-      const guess = total || 22e6;
-      progress(0.7 * Math.min(1, seen / guess), 'Loading');
+      progress(0.7 * Math.min(1, seen / PROGRAM_BYTES), 'Loading');
       out.enqueue(chunk);
     },
   }));

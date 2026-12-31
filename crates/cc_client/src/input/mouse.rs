@@ -102,7 +102,7 @@ pub fn handle_mouse_input(
     // --- Explore scenes: left-click walks the hero; no RTS mouse at all ---
     if let Some(mut explore) = explore.filter(|e| e.is_scene) {
         if mouse_button.just_pressed(MouseButton::Left) && explore.player_can_move() {
-            explore.walk_to = Some(cursor_grid);
+            explore.clicked = Some(cursor_grid);
         }
         return;
     }
