@@ -242,13 +242,13 @@ mod tests {
         keys
     }
 
-    /// Regression: keys like `portrait_kelpie` loaded `portraits/portrait_kelpie.png`, which
-    /// does not exist, so 16 of 18 speakers showed an empty grey box.
     fn file_exists(file: &str) -> bool {
         let dir = std::path::Path::new(PORTRAIT_DIR);
         if file.contains('/') { dir.join("..").join(file).exists() } else { dir.join(file).exists() }
     }
 
+    /// Regression: keys like `portrait_kelpie` loaded `portraits/portrait_kelpie.png`, which
+    /// does not exist, so 16 of 18 speakers showed an empty grey box.
     #[test]
     fn every_referenced_key_shows_existing_art_or_an_initial() {
         let keys = referenced_keys();
