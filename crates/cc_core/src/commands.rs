@@ -124,6 +124,21 @@ impl GameCommand {
             _ => None,
         }
     }
+
+    /// The unit_ids this command targets (if any), to filter in place.
+    pub fn unit_ids_mut(&mut self) -> Option<&mut Vec<EntityId>> {
+        match self {
+            GameCommand::Move { unit_ids, .. }
+            | GameCommand::Stop { unit_ids }
+            | GameCommand::Select { unit_ids }
+            | GameCommand::Attack { unit_ids, .. }
+            | GameCommand::AttackMove { unit_ids, .. }
+            | GameCommand::HoldPosition { unit_ids }
+            | GameCommand::GatherResource { unit_ids, .. }
+            | GameCommand::SetControlGroup { unit_ids, .. } => Some(unit_ids),
+            _ => None,
+        }
+    }
 }
 
 /// Target for an ability activation.

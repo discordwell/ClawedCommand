@@ -174,6 +174,9 @@ pub struct ExploreState {
     /// A tile the hero should walk to by the shortest way: a left click or a
     /// `MoveHero` effect. Consumed by [`explore_hero_walk`].
     pub walk_to: Option<GridPos>,
+    /// An interactable or NPC id to press F on once the hero's focus is on
+    /// it (the MCP commander's `explore interact`). Cleared when pressed.
+    pub interact_request: Option<String>,
 }
 
 impl ExploreState {
@@ -551,11 +554,20 @@ fn explore_tick(
             (true, Some(h)) => runtime.focus(&*ctx.store, h, &npc_pos),
             _ => None,
         };
-        if keys.just_pressed(KeyCode::KeyF)
-            && let Some(focus) = state.focus.clone()
-        {
+        // A requested interact (the commander's explore tool) presses on its
+        // own target once the hero is in reach, even while something nearer
+        // holds the focus.
+        let requested = match (&state.interact_request, can_interact, hero_pos) {
+            (Some(id), true, Some(h)) => runtime.focus_on(id, &*ctx.store, h, &npc_pos),
+            _ => None,
+        };
+        let pressed = keys.just_pressed(KeyCode::KeyF).then(|| state.focus.clone()).flatten();
+        if let Some(focus) = requested.clone().or(pressed) {
             runtime.interact(&focus.id, &mut ctx);
             state.focus = None;
+            if requested.is_some() {
+                state.interact_request = None;
+            }
         }
     }
     for err in runtime.take_errors() {

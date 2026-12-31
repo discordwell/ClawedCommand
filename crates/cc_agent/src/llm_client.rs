@@ -373,6 +373,9 @@ pub struct LlmConfig {
 pub enum LlmBackend {
     OpenAiCompatible,
     Anthropic,
+    /// Claude through the commander tool core: the Messages API when an
+    /// API key is set, else `claude -p` against the game's MCP server.
+    Claude,
     Mock,
     #[cfg(target_arch = "wasm32")]
     WebLlm,
@@ -395,7 +398,7 @@ impl Default for LlmConfig {
 impl LlmConfig {
     /// Build config from environment variables, falling back to defaults (Mock backend).
     ///
-    /// - `CLAWED_LLM_BACKEND`: "openai" | "anthropic" | "mock" | "fallback"
+    /// - `CLAWED_LLM_BACKEND`: "openai" | "anthropic" | "claude" | "mock" | "fallback"
     /// - `CLAWED_LLM_URL`: base URL (default: "http://localhost:11434")
     /// - `CLAWED_API_KEY`: API key (default: empty)
     /// - `CLAWED_LLM_MODEL`: model ID (default: "qwen3-coder:30b-a3b")
@@ -412,6 +415,7 @@ impl LlmConfig {
             config.backend = match backend.to_lowercase().as_str() {
                 "openai" => LlmBackend::OpenAiCompatible,
                 "anthropic" => LlmBackend::Anthropic,
+                "claude" => LlmBackend::Claude,
                 "fallback" => LlmBackend::Fallback,
                 _ => LlmBackend::Mock,
             };

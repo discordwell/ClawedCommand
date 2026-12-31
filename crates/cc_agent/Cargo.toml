@@ -28,6 +28,7 @@ image = { version = "0.25", optional = true, default-features = false, features 
 mlua = { version = "0.10", features = ["luau", "vendored", "serialize"] }
 tokio = { version = "1", features = ["rt", "macros"] }
 crossbeam-channel = { workspace = true }
+base64 = "0.22"
 
 # WASM-only deps
 [target.'cfg(target_arch = "wasm32")'.dependencies]
@@ -42,6 +43,7 @@ serde-wasm-bindgen = "0.6"
 # runs the arena tests without a feature flag.
 cc_agent = { path = ".", features = ["harness"] }
 tempfile = "3"
+ron = { workspace = true }
 tokio = { version = "1", features = ["rt", "macros"] }
 
 [[bin]]

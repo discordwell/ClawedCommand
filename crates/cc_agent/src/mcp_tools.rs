@@ -26,6 +26,19 @@ pub fn execute_tool(
     snapshot: Option<&GameStateSnapshot>,
     tier: ToolTier,
 ) -> (Value, Vec<GameCommand>) {
+    execute_tool_on_map(name, args, player_id, snapshot, None, tier)
+}
+
+/// [`execute_tool`] with the real map, so terrain-aware behaviors (kiting,
+/// retreats, pathing) see walls and water instead of open grass.
+pub fn execute_tool_on_map(
+    name: &str,
+    args: &Value,
+    player_id: u8,
+    snapshot: Option<&GameStateSnapshot>,
+    map: Option<&GameMap>,
+    tier: ToolTier,
+) -> (Value, Vec<GameCommand>) {
     // Tier gate: reject tools the caller hasn't unlocked
     let registry = ToolRegistry::build_default();
     if !registry.is_available(name, tier) {
@@ -363,7 +376,7 @@ pub fn execute_tool(
         | "expand_economy"
         | "coordinate_assault"
         | "research_priority"
-        | "adaptive_defense" => execute_behavior(name, args, player_id, snapshot),
+        | "adaptive_defense" => execute_behavior(name, args, player_id, snapshot, map),
 
         _ => (serde_json::json!({"error": "unknown tool"}), vec![]),
     }
@@ -375,6 +388,7 @@ fn execute_behavior(
     args: &Value,
     player_id: u8,
     snapshot: Option<&GameStateSnapshot>,
+    map: Option<&GameMap>,
 ) -> (Value, Vec<GameCommand>) {
     let Some(snap) = snapshot else {
         return (
@@ -382,9 +396,16 @@ fn execute_behavior(
             vec![],
         );
     };
-    let map = GameMap::new(snap.map_width, snap.map_height);
+    let blank;
+    let map = match map {
+        Some(map) => map,
+        None => {
+            blank = GameMap::new(snap.map_width, snap.map_height);
+            &blank
+        }
+    };
     let faction = FactionId::for_player(player_id);
-    let mut ctx = ScriptContext::new(snap, &map, player_id, faction);
+    let mut ctx = ScriptContext::new(snap, map, player_id, faction);
 
     let result = match name {
         "focus_fire" => {

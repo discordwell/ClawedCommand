@@ -367,6 +367,29 @@ fn focus_prefers_nearest_then_priority_and_skips_hidden() {
     assert_eq!(focus(&rt, &store, 1, 0).as_deref(), Some("a"), "b hidden now");
 }
 
+/// Found by the commander verifier: interact rex from the desk failed after
+/// 15 s, because the desk held the focus at distance 0 while Rex walked past.
+/// A requested interact asks for its own target, not whatever F would pick.
+#[test]
+fn focus_on_finds_the_asked_for_target_under_another_focus() {
+    let rt = ExploreRuntime::new(scene(
+        r#"(hero: KellFisher, interact_radius: 2, interactables: [
+            (id: "desk", pos: (x: 0, y: 0), prompt: "Desk", priority: 1, responses: [(effects: [Say("d")])]),
+        ], npcs: [
+            (id: "rex", name: "Rex", portrait: "portrait_missing", home: (x: 9, y: 9),
+             talk: [(effects: [Say("hey")])]),
+        ])"#,
+    ));
+    let store = MemoryStore::default();
+    let hero = GridPos::new(0, 0);
+    let walking = HashMap::from([("rex".to_string(), GridPos::new(1, 1))]);
+    assert_eq!(rt.focus(&store, hero, &walking).map(|f| f.id).as_deref(), Some("desk"));
+    assert_eq!(rt.focus_on("rex", &store, hero, &walking).map(|f| f.id).as_deref(), Some("rex"));
+    let away = HashMap::from([("rex".to_string(), GridPos::new(6, 6))]);
+    assert_eq!(rt.focus_on("rex", &store, hero, &away), None, "out of reach");
+    assert_eq!(rt.focus_on("nobody", &store, hero, &walking), None);
+}
+
 #[test]
 fn end_mission_stops_everything_queued() {
     let mut rt = ExploreRuntime::new(scene(

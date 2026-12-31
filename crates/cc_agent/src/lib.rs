@@ -25,6 +25,8 @@ pub mod strait_policy;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod claude_cli;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod commander;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod llm_runner;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod lua_runtime;
@@ -103,7 +105,7 @@ fn auto_register_saved_scripts(
     mut registry: ResMut<script_registry::ScriptRegistry>,
 ) {
     for script in &library.scripts {
-        registry.register_from_source(&script.source, &script.name, 0);
+        registry.register(events::library_registration(&script.source, &script.name, 0));
     }
     if !library.scripts.is_empty() {
         info!(

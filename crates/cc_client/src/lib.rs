@@ -8,6 +8,8 @@ pub const LOCAL_PLAYER: u8 = 0;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod automation;
 pub mod background;
+#[cfg(feature = "native")]
+pub mod commander;
 pub mod cutscene;
 pub mod dream;
 pub mod dream_strait;

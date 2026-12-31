@@ -63,6 +63,8 @@ pub fn script_runner_system(
     mut script_state: ResMut<PlayerScriptState>,
     mut manual_triggers: ResMut<ManualScriptTriggers>,
     tool_states: Res<FactionToolStates>,
+    mut commander_events: Option<ResMut<crate::commander::events::CommanderEvents>>,
+    fog: Option<Res<cc_sim::campaign::mutator_state::FogState>>,
     #[cfg(feature = "harness")] mut arena_stats: Option<ResMut<crate::arena::ArenaStats>>,
     units: Query<
         (
@@ -137,6 +139,7 @@ pub fn script_runner_system(
     // Determine which players have scripts registered
     let player_ids = script_player_ids(&registry);
     let manual_names = drain_manual_trigger_names(&mut manual_triggers);
+    let sight_loss = snapshot::fog_sight_loss(fog.as_deref());
 
     for player_id in player_ids {
         // Build snapshot for this player
@@ -168,12 +171,12 @@ pub fn script_runner_system(
                 continue;
             }
 
-            // --- Filter 2: Manual mode ---
-            if script.activation_mode == ActivationMode::Manual {
-                if !manual_names.iter().any(|n| n == &script.name) {
-                    continue;
-                }
-                // Manual scripts bypass tick/event checks — run immediately
+            // --- Filter 2: a manual trigger (a button, a spoken intent) runs
+            // any script now; a manual-only script runs on nothing else ---
+            if manual_names.iter().any(|n| n == &script.name) {
+                // Triggered: bypass tick/event checks — run immediately
+            } else if script.activation_mode == ActivationMode::Manual {
+                continue;
             } else {
                 // --- Normal tick/event scheduling ---
                 // Check tick interval for on_tick events
@@ -220,10 +223,15 @@ pub fn script_runner_system(
                 }
             }
 
-            // --- Filter 4: Unit/squad snapshot filtering ---
-            let filtered_snapshot = if script.unit_filter.is_some() || script.squad_filter.is_some()
+            // --- Filter 4: fog, and unit/squad snapshot filtering ---
+            let filtered_snapshot = if script.honest_fog
+                || script.unit_filter.is_some()
+                || script.squad_filter.is_some()
             {
                 let mut snap = current_snapshot.clone();
+                if script.honest_fog {
+                    snap = snap.fog_filtered(sight_loss);
+                }
 
                 if let Some(ref kinds) = script.unit_filter {
                     snap.my_units.retain(|u| kinds.contains(&u.kind));
@@ -273,12 +281,18 @@ pub fn script_runner_system(
             .with_enemy_memory(enemy_mem)
             .with_events(events)
             .with_squads(squads);
+            ctx.sight_loss = sight_loss;
 
             // Update enemy memory from current snapshot visibility
             ctx.update_enemy_memory();
+            if let Some(budget) = script.budget {
+                ctx.budget = crate::script_context::ComputeBudget::new(budget);
+            }
 
-            let tier = tool_states.tier_for(player_id);
-            match lua_runtime::execute_script_with_context_tiered(&script.source, &mut ctx, tier) {
+            let tier = script.tier.unwrap_or_else(|| tool_states.tier_for(player_id));
+            match lua_runtime::run_script(&script.name, &script.source, &mut ctx, tier, script.instruction_limit.unwrap_or(lua_runtime::INSTRUCTION_LIMIT))
+                .map(|(commands, _)| commands)
+            {
                 Ok(commands) => {
                     for cmd in commands {
                         cmd_queue.push_sourced(
@@ -290,6 +304,13 @@ pub fn script_runner_system(
                 }
                 Err(e) => {
                     log::warn!("Script '{}' error: {}", script.name, e);
+                    if let Some(log) = commander_events.as_deref_mut() {
+                        log.push(
+                            sim_clock.tick,
+                            "script_error",
+                            serde_json::json!({"script": script.name, "error": e.to_string()}),
+                        );
+                    }
                     // Capture error for arena reporting if ArenaStats resource exists
                     #[cfg(feature = "harness")]
                     if let Some(ref mut stats) = arena_stats {

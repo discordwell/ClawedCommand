@@ -94,11 +94,6 @@ pub struct EngagementPrediction {
     pub enemy_survivors: u32,
 }
 
-/// Default sight range for units (in Chebyshev tiles).
-const SIGHT_RANGE_UNIT: i32 = 8;
-/// Default sight range for buildings (in Chebyshev tiles).
-const SIGHT_RANGE_BUILDING: i32 = 6;
-
 /// Gather rate per worker per tick (simplified estimate).
 const FOOD_GATHER_RATE: f64 = 0.5;
 /// GPU gather rate per worker per tick (simplified estimate).
@@ -163,6 +158,8 @@ pub struct ScriptContext<'a> {
     pub strait_snapshot: Option<crate::strait_bindings::StraitSnapshot>,
     /// Commands produced by strait Lua bindings.
     pub strait_commands: Vec<crate::strait_bindings::StraitCommand>,
+    /// Tiles of sight a mission's dense fog takes away (0 when clear).
+    pub sight_loss: i32,
 }
 
 impl<'a> ScriptContext<'a> {
@@ -201,6 +198,7 @@ impl<'a> ScriptContext<'a> {
             squads: None,
             strait_snapshot: None,
             strait_commands: Vec::new(),
+            sight_loss: 0,
         }
     }
 
@@ -1045,26 +1043,10 @@ impl<'a> ScriptContext<'a> {
     // Vision queries (free — no budget cost)
     // -----------------------------------------------------------------------
 
-    /// Check if a tile is within sight range of any own unit or building.
+    /// Check if a tile is within sight range of any own unit or building,
+    /// with dense fog shortening every sight radius.
     pub fn is_visible(&self, pos: GridPos) -> bool {
-        for unit in &self.state.my_units {
-            if unit.is_dead {
-                continue;
-            }
-            let dx = (unit.pos.x - pos.x).abs();
-            let dy = (unit.pos.y - pos.y).abs();
-            if dx.max(dy) <= SIGHT_RANGE_UNIT {
-                return true;
-            }
-        }
-        for building in &self.state.my_buildings {
-            let dx = (building.pos.x - pos.x).abs();
-            let dy = (building.pos.y - pos.y).abs();
-            if dx.max(dy) <= SIGHT_RANGE_BUILDING {
-                return true;
-            }
-        }
-        false
+        self.state.sees(pos, self.sight_loss)
     }
 
     /// Return "visible" or "fog" for a tile.

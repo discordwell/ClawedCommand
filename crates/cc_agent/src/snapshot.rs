@@ -341,6 +341,129 @@ pub fn build_snapshot(
     }
 }
 
+/// Build a snapshot for `player_id` straight from a `World` (the live client's,
+/// or a headless sim's). Omniscient: it holds every unit; see
+/// [`GameStateSnapshot::fog_filtered`] for what a player could see.
+pub fn snapshot_from_world(world: &mut World, player_id: u8) -> GameStateSnapshot {
+    let tick = world
+        .get_resource::<cc_sim::resources::SimClock>()
+        .map_or(0, |c| c.tick);
+    let (width, height) = world
+        .get_resource::<cc_sim::resources::MapResource>()
+        .map_or((0, 0), |m| (m.map.width, m.map.height));
+    let player_resources = PlayerResources {
+        players: world
+            .get_resource::<PlayerResources>()
+            .map(|r| r.players.clone())
+            .unwrap_or_default(),
+    };
+    let mut units = world.query_filtered::<(
+        Entity,
+        &Position,
+        &Owner,
+        &UnitType,
+        &Health,
+        &MovementSpeed,
+        Option<&AttackStats>,
+        Option<&AttackTypeMarker>,
+        Option<&MoveTarget>,
+        Option<&AttackTarget>,
+        Option<&Path>,
+        Option<&Gathering>,
+        (
+            Option<&ChasingTarget>,
+            Option<&AttackMoveTarget>,
+            Option<&Dead>,
+            Option<&StatusEffects>,
+            Option<&AbilitySlots>,
+        ),
+    ), With<UnitType>>();
+    let mut buildings = world.query_filtered::<(
+        Entity,
+        &Position,
+        &Owner,
+        &Building,
+        &Health,
+        Option<&UnderConstruction>,
+        Option<&ProductionQueue>,
+        Option<&ResearchQueue>,
+    ), With<Building>>();
+    let mut deposits = world.query::<(Entity, &Position, &ResourceDeposit)>();
+    let world = &*world;
+    let unit_data: Vec<_> = units
+        .iter(world)
+        .map(|(e, pos, own, ut, hp, spd, atk, atk_type, mt, at, path, gath, (chase, amove, dead, se, abs))| {
+            (e, pos, own, ut, hp, spd, atk, atk_type, mt, at, path, gath, chase, amove, dead, se, abs)
+        })
+        .collect();
+    let building_data: Vec<_> = buildings.iter(world).collect();
+    let deposit_data: Vec<_> = deposits.iter(world).collect();
+    build_snapshot(
+        tick,
+        width,
+        height,
+        player_id,
+        &player_resources,
+        &unit_data,
+        &building_data,
+        &deposit_data,
+    )
+}
+
+/// Chebyshev sight radius of a unit and of a building, in tiles: the script
+/// API's sight (`ctx:is_visible`, enemy memory) and the commander's.
+pub const SIGHT_RANGE_UNIT: i32 = 8;
+pub const SIGHT_RANGE_BUILDING: i32 = 6;
+
+/// Tiles of sight a mission's dense fog takes away right now (0 when clear).
+pub fn sight_loss(world: &World) -> i32 {
+    fog_sight_loss(world.get_resource::<cc_sim::campaign::mutator_state::FogState>())
+}
+
+/// [`sight_loss`] from the fog resource, for systems that hold it.
+pub fn fog_sight_loss(fog: Option<&cc_sim::campaign::mutator_state::FogState>) -> i32 {
+    fog.filter(|f| !f.currently_clear)
+        .map_or(0, |f| f.vision_reduction as i32)
+}
+
+/// What `player_id` could see now: the snapshot, fog filtered, with dense fog
+/// shrinking every sight radius.
+pub fn visible_snapshot(world: &mut World, player_id: u8) -> GameStateSnapshot {
+    let loss = sight_loss(world);
+    snapshot_from_world(world, player_id).fog_filtered(loss)
+}
+
+impl GameStateSnapshot {
+    /// Whether any living own unit or own building sees `pos`, with each
+    /// sight radius shortened by `sight_loss` tiles.
+    pub fn sees(&self, pos: GridPos, sight_loss: i32) -> bool {
+        let near = |p: GridPos, r: i32| (p.x - pos.x).abs().max((p.y - pos.y).abs()) <= r - sight_loss;
+        self.my_units
+            .iter()
+            .any(|u| !u.is_dead && near(u.pos, SIGHT_RANGE_UNIT))
+            || self
+                .my_buildings
+                .iter()
+                .any(|b| near(b.pos, SIGHT_RANGE_BUILDING))
+    }
+
+    /// The snapshot a player could see: enemy units and buildings outside every
+    /// own unit's and building's sight are dropped. Deposits stay (the map is known).
+    pub fn fog_filtered(mut self, sight_loss: i32) -> Self {
+        let enemy_units = std::mem::take(&mut self.enemy_units);
+        let enemy_buildings = std::mem::take(&mut self.enemy_buildings);
+        self.enemy_units = enemy_units
+            .into_iter()
+            .filter(|u| self.sees(u.pos, sight_loss))
+            .collect();
+        self.enemy_buildings = enemy_buildings
+            .into_iter()
+            .filter(|b| self.sees(b.pos, sight_loss))
+            .collect();
+        self
+    }
+}
+
 /// Summarize a snapshot into a compact text description for the LLM.
 pub fn summarize_snapshot(snap: &GameStateSnapshot) -> String {
     let mut s = format!(

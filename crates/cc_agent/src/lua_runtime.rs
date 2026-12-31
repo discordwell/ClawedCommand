@@ -13,7 +13,7 @@ use crate::snapshot::{BuildingSnapshot, ResourceSnapshot, UnitSnapshot};
 use crate::tool_tier::ToolTier;
 
 /// Maximum Lua instructions before termination (prevents infinite loops).
-const INSTRUCTION_LIMIT: u32 = 10_000;
+pub const INSTRUCTION_LIMIT: u32 = 10_000;
 
 /// Execute a Lua script with full game state access via ScriptContext.
 /// Returns the list of GameCommands the script produced.
@@ -31,7 +31,22 @@ pub fn execute_script_with_context_tiered(
     ctx: &mut ScriptContext,
     tier: ToolTier,
 ) -> Result<Vec<GameCommand>, LuaScriptError> {
+    run_script("script", source, ctx, tier, INSTRUCTION_LIMIT).map(|(commands, _)| commands)
+}
+
+/// Execute a Lua script with an explicit instruction limit. Returns the
+/// commands it issued and what the chunk returned, as JSON (`null` when it
+/// returned nothing). A value JSON cannot hold (a function) comes back as its
+/// `tostring`. `name` labels the chunk in error messages ("micro:3: ...").
+pub fn run_script(
+    name: &str,
+    source: &str,
+    ctx: &mut ScriptContext,
+    tier: ToolTier,
+    instruction_limit: u32,
+) -> Result<(Vec<GameCommand>, serde_json::Value), LuaScriptError> {
     let lua = Lua::new();
+    let mut returned = serde_json::Value::Null;
 
     // Wrap ctx in RefCell for interior mutability in scope closures
     let ctx_cell = RefCell::new(ctx);
@@ -2239,7 +2254,7 @@ pub fn execute_script_with_context_tiered(
         let count = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
         lua.set_interrupt(move |_| {
             let c = count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            if c >= INSTRUCTION_LIMIT {
+            if c >= instruction_limit {
                 Err(mlua::Error::RuntimeError(
                     "Script exceeded instruction limit".into(),
                 ))
@@ -2249,7 +2264,8 @@ pub fn execute_script_with_context_tiered(
         });
 
         // Execute script
-        lua.load(source).exec()?;
+        let value: LuaValue = lua.load(source).set_name(format!("={name}")).eval()?;
+        returned = lua_to_json(value);
 
         Ok(())
     });
@@ -2258,7 +2274,72 @@ pub fn execute_script_with_context_tiered(
 
     // Extract accumulated commands from the context
     let ctx = ctx_cell.into_inner();
-    Ok(ctx.take_commands())
+    Ok((ctx.take_commands(), returned))
+}
+
+/// A Lua value as JSON. A table whose keys are exactly 1..n is an array;
+/// any other table is an object with string keys, so a mixed table keeps
+/// every entry. Whole numbers become JSON integers (Lua numbers are floats,
+/// and an id read back as `8589924912.0` is no longer the id); values JSON
+/// cannot hold become their `tostring`.
+fn lua_to_json(value: LuaValue) -> serde_json::Value {
+    integral_numbers(lua_value_to_json(value, 0))
+}
+
+fn lua_value_to_json(value: LuaValue, depth: usize) -> serde_json::Value {
+    use serde_json::Value;
+    match value {
+        LuaValue::Nil => Value::Null,
+        LuaValue::Boolean(b) => Value::Bool(b),
+        LuaValue::Integer(i) => Value::from(i),
+        LuaValue::Number(n) => serde_json::Number::from_f64(n).map_or(Value::Null, Value::Number),
+        LuaValue::String(s) => Value::String(s.to_string_lossy().to_string()),
+        LuaValue::Table(t) if depth < 32 => {
+            let pairs: Vec<(LuaValue, LuaValue)> = t.pairs().filter_map(Result::ok).collect();
+            let n = pairs.len();
+            let is_array = pairs.iter().all(|(k, _)| match k {
+                LuaValue::Integer(i) => *i >= 1 && (*i as usize) <= n,
+                LuaValue::Number(f) => f.fract() == 0.0 && *f >= 1.0 && (*f as usize) <= n,
+                _ => false,
+            });
+            if is_array {
+                let mut items = vec![Value::Null; n];
+                for (k, v) in pairs {
+                    let i = match k {
+                        LuaValue::Integer(i) => i as usize,
+                        LuaValue::Number(f) => f as usize,
+                        _ => unreachable!("checked above"),
+                    };
+                    items[i - 1] = lua_value_to_json(v, depth + 1);
+                }
+                Value::Array(items)
+            } else {
+                let mut map = serde_json::Map::new();
+                for (k, v) in pairs {
+                    let key = match &k {
+                        LuaValue::String(s) => s.to_string_lossy().to_string(),
+                        other => other.to_string().unwrap_or_else(|_| "?".into()),
+                    };
+                    map.insert(key, lua_value_to_json(v, depth + 1));
+                }
+                Value::Object(map)
+            }
+        }
+        other => Value::String(other.to_string().unwrap_or_else(|_| "<value>".into())),
+    }
+}
+
+fn integral_numbers(v: serde_json::Value) -> serde_json::Value {
+    use serde_json::Value;
+    match v {
+        Value::Number(n) => match n.as_f64() {
+            Some(f) if f.fract() == 0.0 && f.abs() < 9.007e15 && n.is_f64() => Value::from(f as i64),
+            _ => Value::Number(n),
+        },
+        Value::Array(a) => Value::Array(a.into_iter().map(integral_numbers).collect()),
+        Value::Object(o) => Value::Object(o.into_iter().map(|(k, v)| (k, integral_numbers(v))).collect()),
+        other => other,
+    }
 }
 
 /// Execute a Lua script in a sandboxed environment (command-only, no queries).

@@ -15,6 +15,13 @@ impl ScriptRegistry {
         self.scripts.push(script);
     }
 
+    /// The script `name` of one player.
+    pub fn find_for(&self, player_id: u8, name: &str) -> Option<&ScriptRegistration> {
+        self.scripts
+            .iter()
+            .find(|s| s.player_id == player_id && s.name == name)
+    }
+
     pub fn unregister(&mut self, name: &str) {
         self.scripts.retain(|s| s.name != name);
     }

@@ -25,7 +25,7 @@ use cc_core::status_effects::{StatusEffectId, StatusEffects, StatusInstance};
 use cc_sim::ai::fsm::{FactionMap, faction_map};
 use cc_sim::resources::{ControlGroups, MapResource};
 
-use crate::events::{NOT_CAUGHT, VoiceCommandEvent, VoiceOutcome, VoicePingRequest};
+use crate::events::{Heard, NOT_CAUGHT, VoiceCommandEvent, VoiceOutcome, VoicePingRequest};
 use crate::grammar::VoiceScene;
 use crate::normalize::{apply_phrases, closest_word, is_filler, stem_candidates, tokenize};
 
@@ -1369,9 +1369,18 @@ pub fn voice_intent_system(
                     apply_voice_buff_to_entities(&mut commands, &entities, &world.status_query);
                 }
             }
-            Err(reason) => {
+            Err(refusal) => {
+                // No verb: talk. A verb the grammar could not finish goes on
+                // to the commander. An order it understood but could not
+                // carry out ("selected attack" with nothing selected) stays
+                // refused.
+                let (heard, reason) = match refusal {
+                    _ if parsed.action.is_none() => (Heard::Talk, refusal.reason()),
+                    Refusal::Unparsed(reason) => (Heard::Unparsed, reason),
+                    Refusal::Refused(reason) => (Heard::Order, reason),
+                };
                 log::info!("Voice command \"{}\" did nothing: {reason}", event.text);
-                outcomes.write(VoiceOutcome::refused(&event.text, reason));
+                outcomes.write(VoiceOutcome::heard(&event.text, reason, heard));
                 continue;
             }
         }
@@ -1394,15 +1403,48 @@ enum Resolved {
     Queued,
 }
 
+/// Why a parse made no command.
+enum Refusal {
+    /// The grammar did not understand the order: a word it does not know, or
+    /// an order with its object missing ("build what?").
+    Unparsed(String),
+    /// The grammar understood the order, but it cannot be carried out now.
+    Refused(String),
+}
+
+impl Refusal {
+    fn reason(self) -> String {
+        match self {
+            Refusal::Unparsed(reason) | Refusal::Refused(reason) => reason,
+        }
+    }
+}
+
+impl From<&str> for Refusal {
+    fn from(reason: &str) -> Self {
+        Refusal::Refused(reason.into())
+    }
+}
+
+impl From<String> for Refusal {
+    fn from(reason: String) -> Self {
+        Refusal::Refused(reason)
+    }
+}
+
+fn unparsed(reason: &str) -> Refusal {
+    Refusal::Unparsed(reason.into())
+}
+
 /// Turn a parse into a GameCommand against the current world, or say why not.
 fn resolve_voice_command(
     parsed: &ParsedVoiceCommand,
     w: &VoiceWorld,
     cmd_queue: &mut cc_sim::resources::CommandQueue,
     voice_override: &mut cc_sim::resources::VoiceOverride,
-) -> Result<Resolved, String> {
+) -> Result<Resolved, Refusal> {
     if let Some(word) = parsed.unheard_word() {
-        return Err(format!("didn't catch \"{word}\""));
+        return Err(Refusal::Unparsed(format!("didn't catch \"{word}\"")));
     }
     if parsed.is_group_recall() {
         let group = parsed.group_number.unwrap_or(1);
@@ -1413,7 +1455,7 @@ fn resolve_voice_command(
         });
     }
     let Some(action) = parsed.action else {
-        return Err(NOT_CAUGHT.into());
+        return Err(unparsed(NOT_CAUGHT));
     };
 
     let own_units = || {
@@ -1429,7 +1471,7 @@ fn resolve_voice_command(
 
     let (entities, unit_ids): (Vec<Entity>, Vec<EntityId>) = match parsed.selector {
         Some(SelectorKind::Group) if parsed.selects_control_group() => {
-            let group = parsed.group_number.ok_or("which group?")?;
+            let group = parsed.group_number.ok_or_else(|| unparsed("which group?"))?;
             let members = w
                 .control_groups
                 .groups
@@ -1482,7 +1524,8 @@ fn resolve_voice_command(
         return Err(format!(
             "no {} to command",
             parsed.scope_label().to_lowercase()
-        ));
+        )
+        .into());
     }
 
     let enemy_centroid = compute_enemy_centroid(&w.all_units);
@@ -1521,7 +1564,7 @@ fn resolve_voice_command(
             GameCommand::SetRallyPoint { building, target }
         }
         AgentAction::Build => {
-            let voice_bk = parsed.building.ok_or("build what?")?;
+            let voice_bk = parsed.building.ok_or_else(|| unparsed("build what?"))?;
             let fmap = faction_map(infer_player_faction(&w.player_buildings));
             let game_bk = voice_building_to_game_building(voice_bk, &fmap);
             let center = w
@@ -1565,7 +1608,7 @@ fn resolve_voice_command(
             }
         }
         AgentAction::UseAbility => {
-            let ability_id = parsed.ability.ok_or("use what?")?;
+            let ability_id = parsed.ability.ok_or_else(|| unparsed("use what?"))?;
             let mut used = false;
             for &entity in &entities {
                 let Ok(slots) = w.ability_query.get(entity) else {
@@ -1641,7 +1684,7 @@ fn resolve_voice_command(
             GameCommand::CancelQueue { building }
         }
         AgentAction::Research => {
-            let category = parsed.upgrade.ok_or("research what?")?;
+            let category = parsed.upgrade.ok_or_else(|| unparsed("research what?"))?;
             let faction = infer_player_faction(&w.player_buildings);
             let fmap = faction_map(faction);
             let upgrade =
@@ -1660,7 +1703,7 @@ fn resolve_voice_command(
         },
         AgentAction::Deselect => GameCommand::Deselect,
         AgentAction::SetGroup => GameCommand::SetControlGroup {
-            group: parsed.group_number.ok_or("set which group?")?,
+            group: parsed.group_number.ok_or_else(|| unparsed("set which group?"))?,
             unit_ids: unit_ids.clone(),
         },
         // Stop, hold, defend, guard; follow and heal are not wired yet.

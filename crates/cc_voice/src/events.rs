@@ -18,6 +18,25 @@ pub struct VoiceOutcome {
     /// `Ok(summary)` of the command it became ("Hissers: attack"), or
     /// `Err(reason)` it did nothing ("didn't catch that").
     pub result: Result<String, String>,
+    /// What kind of speech it was, which decides where the words go next.
+    pub heard: Heard,
+}
+
+/// What kind of speech a [`VoiceOutcome`] came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Heard {
+    /// An order the grammar understood, carried out or refused ("no hissers
+    /// to command", "voice is off in this mission"). A refused order stays
+    /// refused: it runs no script and is not passed on.
+    Order,
+    /// Words with no order verb in them: talk. Runs any lieutenant whose
+    /// intent the words contain, and reaches a connected commander.
+    Talk,
+    /// An order verb the grammar could not finish: a word it does not know
+    /// ("claude please attack the left flank") or a missing object ("build
+    /// more hissers"). Reaches a connected commander, who may understand it;
+    /// runs no script, since the words may not mean what the intent says.
+    Unparsed,
 }
 
 impl VoiceOutcome {
@@ -25,18 +44,26 @@ impl VoiceOutcome {
         Self {
             text: text.to_string(),
             result: Ok(summary.into()),
+            heard: Heard::Order,
         }
     }
 
     pub fn refused(text: &str, reason: impl Into<String>) -> Self {
-        Self {
-            text: text.to_string(),
-            result: Err(reason.into()),
-        }
+        Self::heard(text, reason, Heard::Order)
     }
 
     pub fn not_caught(text: &str) -> Self {
-        Self::refused(text, NOT_CAUGHT)
+        Self::heard(text, NOT_CAUGHT, Heard::Talk)
+    }
+
+    /// Words that made no command, with what the HUD should say
+    /// (`didn't catch "word"`) and what kind of speech they were.
+    pub fn heard(text: &str, reason: impl Into<String>, heard: Heard) -> Self {
+        Self {
+            text: text.to_string(),
+            result: Err(reason.into()),
+            heard,
+        }
     }
 }
 

@@ -10,7 +10,7 @@ Light comedic tone. Mechanically serious.
 
 ## What Makes This Different
 
-**Hybrid control.** You can click-to-move like any RTS, *or* open Construct Mode and describe what you want in plain English. The AI generates a Lua combat script that runs during battle; binding scripts to spoken phrases ("focus fire!") is planned, not built. Both input paths flow through the same deterministic command system — player commands always override AI suggestions.
+**Hybrid control.** You can click-to-move like any RTS, *or* open Construct Mode and describe what you want in plain English. The AI generates a Lua combat script that runs during battle, and saying one of the script's `-- Intents:` phrases aloud runs it. Or play the whole game from your own Claude over MCP ([docs/PLAY_WITH_CLAUDE.md](docs/PLAY_WITH_CLAUDE.md)). Both input paths flow through the same deterministic command system — player commands always override AI suggestions.
 
 **Voice commands.** Hold `` ` `` and yell "hissers attack", "fall back" or "set group two". On-device Whisper (Metal on macOS) turns speech into text in well under a tenth of a second, and the game tells you what it heard and what it did. See [VOICE.md](VOICE.md).
 
@@ -38,7 +38,7 @@ crates/
 ├── cc_client    Bevy app: isometric renderer, input handling, full HUD, camera, VFX
 ├── cc_voice     On-device voice commands: mic or WAV input, energy endpointing, Whisper, command parser
 ├── cc_agent     AI layer: Lua runtime (mlua), ScriptContext API, LLM client, MCP tools, arena trainer
-└── cc_harness   Headless sim wrapper + MCP server (35 tools via rmcp) for testing and AI training
+└── cc_harness   Headless sim + MCP server (the commander tool core over stdio) for testing and AI training
 ```
 
 ### Simulation
@@ -71,7 +71,7 @@ The AI operates as a **code generator above the runtime**, not an in-loop decisi
 2. Local LLM (Qwen3-Coder-30B-A3B via Ollama) generates a Lua script
 3. Script executes via `ScriptContext` with a 500-point compute budget
 4. Available primitives: 25+ query methods, 15+ command methods, 20 composable behaviors
-5. Scripts persist in a library (their `-- Intents:` voice metadata is stored but not yet dispatched)
+5. Scripts persist in a library; speech the unit-order grammar does not take runs any script whose `-- Intents:` phrase it contains
 
 ### Voice Pipeline
 
@@ -150,13 +150,17 @@ cargo run -p cc_agent --bin arena --features harness -- \
   --shared-scripts training/arena/gen_042/player_1/
 ```
 
-### MCP Server (for LLM integration)
+### Play from your own Claude (MCP)
 
 ```bash
-cargo run -p cc_harness
+cargo run -p cc_client -- --demo canyon --mcp --mcp-port 7777   # the live game, Streamable HTTP
+cargo run -p cc_harness -- --skirmish                           # a headless sim, stdio
 ```
 
-Exposes 35 tools (11 query, 10 command, 6 behavior, 8 sim-control) over the Model Context Protocol.
+Claude commands; Lua lieutenants it installs carry out its orders every tick.
+Two tool profiles over one core: `frontier` (about a dozen tools, for Claude)
+and `local` (narrow typed tools for small local models). How to connect and
+what each tool does: [docs/PLAY_WITH_CLAUDE.md](docs/PLAY_WITH_CLAUDE.md).
 
 ## Test Suite
 

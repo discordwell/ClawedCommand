@@ -14,7 +14,7 @@ use cc_core::coords::{GridPos, WorldPos};
 use cc_core::map::GameMap;
 use cc_core::unit_stats::base_stats;
 use cc_sim::resources::{CommandQueue, ControlGroups, MapResource, VoiceOverride};
-use cc_voice::events::{VoiceCommandEvent, VoiceOutcome, VoicePingRequest};
+use cc_voice::events::{Heard, VoiceCommandEvent, VoiceOutcome, VoicePingRequest};
 use cc_voice::grammar::VoiceScene;
 use cc_voice::intent::voice_intent_system;
 
@@ -1165,4 +1165,69 @@ fn rts_commands_only_act_in_rts_scenes() {
     say(&mut world, "all attack");
     tick(&mut world, &mut schedule);
     assert_eq!(drain_commands(&mut world).len(), 1);
+}
+
+/// Found by the commander verifier: "selected attack" with nothing selected
+/// was refused by the grammar, then treated as free speech, so the starter
+/// basic_attack (intent "attack") sent the whole army. A refused order is not
+/// talk; only words with no order in them are.
+///
+/// Found by the second verifier: speech addressed to the commander that holds
+/// an order verb ("claude please attack the left flank") was refused, so it
+/// never reached the commander. An order the grammar could not finish is
+/// passed on as unparsed speech.
+#[test]
+fn each_utterance_is_an_order_talk_or_unparsed() {
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(32, 32));
+    spawn_owned_unit(&mut world, GridPos::new(5, 5), 0, UnitKind::Chonk);
+
+    let texts = [
+        "selected attack",
+        "hissers attack",
+        "good morning how are you",
+        "all attack",
+        "claude please attack the left flank",
+        "claude build more hissers",
+    ];
+    for text in texts {
+        say(&mut world, text);
+    }
+    tick(&mut world, &mut schedule);
+    let outcomes: Vec<VoiceOutcome> = world
+        .resource_mut::<Messages<VoiceOutcome>>()
+        .drain()
+        .collect();
+    let kinds: Vec<(&str, bool, Heard)> = outcomes
+        .iter()
+        .map(|o| (o.text.as_str(), o.result.is_ok(), o.heard))
+        .collect();
+    assert_eq!(
+        kinds,
+        vec![
+            ("selected attack", false, Heard::Order),
+            ("hissers attack", false, Heard::Order),
+            ("good morning how are you", false, Heard::Talk),
+            ("all attack", true, Heard::Order),
+            ("claude please attack the left flank", false, Heard::Unparsed),
+            ("claude build more hissers", false, Heard::Unparsed),
+        ]
+    );
+}
+
+#[test]
+fn voice_off_missions_refuse_rather_than_chat() {
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(32, 32));
+    world.insert_resource(cc_sim::campaign::mutator_state::ControlRestrictions {
+        voice_enabled: false,
+        ..Default::default()
+    });
+    say(&mut world, "everyone attack");
+    say(&mut world, "hello there");
+    tick(&mut world, &mut schedule);
+    let outcomes: Vec<VoiceOutcome> = world
+        .resource_mut::<Messages<VoiceOutcome>>()
+        .drain()
+        .collect();
+    assert_eq!(outcomes.len(), 2);
+    assert!(outcomes.iter().all(|o| o.result.is_err() && o.heard == Heard::Order), "{outcomes:?}");
 }
