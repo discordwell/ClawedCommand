@@ -8,7 +8,7 @@
 struct Fog {
     // rgb of the fog; the same as what lies around the map
     colour: vec4<f32>,
-    // width and height of the map in tiles
+    // width and height of the map in tiles, 1 for a plain drawing
     size: vec4<f32>,
 }
 
@@ -47,13 +47,17 @@ fn smooth_sight(place: vec2<f32>) -> vec2<f32> {
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let g = in.uv;
     let t = globals.time;
-    let slow = textureSample(noise, noise_sampler, g * 0.031 + t * vec2<f32>(0.0011, 0.0007)).rg;
-    // A blurred level of the noise: wide bends without a ragged edge.
-    let bend = textureSampleLevel(noise, noise_sampler, g * 0.09 - t * vec2<f32>(0.0012, 0.0009), 4.0).rg - 0.5;
+    var slow = 0.5;
+    var bend = vec2<f32>(0.0);
+    if fog.size.z < 0.5 {
+        slow = textureSampleLevel(noise, noise_sampler, g * 0.031 + t * vec2<f32>(0.0011, 0.0007), 2.0).r;
+        // A blurred level of the noise: wide bends without a ragged edge.
+        bend = textureSampleLevel(noise, noise_sampler, g * 0.09 - t * vec2<f32>(0.0012, 0.0009), 4.0).rg - 0.5;
+    }
     let s = smooth_sight(g + 0.5 + bend * 3.0);
     let seen = smoothstep(0.15, 0.85, s.x);
     let clear = smoothstep(0.15, 0.80, s.y);
-    let unseen = UNSEEN + (slow.r - 0.5) * 0.22;
+    let unseen = UNSEEN + (slow - 0.5) * 0.22;
     let alpha = mix(mix(unseen, REMEMBERED, seen), 0.0, clear);
     return vec4<f32>(fog.colour.rgb, alpha);
 }

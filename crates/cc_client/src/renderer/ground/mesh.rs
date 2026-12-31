@@ -9,7 +9,9 @@ use bevy::prelude::*;
 
 use cc_core::coords::{GridPos, TILE_HALF_HEIGHT, TILE_HALF_WIDTH};
 use cc_core::map::GameMap;
-use cc_core::terrain::{ELEVATION_PIXEL_OFFSET, MAX_ELEVATION, TerrainType};
+use cc_core::terrain::{
+    ELEVATION_PIXEL_OFFSET, FLAG_LAVA, FLAG_TEMP_BLOCKED, FLAG_TOXIC, MAX_ELEVATION, TerrainType,
+};
 
 use super::relief::{CORNERS, corner_heights, is_solid};
 
@@ -124,16 +126,29 @@ fn edges(map: &GameMap, floor: &Floor, x: i32, y: i32) -> (u8, u8) {
     (low, high)
 }
 
-/// The map as a picture the shader looks tiles up in: kind, elevation (with 128
-/// added on a slope), low edges, high edges.
+/// Added to a tile's elevation in the picture for the shader.
+const SLOPE: u8 = 128;
+const LAVA: u8 = 64;
+const TOXIC: u8 = 32;
+const BLOCKED: u8 = 16;
+
+/// The map as a picture the shader looks tiles up in: kind, elevation with what
+/// else is true of the tile, low edges, high edges.
 pub fn tile_texels(map: &GameMap, floor: &Floor) -> Vec<u8> {
     let mut data = Vec::with_capacity(floor.tiles.len() * 4);
     for y in 0..floor.height {
         for x in 0..floor.width {
             let (kind, elevation) = floor.get(x, y).expect("inside the map");
             let (low, high) = edges(map, floor, x, y);
-            let slope = if super::relief::is_slope(kind) { 128 } else { 0 };
-            data.extend([kind as u8, elevation + slope, low, high]);
+            let flags = map.get(GridPos::new(x, y)).map_or(0, |t| t.dynamic_flags);
+            let marks = [
+                (super::relief::is_slope(kind), SLOPE),
+                (flags & FLAG_LAVA != 0, LAVA),
+                (flags & FLAG_TOXIC != 0, TOXIC),
+                (flags & FLAG_TEMP_BLOCKED != 0 && flags & FLAG_LAVA == 0, BLOCKED),
+            ];
+            let marks: u8 = marks.iter().filter(|(holds, _)| *holds).map(|(_, mark)| mark).sum();
+            data.extend([kind as u8, elevation + marks, low, high]);
         }
     }
     data
@@ -148,8 +163,13 @@ fn light(du: f32, dv: f32) -> f32 {
     (normal.dot(TO_LIGHT) / TO_LIGHT.z).clamp(0.45, 1.3)
 }
 
+/// Every row of tiles lies this much nearer to the viewer than the one behind it,
+/// so that the graphics card keeps the order of the mesh.
+const ROW_DEPTH: f32 = 0.01;
+
 #[derive(Default)]
 struct Builder {
+    depth: f32,
     positions: Vec<[f32; 3]>,
     places: Vec<[f32; 2]>,
     info: Vec<[f32; 4]>,
@@ -169,7 +189,7 @@ impl Builder {
         self.positions.push([
             (p.x - p.y) * TILE_HALF_WIDTH,
             -(p.x + p.y) * TILE_HALF_HEIGHT + p.up,
-            0.0,
+            self.depth,
         ]);
         self.places.push([p.x, p.y]);
         self.info.push(info);
@@ -263,7 +283,9 @@ fn add_rock(b: &mut Builder, map: &GameMap, floor: &Floor, x: i32, y: i32) {
             Vec3::new(r.x - p.x, r.y - p.y, r.up - p.up),
         );
         let n = e1.cross(e2);
+        // Softer than real light: a field of rock is background too.
         let bright = if n.z.abs() < 1e-3 { 1.0 } else { light(-n.x / n.z, -n.y / n.z) };
+        let bright = 0.93 + 0.62 * (bright - 1.0);
         let tone = hash(x, y, salt);
         b.triangle([p, q, r], [Surface::Rock as u8 as f32, TerrainType::Rock as u8 as f32, bright, tone]);
     };
@@ -357,11 +379,13 @@ pub fn build(map: &GameMap, floor: &Floor) -> Mesh {
         for x in columns.clone() {
             add_tile(&mut b, map, floor, x, diagonal - x);
         }
+        b.depth += ROW_DEPTH / 2.0;
         for x in columns {
             if is_rock(map, x, diagonal - x) {
                 add_rock(&mut b, map, floor, x, diagonal - x);
             }
         }
+        b.depth += ROW_DEPTH / 2.0;
     }
     Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, b.positions)

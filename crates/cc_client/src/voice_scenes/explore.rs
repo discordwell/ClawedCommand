@@ -792,7 +792,7 @@ mod tests {
     /// Say `text` as Whisper would hand it over: through the router and the
     /// grammar the scene listens with right now.
     fn say(world: &mut World, schedule: &mut Schedule, text: &str) -> Result<String, String> {
-        world.write_message(VoiceCommandEvent { text: text.into() });
+        world.write_message(VoiceCommandEvent::heard(text));
         schedule.run(world);
         world
             .resource_mut::<Messages<VoiceOutcome>>()

@@ -5,7 +5,9 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use cc_core::components::{Dead, HeroIdentity, Owner, Position, UnitType};
-use cc_core::mission::{MissionDefinition, ObjectiveCondition};
+use cc_core::coords::GridPos;
+use cc_core::hero::hero_data;
+use cc_core::mission::{Errand, MissionDefinition, ObjectiveCondition};
 
 use crate::resources::SimClock;
 
@@ -125,6 +127,28 @@ pub struct ObjectiveStatus {
     pub completed: bool,
 }
 
+/// Send what lives of a wave somewhere (`TriggerAction::SendWave`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WaveOrder {
+    pub wave: String,
+    pub to: GridPos,
+    pub how: Errand,
+}
+
+/// What the screen is telling the player right now. The client writes it; a
+/// headless world has none, and there missions end at once.
+#[derive(Resource, Debug, Default)]
+pub struct Talk {
+    /// Lines are on the screen, or waiting for their turn.
+    pub speaking: bool,
+    /// A scene or a question is up: the fight holds.
+    pub holds: bool,
+}
+
+/// How long a won mission waits at least before it ends, so that lines which
+/// the last goal set off reach the screen.
+const LAST_WORDS_TICKS: u64 = 10;
+
 /// Central campaign state resource.
 #[derive(Resource)]
 pub struct CampaignState {
@@ -141,6 +165,17 @@ pub struct CampaignState {
     pub enemy_kill_count: u32,
     /// Trigger IDs that have already fired (for `once` triggers).
     pub fired_triggers: HashSet<String>,
+    /// The tick each trigger last fired in (for `AfterTrigger`).
+    pub fired_at: HashMap<String, u64>,
+    /// The first guide step that is not done yet.
+    pub guide_step: usize,
+    /// Whether that step may show: its `when` has held.
+    pub guide_shown: bool,
+    /// The tick in which the last main goal was done. The mission stays open
+    /// from then on until its last lines are spoken, and nothing can lose it.
+    pub won_at: Option<u64>,
+    /// `SendWave` orders of this tick's triggers, not carried out yet.
+    pub wave_orders: Vec<WaveOrder>,
     /// Status of each objective in the current mission.
     pub objective_status: Vec<ObjectiveStatus>,
     /// Current campaign phase.
@@ -171,6 +206,11 @@ impl Default for CampaignState {
             counters: HashMap::new(),
             enemy_kill_count: 0,
             fired_triggers: HashSet::new(),
+            fired_at: HashMap::new(),
+            guide_step: 0,
+            guide_shown: false,
+            won_at: None,
+            wave_orders: Vec::new(),
             objective_status: Vec::new(),
             phase: CampaignPhase::Inactive,
             spawned_waves: HashSet::new(),
@@ -209,6 +249,11 @@ impl CampaignState {
             .collect();
         self.enemy_kill_count = 0;
         self.fired_triggers.clear();
+        self.fired_at.clear();
+        self.guide_step = 0;
+        self.guide_shown = false;
+        self.won_at = None;
+        self.wave_orders.clear();
         self.flags.clear();
         self.counters.clear();
         self.spawned_waves.clear();
@@ -339,8 +384,19 @@ pub fn mission_objective_system(
     heroes: Query<(&HeroIdentity, &Owner, Has<Dead>, Option<&Position>)>,
     enemies: Query<(&Owner, Has<Dead>), With<UnitType>>,
     wave_tracker: Res<super::wave_spawner::WaveTracker>,
+    talk: Option<Res<Talk>>,
 ) {
     if campaign.phase != CampaignPhase::InMission {
+        return;
+    }
+    if let Some(won_at) = campaign.won_at {
+        let last_words = talk.is_some_and(|talk| {
+            talk.speaking || clock.tick.saturating_sub(won_at) < LAST_WORDS_TICKS
+        });
+        if !last_words {
+            victory_writer.write(MissionVictoryEvent);
+            campaign.end_mission(MissionResult::Victory, None);
+        }
         return;
     }
 
@@ -354,7 +410,8 @@ pub fn mission_objective_system(
     };
 
     // Count living enemies for EliminateAll
-    let living_enemies = count_hostile_units(enemies.iter());
+    let living_enemies =
+        count_hostile_units(enemies.iter()) + wave_tracker.on_their_way(&campaign);
 
     // Check each objective's condition
     for obj in &mission.objectives {
@@ -404,7 +461,7 @@ pub fn mission_objective_system(
                 // This is a FAIL condition — if the hero is dead, mission fails
                 for (identity, _owner, is_dead, _pos) in heroes.iter() {
                     if identity.hero_id == *hero_id && is_dead {
-                        let reason = format!("{:?} has fallen. Mission failed.", hero_id);
+                        let reason = fallen(*hero_id);
                         fail_writer.write(MissionFailedEvent {
                             reason: reason.clone(),
                         });
@@ -432,10 +489,7 @@ pub fn mission_objective_system(
     // Check mission-critical heroes
     for (identity, _owner, is_dead, _pos) in heroes.iter() {
         if identity.mission_critical && is_dead {
-            let reason = format!(
-                "{:?} was mission-critical and has fallen.",
-                identity.hero_id
-            );
+            let reason = fallen(identity.hero_id);
             fail_writer.write(MissionFailedEvent {
                 reason: reason.clone(),
             });
@@ -446,9 +500,18 @@ pub fn mission_objective_system(
 
     // Check if all primary objectives are complete
     if campaign.all_primary_complete() {
+        if talk.is_some() {
+            campaign.won_at = Some(clock.tick);
+            return;
+        }
         victory_writer.write(MissionVictoryEvent);
         campaign.end_mission(MissionResult::Victory, None);
     }
+}
+
+/// Why the mission was lost when a hero it needs has died.
+fn fallen(hero: cc_core::hero::HeroId) -> String {
+    format!("{} went down.", hero_data(hero).name)
 }
 
 #[cfg(test)]

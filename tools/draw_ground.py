@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Draw the small things that stand on the ground, and the resource deposits.
 
-Writes assets/sprites/terrain/scatter.png (a sheet of 8 x 4 cells of 128 px,
-read by crates/cc_client/src/renderer/ground/scatter.rs) and
+Writes assets/sprites/terrain/scatter.png (a sheet of 8 x 4 cells of 128 px),
+the used part of each cell for the code that draws them
+(crates/cc_client/src/renderer/ground/scatter_sheet.rs), and
 assets/sprites/resources/*.png. Needs rsvg-convert and Pillow.
 
     tools/draw_ground.py [--svg DIR]     DIR also gets the SVG sources
@@ -321,11 +322,27 @@ def main():
     args = parser.parse_args()
     sheet = Image.new("RGBA", (CELL * COLUMNS, CELL * ROWS))
     sources = {}
+    used = {}
     for (column, row), body in cells().items():
         source = svg(body)
         sources[f"scatter_{row}_{column}"] = source
-        sheet.paste(render(source), (column * CELL, row * CELL))
+        picture = render(source)
+        sheet.paste(picture, (column * CELL, row * CELL))
+        # Two pixels more on each side, for the blurred copies used far away.
+        left, top, right, bottom = picture.getchannel("A").point(lambda a: 255 if a > 4 else 0).getbbox()
+        used[column, row] = (max(left - 2, 0), max(top - 2, 0), min(right + 2, CELL), min(bottom + 2, CELL))
     sheet.save(ROOT / "assets/sprites/terrain/scatter.png", optimize=True)
+    table = "".join(
+        "    [" + ", ".join(str(used.get((column, row), (0, 0, 0, 0))) for column in range(COLUMNS)) + "],\n"
+        for row in range(ROWS))
+    (ROOT / "crates/cc_client/src/renderer/ground/scatter_sheet.rs").write_text(
+        "// Written by tools/draw_ground.py.\n\n"
+        "/// The used part of every cell of the sheet, by row and column: left, top, right\n"
+        "/// and bottom in pixels of the cell.\n"
+        "#[rustfmt::skip]\n"
+        f"pub const USED: [[(u8, u8, u8, u8); {COLUMNS}]; {ROWS}] = [\n{table}];\n\n"
+        "/// Width and height of a cell in pixels.\n"
+        f"pub const CELL_PIXELS: f32 = {CELL}.0;\n")
     for name, body in deposits().items():
         source = svg(body, 160, 160)
         sources[name] = source

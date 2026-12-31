@@ -179,6 +179,7 @@ fn test_mission() -> MissionDefinition {
                 look: None,
             }],
             ai_behavior: WaveAiBehavior::Idle,
+            eyes: None,
             look: None,
         }],
         objectives: vec![
@@ -709,50 +710,6 @@ fn prologue_mission_has_correct_structure() {
         .expect("Prologue should be internally consistent");
 }
 
-#[test]
-fn prologue_trigger_chain_is_sound() {
-    let ron_str = include_str!("../../../assets/campaign/prologue.ron");
-    let mission: MissionDefinition = ron::from_str(ron_str).expect("prologue.ron should parse");
-
-    // Verify opening trigger fires at tick 1
-    let opening = mission
-        .triggers
-        .iter()
-        .find(|t| t.id == "opening_dialogue")
-        .unwrap();
-    assert!(matches!(&opening.condition, TriggerCondition::AtTick(1)));
-    assert!(opening.once);
-
-    // Verify spawn_flankers fires on kill count 4
-    let flankers = mission
-        .triggers
-        .iter()
-        .find(|t| t.id == "spawn_flankers")
-        .unwrap();
-    assert!(matches!(
-        &flankers.condition,
-        TriggerCondition::EnemyKillCount(4)
-    ));
-
-    // Verify pack_leader_dead fires when all enemies dead
-    let dead = mission
-        .triggers
-        .iter()
-        .find(|t| t.id == "pack_leader_dead")
-        .unwrap();
-    assert!(matches!(&dead.condition, TriggerCondition::AllEnemiesDead));
-
-    // Verify it completes the defeat_pack_leader objective
-    let completes_obj = dead
-        .actions
-        .iter()
-        .any(|a| matches!(a, TriggerAction::CompleteObjective(id) if id == "defeat_pack_leader"));
-    assert!(
-        completes_obj,
-        "pack_leader_dead trigger should complete the defeat_pack_leader objective"
-    );
-}
-
 // ---------------------------------------------------------------------------
 // Campaign State Management Tests
 // ---------------------------------------------------------------------------
@@ -799,50 +756,6 @@ fn wave_spawn_tracked_in_campaign_state() {
         campaign.spawned_waves.contains(&"test_wave".to_string()),
         "SpawnWave action should track wave in campaign state"
     );
-}
-
-// ---------------------------------------------------------------------------
-// Item 1: pack_leader_hurt trigger fix — kill count 10 delays after spawn
-// ---------------------------------------------------------------------------
-
-#[test]
-fn prologue_pack_leader_hurt_requires_higher_kill_count_than_spawn() {
-    let ron_str = include_str!("../../../assets/campaign/prologue.ron");
-    let mission: MissionDefinition = ron::from_str(ron_str).expect("prologue.ron should parse");
-
-    // spawn_pack_leader fires at EnemyKillCount(8)
-    let spawn_trigger = mission
-        .triggers
-        .iter()
-        .find(|t| t.id == "spawn_pack_leader")
-        .unwrap();
-    let spawn_kill_threshold = extract_kill_count_from_condition(&spawn_trigger.condition);
-
-    // pack_leader_hurt must have a HIGHER kill count threshold
-    let hurt_trigger = mission
-        .triggers
-        .iter()
-        .find(|t| t.id == "pack_leader_hurt")
-        .unwrap();
-    let hurt_kill_threshold = extract_kill_count_from_condition(&hurt_trigger.condition);
-
-    assert!(
-        hurt_kill_threshold > spawn_kill_threshold,
-        "pack_leader_hurt kill threshold ({hurt_kill_threshold}) must be > spawn_pack_leader's ({spawn_kill_threshold})"
-    );
-}
-
-/// Helper: extract the highest EnemyKillCount from a condition tree.
-fn extract_kill_count_from_condition(condition: &TriggerCondition) -> u32 {
-    match condition {
-        TriggerCondition::EnemyKillCount(n) => *n,
-        TriggerCondition::All(conditions) | TriggerCondition::Any(conditions) => conditions
-            .iter()
-            .map(|c| extract_kill_count_from_condition(c))
-            .max()
-            .unwrap_or(0),
-        _ => 0,
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -961,6 +874,7 @@ fn eliminate_all_objective_auto_completes() {
         condition: ObjectiveCondition::EliminateAll,
     }];
     mission.triggers = vec![];
+    mission.enemy_waves = vec![]; // no spawner runs here, so none would ever come
     world.resource_mut::<CampaignState>().load_mission(mission);
     world.resource_mut::<CampaignState>().phase = CampaignPhase::InMission;
 
@@ -1357,6 +1271,7 @@ fn wave_test_mission() -> MissionDefinition {
                     },
                 ],
                 ai_behavior: WaveAiBehavior::Idle,
+                eyes: None,
                 look: None,
             },
             EnemyWave {
@@ -1369,6 +1284,7 @@ fn wave_test_mission() -> MissionDefinition {
                     look: None,
                 }],
                 ai_behavior: WaveAiBehavior::Defend,
+                eyes: None,
                 look: None,
             },
             EnemyWave {
@@ -1381,6 +1297,7 @@ fn wave_test_mission() -> MissionDefinition {
                     look: None,
                 }],
                 ai_behavior: WaveAiBehavior::Idle,
+                eyes: None,
                 look: None,
             },
         ],

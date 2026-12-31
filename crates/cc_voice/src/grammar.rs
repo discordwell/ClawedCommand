@@ -766,7 +766,7 @@ mod tests {
         world.init_resource::<Messages<VoiceIntent>>();
         world.init_resource::<Messages<VoiceOutcome>>();
         for text in ["Deploy three drones!", "make coffee"] {
-            world.write_message(VoiceCommandEvent { text: text.into() });
+            world.write_message(VoiceCommandEvent::heard(text));
         }
         let mut schedule = Schedule::default();
         schedule.add_systems(route_voice_intents);
@@ -796,9 +796,7 @@ mod tests {
             vec![VoiceOutcome::not_caught("make coffee")]
         );
 
-        world.write_message(VoiceCommandEvent {
-            text: "employ three drones".into(),
-        });
+        world.write_message(VoiceCommandEvent::heard("employ three drones"));
         schedule.run(&mut world);
         let outcomes: Vec<VoiceOutcome> = world
             .resource_mut::<Messages<VoiceOutcome>>()

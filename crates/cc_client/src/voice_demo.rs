@@ -310,6 +310,7 @@ pub fn build_voice_demo_mission() -> MissionDefinition {
             trigger: WaveTrigger::Immediate,
             units: mouse_units,
             ai_behavior: WaveAiBehavior::Idle,
+            eyes: None,
             look: None,
         }],
         objectives: vec![MissionObjective {

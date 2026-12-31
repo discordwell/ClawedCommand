@@ -6,7 +6,7 @@
 //! the screen, the mission, its goals and how it ended.
 
 use bevy::prelude::*;
-use bevy::ui::UiGlobalTransform;
+use bevy::ui::{UiGlobalTransform, UiScale};
 use cc_core::components::{
     AttackMoveTarget, AttackTarget, Building, Dead, Health, HeroIdentity, HoldPosition, MoveTarget,
     Owner, Position, ResourceDeposit, Selected, UnitType,
@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 use crate::LOCAL_PLAYER;
 use crate::renderer::ground::relief::on_ground;
 use crate::ui::dialogue::DialogueState;
+use crate::ui::goals::GoalLine;
 
 /// A text entity a player could read right now, with its full string (spans included).
 pub struct VisibleText {
@@ -96,11 +97,13 @@ pub fn clickable_ancestor(world: &World, entity: Entity) -> Option<Entity> {
     None
 }
 
-/// Center of a laid-out UI node in logical pixels.
+/// Center of a laid-out UI node in logical pixels of the window.
 pub fn node_center(world: &World, node: Entity) -> Option<Vec2> {
     let transform = world.get::<UiGlobalTransform>(node)?;
     let computed = world.get::<ComputedNode>(node)?;
-    Some(transform.translation * computed.inverse_scale_factor())
+    // Screens are drawn larger or smaller than the window's own measure.
+    let scale = world.get_resource::<UiScale>().map_or(1.0, |s| s.0);
+    Some(transform.translation * computed.inverse_scale_factor() * scale)
 }
 
 /// Everything a tool needs to play the game, as JSON.
@@ -201,7 +204,19 @@ pub fn snapshot(world: &mut World) -> Value {
             "left": d.queue.len() - d.current_index - 1,
         }))
     });
+    let goal = world.get_resource::<GoalLine>().filter(|g| !g.text().is_empty()).map(|g| {
+        json!({
+            "text": g.text(), "hint": g.hint(),
+            "x": g.tip.map(|t| t.x.round()), "y": g.tip.map(|t| t.y.round()),
+        })
+    });
+    let choice = world
+        .get_resource::<crate::explore::ExploreState>()
+        .and_then(|e| e.choice.as_ref())
+        .map(|c| json!({"prompt": c.prompt, "options": c.options}));
     json!({
+        "goal": goal,
+        "choice": choice,
         "phase": format!("{:?}", campaign.phase),
         "mission": campaign.current_mission.as_ref().map(|m| m.id.clone()),
         "result": campaign.last_mission_result.as_ref().map(|r| format!("{r:?}")),

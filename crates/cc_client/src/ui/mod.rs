@@ -6,6 +6,8 @@ pub mod campaign_save;
 pub mod cinematic;
 pub mod debrief;
 pub mod dialogue;
+pub mod goals;
+pub mod kit;
 pub mod notifications;
 pub mod pause_menu;
 pub mod portraits;
@@ -44,6 +46,9 @@ impl Plugin for UiPlugin {
             .init_resource::<UiState>()
             .init_resource::<dialogue::DialogueState>()
             .init_resource::<dialogue::PortraitHandles>()
+            .init_resource::<dialogue::HeardLines>()
+            .init_resource::<goals::GoalLine>()
+            .init_resource::<cc_sim::campaign::state::Talk>()
             .init_resource::<campaign_menu::AvailableMissions>()
             .init_resource::<pause_menu::PauseMenuOpen>()
             .init_resource::<debrief::DebriefState>()
@@ -58,6 +63,7 @@ impl Plugin for UiPlugin {
                     unit_panel::spawn_unit_panel,
                     notifications::spawn_notifications,
                     dialogue::spawn_dialogue,
+                    goals::spawn_goals,
                     briefing::spawn_briefing,
                     campaign_menu::spawn_campaign_menu,
                     debrief::spawn_debrief,
@@ -88,18 +94,35 @@ impl Plugin for UiPlugin {
                     debrief::dream_debrief_auto_skip,
                     debrief::update_debrief
                         .after(debrief::dream_debrief_auto_skip),
-                    debrief::debrief_typewriter,
-                    debrief::debrief_interaction,
+                    debrief::debrief_interaction.after(debrief::update_debrief),
                     act_title_card::update_act_title_card,
                     act_title_card::act_title_input.after(act_title_card::update_act_title_card),
                     world_map::update_world_map,
                     world_map::world_map_interaction,
                     world_map::world_map_input,
-                    cinematic::animate_fade_in,
-                    cinematic::animate_slide_in,
                     campaign_save::auto_save_campaign.after(debrief::update_debrief),
                 ),
             );
+        app.add_systems(
+            Update,
+            (
+                kit::fit_window,
+                kit::shade_buttons,
+                dialogue::tell_the_simulation.after(dialogue::dialogue_event_reader),
+                dialogue::draw_dialogue.after(dialogue::dialogue_event_reader),
+                goals::update_goals,
+                goals::show_title.after(goals::update_goals),
+                goals::point_the_arrow
+                    .after(goals::update_goals)
+                    .after(crate::renderer::camera::camera_system),
+                goals::hide_idle_resource_bar,
+                crate::mission_view::update_sight_discs,
+                crate::mission_view::place_scenery,
+                (crate::mission_view::look_there, crate::mission_view::come_along)
+                    .chain()
+                    .after(crate::renderer::camera::camera_system),
+            ),
+        );
         pause_menu::register_pause_systems(app);
         add_hud_input_systems(app);
 

@@ -1030,7 +1030,7 @@ fn strait_prelude_dialogue(
         *flag = true;
         let lines: Vec<_> = idx.iter().filter_map(|&i| mission.dialogue.get(i).cloned()).collect();
         if !lines.is_empty() {
-            writer.write(DialogueEvent { lines });
+            writer.write(DialogueEvent { lines, hold: false });
         }
     };
     let lost = state.allies_lost;
