@@ -1,0 +1,555 @@
+//! The goal line: what to do now, which click does it, and an arrow at the
+//! place on the map.
+//!
+//! A mission says it step by step (`MissionDefinition::guide`). One that does
+//! not gets its first open objective. A step that is done is ticked off for a
+//! moment before the next one takes its place.
+
+use bevy::asset::RenderAssetUsages;
+use bevy::image::ImageSampler;
+use bevy::prelude::*;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use bevy::ui::UiScale;
+
+use cc_core::building_stats::building_stats;
+use cc_core::components::{Dead, Downed, HeroIdentity, Owner, Position, UnitType, WaveMember};
+use cc_core::coords::WorldPos;
+use cc_core::hero::hero_data;
+use cc_core::mission::{GuideMark, MissionDefinition, ObjectiveCondition, TriggerCondition};
+use cc_core::mutator::is_dream_mission;
+use cc_sim::campaign::state::{CampaignPhase, CampaignState};
+use cc_sim::campaign::wave_spawner::WaveTracker;
+use cc_sim::resources::{MapResource, SimClock};
+
+use super::kit;
+use crate::LOCAL_PLAYER;
+use crate::explore::{ExploreState, iso_on};
+
+/// How long a finished step stays, ticked off.
+const TICKED_SECS: f32 = 1.1;
+/// The name of the mission over the map when it begins.
+const TITLE_SECS: f32 = 3.0;
+/// Room the arrow keeps from the edges of the window, in window pixels.
+const EDGE: f32 = 46.0;
+
+/// The panel at the top of the screen.
+#[derive(Component)]
+pub struct GoalPanel;
+
+#[derive(Component)]
+pub struct GoalText;
+
+/// Which click or key does it, with a picture of the mouse.
+#[derive(Component)]
+pub struct GoalHint;
+
+#[derive(Component)]
+pub struct GoalHintRow;
+
+#[derive(Component)]
+pub struct HintMouse;
+
+/// The arrow at the place to go.
+#[derive(Component)]
+pub struct GoalArrow;
+
+#[derive(Component)]
+pub struct MissionTitle;
+
+/// Small pictures drawn here: an arrow and a mouse with one button lit.
+#[derive(Resource)]
+pub struct GoalPictures {
+    left_button: Handle<Image>,
+    right_button: Handle<Image>,
+}
+
+/// What the goal line says right now.
+#[derive(Resource, Default)]
+pub struct GoalLine {
+    /// The step on show, as it reads without its count.
+    text: String,
+    hint: String,
+    /// Seconds a finished step still stays.
+    ticked: f32,
+    /// Which mission and step the text belongs to.
+    step: Option<(u64, usize)>,
+    /// Where the arrow points.
+    pub mark: Option<WorldPos>,
+    /// The spot of the window its tip stands on.
+    pub tip: Option<Vec2>,
+}
+
+impl GoalLine {
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    pub fn hint(&self) -> &str {
+        &self.hint
+    }
+}
+
+pub fn spawn_goals(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
+    let pictures = GoalPictures {
+        left_button: images.add(mouse_picture(false)),
+        right_button: images.add(mouse_picture(true)),
+    };
+    let arrow = images.add(arrow_picture());
+    commands
+        .spawn(kit::strip(45))
+        .with_child((
+            GoalPanel,
+            Node {
+                margin: UiRect::top(Val::Px(10.0)),
+                width: Val::Percent(100.0),
+                max_width: Val::Px(560.0),
+                padding: UiRect::axes(Val::Px(16.0), Val::Px(9.0)),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: Val::Px(4.0),
+                border: UiRect::bottom(Val::Px(3.0)),
+                border_radius: BorderRadius::all(Val::Px(8.0)),
+                ..default()
+            },
+            BackgroundColor(kit::PANEL),
+            BorderColor::all(kit::GOLD),
+            Visibility::Hidden,
+            children![
+                (
+                    GoalText,
+                    kit::label("", 20.0, kit::INK),
+                    TextLayout::new_with_justify(Justify::Center),
+                ),
+                (
+                    GoalHintRow,
+                    Node { column_gap: Val::Px(8.0), align_items: AlignItems::Center, ..default() },
+                    children![
+                        (
+                            HintMouse,
+                            ImageNode::new(pictures.left_button.clone()),
+                            Node {
+                                width: Val::Px(15.0),
+                                height: Val::Px(20.0),
+                                flex_shrink: 0.0,
+                                ..default()
+                            },
+                        ),
+                        (GoalHint, kit::label("", 15.0, kit::GOLD)),
+                    ],
+                ),
+            ],
+        ));
+    commands.spawn((
+        GoalArrow,
+        ImageNode::new(arrow),
+        Node {
+            position_type: PositionType::Absolute,
+            width: Val::Px(44.0),
+            height: Val::Px(44.0),
+            ..default()
+        },
+        UiTransform::default(),
+        Visibility::Hidden,
+        ZIndex(44),
+    ));
+    commands.spawn((
+        MissionTitle,
+        kit::label("", 34.0, kit::INK),
+        TextLayout::new_with_justify(Justify::Center),
+        TextShadow::default(),
+        Node {
+            position_type: PositionType::Absolute,
+            top: Val::Percent(66.0),
+            left: Val::Px(12.0),
+            right: Val::Px(12.0),
+            ..default()
+        },
+        Visibility::Hidden,
+        ZIndex(43),
+    ));
+    commands.insert_resource(pictures);
+}
+
+/// What the world shows of a goal: counts and places.
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct Field<'w, 's> {
+    clock: Res<'w, SimClock>,
+    waves: Res<'w, WaveTracker>,
+    units: Query<
+        'w,
+        's,
+        (
+            &'static Position,
+            &'static Owner,
+            Option<&'static WaveMember>,
+            Has<cc_core::components::Selected>,
+        ),
+        (With<UnitType>, Without<Dead>),
+    >,
+    fallen: Query<'w, 's, (&'static HeroIdentity, &'static Position), (With<Downed>, Without<Dead>)>,
+}
+
+impl Field<'_, '_> {
+    /// The living hostile unit nearest to the player's own that `wanted` picks.
+    fn nearest_foe(&self, wanted: impl Fn(Option<&WaveMember>) -> bool) -> Option<WorldPos> {
+        let mine: Vec<WorldPos> = self
+            .units
+            .iter()
+            .filter(|(_, o, ..)| o.player_id == LOCAL_PLAYER)
+            .map(|(p, ..)| p.world)
+            .collect();
+        self.units
+            .iter()
+            .filter(|(_, o, wave, _)| o.player_id != LOCAL_PLAYER && wanted(*wave))
+            .map(|(p, ..)| p.world)
+            .min_by_key(|p| mine.iter().map(|m| m.distance_squared(*p)).min())
+    }
+
+    fn place(&self, mark: &GuideMark) -> Option<WorldPos> {
+        match mark {
+            GuideMark::Pos(tile) => Some(WorldPos::from_grid(*tile)),
+            GuideMark::Wave(id) => self.nearest_foe(|w| w.is_some_and(|w| &w.wave_id == id)),
+            GuideMark::Nowhere => None,
+        }
+    }
+
+    /// How far along a condition is, as a player counts it: "3 left", "0:12".
+    fn count(&self, condition: &TriggerCondition, campaign: &CampaignState) -> Option<String> {
+        match condition {
+            TriggerCondition::WaveEliminated(id) => {
+                let (total, alive) = self.waves.waves.get(id)?;
+                (*total > 1).then(|| format!("{alive} left"))
+            }
+            TriggerCondition::EnemyKillCount(n) => {
+                (*n > 1).then(|| format!("{}/{n}", campaign.enemy_kill_count.min(*n)))
+            }
+            TriggerCondition::AfterTrigger { id, ticks } => {
+                let left = (campaign.fired_at.get(id)? + ticks).saturating_sub(self.clock.tick);
+                Some(minutes(left))
+            }
+            TriggerCondition::Selected(n) => {
+                let mine =
+                    self.units.iter().filter(|(_, o, _, s)| *s && o.player_id == LOCAL_PLAYER);
+                Some(format!("{}/{n}", mine.count().min(*n as usize)))
+            }
+            TriggerCondition::UnitsAt { player, position, radius, at_least } if *at_least > 1 => {
+                let there = self.units.iter().filter(|(p, o, ..)| {
+                    let at = p.world.to_grid();
+                    o.player_id == *player
+                        && (at.x - position.x).abs() <= *radius
+                        && (at.y - position.y).abs() <= *radius
+                });
+                Some(format!("{}/{at_least}", there.count().min(*at_least as usize)))
+            }
+            TriggerCondition::All(cs) | TriggerCondition::Any(cs) => {
+                cs.iter().find_map(|c| self.count(c, campaign))
+            }
+            _ => None,
+        }
+    }
+}
+
+fn minutes(ticks: u64) -> String {
+    let secs = ticks.div_ceil(10);
+    format!("{}:{:02}", secs / 60, secs % 60)
+}
+
+/// What to say when the mission gives no steps: its first open objective.
+fn open_objective(
+    mission: &MissionDefinition,
+    campaign: &CampaignState,
+    field: &Field,
+) -> Option<(String, Option<WorldPos>)> {
+    let open = mission.objectives.iter().find(|o| {
+        o.primary
+            && !matches!(o.condition, ObjectiveCondition::HeroDied(_))
+            && !campaign.objective_status.iter().any(|s| s.id == o.id && s.completed)
+    })?;
+    let mut text = open.description.clone();
+    let mark = match &open.condition {
+        ObjectiveCondition::HeroReachesPos { position, .. } => {
+            Some(WorldPos::from_grid(*position))
+        }
+        ObjectiveCondition::EliminateWave(id) => {
+            field.nearest_foe(|w| w.is_some_and(|w| &w.wave_id == id))
+        }
+        ObjectiveCondition::EliminateAll | ObjectiveCondition::KillCount(_) => {
+            field.nearest_foe(|_| true)
+        }
+        ObjectiveCondition::Survive(until) => {
+            text = format!("{text}  {}", minutes(until.saturating_sub(field.clock.tick)));
+            None
+        }
+        ObjectiveCondition::HeroDied(_) | ObjectiveCondition::Manual => None,
+    };
+    Some((text, mark))
+}
+
+/// Say what to do now.
+pub fn update_goals(
+    time: Res<Time>,
+    campaign: Res<CampaignState>,
+    explore: Option<Res<ExploreState>>,
+    pictures: Res<GoalPictures>,
+    field: Field,
+    mut goal: ResMut<GoalLine>,
+    mut panel: Query<(&mut Visibility, &mut BorderColor), With<GoalPanel>>,
+    mut text_q: Query<(&mut Text, &mut TextColor), With<GoalText>>,
+    mut hint_q: Query<&mut Text, (With<GoalHint>, Without<GoalText>)>,
+    mut hint_row: Query<&mut Node, (With<GoalHintRow>, Without<HintMouse>)>,
+    mut mouse: Query<(&mut ImageNode, &mut Node), With<HintMouse>>,
+) {
+    let Ok((mut vis, mut border)) = panel.single_mut() else {
+        return;
+    };
+    let mission = campaign
+        .current_mission
+        .as_ref()
+        .filter(|m| campaign.phase == CampaignPhase::InMission && !is_dream_mission(&m.mutators))
+        .filter(|_| !explore.is_some_and(|e| e.is_scene));
+    let Some(mission) = mission else {
+        kit::show(&mut vis, false);
+        *goal = GoalLine::default();
+        return;
+    };
+
+    goal.ticked -= time.delta_secs();
+    let now = (campaign.mission_generation, campaign.guide_step);
+    if goal.step.is_some_and(|before| before.0 == now.0 && before.1 < now.1) {
+        goal.ticked = TICKED_SECS;
+    }
+    goal.step = Some(now);
+
+    let step = mission.guide.get(campaign.guide_step).filter(|_| campaign.guide_shown);
+    let fallen = field.fallen.iter().next();
+    let mut count = None;
+    let (text, hint, mark) = if campaign.won_at.is_some() {
+        ("Mission complete".to_string(), String::new(), None)
+    } else if goal.ticked > 0.0 {
+        (goal.text.clone(), String::new(), None)
+    } else if let Some((hero, at)) = fallen {
+        let name = hero_data(hero.hero_id).name;
+        (format!("{name} is down"), format!("Stand by {name}, and no enemy near"), Some(at.world))
+    } else if let Some(step) = step {
+        count = field.count(&step.done, &campaign);
+        let mark = step.mark().and_then(|m| field.place(&m));
+        (step.text.clone(), step.hint.clone(), mark)
+    } else if mission.guide.is_empty() {
+        let (text, mark) = open_objective(mission, &campaign, &field).unwrap_or_default();
+        (text, String::new(), mark)
+    } else {
+        Default::default()
+    };
+    kit::show(&mut vis, !text.is_empty());
+    goal.mark = mark;
+    if fallen.is_none() {
+        goal.text = text.clone();
+        goal.hint = hint.clone();
+    }
+
+    let done = campaign.won_at.is_some() || goal.ticked > 0.0;
+    border.set_all(if done { kit::ACCENT } else if fallen.is_some() { kit::RED } else { kit::GOLD });
+    if let Ok((mut line, mut color)) = text_q.single_mut() {
+        let full = match (goal.ticked > 0.0, count) {
+            (true, _) => format!("Done: {text}"),
+            (false, Some(count)) => format!("{text}  {count}"),
+            (false, None) => text,
+        };
+        kit::put(&mut line, &full);
+        color.0 = if done { kit::ACCENT } else { kit::INK };
+    }
+    if let Ok(mut line) = hint_q.single_mut() {
+        kit::put(&mut line, &hint);
+    }
+    if let Ok(mut row) = hint_row.single_mut() {
+        let display = if hint.is_empty() { Display::None } else { Display::Flex };
+        if row.display != display {
+            row.display = display;
+        }
+    }
+    if let Ok((mut image, mut node)) = mouse.single_mut() {
+        let click = hint.to_lowercase();
+        let right = click.starts_with("right-click");
+        let shown = right || click.starts_with("click") || click.starts_with("drag");
+        let display = if shown { Display::Flex } else { Display::None };
+        if node.display != display {
+            node.display = display;
+        }
+        let picture = if right { &pictures.right_button } else { &pictures.left_button };
+        if image.image != *picture {
+            image.image = picture.clone();
+        }
+    }
+}
+
+/// Hold the arrow over its place, or at the edge of the window on the way
+/// there.
+pub fn point_the_arrow(
+    time: Res<Time<Real>>,
+    mut goal: ResMut<GoalLine>,
+    map: Res<MapResource>,
+    scale: Res<UiScale>,
+    window: Single<&Window>,
+    camera: Single<(&Camera, &GlobalTransform), With<Camera2d>>,
+    panel: Query<&ComputedNode, With<GoalPanel>>,
+    mut arrow: Query<(&mut Node, &mut UiTransform, &mut Visibility), With<GoalArrow>>,
+) {
+    let Ok((mut node, mut turn, mut vis)) = arrow.single_mut() else {
+        return;
+    };
+    let (camera, eye) = *camera;
+    let at = goal.mark.and_then(|mark| {
+        camera.world_to_viewport(eye, iso_on(&map.map, mark).extend(0.0)).ok()
+    });
+    kit::show(&mut vis, at.is_some());
+    goal.tip = at;
+    let Some(at) = at else {
+        return;
+    };
+    let size = Vec2::new(window.width(), window.height());
+    let head = panel.iter().next().map_or(0.0, |p| p.size().y * p.inverse_scale_factor() + 16.0);
+    let least = Vec2::new(EDGE, EDGE + head * scale.0);
+    let most = (size - Vec2::new(EDGE, EDGE + 90.0)).max(least);
+    let on_screen = at.cmpge(least).all() && at.cmple(most).all();
+    let bob = (time.elapsed_secs() * 5.0).sin() * 5.0;
+    if !on_screen {
+        goal.tip = Some(at.clamp(least, most));
+    }
+    let (tip, rotation) = if on_screen {
+        (at - Vec2::new(0.0, 40.0 * scale.0 - bob), Rot2::IDENTITY)
+    } else {
+        let held = at.clamp(least, most);
+        let way = (at - held).normalize_or(Vec2::Y);
+        // The picture points down.
+        (held + way * bob, Rot2::radians(way.y.atan2(way.x) - std::f32::consts::FRAC_PI_2))
+    };
+    let corner = tip / scale.0 - Vec2::splat(22.0);
+    node.left = Val::Px(corner.x);
+    node.top = Val::Px(corner.y);
+    turn.rotation = rotation;
+}
+
+/// Food and supply mean nothing in a mission where nothing can be bought.
+pub fn hide_idle_resource_bar(
+    campaign: Res<CampaignState>,
+    explore: Option<Res<ExploreState>>,
+    mut bar: Query<&mut Visibility, With<super::resource_bar::ResourceBarRoot>>,
+) {
+    if explore.is_some_and(|e| e.is_scene) {
+        return;
+    }
+    let shop = campaign.current_mission.as_ref().is_none_or(|m| {
+        m.player_setup.buildings.iter().any(|b| {
+            b.player_id == LOCAL_PLAYER && !building_stats(b.kind).can_produce.is_empty()
+        })
+    });
+    for mut vis in bar.iter_mut() {
+        kit::show(&mut vis, shop);
+    }
+}
+
+/// The mission's name over the map while it begins.
+pub fn show_title(
+    time: Res<Time>,
+    campaign: Res<CampaignState>,
+    goal: Res<GoalLine>,
+    mut left: Local<f32>,
+    mut told: Local<u64>,
+    mut title: Query<(&mut Text, &mut TextColor, &mut TextShadow, &mut Visibility), With<MissionTitle>>,
+) {
+    let Ok((mut text, mut color, mut shadow, mut vis)) = title.single_mut() else {
+        return;
+    };
+    let playing = campaign.phase == CampaignPhase::InMission && !goal.text.is_empty();
+    if playing && *told != campaign.mission_generation {
+        *told = campaign.mission_generation;
+        *left = TITLE_SECS;
+        if let Some(mission) = &campaign.current_mission {
+            kit::put(&mut text, &mission.name.to_uppercase());
+        }
+    }
+    *left -= time.delta_secs();
+    kit::show(&mut vis, playing && *left > 0.0);
+    if *left > 0.0 {
+        let alpha = (*left / 0.8).min(1.0);
+        color.0 = kit::INK.with_alpha(alpha);
+        shadow.color = Color::BLACK.with_alpha(alpha * 0.8);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Pictures
+// ---------------------------------------------------------------------------
+
+/// Paint a picture by asking for the colour at every point, four times a
+/// pixel for smooth edges. Points run from 0 to 1.
+fn paint(width: u32, height: u32, at: impl Fn(Vec2) -> [f32; 4]) -> Image {
+    let mut data = Vec::with_capacity((width * height * 4) as usize);
+    for y in 0..height {
+        for x in 0..width {
+            let mut sum = [0.0; 4];
+            for (dx, dy) in [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)] {
+                let p = Vec2::new(
+                    (x as f32 + dx) / width as f32,
+                    (y as f32 + dy) / height as f32,
+                );
+                let [r, g, b, a] = at(p);
+                sum = [sum[0] + r * a, sum[1] + g * a, sum[2] + b * a, sum[3] + a];
+            }
+            let alpha = sum[3].max(0.001);
+            data.extend(sum[..3].iter().map(|c| (c / alpha * 255.0) as u8));
+            data.push((sum[3] / 4.0 * 255.0) as u8);
+        }
+    }
+    let size = Extent3d { width, height, depth_or_array_layers: 1 };
+    let mut image = Image::new(
+        size,
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    image.sampler = ImageSampler::linear();
+    image
+}
+
+const CLEAR: [f32; 4] = [0.0; 4];
+const DARK: [f32; 4] = [0.05, 0.06, 0.09, 1.0];
+const YELLOW: [f32; 4] = [1.0, 0.82, 0.3, 1.0];
+
+/// An arrow pointing down, yellow with a dark rim.
+fn arrow_picture() -> Image {
+    let inside = |p: Vec2, grow: f32| {
+        let shaft = (p.x - 0.5).abs() < 0.13 + grow && p.y > 0.12 - grow && p.y < 0.5;
+        let head = p.y > 0.42 - grow
+            && (p.x - 0.5).abs() < (0.9 + grow * 1.4 - p.y) * 0.72
+            && p.y < 0.92 + grow;
+        shaft || head
+    };
+    paint(88, 88, move |p| match (inside(p, 0.0), inside(p, 0.055)) {
+        (true, _) => YELLOW,
+        (false, true) => DARK,
+        _ => CLEAR,
+    })
+}
+
+/// A computer mouse with its left or right button lit.
+fn mouse_picture(right: bool) -> Image {
+    paint(45, 60, move |p| {
+        // A rounded box: distance to its edge in units of the width.
+        let q = (Vec2::new(p.x - 0.5, (p.y - 0.5) * 4.0 / 3.0)).abs() - Vec2::new(0.08, 0.24);
+        let edge = q.max(Vec2::ZERO).length() - 0.36;
+        if edge > 0.0 {
+            return CLEAR;
+        }
+        let buttons = p.y < 0.45;
+        let line = (p.y - 0.45).abs() < 0.02 || buttons && (p.x - 0.5).abs() < 0.03;
+        if edge > -0.06 || line {
+            [0.75, 0.80, 0.85, 1.0]
+        } else if buttons && (p.x > 0.5) == right {
+            YELLOW
+        } else {
+            [0.13, 0.16, 0.21, 1.0]
+        }
+    })
+}

@@ -41,6 +41,16 @@ pub fn game_is_playing(
     *state == GameState::Playing && crate::campaign::state::phase_allows_sim(campaign.as_deref())
 }
 
+/// Run condition of the simulation itself: [`game_is_playing`], and no scene
+/// or question on the screen holds the fight.
+pub fn sim_advances(
+    state: Res<GameState>,
+    campaign: Option<Res<crate::campaign::state::CampaignState>>,
+    talk: Option<Res<crate::campaign::state::Talk>>,
+) -> bool {
+    game_is_playing(state, campaign) && !talk.is_some_and(|t| t.holds)
+}
+
 /// Run condition for the skirmish HQ victory rule: only in a skirmish. In a
 /// campaign mission the objective system decides victory and failure.
 fn is_skirmish(campaign: Option<Res<crate::campaign::state::CampaignState>>) -> bool {
@@ -87,7 +97,7 @@ impl Plugin for SimSystemsPlugin {
                     cleanup_system::cleanup_system,
                 )
                     .chain()
-                    .run_if(game_is_playing),
+                    .run_if(sim_advances),
             )
             .add_systems(
                 FixedUpdate,

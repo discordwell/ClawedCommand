@@ -9,6 +9,7 @@ use crate::mission_loader::{MissionRequest, PendingMissionRequest};
 
 use super::campaign_menu::AvailableMissions;
 use super::cinematic::{act_display_name, faction_accent_color};
+use super::kit;
 
 /// Marker for the world map root overlay.
 #[derive(Component)]
@@ -43,92 +44,45 @@ pub fn spawn_world_map(mut commands: Commands) {
             WorldMapRoot,
             Node {
                 position_type: PositionType::Absolute,
-                left: Val::Px(0.0),
-                top: Val::Px(0.0),
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
-                padding: UiRect::all(Val::Px(20.0)),
+                row_gap: Val::Px(12.0),
+                padding: UiRect::all(Val::Px(16.0)),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.03, 0.03, 0.06, 0.96)),
+            BackgroundColor(Color::srgba(0.03, 0.03, 0.06, 0.97)),
             Visibility::Hidden,
             ZIndex(90),
         ))
         .with_children(|parent| {
-            // Title
-            parent.spawn((
-                Text::new("CAMPAIGN"),
-                TextColor(Color::srgb(0.9, 0.9, 0.9)),
-                TextFont {
-                    font_size: 28.0,
-                    ..default()
-                },
-                Node {
-                    margin: UiRect::bottom(Val::Px(16.0)),
-                    ..default()
-                },
-            ));
-
-            // Scrollable mission grid area
+            parent.spawn(kit::label("CAMPAIGN", 26.0, kit::INK));
+            // One row per act.
             parent.spawn((
                 WorldMapContent,
                 Node {
-                    flex_direction: FlexDirection::Row,
-                    column_gap: Val::Px(24.0),
+                    width: Val::Percent(100.0),
+                    max_width: Val::Px(1080.0),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(12.0),
                     flex_grow: 1.0,
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::FlexStart,
-                    overflow: Overflow::scroll_y(),
-                    padding: UiRect::all(Val::Px(12.0)),
                     ..default()
                 },
             ));
-
-            // Bottom bar
-            parent
-                .spawn(Node {
-                    flex_direction: FlexDirection::Row,
+            parent.spawn((
+                Node {
                     justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
                     width: Val::Percent(100.0),
-                    margin: UiRect::top(Val::Px(12.0)),
+                    max_width: Val::Px(1080.0),
                     ..default()
-                })
-                .with_children(|bar| {
-                    // Back button
-                    bar.spawn((
-                        WorldMapBackButton,
-                        Button,
-                        Node {
-                            padding: UiRect::axes(Val::Px(16.0), Val::Px(8.0)),
-                            border_radius: BorderRadius::all(Val::Px(6.0)),
-                            ..default()
-                        },
-                        BackgroundColor(Color::srgba(0.2, 0.2, 0.3, 0.9)),
-                    ))
-                    .with_children(|btn| {
-                        btn.spawn((
-                            Text::new("BACK TO MENU"),
-                            TextColor(Color::srgb(0.8, 0.8, 0.8)),
-                            TextFont {
-                                font_size: 13.0,
-                                ..default()
-                            },
-                        ));
-                    });
-
-                    // Progress text
-                    bar.spawn((
-                        WorldMapProgress,
-                        Text::new(""),
-                        TextColor(Color::srgb(0.6, 0.6, 0.6)),
-                        TextFont {
-                            font_size: 13.0,
-                            ..default()
-                        },
-                    ));
-                });
+                },
+                children![
+                    kit::button(WorldMapBackButton, "BACK", kit::PLAIN),
+                    (WorldMapProgress, kit::label("", 14.0, kit::FAINT)),
+                ],
+            ));
         });
 }
 
@@ -375,98 +329,73 @@ pub fn update_world_map(
         return;
     };
 
+    // The story goes on here: the first open mission that is not done.
+    let next = columns
+        .iter()
+        .flat_map(|c| &c.nodes)
+        .find(|n| n.unlocked && !n.completed)
+        .map(|n| n.mission_id.clone());
+
     for column in columns {
         let accent = faction_accent_color(column.accent_act);
-
-        let col_entity = commands
+        let row = commands
             .spawn((
                 ActColumn,
                 Node {
-                    flex_direction: FlexDirection::Column,
+                    flex_wrap: FlexWrap::Wrap,
                     align_items: AlignItems::Center,
-                    row_gap: Val::Px(8.0),
-                    min_width: Val::Px(120.0),
+                    column_gap: Val::Px(8.0),
+                    row_gap: Val::Px(6.0),
                     ..default()
                 },
             ))
-            .with_children(|col| {
-                col.spawn((
-                    Text::new(column.header.clone()),
-                    TextColor(accent),
-                    TextFont {
-                        font_size: 11.0,
-                        ..default()
-                    },
-                    Node {
-                        margin: UiRect::bottom(Val::Px(8.0)),
-                        ..default()
-                    },
-                ));
-
-                for map_node in column.nodes {
-                    let (bg_color, border_color, label_color) = if map_node.completed {
-                        (
-                            Color::srgba(0.1, 0.3, 0.1, 0.8),
-                            accent,
-                            Color::srgb(0.8, 0.8, 0.8),
-                        )
-                    } else if map_node.unlocked {
-                        (
-                            Color::srgba(0.15, 0.15, 0.2, 0.8),
-                            accent,
-                            Color::srgb(0.9, 0.9, 0.9),
-                        )
-                    } else {
-                        (
-                            Color::srgba(0.1, 0.1, 0.1, 0.6),
-                            Color::srgba(0.3, 0.3, 0.3, 0.5),
-                            Color::srgb(0.4, 0.4, 0.4),
-                        )
+            .with_child((
+                kit::label(column.header.clone(), 14.0, accent),
+                Node { width: Val::Px(290.0), ..default() },
+            ))
+            .with_children(|row| {
+                for (i, map_node) in column.nodes.iter().enumerate() {
+                    let is_next = next.as_ref() == Some(&map_node.mission_id);
+                    let (shades, ink) = match (map_node.completed, map_node.unlocked) {
+                        _ if is_next => (kit::MAIN, kit::INK),
+                        (true, _) => (kit::PLAIN, kit::FAINT),
+                        (_, true) => (kit::PLAIN, kit::INK),
+                        _ => (LOCKED, Color::srgb(0.35, 0.38, 0.42)),
                     };
-
-                    let status_icon = if map_node.completed {
-                        "[*] "
-                    } else if map_node.unlocked {
-                        "[ ] "
+                    // What is still closed says only that there is more.
+                    let text = if map_node.unlocked {
+                        map_node.label.clone()
                     } else {
-                        "[X] "
+                        (i + 1).to_string()
                     };
-
-                    col.spawn((
+                    row.spawn((
                         MissionNode {
                             mission_id: map_node.mission_id.clone(),
                             unlocked: map_node.unlocked,
                         },
                         Button,
+                        shades,
                         Node {
-                            width: Val::Px(110.0),
-                            padding: UiRect::all(Val::Px(8.0)),
-                            border_radius: BorderRadius::all(Val::Px(8.0)),
-                            flex_direction: FlexDirection::Column,
-                            align_items: AlignItems::Center,
+                            padding: UiRect::axes(Val::Px(12.0), Val::Px(8.0)),
                             border: UiRect::all(Val::Px(2.0)),
+                            border_radius: BorderRadius::all(Val::Px(6.0)),
                             ..default()
                         },
-                        BackgroundColor(bg_color),
-                        BorderColor::all(border_color),
+                        BackgroundColor(shades.idle),
+                        BorderColor::all(if map_node.unlocked { accent } else { Color::NONE }),
                     ))
-                    .with_children(|node| {
-                        node.spawn((
-                            Text::new(format!("{}{}", status_icon, map_node.label)),
-                            TextColor(label_color),
-                            TextFont {
-                                font_size: 10.0,
-                                ..default()
-                            },
-                        ));
-                    });
+                    .with_child(kit::label(text, 14.0, ink));
                 }
             })
             .id();
-
-        commands.entity(content_entity).add_child(col_entity);
+        commands.entity(content_entity).add_child(row);
     }
 }
+
+const LOCKED: kit::Shades = kit::Shades {
+    idle: Color::srgba(0.1, 0.1, 0.12, 0.6),
+    hover: Color::srgba(0.1, 0.1, 0.12, 0.6),
+};
 
 /// Handle world map interactions: click an unlocked mission node to start it.
 pub fn world_map_interaction(

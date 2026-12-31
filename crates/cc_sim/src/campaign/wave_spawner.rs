@@ -7,6 +7,7 @@ use cc_core::components::*;
 use cc_core::coords::WorldPos;
 use cc_core::hero::{hero_base_kind, hero_modifiers};
 use cc_core::map::GameMap;
+use cc_core::math::Fixed;
 use cc_core::mission::{WaveAiBehavior, WaveTrigger};
 use cc_core::terrain::FactionId;
 use cc_core::unit_stats::base_stats;
@@ -14,6 +15,7 @@ use cc_core::unit_stats::base_stats;
 use crate::pathfinding;
 use crate::resources::{MapResource, PlayerResources, SimClock};
 
+use super::instincts::{self, Hunting, Lookout};
 use super::state::{CampaignPhase, CampaignState};
 
 /// Tracks per-wave entity counts for WaveEliminated condition.
@@ -23,6 +25,28 @@ pub struct WaveTracker {
     pub waves: HashMap<String, (u32, u32)>,
     /// Wave IDs already processed by the spawner (prevent double-spawn).
     pub processed: HashSet<String>,
+}
+
+impl WaveTracker {
+    /// Hostile units that no longer need anything to come: their time is set,
+    /// or their trigger has fired. They count as enemies already, so a mission
+    /// is not won in the pause between two waves.
+    pub fn on_their_way(&self, campaign: &CampaignState) -> u32 {
+        let Some(mission) = &campaign.current_mission else {
+            return 0;
+        };
+        let coming = mission.enemy_waves.iter().filter(|wave| {
+            !self.processed.contains(&wave.wave_id)
+                && match &wave.trigger {
+                    WaveTrigger::AtTick(_) | WaveTrigger::Immediate => true,
+                    WaveTrigger::OnTrigger(id) => {
+                        campaign.spawned_waves.contains(id)
+                            || campaign.spawned_waves.contains(&wave.wave_id)
+                    }
+                }
+        });
+        coming.flat_map(|w| &w.units).filter(|u| u.player_id != 0).count() as u32
+    }
 }
 
 /// Tracks whether the current mission has been initialized (player setup spawned, immediate waves fired).
@@ -126,6 +150,7 @@ pub fn ensure_mission_setup(
         // Spawn player buildings (from mission setup)
         for bspawn in &mission.player_setup.buildings {
             let bstats = building_stats(bspawn.kind);
+            let health = bspawn.health.map_or(bstats.health, Fixed::from_num);
             commands.spawn((
                 Position {
                     world: WorldPos::from_grid(bspawn.position),
@@ -139,8 +164,8 @@ pub fn ensure_mission_setup(
                 },
                 Building { kind: bspawn.kind },
                 Health {
-                    current: bstats.health,
-                    max: bstats.health,
+                    current: health,
+                    max: health,
                 },
                 Producer,
                 ProductionQueue::default(),
@@ -159,6 +184,7 @@ pub fn ensure_mission_setup(
                     &wave.wave_id,
                     &wave.units,
                     &wave.ai_behavior,
+                    wave.eyes,
                     wave_tracker,
                     map,
                 );
@@ -230,6 +256,7 @@ pub fn wave_spawner_system(
                 &wave.wave_id,
                 &wave.units,
                 &wave.ai_behavior,
+                wave.eyes,
                 &mut wave_tracker,
                 &map_res.map,
             );
@@ -249,6 +276,7 @@ pub fn wave_spawner_system(
                 &wave.wave_id,
                 &wave.units,
                 &wave.ai_behavior,
+                wave.eyes,
                 &mut wave_tracker,
                 &map_res.map,
             );
@@ -266,6 +294,7 @@ pub fn wave_spawner_system(
                 &wave.wave_id,
                 &wave.units,
                 &wave.ai_behavior,
+                wave.eyes,
                 &mut wave_tracker,
                 &map_res.map,
             );
@@ -280,6 +309,7 @@ fn spawn_wave_entities(
     wave_id: &str,
     units: &[cc_core::mission::UnitSpawn],
     ai_behavior: &WaveAiBehavior,
+    eyes: Option<u32>,
     wave_tracker: &mut WaveTracker,
     map: &GameMap,
 ) {
@@ -296,6 +326,10 @@ fn spawn_wave_entities(
             unit_spawn.player_id,
             Some(wave_membership),
         );
+
+        if let Some(sight) = eyes {
+            commands.entity(entity_id).insert(Lookout { sight, noticed: 0 });
+        }
 
         // Apply AI behavior
         match ai_behavior {
@@ -322,6 +356,21 @@ fn spawn_wave_entities(
             }
             WaveAiBehavior::Idle => {
                 // No additional components needed
+            }
+            WaveAiBehavior::Hunt => {
+                commands.entity(entity_id).insert(Hunting);
+            }
+            WaveAiBehavior::Raid(place) => {
+                commands.entity(entity_id).insert(Hunting);
+                instincts::send(
+                    commands,
+                    map,
+                    entity_id,
+                    unit_spawn.position,
+                    *place,
+                    unit_spawn.player_id,
+                    true,
+                );
             }
             WaveAiBehavior::Patrol(waypoints) => {
                 if !waypoints.is_empty() {
@@ -397,25 +446,26 @@ fn spawn_unit(
 /// System: track wave entity deaths and update WaveTracker counts.
 ///
 /// Runs after cleanup_system so Dead markers are set. Decrements alive counts and
-/// increments campaign enemy_kill_count.
+/// increments campaign enemy_kill_count for units that were not the player's own.
 pub fn wave_tracking_system(
     mut commands: Commands,
     mut campaign: ResMut<CampaignState>,
     mut wave_tracker: ResMut<WaveTracker>,
-    dead_wave_units: Query<(Entity, &WaveMember), With<Dead>>,
+    dead_wave_units: Query<(Entity, &WaveMember, &Owner), With<Dead>>,
 ) {
     if campaign.phase != CampaignPhase::InMission {
         return;
     }
 
-    for (entity, membership) in dead_wave_units.iter() {
+    for (entity, membership, owner) in dead_wave_units.iter() {
         // Decrement alive count
         if let Some((_total, alive)) = wave_tracker.waves.get_mut(&membership.wave_id) {
             *alive = alive.saturating_sub(1);
         }
 
-        // Increment global kill count
-        campaign.enemy_kill_count += 1;
+        if owner.player_id != 0 {
+            campaign.enemy_kill_count += 1;
+        }
 
         // Remove WaveMember from dead entity to avoid re-counting
         commands.entity(entity).remove::<WaveMember>();
