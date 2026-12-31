@@ -23,6 +23,10 @@ const WIDE: f32 = 720.0;
 #[derive(Component)]
 pub struct WideOnly;
 
+/// Whether the window is too narrow for what is [`WideOnly`].
+#[derive(Resource, Default)]
+pub struct Narrow(pub bool);
+
 /// A button's two colours.
 #[derive(Component, Clone, Copy)]
 pub struct Shades {
@@ -145,13 +149,15 @@ pub fn scale_for(width: f32, height: f32) -> f32 {
 pub fn fit_window(
     window: Single<&Window, Changed<Window>>,
     mut scale: ResMut<UiScale>,
+    mut narrow: ResMut<Narrow>,
     mut wide_only: Query<&mut Node, With<WideOnly>>,
 ) {
     let fit = scale_for(window.width(), window.height());
     if (scale.0 - fit).abs() > 0.001 {
         scale.0 = fit;
     }
-    let display = if window.width() / fit < WIDE { Display::None } else { Display::Flex };
+    narrow.0 = window.width() / fit < WIDE;
+    let display = if narrow.0 { Display::None } else { Display::Flex };
     for mut node in wide_only.iter_mut() {
         if node.display != display {
             node.display = display;

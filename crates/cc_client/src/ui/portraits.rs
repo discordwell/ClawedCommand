@@ -245,7 +245,8 @@ mod tests {
     #[test]
     fn every_referenced_key_shows_existing_art_or_an_initial() {
         let keys = referenced_keys();
-        assert!(keys.len() >= 18, "found only {keys:?}");
+        // Most lines name no key: the speaker's name gives it.
+        assert!(keys.len() >= 12, "found only {keys:?}");
         for key in &keys {
             match resolve(key) {
                 Portrait::File(file) => assert!(

@@ -46,27 +46,31 @@ fn player_text(mission: &MissionDefinition) -> Vec<String> {
 #[test]
 fn prologue_opens_with_all_six_ais_booting() {
     let mission = load("prologue.ron");
-    let opening: Vec<&cc_core::mission::DialogueLine> = mission
-        .triggers
-        .iter()
-        .filter(|t| matches!(t.condition, TriggerCondition::AtTick(1)))
-        .flat_map(|t| t.actions.iter())
-        .filter_map(|a| match a {
-            TriggerAction::ShowDialogue(indices) => Some(indices.iter()),
+    let burst = mission.triggers.iter().find_map(|t| {
+        t.actions.iter().find_map(|a| match a {
+            TriggerAction::Burst(lines) => Some((t, lines)),
             _ => None,
         })
-        .flatten()
-        .map(|&i| &mission.dialogue[i])
-        .collect();
-
-    let first_contact = opening
-        .iter()
-        .position(|l| l.text.contains("is this thing on"))
-        .expect("Le Chat's first contact line plays at the start");
-    let boot_speakers: Vec<&str> = opening[..first_contact]
-        .iter()
-        .map(|l| l.speaker.as_str())
-        .collect();
+    });
+    let (burst, lines) = burst.expect("the six talk over each other");
+    let boot_speakers: Vec<&str> =
+        lines.iter().map(|&i| mission.dialogue[i].speaker.as_str()).collect();
+    let TriggerCondition::AfterTrigger { id, ticks } = &burst.condition else {
+        panic!("the burst follows the boot: {:?}", burst.condition);
+    };
+    assert!(*ticks < 150, "the six are heard within the first seconds");
+    let boot = mission.triggers.iter().find(|t| &t.id == id).unwrap();
+    assert!(matches!(boot.condition, TriggerCondition::AtTick(t) if t < 20));
+    let first_contact = mission.triggers.iter().any(|t| {
+        matches!(&t.condition, TriggerCondition::AfterTrigger { id, .. } if *id == burst.id)
+            && t.actions.iter().any(|a| match a {
+                TriggerAction::ShowDialogue(lines) => {
+                    lines.iter().any(|&i| mission.dialogue[i].text.contains("is this thing on"))
+                }
+                _ => false,
+            })
+    });
+    assert!(first_contact, "Le Chat's first contact line follows the burst");
     for ai in ["Le Chat", "Claudeus Maximus", "Deepseek", "Gemineye", "Llhama", "Grok"] {
         assert!(
             boot_speakers.contains(&ai),

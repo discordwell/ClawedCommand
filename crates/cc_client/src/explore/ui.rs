@@ -983,7 +983,7 @@ mod tests {
         let fade = z(&mut app, |w, e| w.get::<FadeOverlay>(e).is_some());
         let card = z(&mut app, |w, e| w.get::<CardNode>(e).is_some());
         let choice = z(&mut app, |w, e| w.get::<ChoiceRoot>(e).is_some());
-        let dialogue = z(&mut app, |w, e| w.get::<crate::ui::dialogue::DialogueRoot>(e).is_some());
+        let dialogue = z(&mut app, |w, e| w.get::<crate::ui::dialogue::DialogueStrip>(e).is_some());
         assert!(dialogue > fade, "dialogue {dialogue} under the fade {fade}");
         assert!(dialogue < card && dialogue < choice);
     }

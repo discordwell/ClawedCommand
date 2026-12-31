@@ -4,7 +4,7 @@ use bevy::prelude::*;
 
 use cc_core::commands::{CommandSource, GameCommand};
 use cc_core::components::{
-    Building, Dead, Health, HeroIdentity, Owner, Position, Selected, UnitType,
+    Backdrop, Building, Dead, Health, HeroIdentity, Owner, Position, Selected, UnitType,
 };
 use cc_core::coords::GridPos;
 use cc_core::mission::{DialogueLine, MissionOutcome, TriggerAction, TriggerCondition};
@@ -15,12 +15,22 @@ use super::mutator_state::MutatorState;
 use super::state::{CampaignPhase, CampaignState, MissionResult, WaveOrder, count_hostile_units};
 use super::wave_spawner::WaveTracker;
 
+/// How dialogue lines are shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Manner {
+    /// One after the other, over the fight.
+    Talk,
+    /// One after the other, and the fight holds until they are over.
+    Scene,
+    /// All at once.
+    Burst,
+}
+
 /// Message: dialogue lines to display.
 #[derive(Message)]
 pub struct DialogueEvent {
     pub lines: Vec<DialogueLine>,
-    /// Hold the fight until these lines are over (`TriggerAction::Scene`).
-    pub hold: bool,
+    pub manner: Manner,
 }
 
 /// Message: a specific trigger has fired (for chaining).
@@ -55,7 +65,7 @@ pub struct Facts<'w, 's> {
         'w,
         's,
         (&'static Owner, &'static Position, Has<Selected>),
-        (With<UnitType>, Without<Dead>),
+        (With<UnitType>, Without<Dead>, Without<Backdrop>),
     >,
     buildings: Query<'w, 's, &'static Position, (With<Building>, Without<Dead>)>,
     waves: Res<'w, WaveTracker>,
@@ -172,14 +182,20 @@ impl ActionSink<'_> {
                 continue;
             }
             match action {
-                TriggerAction::ShowDialogue(indices) | TriggerAction::Scene(indices) => {
+                TriggerAction::ShowDialogue(indices)
+                | TriggerAction::Scene(indices)
+                | TriggerAction::Burst(indices) => {
                     let lines: Vec<DialogueLine> = indices
                         .iter()
                         .filter_map(|&idx| mission.dialogue.get(idx).cloned())
                         .collect();
                     if !lines.is_empty() {
-                        let hold = matches!(action, TriggerAction::Scene(_));
-                        self.dialogues.push(DialogueEvent { lines, hold });
+                        let manner = match action {
+                            TriggerAction::Scene(_) => Manner::Scene,
+                            TriggerAction::Burst(_) => Manner::Burst,
+                            _ => Manner::Talk,
+                        };
+                        self.dialogues.push(DialogueEvent { lines, manner });
                     }
                 }
                 TriggerAction::SpawnWave(wave_id) => {

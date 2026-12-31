@@ -150,7 +150,7 @@
             ai_behavior: Patrol([(x: 33, y: 27), (x: 33, y: 21)]),
             eyes: Some(3),
         ),
-        // The army in the camp. It does not see the ridge.
+        // The army in the camp. One looks down on it; nobody gets there, and it stays where it is.
         (
             wave_id: "camp",
             trigger: Immediate,
@@ -195,7 +195,7 @@
                 (kind: Tunneler, position: (x: 46, y: 8), player_id: 1),
                 (kind: WarrenMarshal, position: (x: 45, y: 11), player_id: 1),
             ],
-            ai_behavior: Defend,
+            ai_behavior: Backdrop,
         ),
         // Who comes when an alarm was given.
         (
@@ -349,33 +349,33 @@
     ],
     dialogue: [
         // 0: the Darkhollow
-        (speaker: "Patches", text: "The Darkhollow. Move when I move. Stop when I stop.", voice_style: Normal, portrait: "portrait_patches"),
-        (speaker: "Le Chat", text: "I'll be super quiet. Like this. Is this quiet?", voice_style: AiVoice, portrait: "portrait_le_chat"),
-        (speaker: "Patches", text: "Le Chat. Please.", voice_style: Normal, portrait: "portrait_patches"),
+        (speaker: "Patches", text: "The Darkhollow. Move when I move. Stop when I stop.", voice_style: Normal),
+        (speaker: "Le Chat", text: "I'll be super quiet. Like this. Is this quiet?", voice_style: AiVoice),
+        (speaker: "Patches", text: "Le Chat. Please.", voice_style: Normal),
         // 3: the yellow ring
-        (speaker: "Kelpie", text: "I can hear them. Their AI never stops talking.", voice_style: Normal, portrait: "portrait_kelpie"),
-        (speaker: "Patches", text: "You can hear their-- Later. Stay out of the ring. In the trees, hold still.", voice_style: Normal, portrait: "portrait_patches"),
+        (speaker: "Kelpie", text: "I can hear them. Their AI never stops talking.", voice_style: Normal),
+        (speaker: "Patches", text: "You can hear their-- Later. Stay out of the ring. In the trees, hold still.", voice_style: Normal),
         // 5: one alone
-        (speaker: "Patches", text: "One sentry, alone, in the only gap. We jump it together. It must not shout.", voice_style: Normal, portrait: "portrait_patches"),
+        (speaker: "Patches", text: "One sentry, alone, in the only gap. We jump it together. It must not shout.", voice_style: Normal),
         // 6: ghosts
-        (speaker: "Claudeus Maximus", text: "--sixteen Swarmers in the clearing, which I am 94% confident in--", voice_style: AiVoice, portrait: "portrait_claudeus_maximus"),
-        (speaker: "Kelpie", text: "Four. It only says 94% when it makes things up.", voice_style: Normal, portrait: "portrait_kelpie"),
-        (speaker: "Patches", text: "You're going to be a problem, aren't you.", voice_style: Normal, portrait: "portrait_patches"),
-        (speaker: "Kelpie", text: "I prefer 'asset'.", voice_style: Normal, portrait: "portrait_kelpie"),
+        (speaker: "Claudeus Maximus", text: "--sixteen Swarmers in the clearing, which I am 94% confident in--", voice_style: AiVoice),
+        (speaker: "Kelpie", text: "Four. It only says 94% when it makes things up.", voice_style: Normal),
+        (speaker: "Patches", text: "You're going to be a problem, aren't you.", voice_style: Normal),
+        (speaker: "Kelpie", text: "I prefer 'asset'.", voice_style: Normal),
         // 10: they shout
-        (speaker: "Patches", text: "They saw us! Take them down, quickly!", voice_style: Normal, portrait: "portrait_patches"),
+        (speaker: "Patches", text: "They saw us! Take them down, quickly!", voice_style: Normal),
         // 11: a staging army
-        (speaker: "Patches", text: "Forty... fifty Swarmers. Drills. That is not a camp.", voice_style: Normal, portrait: "portrait_patches"),
-        (speaker: "Kelpie", text: "That's an army.", voice_style: Normal, portrait: "portrait_kelpie"),
-        (speaker: "Le Chat", text: "Um. One of them is looking at you.", voice_style: AiVoice, portrait: "portrait_le_chat"),
+        (speaker: "Patches", text: "Forty... fifty Swarmers. Drills. That is not a camp.", voice_style: Normal),
+        (speaker: "Kelpie", text: "That's an army.", voice_style: Normal),
+        (speaker: "Le Chat", text: "Um. One of them is looking at you.", voice_style: AiVoice),
         // 14: run
-        (speaker: "Patches", text: "Go. GO!", voice_style: Shout, portrait: "portrait_patches"),
+        (speaker: "Patches", text: "Go. GO!", voice_style: Shout),
         // 15: like a movie
-        (speaker: "Le Chat", text: "This is like a movie! I love movies!", voice_style: AiVoice, portrait: "portrait_le_chat"),
+        (speaker: "Le Chat", text: "This is like a movie! I love movies!", voice_style: AiVoice),
         // 16: home
-        (speaker: "Kelpie", text: "Hissers! Behind us!", voice_style: Normal, portrait: "portrait_kelpie"),
-        (speaker: "Patches", text: "That was too close.", voice_style: Normal, portrait: "portrait_patches"),
-        (speaker: "Kelpie", text: "That was exactly close enough.", voice_style: Normal, portrait: "portrait_kelpie"),
+        (speaker: "Kelpie", text: "Hissers! Behind us!", voice_style: Normal),
+        (speaker: "Patches", text: "That was too close.", voice_style: Normal),
+        (speaker: "Kelpie", text: "That was exactly close enough.", voice_style: Normal),
     ],
     briefing_text: "The raids hide something bigger. Somewhere in the Darkhollow, Thimble gathers his mice. Find out where, count them, and come home. Do not fight.",
     debrief_text: "Fifty Swarmers and drills to carry them under our feet. Felix's ears go flat. For once he does not want to wait.",
