@@ -326,3 +326,22 @@
 | **Story beats** | Server boot → AI voices → Kelpie hears all six → combat survival → Polyglot involuntary activation → heads to catGPT |
 | **Key items** | Data chip (from Pack Leader) |
 | **Foreshadowing** | Le Chat's "muscle memory" comment, Gemineye's "keep that" about the chip, Grok's context about Monkeys, Deepseek's "we will be listening" |
+
+---
+
+## As It Plays (December 2026)
+
+`assets/campaign/prologue.ron`. The scenes above are the script; the game plays them over the fight, so that the first order comes in seconds. About four minutes. What the player learns, one thing at a time:
+
+| Beat | The player | Lines kept from above |
+|------|-----------|-----------------------|
+| The rack wakes | walks to the taser rod (one click) | CLAUDE.EXE is terminated by LE CHAT.EXE; "I can help with world domination!" |
+| The first monkey | hits it | "This'll do."; "You're a natural! Or you have muscle memory..." |
+| Le Chat sends cats | picks many with a box | new: Kelpie is not alone. "I sent you some cats." They "were never here" at the end, so Patches' report in the debrief stays true |
+| Across the ford | fights with an army | "There's too many."; "You moved like one of my cats!" |
+| They understand words | says it: "take the ruins" | new |
+| From the south | turns, and fights from the ruins | Claudeus Maximus counts the flank; "I don't know how I know that." |
+| The Pack Leader | everybody on one | Grok's digital artists; "Is this really the time?" |
+| The chip | reads, or clicks on | "This part is true."; "Which part isn't?"; "Taser-rod." |
+
+Left out for time: the opening cinematic, the six voices at once, the walk through water, the scene at the outpost with Patches and Felix.

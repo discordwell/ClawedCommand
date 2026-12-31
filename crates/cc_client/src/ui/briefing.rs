@@ -1,47 +1,61 @@
+//! The briefing: one screen, a few sentences and the goals. A click anywhere
+//! shows all of the text; the next one begins.
+
 use bevy::prelude::*;
 
+use cc_core::mission::{MissionDefinition, ObjectiveCondition};
 use cc_core::mutator::MissionMutator;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 
-use super::cinematic::{FadeIn, act_display_name, faction_accent_color, faction_hero_portrait};
+use super::cinematic::{act_display_name, faction_accent_color, faction_hero_portrait};
 use super::dialogue::PortraitHandles;
+use super::kit;
 
-const TYPEWRITER_SPEED: f32 = 40.0;
+const LETTERS_A_SECOND: f32 = 90.0;
 
 /// Briefing typewriter state.
 #[derive(Resource, Default)]
 pub struct BriefingTypewriter {
-    pub chars_revealed: usize,
-    pub char_timer: f32,
-    pub active: bool,
-    pub full_text: String,
+    /// Seconds the briefing has been up.
+    shown_for: f32,
+    /// All of the text is asked for.
+    complete: bool,
+    full_text: String,
+}
+
+impl BriefingTypewriter {
+    fn letters(&self) -> usize {
+        let all = self.full_text.chars().count();
+        if self.complete { all } else { all.min((self.shown_for * LETTERS_A_SECOND) as usize) }
+    }
+
+    fn all_there(&self) -> bool {
+        self.letters() == self.full_text.chars().count()
+    }
 }
 
 /// Marker for the briefing overlay root.
 #[derive(Component)]
 pub struct BriefingRoot;
 
-/// Marker for the faction-colored left border.
 #[derive(Component)]
-pub struct BriefingBorder;
+pub struct BriefingCard;
 
-/// Marker for the act header text.
+/// The texts of the card, in the order they stand.
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+pub enum BriefingLine {
+    Act,
+    Name,
+    Text,
+    Goals,
+}
+
+/// The part of the text that has not appeared yet: it keeps its place, so the
+/// card does not grow while one reads.
 #[derive(Component)]
-pub struct BriefingActHeader;
+pub struct BriefingRest;
 
-/// Marker for the mission name text.
-#[derive(Component)]
-pub struct BriefingMissionName;
-
-/// Marker for the briefing text content.
-#[derive(Component)]
-pub struct BriefingText;
-
-/// Marker for the objectives section.
-#[derive(Component)]
-pub struct BriefingObjectives;
-
-/// Marker for the BEGIN MISSION button.
+/// Marker for the START button.
 #[derive(Component)]
 pub struct BriefingStartButton;
 
@@ -51,307 +65,129 @@ pub struct BriefingPortrait;
 
 pub fn spawn_briefing(mut commands: Commands) {
     commands
-        .spawn((
-            BriefingRoot,
-            Node {
-                position_type: PositionType::Absolute,
-                left: Val::Percent(50.0),
-                top: Val::Percent(50.0),
-                margin: UiRect {
-                    left: Val::Px(-325.0),
-                    top: Val::Px(-250.0),
-                    ..default()
-                },
-                width: Val::Px(650.0),
-                flex_direction: FlexDirection::Row,
-                border_radius: BorderRadius::all(Val::Px(12.0)),
-                ..default()
-            },
-            BackgroundColor(Color::srgba(0.04, 0.04, 0.08, 0.94)),
-            Visibility::Hidden,
-            ZIndex(105),
-        ))
-        .with_children(|parent| {
-            // Left faction-colored border strip
-            parent.spawn((
-                BriefingBorder,
-                Node {
-                    width: Val::Px(4.0),
-                    height: Val::Percent(100.0),
-                    border_radius: BorderRadius {
-                        top_left: Val::Px(12.0),
-                        bottom_left: Val::Px(12.0),
-                        ..default()
-                    },
-                    ..default()
-                },
-                BackgroundColor(Color::srgb(0.0, 0.8, 0.7)),
-            ));
-
-            // Main content column
-            parent
-                .spawn(Node {
-                    flex_direction: FlexDirection::Column,
-                    padding: UiRect::all(Val::Px(28.0)),
-                    row_gap: Val::Px(8.0),
-                    flex_grow: 1.0,
-                    ..default()
-                })
-                .with_children(|col| {
-                    // Top row: act header + portrait
-                    col.spawn(Node {
-                        flex_direction: FlexDirection::Row,
-                        justify_content: JustifyContent::SpaceBetween,
-                        align_items: AlignItems::FlexStart,
-                        ..default()
-                    })
-                    .with_children(|top| {
-                        // Left: act header + mission name
-                        top.spawn(Node {
-                            flex_direction: FlexDirection::Column,
-                            row_gap: Val::Px(4.0),
-                            ..default()
-                        })
-                        .with_children(|left| {
-                            left.spawn((
-                                BriefingActHeader,
-                                Text::new(""),
-                                TextColor(Color::srgb(0.0, 0.8, 0.7)),
-                                TextFont {
-                                    font_size: 12.0,
-                                    ..default()
-                                },
-                            ));
-                            left.spawn((
-                                BriefingMissionName,
-                                Text::new(""),
-                                TextColor(Color::srgb(1.0, 1.0, 1.0)),
-                                TextFont {
-                                    font_size: 22.0,
-                                    ..default()
-                                },
-                            ));
-                        });
-
-                        // Right: portrait (96x96)
-                        top.spawn((
+        .spawn((BriefingRoot, kit::screen(Color::srgba(0.0, 0.0, 0.0, 0.45), 105)))
+        .with_child((
+            BriefingCard,
+            kit::card(660.0),
+            Children::spawn((
+                Spawn((
+                    Node { column_gap: Val::Px(14.0), align_items: AlignItems::Center, ..default() },
+                    children![
+                        (
                             BriefingPortrait,
                             ImageNode::default(),
                             Node {
-                                width: Val::Px(96.0),
-                                height: Val::Px(96.0),
+                                width: Val::Px(84.0),
+                                height: Val::Px(84.0),
                                 flex_shrink: 0.0,
                                 ..default()
                             },
-                            BackgroundColor(Color::srgba(0.1, 0.1, 0.15, 0.5)),
-                            FadeIn::new(0.8),
-                        ));
-                    });
-
-                    // Briefing text (typewriter)
-                    col.spawn((
-                        BriefingText,
-                        Text::new(""),
-                        TextColor(Color::srgb(0.85, 0.85, 0.85)),
-                        TextFont {
-                            font_size: 14.0,
-                            ..default()
-                        },
-                        Node {
-                            margin: UiRect::top(Val::Px(12.0)),
-                            ..default()
-                        },
-                    ));
-
-                    // Objectives section
-                    col.spawn((
-                        BriefingObjectives,
-                        Text::new(""),
-                        TextColor(Color::srgb(0.7, 0.7, 0.7)),
-                        TextFont {
-                            font_size: 13.0,
-                            ..default()
-                        },
-                        Node {
-                            margin: UiRect::top(Val::Px(8.0)),
-                            ..default()
-                        },
-                    ));
-
-                    // BEGIN MISSION button
-                    col.spawn((
-                        BriefingStartButton,
-                        Button,
-                        Node {
-                            padding: UiRect::axes(Val::Px(24.0), Val::Px(10.0)),
-                            border_radius: BorderRadius::all(Val::Px(6.0)),
-                            align_self: AlignSelf::Center,
-                            margin: UiRect::top(Val::Px(16.0)),
-                            ..default()
-                        },
-                        BackgroundColor(Color::srgba(0.15, 0.5, 0.4, 0.9)),
-                    ))
-                    .with_children(|btn| {
-                        btn.spawn((
-                            Text::new("BEGIN MISSION"),
-                            TextColor(Color::srgb(1.0, 1.0, 1.0)),
-                            TextFont {
-                                font_size: 15.0,
+                        ),
+                        (
+                            Node {
+                                flex_direction: FlexDirection::Column,
+                                row_gap: Val::Px(4.0),
+                                flex_shrink: 1.0,
                                 ..default()
                             },
-                        ));
-                    });
-                });
+                            children![
+                                (BriefingLine::Act, kit::label("", 13.0, kit::ACCENT)),
+                                (BriefingLine::Name, kit::label("", 26.0, kit::INK)),
+                            ],
+                        ),
+                    ],
+                )),
+                Spawn((
+                    BriefingLine::Text,
+                    kit::label("", 17.0, kit::INK),
+                    children![(
+                        BriefingRest,
+                        TextSpan::new(""),
+                        TextColor(Color::NONE),
+                        TextFont { font_size: 17.0, ..default() },
+                    )],
+                )),
+                Spawn((BriefingLine::Goals, kit::label("", 15.0, kit::GOLD))),
+                Spawn((
+                    Node { align_self: AlignSelf::Center, ..default() },
+                    children![kit::button(BriefingStartButton, "START", kit::MAIN)],
+                )),
+            )),
+        ));
+}
+
+/// The goals as the briefing lists them. What only fails a mission is no goal.
+fn goals(mission: &MissionDefinition) -> String {
+    let lines = mission
+        .objectives
+        .iter()
+        .filter(|o| !matches!(o.condition, ObjectiveCondition::HeroDied(_)))
+        .map(|o| {
+            let bonus = if o.primary { "" } else { " (bonus)" };
+            format!("\u{2022} {}{bonus}", o.description)
         });
+    lines.collect::<Vec<_>>().join("\n")
 }
 
 pub fn update_briefing(
-    time: Res<Time>,
+    time: Res<Time<Real>>,
     campaign: Res<CampaignState>,
     mut typewriter: ResMut<BriefingTypewriter>,
-    mut root_vis: Query<&mut Visibility, (With<BriefingRoot>, Without<BriefingText>)>,
-    mut border_q: Query<
-        &mut BackgroundColor,
-        (
-            With<BriefingBorder>,
-            Without<BriefingRoot>,
-            Without<BriefingText>,
-        ),
-    >,
-    mut header_q: Query<
-        (&mut Text, &mut TextColor),
-        (
-            With<BriefingActHeader>,
-            Without<BriefingRoot>,
-            Without<BriefingText>,
-            Without<BriefingMissionName>,
-            Without<BriefingObjectives>,
-        ),
-    >,
-    mut name_q: Query<
-        &mut Text,
-        (
-            With<BriefingMissionName>,
-            Without<BriefingActHeader>,
-            Without<BriefingText>,
-            Without<BriefingObjectives>,
-        ),
-    >,
-    mut text_q: Query<
-        &mut Text,
-        (
-            With<BriefingText>,
-            Without<BriefingMissionName>,
-            Without<BriefingActHeader>,
-            Without<BriefingObjectives>,
-        ),
-    >,
-    mut obj_q: Query<
-        &mut Text,
-        (
-            With<BriefingObjectives>,
-            Without<BriefingText>,
-            Without<BriefingMissionName>,
-            Without<BriefingActHeader>,
-        ),
-    >,
-    mut portrait_q: Query<
-        (&mut ImageNode, &mut FadeIn),
-        (With<BriefingPortrait>, Without<BriefingRoot>),
-    >,
+    mut root: Query<&mut Visibility, With<BriefingRoot>>,
+    mut card: Query<&mut BorderColor, With<BriefingCard>>,
+    mut lines: Query<(&BriefingLine, &mut Text, &mut TextColor)>,
+    mut rest: Query<&mut TextSpan, With<BriefingRest>>,
+    mut portrait: Query<&mut ImageNode, With<BriefingPortrait>>,
     asset_server: Res<AssetServer>,
     mut portraits: ResMut<PortraitHandles>,
     scenes: Option<Res<crate::explore::ExploreScenes>>,
 ) {
-    let show = campaign.phase == CampaignPhase::Briefing;
-
-    for mut vis in root_vis.iter_mut() {
-        *vis = if show {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        };
+    let mission =
+        campaign.current_mission.as_ref().filter(|_| campaign.phase == CampaignPhase::Briefing);
+    for mut vis in root.iter_mut() {
+        kit::show(&mut vis, mission.is_some());
     }
-
-    if !show {
-        if typewriter.active {
-            typewriter.active = false;
-            // Reset portrait fade-in for next briefing
-            if let Ok((_, mut fade)) = portrait_q.single_mut() {
-                fade.timer.reset();
-            }
+    let Some(mission) = mission else {
+        if typewriter.shown_for > 0.0 {
+            *typewriter = BriefingTypewriter::default();
         }
-        return;
-    }
-
-    let Some(mission) = &campaign.current_mission else {
         return;
     };
-
-    // Initialize typewriter on first frame
-    if !typewriter.active {
+    if typewriter.shown_for == 0.0 {
         typewriter.full_text = mission.briefing_for(&*campaign).to_string();
-        typewriter.chars_revealed = 0;
-        typewriter.char_timer = 0.0;
-        typewriter.active = true;
     }
+    typewriter.shown_for += time.delta_secs().max(0.001);
 
-    let act = mission.act;
-    let accent = faction_accent_color(act);
-
-    // Faction-colored border
-    for mut bg in border_q.iter_mut() {
-        bg.0 = accent;
+    let accent = faction_accent_color(mission.act);
+    for mut border in card.iter_mut() {
+        border.set_all(accent);
     }
-
-    // Act header
-    if let Ok((mut text, mut color)) = header_q.single_mut() {
-        text.0 = act_display_name(act).to_string();
-        color.0 = accent;
-    }
-
-    // Mission name
-    if let Ok(mut text) = name_q.single_mut() {
-        text.0 = mission.name.clone();
-    }
-
-    // Typewriter text
-    let total_chars = typewriter.full_text.chars().count();
-    if typewriter.chars_revealed < total_chars {
-        typewriter.char_timer += time.delta_secs();
-        let chars_to_add = (typewriter.char_timer * TYPEWRITER_SPEED) as usize;
-        if chars_to_add > 0 {
-            typewriter.chars_revealed = (typewriter.chars_revealed + chars_to_add).min(total_chars);
-            typewriter.char_timer = 0.0;
+    let cut = typewriter.letters();
+    let shown: String = typewriter.full_text.chars().take(cut).collect();
+    for (line, mut text, mut color) in lines.iter_mut() {
+        match line {
+            BriefingLine::Act => {
+                kit::put(&mut text, act_display_name(mission.act));
+                color.0 = accent;
+            }
+            BriefingLine::Name => kit::put(&mut text, &mission.name),
+            BriefingLine::Text => kit::put(&mut text, &shown),
+            BriefingLine::Goals => kit::put(&mut text, &goals(mission)),
         }
     }
-
-    if let Ok(mut text) = text_q.single_mut() {
-        text.0 = typewriter
-            .full_text
-            .chars()
-            .take(typewriter.chars_revealed)
-            .collect();
-    }
-
-    // Objectives
-    if let Ok(mut obj_text) = obj_q.single_mut() {
-        let mut lines = vec!["OBJECTIVES".to_string()];
-        for obj in &mission.objectives {
-            let bullet = if obj.primary { ">>" } else { "  " };
-            let suffix = if obj.primary { "" } else { " (optional)" };
-            lines.push(format!("{} {}{}", bullet, obj.description, suffix));
+    if let Ok(mut rest) = rest.single_mut() {
+        let hidden: String = typewriter.full_text.chars().skip(cut).collect();
+        if rest.0 != hidden {
+            rest.0 = hidden;
         }
-        obj_text.0 = lines.join("\n");
     }
-
-    // Portrait
-    if let Ok((mut img, _)) = portrait_q.single_mut() {
+    if let Ok(mut img) = portrait.single_mut() {
         // Explore scenes name their own portrait (Kell, not the act's hero).
         let scene_portrait = scenes
             .as_ref()
             .and_then(|sc| sc.get(&mission.id))
             .and_then(|sc| sc.portrait.clone());
+        let act = mission.act;
         img.image = briefing_portrait(scene_portrait.as_deref(), act, &mut portraits, &asset_server);
     }
 }
@@ -378,52 +214,43 @@ fn briefing_portrait(
     }
 }
 
-/// Transition from Briefing to InMission via Enter/Space or button click.
-/// Space also skips the typewriter if it's still running.
+/// A mission without a briefing starts at once: its text is empty, or it is a
+/// dream that skips it.
+pub fn skips_briefing(mission: &MissionDefinition, campaign: &CampaignState) -> bool {
+    mission.briefing_for(campaign).is_empty()
+        || mission
+            .mutators
+            .iter()
+            .any(|m| matches!(m, MissionMutator::DreamSequence { skip_briefing: true, .. }))
+}
+
+/// Click, Enter or Space: first all of the text, then the mission. The button
+/// begins at once.
 pub fn briefing_input_system(
     keys: Res<ButtonInput<KeyCode>>,
+    mouse: Res<ButtonInput<MouseButton>>,
     mut campaign: ResMut<CampaignState>,
     mut typewriter: ResMut<BriefingTypewriter>,
-    interactions: Query<(&BriefingStartButton, &Interaction), Changed<Interaction>>,
+    start: Query<&Interaction, (With<BriefingStartButton>, Changed<Interaction>)>,
 ) {
     if campaign.phase != CampaignPhase::Briefing {
         return;
     }
-
-    // Dream sequence auto-skip: if the mission has skip_briefing, or the
-    // briefing that applies now is empty, advance immediately.
-    if let Some(mission) = &campaign.current_mission {
-        if mission.briefing_for(&*campaign).is_empty() && !mission.briefing_variants.is_empty() {
-            campaign.phase = CampaignPhase::InMission;
-            return;
-        }
-        for mutator in &mission.mutators {
-            if let MissionMutator::DreamSequence {
-                skip_briefing: true,
-                ..
-            } = mutator
-            {
-                campaign.phase = CampaignPhase::InMission;
-                return;
-            }
-        }
-    }
-
-    let button_pressed = interactions.iter().any(|(_, i)| *i == Interaction::Pressed);
-
-    let key_pressed = keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::Space);
-
-    // If typewriter is still running, Space/Enter skips it first
-    if key_pressed && typewriter.active {
-        let total = typewriter.full_text.chars().count();
-        if typewriter.chars_revealed < total {
-            typewriter.chars_revealed = total;
-            return;
-        }
-    }
-
-    if key_pressed || button_pressed {
+    if campaign.current_mission.as_ref().is_some_and(|m| skips_briefing(m, &campaign)) {
         campaign.phase = CampaignPhase::InMission;
+        return;
+    }
+    // The click that opened the briefing is not one for it.
+    if typewriter.shown_for < 0.15 {
+        return;
+    }
+    let start = start.iter().any(|i| *i == Interaction::Pressed);
+    let go_on = mouse.just_pressed(MouseButton::Left)
+        || keys.any_just_pressed([KeyCode::Enter, KeyCode::Space]);
+    if start || go_on && typewriter.all_there() {
+        campaign.phase = CampaignPhase::InMission;
+    } else if go_on {
+        typewriter.complete = true;
     }
 }
 

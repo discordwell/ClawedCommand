@@ -117,6 +117,7 @@ pub fn spawn_campaign_menu(mut commands: Commands, asset_server: Res<AssetServer
 
             // Right: the hero, large and quiet
             root.spawn((
+                super::kit::WideOnly,
                 ImageNode {
                     image: asset_server.load("portraits/hero_kelpie.png"),
                     color: Color::srgba(1.0, 1.0, 1.0, 0.55),
@@ -181,7 +182,10 @@ pub fn update_campaign_menu(
 
     match pressed {
         Some(TitleButton::NewCampaign) => {
-            campaign.start_new_campaign(CampaignPhase::WorldMap);
+            // Straight into the first mission: the map comes when there is
+            // something to choose on it.
+            campaign.start_new_campaign(CampaignPhase::MainMenu);
+            requests.set(MissionRequest::start_id("prologue"));
         }
         Some(TitleButton::Continue) => match campaign_save::load_campaign() {
             Ok(data) => {

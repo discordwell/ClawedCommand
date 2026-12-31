@@ -217,12 +217,7 @@ impl Ears<'_, '_> {
     }
 
     fn fogged(&self, pos: WorldPos) -> bool {
-        let Some(fog) = self.fog.as_ref().filter(|f| f.enabled) else { return false };
-        let tile = pos.to_grid();
-        let (w, h) = (fog.width as i32, fog.height as i32);
-        (0..w).contains(&tile.x)
-            && (0..h).contains(&tile.y)
-            && !fog.visible.get((tile.y * w + tile.x) as usize).copied().unwrap_or(true)
+        self.fog.as_ref().is_some_and(|fog| !fog.in_sight(pos.to_grid()))
     }
 }
 

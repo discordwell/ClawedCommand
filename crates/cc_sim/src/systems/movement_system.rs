@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 
 use crate::resources::MapResource;
-use cc_core::components::{MoveTarget, MovementSpeed, Path, Position, StatModifiers, Velocity};
+use cc_core::components::{GroupPace, MoveTarget, MovementSpeed, Path, Position, StatModifiers, Velocity};
 use cc_core::coords::WorldPos;
 use cc_core::math::{FIXED_ONE, FIXED_ZERO, Fixed, approx_distance};
 
@@ -25,9 +25,10 @@ pub fn movement_system(
         Option<&MoveTarget>,
         Option<&mut Path>,
         Option<&StatModifiers>,
+        Option<&GroupPace>,
     )>,
 ) {
-    for (entity, mut pos, mut vel, speed, move_target, path, modifiers) in query.iter_mut() {
+    for (entity, mut pos, mut vel, speed, move_target, path, modifiers, pace) in query.iter_mut() {
         // Check immobilized
         if modifiers.is_some_and(|m| m.immobilized) {
             vel.dx = FIXED_ZERO;
@@ -47,10 +48,11 @@ pub fn movement_system(
         let terrain_cost = map_res.map.movement_cost(grid_pos).unwrap_or(FIXED_ONE);
 
         // Apply speed_multiplier from StatModifiers
+        let own_speed = pace.map_or(speed.speed, |pace| speed.speed.min(pace.0));
         let base_speed = if let Some(mods) = modifiers {
-            speed.speed * mods.speed_multiplier
+            own_speed * mods.speed_multiplier
         } else {
-            speed.speed
+            own_speed
         };
 
         // Effective speed = base_speed / terrain_movement_cost

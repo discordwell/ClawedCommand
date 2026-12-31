@@ -1219,6 +1219,21 @@ pub struct HeroIdentity {
     pub mission_critical: bool,
 }
 
+/// A hero of the player's who has fallen in a mission. She takes no orders and
+/// no harm, and gets up again once a friend stands by her and no enemy does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]
+pub struct Downed {
+    /// Ticks of help she still needs.
+    pub help_needed: u32,
+}
+
+/// Goes at the pace of its group (tiles a tick) until the fight begins or the
+/// way is done.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]
+pub struct GroupPace(pub Fixed);
+
 /// Marks an entity as belonging to a specific enemy wave (for WaveEliminated tracking).
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]

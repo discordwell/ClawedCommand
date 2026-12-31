@@ -21,6 +21,7 @@ pub mod explore;
 pub mod input;
 pub mod loading;
 pub mod mission_loader;
+pub mod mission_view;
 pub mod probe;
 pub mod renderer;
 pub mod setup;
