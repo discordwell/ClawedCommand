@@ -9,6 +9,12 @@ pub struct UnitSprites {
     pub sprites: [Handle<Image>; 60],
 }
 
+impl UnitSprites {
+    pub fn get(&self, kind: UnitKind) -> Handle<Image> {
+        self.sprites[kind_index(kind)].clone()
+    }
+}
+
 /// Map UnitKind to array index.
 pub fn kind_index(kind: UnitKind) -> usize {
     match kind {

@@ -1,11 +1,9 @@
 use bevy::prelude::*;
 
-use cc_core::components::{AttackStats, Dead, HeroIdentity, UnitType, Velocity};
+use cc_core::components::{AttackStats, Dead, Velocity};
 use cc_core::math::FIXED_ZERO;
 
-use crate::renderer::anim_assets::AnimSheets;
-use crate::renderer::hero_sprites::{HeroAnimSheets, HeroSprites};
-use crate::renderer::unit_gen::{UnitSprites, kind_index};
+use crate::renderer::unit_art::UnitArt;
 use crate::setup::UnitMesh;
 
 /// Current animation state for a unit, derived from sim state each frame.
@@ -49,6 +47,9 @@ const IDLE_FRAME_SECS: f32 = 0.5;
 const WALK_FRAME_SECS: f32 = 0.15;
 const ATTACK_FRAME_SECS: f32 = 0.1;
 
+/// How long a blow shows, in simulation ticks.
+const ATTACK_TICKS: u32 = 3;
+
 fn frame_duration(state: AnimState) -> f32 {
     match state {
         AnimState::Idle => IDLE_FRAME_SECS,
@@ -58,17 +59,16 @@ fn frame_duration(state: AnimState) -> f32 {
 }
 
 /// Derive animation state from sim components.
+/// - Attacking for the first ticks after a blow
 /// - Walking if velocity is nonzero
-/// - Attacking if cooldown is active (recently fired)
 /// - Idle otherwise
 pub fn derive_anim_state(
     mut query: Query<(&Velocity, &AttackStats, &mut AnimState), (With<UnitMesh>, Without<Dead>)>,
 ) {
     for (vel, attack_stats, mut anim_state) in query.iter_mut() {
         let new_state = if attack_stats.cooldown_remaining > 0
-            && attack_stats.cooldown_remaining >= attack_stats.attack_speed.saturating_sub(3)
+            && attack_stats.cooldown_remaining >= attack_stats.attack_speed.saturating_sub(ATTACK_TICKS)
         {
-            // Within the first 3 ticks of cooldown = just attacked
             AnimState::Attack
         } else if vel.dx != FIXED_ZERO || vel.dy != FIXED_ZERO {
             AnimState::Walk
@@ -82,91 +82,57 @@ pub fn derive_anim_state(
     }
 }
 
-/// Advance animation frames, swap sprite sheet on state transition.
+/// Advance animation frames, and change to the sheet of a new state. A unit
+/// without a sheet for it keeps its idle picture; the tweens move that.
 pub fn advance_animation(
     time: Res<Time>,
-    anim_sheets: Option<Res<AnimSheets>>,
-    unit_sprites: Option<Res<UnitSprites>>,
-    hero_sprites: Option<Res<HeroSprites>>,
-    hero_anim_sheets: Option<Res<HeroAnimSheets>>,
     mut query: Query<
         (
-            &UnitType,
+            &UnitArt,
             &AnimState,
             &mut PrevAnimState,
             &mut AnimIndices,
             &mut AnimTimer,
             &mut Sprite,
-            Option<&HeroIdentity>,
         ),
         With<UnitMesh>,
     >,
 ) {
-    for (unit_type, anim_state, mut prev_state, mut indices, mut timer, mut sprite, hero_id) in
-        query.iter_mut()
-    {
-        // Detect state transition
-        if prev_state.0 != *anim_state {
-            prev_state.0 = *anim_state;
-            timer.set_duration(std::time::Duration::from_secs_f32(frame_duration(
-                *anim_state,
-            )));
+    for (art, state, mut prev_state, mut indices, mut timer, mut sprite) in query.iter_mut() {
+        if prev_state.0 != *state {
+            prev_state.0 = *state;
+            timer.set_duration(std::time::Duration::from_secs_f32(frame_duration(*state)));
             timer.reset();
 
-            // Check hero-specific sheets first
-            let hero_sheet_opt = hero_id.and_then(|hi| {
-                hero_anim_sheets.as_ref()?.walk.get(&hi.hero_id).cloned()
-            });
-            let hero_idle_opt = hero_id.and_then(|hi| {
-                hero_sprites.as_ref()?.sprites.get(&hi.hero_id).cloned()
-            });
-
-            // Look up the sheet for this state
-            let sheet_opt = if let Some(ref hero_sheet) = hero_sheet_opt {
-                match anim_state {
-                    AnimState::Walk => Some(hero_sheet),
-                    _ => None,
-                }
-            } else {
-                let idx = kind_index(unit_type.kind);
-                anim_sheets.as_ref().and_then(|sheets| match anim_state {
-                    AnimState::Walk => sheets.walk[idx].as_ref(),
-                    AnimState::Attack => sheets.attack[idx].as_ref(),
-                    AnimState::Idle => None,
-                })
+            let sheet = match state {
+                AnimState::Walk => art.walk.as_ref(),
+                AnimState::Attack => art.attack.as_ref(),
+                AnimState::Idle => None,
             };
-
-            if let Some((img, layout)) = sheet_opt {
-                // Swap to animation sheet
-                sprite.image = img.clone();
+            if let Some((image, layout)) = sheet {
+                sprite.image = image.clone();
                 sprite.texture_atlas = Some(TextureAtlas {
                     layout: layout.clone(),
-                    index: 0,
+                    // The damage is done when the state begins, so a blow
+                    // starts at the strike; frame 0 draws back for it.
+                    index: usize::from(*state == AnimState::Attack),
                 });
-                indices.first = 0;
-                indices.last = 3;
+                *indices = AnimIndices::default();
             } else {
-                // No sheet for this state (or Idle) — fallback to idle sprite
-                // Use hero idle if available, otherwise unit kind idle
-                if let Some(hero_img) = hero_idle_opt {
-                    sprite.image = hero_img;
-                } else if let Some(ref sprites) = unit_sprites {
-                    let idx = kind_index(unit_type.kind);
-                    sprite.image = sprites.sprites[idx].clone();
-                }
+                sprite.image = art.idle.clone();
                 sprite.texture_atlas = None;
             }
         }
 
-        // Advance frame timer
         timer.tick(time.delta());
         if timer.just_finished()
             && let Some(ref mut atlas) = sprite.texture_atlas
         {
-            if atlas.index >= indices.last {
-                atlas.index = indices.first;
-            } else {
+            // A walk goes round; a blow is struck once and held.
+            if atlas.index < indices.last {
                 atlas.index += 1;
+            } else if *state != AnimState::Attack {
+                atlas.index = indices.first;
             }
         }
     }

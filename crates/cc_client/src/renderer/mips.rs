@@ -8,15 +8,21 @@ use bevy::image::{ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::prelude::*;
 use bevy::render::render_resource::TextureFormat;
 
+use crate::renderer::unit_art::{ArtMeasures, measure};
+
 /// Halved copies per picture. Sheets hold 128 pixel frames side by side; more
 /// copies would blend one frame into the next.
 const LEVELS: u32 = 4;
 
+/// Folders with pictures of units, which are measured as they load.
+const FIGURES: [&str; 3] = ["sprites/units", "sprites/heroes", "sprites/looks"];
+
 /// Folders with pictures of things, as opposed to ground tiles (whose edges
 /// must stay hard to meet without a seam).
-const SMOOTH: [&str; 7] = [
+const SMOOTH: [&str; 8] = [
     "sprites/units",
     "sprites/heroes",
+    "sprites/looks",
     "sprites/buildings",
     "sprites/resources",
     "sprites/dream",
@@ -28,17 +34,29 @@ pub fn smooth_loaded_sprites(
     mut events: MessageReader<AssetEvent<Image>>,
     server: Res<AssetServer>,
     mut images: ResMut<Assets<Image>>,
+    mut measures: ResMut<ArtMeasures>,
 ) {
     for event in events.read() {
         let AssetEvent::LoadedWithDependencies { id } = event else {
             continue;
         };
-        let smooth = server
-            .get_path(*id)
-            .is_some_and(|p| SMOOTH.iter().any(|dir| p.path().starts_with(dir)));
-        if smooth && let Some(image) = images.get_mut(*id) {
-            add_mips(image);
+        let Some(path) = server.get_path(*id) else {
+            continue;
+        };
+        let within = |dirs: &[&str]| dirs.iter().any(|dir| path.path().starts_with(dir));
+        if !within(&SMOOTH) {
+            continue;
         }
+        let Some(image) = images.get_mut(*id) else {
+            continue;
+        };
+        if within(&FIGURES)
+            && let Some(data) = &image.data
+            && let Some(found) = measure(data, image.width() as usize, image.height() as usize)
+        {
+            measures.insert(*id, found);
+        }
+        add_mips(image);
     }
 }
 
