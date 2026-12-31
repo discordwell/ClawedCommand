@@ -125,6 +125,7 @@ fn animal((unit, hero, look): (&UnitType, Option<&HeroIdentity>, Option<&Look>))
     match look {
         Some(Look::FeralMonkey | Look::FeralBruiser | Look::PackLeader) => Animal::Monkey,
         Some(Look::As(kind)) => Animal::of(*kind, None),
+        Some(Look::Hero(hero)) => Animal::of(unit.kind, Some(*hero)),
         None => Animal::of(unit.kind, hero.map(|h| h.hero_id)),
     }
 }

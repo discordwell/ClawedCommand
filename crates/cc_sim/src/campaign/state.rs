@@ -176,6 +176,8 @@ pub struct CampaignState {
     pub won_at: Option<u64>,
     /// `SendWave` orders of this tick's triggers, not carried out yet.
     pub wave_orders: Vec<WaveOrder>,
+    /// `CaveIn`s of this tick's triggers, by their corners.
+    pub cave_ins: Vec<(GridPos, GridPos)>,
     /// Status of each objective in the current mission.
     pub objective_status: Vec<ObjectiveStatus>,
     /// Current campaign phase.
@@ -211,6 +213,7 @@ impl Default for CampaignState {
             guide_shown: false,
             won_at: None,
             wave_orders: Vec::new(),
+            cave_ins: Vec::new(),
             objective_status: Vec::new(),
             phase: CampaignPhase::Inactive,
             spawned_waves: HashSet::new(),
@@ -254,6 +257,7 @@ impl CampaignState {
         self.guide_shown = false;
         self.won_at = None;
         self.wave_orders.clear();
+        self.cave_ins.clear();
         self.flags.clear();
         self.counters.clear();
         self.spawned_waves.clear();

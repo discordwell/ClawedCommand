@@ -480,6 +480,7 @@ pub fn is_rts_only_condition(c: &TriggerCondition) -> bool {
             | TriggerCondition::Selected(_)
             | TriggerCondition::OrderedInWords
             | TriggerCondition::BuildingAt(_)
+            | TriggerCondition::BuildingHpBelow { .. }
     )
 }
 
@@ -543,7 +544,8 @@ impl Eval<'_> {
             | TriggerCondition::UnitsAlive { .. }
             | TriggerCondition::Selected(_)
             | TriggerCondition::OrderedInWords
-            | TriggerCondition::BuildingAt(_) => false,
+            | TriggerCondition::BuildingAt(_)
+            | TriggerCondition::BuildingHpBelow { .. } => false,
         }
     }
 }
@@ -1216,6 +1218,9 @@ impl ExploreRuntime {
                     }
                     None => self.errors.push(format!("unknown cutscene '{id}'")),
                 }
+            }
+            TriggerAction::CaveIn { .. } => {
+                self.errors.push("CaveIn works in mission triggers only".into());
             }
             TriggerAction::SendWave { .. } => {
                 self.errors.push("SendWave works in mission triggers only".into());

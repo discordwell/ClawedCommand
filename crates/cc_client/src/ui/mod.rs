@@ -117,6 +117,11 @@ impl Plugin for UiPlugin {
                     .after(crate::renderer::camera::camera_system),
                 goals::hide_idle_resource_bar,
                 crate::mission_view::update_sight_discs,
+                (
+                    crate::contact_view::draw_contacts,
+                    crate::contact_view::show_faded_contacts,
+                    crate::contact_view::draw_states,
+                ),
                 crate::mission_view::place_scenery,
                 (crate::mission_view::look_there, crate::mission_view::come_along)
                     .chain()
