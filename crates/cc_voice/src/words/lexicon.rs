@@ -205,7 +205,7 @@ const VERBS: Rows<Verb> = &[
         "focus on", "focus fire", "focus fire on", "concentrate on", "target", "gang up on", "jump on",
         "pounce", "pounce on", "rush", "slap", "punch", "bonk", "stab", "tear up", "maul", "invade",
         "conquer", "murder them", "sic em", "sic", "murder", "deal with", "attack move",
-        "all out attack", "neutralize", "snipe", "crush", "break", "break down", "break up", "break through", "break open", "tear down", "knock down", "kick down", "pull down", "demolish", "wreck", "whack", "go get", "fight back",
+        "all out attack", "neutralize", "snipe", "crush", "sit on", "pile on", "pile onto", "pile in on", "dogpile", "mob", "spit", "spit at", "spit on", "hiss at", "break", "break down", "break up", "break through", "break open", "tear down", "knock down", "kick down", "pull down", "demolish", "wreck", "whack", "go get", "fight back",
         "bring down", "clear", "clear out", "teach a lesson", "push into", "roast", "ruin their day",
         "shell", "bombard", "burn", "burn down", "torch", "toast", "fry", "grill", "zap", "tase", "blast", "bash", "thump", "clobber",
         "pummel", "squash", "squish", "scare off", "drive off", "drive away", "chase off", "chase away", "swat",
@@ -216,6 +216,7 @@ const VERBS: Rows<Verb> = &[
         "press on", "sprint", "step", "fly", "go up", "go down", "move up", "move down", "crawl",
         "head out", "set off", "move out", "roll out", "get going", "get moving", "position yourselves",
         "position", "occupy", "stand", "visit", "climb", "climb up", "turn", "spin",
+        "see", "go see", "go and see", "go and see what", "see what", "go and talk to", "go ask", "go and ask",
     ]),
     (Verb::Come, &["come", "come over", "get over", "return to me", "gather round", "get your tails over"]),
     (Verb::Send, &["send", "bring", "pull", "draw", "haul", "lead", "escort to", "dispatch", "deploy", "put", "place", "drag", "steer", "guide"]),
@@ -246,7 +247,7 @@ const VERBS: Rows<Verb> = &[
     (Verb::Guard, &[
         "guard", "defend", "protect", "watch over", "look after", "cover", "shield", "escort", "take care of",
         "keep safe", "babysit", "bodyguard", "keep an eye on", "stand guard", "stand watch", "secure the area",
-        "dont let die", "save", "dont lose", "stay with", "stick with", "fortify",
+        "dont let die", "save", "dont lose", "help", "help out", "rescue", "aid", "come help", "go help", "come and help", "go and help", "stay with", "stick with", "fortify",
     ]),
     (Verb::Follow, &["follow", "go with", "go along with", "tail", "trail", "shadow", "accompany", "keep up with", "stay close to", "stick to"]),
     (Verb::Spread, &[
@@ -386,6 +387,7 @@ const QUALITIES: Rows<Quality> = &[
 
 const FOES: Rows<Foe> = &[
     (Foe::Any, &[
+        "last of them", "last ones", "rest of them", "whoever is left", "who is left", "whats left of them", "leftovers", 
         "enemy", "enemies", "bad guys", "bad guy", "baddies", "baddie", "foes", "foe", "hostiles", "hostile",
         "invaders", "raiders", "raider", "monkeys", "monkey", "ferals", "feral", "villains", "opponents",
         "attackers", "intruders", "bastards", "those guys", "enemy units", "enemy army", "enemy forces",
@@ -546,7 +548,10 @@ const FILLERS: &[&str] = &[
     "slowly", "fast as you can", "as fast as you can", "as fast as possible", "hard", "all the way", "at once",
     "the hell", "fucking", "damn", "bloody", "goddamn", "asap please", "real", "please please", "yes", "yeah", "yep",
     "sure", "no", "good", "nice", "do", "does", "did", "that are", "who are", "which are", "thats", "that is", "whos",
-    "who is", "who can still walk", "who can walk", "who can still fight", "who can fight", "who can", "who is left",
+    "dont just stand there", "do not just stand there", "dont just sit there", "dont stand there", "do something",
+    "ignore the small fry", "ignore the small ones", "ignore the others", "ignore the rest", "ignore them", "forget the rest",
+    "forget the others", "leave the rest", "leave the others", "leave the small ones", "small fry",
+    "who is", "who can still walk", "who can walk", "who can still fight", "who can fight", "who can",
     "who is still standing", "still standing", "still alive", "currently", "left over", "as well", "too", "together", "there is", "there are", "straight away", "way",
     "guys please", "sir", "siege mode", "at ease", "in there", "out there", "up there", "down there", "position there",
     "actually", "instead", "simply", "everywhere", "way over", "anyway", "still", "have to", "has to", "need to",

@@ -456,7 +456,7 @@
         // Zip gets on by himself, and twice as fast while Kelpie reads the protocol aloud.
         (
             id: "zip_works",
-            condition: All([TriggerFired("north_1"), Periodic(interval_ticks: 280, offset_ticks: 0), Not(Counter(name: "prototype", op: Ge, value: 100))]),
+            condition: All([TriggerFired("north_1"), Periodic(interval_ticks: 480, offset_ticks: 0), Not(Counter(name: "prototype", op: Ge, value: 100))]),
             actions: [
                 AddCounter("prototype", 1),
             ],
@@ -464,7 +464,7 @@
         ),
         (
             id: "kelpie_helps",
-            condition: All([TriggerFired("north_1"), Periodic(interval_ticks: 280, offset_ticks: 140), HeroAtPos(hero: Kelpie, position: (x: 33, y: 39), radius: 5), Not(Counter(name: "prototype", op: Ge, value: 100))]),
+            condition: All([TriggerFired("north_1"), Periodic(interval_ticks: 480, offset_ticks: 240), HeroAtPos(hero: Kelpie, position: (x: 33, y: 39), radius: 5), Not(Counter(name: "prototype", op: Ge, value: 100))]),
             actions: [
                 AddCounter("prototype", 1),
             ],

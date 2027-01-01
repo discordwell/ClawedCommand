@@ -239,6 +239,8 @@ fn take_keys(
     mode: Res<InputMode>,
     pause: Option<Res<PauseMenuOpen>>,
     explore: Option<Res<ExploreState>>,
+    curtain: Option<Res<super::letterbox::InScene>>,
+    mut after_scene: Local<Vec<String>>,
     #[cfg(any(feature = "native", feature = "wasm-agent"))] scripts: Option<
         Res<cc_agent::construct_mode::ConstructModeState>,
     >,
@@ -248,8 +250,16 @@ fn take_keys(
     #[cfg(not(any(feature = "native", feature = "wasm-agent")))]
     let scripting = false;
     let may = may_open(&scene, &mode, pause.as_deref(), explore.as_deref(), scripting);
-    if line.open && !may {
+    // A scene may begin in the middle of a sentence. One goes on typing it, and
+    // it is said when the scene is over.
+    let scene_runs = curtain.is_some_and(|c| c.0);
+    if line.open && (!may || scene_runs && line.text.is_empty()) {
         line.close();
+    }
+    if !scene_runs {
+        for text in after_scene.drain(..) {
+            typed.write(VoiceCommandEvent::typed(text));
+        }
     }
     // In one slow frame the line may open, take a whole sentence and close.
     let mut mine = line.open;
@@ -265,7 +275,7 @@ fn take_keys(
     for event in events.read().filter(|e| e.state == ButtonState::Pressed) {
         if !line.open {
             let slash = matches!(&event.logical_key, Key::Character(c) if c == "/") && !ctrl;
-            if may && !event.repeat && (event.logical_key == Key::Enter || slash) {
+            if may && !scene_runs && !event.repeat && (event.logical_key == Key::Enter || slash) {
                 line.open_up();
                 mine = true;
             }
@@ -274,7 +284,11 @@ fn take_keys(
         if line.key(event, ctrl)
             && let Some(text) = line.send()
         {
-            typed.write(VoiceCommandEvent::typed(text));
+            if scene_runs {
+                after_scene.push(text);
+            } else {
+                typed.write(VoiceCommandEvent::typed(text));
+            }
         }
     }
     if mine {

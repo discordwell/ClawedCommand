@@ -455,12 +455,21 @@ pub fn read_with(text: &str, field: &Field, names: &Names) -> Reading {
             (tokens[i - 1], tokens[i]) = ("go".into(), "to".into());
         }
     }
+    // "Pick her up", "help Patches up" and "stand by Patches".
+    for i in 2..tokens.len() {
+        if tokens[i] == "up" && ["pick", "help", "get", "lift"].contains(&&*tokens[i - 2]) {
+            (tokens[i - 2], tokens[i]) = ("help".into(), "please".into());
+        }
+        if tokens[i - 2] == "stand" && tokens[i - 1] == "by" && tokens[i] != "," && tokens[i] != "." {
+            (tokens[i - 2], tokens[i - 1]) = ("help".into(), "please".into());
+        }
+    }
     let mut loose = false;
     let words: Vec<String> = tokens.iter().filter(|t| *t != "," && *t != ".").cloned().collect();
     if let Some(talk) = talk::whole(&words).filter(|_| !is_goal(text, field)) {
         return Reading { said: Said::Talk(talk), loose, skipped: Vec::new() };
     }
-    let lexed = look_up(&tokens, names, &mut loose);
+    let lexed = in_order(look_up(&tokens, names, &mut loose), names);
     if let Some(topic) = talk::question(&words) {
         let about = about(&lexed, field, names);
         return Reading { said: Said::Ask(topic.about(about)), loose, skipped: Vec::new() };
@@ -491,9 +500,43 @@ pub fn read_with(text: &str, field: &Field, names: &Names) -> Reading {
     Reading { said, loose: reader.loose, skipped: reader.skipped }
 }
 
+/// Two ways of speaking, put as the rest expects them.
+fn in_order(mut lexed: Vec<Lex>, names: &Names) -> Vec<Lex> {
+    // "Up the ridge" goes to the ridge, and not up the screen.
+    let place = |l: &Lex| match l.word {
+        Word::Place(_) => true,
+        Word::OfField(i) => matches!(names.what[i], Name::Place(_) | Name::Next(_)),
+        _ => false,
+    };
+    for i in 2..lexed.len() {
+        if matches!(lexed[i - 2].word, Word::Side(_, true)) && lexed[i - 1].word == Word::The && place(&lexed[i]) {
+            lexed[i - 2].word = Word::Prep(Prep::To);
+        }
+    }
+    // "Chonks, come here, hissers too!" is "Hissers and chonks, come here!"
+    let too = lexed.iter().rposition(|l| ["too", "as well", "also"].contains(&&*l.text));
+    let comma = too.and_then(|t| lexed[..t].iter().rposition(|l| matches!(l.word, Word::Comma | Word::And)));
+    if let (Some(too), Some(comma)) = (too, comma)
+        && starts_people(&lexed[0].word)
+        && starts_people(&lexed[comma + 1].word)
+        && !lexed[comma..too].iter().any(|l| matches!(l.word, Word::Verb(_)))
+    {
+        let mut more: Vec<Lex> = lexed.drain(comma..=too).skip(1).collect();
+        more.pop();
+        more.push(Lex { word: Word::And, text: "and".into() });
+        more.extend(lexed);
+        return more;
+    }
+    lexed
+}
+
 /// Does the sentence say the next goal in the mission's own words, or point
 /// at it ("do it")?
 fn is_goal(text: &str, field: &Field) -> bool {
+    // Whom one shouts at is no part of it: "..., everybody!"
+    let all = ["everybody", "everyone", "all", "guys", "cats"];
+    let plain: Vec<String> = tokens(text).into_iter().filter(|t| !all.contains(&&**t) && t != "," && t != ".").collect();
+    let text = &*plain.join(" ");
     field.goal.is_some()
         && (field.goals.first().is_some_and(|goal| phrase_likeness(text, goal) > 0.8)
             || ["do it", "do that", "do the goal", "do the objective", "go on", "next"].contains(&text.to_lowercase().trim()))
@@ -607,6 +650,20 @@ impl Reader<'_> {
                         who => who.clone(),
                     };
                 }
+            }
+            // "..., the rest follow": those who go, and not Kelpie.
+            let me = words.iter().any(|l| matches!(l.word, Word::Pronoun(Pronoun::Me)));
+            if let Act::Follow(leader) = &mut clause.act
+                && matches!(&leader.parts[..], [p] if p.head == Head::Me)
+                && !me
+                && !clauses.is_empty()
+            {
+                *leader = Who::of(Head::Them);
+            }
+            // "RUN! Everybody run home!"
+            if matches!(clauses.last(), Some(Clause { who: None, act: Act::Go(None), .. })) && clause.who.is_some() {
+                clauses.pop();
+                clause.after = false;
             }
             // "Hurry back and defend the pond" is one way, not home first.
             let onward = matches!(clause.act, Act::Guard(_) | Act::Take(_) | Act::Go(Some(_)));
