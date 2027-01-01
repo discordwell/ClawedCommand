@@ -60,6 +60,7 @@ pub fn load_unit_art(
         .into_iter()
         .map(Who::Kind)
         .chain(ALL_HEROES.into_iter().map(Who::Hero))
+        .chain([Who::Mech])
         .chain(ferals);
     let mut library = UnitArtLibrary::default();
     for who in everybody {
