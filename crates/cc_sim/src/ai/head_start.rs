@@ -31,6 +31,8 @@ pub fn army_to_beat(level: AiDifficulty, side: &FactionMap) -> usize {
         AiDifficulty::Medium => 12,
         AiDifficulty::Hard => 18,
     };
+    // And two cats for three mice.
+    let cats = if side.worker == UnitKind::Nibblet { cats * 3 / 2 } else { cats };
     cats.div_ceil(room_for_one(side)).max(5) as usize
 }
 
