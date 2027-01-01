@@ -325,12 +325,22 @@ pub fn start_skirmish(world: &mut World) {
         .iter()
         .find(|sp| sp.player == crate::LOCAL_PLAYER)
         .map(|sp| GridPos::new(sp.pos.0, sp.pos.1));
+    let enemy = def
+        .spawn_points
+        .iter()
+        .find(|sp| sp.player != crate::LOCAL_PLAYER)
+        .map(|sp| (sp.player, GridPos::new(sp.pos.0, sp.pos.1)));
     let spawn_points = def.spawn_points.clone();
     if let Err(e) = world.run_system_once_with(crate::setup::spawn_deposits, def) {
         warn!("Resource deposits failed: {e}");
     }
     if let Err(e) = world.run_system_once_with(crate::skirmish::spawn_bases, spawn_points) {
         warn!("Skirmish setup failed: {e}");
+    }
+    let setup = *world.resource::<crate::skirmish::SkirmishSetup>();
+    if let Some((player, nest)) = enemy {
+        let side = cc_sim::ai::fsm::faction_map(setup.enemy);
+        cc_sim::ai::head_start::give_head_start(world, player, nest, &side, setup.difficulty);
     }
     rebuild_world_visuals(world);
     let map = &world.resource::<MapResource>().map;

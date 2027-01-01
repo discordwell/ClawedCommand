@@ -9,7 +9,8 @@ use cc_core::coords::{GridPos, WorldPos};
 use cc_core::map_format::{MapDefinition, MapSymmetry, ResourceKind, ResourcePlacement, SpawnPoint};
 use cc_core::mission::MissionMap;
 use cc_core::unit_stats::base_stats;
-use cc_sim::ai::fsm::{AiDifficulty, AiState, faction_map, faction_personality};
+use cc_sim::ai::fsm::{AiDifficulty, AiState, faction_map};
+use cc_sim::ai::head_start::{army_to_beat, temper};
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_core::commands::{EntityId, GameCommand};
 use cc_sim::resources::{CommandQueue, GameState, MapResource, PlayerResources, SpawnPositions};
@@ -175,7 +176,7 @@ pub fn spawn_bases(
     deposits: Query<(Entity, &Position, &ResourceDeposit)>,
 ) {
     ai.difficulty = setup.difficulty;
-    ai.profile = faction_personality(setup.enemy);
+    ai.profile = temper(setup.enemy, setup.difficulty);
     ai.fmap = faction_map(setup.enemy);
 
     for spawn in spawn_points {
@@ -301,9 +302,6 @@ fn back_to_work(
     *before = now;
 }
 
-/// So many fighters are worth a walk to the other side.
-const ARMY: usize = 8;
-
 /// Say what a newcomer would do next: a barracks, room, an army, the enemy.
 fn name_the_next_step(
     game: Res<GameState>,
@@ -340,27 +338,32 @@ fn name_the_next_step(
         .iter()
         .filter(|(u, o)| o.player_id == LOCAL_PLAYER && !u.kind.is_worker())
         .count();
+    let enough = army_to_beat(setup.difficulty);
+    let full = purse.supply >= purse.supply_cap && !room_comes;
     let price = |kind: BuildingKind| building_stats(kind).food_cost;
+    let short = |kind: BuildingKind| purse.food < price(kind);
     let step = |text: String, hint: &str| FreeStep { text, hint: hint.into(), mark: None };
+    let wait_for = |kind: BuildingKind| {
+        let text = format!("Food for a {}  {}/{}", kind.display_name(), purse.food, price(kind));
+        step(text, "Your workers fetch it")
+    };
     let next = match have(BuildingKind::CatTree) {
-        _ if army >= ARMY => FreeStep {
+        _ if army >= enough => FreeStep {
             text: format!("Break {}", faction_map(setup.enemy).hq.display_name()),
             hint: "Press V for everybody, then G, and click the arrow".into(),
             mark: Some(WorldPos::from_grid(*nest)),
         },
-        None if purse.food < price(BuildingKind::CatTree) => step(
-            format!("Food for a Cat Tree  {}/{}", purse.food, price(BuildingKind::CatTree)),
-            "Your workers fetch it. More workers: click The Box, press Q",
-        ),
+        None if short(BuildingKind::CatTree) => wait_for(BuildingKind::CatTree),
         None => step("Build a Cat Tree".into(), "Press B, then T, and click a free spot"),
         Some(false) => {
             step("More workers, more food".into(), "Click The Box, press Q")
         }
-        Some(true) if purse.supply >= purse.supply_cap && !room_comes => {
+        Some(true) if full && short(BuildingKind::LitterBox) => wait_for(BuildingKind::LitterBox),
+        Some(true) if full => {
             step("Make room for more".into(), "Press B, then L, and click a free spot")
         }
         Some(true) => step(
-            format!("Raise an army  {army}/{ARMY}"),
+            format!("Raise an army  {army}/{enough}"),
             "Click the Cat Tree, press Q or W",
         ),
     };
