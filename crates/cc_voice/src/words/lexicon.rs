@@ -174,6 +174,10 @@ pub enum PlaceWord {
 pub enum Goods {
     Any,
     Only(ResourceType),
+    /// Food from a bush.
+    Berries,
+    /// Food from a pond.
+    Fish,
     /// Jinx's bombs: pink bags that only a magpie can carry off.
     Glitter,
 }
@@ -487,7 +491,9 @@ const HOUSES: Rows<Role> = &[
 ];
 
 const GOODS: Rows<Goods> = &[
-    (Goods::Only(ResourceType::Food), &["food", "fishes", "berries", "berry bush", "snacks", "dinner", "lunch", "meat", "salmon", "tuna", "scrap", "scraps", "junk", "metal"]),
+    (Goods::Only(ResourceType::Food), &["food", "snacks", "dinner", "lunch", "meat", "scrap", "scraps", "junk", "metal"]),
+    (Goods::Berries, &["berries", "berry", "berry bush", "berry bushes"]),
+    (Goods::Fish, &["fishes", "salmon", "tuna"]),
     (Goods::Only(ResourceType::GpuCores), &["gpu", "gpus", "gpu cores", "chips", "cores", "gpu deposit", "graphics cards", "compute"]),
     (Goods::Only(ResourceType::Nft), &["nft", "nfts", "monkey mine"]),
     (Goods::Glitter, &["glitter", "glitter bomb", "glitter bombs", "glitter bag", "glitter bags", "bags", "sacks", "pink bags"]),

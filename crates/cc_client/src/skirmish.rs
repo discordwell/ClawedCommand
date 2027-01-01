@@ -25,6 +25,7 @@ use crate::mission_loader::{MissionRequest, PendingMissionRequest};
 use crate::renderer::minimap::{picture_of, to_minimap};
 use crate::ui::goals::{FreeGoal, FreeStep};
 use crate::ui::kit;
+use crate::ui::under_attack::{Loss, Losses};
 
 /// The skirmish the player picked last; PLAY AGAIN starts it anew.
 #[derive(Resource, Debug, Clone, Copy)]
@@ -113,6 +114,7 @@ impl Plugin for SkirmishPlugin {
             .init_resource::<NextStep>()
             .init_resource::<Raid>()
             .init_resource::<MostWorkers>()
+            .init_resource::<Fallen>()
             .add_systems(Startup, (spawn_menu, spawn_end_screen))
             .add_systems(
                 Update,
@@ -123,7 +125,7 @@ impl Plugin for SkirmishPlugin {
                     update_end_screen,
                     press_end_screen,
                     (watch_the_base, name_the_next_step).chain(),
-                    count_workers,
+                    (count_workers, count_fallen, tell_what_is_empty),
                     back_to_work,
                     where_needed,
                 ),
@@ -303,6 +305,7 @@ fn back_to_work(
         ),
     >,
     deposits: Query<(Entity, &Position, &ResourceDeposit)>,
+    houses: Query<(&Position, &Owner), (With<Building>, Without<Dead>)>,
     mut queue: ResMut<CommandQueue>,
     mut next_look: Local<f32>,
     mut before: Local<Vec<Entity>>,
@@ -321,7 +324,9 @@ fn back_to_work(
         now.push(worker);
         let food = deposits
             .iter()
-            .filter(|(.., d)| d.resource_type == ResourceType::Food && d.remaining > 0)
+            .filter(|(_, pond, d)| {
+                d.resource_type == ResourceType::Food && d.remaining > 0 && on_our_side(pond.world, &houses)
+            })
             .min_by_key(|(_, pond, _)| pond.world.distance_squared(at.world));
         if let Some((food, ..)) = food.filter(|_| before.contains(&worker)) {
             queue.push(GameCommand::GatherResource {
@@ -331,6 +336,15 @@ fn back_to_work(
         }
     }
     *before = now;
+}
+
+/// Nobody walks to the enemy's pond without being told.
+fn on_our_side(at: WorldPos, houses: &Query<(&Position, &Owner), (With<Building>, Without<Dead>)>) -> bool {
+    let nearest = |ours: bool| {
+        let of_side = houses.iter().filter(|(_, o)| (o.player_id == LOCAL_PLAYER) == ours);
+        of_side.map(|(house, _)| house.world.distance_squared(at)).min()
+    };
+    nearest(false).is_none_or(|theirs| nearest(true).is_some_and(|ours| ours <= theirs))
 }
 
 /// A new worker of the player goes for fish, or for chips once there is fish
@@ -430,6 +444,44 @@ fn count_workers(
 ) {
     let now = units.iter().filter(|(o, u)| o.player_id == LOCAL_PLAYER && u.kind.is_worker()).count();
     most.0 = if clock.tick < 10 { now } else { most.0.max(now) };
+}
+
+/// How many each side has lost: the player's, the others'.
+#[derive(Resource, Default)]
+struct Fallen {
+    ours: usize,
+    theirs: usize,
+}
+
+fn count_fallen(clock: Res<SimClock>, dead: Query<&Owner, (Added<Dead>, With<UnitType>)>, mut fallen: ResMut<Fallen>) {
+    if clock.tick < 10 {
+        *fallen = Fallen::default();
+    }
+    for owner in &dead {
+        let side = if owner.player_id == LOCAL_PLAYER { &mut fallen.ours } else { &mut fallen.theirs };
+        *side += 1;
+    }
+}
+
+/// Says so when a pond the player's workers stand at has nothing left.
+fn tell_what_is_empty(
+    deposits: Query<(&ResourceDeposit, &Position, Has<Berries>), Changed<ResourceDeposit>>,
+    workers: Query<(&Owner, &UnitType, &Position), Without<Dead>>,
+    mut losses: ResMut<Losses>,
+) {
+    for (deposit, at, berries) in deposits.iter().filter(|(d, ..)| d.remaining == 0) {
+        let near = |p: &Position| p.world.distance_squared(at.world) < Fixed::from_num(25);
+        if !workers.iter().any(|(o, u, p)| o.player_id == LOCAL_PLAYER && u.kind.is_worker() && near(p)) {
+            continue;
+        }
+        let told = match deposit.resource_type {
+            ResourceType::Food if berries => "The berries are all eaten",
+            ResourceType::Food => "The pond is empty",
+            ResourceType::GpuCores => "No chips left here",
+            ResourceType::Nft => "No monkeys left here",
+        };
+        losses.0.push(Loss { told: told.into(), at: at.world, good: false });
+    }
 }
 
 /// What a beaten player would do otherwise, by what was missing most.
@@ -902,8 +954,8 @@ enum EndText {
 #[derive(Component, Clone, Copy)]
 enum EndButton {
     Again,
-    /// The same once more, one level down.
-    Easier,
+    /// The same once more, one level up after a victory and one down after a defeat.
+    Other,
     Title,
 }
 
@@ -936,7 +988,7 @@ fn spawn_end_screen(mut commands: Commands) {
             })
             .with_children(|row| {
                 for (button, text) in
-                    [(EndButton::Again, "PLAY AGAIN"), (EndButton::Easier, "TRY ON EASY"), (EndButton::Title, "MAIN MENU")]
+                    [(EndButton::Again, "PLAY AGAIN"), (EndButton::Other, "TRY ON EASY"), (EndButton::Title, "MAIN MENU")]
                 {
                     row.spawn((
                         button,
@@ -983,7 +1035,7 @@ fn update_end_screen(
     setup: Res<SkirmishSetup>,
     clock: Res<SimClock>,
     raid: Res<Raid>,
-    workers: Res<MostWorkers>,
+    (workers, fallen): (Res<MostWorkers>, Res<Fallen>),
     houses: Query<(&Building, &Owner)>,
     mut root: Single<&mut Visibility, With<EndRoot>>,
     mut texts: Query<(&EndText, &mut Text, &mut TextColor)>,
@@ -1009,8 +1061,8 @@ fn update_end_screen(
     let foe = ARMIES.iter().find(|o| o.faction == setup.enemy).map_or("The enemy", |o| o.name);
     let won = winner == LOCAL_PLAYER;
     for (button, mut node, children) in &mut buttons {
-        let EndButton::Easier = button else { continue };
-        let offer = easier(setup.difficulty).filter(|_| !won);
+        let EndButton::Other = button else { continue };
+        let offer = next_level(setup.difficulty, won);
         node.display = if offer.is_some() { Display::Flex } else { Display::None };
         for child in children.iter() {
             if let (Some((level, _)), Ok(mut text)) = (offer, labels.get_mut(child)) {
@@ -1028,7 +1080,8 @@ fn update_end_screen(
                 let secs = clock.tick / 10;
                 let time = format!("{}:{:02}", secs / 60, secs % 60);
                 text.0 = if won {
-                    format!("{foe} lost their base. {time}")
+                    let (theirs, ours) = (fallen.theirs, fallen.ours);
+                    format!("{foe} lost their base. {time}\n\nFallen: {theirs} of theirs, {ours} of yours")
                 } else {
                     format!("{} is gone. {time}\n\n{}", faction_map(setup.mine).hq.display_name(), what_helps(&setup, &raid, &houses, workers.0))
                 };
@@ -1037,26 +1090,64 @@ fn update_end_screen(
     }
 }
 
-/// The level below.
-fn easier(level: AiDifficulty) -> Option<(&'static str, AiDifficulty)> {
+/// The level above, or the one below.
+fn next_level(level: AiDifficulty, up: bool) -> Option<(&'static str, AiDifficulty)> {
     let at = LEVELS.iter().position(|(_, l)| *l == level)?;
-    at.checked_sub(1).map(|i| LEVELS[i])
+    if up { LEVELS.get(at + 1).copied() } else { at.checked_sub(1).map(|i| LEVELS[i]) }
 }
 
 fn press_end_screen(
+    game: Res<GameState>,
     mut setup: ResMut<SkirmishSetup>,
     mut requests: ResMut<PendingMissionRequest>,
     pressed: Query<(&EndButton, &Interaction), Changed<Interaction>>,
 ) {
     for (button, interaction) in &pressed {
         if *interaction == Interaction::Pressed {
-            if let (EndButton::Easier, Some((_, level))) = (button, easier(setup.difficulty)) {
+            let won = matches!(*game, GameState::Victory { winner: LOCAL_PLAYER });
+            if let (EndButton::Other, Some((_, level))) = (button, next_level(setup.difficulty, won)) {
                 setup.difficulty = level;
             }
             requests.set(match button {
-                EndButton::Again | EndButton::Easier => MissionRequest::Skirmish,
+                EndButton::Again | EndButton::Other => MissionRequest::Skirmish,
                 EndButton::Title => MissionRequest::QuitToTitle,
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Regression: when their pond was empty, the workers walked to the one in
+    /// the enemy's base and died there.
+    #[test]
+    fn nobody_walks_to_the_enemys_pond_by_themselves() {
+        let send_idle_worker = |full: i32| {
+            let mut world = World::new();
+            world.init_resource::<Time>();
+            world.insert_resource(GameState::Playing);
+            world.init_resource::<CampaignState>();
+            world.init_resource::<CommandQueue>();
+            let at = |x: i32| Position { world: WorldPos::from_grid(GridPos::new(x, 5)) };
+            let house = |kind| Building { kind };
+            world.spawn((at(5), Owner { player_id: LOCAL_PLAYER }, house(BuildingKind::TheBox)));
+            world.spawn((at(50), Owner { player_id: 1 }, house(BuildingKind::TheGrotto)));
+            world.spawn((at(6), Owner { player_id: LOCAL_PLAYER }, UnitType { kind: UnitKind::Pawdler }));
+            for x in [8, 48] {
+                let remaining = if x == full { 100 } else { 0 };
+                world.spawn((at(x), ResourceDeposit { resource_type: ResourceType::Food, remaining }));
+            }
+            let mut schedule = Schedule::default();
+            schedule.add_systems(back_to_work);
+            for _ in 0..3 {
+                world.resource_mut::<Time>().advance_by(std::time::Duration::from_secs(3));
+                schedule.run(&mut world);
+            }
+            !world.resource::<CommandQueue>().commands.is_empty()
+        };
+        assert!(send_idle_worker(8), "the pond at home is fished");
+        assert!(!send_idle_worker(48), "the enemy's pond is left alone");
     }
 }

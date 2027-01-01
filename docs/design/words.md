@@ -77,7 +77,7 @@ Mine: Kelpie, Patches, nine hissers, two chonks, 13 nuisances and two mousers. T
 | follow me | five hissers and seven nuisances move to 6,19; *everyone but Kelpie follows Kelpie* | Everyone else goes after Kelpie like ducklings. Armed ducklings. |
 | spread out | one hisser move to 7,19; one hisser move to 4,21; one hisser move to 6,16; one hisser move to 8,22; one chonk move to 2,18; one chonk move to 5,24; one nuisance move to 3,14; one nuisance move to 10,16; one nuisance move to 8,26; one nuisance move to 9,13; one nuisance move to 12,21; one nuisance move to 6,29; one nuisance move to 5,10; one hisser move to 13,25; one nuisance move to 14,17; one nuisance move to 11,28; one hisser move to 8,9; one hisser move to 13,12; Kelpie move to 16,20; Patches move to 16,14; one nuisance move to 13,9; one nuisance move to 17,11; one nuisance move to 8,31; one nuisance move to 17,25; one hisser move to 2,8; one hisser move to 2,30; one mouser move to 19,18; one mouser move to 6,6 | Everyone spreads out. It looks like more of us now. |
 | regroup | Kelpie, Patches, nine hissers, two chonks, 13 nuisances and two mousers move to 8,19 | All in one pile. Everyone goes to Kelpie. |
-| scout ahead | one mouser move to 24,5 | Scouting! One mouser goes east. Coming back is part of the job. I should have said that first. |
+| scout ahead | one mouser move to 19,11 | Scouting! One mouser goes east. Coming back is part of the job. I should have said that first. |
 | send someone to scout the ruins | one mouser move to 36,18 | One mouser goes to the ruins to have a look. Quiet paws. |
 | flank left | Kelpie, Patches, nine hissers, two chonks, 13 nuisances and two mousers move to 13,13; *everyone still on the way* | Sneaky! Everyone goes the long way round, north-east, then bites. |
 | flank them from the right | Kelpie, Patches, nine hissers, two chonks, 13 nuisances and two mousers move to 13,23; *everyone still on the way* | Everyone goes around, south-west. They'll never look there. They might. They won't. |
@@ -557,4 +557,17 @@ Mine: Kelpie, Ironjaw, eight ironhides, three wardens and two cragbacks. Theirs 
 | kelpie run up and peek at the next birds | Kelpie move to 22,22 | Kelpie goes to the nearest sentinel to have a look. Quiet paws. |
 | badgers back to the middle, kelpie go listen in the east | eight ironhides, three wardens and two cragbacks attack-move to 27,24; Kelpie move to 36,14 | 13 of you take Middle and Kelpie scouts east. I got all of that. I think. Yes. |
 
-303 sentences, 281 of them understood and done or answered.
+## skirmish
+
+The Ford
+
+Mine: four pawdlers, two nuisances, two hissers and two chonks. Theirs in sight: nobody; out of sight: 10. Places: the east lake, the west lake, the bridge, the north ruins, the north ruins, the north-east ruins, the north-east ruins, the east ruins, the north-west ruins, the east ruins, the north-west ruins, the south-west ruins, the south ruins, the west ruins, the south ruins, the west ruins, the south-west ruins, the south-west ruins, the south ruins, the north woods, the east woods, the north-east woods, the east woods, the north-west woods, the south-east woods, the north-west woods, the south-west woods, the south-east woods, the south woods, the west woods.
+
+| You type | It becomes | Le Chat says |
+|---|---|---|
+| what is the difference between a nuisance and a hisser? | a question | A nuisance: fast and annoying. Goes around. A hisser: fights from afar. Keep something fat in front of it. |
+| keep training hissers and nuisances until we have 10 fighters | Cat Tree trains a Hisser; Cat Tree trains a Nuisance; *more hissers until we have ten*; *more nuisances until we have ten* | Training hissers until we have ten and training nuisances until we have ten. |
+| keep training workers until we have 12 | The Box trains a Pawdler; *more pawdlers until we have twelve* | Pawdlers until we have twelve. I love it when it's a number. |
+| put 3 idle workers on the berries | three pawdlers gather at 15,13 | Food! Three pawdlers are on it. Working animals. A rare sight. |
+
+307 sentences, 285 of them understood and done or answered.

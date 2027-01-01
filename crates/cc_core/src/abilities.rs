@@ -1386,8 +1386,8 @@ pub fn ability_def(id: AbilityId) -> AbilityDef {
             activation: Activated,
             cooldown_ticks: 900,
             gpu_cost: 8,
-            duration_ticks: 30,
-            range: Fixed::ZERO,
+            duration_ticks: 80,
+            range: Fixed::from_bits(20 << 16),
             max_charges: 0,
         },
         AbilityId::OculusUplinkAbility => AbilityDef {

@@ -2,6 +2,7 @@ use bevy::prelude::*;
 
 use cc_core::components::*;
 use cc_core::coords::{GridPos, WorldPos, depth_z, world_to_screen};
+use cc_core::components::Berries;
 use cc_core::map_format::{MapDefinition, ResourceKind};
 use cc_core::terrain::ELEVATION_PIXEL_OFFSET;
 use cc_sim::resources::MapResource;
@@ -90,7 +91,7 @@ pub fn spawn_deposits(
             ResourceKind::MonkeyMine => (ResourceType::Nft, 500),
         };
 
-        if let Some(ref res_sprites) = resource_sprites {
+        let mut deposit = if let Some(ref res_sprites) = resource_sprites {
             commands.spawn((
                 Position { world },
                 Velocity::zero(),
@@ -109,7 +110,7 @@ pub fn spawn_deposits(
                     -screen.y + elevation_offset,
                     depth_z(world) - 0.1,
                 ),
-            ));
+            ))
         } else {
             // Fallback: colored rectangle
             let color = match resource.kind {
@@ -135,7 +136,10 @@ pub fn spawn_deposits(
                     -screen.y + elevation_offset,
                     depth_z(world) - 0.1,
                 ),
-            ));
+            ))
+        };
+        if resource.kind == ResourceKind::BerryBush {
+            deposit.insert(Berries);
         }
     }
 }
