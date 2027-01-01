@@ -10,7 +10,7 @@ use cc_core::components::{
     AbilitySlots, AttackMoveTarget, AttackTarget, Aura, AuraType, BuildOrder, Building,
     ChasingTarget, GatherState, Gathering, HoldPosition, MoveTarget, Owner, Path, Position,
     Producer, ProductionQueue, RallyPoint, ResearchQueue, Researcher, ResourceDeposit, Selected,
-    StatModifiers, UnderConstruction, UnitKind, UpgradeType,
+    StatModifiers, UnderConstruction, UnitKind, UpgradeType, UnitType,
 };
 use cc_core::coords::WorldPos;
 use cc_core::math::{FIXED_ONE, Fixed, fixed_from_i32};
@@ -102,7 +102,7 @@ pub fn process_commands(
         Option<&UnderConstruction>,
     )>,
     mut prod_queues: Query<&mut ProductionQueue>,
-    deposits: Query<&Position, With<ResourceDeposit>>,
+    (deposits, kinds): (Query<&Position, With<ResourceDeposit>>, Query<&UnitType>),
     mut ability_query: Query<(&mut AbilitySlots, Option<&StatModifiers>)>,
     mut research_queues: Query<(&Owner, &mut ResearchQueue), With<Researcher>>,
     build_orders: Query<(&BuildOrder, &Owner)>,
@@ -357,6 +357,10 @@ pub fn process_commands(
                         continue;
                     }
                     if !owner_matches_issuer(owner, issuer_player_id) {
+                        continue;
+                    }
+                    // Heroes and fighters caught in the same box go on with what they do.
+                    if kinds.get(entity).is_ok_and(|unit| !unit.kind.is_worker()) {
                         continue;
                     }
 
