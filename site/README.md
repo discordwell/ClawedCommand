@@ -27,6 +27,20 @@ python3 -m http.server -d dist  # then open http://localhost:8000/play/
 Page scripts can ask the game what is on the screen: `cc.cc_state()` returns JSON with every text,
 button and unit and where it is, as of the previous call. Tests drive the real page with it.
 
+## What it weighs
+
+Measured on 1 January 2027 with the real build, in Chrome, on a machine without a graphics card.
+
+| What | How much |
+|---|---|
+| `dist/` on the server | 50 MB with the packed copies, 37 MB without |
+| The program | 26 MB, 4.6 MB as brotli, 7.3 MB as gzip |
+| A first visit, until the title | 8.9 MB in 250 files, the program as brotli |
+| Computing until the title | 1.2 to 1.7 s |
+| The game's own work per picture | 7 to 11 ms (60 pictures a second leave 16.7) |
+
+The drawing itself comes on top of the last row and depends on the graphics card.
+
 ## Put it online
 
 `site/deploy.sh` builds and copies `dist/` to the server. The GitHub workflow "Deploy Web Build" does
