@@ -129,6 +129,15 @@ pub enum Quality {
     Far,
     /// "The other hissers": not those who were told something already.
     Other,
+    /// "The cats at the north pond": who stands there.
+    By(Stand),
+}
+
+/// A place that tells who is meant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stand {
+    Named(usize),
+    Place(PlaceWord),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -205,7 +214,7 @@ const VERBS: Rows<Verb> = &[
         "focus on", "focus fire", "focus fire on", "concentrate on", "target", "gang up on", "jump on",
         "pounce", "pounce on", "rush", "slap", "punch", "bonk", "stab", "tear up", "maul", "invade",
         "conquer", "murder them", "sic em", "sic", "murder", "deal with", "attack move",
-        "all out attack", "neutralize", "snipe", "crush", "smack", "kick", "batter", "thrash", "wallop", "hammer", "knock out", "rip apart", "tear apart", "rip up", "sit on", "pile on", "pile onto", "pile in on", "dogpile", "mob", "spit", "spit at", "spit on", "hiss at", "break", "break down", "break up", "break through", "break open", "tear down", "knock down", "kick down", "pull down", "demolish", "wreck", "whack", "go get", "fight back",
+        "all out attack", "neutralize", "snipe", "crush", "smack", "kick", "rip", "rip to pieces", "tear to pieces", "shred", "batter", "thrash", "wallop", "hammer", "knock out", "rip apart", "tear apart", "rip up", "sit on", "pile on", "pile onto", "pile in on", "dogpile", "mob", "spit", "spit at", "spit on", "hiss at", "break", "break down", "break up", "break through", "break open", "tear down", "knock down", "kick down", "pull down", "demolish", "wreck", "whack", "go get", "fight back",
         "bring down", "clear", "clear out", "teach a lesson", "push into", "roast", "ruin their day",
         "shell", "bombard", "burn", "burn down", "torch", "toast", "fry", "grill", "zap", "tase", "blast", "bash", "thump", "clobber",
         "pummel", "squash", "squish", "scare off", "drive off", "drive away", "chase off", "chase away", "swat",
@@ -552,6 +561,7 @@ const FILLERS: &[&str] = &[
     "purple", "yellow", "white", "black", "red", "blue", "green", "grey", "gray", "brown", "orange", "pink",
     "or whatever they are", "or whatever", "whatever they are", "whoever they are",
     "out",
+    "new", "newest", "to pieces", "to bits", "to shreds",
     "no wait", "wait no", "off we go", "off you go", "here we go",
     "speed up", "wake up", "stand up", "cheer up", "get up", "stay close together", "keep close together",
     "dont just stand there", "do not just stand there", "dont just sit there", "dont stand there", "do something",

@@ -16,7 +16,7 @@ use cc_sim::ai::fsm::faction_map;
 
 use super::duties::{Duty, Gate, Job, Quarry};
 use super::field::{Field, Purse, Side, Unit, Walk, center, dist, dist2};
-use super::lexicon::{FACTIONS, Goods, PlaceWord, Quality, buildings_of};
+use super::lexicon::{FACTIONS, Goods, PlaceWord, Quality, Stand, buildings_of};
 use super::places::{Place, PlaceKind};
 use super::read::{Act, Clause, Count, Head, House, Part, Prey, Spot, Target, When, Who, words_of_name};
 use crate::intent::{UpgradeCategory, resolve_upgrade, unit_name_matches, unit_word};
@@ -252,6 +252,8 @@ struct Hand<'a, 'm> {
 
 /// How far "north" is.
 const STRIDE: f32 = 12.0;
+/// Who is this near to a place stands there, in tiles.
+const STANDS_THERE: f32 = 7.0;
 
 impl<'a> Hand<'a, '_> {
     // --- who ---------------------------------------------------------------
@@ -337,6 +339,16 @@ impl<'a> Hand<'a, '_> {
                 let told = if self.named.is_empty() { self.memory.who.as_slice() } else { self.named };
                 let others: Vec<&Unit> = units.iter().copied().filter(|u| !told.contains(&u.id)).collect();
                 if others.is_empty() { units } else { others }
+            }
+            Quality::By(stand) => {
+                let from = center(units.iter().map(|u| u.at)).unwrap_or(self.field.middle());
+                let spot = match *stand {
+                    Stand::Named(i) => Spot::Named(i),
+                    Stand::Place(word) => Spot::Place { word, side: None, far: false },
+                };
+                let walk = self.field.walk_from(from);
+                let Ok(at) = self.spot(&spot, from, &walk, false).map(|w| w.at) else { return Vec::new() };
+                units.into_iter().filter(|u| dist(u.at, at) <= STANDS_THERE).collect()
             }
             q => pick(units, *q, part.count == Some(Count::Exactly(1)), self.field),
         })
@@ -1776,7 +1788,7 @@ fn pick<'a>(units: Vec<&'a Unit>, quality: Quality, one: bool, field: &Field) ->
         Quality::Idle => units.into_iter().filter(|u| !u.busy).collect(),
         Quality::Selected => units.into_iter().filter(|u| u.selected).collect(),
         // Who was told something is for `members` to know.
-        Quality::Other => units,
+        Quality::Other | Quality::By(_) => units,
         Quality::Big => most(units, &|u| u.max_hp),
         Quality::Small => most(units, &|u| -u.max_hp),
         Quality::Fast => most(units, &speed),
@@ -1978,6 +1990,7 @@ fn prey_word(prey: Prey) -> String {
 fn quality_word(q: Quality) -> &'static str {
     match q {
         Quality::Other => "other",
+        Quality::By(_) => "nearby",
         Quality::Hurt => "hurt",
         Quality::Healthy => "healthy",
         Quality::Idle => "idle",

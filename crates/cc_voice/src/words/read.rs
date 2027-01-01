@@ -12,7 +12,7 @@ use cc_core::hero::HeroId;
 
 use super::field::{Field, Side, dist2};
 use super::lexicon::{
-    Crowd, EVERYDAY, Foe, Goods, PlaceWord, Prep, Pronoun, Quality, Row, Verb, Word, split, static_rows,
+    Crowd, EVERYDAY, Foe, Goods, PlaceWord, Prep, Pronoun, Quality, Row, Stand, Verb, Word, split, static_rows,
 };
 use super::talk::{self, Question, Talk};
 use crate::intent::{BuildingKind as Role, UpgradeCategory};
@@ -480,6 +480,12 @@ pub fn read_with(text: &str, field: &Field, names: &Names) -> Reading {
             (tokens[i - 1], tokens[i]) = ("go".into(), "to".into());
         }
     }
+    // "Shut him up before he screams"
+    for i in 2..tokens.len() {
+        if tokens[i - 2] == "shut" && tokens[i] == "up" {
+            (tokens[i - 2], tokens[i]) = ("attack".into(), "please".into());
+        }
+    }
     // "No more nuisances": stop training them.
     for i in 2..tokens.len() {
         if tokens[i - 2] == "no"
@@ -501,7 +507,7 @@ pub fn read_with(text: &str, field: &Field, names: &Names) -> Reading {
     }
     // "Pick her up", "help Patches up" and "stand by Patches".
     for i in 2..tokens.len() {
-        if tokens[i] == "up" && ["pick", "help", "get", "lift"].contains(&&*tokens[i - 2]) {
+        if tokens[i] == "up" && ["pick", "help", "get", "lift", "wake"].contains(&&*tokens[i - 2]) {
             (tokens[i - 2], tokens[i]) = ("help".into(), "please".into());
         }
         let who = best_row(&tokens[i..], names).map(|(_, w)| w);
@@ -586,6 +592,19 @@ fn in_order(mut lexed: Vec<Lex>, names: &Names) -> Vec<Lex> {
         && let Some(end) = lexed[help..].iter().position(|l| l.text == "finish")
     {
         lexed.truncate(help + end);
+    }
+    // "There's a mouse eating the pond, go eat it": the order comes behind.
+    if lexed.first().is_some_and(|l| l.text.starts_with("there"))
+        && let Some(comma) = lexed.iter().position(|l| matches!(l.word, Word::Comma | Word::Stop))
+        && orders(&lexed[comma..])
+    {
+        lexed.drain(..=comma);
+    }
+    // "Shut him up before he screams": why, and no order.
+    if let Some(before) = lexed.iter().position(|l| l.text == "before")
+        && orders(&lexed[..before])
+    {
+        lexed.truncate(before);
     }
     // "Finish those towers" is work and no fight.
     for i in 0..lexed.len() {
@@ -976,7 +995,10 @@ impl Reader<'_> {
         loop {
             match word(i)? {
                 Word::The => noun.definite |= lexed[i].text.starts_with("the"),
-                Word::Filler if touched && matches!(word(i + 1), Some(Word::Quality(_))) => {}
+                // "The two new guys"
+                Word::Filler
+                    if touched
+                        && word(i + 1).is_some_and(|w| is_person(w) || *w == Word::One) => {}
                 Word::Mine => theirs = false,
                 Word::Theirs => theirs = true,
                 Word::Number(n) => {
@@ -1290,9 +1312,15 @@ impl Reader<'_> {
                 Word::Verb(verb) => {
                     parts.verbs.push((*verb, parts.phrases.len()));
                     parts.put |= ["put", "place"].contains(&&*lex.text);
+                    parts.along |= ["take", "bring", "lead", "guide"].contains(&&*lex.text);
                     prep = None;
                 }
                 Word::Unknown => {
+                    // "All hisons" may be a name misheard, and is not all.
+                    let beside_all = i > 0 && lexed[..i].iter().rev().find(|l| l.word != Word::The).is_some_and(|l| {
+                        matches!(l.word, Word::Crowd(Crowd::Everyone)) || l.text == "every"
+                    });
+                    parts.all_who |= beside_all;
                     parts.unknown.push((lex.text.clone(), parts.verbs.is_empty()));
                     prep = None;
                 }
@@ -1355,6 +1383,32 @@ impl Reader<'_> {
         let mut rest: Vec<Phrase> = Vec::new();
         // "Everybody at the monkeys" has no verb; who comes first is told.
         let several = parts.phrases.len() > 1;
+        // "The cats at the north pond go to Lily Pond": who stands there, if
+        // anybody does.
+        if verb.is_some()
+            && let [people, place, ..] = &parts.phrases[..]
+            && verb_at >= 2
+            && people.prep.is_none()
+            && matches!(place.prep, Some(Prep::At | Prep::Near))
+            && let Some(stand) = match place.items[0].head {
+                NounHead::Named(i) => Some(Stand::Named(i)),
+                NounHead::Place(word) => Some(Stand::Place(word)),
+                _ => None,
+            }
+            && let Some(mut named) = self.people(&people.clone())
+        {
+            named.parts.iter_mut().for_each(|p| p.quals.push(Quality::By(stand)));
+            let there = super::act::members(&named, self.field).len();
+            named.parts.iter_mut().for_each(|p| {
+                p.quals.pop();
+            });
+            if there > 0 && there < super::act::members(&named, self.field).len() {
+                parts.phrases.remove(1);
+                parts.phrases[0].items.iter_mut().for_each(|n| n.quals.push(Quality::By(stand)));
+                verb = verb.map(|(v, at)| (v, at - 1));
+            }
+        }
+        let verb_at = verb.map_or(usize::MAX, |(_, at)| at);
         for (i, phrase) in std::mem::take(&mut parts.phrases).into_iter().enumerate() {
             let first = i == 0 && several && phrase.prep.is_none();
             let early = if verb.is_some() { i < verb_at } else { first };
@@ -1426,7 +1480,7 @@ impl Reader<'_> {
                 _ => false,
             };
             // "select all hisons": not all of them.
-            let all = who.as_ref().is_some_and(|w| w.parts.iter().any(|p| p.head == Head::Everyone));
+            let all = parts.all_who && who.as_ref().is_some_and(|w| w.parts.iter().any(|p| p.head == Head::Everyone));
             if vague || all {
                 return Err(Said::Lost { word: Some(word) });
             }
@@ -1569,6 +1623,22 @@ impl Reader<'_> {
                     }
                     Act::Attack(ANY)
                 }
+            }
+            // "Patches, take the rest to Lily Pond", "Kelpie, bring the hissers"
+            Verb::Take | Verb::Send
+                if who.is_some()
+                    && parts.along
+                    && let Some(at) = rest.iter().position(|p| {
+                        p.prep.is_none() && !p.theirs && p.items.iter().all(|n| n.head.is_people() && n.head != NounHead::None)
+                    })
+                    && let Some(more) = self.people(&rest[at].clone())
+                    && !self.only_theirs(&rest[at].clone()) =>
+            {
+                rest.remove(at);
+                if let Some(who) = who.as_mut() {
+                    who.parts.extend(more.parts);
+                }
+                Act::Go(spot(self, rest))
             }
             // "Hissers behind the chonks"
             Verb::Go | Verb::Send
@@ -2186,6 +2256,10 @@ struct Parts {
     always: bool,
     /// "Put a tower there" sends nobody: it builds one.
     put: bool,
+    /// "Patches, take the rest along": Patches goes too.
+    along: bool,
+    /// An unknown word stands right behind "all".
+    all_who: bool,
 }
 
 /// "the two hurt hissers and Kelpie", "to the east pond".

@@ -433,8 +433,8 @@ Mine: Kelpie, King Ringtail, six bandits, two titans, three grease monkeys, one 
 | everybody but the scroungers get to the pit and kick those badgers out | Kelpie, King Ringtail, six bandits, two titans, three grease monkeys and one glitch move to 29,38; *everyone still on the way* | Everyone goes to the South Pit, then attacks the nearest ironhide. |
 | everybody get those armadillos at the back | Kelpie, King Ringtail, six bandits, two titans, three grease monkeys, one glitch and five scroungers attack-move to 17,16 | On it. Everyone attacks the nearest ironhide. This is exciting! For me. Stressful for you. Sorry! |
 | fighters stay by the north heap | Kelpie, King Ringtail, six bandits, two titans, three grease monkeys and one glitch attack-move to 17,13 | Everyone goes to the North Heap and stands there looking large. |
-| these five sneak around and jump the big guns from behind | nothing | Selected ones? Not today. There's Kelpie, King Ringtail, six bandits, two titans, three grease monkeys, one glitch and five scroungers, though! |
-| titan and bandit, sneak round and pick up kelpie | six bandits and two titans move to 22,16; *the bandits and the titans still on the way*; *the bandits and the titans still on the way* | The titans and the bandits go around, south-east, then protect Kelpie. That's practically tactics. |
+| these five sneak around and jump the big guns from behind | two titans move to 22,16; *the titans still on the way* | Sneaky! The titans go the long way round, south-east, then bite. But: Selected ones? Not today. There's Kelpie, King Ringtail, six bandits, two titans, three grease monkeys, one glitch and five scroungers, though! (I skipped "jump".) |
+| titan and bandit, sneak round and pick up kelpie | six bandits and two titans move to 22,16; *the bandits and the titans still on the way*; *the bandits and the titans still on the way* | The titans and the bandits go around, south-east, then protect Kelpie. A plan with parts! I'm so proud. |
 | scroungers, now build three towers up at north heap | build a Tetanus Tower at 17,17; build a Tetanus Tower at 21,13 | Building two tetanus towers. Two scroungers already lost the manual. You said three; it's two: 20 GPU each and 10 left. |
 
 ## act4_m17_long_retreat
@@ -451,4 +451,22 @@ Mine: Kelpie, Jinx, King Ringtail, one ironhide, three scroungers, four bandits,
 | run for it! everyone back to the hollow | Kelpie, Jinx, King Ringtail, one ironhide, four bandits, two titans, three grease monkeys and one wrecker move to 20,18; Kelpie, Jinx, King Ringtail, one ironhide, three scroungers, four bandits, two titans, three grease monkeys and one wrecker move to 16,48 | Everyone goes back and everyone goes to the hollow. |
 | everybody to the bridge, move it | Kelpie, Jinx, King Ringtail, one ironhide, three scroungers, four bandits, two titans, three grease monkeys and one wrecker move to 20,70 | Everyone goes to the bridge. If anybody asks, it was my idea. It was yours. |
 
-269 sentences, 246 of them understood and done or answered.
+## act1_m1_pond_defense
+
+Two more players, one of them on a phone
+
+Mine: Kelpie, Patches, nine hissers, two chonks, 13 nuisances and two mousers. Theirs in sight: four swarmers; out of sight: 3. Places: the North Pond, the East Pond, Lily Pond, the ruins, the north woods, the north-east woods, the east woods, the west woods, the south woods, the west woods, the south woods.
+
+| You type | It becomes | Le Chat says |
+|---|---|---|
+| get on the stone tiles you idiots | nothing | Everyone is listening. And now? Try "hissers go to Lily Pond". |
+| all of you bite the boss in the ankles | Kelpie, Patches, nine hissers, two chonks, 13 nuisances and two mousers attack the swarmer at 13,18 | Whichever swarmer looks most in charge. Yes. Everyone will have a word. (I skipped "ankles".) |
+| the two new guys guard the north pond | one nuisance and one mouser attack-move to 14,11 | One nuisance and one mouser guard the North Pond. The fish have been informed. |
+| everybody rip that mouse general to pieces | Kelpie, Patches, nine hissers, two chonks, 13 nuisances and two mousers attack-move to 13,18 | 28 of us, four of them. I like our number better. It's bigger. |
+| theres a mouse eating the north pond, go eat it | Kelpie, Patches, nine hissers, two chonks, 13 nuisances and two mousers attack-move to 13,18 | Everyone charges! Faster, too, because you yelled. |
+| shut him up before he screams | Kelpie, Patches, nine hissers, two chonks, 13 nuisances and two mousers attack-move to 13,18 | Still attacking! More, though. Everyone at the nearest swarmer. |
+| everybody get back to patches and wake him up | Kelpie, Patches, nine hissers, two chonks, 13 nuisances and two mousers move to 9,20; *everyone still on the way* | Everyone goes to Patches, then holds. That's practically tactics. |
+| patches, take the rest to lily pond | Kelpie, Patches, nine hissers, two chonks, 13 nuisances and two mousers move to 13,26 | Paws in motion! Everyone goes to Lily Pond. |
+| cats at north pond go to lily pond too | Kelpie, Patches, nine hissers, two chonks, 13 nuisances and two mousers move to 13,26 | Everyone goes to Lily Pond. Nobody has to get wet. I promised. |
+
+278 sentences, 255 of them understood and done or answered.

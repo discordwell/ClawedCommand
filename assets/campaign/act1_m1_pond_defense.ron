@@ -469,9 +469,12 @@
             id: "won",
             condition: All([TriggerFired("push"), WaveEliminated("marshal"), WaveEliminated("push_east"), WaveEliminated("push_north")]),
             actions: [
-                If(when: All([BuildingAt((x: 14, y: 9)), BuildingAt((x: 25, y: 16)), BuildingAt((x: 13, y: 27))]), then: [CompleteObjective("all_three")]),
                 CompleteObjective("hold_the_ponds"),
-                ShowDialogue([19, 20, 21, 22]),
+                If(
+                    when: All([BuildingAt((x: 14, y: 9)), BuildingAt((x: 25, y: 16)), BuildingAt((x: 13, y: 27))]),
+                    then: [CompleteObjective("all_three"), ShowDialogue([19, 20, 21, 22])],
+                    otherwise: [ShowDialogue([19, 26, 21, 22])],
+                ),
             ],
             once: true,
         ),
@@ -543,12 +546,14 @@
         (speaker: "Kelpie", text: "Patches got scratched.", voice_style: Normal),
         (speaker: "Felix Nine", text: "Patches always gets scratched. Good work, otter.", voice_style: Normal),
         // 23: a pond is lost
-        (speaker: "Patches", text: "The North Pond is gone. Two left.", voice_style: Normal),
-        (speaker: "Patches", text: "They have the East Pond. Leave it, hold the others!", voice_style: Shout),
+        (speaker: "Patches", text: "The North Pond is gone. Leave it, hold what is left!", voice_style: Normal),
+        (speaker: "Patches", text: "They have the East Pond!", voice_style: Shout),
         (speaker: "Le Chat", text: "Lily Pond is gone! The fish are fine. The fish were never on our side.", voice_style: AiVoice),
+        // 26: held, but not all
+        (speaker: "Felix Nine", text: "You kept a pond. I have seen worse. Casualties?", voice_style: Normal),
     ],
     briefing_text: "Three fish ponds feed the cats. The Clawed raid them: mice, in numbers. Hold the ponds, and Felix lets you stay.",
-    debrief_text: "The ponds are safe. Fish return to the surface. Felix does a slightly less disapproving version of his normal face.",
+    debrief_text: "The raids are over. Fish return to the surface. Felix does a slightly less disapproving version of his normal face.",
     failure_text: "Three ponds are too many for one army. When two are hit at once, send half to each.",
     next_mission: Fixed("act1_m2_dead_drop"),
 )
