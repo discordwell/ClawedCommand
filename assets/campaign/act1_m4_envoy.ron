@@ -445,7 +445,7 @@
         (speaker: "Ironjaw", text: "The Wardenmother expected a cat.", voice_style: Normal),
         (speaker: "Le Chat", text: "You're doing great! Also, Felix is scared of you. He's right to be.", voice_style: AiVoice),
     ],
-    briefing_text: "The Seekers of the Deep sent four words: \"Send someone. We'll talk.\" Felix sends you. Bring Kelpie to the stone pillar on their border.",
+    briefing_text: "The Seekers of the Deep want to talk. Their whole letter: \"Send someone. We'll talk.\" Felix sends you. Bring Kelpie to the stone pillar on their border.",
     debrief_text: "The mountain opens. The Wardenmother expected a cat.",
     failure_text: "Stay together, and let the Chonk go first. Only Kelpie has to reach the pillar.",
     next_mission: Fixed("act2_m5_false_front"),
