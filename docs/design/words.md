@@ -140,7 +140,7 @@ Mine: Kelpie, Patches, three mousers, four hissers and two chonks. Theirs in sig
 | climb the ridge | Kelpie, Patches, three mousers, four hissers and two chonks move to 36,11 | And now to the ridge! I love a tour. Everyone is walking. |
 | hide | Kelpie, Patches, three mousers, four hissers and two chonks move to 8,14 | Everyone goes to the north woods and becomes a bush. |
 | run home | Kelpie, Patches, three mousers, four hissers and two chonks move to 8,10 | Walking is just slow winning. Everyone goes to the stream. |
-| kill the sentry | Kelpie, Patches, three mousers, four hissers and two chonks attack-move to 9,29 | Eleven of us, one of them. I like our number better. It's bigger. |
+| kill the sentry | Kelpie, Patches, three mousers, four hissers and two chonks attack-move to 10,30 | Eleven of us, one of them. I like our number better. It's bigger. |
 
 ## act1_m3_counter_raid
 

@@ -283,8 +283,14 @@ pub fn update_pause_menu(
 pub fn hud_visibility(
     campaign: Res<CampaignState>,
     narrow: Option<Res<super::kit::Narrow>>,
+    scene: Option<Res<super::letterbox::InScene>>,
     mut hud: Query<
-        (&mut Node, Has<MinimapNode>, Has<super::unit_panel::UnitPanelRoot>),
+        (
+            &mut Node,
+            Has<MinimapNode>,
+            Has<super::unit_panel::UnitPanelRoot>,
+            Has<super::dialogue::DialogueRoot>,
+        ),
         Or<(
             With<super::resource_bar::ResourceBarRoot>,
             With<super::unit_panel::UnitPanelRoot>,
@@ -317,8 +323,10 @@ pub fn hud_visibility(
     // On a phone the panel of the selected units takes the whole width, and the
     // small map makes room for it.
     let narrow = narrow.is_some_and(|n| n.0);
-    for (mut node, small_map, unit_panel) in hud.iter_mut() {
-        let display = if small_map && narrow { Display::None } else { display };
+    let scene = scene.is_some_and(|s| s.0);
+    for (mut node, small_map, unit_panel, talk) in hud.iter_mut() {
+        let away = small_map && narrow || scene && !talk;
+        let display = if away { Display::None } else { display };
         if node.display != display {
             node.display = display;
         }
