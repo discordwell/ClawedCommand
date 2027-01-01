@@ -137,6 +137,7 @@ impl Plugin for UiPlugin {
                     crate::stage_view::draw_loads,
                     crate::stage_view::light_the_stage,
                 ),
+                (crate::yard_view::draw_voices, crate::yard_view::show_blasts),
                 (
                     crate::water_view::draw_waterlines,
                     crate::water_view::sink_figures,

@@ -21,7 +21,7 @@
 //! `--map=60` draws the map with everybody on it every 60 seconds.
 //! In a mission with a base its workers fetch, build and train what the goal line
 //! asks for, as soon as there is scrap for it, and its fighters go where an enemy
-//! is near a house.
+//! is near a house. Told to "pull out" of a yard, they wait until five are in.
 //! `--split`: where a hint speaks of a half, only every other one goes, and the
 //! rest stands until a hint calls for everybody. Where a hint speaks of one bird
 //! or says to pick three, so many go and stay there.
@@ -346,6 +346,18 @@ fn run_the_base(app: &mut App, mine: Vec<Unit>, log: bool, tick: u64) -> Vec<Uni
             }
             _ => {}
         }
+    }
+    // Told to hold a yard and then to walk out of it, they walk out when five are in.
+    let yard = step.filter(|s| s.hint.contains("pull out")).and_then(|s| s.mark());
+    if let Some(GuideMark::Pos(yard)) = yard {
+        let inside = units(app, false).iter().filter(|f| apart(f.at, yard) <= 6).count();
+        let unit_ids = fighters.iter().map(|u| u.id).collect();
+        let command = match inside {
+            0..5 => GameCommand::AttackMove { unit_ids, target: yard },
+            _ => GameCommand::Move { unit_ids, target: base },
+        };
+        app.world_mut().resource_mut::<CommandQueue>().push_sourced(Some(0), CommandSource::PlayerInput, command);
+        return Vec::new();
     }
     // Somebody is at the door. Whom the goal line points at comes first.
     let mut foes = units(app, false);

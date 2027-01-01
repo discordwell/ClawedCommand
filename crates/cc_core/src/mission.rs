@@ -910,7 +910,7 @@ pub enum TriggerAction {
         positions: Vec<GridPos>,
         terrain: TerrainType,
     },
-    /// Deal damage to all units in an area.
+    /// Blow something up: damage to everybody in an area, and to houses.
     AreaDamage {
         center: GridPos,
         radius: u32,
@@ -998,6 +998,19 @@ pub enum TriggerAction {
     /// Keep what the player has built, under a name, for a later mission
     /// (`MissionDefinition::base`). What was kept under it before is forgotten.
     RememberBase(String),
+    /// Kelpie lets one of the voices through, for so many ticks.
+    Channel { voice: Voice, ticks: u32 },
+}
+
+/// Whom Kelpie can let through (`TriggerAction::Channel`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Voice {
+    /// The player's people are quicker and strike harder.
+    LeChat,
+    /// Blows do the player's people a third less harm.
+    Deepseek,
+    /// The enemies chase ghosts, at half their pace.
+    Gemineye,
 }
 
 impl TriggerAction {
@@ -1255,6 +1268,7 @@ impl MissionDefinition {
                     TriggerAction::SetFlag(_)
                     | TriggerAction::Glitter(_)
                     | TriggerAction::RememberBase(_)
+                    | TriggerAction::Channel { .. }
                     | TriggerAction::CaveIn { .. }
                     | TriggerAction::Flood { .. }
                     | TriggerAction::ChangeSide { who: Who::Hero(_), .. }

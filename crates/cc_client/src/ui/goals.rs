@@ -15,7 +15,7 @@ use cc_core::building_stats::building_stats;
 use cc_core::components::{Backdrop, Dead, Downed, HeroIdentity, Owner, Position, UnitType, WaveMember};
 use cc_core::coords::WorldPos;
 use cc_core::hero::hero_data;
-use cc_core::mission::{GuideMark, MissionDefinition, ObjectiveCondition, TriggerCondition};
+use cc_core::mission::{CmpOp, GuideMark, MissionDefinition, ObjectiveCondition, TriggerCondition};
 use cc_core::mutator::is_dream_mission;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::campaign::wave_spawner::WaveTracker;
@@ -278,6 +278,11 @@ impl Field<'_, '_> {
             }
             TriggerCondition::Has { kinds, at_least } if *at_least > 1 => {
                 Some(format!("{}/{at_least}", self.base.has(kinds).min(*at_least)))
+            }
+            TriggerCondition::Counter { name, op: CmpOp::Ge, value } if *value > 1 => {
+                let now = campaign.counters.get(name).copied().unwrap_or(0).min(*value);
+                // What is counted up to a hundred is a share of the whole.
+                Some(if *value == 100 { format!("{now}%") } else { format!("{now}/{value}") })
             }
             TriggerCondition::Working(n) if *n > 1 => {
                 Some(format!("{}/{n}", self.base.working().min(*n)))

@@ -6,6 +6,7 @@ pub mod junk;
 pub mod levers;
 pub mod mutator_state;
 pub mod mutator_systems;
+pub mod polyglot;
 pub mod script_store;
 pub mod sides;
 pub mod state;
@@ -39,6 +40,7 @@ impl Plugin for CampaignPlugin {
             .add_message::<contacts::ContactFaded>()
             .add_message::<thief::GlitterGone>()
             .add_message::<yard::Salvaged>()
+            .add_message::<polyglot::Blast>()
             .add_message::<state::TimeLimitWarningEvent>()
             .add_message::<state::MissionFailedEvent>()
             .add_message::<state::MissionVictoryEvent>()
@@ -63,7 +65,7 @@ impl Plugin for CampaignPlugin {
             .add_systems(
                 FixedUpdate,
                 (
-                    yard::remember_base_system,
+                    (polyglot::channel_system, polyglot::blast_system, yard::remember_base_system).chain(),
                     yard::back_to_work_system,
                     yard::sturdy_system,
                     yard::mend_system,

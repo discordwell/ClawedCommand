@@ -266,7 +266,7 @@
             wave_id: "zip",
             trigger: Immediate,
             units: [
-                (kind: PatchPossum, position: (x: 32, y: 40), player_id: 0),
+                (kind: PatchPossum, position: (x: 32, y: 40), player_id: 0, look: Some(As(GlitchRat))),
             ],
             ai_behavior: Backdrop,
         ),

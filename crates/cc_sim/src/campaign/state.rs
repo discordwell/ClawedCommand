@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use cc_core::components::{Backdrop, Dead, HeroIdentity, Owner, Position, UnitType};
 use cc_core::coords::GridPos;
 use cc_core::hero::hero_data;
-use cc_core::mission::{Errand, MissionDefinition, ObjectiveCondition, TriggerAction, Who};
+use cc_core::mission::{Errand, MissionDefinition, ObjectiveCondition, TriggerAction, Who, Voice};
 
 use crate::resources::SimClock;
 
@@ -186,6 +186,10 @@ pub struct CampaignState {
     pub floods: Vec<super::water::Flood>,
     /// `RememberBase` of this tick's triggers.
     pub base_to_remember: Option<String>,
+    /// `Channel`s of this tick's triggers, and for how many ticks.
+    pub channels: Vec<(Voice, u32)>,
+    /// `AreaDamage` of this tick's triggers.
+    pub blasts: Vec<TriggerAction>,
     /// Status of each objective in the current mission.
     pub objective_status: Vec<ObjectiveStatus>,
     /// Current campaign phase.
@@ -226,6 +230,8 @@ impl Default for CampaignState {
             stage_orders: Vec::new(),
             floods: Vec::new(),
             base_to_remember: None,
+            channels: Vec::new(),
+            blasts: Vec::new(),
             objective_status: Vec::new(),
             phase: CampaignPhase::Inactive,
             spawned_waves: HashSet::new(),
@@ -274,6 +280,8 @@ impl CampaignState {
         self.stage_orders.clear();
         self.floods.clear();
         self.base_to_remember = None;
+        self.channels.clear();
+        self.blasts.clear();
         self.flags.clear();
         self.counters.clear();
         self.spawned_waves.clear();

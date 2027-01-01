@@ -1234,8 +1234,9 @@ impl ExploreRuntime {
             TriggerAction::CaveIn { .. }
             | TriggerAction::Flood { .. }
             | TriggerAction::ChangeSide { .. }
+            | TriggerAction::Channel { .. }
             | TriggerAction::RememberBase(_) => {
-                self.errors.push("CaveIn, Flood, ChangeSide and RememberBase work in mission triggers only".into());
+                self.errors.push("CaveIn, Flood, ChangeSide, Channel and RememberBase work in mission triggers only".into());
             }
             TriggerAction::SendWave { .. } => {
                 self.errors.push("SendWave works in mission triggers only".into());
