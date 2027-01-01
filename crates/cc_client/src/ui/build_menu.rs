@@ -18,7 +18,8 @@ pub fn spawn_placement_hint(mut commands: Commands) {
         TextShadow::default(),
         Node {
             position_type: PositionType::Absolute,
-            top: Val::Px(44.0),
+            // Over the panel of the worker: the goal line has the top.
+            bottom: Val::Px(196.0),
             left: Val::Px(0.0),
             right: Val::Px(0.0),
             ..default()

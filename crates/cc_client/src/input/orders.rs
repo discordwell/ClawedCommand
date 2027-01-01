@@ -16,7 +16,9 @@ use cc_core::components::{
 use cc_core::unit_stats::base_stats;
 use cc_core::upgrade_stats::upgrade_stats;
 use cc_sim::ai::fsm::faction_map;
+use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::resources::{CommandQueue, PlayerResourceState, PlayerResources};
+use cc_voice::words::act::faction_of;
 
 use super::InputMode;
 use crate::LOCAL_PLAYER;
@@ -75,9 +77,9 @@ impl Order {
         self
     }
 
-    fn priced(mut self, price: Price, purse: Option<&PlayerResourceState>) -> Self {
-        self.note = price.to_string();
-        if let Some(missing) = purse.and_then(|p| price.missing(p)) {
+    fn priced(mut self, price: Price, purse: Option<&PlayerResourceState>, side: Faction) -> Self {
+        self.note = price.written(side);
+        if let Some(missing) = purse.and_then(|p| price.missing(p, side)) {
             self.ready = Ready::No;
             self.note = missing;
         }
@@ -102,27 +104,27 @@ struct Price {
 }
 
 impl Price {
-    fn missing(self, purse: &PlayerResourceState) -> Option<String> {
+    fn missing(self, purse: &PlayerResourceState, side: Faction) -> Option<String> {
         if purse.food < self.food {
-            Some(format!("{} food short", self.food - purse.food))
+            Some(format!("{} {} short", self.food - purse.food, food_word(side)))
         } else if purse.gpu_cores < self.gpu {
             Some(format!("{} GPU short", self.gpu - purse.gpu_cores))
         } else if self.supply > 0 && purse.supply + self.supply > purse.supply_cap {
-            Some("no room, build a Litter Box".into())
+            Some(format!("no room, build a {}", faction_map(side).supply.display_name()))
         } else {
             None
         }
     }
+
+    fn written(self, side: Faction) -> String {
+        let food = format!("{} {}", self.food, food_word(side));
+        if self.gpu > 0 { format!("{food} {} GPU", self.gpu) } else { food }
+    }
 }
 
-impl std::fmt::Display for Price {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} food", self.food)?;
-        if self.gpu > 0 {
-            write!(f, " {} GPU", self.gpu)?;
-        }
-        Ok(())
-    }
+/// What a side calls what its workers bring home. The raccoons eat none of it.
+pub fn food_word(side: Faction) -> &'static str {
+    if side == Faction::Llama { "scrap" } else { "food" }
 }
 
 /// The orders on offer this frame.
@@ -194,8 +196,16 @@ pub fn update_order_card(
     units: Query<(&UnitType, &Owner, Option<&AbilitySlots>), With<Selected>>,
     everybody: Query<(&UnitType, &Owner), Without<Dead>>,
     buildings: Query<SelectedBuilding, (With<Selected>, Without<UnderConstruction>)>,
+    campaign: Option<Res<CampaignState>>,
     mut card: ResMut<OrderCard>,
 ) {
+    // A mission may say what can be built in it, and only that trains then.
+    let builds: &[BuildingKind] = campaign
+        .as_ref()
+        .filter(|c| c.phase == CampaignPhase::InMission)
+        .and_then(|c| c.current_mission.as_ref())
+        .map_or(&[], |m| &m.builds);
+    let offered = |kind: BuildingKind| builds.is_empty() || builds.contains(&kind);
     let purse = resources
         .as_ref()
         .and_then(|r| r.players.get(LOCAL_PLAYER as usize));
@@ -206,10 +216,11 @@ pub fn update_order_card(
         .find(|(u, o)| o.player_id == LOCAL_PLAYER && u.kind.is_worker())
         .map(|(u, _)| u.kind);
     if let (InputMode::BuildMenu, Some(worker)) = (*mode, worker) {
-        for (key, kind) in build_keys(worker) {
+        let side = faction_of(worker).unwrap_or(Faction::CatGpt);
+        for (key, kind) in build_keys(worker).into_iter().filter(|(_, kind)| offered(*kind)) {
             let stats = building_stats(kind);
             let price = Price { food: stats.food_cost, gpu: stats.gpu_cost, supply: 0 };
-            orders.push(Order::new(key, kind.display_name(), Does::Place(kind)).priced(price, purse));
+            orders.push(Order::new(key, kind.display_name(), Does::Place(kind)).priced(price, purse, side));
         }
         orders.push(Order::new(KeyCode::Escape, "Back", Does::CloseBuildMenu));
     } else if let Some((first, _, slots)) = mine.next() {
@@ -251,6 +262,7 @@ pub fn update_order_card(
     } else if let Some(building) = buildings
         .iter()
         .find(|(_, _, owner, ..)| owner.player_id == LOCAL_PLAYER)
+        .filter(|(_, b, ..)| offered(b.kind) || building_stats(b.kind).build_time == 0)
     {
         building_orders(building, purse, &mut orders);
         if worker.is_some() {
@@ -268,6 +280,11 @@ fn building_orders(
     purse: Option<&PlayerResourceState>,
     orders: &mut Vec<Order>,
 ) {
+    let side = building_stats(building.kind)
+        .can_produce
+        .iter()
+        .find_map(|kind| faction_of(*kind))
+        .unwrap_or(Faction::CatGpt);
     let known = |upgrade| purse.is_some_and(|p| p.completed_upgrades.contains(&upgrade));
     if producer.is_some() {
         for (key, kind) in TRAIN_KEYS.into_iter().zip(building_stats(building.kind).can_produce) {
@@ -278,7 +295,7 @@ fn building_orders(
                 supply: stats.supply_cost,
             };
             let label = Who::Kind(*kind).name();
-            let mut order = Order::new(key, label, Does::Train(entity, *kind)).priced(price, purse);
+            let mut order = Order::new(key, label, Does::Train(entity, *kind)).priced(price, purse, side);
             let needs = match kind {
                 UnitKind::Catnapper => Some((UpgradeType::SiegeTraining, "needs siege training")),
                 UnitKind::MechCommander => {
@@ -305,7 +322,7 @@ fn building_orders(
             let stats = upgrade_stats(upgrade);
             let price = Price { food: stats.food_cost, gpu: stats.gpu_cost, supply: 0 };
             let mut order =
-                Order::new(key, label, Does::Research(entity, upgrade)).priced(price, purse);
+                Order::new(key, label, Does::Research(entity, upgrade)).priced(price, purse, side);
             if busy {
                 order.note = "queued after this one".into();
             }

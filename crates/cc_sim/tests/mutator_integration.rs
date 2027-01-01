@@ -92,6 +92,7 @@ fn mission_with_mutators(mutators: Vec<MissionMutator>) -> MissionDefinition {
                 position: GridPos::new(0, 0),
                 mission_critical: true,
                 player_id: 0,
+                rides: None,
             }],
             units: vec![],
             buildings: vec![],

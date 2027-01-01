@@ -97,6 +97,7 @@ fn build_scene_1() -> MissionDefinition {
             armed: false,
             bars: false,
             lever: None,
+            spare: false,
             door: None,
         },
         BuildingSpawn {
@@ -108,6 +109,7 @@ fn build_scene_1() -> MissionDefinition {
             armed: false,
             bars: false,
             lever: None,
+            spare: false,
             door: None,
         },
         BuildingSpawn {
@@ -119,6 +121,7 @@ fn build_scene_1() -> MissionDefinition {
             armed: false,
             bars: false,
             lever: None,
+            spare: false,
             door: None,
         },
         BuildingSpawn {
@@ -130,6 +133,7 @@ fn build_scene_1() -> MissionDefinition {
             armed: false,
             bars: false,
             lever: None,
+            spare: false,
             door: None,
         },
     ];
@@ -320,6 +324,7 @@ fn build_scene_2() -> MissionDefinition {
             armed: false,
             bars: false,
             lever: None,
+            spare: false,
             door: None,
         },
         BuildingSpawn {
@@ -331,6 +336,7 @@ fn build_scene_2() -> MissionDefinition {
             armed: false,
             bars: false,
             lever: None,
+            spare: false,
             door: None,
         },
         BuildingSpawn {
@@ -342,6 +348,7 @@ fn build_scene_2() -> MissionDefinition {
             armed: false,
             bars: false,
             lever: None,
+            spare: false,
             door: None,
         },
         BuildingSpawn {
@@ -353,6 +360,7 @@ fn build_scene_2() -> MissionDefinition {
             armed: false,
             bars: false,
             lever: None,
+            spare: false,
             door: None,
         },
         BuildingSpawn {
@@ -364,6 +372,7 @@ fn build_scene_2() -> MissionDefinition {
             armed: false,
             bars: false,
             lever: None,
+            spare: false,
             door: None,
         },
     ];
@@ -553,6 +562,7 @@ fn build_scene_3() -> MissionDefinition {
             armed: false,
             bars: false,
             lever: None,
+            spare: false,
             door: None,
         },
         BuildingSpawn {
@@ -564,6 +574,7 @@ fn build_scene_3() -> MissionDefinition {
             armed: false,
             bars: false,
             lever: None,
+            spare: false,
             door: None,
         },
         BuildingSpawn {
@@ -575,6 +586,7 @@ fn build_scene_3() -> MissionDefinition {
             armed: false,
             bars: false,
             lever: None,
+            spare: false,
             door: None,
         },
         BuildingSpawn {
@@ -586,6 +598,7 @@ fn build_scene_3() -> MissionDefinition {
             armed: false,
             bars: false,
             lever: None,
+            spare: false,
             door: None,
         },
     ];

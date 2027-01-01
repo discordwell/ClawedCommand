@@ -72,6 +72,7 @@ impl Plugin for RenderPlugin {
                     units::sync_unit_sprites,
                     units::spawn_unit_visuals,
                     buildings::spawn_building_visuals,
+                    resource_nodes::draw_deposits,
                     buildings::sync_building_sprites,
                     buildings::render_placement_preview,
                     (death::begin_death, death::fall_apart)

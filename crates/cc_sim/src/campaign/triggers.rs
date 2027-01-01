@@ -16,6 +16,7 @@ use super::state::{
     CampaignPhase, CampaignState, MissionResult, Talk, WaveOrder, count_hostile_units,
 };
 use super::wave_spawner::WaveTracker;
+use super::yard::Base;
 
 /// How dialogue lines are shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +73,7 @@ pub struct Facts<'w, 's> {
     buildings: Query<'w, 's, (&'static Position, &'static Health), (With<Building>, Without<Dead>)>,
     waves: Res<'w, WaveTracker>,
     members: Query<'w, 's, (&'static WaveMember, &'static Position, &'static Health), Without<Dead>>,
+    base: Base<'w, 's>,
 }
 
 impl Facts<'_, '_> {
@@ -234,6 +236,9 @@ impl ActionSink<'_> {
                 | TriggerAction::DazeWave { .. }
                 | TriggerAction::GrowWave { .. }
                 | TriggerAction::Load { .. } => self.campaign.stage_orders.push(action.clone()),
+                TriggerAction::RememberBase(name) => {
+                    self.campaign.base_to_remember = Some(name.clone());
+                }
                 TriggerAction::CompleteObjective(obj_id) => {
                     self.objectives.push(obj_id.clone());
                 }
@@ -404,6 +409,11 @@ fn holds(condition: &TriggerCondition, campaign: &CampaignState, facts: &Facts) 
             let mut left = facts.members.iter().filter(|(member, ..)| member.wave_id == *wave).peekable();
             came && (left.peek().is_none() || left.any(|(.., health)| below(health, *percentage)))
         }
+        TriggerCondition::Built { kind, near, radius, at_least, begun } => {
+            facts.base.built(*kind, *near, *radius, *begun) >= *at_least
+        }
+        TriggerCondition::Has { kinds, at_least } => facts.base.has(kinds) >= *at_least,
+        TriggerCondition::Working(at_least) => facts.base.working() >= *at_least,
     }
 }
 

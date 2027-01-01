@@ -83,6 +83,7 @@ impl Plugin for UiPlugin {
                 Update,
                 (
                     resource_bar::update_resource_bar,
+                    resource_bar::picture_the_food,
                     build_menu::update_placement_hint,
                     unit_panel::update_unit_panel,
                     unit_panel::update_order_buttons,
