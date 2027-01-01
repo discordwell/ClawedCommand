@@ -918,8 +918,13 @@ pub enum TriggerAction {
     /// A wave stands dazed for so many ticks.
     DazeWave { wave: String, ticks: u32 },
     /// A wave gets stronger and larger: so many percent more health and damage
-    /// than it came with.
-    GrowWave { wave: String, percent: u32 },
+    /// than it came with, and `tougher` percent more health on top of that.
+    GrowWave {
+        wave: String,
+        percent: u32,
+        #[serde(default)]
+        tougher: u32,
+    },
     /// A wave carries something, seen over its heads: a picture of
     /// `assets/sprites/scenery`. `None`: it has put it down.
     Load { wave: String, picture: Option<String> },

@@ -46,6 +46,12 @@ const HIDDEN_RADIUS: i32 = 1;
 /// A group never goes slower than this (tiles a tick), so that one Chonk does
 /// not make a march of every walk.
 const SLOWEST_PACE: f32 = 0.11;
+/// A hero with less health than this goes into a fight behind the others, when
+/// there are so many of them: a little slower, and last into the charge.
+const FRAIL: f32 = 250.0;
+const COVER: usize = 4;
+const BEHIND: f32 = 0.85;
+const LAST_STEP: i32 = 2;
 /// So near to its target (tiles) a group breaks step and charges.
 const CHARGE_RADIUS: i32 = 4;
 /// So many are sent at one picked enemy that this many blows of each fell it.
@@ -496,8 +502,10 @@ pub fn spread_orders_system(
     // end up at the next.
     targets: Query<(&Position, &Health), Without<Building>>,
     swimmers: Query<(), With<Swims>>,
+    heroes: Query<&Health, With<HeroIdentity>>,
 ) {
     let entity = |id: &EntityId| Entity::from_bits(id.0);
+    let frail = |id: &EntityId| heroes.get(entity(id)).is_ok_and(|h| h.max < Fixed::from_num(FRAIL));
     for mut order in std::mem::take(&mut queue.commands) {
         let all_swim = order
             .command
@@ -522,6 +530,8 @@ pub fn spread_orders_system(
             }
             _ => None,
         };
+        let to_a_fight = matches!(order.command, GameCommand::AttackMove { .. } | GameCommand::Attack { .. });
+        let covered = to_a_fight && ids.iter().filter(|id| !frail(id)).count() >= COVER;
         if !matches!(order.command, GameCommand::Select { .. }) {
             for id in &ids {
                 let Ok(mut unit) = commands.get_entity(entity(id)) else {
@@ -529,8 +539,9 @@ pub fn spread_orders_system(
                 };
                 unit.remove::<Post>();
                 match pace {
-                    Some(pace) => unit.insert(GroupPace(pace)),
-                    None => unit.remove::<GroupPace>(),
+                    Some(pace) if covered && frail(id) => unit.insert((GroupPace(pace * Fixed::from_num(BEHIND)), Behind)),
+                    Some(pace) => unit.insert(GroupPace(pace)).remove::<Behind>(),
+                    None => unit.remove::<(GroupPace, Behind)>(),
                 };
                 // Who swims stays with those who cannot, or they meet the enemy alone.
                 if pace.is_some() && !all_swim && swimmers.contains(entity(id)) {
@@ -597,21 +608,26 @@ pub fn spread_orders_system(
     }
 }
 
+/// Goes into the fight behind the others.
+#[derive(Component)]
+pub struct Behind;
+
 /// A group breaks up when it is near its target or its way is done.
 pub fn break_step_system(
     mut commands: Commands,
     marching: Query<
-        (Entity, &Position, Option<&AttackTarget>, Has<MoveTarget>),
+        (Entity, &Position, Option<&AttackTarget>, Has<MoveTarget>, Has<Behind>),
         With<GroupPace>,
     >,
     positions: Query<&Position>,
 ) {
-    for (unit, pos, target, moving) in marching.iter() {
+    for (unit, pos, target, moving, behind) in marching.iter() {
+        let charge = if behind { LAST_STEP } else { CHARGE_RADIUS };
         let there = target
             .and_then(|t| positions.get(Entity::from_bits(t.target.0)).ok())
-            .map(|p| pos.world.distance_squared(p.world) <= square(CHARGE_RADIUS));
+            .map(|p| pos.world.distance_squared(p.world) <= square(charge));
         if there.unwrap_or(!moving) {
-            commands.entity(unit).remove::<GroupPace>();
+            commands.entity(unit).remove::<(GroupPace, Behind)>();
         }
     }
 }

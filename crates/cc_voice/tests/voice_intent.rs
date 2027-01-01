@@ -1428,3 +1428,39 @@ fn a_hero_of_the_other_side_can_be_walked_up_to_and_glitter_is_for_magpies() {
     assert_eq!((&unit_ids[..], *target), (&[id(magpie)][..], GridPos::new(12, 14)));
     assert!(!unit_ids.contains(&id(crow)));
 }
+
+/// Regression: the hint was to send a hero who lay on the ground, and a walk
+/// over to that hero, which gets them up again, was not understood. And
+/// "everybody go" took Ironjaw along, who stays behind in the story.
+#[test]
+fn who_has_fallen_or_only_watches_gets_no_orders_but_can_be_walked_up_to() {
+    use cc_core::hero::HeroId;
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(32, 32));
+    let frog = spawn_owned_unit(&mut world, GridPos::new(10, 10), 0, UnitKind::Gulper);
+    let kelpie = spawn_owned_unit(&mut world, GridPos::new(16, 10), 0, UnitKind::Nuisance);
+    world.entity_mut(kelpie).insert((
+        HeroIdentity { hero_id: HeroId::Kelpie, mission_critical: true },
+        Downed { help_needed: 20 },
+    ));
+    let ironjaw = spawn_owned_unit(&mut world, GridPos::new(20, 10), 0, UnitKind::Ironhide);
+    world.entity_mut(ironjaw).insert((
+        HeroIdentity { hero_id: HeroId::Ironjaw, mission_critical: false },
+        Backdrop,
+    ));
+    let mut order = |text: &str| {
+        world.resource_mut::<Messages<VoiceCommandEvent>>().write(VoiceCommandEvent::typed(text));
+        tick(&mut world, &mut schedule);
+        drain_commands(&mut world)
+    };
+    assert!(order("Kelpie, go north").is_empty());
+    let all = order("everybody go north");
+    assert_eq!(all[0].unit_ids(), Some(&vec![id(frog)]), "{all:?}");
+    assert!(order("Ironjaw, come here").is_empty());
+    for words in ["go to Kelpie", "protect Kelpie", "stay with Kelpie"] {
+        let walk = order(words);
+        assert!(
+            matches!(&walk[..], [GameCommand::Move { target, .. }] if *target == GridPos::new(16, 10)),
+            "{words}: {walk:?}"
+        );
+    }
+}

@@ -222,3 +222,12 @@ everybody smash the barricade at the south gate
 attack the barricade
 birds to the north gate
 break down the barrier
+# act5_m1_grotto_assembly: Three halls and a wheel in each
+get everyone to the wheel at the shell hall and wait there
+one frog, turn the shell wheel right now
+one frog to each wheel
+everyone who can still walk, defend the machine
+everybody attack the mice
+everybody up, get them!
+# act5_m2_convergence, step 5: The goal says to make some noise
+Kelpie, make some noise at the heron stones

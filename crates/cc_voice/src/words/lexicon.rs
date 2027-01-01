@@ -215,7 +215,7 @@ const VERBS: Rows<Verb> = &[
         "get to", "go over", "move over", "head over", "relocate", "push", "push on", "push up",
         "press on", "sprint", "step", "fly", "go up", "go down", "move up", "move down", "crawl",
         "head out", "set off", "move out", "roll out", "get going", "get moving", "position yourselves",
-        "position", "occupy", "stand", "visit", "climb", "climb up",
+        "position", "occupy", "stand", "visit", "climb", "climb up", "turn", "spin",
     ]),
     (Verb::Come, &["come", "come over", "get over", "return to me", "gather round", "get your tails over"]),
     (Verb::Send, &["send", "bring", "pull", "draw", "haul", "lead", "escort to", "dispatch", "deploy", "put", "place", "drag", "steer", "guide"]),
@@ -295,7 +295,7 @@ const VERBS: Rows<Verb> = &[
 
 const CROWDS: Rows<Crowd> = &[
     (Crowd::Everyone, &[
-        "all", "everyone", "everybody", "all units", "all of you", "all of us", "guys", "you guys", "troops",
+        "all", "everyone", "everybody", "everybody up", "everyone up", "all up", "all units", "all of you", "all of us", "guys", "you guys", "troops",
         "team", "squad", "gang", "kitties", "kittens", "folks", "people", "you all", "yall", "all yall",
         "boys", "girls", "lads", "ladies", "units", "friends", "my friends", "whole army", "entire army",
         "whole team", "whole gang", "whole squad", "crew", "gentlecats", "comrades", "everycat", "both of you",
@@ -522,7 +522,8 @@ const LITTLE: &[(Word, &[&str])] = &[
     (Word::Always, &["keep", "always", "constantly", "nonstop", "non stop", "forever", "from now on", "all the time", "continue", "keep on", "continuously", "repeatedly", "continue to"]),
     (Word::Mine, &["our", "my", "ours"]),
     (Word::Theirs, &["their", "theirs", "enemys", "his"]),
-    (Word::The, &["the", "teh", "hte", "th", "a", "an", "your", "some of the", "every", "each", "our own", "one of the", "one of", "one of our", "one of my", "another", "whatever", "which", "its"]),
+    (Word::The, &["the", "teh", "hte", "th", "a", "an", "your", "some of the", "every", "each", "our own", "another", "whatever", "which", "its"]),
+    (Word::Number(1), &["one of the", "one of", "one of our", "one of my", "one of your"]),
     (Word::Half, &["half", "half of", "half the", "half of the", "50 percent of"]),
     (Word::Few, &["few", "a few", "some", "some of", "several", "a couple", "a couple of", "couple", "couple of", "a bunch of", "a bunch", "bunch of"]),
     (Word::Rest, &["everyone else", "everybody else", "anyone else", "rest", "the rest", "others", "the others", "remaining", "other", "the other", "rest of", "the rest of", "other half", "the other half", "remainder"]),
@@ -545,7 +546,8 @@ const FILLERS: &[&str] = &[
     "slowly", "fast as you can", "as fast as you can", "as fast as possible", "hard", "all the way", "at once",
     "the hell", "fucking", "damn", "bloody", "goddamn", "asap please", "real", "please please", "yes", "yeah", "yep",
     "sure", "no", "good", "nice", "do", "does", "did", "that are", "who are", "which are", "thats", "that is", "whos",
-    "who is", "currently", "left over", "as well", "too", "together", "there is", "there are", "straight away", "way",
+    "who is", "who can still walk", "who can walk", "who can still fight", "who can fight", "who can", "who is left",
+    "who is still standing", "still standing", "still alive", "currently", "left over", "as well", "too", "together", "there is", "there are", "straight away", "way",
     "guys please", "sir", "siege mode", "at ease", "in there", "out there", "up there", "down there", "position there",
     "actually", "instead", "simply", "everywhere", "way over", "anyway", "still", "have to", "has to", "need to",
     "would", "could", "can", "ready", "get ready", "get ready to", "prepare to", "prepare", "be ready to", "area",

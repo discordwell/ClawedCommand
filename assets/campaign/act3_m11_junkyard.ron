@@ -213,6 +213,24 @@
             text: "Beat him back",
             hint: "Right-click the machine. Draw back who is hurt",
             when: TriggerFired("rises"),
+            done: Any([TriggerFired("spares"), TriggerFired("backs_off"), TriggerFired("server")]),
+            mark: Some(Wave("mech")),
+        ),
+        (
+            text: "Two bring him spare parts. Stop them",
+            hint: "Right-click who carries something",
+            done: Any([WaveEliminated("spare_west"), TriggerFired("fitted_west"), TriggerFired("again"), TriggerFired("server")]),
+            mark: Some(Wave("spare_west")),
+        ),
+        (
+            text: "The other one comes from the east",
+            hint: "Right-click who carries something",
+            done: Any([WaveEliminated("spare_east"), TriggerFired("fitted_east"), TriggerFired("again"), TriggerFired("server")]),
+            mark: Some(Wave("spare_east")),
+        ),
+        (
+            text: "And now finish it",
+            hint: "Right-click the machine",
             done: Any([TriggerFired("backs_off"), TriggerFired("server")]),
             mark: Some(Wave("mech")),
         ),
@@ -398,6 +416,19 @@
             ],
             ai_behavior: Backdrop,
         ),
+        // They bring him spare parts in the middle of the fight.
+        (
+            wave_id: "spare_west",
+            trigger: OnTrigger("spare_west"),
+            units: [(kind: Scrounger, position: (x: 11, y: 27), player_id: 1)],
+            ai_behavior: Idle,
+        ),
+        (
+            wave_id: "spare_east",
+            trigger: OnTrigger("spare_east"),
+            units: [(kind: Scrounger, position: (x: 51, y: 27), player_id: 1)],
+            ai_behavior: Idle,
+        ),
         // The Rex sends more birds.
         (
             wave_id: "birds",
@@ -455,7 +486,7 @@
             condition: AtTick(5),
             actions: [
                 If(when: PersistentCounter(name: "act3_m11_junkyard.failures", op: Ge, value: 1), then: [SpawnWave("spare")]),
-                GrowWave(wave: "mech", percent: 0),
+                GrowWave(wave: "mech", percent: 0, tougher: 150),
                 Load(wave: "porters", picture: Some("part_arm")),
                 SendWave(wave: "porters", to: (x: 31, y: 30), how: Leave),
                 ShowDialogue([0, 1, 2, 3]),
@@ -853,6 +884,47 @@
             ],
             once: false,
         ),
+        // How many heaps are broken.
+        (
+            id: "heap1_gone",
+            condition: Not(BuildingAt((x: 13, y: 44))),
+            actions: [
+                AddCounter("heaps", 1),
+            ],
+            once: true,
+        ),
+        (
+            id: "heap2_gone",
+            condition: Not(BuildingAt((x: 49, y: 44))),
+            actions: [
+                AddCounter("heaps", 1),
+            ],
+            once: true,
+        ),
+        (
+            id: "heap3_gone",
+            condition: Not(BuildingAt((x: 8, y: 26))),
+            actions: [
+                AddCounter("heaps", 1),
+            ],
+            once: true,
+        ),
+        (
+            id: "heap4_gone",
+            condition: Not(BuildingAt((x: 54, y: 26))),
+            actions: [
+                AddCounter("heaps", 1),
+            ],
+            once: true,
+        ),
+        (
+            id: "heap5_gone",
+            condition: Not(BuildingAt((x: 14, y: 7))),
+            actions: [
+                AddCounter("heaps", 1),
+            ],
+            once: true,
+        ),
         // What he says when a new part fits.
         (
             id: "fits1",
@@ -924,16 +996,22 @@
             actions: [SpawnWave("last_birds"), ShowDialogue([38])],
             once: true,
         ),
+        // Too early: he is not done, and she is not to be looked at.
+        (
+            id: "too_early",
+            condition: All([Counter(name: "heaps", op: Lt, value: 3), Not(TriggerFired("rises")), UnitsAt(player: 0, position: (x: 31, y: 27), radius: 6, at_least: 4)]),
+            actions: [ShowDialogue([43, 44])],
+            once: true,
+        ),
         // He rises: somebody is in his yard, or it is done, or there is nothing to fetch.
         (
             id: "rises",
             condition: Any([
-                UnitsAt(player: 0, position: (x: 31, y: 27), radius: 6, at_least: 4),
+                All([UnitsAt(player: 0, position: (x: 31, y: 27), radius: 6, at_least: 4), Counter(name: "heaps", op: Ge, value: 3)]),
                 Counter(name: "parts", op: Ge, value: 8),
                 All([Not(BuildingAt((x: 13, y: 44))), Not(BuildingAt((x: 49, y: 44))), Not(BuildingAt((x: 8, y: 26))), Not(BuildingAt((x: 54, y: 26))), Not(BuildingAt((x: 14, y: 7)))]),
             ]),
             actions: [
-                If(when: Counter(name: "parts", op: Le, value: 3), then: [CompleteObjective("few_parts")]),
                 PanCamera((x: 31, y: 27)),
                 If(when: Counter(name: "parts", op: Le, value: 2), then: [Scene([14, 16, 17, 18, 19])], otherwise: [Scene([15, 16, 17, 18, 19])]),
                 ChangeSide(who: Wave("mech"), player: 1),
@@ -952,9 +1030,75 @@
             actions: [ShowDialogue([20, 21, 22, 23])],
             once: true,
         ),
+        // At two thirds he goes back for spare parts. Who stops the two that bring
+        // them has him; otherwise he comes back tougher.
+        (
+            id: "spares",
+            condition: All([TriggerFired("comes"), WaveHpBelow(wave: "mech", percentage: 66)]),
+            actions: [
+                SpawnWave("spare_west"),
+                SpawnWave("spare_east"),
+                SendWave(wave: "mech", to: (x: 31, y: 26), how: Run),
+                ShowDialogue([39, 40]),
+            ],
+            once: true,
+        ),
+        (
+            id: "spares_go",
+            condition: AfterTrigger(id: "spares", ticks: 3),
+            actions: [
+                Load(wave: "spare_west", picture: Some("part_engine")),
+                SendWave(wave: "spare_west", to: (x: 30, y: 26), how: Run),
+                Load(wave: "spare_east", picture: Some("part_arm")),
+                SendWave(wave: "spare_east", to: (x: 32, y: 26), how: Run),
+            ],
+            once: true,
+        ),
+        (
+            id: "fitted_west",
+            condition: All([TriggerFired("spares_go"), WaveAt(wave: "spare_west", position: (x: 31, y: 26), radius: 2)]),
+            actions: [
+                Load(wave: "spare_west", picture: None),
+                GrowWave(wave: "mech", percent: 0, tougher: 50),
+                SendWave(wave: "spare_west", to: (x: 31, y: 16), how: Leave),
+                If(when: Counter(name: "fitted", op: Eq, value: 0), then: [ShowDialogue([41])]),
+                AddCounter("fitted", 1),
+            ],
+            once: true,
+        ),
+        (
+            id: "stopped_west",
+            condition: All([WaveEliminated("spare_west"), Not(TriggerFired("fitted_west"))]),
+            actions: [If(when: Counter(name: "stopped", op: Eq, value: 0), then: [ShowDialogue([42])]), AddCounter("stopped", 1)],
+            once: true,
+        ),
+        (
+            id: "fitted_east",
+            condition: All([TriggerFired("spares_go"), WaveAt(wave: "spare_east", position: (x: 31, y: 26), radius: 2)]),
+            actions: [
+                Load(wave: "spare_east", picture: None),
+                GrowWave(wave: "mech", percent: 0, tougher: 50),
+                SendWave(wave: "spare_east", to: (x: 31, y: 16), how: Leave),
+                If(when: Counter(name: "fitted", op: Eq, value: 0), then: [ShowDialogue([41])]),
+                AddCounter("fitted", 1),
+            ],
+            once: true,
+        ),
+        (
+            id: "stopped_east",
+            condition: All([WaveEliminated("spare_east"), Not(TriggerFired("fitted_east"))]),
+            actions: [If(when: Counter(name: "stopped", op: Eq, value: 0), then: [ShowDialogue([42])]), AddCounter("stopped", 1)],
+            once: true,
+        ),
+        (
+            id: "again",
+            condition: Any([AfterTrigger(id: "spares", ticks: 240), All([WaveEliminated("spare_west"), WaveEliminated("spare_east")])]),
+            actions: [SendWave(wave: "mech", to: (x: 31, y: 32), how: Fight)],
+            once: true,
+        ),
         (
             id: "backs_off",
-            condition: All([TriggerFired("comes"), WaveHpBelow(wave: "mech", percentage: 50)]),
+            condition: Any([All([TriggerFired("again"), WaveHpBelow(wave: "mech", percentage: 35)]), All([TriggerFired("comes"), WaveHpBelow(wave: "mech", percentage: 12)])]),
             actions: [
                 ShowDialogue([24, 25, 26]),
                 SendWave(wave: "mech", to: (x: 24, y: 29), how: Leave),
@@ -990,6 +1134,7 @@
             condition: AfterTrigger(id: "vision", ticks: 155),
             actions: [
                 Scene([35, 36, 37]),
+                If(when: Counter(name: "parts", op: Le, value: 3), then: [CompleteObjective("few_parts")]),
                 CompleteObjective("server_room"),
             ],
             once: true,
@@ -1030,7 +1175,7 @@
         // 24: enough
         (speaker: "King Ringtail", text: "All right, ALL RIGHT! You're bending her! Go and look at your servers.", voice_style: Shout),
         (speaker: "King Ringtail", text: "Wipe your feet.", voice_style: Normal),
-        (speaker: "Kelpie", text: "The hall behind his yard. I go in alone.", voice_style: Normal),
+        (speaker: "Kelpie", text: "The hall behind his yard. That is where they are.", voice_style: Normal),
         // 27: six voices
         (speaker: "Kelpie", text: "Real servers. Somebody takes care of these. And here is a slot for the chip.", voice_style: Normal),
         (speaker: "Le Chat", text: "Oh! You found a piece of yourself.", voice_style: AiVoice),
@@ -1046,6 +1191,14 @@
         (speaker: "Rex Solstice", text: "Then we need to talk. About what comes next.", voice_style: Normal),
         // 38: the last of them
         (speaker: "Rex Solstice", text: "Six more, and those are my last. End it.", voice_style: Normal),
+        // 39: spare parts
+        (speaker: "King Ringtail", text: "Ow. OW! Hold on. HOLD ON! Spare parts! Somebody bring me SPARE PARTS!", voice_style: Shout),
+        (speaker: "Kelpie", text: "Two of them, one from each side. Don't let them get to him!", voice_style: Normal),
+        (speaker: "King Ringtail", text: "Oh, that's BETTER. Where were we?", voice_style: Normal),
+        (speaker: "King Ringtail", text: "That was my good engine!", voice_style: Shout),
+        // 43: too early
+        (speaker: "King Ringtail", text: "Nobody looks at her before she's finished! SHOO!", voice_style: Shout),
+        (speaker: "Rex Solstice", text: "Leave him. The heaps first: what he has not got, he cannot bolt on.", voice_style: Normal),
     ],
     briefing_text: "King Ringtail's junkyard. Somewhere behind his throne stands a room with real servers, and in it is the rest of the chip. The King is building a machine out of five heaps of scrap. The longer you let him, the bigger it gets.",
     debrief_text: "The chip glows faintly in your paw. Outside, a raccoon in a dented machine is already sorting what you broke. \"They were good heaps,\" he says to nobody. \"They'll be better heaps.\"",

@@ -643,8 +643,17 @@
             id: "bang_north",
             condition: Any([FlagSet("north_a.push"), FlagSet("north_b.push"), FlagSet("north_c.push")]),
             actions: [
-                AreaDamage(center: (x: 17, y: 13), radius: 7, damage: 600),
+                PanCamera((x: 17, y: 13)),
                 AddCounter("bangs", 1),
+            ],
+            once: true,
+        ),
+        // A moment later, so that one is there to see it.
+        (
+            id: "goes_up_north",
+            condition: AfterTrigger(id: "bang_north", ticks: 9),
+            actions: [
+                AreaDamage(center: (x: 17, y: 13), radius: 7, damage: 600),
                 ShowDialogue([19]),
             ],
             once: true,
@@ -685,8 +694,17 @@
             id: "bang_east",
             condition: Any([FlagSet("east_a.push"), FlagSet("east_b.push"), FlagSet("east_c.push")]),
             actions: [
-                AreaDamage(center: (x: 47, y: 20), radius: 7, damage: 600),
+                PanCamera((x: 47, y: 20)),
                 AddCounter("bangs", 1),
+            ],
+            once: true,
+        ),
+        // A moment later, so that one is there to see it.
+        (
+            id: "goes_up_east",
+            condition: AfterTrigger(id: "bang_east", ticks: 9),
+            actions: [
+                AreaDamage(center: (x: 47, y: 20), radius: 7, damage: 600),
                 ShowDialogue([20]),
             ],
             once: true,

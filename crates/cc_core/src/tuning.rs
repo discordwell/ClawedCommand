@@ -10,7 +10,7 @@ use crate::math::Fixed;
 // ---------------------------------------------------------------------------
 
 /// How many ticks a Pawdler takes to harvest a load of resources.
-pub const HARVEST_TICKS: u32 = 15;
+pub const HARVEST_TICKS: u32 = 40;
 
 /// How many resource units a Pawdler carries per trip.
 pub const CARRY_AMOUNT: u32 = 10;

@@ -312,5 +312,31 @@ Mine: Kelpie, Jinx, 14 rookclaws, six magpikes and six sentinels. Theirs in sigh
 | everybody smash the barricade at the south gate | Kelpie, Jinx, 14 rookclaws, six magpikes and six sentinels attack the Trash Pile | Everyone takes the first south gate. It was practically ours already. |
 | attack the barricade | Kelpie, Jinx, 14 rookclaws, six magpikes and six sentinels attack the Trash Pile | Everyone goes to their barricade and argues with whoever sits there. |
 | birds to the north gate | 14 rookclaws, six magpikes and six sentinels move to 42,10 | 26 of you go to the first north gate. I've informed the paws. |
+| break down the barrier | Kelpie, Jinx, 14 rookclaws, six magpikes and six sentinels attack the Trash Pile | We want their barricade. Everyone goes there claws first. |
 
-212 sentences, 195 of them understood and done or answered.
+## act5_m1_grotto_assembly
+
+Three halls and a wheel in each
+
+Mine: Kelpie, The Eternal, 14 leapfrogs, four gulpers, seven croakers, one sparks, seven swarmers and one nibblet. Theirs in sight: six swarmers and one gnawer; out of sight: 7. Places: the machine, the Moss Hall, the Shell Hall, the Root Hall, the moss wheel, the shell wheel, the root wheel, the pool, the light, the north river, the east river, the south-west river, the north-east ford, the south-west ford, the bridge.
+
+| You type | It becomes | Le Chat says |
+|---|---|---|
+| get everyone to the wheel at the shell hall and wait there | Kelpie, The Eternal, 14 leapfrogs, four gulpers, seven croakers, one sparks, seven swarmers and one nibblet move to 35,20; *everyone still on the way* | Everyone goes to the shell wheel, then holds. |
+| one frog, turn the shell wheel right now | one croaker move to 35,20 | One croaker goes to the shell wheel. No questions. I asked them not to have any. |
+| one frog to each wheel | one leapfrog move to 22,23; one croaker move to 35,20; one leapfrog move to 38,30 | And now to the moss wheel, the shell wheel and the root wheel! I love a tour. Two leapfrogs and one croaker are walking. |
+| everyone who can still walk, defend the machine | Kelpie, The Eternal, 14 leapfrogs, four gulpers, seven croakers, one sparks, seven swarmers and one nibblet attack-move to 30,29; *everyone still on the way* | The machine is now the safest place I know. Everyone goes there and stays. |
+| everybody attack the mice | Kelpie, The Eternal, 14 leapfrogs, four gulpers, seven croakers, one sparks, seven swarmers and one nibblet attack the swarmer at 23,27 | Everyone: forget the rest, get the nearest swarmer. That's almost a strategy. |
+| everybody up, get them! | Kelpie, The Eternal, 14 leapfrogs, four gulpers, seven croakers, one sparks, seven swarmers and one nibblet attack-move to 23,27 | 36 of us, seven of them. I like our number better. It's bigger. |
+
+## act5_m2_convergence, step 5
+
+The goal says to make some noise
+
+Mine: Kelpie, The Eternal, one King Ringtail, one Ironjaw, one Rex Solstice, twelve leapfrogs, two eftsabers, four gulpers, eight croakers, two wreckers, one scrounger, one patch, one titan, two glitches, two ironhides, four rookclaws, two magpikes, one sentinel and two hissers. Theirs in sight: one Mother Granite; out of sight: 0. Places: the Grotto, the Fork, the Fork pond, the Heron Stones, the Heron pond, the ridge, the lake, the south road, the north lake, the river, the east lake, the south lake, the north bridge, the east bridge, the north-east ford, the east bridge, the north-west bridge, the north-west bridge, the south-east bridge, the north-west bridge, the north-east ford, the south bridge, the north-west ford, the south-east ford, the south-east ford, the north-west ford, the west ford, the south-east ford, the south ford, the south-west bridge, the south-west bridge, the west ford, the north-east woods, the east woods, the north-east woods, the north-east woods, the north woods, the north-east woods, the east woods, the south-east woods, the north-west woods, the north-west woods, the south-east woods, the south-east woods, the north-west woods, the west woods, the south-west woods, the south woods, the west woods, the south woods, the south woods, the south-west woods, the south-west woods, the hill.
+
+| You type | It becomes | Le Chat says |
+|---|---|---|
+| Kelpie, make some noise at the heron stones | Kelpie attack-move to 57,20 | Kelpie goes to the arrow. Somebody put it there for us. How nice. |
+
+220 sentences, 203 of them understood and done or answered.
