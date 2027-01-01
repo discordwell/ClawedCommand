@@ -46,18 +46,18 @@ pub fn begin_death(
             let offset = Vec2::new((a - 0.5) * 0.9, 0.1 + b * 1.1) * tween.size;
             let away = Vec2::new((a - 0.5) * 70.0, 22.0 + 52.0 * c);
             commands.spawn((
-                Particle::moving(0.55 + 0.5 * b, away, 1.0, 0.45).fading(1.0, 0.1),
+                Particle::moving(0.7 + 0.6 * b, away, 1.0, 0.5).fading(1.0, 0.2),
                 Sprite::from_color(
                     colors[i as usize % colors.len()],
-                    Vec2::splat(3.0 + 3.5 * c),
+                    Vec2::splat(4.0 + 4.0 * c),
                 ),
                 Transform::from_translation(at.translation + offset.extend(0.2)),
             ));
         }
         if let Some(images) = images.as_ref() {
             commands.spawn((
-                Particle::moving(0.4, Vec2::Y * 6.0, 0.5, 1.2).fading(0.55, 0.0),
-                puff(images, Color::srgb(0.86, 0.8, 0.68), tween.size * 0.6),
+                Particle::moving(0.4, Vec2::Y * 6.0, 0.5, 1.2).fading(0.4, 0.0),
+                puff(images, Color::srgb(0.86, 0.8, 0.68), tween.size * 0.5),
                 Transform::from_translation(at.translation + Vec3::new(0.0, 5.0, 0.1)),
             ));
         }
