@@ -599,6 +599,20 @@ impl<'a> Hand<'a, '_> {
                 return Ok(self.stand_at(place, walk, guarding));
             }
         }
+        // The mission calls it by another word: "the ridge" is a hill.
+        let kin: &[&str] = match word {
+            PlaceWord::Hill => &["ridge", "heights", "hilltop", "cliff", "slope", "peak", "pass"],
+            PlaceWord::River | PlaceWord::Shore | PlaceWord::Lake | PlaceWord::Pond => {
+                &["stream", "creek", "river", "ford", "water", "pool", "pond", "shore"]
+            }
+            PlaceWord::Woods => &["grove", "thicket", "forest", "trees", "wood"],
+            PlaceWord::Bridge | PlaceWord::Ford => &["crossing", "bridge", "ford", "stream"],
+            _ => &[],
+        };
+        let called = |p: &&Place| p.called.iter().any(|c| c.rsplit(' ').next().is_some_and(|w| kin.contains(&w)));
+        if let Some(place) = self.field.places.iter().find(called) {
+            return Ok(self.stand_at(place, walk, guarding));
+        }
         Err(missing(kinds[0].word()))
     }
 

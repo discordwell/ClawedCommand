@@ -11,6 +11,7 @@
     mission_index: 8,
     captives: true,
     // . grass  , dirt  : sand  = road  T trees  R ruins  - shallows  ~ water  / ramp  # rock
+    sneaks: true,
     map: Drawn(
         rows: [
             "####################################################",

@@ -162,6 +162,10 @@ pub struct MissionDefinition {
     /// after a while. Lost when nobody of the player's stands.
     #[serde(default)]
     pub captives: bool,
+    /// Not a fight: who stands about leaves enemies alone until one of them
+    /// attacks somebody.
+    #[serde(default)]
+    pub sneaks: bool,
     /// The birds of the Murder fly here: straight over rock, water and trees.
     #[serde(default)]
     pub birds_fly: bool,
@@ -368,6 +372,7 @@ impl Default for MissionDefinition {
             guide: Vec::new(),
             captives: false,
             birds_fly: false,
+            sneaks: false,
             glitter: Vec::new(),
             raises_fallen: None,
             light: None,

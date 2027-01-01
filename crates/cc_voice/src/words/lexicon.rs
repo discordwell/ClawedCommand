@@ -561,6 +561,7 @@ const FILLERS: &[&str] = &[
     "purple", "yellow", "white", "black", "red", "blue", "green", "grey", "gray", "brown", "orange", "pink",
     "or whatever they are", "or whatever", "whatever they are", "whoever they are",
     "out",
+    "but keep to the trees", "keep to the trees", "but stay in the trees", "keep to the shadows", "stay out of sight",
     "new", "newest", "to pieces", "to bits", "to shreds",
     "no wait", "wait no", "off we go", "off you go", "here we go",
     "speed up", "wake up", "stand up", "cheer up", "get up", "stay close together", "keep close together",
