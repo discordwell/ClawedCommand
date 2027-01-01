@@ -158,7 +158,7 @@ pub fn update_resource_bar(
         node.top = top;
     }
     // Most armies never see an NFT.
-    for (holder, mut node) in holders.iter_mut().filter(|(h, _)| h.0 == Counter::Nft) {
+    for (_, mut node) in holders.iter_mut().filter(|(h, _)| h.0 == Counter::Nft) {
         let display = if purse.nfts > 0 { Display::Flex } else { Display::None };
         if node.display != display {
             node.display = display;

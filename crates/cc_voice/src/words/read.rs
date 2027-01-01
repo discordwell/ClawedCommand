@@ -377,6 +377,15 @@ fn best_row(tokens: &[String], names: &Names) -> Option<(usize, Word)> {
     best.map(|(len, _, word)| (len, word.clone()))
 }
 
+/// Is it a word for somebody: "scroungers", "Kelpie", "everybody"?
+pub fn is_somebody(word: &str) -> bool {
+    let stems = stem_candidates(word);
+    static_rows().iter().any(|r| {
+        matches!(&r.phrase[..], [one] if stems.contains(one))
+            && matches!(r.word, Word::Kind(_) | Word::Hero(_) | Word::Crowd(_) | Word::Animal(_))
+    })
+}
+
 /// Does this word mean something everywhere, on any field?
 pub fn known(word: &str) -> bool {
     let stems = stem_candidates(word);
@@ -1540,6 +1549,15 @@ impl Reader<'_> {
                 let at = rest.iter().position(|p| beside(p)).unwrap_or(0);
                 let phrase = rest.remove(at);
                 self.people(&phrase).map(Act::Follow).ok_or(Said::Lost { word: None })?
+            }
+            // "Send the scroungers for scrap"
+            Verb::Go | Verb::Send | Verb::Come
+                if let Some(at) = rest.iter().position(|p| {
+                    p.prep == Some(Prep::For) && matches!(p.items[0].head, NounHead::Goods(_))
+                }) =>
+            {
+                let NounHead::Goods(goods) = rest.remove(at).items[0].head else { unreachable!() };
+                Act::Gather(goods, spot(self, rest))
             }
             // "Put another tower up north"
             Verb::Send

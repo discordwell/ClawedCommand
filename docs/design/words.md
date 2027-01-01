@@ -405,7 +405,7 @@ Mine: Kelpie, Patches, two chonks, five nuisances, eight hissers, one mouser and
 
 Shouted at raccoons
 
-Mine: Kelpie, King Ringtail, one glitch, five scroungers, four bandits, two grease monkeys and one titan. Theirs in sight: two dustclaws; out of sight: 2. Places: the North Heap, the East Graveyard, the South Pit, the Dumpster, the scroungers for scrap, the north ruins, the east ruins, the south-east ruins, the east ruins, the north-west ruins, the south-east ruins, the south-east ruins, the west ruins, the west ruins, the south-west ruins, the north woods, the north-east woods, the east woods, the east woods, the north-west woods, the west woods, the south-east woods, the south woods, the west woods, the hill.
+Mine: Kelpie, King Ringtail, one glitch, five scroungers, four bandits, two grease monkeys and one titan. Theirs in sight: two dustclaws; out of sight: 2. Places: the North Heap, the East Graveyard, the South Pit, the Dumpster, the north ruins, the east ruins, the south-east ruins, the east ruins, the north-west ruins, the south-east ruins, the south-east ruins, the west ruins, the west ruins, the south-west ruins, the north woods, the north-east woods, the east woods, the east woods, the north-west woods, the west woods, the south-east woods, the south woods, the west woods, the hill.
 
 | You type | It becomes | Le Chat says |
 |---|---|---|

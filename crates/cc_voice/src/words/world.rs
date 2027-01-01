@@ -442,6 +442,7 @@ fn named_in(goal: &str, on_the_ground: bool) -> Option<String> {
     // "Look at the red marks" too, but not "Kill the big one": that is somebody.
     let own = |(_, name): &(&str, &str)| on_the_ground || !name.split(' ').next_back().is_some_and(super::read::known);
     let (_, name) = way.or_else(|| goal.rsplit_once(" the ").filter(own))?;
-    let plain = name.chars().all(|c| c.is_alphabetic() || c == ' ' || c == '-');
+    let plain = name.chars().all(|c| c.is_alphabetic() || c == ' ' || c == '-')
+        && !name.split(' ').any(super::read::is_somebody);
     (plain && name.split(' ').count() <= 3).then(|| name.to_string())
 }
