@@ -213,6 +213,7 @@ pub fn finger_words(hint: &str) -> String {
         ("Press Everybody", "Tap Everybody"),
         ("Press B, then R, then", "Tap Build, pick it, then"),
         ("Press B, then T, then", "Tap Build, pick it, then"),
+        ("Press B, then T, click", "Tap Build, pick it, tap"),
         ("Press B, then T, and", "Tap Build, pick it, and"),
         ("Press B, then L, and", "Tap Build, pick it, and"),
         ("press Q, W, E or R", "then who you want"),
@@ -229,6 +230,14 @@ pub fn finger_words(hint: &str) -> String {
         ("click", "tap"),
     ] {
         said = said.replace(keys, finger);
+    }
+    // Any other house by its letter: "press B, then R".
+    for (keys, finger) in [("Press B, then ", "Tap Build, pick it"), ("press B, then ", "tap Build, pick it")] {
+        while let Some(at) = said.find(keys)
+            && said[at + keys.len()..].starts_with(|c: char| c.is_ascii_uppercase())
+        {
+            said.replace_range(at..at + keys.len() + 1, finger);
+        }
     }
     match said.strip_prefix("V, ") {
         Some(rest) => format!("Tap Everybody, {rest}"),

@@ -43,19 +43,17 @@ pub fn room_for_one(side: &FactionMap) -> u32 {
 /// send its head start over in the first minute.
 pub fn temper(faction: Faction, level: AiDifficulty) -> AiPersonalityProfile {
     let mut temper = faction_personality(faction);
-    let least = match level {
-        AiDifficulty::Easy => 0,
+    let raid = match level {
+        AiDifficulty::Easy => 5,
         // A first raid that a first army can meet.
-        AiDifficulty::Medium => 9,
+        AiDifficulty::Medium => 7,
         AiDifficulty::Hard => 18,
     };
     // Mice are cheap: a dozen stand there before anybody has a barracks.
-    let least = if faction == Faction::TheClawed { least * 4 / 3 } else { least };
-    temper.attack_threshold = temper.attack_threshold.max(least);
+    temper.attack_threshold = if faction == Faction::TheClawed { raid * 4 / 3 } else { raid };
     // Time for a first army, whoever one plays against. Ten ticks a second.
     temper.quiet_until = match level {
-        AiDifficulty::Easy => 1800,
-        AiDifficulty::Medium => 2400,
+        AiDifficulty::Easy | AiDifficulty::Medium => 2700,
         AiDifficulty::Hard => 1500,
     };
     temper
@@ -68,7 +66,7 @@ pub fn give_head_start(world: &mut World, player: u8, home: GridPos, side: &Fact
         AiDifficulty::Easy => return,
         AiDifficulty::Medium => Extra {
             houses: vec![side.barracks, side.supply],
-            fighters: 2,
+            fighters: 1,
             workers: 1,
             food: 0,
         },

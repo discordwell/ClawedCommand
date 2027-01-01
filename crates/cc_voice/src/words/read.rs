@@ -637,6 +637,14 @@ fn in_order(mut lexed: Vec<Lex>, names: &Names) -> Vec<Lex> {
         lexed.remove(last);
         lexed.retain(|l| l.text != "first");
     }
+    // "Hissers behind the chonks"
+    if !orders(&lexed)
+        && starts_people(&lexed[0].word)
+        && let Some(at) = lexed.iter().position(|l| l.word == Word::Prep(Prep::Behind))
+        && lexed[at + 1..].iter().any(|l| is_person(&l.word))
+    {
+        lexed.insert(at, Lex { word: Word::Verb(Verb::Go), text: "go".into() });
+    }
     // "My little warriors" are all of them.
     for i in (1..lexed.len()).rev() {
         let fond = matches!(lexed[i - 1].word, Word::Quality(Quality::Small | Quality::Big));
@@ -677,10 +685,16 @@ fn in_order(mut lexed: Vec<Lex>, names: &Names) -> Vec<Lex> {
         lexed.drain(..2);
     }
     // "We need more room", "I want a cat tree".
+    // And "and a server rack", "two litter boxes", which are no places to go.
+    let only_houses = lexed.iter().all(|l| {
+        house(l) || matches!(l.word, Word::And | Word::The | Word::Filler | Word::Number(_) | Word::Stop | Word::Comma)
+    });
     if !orders(&lexed)
-        && lexed.iter().any(|l| l.text.split(' ').any(|t| ["need", "want", "more", "another"].contains(&t)))
+        && (only_houses || lexed.iter().any(|l| l.text.split(' ').any(|t| ["need", "want", "more", "another"].contains(&t))))
         && let Some(at) = lexed.iter().position(house)
     {
+        let counted = |l: &Lex| matches!(l.word, Word::The | Word::Number(_));
+        let at = at - lexed[..at].iter().rev().take_while(|l| counted(l)).count();
         lexed.insert(at, Lex { word: Word::Verb(Verb::Build), text: "build".into() });
     }
     // "Chonks, come here, hissers too!" is "Hissers and chonks, come here!"
@@ -1689,13 +1703,18 @@ impl Reader<'_> {
                         p.prep.is_none() && !p.theirs && p.items.iter().all(|n| n.head.is_people() && n.head != NounHead::None)
                     })
                     && let Some(more) = self.people(&rest[at].clone())
-                    && !self.only_theirs(&rest[at].clone()) =>
+                    && (rest[at].items[0].count.is_some() || !self.only_theirs(&rest[at].clone())) =>
             {
                 rest.remove(at);
+                let leader = who.clone();
                 if let Some(who) = who.as_mut() {
                     who.parts.extend(more.parts);
                 }
-                Act::Go(spot(self, rest))
+                // "Take half of them, and ...": they come along.
+                match (spot(self, rest), leader) {
+                    (None, Some(leader)) => Act::Follow(leader),
+                    (place, _) => Act::Go(place),
+                }
             }
             // "Hissers behind the chonks"
             Verb::Go | Verb::Send
@@ -1877,10 +1896,13 @@ impl Reader<'_> {
             Verb::Regroup => Act::Regroup(spot(self, rest)),
             Verb::Scout => match spot(self, rest) {
                 Some(place) => Act::Scout(Some(place)),
-                None => {
-                    rest.retain(|p| !self.is_foe(p));
-                    Act::Scout(None)
-                }
+                None => match rest.iter().position(|p| self.is_foe(p)) {
+                    Some(at) => {
+                        let phrase = rest.remove(at);
+                        Act::Scout(self.target(&phrase).map(Spot::Foes))
+                    }
+                    None => Act::Scout(None),
+                },
             },
             // "Surround Jinx": not an order to Jinx.
             Verb::Flank
@@ -2074,6 +2096,10 @@ impl Reader<'_> {
         match phrase.items[0].head {
             NounHead::Kind(k) => !self.field.mine.iter().any(|u| u.kind == k) && self.is_foe(phrase),
             NounHead::Pronoun(Pronoun::Them) => phrase.prep.is_none(),
+            // "Check out those birds", when none of mine is one.
+            NounHead::Animal(a) => {
+                !self.field.mine.iter().any(|u| super::field_faction(u.kind) == Some(a)) && self.is_foe(phrase)
+            }
             _ => false,
         }
     }
