@@ -1,6 +1,8 @@
 //! Skirmish: pick who to fight and how hard, then one base each against the
 //! built-in AI. Also its end screen.
 
+use std::collections::HashSet;
+
 use bevy::prelude::*;
 
 use cc_core::building_stats::building_stats;
@@ -107,7 +109,7 @@ impl Plugin for SkirmishPlugin {
             .add_systems(Startup, (spawn_menu, spawn_end_screen))
             .add_systems(
                 Update,
-                (update_menu, press_menu, update_end_screen, press_end_screen, name_the_next_step, back_to_work),
+                (update_menu, press_menu, update_end_screen, press_end_screen, name_the_next_step, back_to_work, where_needed),
             );
     }
 }
@@ -312,6 +314,40 @@ fn back_to_work(
         }
     }
     *before = now;
+}
+
+/// A new worker of the player goes for fish, or for chips once there is fish
+/// enough. By itself it would take the nearest heap, and a newcomer ends up
+/// with chips and no fish.
+fn where_needed(
+    campaign: Res<CampaignState>,
+    purses: Res<PlayerResources>,
+    new: Query<(Entity, &UnitType, &Owner, &Position, &Gathering), Added<Gathering>>,
+    mut known: Local<HashSet<Entity>>,
+    deposits: Query<(Entity, &Position, &ResourceDeposit)>,
+    mut queue: ResMut<CommandQueue>,
+) {
+    if campaign.phase != CampaignPhase::Inactive {
+        known.clear();
+        return;
+    }
+    for (worker, unit, owner, at, job) in &new {
+        // Only when it is trained: later the player may have sent it there.
+        let first = owner.player_id == LOCAL_PLAYER && unit.kind.is_worker() && known.insert(worker);
+        let Some(purse) = purses.players.get(LOCAL_PLAYER as usize).filter(|_| first) else { continue };
+        let rich = purse.food > 400 && purse.gpu_cores < 100;
+        let needed = if rich { ResourceType::GpuCores } else { ResourceType::Food };
+        let nearest = deposits
+            .iter()
+            .filter(|(.., d)| d.resource_type == needed && d.remaining > 0)
+            .min_by_key(|(_, pile, _)| pile.world.distance_squared(at.world));
+        if let Some((pile, ..)) = nearest.filter(|_| job.carried_type != needed) {
+            queue.push(GameCommand::GatherResource {
+                unit_ids: vec![EntityId::from_entity(worker)],
+                deposit: EntityId::from_entity(pile),
+            });
+        }
+    }
 }
 
 /// Say what a newcomer would do next: a barracks, room, an army, the enemy.
