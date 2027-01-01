@@ -636,7 +636,7 @@
         ),
         (
             id: "in_place",
-            condition: All([TriggerFired("voice"), UnitsAt(player: 0, position: (x: 62, y: 15), radius: 6, at_least: 13)]),
+            condition: All([TriggerFired("voice"), UnitsAt(player: 0, position: (x: 62, y: 15), radius: 6, at_least: 10)]),
             actions: [],
             once: true,
         ),
