@@ -84,6 +84,7 @@ impl Who {
                 HeroId::FelixNine | HeroId::KingRingtail => 52.0,
                 HeroId::MotherGranite | HeroId::TheEternal => 55.0,
                 HeroId::Ironjaw => 50.0,
+                HeroId::Jinx => 41.0,
                 HeroId::RexSolstice => 54.0,
                 // People in the dreams and the city keep the scale of their rooms.
                 HeroId::KellFisher | HeroId::RexHarmon | HeroId::Lorraine => 30.0,
@@ -107,6 +108,7 @@ impl Who {
                 HeroId::TheEternal => "The Eternal",
                 HeroId::Patches => "Patches",
                 HeroId::Ironjaw => "Ironjaw",
+                HeroId::Jinx => "Jinx",
                 HeroId::KellFisher => "Cmdr. Kell Fisher",
                 HeroId::RexHarmon => "Lt. Rex Harmon",
                 HeroId::Lorraine => "Lorraine",
@@ -131,6 +133,7 @@ impl Who {
                 HeroId::TheEternal => "Heals faster than you hit",
                 HeroId::Patches => "Nervous scout, sharp claws",
                 HeroId::Ironjaw => "Sworn guard, strong as a door",
+                HeroId::Jinx => "Thief. Leaves glitter behind her",
                 HeroId::KellFisher | HeroId::RexHarmon | HeroId::Lorraine => "",
             },
             Who::Feral(Feral::Monkey) => "Runs in with a club",

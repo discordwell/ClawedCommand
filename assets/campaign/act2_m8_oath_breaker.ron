@@ -281,11 +281,17 @@
             mark: Some(Pos((x: 25, y: 12))),
         ),
         (
+            text: "Down to Ironjaw",
+            hint: "Right-click the arrow",
+            when: TriggerFired("ways"),
+            done: HeroAtPos(hero: Kelpie, position: (x: 25, y: 20), radius: 3),
+            mark: Some(Pos((x: 25, y: 19))),
+        ),
+        (
             text: "Left or straight on?",
             hint: "Left: long, unheard. Straight: short, guarded",
-            when: TriggerFired("ways"),
             done: Any([TriggerFired("old_collapse"), TriggerFired("main_road"), TriggerFired("crossing")]),
-            mark: Some(Pos((x: 14, y: 23))),
+            mark: Some(Pos((x: 12, y: 24))),
         ),
         (
             text: "Break the gate",
@@ -324,7 +330,7 @@
         ),
         (
             text: "Into the old chamber",
-            hint: "Right-click the arrow",
+            hint: "Right-click the arrow, and do not stop",
             done: TriggerFired("chamber"),
             mark: Some(Pos((x: 25, y: 77))),
         ),
@@ -505,7 +511,7 @@
         ),
         (
             id: "alpha",
-            condition: AfterTrigger(id: "ways", ticks: 150),
+            condition: All([AfterTrigger(id: "ways", ticks: 150), Not(UnitsAt(player: 0, position: (x: 25, y: 9), radius: 7, at_least: 1))]),
             actions: [
                 SpawnWave("alpha"),
                 ShowDialogue([20]),
@@ -515,7 +521,7 @@
         // Where the stone is broken nobody hears them.
         (
             id: "old_collapse",
-            condition: HeroAtPos(hero: Kelpie, position: (x: 11, y: 26), radius: 3),
+            condition: HeroAtPos(hero: Kelpie, position: (x: 11, y: 26), radius: 4),
             actions: [
                 ShowDialogue([21, 22]),
             ],

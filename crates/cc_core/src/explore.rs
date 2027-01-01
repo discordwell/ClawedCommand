@@ -481,6 +481,8 @@ pub fn is_rts_only_condition(c: &TriggerCondition) -> bool {
             | TriggerCondition::OrderedInWords
             | TriggerCondition::BuildingAt(_)
             | TriggerCondition::BuildingHpBelow { .. }
+            | TriggerCondition::WaveAt { .. }
+            | TriggerCondition::WaveHpBelow { .. }
             | TriggerCondition::Built { .. }
             | TriggerCondition::Has { .. }
             | TriggerCondition::Working(_)
@@ -549,6 +551,8 @@ impl Eval<'_> {
             | TriggerCondition::OrderedInWords
             | TriggerCondition::BuildingAt(_)
             | TriggerCondition::BuildingHpBelow { .. }
+            | TriggerCondition::WaveAt { .. }
+            | TriggerCondition::WaveHpBelow { .. }
             | TriggerCondition::Built { .. }
             | TriggerCondition::Has { .. }
             | TriggerCondition::Working(_) => false,
@@ -1234,6 +1238,13 @@ impl ExploreRuntime {
             }
             TriggerAction::SendWave { .. } => {
                 self.errors.push("SendWave works in mission triggers only".into());
+            }
+            TriggerAction::Perches { .. }
+            | TriggerAction::Glitter(_)
+            | TriggerAction::DazeWave { .. }
+            | TriggerAction::GrowWave { .. }
+            | TriggerAction::Load { .. } => {
+                self.errors.push(format!("{action:?} works in mission triggers only"));
             }
             TriggerAction::Hide(id) => {
                 self.visibility.insert(id.clone(), false);

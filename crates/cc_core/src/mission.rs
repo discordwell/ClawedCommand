@@ -33,6 +33,16 @@
 //!   `armed: true` makes a tower shoot. `CaveIn`
 //!   shuts a tunnel for good. Badgers who stand for five seconds are dug in and
 //!   take a third less.
+//! - **Birds**: with `birds_fly: true` the Murder's birds go straight over rock
+//!   and water, and who walks goes round. A wave that is to `Flit` sits on one
+//!   of its perches and flies to another when somebody comes near; once the
+//!   player's units stand at all the others, `caught.<wave>` is a flag.
+//! - **Glitter** (`glitter`, or `Glitter` in a trigger) dazes whoever steps into
+//!   it. Magpies and Jinx pick it up. Counters `glitter.sprung` and
+//!   `glitter.taken`. Jinx drops some of her own when enemies are after her.
+//! - **Junk**: `GrowWave` makes what lives of a wave stronger and larger.
+//!   `Load` puts a picture on its back. With `raises_fallen: Some("<wave>")`
+//!   who falls near that wave gets up again on its side.
 //! - **A base**: a worker of any side builds (`builds` says what, and with it
 //!   which buttons the build menu shows) and fetches from the `deposits`; one
 //!   who has worked once goes back to it by itself. `salvage: 25`: who falls of
@@ -133,6 +143,20 @@ pub struct MissionDefinition {
     /// after a while. Lost when nobody of the player's stands.
     #[serde(default)]
     pub captives: bool,
+    /// The birds of the Murder fly here: straight over rock, water and trees.
+    #[serde(default)]
+    pub birds_fly: bool,
+    /// Glitter bombs that lie on the map from the start, for the player to
+    /// step into.
+    #[serde(default)]
+    pub glitter: Vec<GridPos>,
+    /// Who of the player's falls near this wave gets up again on its side.
+    #[serde(default)]
+    pub raises_fallen: Option<String>,
+    /// A colour that lies over the map: red, green, blue and how thick, each
+    /// 0 to 1. Dusk is `Some((0.16, 0.1, 0.4, 0.3))`.
+    #[serde(default)]
+    pub light: Option<(f32, f32, f32, f32)>,
     /// What workers can fetch here.
     #[serde(default)]
     pub deposits: Vec<DepositSpawn>,
@@ -277,6 +301,10 @@ impl Default for MissionDefinition {
             scenery: Vec::new(),
             guide: Vec::new(),
             captives: false,
+            birds_fly: false,
+            glitter: Vec::new(),
+            raises_fallen: None,
+            light: None,
             deposits: Vec::new(),
             builds: Vec::new(),
             salvage: 0,
@@ -560,6 +588,9 @@ pub enum WaveAiBehavior {
     /// Only there to be seen, out of everybody's reach: takes no part in the
     /// fight and does not count among the enemies.
     Backdrop,
+    /// Sits on one of these perches, fights nobody and cannot be hurt. Flies to
+    /// another when somebody comes near, and leaves glitter behind.
+    Flit(Vec<GridPos>),
 }
 
 // ---------------------------------------------------------------------------
@@ -690,6 +721,11 @@ pub enum TriggerCondition {
     /// The building on this tile has less than this share of its health, in
     /// percent, or has fallen.
     BuildingHpBelow { at: GridPos, percentage: u32 },
+    /// Somebody of this wave is near a place.
+    WaveAt { wave: String, position: GridPos, radius: i32 },
+    /// Somebody of this wave has less than this share of their health, in
+    /// percent, or nobody of it is left.
+    WaveHpBelow { wave: String, percentage: u32 },
     /// So many buildings of a kind are the player's, near a place (within
     /// `radius`) or anywhere. `begun`: those that rise and those a worker is on
     /// the way to build count too, so that nobody is told to build twice.
@@ -803,9 +839,18 @@ pub enum TriggerAction {
     /// The roof comes down between two corners: nobody gets through there any
     /// more, and enemies who stood there are buried.
     CaveIn { from: GridPos, to: GridPos },
-    /// Keep what the player has built, under a name, for a later mission
-    /// (`MissionDefinition::base`). What was kept under it before is forgotten.
-    RememberBase(String),
+    /// New perches for a wave that is to `Flit`. It flies to the first at once.
+    Perches { wave: String, at: Vec<GridPos> },
+    /// Glitter bombs on these tiles, for the player to step into.
+    Glitter(Vec<GridPos>),
+    /// A wave stands dazed for so many ticks.
+    DazeWave { wave: String, ticks: u32 },
+    /// A wave gets stronger and larger: so many percent more health and damage
+    /// than it came with.
+    GrowWave { wave: String, percent: u32 },
+    /// A wave carries something, seen over its heads: a picture of
+    /// `assets/sprites/scenery`. `None`: it has put it down.
+    Load { wave: String, picture: Option<String> },
     /// Spawn an enemy wave by wave_id.
     SpawnWave(String),
     /// Set a narrative flag.
@@ -905,6 +950,9 @@ pub enum TriggerAction {
         #[serde(default)]
         otherwise: Vec<TriggerAction>,
     },
+    /// Keep what the player has built, under a name, for a later mission
+    /// (`MissionDefinition::base`). What was kept under it before is forgotten.
+    RememberBase(String),
 }
 
 impl TriggerAction {
@@ -1116,6 +1164,10 @@ impl MissionDefinition {
                         }
                     }
                     TriggerAction::SpawnWave(wave_id)
+                    | TriggerAction::Perches { wave: wave_id, .. }
+                    | TriggerAction::DazeWave { wave: wave_id, .. }
+                    | TriggerAction::GrowWave { wave: wave_id, .. }
+                    | TriggerAction::Load { wave: wave_id, .. }
                     | TriggerAction::SendWave { wave: wave_id, .. }
                     | TriggerAction::ChangeSide { who: Who::Wave(wave_id), .. } => {
                         if !wave_ids.contains(&wave_id.as_str()) {
@@ -1156,6 +1208,7 @@ impl MissionDefinition {
                         ));
                     }
                     TriggerAction::SetFlag(_)
+                    | TriggerAction::Glitter(_)
                     | TriggerAction::RememberBase(_)
                     | TriggerAction::CaveIn { .. }
                     | TriggerAction::ChangeSide { who: Who::Hero(_), .. }

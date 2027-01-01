@@ -4,7 +4,7 @@ use bevy::prelude::*;
 
 use cc_core::commands::{CommandSource, GameCommand};
 use cc_core::components::{
-    Backdrop, Building, Dead, Health, HeroIdentity, Owner, Position, Selected, UnitType,
+    Backdrop, Building, Dead, Health, HeroIdentity, Owner, Position, Selected, UnitType, WaveMember,
 };
 use cc_core::coords::GridPos;
 use cc_core::mission::{DialogueLine, MissionOutcome, TriggerAction, TriggerCondition};
@@ -72,6 +72,7 @@ pub struct Facts<'w, 's> {
     >,
     buildings: Query<'w, 's, (&'static Position, &'static Health), (With<Building>, Without<Dead>)>,
     waves: Res<'w, WaveTracker>,
+    members: Query<'w, 's, (&'static WaveMember, &'static Position, &'static Health), Without<Dead>>,
     base: Base<'w, 's>,
 }
 
@@ -230,6 +231,11 @@ impl ActionSink<'_> {
                     self.campaign.side_changes.push((who.clone(), *player));
                 }
                 TriggerAction::CaveIn { from, to } => self.campaign.cave_ins.push((*from, *to)),
+                TriggerAction::Perches { .. }
+                | TriggerAction::Glitter(_)
+                | TriggerAction::DazeWave { .. }
+                | TriggerAction::GrowWave { .. }
+                | TriggerAction::Load { .. } => self.campaign.stage_orders.push(action.clone()),
                 TriggerAction::RememberBase(name) => {
                     self.campaign.base_to_remember = Some(name.clone());
                 }
@@ -384,6 +390,15 @@ fn holds(condition: &TriggerCondition, campaign: &CampaignState, facts: &Facts) 
         TriggerCondition::BuildingHpBelow { at, percentage } => {
             let there = facts.buildings.iter().find(|(pos, _)| pos.world.to_grid() == *at);
             there.is_none_or(|(_, health)| below(health, *percentage))
+        }
+        TriggerCondition::WaveAt { wave, position, radius } => facts
+            .members
+            .iter()
+            .any(|(member, pos, _)| member.wave_id == *wave && near(pos.world.to_grid(), *position, *radius)),
+        TriggerCondition::WaveHpBelow { wave, percentage } => {
+            let came = facts.waves.waves.contains_key(wave);
+            let mut left = facts.members.iter().filter(|(member, ..)| member.wave_id == *wave).peekable();
+            came && (left.peek().is_none() || left.any(|(.., health)| below(health, *percentage)))
         }
         TriggerCondition::Built { kind, near, radius, at_least, begun } => {
             facts.base.built(*kind, *near, *radius, *begun) >= *at_least

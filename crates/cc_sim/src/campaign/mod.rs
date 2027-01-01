@@ -1,11 +1,14 @@
 pub mod barriers;
+pub mod birds;
 pub mod contacts;
 pub mod instincts;
+pub mod junk;
 pub mod mutator_state;
 pub mod mutator_systems;
 pub mod script_store;
 pub mod sides;
 pub mod state;
+pub mod thief;
 pub mod triggers;
 pub mod wave_spawner;
 pub mod yard;
@@ -32,6 +35,7 @@ impl Plugin for CampaignPlugin {
             .add_message::<triggers::ObjectiveCompleteEvent>()
             .add_message::<triggers::ScriptEffectEvent>()
             .add_message::<contacts::ContactFaded>()
+            .add_message::<thief::GlitterGone>()
             .add_message::<yard::Salvaged>()
             .add_message::<state::TimeLimitWarningEvent>()
             .add_message::<state::MissionFailedEvent>()
@@ -85,6 +89,43 @@ impl Plugin for CampaignPlugin {
                 instincts::no_step_through_rock_system
                     .after(combat_system::combat_system)
                     .before(movement_system::movement_system)
+                    .run_if(crate::systems::sim_advances)
+                    .run_if(in_mission),
+            )
+            .add_systems(
+                FixedUpdate,
+                (
+                    birds::take_wing_system,
+                    birds::straight_on_system,
+                    thief::stage_system,
+                    thief::flit_system,
+                    thief::glitter_system,
+                    thief::jinx_scatters_system,
+                    thief::dazed_system,
+                    junk::grow_system,
+                )
+                    .chain()
+                    .after(instincts::hero_gets_up_system)
+                    .run_if(crate::systems::sim_advances)
+                    .run_if(in_mission),
+            )
+            .add_systems(
+                FixedUpdate,
+                junk::raise_fallen_system
+                    .after(instincts::hero_falls_system)
+                    .before(cleanup_system::cleanup_system)
+                    .run_if(crate::systems::sim_advances)
+                    .run_if(in_mission),
+            )
+            .add_systems(
+                FixedUpdate,
+                (
+                    thief::chase_orders_system.before(instincts::spread_orders_system),
+                    birds::fly_orders_system
+                        .after(instincts::spread_orders_system)
+                        .after(triggers::word_order_system)
+                        .before(command_system::process_commands),
+                )
                     .run_if(crate::systems::sim_advances)
                     .run_if(in_mission),
             )

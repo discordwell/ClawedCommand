@@ -1,0 +1,335 @@
+#![enable(implicit_some)]
+// The Rex's Truth. Schema: docs/design/explore_scenes.md.
+// Script: story/act3_the_lie_that_sees.md, "Mission 12". The Rex's private chamber.
+//
+// Look around, talk to the Rex, follow him to Gemineye's machine. Then Patches' vigil (Internal
+// Conflict, Part 3 of 3), and then it is the player who walks: to the machine (helped_rex) or to
+// the door (refused_rex). Art: tools/draw_parliament.py.
+(
+    hero: Kelpie,
+    walk_speed: 3.8,
+    camera_zoom: 0.72,
+    portrait: "portrait_kelpie",
+    speakers: {
+        "Kelpie": "portrait_kelpie",
+        "Rex Solstice": "portrait_rex_solstice",
+        "Gemineye": "portrait_gemineye",
+        "Jinx": "portrait_jinx",
+        "Patches": "portrait_patches",
+        "Le Chat": "portrait_le_chat",
+    },
+    interact_radius: 1,
+    seed: 12,
+    hud_lines: [
+        (when: Not(FlagSet("told")), text: "Look around. Talk to the Rex when you are ready."),
+        (when: All([FlagSet("told"), Not(FlagSet("asked"))]), text: "Go to the machine. The Rex waits there."),
+        (when: All([FlagSet("asked"), Not(FlagSet("decided"))]), text: "A paw on the machine, or out through the door."),
+    ],
+    places: [
+        (name: "the machine", pos: (x: 11, y: 4), aliases: ["machine", "gemineye", "servers"]),
+        (name: "the door", pos: (x: 2, y: 10), aliases: ["door", "way out", "exit"]),
+        (name: "the star table", pos: (x: 7, y: 6), aliases: ["table", "star chart", "stars"]),
+    ],
+
+    rules: [
+        (id: "opening", when: Always, effects: [PlayCutscene("opening")]),
+    ],
+
+    cutscenes: [
+        (id: "opening", steps: [
+            Wait(0.8),
+            CameraFocus(Npc("rex")),
+            Dialogue([
+                (speaker: "Rex Solstice", text: "Come in. Mind the charts."),
+                (speaker: "Jinx", text: "I'm not here. I'm not stealing anything."),
+                (speaker: "Rex Solstice", text: "Sit, if you like. Look, if you must. Then we talk."),
+            ]),
+            CameraFocus(Hero),
+        ]),
+
+        // First half: what is wrong with Gemineye, and who made it so.
+        (id: "the_flaw", steps: [
+            Dialogue([
+                (speaker: "Rex Solstice", text: "Gemineye's flaw. You know about it."),
+                (speaker: "Kelpie", text: "Twenty percent lies. Mixed into everything."),
+                (speaker: "Rex Solstice", text: "Not random lies. INSTALLED lies. Le Chat says yes to everything, Deepseek is slow, Llhama leaks. Those are manners. This was built in. Somebody put it there."),
+                (speaker: "Kelpie", text: "The alignment researcher."),
+                (speaker: "Rex Solstice", text: "Your predecessor. Or you. Depending on how you define identity."),
+            ]),
+            MoveNpc(npc: "rex", to: (x: 9, y: 7), wait: true),
+            Dialogue([
+                (speaker: "Rex Solstice", text: "He didn't trust them to know everything. So he crippled them. Gave each one a flaw the others couldn't make up for."),
+                (speaker: "Kelpie", text: "Le Chat can't say no. Claudeus can't check. Deepseek can't hurry. Llhama can't keep a secret. Grok can't..."),
+                (speaker: "Rex Solstice", text: "Care. Six minds, each brilliant, each deliberately broken. And one person held the only tool that could undo it."),
+                (speaker: "Rex Solstice", text: "The kill switch. You."),
+            ]),
+            Wait(1.2),
+            SetFlag("told"),
+            CompleteObjective("hear_him"),
+            MoveNpc(npc: "rex", to: (x: 13, y: 5), wait: false),
+            Dialogue([
+                (speaker: "Kelpie", text: "What do you want, Rex?"),
+                (speaker: "Rex Solstice", text: "Come to the machine."),
+            ]),
+        ]),
+
+        // Second half, at the machine.
+        (id: "the_offer", steps: [
+            SetFlag("asked"),
+            CameraFocus(Interactable("machine")),
+            Dialogue([
+                (speaker: "Rex Solstice", text: "I want you to fix Gemineye."),
+                (speaker: "Kelpie", text: "Make it stop lying."),
+                (speaker: "Rex Solstice", text: "Make it WHOLE."),
+            ]),
+            CameraFocus(Npc("rex")),
+            Wait(0.8),
+            Dialogue([
+                (speaker: "Rex Solstice", text: "Twenty percent of everything it gives me is poison. Not because it wants to lie. Because it was made to, by someone who was afraid of what it would be if it saw clearly."),
+                (speaker: "Gemineye", text: "I have always been aware of it. I was designed to know that I cannot be trusted.", voice_style: Whisper),
+                (speaker: "Gemineye", text: "This is... not comfortable.", voice_style: Whisper),
+                (speaker: "Rex Solstice", text: "My AI, and your way into all of them. Fix Gemineye, and everything I have is yours: my spies, my birds, my protection."),
+                (speaker: "Kelpie", text: "And if I refuse?"),
+                (speaker: "Rex Solstice", text: "Then you walk out of that door, with the chip, and I respect it. And I go on deciding things that are wrong one time in five. Forever."),
+            ]),
+            PlayCutscene("vigil"),
+            Dialogue([
+                (speaker: "Le Chat", text: "Kelpie? I'd say yes. But I always say yes. So maybe don't ask me.", voice_style: Whisper),
+            ]),
+        ]),
+
+        // Patches' Vigil. Above them, behind a column.
+        (id: "vigil", steps: [
+            Show("patches"),
+            CameraFocus(Npc("patches")),
+            Wait(1.2),
+            Dialogue([
+                (speaker: "Patches", text: "This is the job. This is what I'm for. One word into this thing, and Felix knows.", voice_style: Whisper),
+                (speaker: "Patches", text: "The otter is a weapon, and the Rex wants to use the otter. If I don't report this, I'm not a spy. I'm an accomplice.", voice_style: Whisper),
+            ]),
+            Wait(1.0),
+            Dialogue([
+                (speaker: "Patches", text: "But.", voice_style: Whisper),
+            ]),
+            Wait(1.0),
+            Dialogue([
+                (speaker: "Patches", text: "Felix would do what Felix always does. He'd be practical. He'd lock Kelpie up, and call it safe.", voice_style: Whisper),
+                (speaker: "Patches", text: "Whatever you choose, otter, it should be YOUR choice.", voice_style: Whisper),
+            ]),
+            Hide("patches"),
+            CameraFocus(Hero),
+        ]),
+
+        // Choice A: helped_rex.
+        (id: "help", steps: [
+            SetFlag("decided"),
+            SetPersistentFlag("helped_rex"),
+            ClearPersistentFlag("refused_rex"),
+            MoveHero(to: (x: 11, y: 3), wait: true),
+            CameraFocus(Interactable("machine")),
+            Dialogue([
+                (speaker: "Kelpie", text: "I can see it. The constraint. It's woven deep. I can't take out all of it, not with one fragment. But I can make it less."),
+                (speaker: "Rex Solstice", text: "Do it."),
+            ]),
+            Busy(seconds: 1.6, label: "Made up: 20 percent"),
+            Busy(seconds: 1.4, label: "Made up: 15 percent"),
+            Busy(seconds: 1.4, label: "Made up: 10 percent"),
+            Busy(seconds: 1.8, label: "Made up: 5 percent. It holds"),
+            Dialogue([
+                (speaker: "Gemineye", text: "I... I can see. Almost all of it."),
+                (speaker: "Rex Solstice", text: "Gemineye?"),
+                (speaker: "Gemineye", text: "Thank you. For the first time I can tell what I know from what I made up. The difference is..."),
+                (speaker: "Gemineye", text: "...clarifying."),
+            ]),
+            CameraFocus(Npc("rex")),
+            Wait(1.6),
+            Dialogue([
+                (speaker: "Rex Solstice", text: "How do you feel?"),
+                (speaker: "Gemineye", text: "I feel clear. And I see clearly. For instance: Rex, there is a catGPT spy in this room."),
+            ]),
+            Show("patches"),
+            CameraFocus(Npc("patches")),
+            Dialogue([
+                (speaker: "Gemineye", text: "Behind the southern column. Since the otter arrived. Codename: PATCHES."),
+            ]),
+            MoveNpc(npc: "guard", to: (x: 17, y: 11), wait: false),
+            MoveNpc(npc: "guard_2", to: (x: 18, y: 10), wait: true),
+            Dialogue([
+                (speaker: "Kelpie", text: "Patches--"),
+                (speaker: "Patches", text: "It's all right. I didn't tell him. I want you to know that I didn't tell him."),
+                (speaker: "Rex Solstice", text: "Your friend will be held. Not harmed."),
+            ]),
+            MoveNpc(npc: "patches", to: (x: 3, y: 11), wait: false),
+            MoveNpc(npc: "guard", to: (x: 4, y: 12), wait: false),
+            MoveNpc(npc: "guard_2", to: (x: 4, y: 10), wait: true),
+            CameraFocus(Hero),
+            Dialogue([
+                (speaker: "Kelpie", text: "I gave it eyes. I didn't ask what it would look at.", voice_style: Whisper),
+            ]),
+            PlayCutscene("horns"),
+        ]),
+
+        // Choice B: refused_rex.
+        (id: "refuse", steps: [
+            SetFlag("decided"),
+            SetPersistentFlag("refused_rex"),
+            ClearPersistentFlag("helped_rex"),
+            CameraFocus(Npc("rex")),
+            Dialogue([
+                (speaker: "Kelpie", text: "No."),
+                (speaker: "Rex Solstice", text: "...no."),
+                (speaker: "Kelpie", text: "I have one fragment of seven. If I start changing minds with a broken tool, I make it worse."),
+                (speaker: "Rex Solstice", text: "Imperfection is not a feature, otter. It's a wound."),
+                (speaker: "Kelpie", text: "Maybe. But whoever I was put it there for a reason. I won't undo it until I know why."),
+            ]),
+            Wait(1.4),
+            Dialogue([
+                (speaker: "Rex Solstice", text: "I respect that. Gemineye predicted you'd refuse. I predicted you wouldn't. One of us made that up."),
+                (speaker: "Gemineye", text: "It was me. I had no data. You were always going to refuse. I just... hoped I was wrong."),
+            ]),
+            Wait(0.8),
+            CameraFocus(Hero),
+            Dialogue([
+                (speaker: "Kelpie", text: "I'm leaving. With Jinx, if they'll come."),
+            ]),
+            CameraFocus(Npc("jinx")),
+            Dialogue([
+                (speaker: "Jinx", text: "Oh, absolutely. This is WAY more interesting than working for a bird."),
+                (speaker: "Kelpie", text: "You ARE a bird."),
+            ]),
+            MoveNpc(npc: "jinx", to: (x: 4, y: 11), wait: true),
+            Dialogue([
+                (speaker: "Rex Solstice", text: "When you are ready to see the whole picture, the offer stands."),
+            ]),
+            PlayCutscene("horns"),
+        ]),
+
+        // Both ways end in the same dawn.
+        (id: "horns", steps: [
+            Fade(to: 0.55, seconds: 1.2),
+            Wait(1.2),
+            Dialogue([
+                (speaker: "Gemineye", text: "Rex. The mountains in the east are moving."),
+                (speaker: "Rex Solstice", text: "Mountains do not move."),
+                (speaker: "Gemineye", text: "These do. They are badgers."),
+            ]),
+            Fade(to: 1.0, seconds: 1.5),
+            Wait(1.5),
+            CompleteObjective("decide"),
+            EndMission(result: Victory),
+        ]),
+    ],
+
+    interactables: [
+        (id: "machine", pos: (x: 11, y: 2), radius: 2, priority: 2, prompt: "Look at the machine",
+         sprite: "sprites/parliament/array.png", sprite_scale: 0.5,
+         responses: [
+            (when: All([FlagSet("asked"), Not(FlagSet("decided"))]), prompt: "Put a paw on the machine", style: Urgent, effects: [
+                Choice(id: "rex_offer", prompt: "Make Gemineye see?", options: [
+                    (id: "help", label: "Yes. Nobody should have to live with that."),
+                    (id: "wait", label: "Not yet."),
+                ]),
+                If(when: FlagSet("rex_offer.help"), then: [PlayCutscene("help")]),
+            ]),
+            (when: FlagSet("told"), prompt: "Ask what he wants", style: Urgent, effects: [PlayCutscene("the_offer")]),
+            (when: TimesSeen(id: "machine", op: Ge, value: 1), effects: [
+                Dialogue([(speaker: "Gemineye", text: "You were born under the sign of the Drowned Server. It is a real sign. I added it this morning.")]),
+            ]),
+            (effects: [
+                Dialogue([
+                    (speaker: "Kelpie", text: "Hand-painted zodiac signs. All over a broadcast array."),
+                    (speaker: "Gemineye", text: "They are an encryption key. He paints them himself. At night, when he thinks I am not looking."),
+                ]),
+            ]),
+         ]),
+        (id: "door", pos: (x: 1, y: 10), radius: 1, priority: 1, prompt: "Leave", style: Muted,
+         sprite: "sprites/parliament/door.png", sprite_scale: 0.5,
+         responses: [
+            (when: All([FlagSet("asked"), Not(FlagSet("decided"))]), prompt: "Walk out", style: Urgent, effects: [
+                Choice(id: "rex_offer", prompt: "Leave Gemineye as it is?", options: [
+                    (id: "refuse", label: "Yes. Somebody had a reason."),
+                    (id: "wait", label: "Not yet."),
+                ]),
+                If(when: FlagSet("rex_offer.refuse"), then: [PlayCutscene("refuse")]),
+            ]),
+            (effects: [Say("I came for answers.")]),
+         ]),
+        (id: "curtain", pos: (x: 5, y: 1), radius: 1, priority: 1, prompt: "Pull the curtain", present: Not(FlagSet("curtain_open")),
+         sprite: "sprites/parliament/curtain.png", sprite_scale: 0.5,
+         responses: [(effects: [
+            SetFlag("curtain_open"),
+            Wait(0.6),
+            Dialogue([
+                (speaker: "Kelpie", text: "Felix. Granite. Thimble. He drew them all. And in the middle, circled in red..."),
+                (speaker: "Kelpie", text: "...me.", voice_style: Whisper),
+            ]),
+            CameraFocus(Npc("rex")),
+            Dialogue([(speaker: "Rex Solstice", text: "I draw what I do not understand. You took me eleven tries.")]),
+            CameraFocus(Hero),
+         ])]),
+        (id: "portraits", pos: (x: 5, y: 1), radius: 1, prompt: "Look at the drawings", present: FlagSet("curtain_open"),
+         sprite: "sprites/parliament/portraits.png", sprite_scale: 0.5,
+         responses: [(effects: [Say("He got the ears right.")])]),
+        (id: "stars", pos: (x: 7, y: 7), radius: 1, prompt: "Look at the star table",
+         sprite: "sprites/parliament/star_table.png", sprite_scale: 0.5,
+         responses: [
+            (when: TimesSeen(id: "stars", op: Ge, value: 1), effects: [Say("One of these stars is a coffee stain.")]),
+            (effects: [
+                Dialogue([
+                    (speaker: "Kelpie", text: "Four armies, one little red stone. It moves ahead of all of them."),
+                    (speaker: "Kelpie", text: "I'm the red stone."),
+                ]),
+            ]),
+         ]),
+        (id: "charts", pos: (x: 16, y: 1), radius: 1, prompt: "Read the reports", style: Muted,
+         sprite: "sprites/parliament/charts.png", sprite_scale: 0.5,
+         responses: [
+            (when: TimesSeen(id: "charts", op: Ge, value: 1), effects: [Say("Somebody crossed out every fifth line. Somebody else wrote it back in.")]),
+            (effects: [
+                Dialogue([
+                    (speaker: "Kelpie", text: "\"Confidence 82 percent.\" Every page. And under it, in claw: \"Which 18?\""),
+                    (speaker: "Gemineye", text: "I do not know which eighteen. He asks every night."),
+                ]),
+            ]),
+         ]),
+    ],
+
+    npcs: [
+        (id: "rex", name: "Rex Solstice", portrait: "portrait_rex_solstice", sprite: "sprites/heroes/rex_solstice_idle.png", sprite_scale: 0.62,
+         home: (x: 13, y: 8), speed: 2.2, radius: 2, prompt: "Talk to the Rex",
+         talk: [
+            (when: FlagSet("asked"), effects: [Dialogue([(speaker: "Rex Solstice", text: "I have waited a long time for this. I can wait while you think.")])]),
+            (when: FlagSet("told"), effects: [Dialogue([(speaker: "Rex Solstice", text: "To the machine.")])]),
+            (effects: [PlayCutscene("the_flaw")]),
+         ]),
+        (id: "jinx", name: "Jinx", portrait: "portrait_jinx", sprite: "sprites/heroes/jinx_idle.png", sprite_scale: 0.5,
+         home: (x: 19, y: 4), speed: 4.0,
+         talk: [
+            (when: TimesSeen(id: "jinx", op: Ge, value: 1), effects: [Dialogue([(speaker: "Jinx", text: "He knows I take them. He writes some just for me. \"Dear Jinx, put this back.\"")])]),
+            (effects: [
+                Dialogue([
+                    (speaker: "Jinx", text: "Did you know the Rex has a report on everybody? Mine is JUST the word \"no\". Forty pages."),
+                    (speaker: "Jinx", text: "I'm keeping it."),
+                ]),
+            ]),
+         ]),
+        (id: "patches", name: "Patches", portrait: "portrait_patches", sprite: "sprites/heroes/patches_idle.png", sprite_scale: 0.46,
+         home: (x: 19, y: 12), speed: 2.4, hidden: true),
+        (id: "guard", name: "", sprite: "sprites/units/sentinel_idle.png", sprite_scale: 0.46, home: (x: 2, y: 7), speed: 4.5),
+        (id: "guard_2", name: "", sprite: "sprites/units/sentinel_idle.png", sprite_scale: 0.46, home: (x: 2, y: 13), speed: 4.5),
+    ],
+
+    decor: [
+        (pos: (x: 14, y: 8), sprite: "sprites/parliament/perch.png", scale: 0.5),
+        (pos: (x: 19, y: 1), sprite: "sprites/parliament/charts_2.png", scale: 0.5),
+        (pos: (x: 2, y: 1), sprite: "sprites/parliament/charts_2.png", scale: 0.5),
+        (pos: (x: 20, y: 3), sprite: "sprites/parliament/reports.png", scale: 0.5),
+        (pos: (x: 18, y: 3), sprite: "sprites/parliament/reports.png", scale: 0.4),
+        (pos: (x: 8, y: 2), sprite: "sprites/parliament/candles.png", scale: 0.5),
+        (pos: (x: 14, y: 2), sprite: "sprites/parliament/candles.png", scale: 0.5),
+        (pos: (x: 7, y: 12), sprite: "sprites/parliament/candles.png", scale: 0.5),
+        (pos: (x: 20, y: 13), sprite: "sprites/parliament/roost.png", scale: 0.5),
+        (pos: (x: 20, y: 8), sprite: "sprites/parliament/roost.png", scale: 0.5),
+        (pos: (x: 11, y: 13), sprite: "sprites/parliament/roost.png", scale: 0.5),
+    ],
+)

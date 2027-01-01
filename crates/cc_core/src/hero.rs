@@ -24,6 +24,8 @@ pub enum HeroId {
     Patches,
     /// Ironjaw — Seekers of the Deep, the Ironhide sworn to guard the envoy.
     Ironjaw,
+    /// Jinx — The Murder, a magpie who steals to see who comes after her.
+    Jinx,
     /// Cmdr. Kell Fisher — Kelpie's human past life (dream sequence only).
     KellFisher,
     /// Lt. Rex Harmon — Rex Solstice's human past life (dream sequence only).
@@ -162,6 +164,17 @@ pub fn hero_data(hero: HeroId) -> HeroData {
             name: "Ironjaw",
             faction: Faction::SeekersOfTheDeep,
         },
+        HeroId::Jinx => HeroData {
+            base_kind: UnitKind::Magpike,
+            modifiers: HeroStatModifiers {
+                health_bonus: Fixed::from_bits(75 << 16),  // +75 HP
+                speed_multiplier: Fixed::from_bits(91750), // 1.4x speed
+                damage_bonus: Fixed::from_bits(6 << 16),
+                range_bonus: Fixed::ZERO,
+            },
+            name: "Jinx",
+            faction: Faction::TheMurder,
+        },
         HeroId::KellFisher => HeroData {
             base_kind: UnitKind::MechCommander, // commander-sized for visibility
             modifiers: HeroStatModifiers {
@@ -199,7 +212,7 @@ pub fn hero_data(hero: HeroId) -> HeroData {
 }
 
 /// All hero IDs in canonical order.
-pub const ALL_HEROES: [HeroId; 12] = [
+pub const ALL_HEROES: [HeroId; 13] = [
     HeroId::Kelpie,
     HeroId::FelixNine,
     HeroId::Thimble,
@@ -209,6 +222,7 @@ pub const ALL_HEROES: [HeroId; 12] = [
     HeroId::TheEternal,
     HeroId::Patches,
     HeroId::Ironjaw,
+    HeroId::Jinx,
     HeroId::KellFisher,
     HeroId::RexHarmon,
     HeroId::Lorraine,
@@ -226,6 +240,7 @@ pub fn hero_slug(hero: HeroId) -> &'static str {
         HeroId::TheEternal => "the_eternal",
         HeroId::Patches => "patches",
         HeroId::Ironjaw => "ironjaw",
+        HeroId::Jinx => "jinx",
         HeroId::KellFisher => "kell_fisher",
         HeroId::RexHarmon => "rex_harmon",
         HeroId::Lorraine => "lorraine",
