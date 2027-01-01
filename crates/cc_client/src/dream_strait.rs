@@ -1281,6 +1281,8 @@ mod tests {
         app.world_mut().spawn(window);
         app.insert_resource(ButtonInput::<MouseButton>::default())
             .init_resource::<MinimapClickConsumed>()
+            .init_resource::<crate::input::InputMode>()
+            .init_resource::<cc_sim::resources::CommandQueue>()
             .insert_resource(cc_sim::resources::MapResource { map: cc_core::map::GameMap::new(300, 60) })
             .add_systems(Update, minimap_click.after(strait_lifecycle));
 

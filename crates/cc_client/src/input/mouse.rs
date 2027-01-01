@@ -7,7 +7,7 @@ use cc_core::components::{
     UnitType,
 };
 use cc_core::coords::{GridPos, WorldPos};
-use cc_sim::campaign::state::{CampaignPhase, CampaignState};
+use cc_sim::campaign::state::{CampaignPhase, CampaignState, Talk};
 use cc_sim::resources::{CommandQueue, MapResource};
 
 use crate::LOCAL_PLAYER;
@@ -38,6 +38,7 @@ pub struct InputState<'w, 's> {
     placement_preview: ResMut<'w, PlacementPreview>,
     dbl_click: ResMut<'w, DoubleClickState>,
     goal: Res<'w, GoalLine>,
+    talk: Option<Res<'w, Talk>>,
     /// Who is on the way to build something.
     builders: Query<'w, 's, (), With<BuildOrder>>,
 }
@@ -132,6 +133,13 @@ pub fn handle_mouse_input(
             ))
         });
     if is_dream {
+        return;
+    }
+
+    // A scene holds the fight, and with it who is selected.
+    if state.talk.as_ref().is_some_and(|t| t.holds) {
+        state.drag_state.start = None;
+        state.drag_state.active = false;
         return;
     }
 
