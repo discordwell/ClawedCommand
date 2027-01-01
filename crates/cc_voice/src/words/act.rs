@@ -1414,12 +1414,12 @@ impl<'a> Hand<'a, '_> {
         // "Two cats fetch berries": two of those who can.
         let plain = |w: &&Who| {
             let head = |h: &Head| matches!(h, Head::Animal(_) | Head::Anybody | Head::Everyone | Head::Listeners);
-            w.except.is_empty() && w.parts.iter().all(|p| head(&p.head) && p.quals.is_empty())
+            w.except.is_empty() && w.parts.iter().all(|p| head(&p.head) && p.quals.iter().all(|q| *q == Quality::Idle))
         };
         let workers;
         let who = match who.filter(plain) {
             Some(w) => {
-                let as_workers = |p: &Part| Part { head: Head::Workers, ..p.clone() };
+                let as_workers = |p: &Part| Part { head: Head::Workers, quals: Vec::new(), ..p.clone() };
                 workers = Who { parts: w.parts.iter().map(as_workers).collect(), except: Vec::new() };
                 Some(&workers)
             }

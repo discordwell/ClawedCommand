@@ -433,7 +433,7 @@ Mine: Kelpie, King Ringtail, six bandits, two titans, three grease monkeys, one 
 | everybody but the scroungers get to the pit and kick those badgers out | Kelpie, King Ringtail, six bandits, two titans, three grease monkeys and one glitch move to 29,38; *everyone still on the way* | Everyone goes to the South Pit, then attacks the nearest ironhide. |
 | everybody get those armadillos at the back | Kelpie, King Ringtail, six bandits, two titans, three grease monkeys, one glitch and five scroungers attack-move to 17,16 | On it. Everyone attacks the nearest ironhide. This is exciting! For me. Stressful for you. Sorry! |
 | fighters stay by the north heap | Kelpie, King Ringtail, six bandits, two titans, three grease monkeys and one glitch attack-move to 17,13 | Everyone goes to the North Heap and stands there looking large. |
-| these five sneak around and jump the big guns from behind | two titans move to 22,16; *the titans still on the way* | Sneaky! The titans go the long way round, south-east, then bite. But: Selected ones? Not today. There's Kelpie, King Ringtail, six bandits, two titans, three grease monkeys, one glitch and five scroungers, though! (I skipped "jump".) |
+| these five sneak around and jump the big guns from behind | Kelpie, King Ringtail, six bandits, two titans, three grease monkeys, one glitch and five scroungers move to 17,21; *everyone still on the way* | Everyone goes around, south-west. They'll never look there. They might. They won't. But: Selected ones? Not today. There's Kelpie, King Ringtail, six bandits, two titans, three grease monkeys, one glitch and five scroungers, though! (I skipped "jump".) |
 | titan and bandit, sneak round and pick up kelpie | six bandits and two titans move to 22,16; *the bandits and the titans still on the way*; *the bandits and the titans still on the way* | The titans and the bandits go around, south-east, then protect Kelpie. A plan with parts! I'm so proud. |
 | scroungers, now build three towers up at north heap | build a Tetanus Tower at 17,17; build a Tetanus Tower at 21,13 | Building two tetanus towers. Two scroungers already lost the manual. You said three; it's two: 20 GPU each and 10 left. |
 
@@ -495,4 +495,30 @@ Mine: Kelpie, Patches, four hissers, two chonks and three mousers. Theirs in sig
 | follow the arrow but keep to the trees | Kelpie, Patches, four hissers, two chonks and three mousers move to 16,22 | Everyone goes to the arrow. I've informed the paws. |
 | climb up that hill kitties | Kelpie, Patches, four hissers, two chonks and three mousers move to 36,11 | Copy! Everyone, to the ridge. I said copy. I feel very professional. |
 
-286 sentences, 264 of them understood and done or answered.
+## skirmish
+
+The base of somebody else
+
+Mine: four pawdlers, two nuisances, two hissers and two chonks. Theirs in sight: nobody; out of sight: 10. Places: the east lake, the west lake, the bridge, the north ruins, the north ruins, the north-east ruins, the north-east ruins, the east ruins, the north-west ruins, the east ruins, the north-west ruins, the south-west ruins, the south ruins, the west ruins, the south ruins, the west ruins, the south-west ruins, the south-west ruins, the south ruins, the north woods, the east woods, the north-east woods, the east woods, the north-west woods, the south-east woods, the north-west woods, the south-west woods, the south-east woods, the south woods, the west woods.
+
+| You type | It becomes | Le Chat says |
+|---|---|---|
+| one of the builders go dig up those green chips | one pawdler gather at 9,14 | GPU cores! One pawdler is on it. Working animals. A rare sight. |
+| make another worker | The Box trains a Pawdler | I ordered a pawdler. No returns. |
+| train two more builders | The Box trains a Pawdler; The Box trains a Pawdler | Two pawdlers, coming up! Everyone gets a hat. There is no hat. |
+| two cats get gpu | two pawdlers gather at 9,14 | Two pawdlers fetch GPU cores. World domination runs on this. |
+| we need more beds, build a litter box | build a Litter Box at 12,16 | A litter box, coming up. I drew the plans. Sorry in advance. |
+| everyone who isnt fighting: get fish | four pawdlers gather at 15,13 | Food! The pawdlers are on it. Working animals. A rare sight. |
+
+## act1_m4_envoy
+
+To the pillar
+
+Mine: Kelpie, Patches, eight hissers, two chonks, five nuisances, four ironhides and one mouser. Theirs in sight: three swarmers; out of sight: 3. Places: the highway, the hills, the pass, the pillar, the stream, the north ruins, the north-east ruins, the east ruins, the west ruins, the south-west ruins, the south ruins, the north woods, the south-east woods, the south-east woods, the west woods, the south-west woods, the south woods.
+
+| You type | It becomes | Le Chat says |
+|---|---|---|
+| onward to the pass my little warriors | Kelpie, Patches, eight hissers, two chonks, five nuisances, four ironhides and one mouser move to 44,20 | Yes. Everyone, to the pass, now. Well, soon. Legs are short. |
+| everybody to the pillar, protect kelpie | Kelpie, Patches, eight hissers, two chonks, five nuisances, four ironhides and one mouser move to 60,20; *everyone still on the way* | Everyone goes to the pillar, then protects Kelpie. That's practically tactics. |
+
+294 sentences, 272 of them understood and done or answered.

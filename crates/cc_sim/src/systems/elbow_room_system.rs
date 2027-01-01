@@ -21,7 +21,7 @@ use crate::resources::MapResource;
 /// Two units want to be this far apart, in tiles. Less than a melee reaches.
 const ROOM: f32 = 0.8;
 /// Friends keep farther apart: in a heap nobody can tell who is who.
-const FRIENDS_ROOM: f32 = 1.15;
+const FRIENDS_ROOM: f32 = 0.95;
 /// Part of an overlap that goes away in a tick, and the longest step of that
 /// kind, in tiles.
 const PUSH: f32 = 0.2;
