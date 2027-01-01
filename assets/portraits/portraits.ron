@@ -38,6 +38,8 @@
     "portrait_bao": "city_bao.png",
     // No portrait of their own: the picture of their kind.
     "portrait_guard": "sprites/units/ironhide_idle.png",
+    "portrait_possum": "sprites/units/patch_possum_idle.png",
+    "portrait_mouse": "sprites/units/swarmer_idle.png",
     // tools/draw_swamp.py
     "portrait_zip": "hero_zip.png",
     "portrait_the_ponderer": "hero_the_ponderer.png",

@@ -194,7 +194,7 @@
             (kind: Rookclaw, position: (x: 7, y: 44), player_id: 0),
             (kind: Magpike, position: (x: 4, y: 41), player_id: 0),
             (kind: Magpike, position: (x: 5, y: 41), player_id: 0),
-            (kind: Sentinel, position: (x: 4, y: 44), player_id: 0),
+            (kind: Sentinel, position: (x: 6, y: 42), player_id: 0),
         ],
         buildings: [],
         starting_food: 0,

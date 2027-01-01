@@ -97,7 +97,7 @@ pub fn sync_voice_prompt(
     }
 }
 
-/// A running mission that wants voice-only control (act3_m12).
+/// A running mission that wants voice-only control.
 #[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct VoiceOnlyMission {
     /// The mission has `VoiceOnlyControl`.

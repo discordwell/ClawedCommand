@@ -2042,15 +2042,20 @@ mod tests {
     }
 
     #[test]
-    fn act2_missions_parse_and_stand_on_open_ground() {
+    fn missions_of_acts_2_and_3_parse_and_stand_on_open_ground() {
         for ron_str in [
             include_str!("../../../assets/campaign/act2_m5_false_front.ron"),
             include_str!("../../../assets/campaign/act2_m6_triangulation.ron"),
             include_str!("../../../assets/campaign/act2_m7_rexs_whisper.ron"),
             include_str!("../../../assets/campaign/act2_m8_oath_breaker.ron"),
             include_str!("../../../assets/campaign/act2_rat_kings_maze.ron"),
+            include_str!("../../../assets/campaign/act3_m9_jinx.ron"),
+            include_str!("../../../assets/campaign/act3_m10_llama_perimeter.ron"),
+            include_str!("../../../assets/campaign/act3_m11_junkyard.ron"),
+            include_str!("../../../assets/campaign/act3_m12_rexs_truth.ron"),
+            include_str!("../../../assets/campaign/act3_m13_escape_parliament.ron"),
         ] {
-            let mission: MissionDefinition = ron::from_str(ron_str).expect("act 2 mission RON");
+            let mission: MissionDefinition = ron::from_str(ron_str).expect("mission RON");
             mission.validate().unwrap_or_else(|e| panic!("{}: {e:#?}", mission.id));
             assert_all_positions_passable(&mission);
         }
