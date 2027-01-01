@@ -15,6 +15,7 @@ use cc_core::components::{
 use cc_core::coords::GridPos;
 use cc_core::mission::{GuideMark, ObjectiveCondition};
 use cc_core::status_effects::StatusEffects;
+use cc_sim::campaign::barriers::Bars;
 use cc_sim::campaign::mutator_state::ControlRestrictions;
 use cc_sim::campaign::state::CampaignState;
 use cc_sim::campaign::thief::Glitter;
@@ -118,6 +119,7 @@ type HouseRow = (
     &'static Owner,
     Option<&'static ProductionQueue>,
     Has<UnderConstruction>,
+    Has<Bars>,
 );
 
 /// Everything a [`Field`] is made of.
@@ -175,12 +177,13 @@ impl Eyes<'_, '_> {
             };
             if owner.player_id == ME { field.mine.push(unit) } else { field.foes.push(unit) }
         }
-        for (entity, building, pos, owner, queue, unfinished) in &self.houses {
+        for (entity, building, pos, owner, queue, unfinished, bars) in &self.houses {
             let at = pos.world.to_grid();
             let mine = owner.player_id == ME;
             field.houses.push(House {
                 id: EntityId(entity.to_bits()),
                 kind: building.kind,
+                bars,
                 at,
                 mine,
                 ready: !unfinished,

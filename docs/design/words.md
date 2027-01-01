@@ -285,4 +285,32 @@ Mine: Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks. T
 | protect Kelpie | five hissers and seven nuisances move to 9,20; *everyone but Kelpie protects Kelpie* | Everyone else sticks to Kelpie like fur to a sofa. |
 | retreat | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks move to 2,19 | Oh good. I was getting nervous. Everyone goes back. |
 
-202 sentences, 186 of them understood and done or answered.
+## act3_m9_jinx
+
+A thief on a perch, and glitter that only a magpie can carry off
+
+Mine: Kelpie, four rookclaws, two magpikes and one sentinel. Theirs in sight: one Jinx; out of sight: 0. Places: the Ribs, the grove, the cliff, the far perch, the south perch, the east perch, the north perch, the near rock, the far rock, the third rock, the south rock, the river, the north-east ford, the north-east ford, the north-west ford, the south-east ford, the south-west ford, the south ford, the north woods, the north-east woods, the south-east woods, the west woods, the south-west woods, the north hill, the east hill, the south-east hill, the south hill, the south hill.
+
+| You type | It becomes | Le Chat says |
+|---|---|---|
+| one bird on each rock | one rookclaw move to 48,28; one rookclaw move to 48,30; one rookclaw move to 46,33; one sentinel move to 45,36 | Yes. Three rookclaws and the sentinel, to the near rock, the far rock, the third rock and the south rock, now. Well, soon. Legs are short. |
+| Kelpie, go up to Jinx | Kelpie move to 12,38 | Kelpie goes to Jinx. Great choice! I'd have said yes to anything, but great choice. |
+| talk to Jinx | Kelpie, four rookclaws, two magpikes and one sentinel move to 12,38 | And now to Jinx! I love a tour. Everyone is walking. |
+| catch Jinx | Kelpie, four rookclaws, two magpikes and one sentinel attack the magpike at 12,38 | Everyone on Jinx and nobody else. I love it when we focus. |
+| surround Jinx | Kelpie, four rookclaws, two magpikes and one sentinel move to 8,35; *everyone still on the way* | Everyone goes around, north. They'll never look there. They might. They won't. |
+| both magpies, pick up the glitter at the cliff | one magpike move to 33,33; one magpike move to 33,29; *the magpikes pick up glitter* | The magpikes fetch the glitter. World domination runs on this. |
+| Kelpie, clear the glitter | nothing | Only a magpie can pick that up. Everybody else just sneezes glitter. |
+
+## act3_m10_llama_perimeter
+
+Barricades of trash in the gates
+
+Mine: Kelpie, Jinx, 14 rookclaws, six magpikes and six sentinels. Theirs in sight: two bandits; out of sight: 0. Places: the first north gate, the first south gate, the second north gate, the second south gate, the third north gate, the third south gate, the relay, the first wall, the north-west pond, the south-east pond, the east ruins, the north ruins, the west ruins, the south ruins.
+
+| You type | It becomes | Le Chat says |
+|---|---|---|
+| everybody smash the barricade at the south gate | Kelpie, Jinx, 14 rookclaws, six magpikes and six sentinels attack the Trash Pile | Everyone takes the first south gate. It was practically ours already. |
+| attack the barricade | Kelpie, Jinx, 14 rookclaws, six magpikes and six sentinels attack the Trash Pile | Everyone goes to their barricade and argues with whoever sits there. |
+| birds to the north gate | 14 rookclaws, six magpikes and six sentinels move to 42,10 | 26 of you go to the first north gate. I've informed the paws. |
+
+212 sentences, 195 of them understood and done or answered.

@@ -132,6 +132,8 @@ pub const HURT_BELOW: f32 = 0.6;
 pub struct House {
     pub id: EntityId,
     pub kind: BuildingKind,
+    /// Shuts the way: a barricade, whatever it is made of.
+    pub bars: bool,
     pub at: GridPos,
     pub mine: bool,
     pub ready: bool,

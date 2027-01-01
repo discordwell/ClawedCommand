@@ -426,19 +426,19 @@ impl<'a> Hand<'a, '_> {
                 self.spot(&first, from, walk, guarding)
             }
             Spot::House { house, theirs } => {
-                let fits = |h: &&super::field::House| is_house(h.kind, *house) && h.mine != *theirs;
+                let fits = |h: &&super::field::House| is_house(h, *house) && h.mine != *theirs;
                 let found = self
                     .field
                     .houses
                     .iter()
                     .filter(fits)
                     .min_by_key(|h| dist2(h.at, from))
-                    .or_else(|| self.field.houses.iter().filter(|h| is_house(h.kind, *house)).min_by_key(|h| dist2(h.at, from)));
+                    .or_else(|| self.field.houses.iter().filter(|h| is_house(h, *house)).min_by_key(|h| dist2(h.at, from)));
                 let name = house_name(*house, self.field.faction);
                 match found {
                     Some(h) => {
                         let whose = if h.mine { "our" } else { "their" };
-                        Ok(there(h.at, &format!("{whose} {}", building_name(h.kind))))
+                        Ok(there(h.at, &format!("{whose} {}", name_of(h))))
                     }
                     None => Err(Cannot::NoSuchPlace { asked: name }),
                 }
@@ -968,12 +968,12 @@ impl<'a> Hand<'a, '_> {
                         .field
                         .houses
                         .iter()
-                        .filter(|h| !h.mine && is_house(h.kind, house))
+                        .filter(|h| !h.mine && is_house(h, house))
                         .min_by_key(|h| dist2(h.at, from))
                         .ok_or(Cannot::NoSuchPlace { asked: house_name(house, self.field.faction) })?;
                     self.order(&ids, GameCommand::Attack { unit_ids: ids.clone(), target: found.id });
                     self.out.fired_up.extend(&ids);
-                    return Ok(Did { whom: Some(format!("their {}", building_name(found.kind))), ..done(Deed::Focus) });
+                    return Ok(Did { whom: Some(format!("their {}", name_of(found))), ..done(Deed::Focus) });
                 }
                 let foe = match self.foe(target, from) {
                     // Nobody left to fight, but their house stands.
@@ -1023,7 +1023,10 @@ impl<'a> Hand<'a, '_> {
             Act::Take(spot) => {
                 let place = self.spot(spot, from, &walk, false)?;
                 // "Smash the first tunnel" is a building that has to fall.
-                let house = self.field.houses.iter().filter(|h| !h.mine).find(|h| dist2(h.at, place.at) <= 2);
+                // So is a barricade that shuts the gate.
+                let near = |h: &&super::field::House| dist2(h.at, place.at) <= if h.bars { 9 } else { 2 };
+                let theirs = self.field.houses.iter().filter(|h| !h.mine).filter(near);
+                let house = theirs.min_by_key(|h| dist2(h.at, place.at));
                 match house {
                     Some(house) => self.order(&ids, GameCommand::Attack { unit_ids: ids.clone(), target: house.id }),
                     None => self.order(&ids, fight_to(place.at)),
@@ -1763,8 +1766,15 @@ fn building_site(wish: GridPos, houses: &[GridPos], ponds: &[GridPos], walk: &Wa
     site(4).or_else(|| site(2))
 }
 
-fn is_house(kind: BuildingKind, wanted: House) -> bool {
+/// What one calls that building: a barricade is made of anything.
+fn name_of(house: &super::field::House) -> String {
+    if house.bars { "barricade".into() } else { building_name(house.kind) }
+}
+
+fn is_house(house: &super::field::House, wanted: House) -> bool {
+    let kind = house.kind;
     match wanted {
+        House::Kind(BuildingKind::ThornHedge) if house.bars => true,
         House::Kind(k) => k == kind,
         House::Role(role) => FACTIONS
             .iter()
