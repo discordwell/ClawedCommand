@@ -37,6 +37,8 @@
     // No portrait of their own: the picture of their kind.
     "portrait_guard": "sprites/units/ironhide_idle.png",
     "portrait_jinx": "sprites/units/magpike_idle.png",
-    "portrait_zip": "sprites/units/glitch_rat_idle.png",
-    "portrait_the_ponderer": "sprites/units/ponderer_idle.png",
+    // tools/draw_swamp.py
+    "portrait_zip": "hero_zip.png",
+    "portrait_the_ponderer": "hero_the_ponderer.png",
+    "portrait_flicker": "hero_flicker.png",
 }
