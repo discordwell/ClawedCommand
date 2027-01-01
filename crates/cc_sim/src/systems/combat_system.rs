@@ -7,9 +7,10 @@ use crate::systems::damage::{ApplyDamageCommand, ApplyStatusCommand};
 use cc_core::abilities::dream_siege_multiplier;
 use cc_core::commands::EntityId;
 use cc_core::components::{
-    AttackStats, AttackTarget, AttackType, AttackTypeMarker, Building, ChasingTarget, Dead,
-    DreamSiegeTimer, HoldPosition, MoveTarget, Owner, Path, Position, Projectile, ProjectileKind,
-    ProjectileTarget, StatModifiers, StationaryTimer, UnitKind, UnitType, Velocity,
+    AttackMoveTarget, AttackStats, AttackTarget, AttackType, AttackTypeMarker, Building,
+    ChasingTarget, Dead, DreamSiegeTimer, HoldPosition, MoveTarget, OutOfReach, Owner, Path,
+    Position, Projectile, ProjectileKind, ProjectileTarget, StatModifiers, StationaryTimer,
+    UnitKind, UnitType, Velocity,
 };
 use cc_core::coords::WorldPos;
 use cc_core::math::{FIXED_ONE, Fixed};
@@ -18,6 +19,9 @@ use cc_core::terrain::FactionId;
 use cc_core::tuning::{ANNOYED_DURATION_TICKS, CORRODED_DURATION_TICKS, PROJECTILE_SPEED};
 
 use crate::campaign::mutator_state::MutatorState;
+
+/// How long a unit forgets about enemies it has no way to.
+const OUT_OF_REACH_TICKS: u32 = 30;
 
 /// Core combat system: tick cooldowns, fire when ready, chase when out of range.
 pub fn combat_system(
@@ -33,7 +37,7 @@ pub fn combat_system(
             &AttackTypeMarker,
             Option<&AttackTarget>,
             Option<&Owner>,
-            Option<&HoldPosition>,
+            (Option<&HoldPosition>, Option<&AttackMoveTarget>),
             Option<&StatModifiers>,
             &UnitType,
             Option<&mut DreamSiegeTimer>,
@@ -57,7 +61,7 @@ pub fn combat_system(
         atk_type,
         attack_target,
         owner,
-        hold,
+        (hold, attack_move),
         attacker_mods,
         unit_type,
         mut dream_siege_timer,
@@ -254,9 +258,18 @@ pub fn combat_system(
             let start = pos.world.to_grid();
             let target_grid = target_pos.world.to_grid();
 
-            if let Some(waypoints) =
-                pathfinding::find_way(&map_res.map, start, target_grid, faction)
-            {
+            // Who was sent at this one goes as near as a hedge lets them. Who
+            // only met it on the way goes where there is a way.
+            let map = &map_res.map;
+            let is_hedge = map.get(target_grid).is_some_and(|t| t.is_dynamically_blocked());
+            let way = pathfinding::find_way_up_to(map, start, target_grid, faction);
+            let way = way.filter(|w| {
+                attack_move.is_none() || is_hedge || {
+                    let end = w.last().copied().unwrap_or(start);
+                    (end.x - target_grid.x).abs() <= 1 && (end.y - target_grid.y).abs() <= 1
+                }
+            });
+            if let Some(waypoints) = way {
                 let first_waypoint = waypoints[0];
                 commands.entity(entity).insert(ChasingTarget {
                     target: target.target,
@@ -267,6 +280,22 @@ pub fn combat_system(
                 commands.entity(entity).insert(MoveTarget {
                     target: WorldPos::from_grid(first_waypoint),
                 });
+            } else if map_res.map.is_passable_for(start, faction) {
+                // No way there. An attack-mover was sent at it in a straight line,
+                // which would lead through the rock: back to where it was going.
+                // (Who just cuts a corner of the rock finds no way for a moment
+                // and keeps to the straight line.)
+                let mut unit = commands.entity(entity);
+                unit.remove::<(AttackTarget, ChasingTarget, MoveTarget, Path)>();
+                unit.insert(OutOfReach { ticks: OUT_OF_REACH_TICKS });
+                let way = attack_move
+                    .and_then(|a| pathfinding::find_way(&map_res.map, start, a.target, faction));
+                if let Some(way) = way {
+                    unit.insert(MoveTarget { target: WorldPos::from_grid(way[0]) });
+                    unit.insert(Path { waypoints: VecDeque::from(way) });
+                } else {
+                    unit.remove::<AttackMoveTarget>();
+                }
             }
         }
     }

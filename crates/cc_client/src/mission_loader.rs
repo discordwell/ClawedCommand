@@ -12,6 +12,7 @@ use bevy::prelude::*;
 use cc_core::components::{Owner, Position, Selected, UnitType};
 use cc_core::coords::{GridPos, WorldPos, world_to_screen};
 use cc_core::map::GameMap;
+use cc_core::map_format::MapDefinition;
 use cc_core::map_gen::{self, MapGenParams};
 use cc_core::mission::{MissionCategory, MissionDefinition, MissionMap};
 use cc_sim::ai::MultiAiState;
@@ -296,16 +297,15 @@ fn select_everybody(
     }
 }
 
-/// Tear down whatever is running and start the classic skirmish: the seed-42
-/// large map, a base per player, and the built-in AI as the picked enemy.
+/// Tear down whatever is running and start a skirmish: the picked map, a base
+/// per player, and the built-in AI as the picked enemy.
 pub fn start_skirmish(world: &mut World) {
     info!("Starting skirmish");
     teardown_world(world);
-    let def = map_gen::generate_map(&MapGenParams {
-        map_size: cc_core::map_gen::MapSize::Large,
-        num_players: 2,
-        seed: 42,
-        ..Default::default()
+    let picked = world.resource::<crate::skirmish::SkirmishSetup>().map;
+    let def = crate::skirmish::load_map(picked).unwrap_or_else(|e| {
+        warn!("Skirmish map: {e}");
+        map_gen::generate_map(&MapGenParams { num_players: 2, ..Default::default() })
     });
     world.resource_mut::<MapResource>().map = def.to_game_map();
     reset_session_resources(world, Some(1));
@@ -348,7 +348,7 @@ pub fn start_skirmish(world: &mut World) {
 /// definition (resource deposits, spawn points).
 pub fn build_mission_map(
     map: &MissionMap,
-) -> (GameMap, Option<cc_core::map_format::MapDefinition>) {
+) -> (GameMap, Option<MapDefinition>) {
     match map {
         MissionMap::Inline {
             width,

@@ -218,6 +218,7 @@ impl Talker {
             "Patches" => (Self::Cat, 1.18),
             "Mother Granite" => (Self::Badger, 1.15),
             "Ironjaw" => (Self::Badger, 0.9),
+            "Guard" => (Self::Badger, 1.05),
             "Rex Solstice" => (Self::Bird, 0.82),
             "Jinx" => (Self::Bird, 1.3),
             "King Ringtail" => (Self::Raccoon, 0.95),

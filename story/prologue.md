@@ -331,7 +331,7 @@
 
 ## As It Plays (December 2026)
 
-`assets/campaign/prologue.ron`. The scenes above are the script; the game plays them over the fight, so that the first order comes in seconds. About four minutes. What the player learns, one thing at a time:
+`assets/campaign/prologue.ron`. The scenes above are the script; the game plays them over the fight, so that the first order comes in seconds. A script that follows the goal line wins it in about two minutes of game time. What the player learns, one thing at a time:
 
 | Beat | The player | Lines kept from above |
 |------|-----------|-----------------------|

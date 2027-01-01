@@ -1,0 +1,111 @@
+//! Regressions on who gets where and how near to a target. In The Dead Drop the player's
+//! own walked through the rock into the camp they only looked at, and a
+//! Cragback sent at a tower walked on until it stood under it.
+
+use bevy::ecs::system::RunSystemOnce;
+use bevy::prelude::*;
+
+use cc_core::commands::{EntityId, GameCommand};
+use cc_core::components::{Building, Owner, Position, UnitType};
+use cc_core::coords::GridPos;
+use cc_core::mission::MissionDefinition;
+use cc_sim::campaign::state::{CampaignPhase, CampaignState};
+use cc_sim::campaign::wave_spawner::mission_setup_system;
+use cc_sim::harness::{headless_sim_app, mission_map, step};
+use cc_sim::resources::CommandQueue;
+
+/// A field 24 wide, with a wall of rock right across at 12 if `wall`.
+fn field(wall: bool, units: &str, buildings: &str, waves: &str) -> App {
+    let row = if wall { "............##.........." } else { "........................" };
+    let rows = format!("\"{row}\",").repeat(9);
+    let ron = format!(
+        r#"(id: "reach", name: "reach", act: 1, mission_index: 1, map: Drawn(rows: [{rows}]),
+        player_setup: (heroes: [(hero_id: Kelpie, position: (x: 2, y: 4), mission_critical: false)],
+            units: [{units}], buildings: [{buildings}],
+            starting_food: 0, starting_gpu: 0, starting_nfts: 0),
+        enemy_waves: [{waves}],
+        // Without a goal the mission would be won, and over, at once.
+        objectives: [(id: "open", description: "open", primary: true, condition: Manual)], triggers: [], dialogue: [],
+        briefing_text: "", debrief_text: "")"#
+    );
+    let mission: MissionDefinition = ron::from_str(&ron).expect("mission RON");
+    let mut app = headless_sim_app(mission_map(&mission.map), 1);
+    app.world_mut().resource_mut::<CampaignState>().load_mission(mission);
+    app.world_mut().run_system_once(mission_setup_system).expect("mission setup");
+    app.world_mut().resource_mut::<CampaignState>().phase = CampaignPhase::InMission;
+    step(&mut app);
+    app
+}
+
+fn mine(app: &mut App) -> Vec<(Entity, GridPos)> {
+    app.world_mut()
+        .query_filtered::<(Entity, &Owner, &Position), With<UnitType>>()
+        .iter(app.world())
+        .filter(|(_, owner, _)| owner.player_id == 0)
+        .map(|(e, _, pos)| (e, pos.world.to_grid()))
+        .collect()
+}
+
+#[test]
+fn nobody_walks_through_rock_at_an_enemy() {
+    let mut app = field(
+        true,
+        "(kind: Nuisance, position: (x: 10, y: 3), player_id: 0), (kind: Hisser, position: (x: 10, y: 5), player_id: 0)",
+        "",
+        r#"(wave_id: "behind", trigger: Immediate, ai_behavior: Defend,
+            units: [(kind: Chonk, position: (x: 15, y: 4), player_id: 1)])"#,
+    );
+    for _ in 0..200 {
+        step(&mut app);
+        assert_eq!(app.world().resource::<CampaignState>().phase, CampaignPhase::InMission);
+        for (_, at) in mine(&mut app) {
+            assert!(at.x < 12, "somebody of the player's stands in the rock at {at:?}");
+        }
+    }
+}
+
+#[test]
+fn a_cragback_stops_where_it_can_reach_the_tower() {
+    let mut app = field(
+        false,
+        "(kind: Cragback, position: (x: 4, y: 4), player_id: 0)",
+        "(kind: Watchtower, position: (x: 20, y: 4), player_id: 1, pre_built: true, health: Some(900))",
+        "",
+    );
+    let guns: Vec<Entity> = mine(&mut app).iter().filter(|(_, at)| at.x == 4).map(|(e, _)| *e).collect();
+    let tower = app
+        .world_mut()
+        .query_filtered::<Entity, With<Building>>()
+        .iter(app.world())
+        .next()
+        .expect("the tower");
+    app.world_mut().resource_mut::<CommandQueue>().push_for_player(
+        0,
+        GameCommand::Attack {
+            unit_ids: guns.iter().map(|e| EntityId::from_entity(*e)).collect(),
+            target: EntityId::from_entity(tower),
+        },
+    );
+    for _ in 0..400 {
+        step(&mut app);
+    }
+    let at = app.world().get::<Position>(guns[0]).expect("the Cragback").world.to_grid();
+    assert!((12..=13).contains(&at.x), "the Cragback stands at {at:?}, the tower at 20,4");
+}
+
+/// Somebody who stopped on the corner of a rock, as one does who cuts it, could
+/// not be moved any more: no way led off the rock.
+#[test]
+fn nobody_is_stuck_on_the_corner_of_a_rock() {
+    let mut app = field(true, "(kind: Cragback, position: (x: 12, y: 4), player_id: 0)", "", "");
+    let gun = mine(&mut app).iter().find(|(_, at)| at.x == 12).expect("the Cragback").0;
+    app.world_mut().resource_mut::<CommandQueue>().push_for_player(
+        0,
+        GameCommand::Move { unit_ids: vec![EntityId::from_entity(gun)], target: GridPos::new(8, 4) },
+    );
+    for _ in 0..200 {
+        step(&mut app);
+    }
+    let at = app.world().get::<Position>(gun).expect("the Cragback").world.to_grid();
+    assert_eq!(at, GridPos::new(8, 4));
+}

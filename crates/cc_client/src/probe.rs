@@ -8,10 +8,11 @@
 use bevy::prelude::*;
 use bevy::ui::{UiGlobalTransform, UiScale};
 use cc_core::components::{
-    AttackMoveTarget, AttackTarget, Building, Dead, Health, HeroIdentity, HoldPosition, MoveTarget,
-    Owner, Position, ResourceDeposit, Selected, UnitType,
+    AttackMoveTarget, AttackTarget, Building, Dead, Downed, Health, HeroIdentity, HoldPosition,
+    MoveTarget, Owner, Position, ResourceDeposit, Selected, UnitType,
 };
 use cc_core::coords::WorldPos;
+use cc_sim::campaign::contacts::{Proven, Unproven};
 use cc_sim::campaign::state::CampaignState;
 use cc_sim::resources::{GameState, MapResource, PlayerResources, SimClock};
 use serde_json::{Value, json};
@@ -128,11 +129,13 @@ pub fn snapshot(world: &mut World) -> Value {
         Option<&HeroIdentity>,
         Has<Selected>,
         (Has<AttackTarget>, Has<AttackMoveTarget>, Has<MoveTarget>, Has<HoldPosition>),
+        (Has<Unproven>, Has<Proven>, Has<Downed>),
     ), (Without<Dead>, Without<cc_core::components::Backdrop>)>();
     let found: Vec<_> = unit_q
         .iter(world)
-        .map(|(e, pos, owner, kind, hp, hero, selected, order)| {
+        .map(|(e, pos, owner, kind, hp, hero, selected, order, (unproven, proven, down))| {
             let order = match order {
+                _ if down => "down",
                 (true, ..) => "attack",
                 (_, true, ..) => "attack-move",
                 (_, _, true, _) => "move",
@@ -140,18 +143,20 @@ pub fn snapshot(world: &mut World) -> Value {
                 _ => "idle",
             };
             let kind = hero.map_or(format!("{:?}", kind.kind), |h| format!("{:?}", h.hero_id));
-            (e, pos.world, owner.player_id, kind, *hp, selected, order)
+            // The sign over a contact, as the map shows it.
+            let sign = if unproven { Some("?") } else { proven.then_some("!") };
+            (e, pos.world, owner.player_id, kind, *hp, selected, order, sign)
         })
         .collect();
     let units: Vec<Value> = found
         .into_iter()
-        .map(|(e, pos, player, kind, hp, selected, order)| {
+        .map(|(e, pos, player, kind, hp, selected, order, sign)| {
             let (sx, sy) = screen(world, pos);
             json!({
                 "id": e.to_bits().to_string(), "kind": kind, "player": player,
                 "x": pos.x.to_num::<f32>(), "y": pos.y.to_num::<f32>(), "sx": sx, "sy": sy,
                 "hp": hp.current.to_num::<f32>().round(), "max": hp.max.to_num::<f32>().round(),
-                "selected": selected, "order": order,
+                "selected": selected, "order": order, "sign": sign,
             })
         })
         .collect();
@@ -229,6 +234,7 @@ pub fn snapshot(world: &mut World) -> Value {
         "dialogue": dialogue,
         "texts": texts,
         "units": units,
+        "map": world.get_resource::<MapResource>().map(|m| [m.map.width, m.map.height]),
         "buildings": buildings,
         "deposits": deposits,
     })

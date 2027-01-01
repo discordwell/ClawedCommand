@@ -8,9 +8,10 @@ use std::collections::VecDeque;
 
 use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::{
-    AttackMoveTarget, AttackStats, AttackTarget, Backdrop, Building, ChasingTarget, Dead, Downed, Gathering,
-    GroupPace, Health, HeroIdentity, HoldPosition, MoveTarget, MovementSpeed, Owner, Path,
-    PatrolWaypoints, Position, StatModifiers, StationaryTimer, UnitKind, UnitType, WaveMember,
+    AttackMoveTarget, AttackStats, AttackTarget, Backdrop, Building, ChasingTarget, Dead, Downed,
+    Gathering, GroupPace, Health, HeroIdentity, HoldPosition, MoveTarget, MovementSpeed, OutOfReach,
+    Owner, Path, PatrolWaypoints, Position, StatModifiers, StationaryTimer, UnitKind, UnitType,
+    WaveMember,
 };
 use cc_core::coords::{GridPos, WorldPos};
 use cc_core::map::GameMap;
@@ -27,6 +28,8 @@ use super::wave_spawner::WaveTracker;
 
 /// An idle unit goes for enemies this near (tiles).
 const GUARD_RADIUS: i32 = 6;
+/// But no further than so many steps.
+const LONGEST_DETOUR: usize = 16;
 /// Units nearer to each other than this (tiles) step apart, by at most `STEP`
 /// a tick.
 const ELBOW_ROOM: f32 = 0.75;
@@ -52,6 +55,8 @@ const HELP_TICKS: u32 = 40;
 const HELP_RADIUS: i32 = 4;
 const DANGER_RADIUS: i32 = 3;
 const BACK_UP_HEALTH: f32 = 0.5;
+/// Who reaches this far (tiles) is artillery.
+const ARTILLERY_REACH: i32 = 8;
 /// A badger who is dug in lets enemies come this near (tiles) before it leaves
 /// its place, unless they hit somebody already. It takes this share of a blow.
 const HOLD_RADIUS: i32 = 3;
@@ -94,7 +99,13 @@ pub fn dig_in_system(
     mut commands: Commands,
     badgers: Query<
         (Entity, &StationaryTimer, Has<DugIn>),
-        (Changed<StationaryTimer>, With<UnitType>, Without<Dead>, Without<Downed>),
+        (
+            Changed<StationaryTimer>,
+            With<UnitType>,
+            Without<Dead>,
+            Without<Downed>,
+            Without<Backdrop>,
+        ),
     >,
 ) {
     for (unit, timer, was) in badgers.iter() {
@@ -162,9 +173,11 @@ pub fn fight_back_system(
             Without<AttackTarget>,
             Without<HoldPosition>,
             Without<Gathering>,
+            Without<OutOfReach>,
             Without<Lookout>,
             Without<Downed>,
             Without<Leaving>,
+            Without<Backdrop>,
         ),
     >,
     others: Query<
@@ -196,7 +209,14 @@ pub fn fight_back_system(
             .min_by_key(|(d, _)| *d);
         match nearest {
             Some((_, at)) => {
-                send(&mut commands, &map.map, unit, pos.world.to_grid(), at, owner.player_id, true);
+                // Not through a hedge, and not all around the mountain.
+                let (from, faction) = (pos.world.to_grid(), FactionId::for_player(owner.player_id));
+                let way = pathfinding::find_path(&map.map, from, at, faction);
+                if way.is_some_and(|w| w.len() <= LONGEST_DETOUR) {
+                    send(&mut commands, &map.map, unit, from, at, owner.player_id, true);
+                } else if map.map.is_passable_for(at, faction) && map.map.is_passable_for(from, faction) {
+                    commands.entity(unit).insert(OutOfReach { ticks: 30 });
+                }
             }
             // There. Without this it would stay on the attack for ever and run
             // off after things far away.
@@ -204,6 +224,30 @@ pub fn fight_back_system(
                 commands.entity(unit).remove::<AttackMoveTarget>();
             }
             None => {}
+        }
+    }
+}
+
+/// Artillery stands still as soon as the target is within reach. Without this a
+/// Cragback sent at a tower walks on until it stands under it. Who shoots from
+/// nearer still presses on, as act 1 was measured with.
+pub fn stop_within_reach_system(
+    mut commands: Commands,
+    shooters: Query<
+        (Entity, &Position, &AttackStats, &AttackTarget),
+        (With<UnitType>, With<MoveTarget>, Without<Dead>),
+    >,
+    targets: Query<&Position>,
+) {
+    for (unit, pos, stats, target) in shooters.iter() {
+        if stats.range < Fixed::from_num(ARTILLERY_REACH) {
+            continue;
+        }
+        let Some(at) = Entity::try_from_bits(target.target.0).and_then(|e| targets.get(e).ok()) else {
+            continue;
+        };
+        if pos.world.distance_squared(at.world) <= stats.range * stats.range {
+            commands.entity(unit).remove::<(MoveTarget, Path, ChasingTarget)>();
         }
     }
 }
