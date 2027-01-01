@@ -163,6 +163,7 @@
         ],
     ),
     swim: true,
+    light: Some((0.55, 0.4, 0.3, 0.1)),
     places: [
         (name: "the Grotto", also: ["grotto", "the hill", "hill", "home", "the cave"], at: (x: 38, y: 41)),
         (name: "the Fork", also: ["fork", "the crossroads"], at: (x: 20, y: 20)),

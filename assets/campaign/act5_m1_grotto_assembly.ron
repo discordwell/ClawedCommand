@@ -123,6 +123,7 @@
         ],
     ),
     swim: true,
+    light: Some((0.02, 0.2, 0.3, 0.34)),
     places: [
         (name: "the machine", also: ["machine", "the cloud", "cloud", "middle", "home"], at: (x: 30, y: 29)),
         (name: "the Moss Hall", also: ["moss hall", "moss", "the mice"], at: (x: 22, y: 27)),
