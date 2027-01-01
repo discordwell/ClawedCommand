@@ -7,13 +7,17 @@ use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
 use crate::renderer::animation::AnimState;
+use crate::renderer::ground::relief::height_at;
 use crate::renderer::hits::UnitHit;
 use crate::renderer::unit_art::{ArtMeasures, FRAME, UnitArt};
 use crate::renderer::units::Facing;
 use crate::setup::UnitMesh;
 use crate::who::Who;
-use cc_core::components::{AttackTarget, AttackType, AttackTypeMarker, Dead, Downed, Position};
+use cc_core::components::{AttackTarget, AttackType, AttackTypeMarker, Dead, Downed, MoveTarget, Position};
 use cc_core::coords::world_to_screen;
+use cc_sim::campaign::birds::Flies;
+use cc_sim::campaign::junk::Grown;
+use cc_sim::resources::MapResource;
 
 /// Seconds of the one-shot moves.
 const SPAWN_SECS: f32 = 0.32;
@@ -67,6 +71,10 @@ pub struct TweenState {
     flinch: f32,
     spawn: f32,
     was: AnimState,
+    /// How far a flying bird is off the ground, 0 to 1, and the height it has
+    /// kept from the ground before: cliffs pass below it.
+    aloft: f32,
+    height: Option<f32>,
     /// Where the figure is drawn, from the point on the ground it stands on.
     pub offset: Vec2,
 }
@@ -85,6 +93,8 @@ impl TweenState {
             flinch: 0.0,
             spawn: SPAWN_SECS,
             was: AnimState::Idle,
+            aloft: 0.0,
+            height: None,
             offset: Vec2::ZERO,
         }
     }
@@ -135,6 +145,7 @@ pub fn apply_unit_tweens(
             Entity,
             (&AnimState, &Facing, &UnitArt, &Position),
             (Option<&AttackTarget>, Option<&AttackTypeMarker>, Has<Downed>),
+            (Has<Flies>, Has<MoveTarget>, Option<&Grown>),
             &mut TweenState,
             &mut Transform,
             &mut Sprite,
@@ -143,9 +154,10 @@ pub fn apply_unit_tweens(
         (With<UnitMesh>, Without<Dead>),
     >,
     positions: Query<&Position>,
+    map: Res<MapResource>,
 ) {
     let dt = time.delta_secs();
-    for (entity, unit, attack, mut tween, mut transform, mut sprite, mut anchor) in
+    for (entity, unit, attack, (wings, moving, grown_by), mut tween, mut transform, mut sprite, mut anchor) in
         query.iter_mut()
     {
         let (anim, facing, art, pos) = unit;
@@ -177,16 +189,24 @@ pub fn apply_unit_tweens(
         tween.walk += (walking - tween.walk) * (dt * WALK_BLEND).min(1.0);
 
         let has_sheet = art.walk.is_some();
-        let mut motion = if tween.flies {
+        tween.aloft += (if wings && moving { 1.0 } else { 0.0 } - tween.aloft) * (dt * 5.0).min(1.0);
+        let mut motion = if tween.flies || tween.aloft > 0.3 {
             let wave = (tween.clock * 2.6).sin();
             Motion {
-                offset: Vec2::new(0.0, FLY_HEIGHT + wave * 2.5),
+                offset: Vec2::new(0.0, if tween.flies { FLY_HEIGHT } else { 0.0 } + wave * 2.5),
                 lean: if facing.left { 0.1 } else { -0.1 } * tween.walk,
                 stretch: Vec2::new(1.0 - wave * 0.03, 1.0 + wave * 0.03),
             }
         } else {
             stand_and_walk(tween.clock, tween.walk, tween.weight, has_sheet)
         };
+        if wings {
+            let ground = height_at(&map.map, pos.world);
+            let kept = tween.height.unwrap_or(ground);
+            let kept = kept + (ground - kept) * (dt * 5.0).min(1.0);
+            tween.height = Some(kept);
+            motion.offset.y += kept - ground + tween.aloft * FLY_HEIGHT;
+        }
         if tween.lunge > 0.0 {
             let reach = there_and_back(1.0 - tween.lunge / LUNGE_SECS);
             motion.offset += tween.lunge_way * reach;
@@ -220,7 +240,8 @@ pub fn apply_unit_tweens(
         tween.offset = motion.offset;
         transform.translation += motion.offset.extend(0.0);
         transform.rotation = Quat::from_rotation_z(motion.lean);
-        let scale = tween.size / measure.side.max(1.0) * grown.max(0.0);
+        let parts = grown_by.map_or(0, |g| g.times) as f32;
+        let scale = tween.size / measure.side.max(1.0) * grown.max(0.0) * (1.0 + 0.09 * parts.min(8.0));
         transform.scale = (motion.stretch * scale).extend(scale.max(1e-3));
     }
 }
