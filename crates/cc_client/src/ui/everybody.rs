@@ -56,7 +56,7 @@ pub fn place_everybody(
     scale: Res<UiScale>,
     unit_panel: Query<(&ComputedNode, &UiGlobalTransform), With<PanelBody>>,
     mut button: Query<(&mut Visibility, &mut Node), With<EverybodyButton>>,
-    talk: Option<Res<cc_sim::campaign::state::Talk>>,
+    scene: Option<Res<super::letterbox::InScene>>,
 ) {
     let fights = match campaign.phase {
         CampaignPhase::Inactive => true,
@@ -76,7 +76,7 @@ pub fn place_everybody(
     let bottom = Val::Px(if narrow.0 { over_panel.unwrap_or(60.0) } else { over_small_map });
     for (mut vis, mut node) in button.iter_mut() {
         // In a scene nobody takes orders.
-        kit::show(&mut vis, fights && !talk.as_ref().is_some_and(|t| t.holds));
+        kit::show(&mut vis, fights && !scene.as_ref().is_some_and(|s| s.0));
         if node.bottom != bottom {
             node.bottom = bottom;
         }
