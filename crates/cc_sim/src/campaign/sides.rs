@@ -8,6 +8,7 @@ use cc_core::components::{
 };
 use cc_core::mission::Who;
 
+use super::contacts::Unproven;
 use super::instincts::{DugIn, Hunting, send};
 use super::state::CampaignState;
 use crate::resources::MapResource;
@@ -69,7 +70,7 @@ pub fn bow_out_system(
             }
             send(&mut commands, &map.map, unit, pos.world.to_grid(), to, owner.player_id, false);
             let watches = StatModifiers { invulnerable: true, cannot_attack: true, ..default() };
-            commands.entity(unit).remove::<(Selected, DugIn, Hunting, AttackTarget, ChasingTarget)>().insert((Backdrop, watches));
+            commands.entity(unit).remove::<(Selected, DugIn, Hunting, AttackTarget, ChasingTarget, Unproven)>().insert((Backdrop, watches));
         }
     }
 }
