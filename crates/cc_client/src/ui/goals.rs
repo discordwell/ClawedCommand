@@ -494,7 +494,8 @@ pub fn hide_idle_resource_bar(
         })
     });
     let purse = purses.players.get(LOCAL_PLAYER as usize);
-    let owns = purse.is_some_and(|p| p.food + p.gpu_cores + p.nfts + p.supply_cap > 0);
+    let owns = campaign.current_mission.is_none()
+        || purse.is_some_and(|p| p.food + p.gpu_cores + p.nfts > 0);
     for mut vis in bar.iter_mut() {
         kit::show(&mut vis, shop && owns);
     }
