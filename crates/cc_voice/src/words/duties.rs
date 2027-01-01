@@ -8,7 +8,7 @@ use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::UnitKind;
 use cc_core::coords::GridPos;
 
-use super::act::{Deed, Did, Memory, Named, Outcome, carry_out_for, name_units};
+use super::act::{Cannot, Deed, Did, Lack, Memory, Named, Outcome, carry_out_for, name_units};
 use super::field::{Field, Side, Unit, center, dist, dist2};
 use super::read::{Act, Clause, UpTo};
 use crate::intent::{unit_name_matches, unit_word};
@@ -343,6 +343,12 @@ fn step_one(kept: &mut Kept, field: &Field, tick: u64, memory: &mut Memory) -> (
             // What cannot be paid yet is no order of its own here.
             outcome.duties.clear();
             if outcome.commands.is_empty() {
+                // For food one waits, or the dear ones would never have their turn.
+                // Chips may not come at all: the next kind, then.
+                let no_chips = |r: &Result<Did, Cannot>| matches!(r, Err(Cannot::Lacks { lack: Lack::Gpu { .. }, .. }));
+                if outcome.results.iter().any(no_chips) {
+                    kept.since = tick;
+                }
                 return (true, None);
             }
             kept.since = tick;

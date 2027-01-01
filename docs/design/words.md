@@ -508,7 +508,7 @@ Mine: four pawdlers, two nuisances, two hissers and two chonks. Theirs in sight:
 | train two more builders | The Box trains a Pawdler; The Box trains a Pawdler | Two pawdlers, coming up! Everyone gets a hat. There is no hat. |
 | two cats get gpu | two pawdlers gather at 9,14 | Two pawdlers fetch GPU cores. World domination runs on this. |
 | we need more beds, build a litter box | build a Litter Box at 12,16 | A litter box, coming up. I drew the plans. Sorry in advance. |
-| everyone who isnt fighting: get fish | four pawdlers gather at 15,13 | Food! The pawdlers are on it. Working animals. A rare sight. |
+| everyone who isnt fighting: get fish | four pawdlers gather at 15,13 | Fish! The pawdlers are on it. Working animals. A rare sight. |
 
 ## act1_m4_envoy
 
@@ -570,5 +570,13 @@ Mine: four pawdlers, two nuisances, two hissers and two chonks. Theirs in sight:
 | keep training workers until we have 12 | The Box trains a Pawdler; *more pawdlers until we have twelve* | Pawdlers until we have twelve. I love it when it's a number. |
 | put 3 idle workers on the berries | three pawdlers gather at 15,13 | Food! Three pawdlers are on it. Working animals. A rare sight. |
 | everybody attack the mouse base together | two nuisances, two hissers and two chonks attack-move to 84,84 | Everyone takes their base. It was practically ours already. |
+| how do I beat badgers? | a question | Badgers are thick and slow. Shoot from afar, all at one, and bring everybody. Hissers are good for that. |
+| how do we beat them | a question | Mice come by the dozen and break like biscuits. Big ones in front, spitters behind. Hissers are good for that. |
+| gather the army in the middle | two nuisances, two hissers and two chonks move to 48,48 | All in one pile. Everyone goes to the middle. |
+| gather the hissers in the middle | two hissers move to 48,48 | Group hug! The hissers go to the middle. |
+| one worker on the gpu, two on the berries | one pawdler gather at 9,14; two pawdlers gather at 15,13 | One pawdler fetches GPU cores and two pawdlers fetch food. That's practically tactics. |
+| half the workers on the chips, the others on the fish | two pawdlers gather at 9,14; two pawdlers gather at 15,13 | Two pawdlers fetch GPU cores and two pawdlers fetch fish. Felix would nod. Slightly. |
+| the other pawdlers gather food | two pawdlers gather at 15,13 | Two pawdlers fetch food. World domination runs on this. |
+| what is good against frogs? | a question | Frogs grow back. All on one, then the next. Never by halves. Chonks are good for that. |
 
-308 sentences, 286 of them understood and done or answered.
+316 sentences, 294 of them understood and done or answered.

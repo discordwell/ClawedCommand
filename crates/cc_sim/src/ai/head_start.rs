@@ -49,8 +49,17 @@ pub fn temper(faction: Faction, level: AiDifficulty) -> AiPersonalityProfile {
         AiDifficulty::Medium => 7,
         AiDifficulty::Hard => 18,
     };
-    // Mice are cheap: a dozen stand there before anybody has a barracks.
-    temper.attack_threshold = if faction == Faction::TheClawed { raid * 4 / 3 } else { raid };
+    temper.attack_threshold = match faction {
+        // Mice are cheap: a dozen stand there before anybody has a barracks.
+        Faction::TheClawed => raid * 4 / 3,
+        // And a few badgers are a raid.
+        Faction::SeekersOfTheDeep if level != AiDifficulty::Hard => raid * 2 / 3,
+        _ => raid,
+    };
+    // One of them is as good as two others, so they are to be fewer.
+    if faction == Faction::SeekersOfTheDeep && level != AiDifficulty::Hard {
+        temper.target_workers -= 1;
+    }
     // Time for a first army, whoever one plays against. Ten ticks a second.
     temper.quiet_until = match level {
         AiDifficulty::Easy | AiDifficulty::Medium => 2700,

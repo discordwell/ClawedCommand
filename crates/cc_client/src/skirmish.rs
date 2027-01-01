@@ -114,7 +114,7 @@ impl Plugin for SkirmishPlugin {
             .init_resource::<FreeGoal>()
             .init_resource::<NextStep>()
             .init_resource::<Raid>()
-            .init_resource::<MostWorkers>()
+            .init_resource::<Most>()
             .init_resource::<Fallen>()
             .add_systems(Startup, (spawn_menu, spawn_end_screen))
             .add_systems(
@@ -126,7 +126,7 @@ impl Plugin for SkirmishPlugin {
                     update_end_screen,
                     press_end_screen,
                     (watch_the_base, name_the_next_step).chain(),
-                    (count_workers, count_fallen, tell_what_is_empty),
+                    (count_people, count_fallen, tell_what_is_empty),
                     back_to_work,
                     where_needed,
                 ),
@@ -434,17 +434,33 @@ fn watch_the_base(
     }
 }
 
-/// The most workers the player had at once.
+/// The most the player had at once: what fell at the end counts as well.
 #[derive(Resource, Default)]
-struct MostWorkers(usize);
+struct Most {
+    workers: usize,
+    fighters: usize,
+    barracks: usize,
+    towers: usize,
+}
 
-fn count_workers(
+fn count_people(
     clock: Res<SimClock>,
+    setup: Res<SkirmishSetup>,
     units: Query<(&Owner, &UnitType), Without<Dead>>,
-    mut most: ResMut<MostWorkers>,
+    houses: Query<(&Owner, &Building), Without<Dead>>,
+    mut most: ResMut<Most>,
 ) {
-    let now = units.iter().filter(|(o, u)| o.player_id == LOCAL_PLAYER && u.kind.is_worker()).count();
-    most.0 = if clock.tick < 10 { now } else { most.0.max(now) };
+    if clock.tick < 10 {
+        *most = Most::default();
+    }
+    let mine = || units.iter().filter(|(o, _)| o.player_id == LOCAL_PLAYER);
+    let workers = mine().filter(|(_, u)| u.kind.is_worker()).count();
+    most.workers = most.workers.max(workers);
+    most.fighters = most.fighters.max(mine().count() - workers);
+    let side = faction_map(setup.mine);
+    let have = |kind: BuildingKind| houses.iter().filter(|(o, b)| o.player_id == LOCAL_PLAYER && b.kind == kind).count();
+    most.barracks = most.barracks.max(have(side.barracks));
+    most.towers = most.towers.max(have(side.defense_tower));
 }
 
 /// How many each side has lost: the player's, the others'.
@@ -491,19 +507,19 @@ fn tell_what_is_empty(
 fn what_helps(
     setup: &SkirmishSetup,
     raid: &Raid,
-    houses: &Query<(&Building, &Owner)>,
-    workers: usize,
+    most: &Most,
 ) -> String {
     let side = faction_map(setup.mine);
-    let have = |kind: BuildingKind| {
-        houses.iter().filter(|(b, o)| o.player_id == LOCAL_PLAYER && b.kind == kind).count()
-    };
     let (barracks, tower) = (side.barracks.display_name(), side.defense_tower.display_name());
-    let help = if workers < 7 {
+    // An army that is gone before they come was lost at their place.
+    let lost = raid.first.filter(|(.., mine)| most.fighters >= 8 && mine * 2 < most.fighters);
+    let help = if lost.is_some() {
+        format!("Keep them together at home until you have {}.", army_to_beat(setup.difficulty, &side).max(most.fighters + 2))
+    } else if most.workers < 7 {
         format!("More workers from the start: click {}, press Q.", side.hq.display_name())
-    } else if have(side.barracks) < 2 {
+    } else if most.barracks < 2 {
         format!("A second {barracks} trains twice as fast.")
-    } else if have(side.defense_tower) == 0 {
+    } else if most.towers == 0 {
         format!("A {tower} beside the base shoots for you.")
     } else {
         "Meet them all together, close to your houses.".into()
@@ -512,7 +528,8 @@ fn what_helps(
     match raid.first {
         Some((when, many, mine)) => {
             let time = format!("{}:{:02}", when / 60, when % 60);
-            format!("They came at {time}, {many} of them. You had {mine} to fight.\n{help}")
+            let before = if lost.is_some() { format!(", of {} before", most.fighters) } else { String::new() };
+            format!("They came at {time}, {many} of them. You had {mine} to fight{before}.\n{help}")
         }
         None => help,
     }
@@ -1039,8 +1056,7 @@ fn update_end_screen(
     setup: Res<SkirmishSetup>,
     clock: Res<SimClock>,
     raid: Res<Raid>,
-    (workers, fallen): (Res<MostWorkers>, Res<Fallen>),
-    houses: Query<(&Building, &Owner)>,
+    (most, fallen): (Res<Most>, Res<Fallen>),
     mut root: Single<&mut Visibility, With<EndRoot>>,
     mut texts: Query<(&EndText, &mut Text, &mut TextColor)>,
     mut buttons: Query<(&EndButton, &mut Node, &Children)>,
@@ -1087,7 +1103,7 @@ fn update_end_screen(
                     let (theirs, ours) = (fallen.theirs, fallen.ours);
                     format!("{foe} lost their base. {time}\n\nFallen: {theirs} of theirs, {ours} of yours")
                 } else {
-                    format!("{} is gone. {time}\n\n{}", faction_map(setup.mine).hq.display_name(), what_helps(&setup, &raid, &houses, workers.0))
+                    format!("{} is gone. {time}\n\n{}", faction_map(setup.mine).hq.display_name(), what_helps(&setup, &raid, &most))
                 };
             }
         }

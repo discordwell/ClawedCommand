@@ -9,11 +9,12 @@
 
 use std::collections::VecDeque;
 
-use cc_core::components::UnitKind;
+use cc_core::building_stats::building_stats;
+use cc_core::components::{Faction, UnitKind};
 use cc_core::unit_stats::base_stats;
 
 use super::act::{
-    Cannot, Deed, Did, Lack, Named, Outcome, building_name, hero_name, name_units, number_word, plural,
+    Cannot, Deed, Did, Lack, Named, Outcome, building_name, faction_of, hero_name, name_units, number_word, plural,
 };
 use super::duties::{Duties, describe};
 use super::field::{Field, Side, Unit, center, dist2};
@@ -832,7 +833,7 @@ fn refusal(cannot: &Cannot, field: &Field, wit: &mut Wit) -> String {
         Cannot::Down { who, .. } => format!("{who} is lying down. Somebody has to go and stand there first."),
         Cannot::NoMason => "We don't mend houses. We build new ones and don't talk about the old ones.".into(),
         Cannot::OnlyMagpies => "Only a magpie can pick that up. Everybody else just sneezes glitter.".into(),
-        Cannot::NotTheirJob { who } => format!("{} don't gather. It's beneath them. Literally. It's on the ground.", capital(who)),
+        Cannot::NotTheirJob { who } => format!("Gathering? That's beneath {who}. Literally. It's on the ground."),
         Cannot::NothingToGather { what } => format!("I don't see {what} on this map. I'd have eaten it."),
         Cannot::Lacks { what, lack } => {
             let (bare, what) = (what, capital(what));
@@ -898,6 +899,7 @@ fn to_question(question: &Question, field: &Field, duties: &Duties, wit: &mut Wi
         Question::WhereIs(about) => where_is(about, field),
         Question::HowAre(about) => how_are(about, field),
         Question::WhatIs(about) => what_is(about, field, wit),
+        Question::HowToBeat(about) => how_to_beat(about, field),
         Question::Stores => {
             let p = field.purse;
             format!("{} food, {} GPU, {} of {} beds taken. Rich! Relatively.", p.food, p.gpu, p.supply, p.cap)
@@ -1031,6 +1033,39 @@ fn how_are(about: &About, field: &Field) -> String {
         n => format!("{} of them in sight", number_word(n)),
     };
     format!("{} of us, {state}, {fight}. I'm calling it good.", capital(&number_word(all.len())))
+}
+
+/// What an army is bad at, and who of mine is good for that.
+fn how_to_beat(about: &About, field: &Field) -> String {
+    let named = about.target.as_ref().and_then(|t| match t.prey {
+        Prey::Animal(side) => Some(side),
+        Prey::Kind(kind) => faction_of(kind),
+        _ => None,
+    });
+    let met = || field.foes.iter().find_map(|u| faction_of(u.kind));
+    let housed = || field.houses.iter().filter(|h| !h.mine).find_map(|h| building_stats(h.kind).can_produce.iter().find_map(|k| faction_of(*k)));
+    let (weak, from_afar) = match named.or_else(met).or_else(housed) {
+        Some(Faction::SeekersOfTheDeep) => ("Badgers are thick and slow. Shoot from afar, all at one, and bring everybody", true),
+        Some(Faction::TheClawed) => ("Mice come by the dozen and break like biscuits. Big ones in front, spitters behind", true),
+        Some(Faction::TheMurder) => ("Crows fly over everything and fall fast. Things that shoot bring them down", true),
+        Some(Faction::Llama) => ("Raccoons are quick and thin. Stand close together and let them come", false),
+        Some(Faction::Croak) => ("Frogs grow back. All on one, then the next. Never by halves", false),
+        Some(Faction::CatGpt) => ("Cats do a bit of everything. Bring more of everything", false),
+        _ => return "All together, never one by one. That's most of it, honestly.".into(),
+    };
+    let makers = field.houses.iter().filter(|h| h.mine && h.ready);
+    let allowed = |k: &UnitKind| field.trainable.as_ref().is_none_or(|t| t.contains(k));
+    let can = makers.flat_map(|h| building_stats(h.kind).can_produce.iter().copied());
+    let fighters = can.filter(|k| allowed(k) && !k.is_worker());
+    let best = if from_afar {
+        fighters.max_by_key(|k| base_stats(*k).range)
+    } else {
+        fighters.max_by_key(|k| base_stats(*k).health)
+    };
+    match best {
+        Some(kind) => format!("{weak}. {} are good for that.", capital(&plural(unit_word(kind)))),
+        None => format!("{weak}."),
+    }
 }
 
 /// Whether its "until" is what the order waits for, and not how long it lasts.
