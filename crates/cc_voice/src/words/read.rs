@@ -557,6 +557,9 @@ pub fn read_with(text: &str, field: &Field, names: &Names) -> Reading {
     Reading { said, loose: reader.loose, skipped: reader.skipped }
 }
 
+/// Who is told so goes there and does not stop to fight.
+const RUNS: &[&str] = &["run", "runs", "sprint", "sneak", "slip", "flee", "crawl", "swim", "retreat", "back"];
+
 /// Two ways of speaking, put as the rest expects them.
 fn in_order(mut lexed: Vec<Lex>, names: &Names) -> Vec<Lex> {
     // "Up the ridge" goes to the ridge, and not up the screen.
@@ -1284,6 +1287,16 @@ impl Reader<'_> {
         })
     }
 
+    /// Are enemies in sight where that is?
+    fn foes_at(&self, spot: &Spot) -> bool {
+        let at = match spot {
+            Spot::Named(i) => self.field.places.get(*i).map(|p| p.center),
+            Spot::Place { word: PlaceWord::Goal, .. } => self.field.goal,
+            _ => None,
+        };
+        !self.field.sneaks && at.is_some_and(|at| self.field.seen_foes().any(|u| dist2(u.at, at) <= 36))
+    }
+
     fn place_only(&mut self, phrase: &Phrase) -> Option<Spot> {
         let noun = phrase.items.first()?;
         Some(match noun.head {
@@ -1344,6 +1357,7 @@ impl Reader<'_> {
                 Word::Verb(verb) => {
                     parts.verbs.push((*verb, parts.phrases.len()));
                     parts.put |= ["put", "place"].contains(&&*lex.text);
+                    parts.runs |= lex.text.split(' ').any(|w| RUNS.contains(&w));
                     parts.along |= ["take", "bring", "lead", "guide"].contains(&&*lex.text);
                     prep = None;
                 }
@@ -1703,6 +1717,8 @@ impl Reader<'_> {
                 Some(Spot::Back) => Act::Retreat,
                 Some(Spot::Foes(target)) => Act::Attack(target),
                 Some(Spot::It) if verb != Verb::Come => Act::Go(Some(Spot::It)),
+                // "Everybody into the canyon", where the mice are.
+                Some(place) if !parts.runs && self.foes_at(&place) => Act::Take(place),
                 Some(place) => Act::Go(Some(place)),
                 None if verb == Verb::Come => {
                     Act::Go(Some(Spot::Place { word: PlaceWord::Here, side: None, far: false }))
@@ -2289,6 +2305,8 @@ struct Parts {
     always: bool,
     /// "Put a tower there" sends nobody: it builds one.
     put: bool,
+    /// Said so that nobody stops to fight: "run", "sneak".
+    runs: bool,
     /// "Patches, take the rest along": Patches goes too.
     along: bool,
     /// An unknown word stands right behind "all".

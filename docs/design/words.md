@@ -165,7 +165,7 @@ Mine: Kelpie, Patches, one mech, four chonks, six nuisances and four hissers. Th
 | go over the bridge | Kelpie, Patches, one mech, four chonks, six nuisances and four hissers attack-move to 18,23 | Across the bridge! Everyone goes and pretends the water isn't there. |
 | hold the bridge | Kelpie, Patches, one mech, four chonks, six nuisances and four hissers attack-move to 16,20 | The bridge is now the safest place I know. Everyone goes there and stays. |
 | chonks hold the bridge, everyone else attack | four chonks attack-move to 16,20; Kelpie, Patches, one mech, six nuisances and four hissers attack-move to 14,19 | The chonks guard the bridge and 13 of you attack the nearest swarmer. That's practically tactics. |
-| send the chonks to the bridge and the hissers to the woods | four chonks move to 18,20; four hissers move to 6,13 | The chonks go to the bridge and the hissers go to the north woods. I love it when it's complicated. |
+| send the chonks to the bridge and the hissers to the woods | four chonks attack-move to 18,20; four hissers move to 6,13 | The chonks take the bridge and the hissers go to the north woods. I love it when it's complicated. |
 | protect Patches with the hissers | one hisser move to 6,20; *the hissers protect Patches* | The hissers stick to Patches like fur to a sofa. |
 | use the chonks to block the bridge | four chonks attack-move to 16,20 | The chonks go to the bridge and stand there looking large. |
 | chonks loaf | chonk at 20,19 uses LoafMode; chonk at 20,21 uses LoafMode; chonk at 10,19 uses LoafMode; chonk at 10,22 uses LoafMode | Loaf mode! The chonks have been waiting for someone to ask. |
@@ -176,7 +176,7 @@ Mine: Kelpie, Patches, one mech, four chonks, six nuisances and four hissers. Th
 | what is a chonk | a question | A chonk: big, slow and proud. Goes in front. |
 | chonks go first and take the bridge, everyone else follow them | four chonks attack-move to 14,19; Kelpie, Patches, one mech, six nuisances and four hissers move to 17,20; *the chonks still on the way*; *13 of you follow the chonks* | The chonks go forward, then take the bridge and 13 of you follow the chonks. I got all of that. I think. Yes. |
 | two nuisances and the hissers hold the bridge, four nuisances and Kelpie attack | two nuisances and four hissers attack-move to 16,20; Kelpie and four nuisances attack-move to 14,19 | Two nuisances and the hissers guard the bridge and Kelpie and four nuisances attack the nearest swarmer. A plan with parts! I'm so proud. |
-| two hissers stay here, the other hissers go to the bridge | two hissers hold position; two hissers move to 18,20 | Two hissers hold and two hissers go to the bridge. Look at us, coordinating. |
+| two hissers stay here, the other hissers go to the bridge | two hissers hold position; two hissers attack-move to 18,20 | Two hissers hold and two hissers take the bridge. Look at us, coordinating. |
 
 ## act1_m4_envoy
 
@@ -298,7 +298,7 @@ Mine: Kelpie, four rookclaws, two magpikes and one sentinel. Theirs in sight: on
 | talk to Jinx | Kelpie, four rookclaws, two magpikes and one sentinel move to 12,38 | Everyone goes to Jinx instead. Flexible! I admire that in a leader. |
 | catch Jinx | Kelpie, four rookclaws, two magpikes and one sentinel attack the magpike at 12,38 | Everyone on Jinx and nobody else. I love it when we focus. |
 | surround Jinx | Kelpie, four rookclaws, two magpikes and one sentinel move to 8,35; *everyone still on the way* | Everyone goes around, north. They'll never look there. They might. They won't. |
-| both magpies, pick up the glitter at the cliff | Kelpie, four rookclaws, two magpikes and one sentinel move to 12,38; one magpike move to 33,33; one magpike move to 33,29; *the magpikes pick up glitter* | Everyone goes to the magpie and the magpikes fetch the glitter. |
+| both magpies, pick up the glitter at the cliff | Kelpie, four rookclaws, two magpikes and one sentinel attack-move to 12,38; one magpike move to 33,33; one magpike move to 33,29; *the magpikes pick up glitter* | Everyone takes the magpie and the magpikes fetch the glitter. |
 | Kelpie, clear the glitter | nothing | Only a magpie can pick that up. Everybody else just sneezes glitter. |
 
 ## act3_m10_llama_perimeter
@@ -347,14 +347,14 @@ Mine: Kelpie, Patches, one mech, four chonks, six nuisances and four hissers. Th
 
 | You type | It becomes | Le Chat says |
 |---|---|---|
-| chonks lead the way over the bridge, hissers right behind them, the rest follow | four chonks move to 18,20; four hissers move to 13,20; one mech and one nuisance move to 9,20; *the hissers follow the chonks*; *nine of you follow the hissers* | The chonks go to the bridge, the hissers follow the chonks and nine of you follow the hissers. |
+| chonks lead the way over the bridge, hissers right behind them, the rest follow | four chonks attack-move to 18,20; four hissers move to 13,20; one mech and one nuisance move to 9,20; *the hissers follow the chonks*; *nine of you follow the hissers* | The chonks take the bridge, the hissers follow the chonks and nine of you follow the hissers. |
 | RUN! everybody run home!! | Kelpie, Patches, one mech, four chonks, six nuisances and four hissers move to 2,18 | Everyone goes back. I marked it on the map with a fish. |
 | chonks, come help patches, hissers too! | four chonks and one hisser move to 6,20; *the chonks and the hissers protect Patches* | The hissers and the chonks protect Patches, who will pretend not to need it. |
 | don't just stand there, bite them! | four chonks and four hissers attack-move to 14,19 | Eight of us, six of them. I like our number better. It's bigger. |
 | chonk sit on them! | four chonks attack-move to 22,19 | The chonks charge! Faster, too, because you yelled. |
 | everybody pile on the marshal, ignore the small fry | nothing | I don't see any marshals over there. I see six swarmers. |
-| everybody over the bridge, stay close together | Kelpie, Patches, one mech, four chonks, six nuisances and four hissers move to 18,20 | Walking is just slow winning. Everyone goes to the bridge. |
-| all of you smash the first tunnel, don't chase the mice | Kelpie, Patches, one mech, four chonks, six nuisances and four hissers attack the Mousehole | Everyone takes the first tunnel. It was practically ours already. |
+| everybody over the bridge, stay close together | Kelpie, Patches, one mech, four chonks, six nuisances and four hissers attack-move to 18,20 | We want the bridge. Everyone goes there claws first. |
+| all of you smash the first tunnel, don't chase the mice | Kelpie, Patches, one mech, four chonks, six nuisances and four hissers attack the Mousehole | The first tunnel: ours in a minute. Or two. I'm less good at minutes. Everyone is going. |
 | kelpie and everybody else, catch up! | one mech, four chonks, three nuisances and one hisser move to 8,20; *everyone but Kelpie follows Kelpie* | Everyone else follows Kelpie. Closely. Maybe too closely. |
 
 ## act1_m2_dead_drop, step 6
@@ -459,7 +459,7 @@ Mine: Kelpie, Patches, nine hissers, two chonks, 13 nuisances and two mousers. T
 
 | You type | It becomes | Le Chat says |
 |---|---|---|
-| get on the stone tiles you idiots | nothing | Everyone is listening. And now? Try "hissers go to Lily Pond". |
+| get on the stone tiles you idiots | Kelpie, Patches, nine hissers, two chonks, 13 nuisances and two mousers move to 36,18 | Everyone, to the ruins! I have a good feeling about this. I always do. (I skipped "idiots".) |
 | all of you bite the boss in the ankles | Kelpie, Patches, nine hissers, two chonks, 13 nuisances and two mousers attack the swarmer at 13,18 | Whichever swarmer looks most in charge. Yes. Everyone will have a word. (I skipped "ankles".) |
 | the two new guys guard the north pond | one nuisance and one mouser attack-move to 14,11 | One nuisance and one mouser guard the North Pond. The fish have been informed. |
 | everybody rip that mouse general to pieces | Kelpie, Patches, nine hissers, two chonks, 13 nuisances and two mousers attack-move to 13,18 | 28 of us, four of them. I like our number better. It's bigger. |
@@ -477,10 +477,10 @@ Mine: Kelpie, Patches, one mech, four chonks, six nuisances and four hissers. Th
 
 | You type | It becomes | Le Chat says |
 |---|---|---|
-| fat ones first, then the spitters, over the bridge | four chonks and four hissers move to 18,20 | The chonks and the hissers go to the bridge. Please bring me something. A stick is fine. |
-| chonks go first over the bridge | four chonks move to 18,20 | The chonks go to the bridge. I'd come along, but I'm a server rack. |
+| fat ones first, then the spitters, over the bridge | four chonks and four hissers attack-move to 18,20 | The chonks and the hissers take the bridge. It was practically ours already. |
+| chonks go first over the bridge | four chonks attack-move to 18,20 | The chonks go to the bridge and argue with whoever sits there. |
 | everybody follow | Kelpie, Patches, one mech, six nuisances and four hissers move to 17,20; *13 of you follow the chonks* | 13 of you go after the chonks like ducklings. Armed ducklings. |
-| no! straight to kelpie, all of you | Kelpie, Patches, one mech, four chonks, six nuisances and four hissers move to 6,20 | Everyone goes to Kelpie. I'll hold the fort. Is there a fort? |
+| no! straight to kelpie, all of you | Kelpie, Patches, one mech, four chonks, six nuisances and four hissers move to 6,20 | Copy! Everyone, to Kelpie. I said copy. I feel very professional. |
 | everybody go back and rescue kelpie | one mech, four chonks, three nuisances and one hisser move to 8,20; *everyone but Kelpie protects Kelpie* | Nobody touches Kelpie. Everyone else is on it. |
 | mech and chonks save kelpie! | one mech and four chonks move to 8,20; *the mech and the chonks protect Kelpie* | The mech and the chonks protect Kelpie, who will pretend not to need it. |
 
@@ -495,4 +495,4 @@ Mine: Kelpie, Patches, four hissers, two chonks and three mousers. Theirs in sig
 | follow the arrow but keep to the trees | Kelpie, Patches, four hissers, two chonks and three mousers move to 16,22 | Everyone goes to the arrow. I've informed the paws. |
 | climb up that hill kitties | Kelpie, Patches, four hissers, two chonks and three mousers move to 36,11 | Copy! Everyone, to the ridge. I said copy. I feel very professional. |
 
-286 sentences, 263 of them understood and done or answered.
+286 sentences, 264 of them understood and done or answered.
