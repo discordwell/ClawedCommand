@@ -236,14 +236,14 @@
             mark: Some(Pos((x: 36, y: 20))),
         ),
         (
-            text: "Call the others back, and over the bridge",
-            hint: "Everybody: right-click the arrow. Birds fly",
-            done: Any([WaveEliminated("bridge2"), TriggerFired("at_patrol")]),
+            text: "Everybody over the bridge",
+            hint: "Everybody: right-click the arrow. The others fly",
+            done: Any([TriggerFired("over2"), TriggerFired("at_patrol")]),
             mark: Some(Pos((x: 28, y: 20))),
         ),
         (
             text: "Silence the gun on the ledge",
-            hint: "Birds only: right-click the gun",
+            hint: "Everybody: right-click it. Only birds get up there",
             done: Any([WaveEliminated("guns"), TriggerFired("at_patrol")]),
             mark: Some(Wave("guns")),
         ),
