@@ -578,7 +578,7 @@ pub fn hero_falls_system(
     mut commands: Commands,
     campaign: Res<CampaignState>,
     mut units: Query<
-        (Entity, &Owner, &mut Health, Has<Downed>, Has<HeroIdentity>, Has<Shaken>),
+        (Entity, &Owner, &mut Health, Has<Downed>, Has<HeroIdentity>, Has<Shaken>, Has<Backdrop>),
         (With<UnitType>, Without<Dead>),
     >,
 ) {
@@ -586,11 +586,13 @@ pub fn hero_falls_system(
         return;
     }
     let captives = campaign.current_mission.as_ref().is_some_and(|m| m.captives);
-    // Who falls just now is no help.
+    // Who falls just now is no help, and neither is who only watches.
     let helped = units
         .iter()
-        .any(|(_, o, h, down, ..)| o.player_id == 0 && !down && h.current > FIXED_ZERO);
-    for (unit, owner, mut health, down, hero, shaken) in units.iter_mut() {
+        .any(|(_, o, h, down, .., watches)| {
+            o.player_id == 0 && !down && !watches && h.current > FIXED_ZERO
+        });
+    for (unit, owner, mut health, down, hero, shaken, _) in units.iter_mut() {
         if health.current > FIXED_ZERO {
             continue;
         }
