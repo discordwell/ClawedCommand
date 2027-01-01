@@ -470,7 +470,8 @@ pub fn minimap_click(
     mouse: Res<ButtonInput<MouseButton>>,
     window: Single<&Window>,
     minimap: Option<Res<Minimap>>,
-    mut camera: Single<&mut Transform, With<Camera2d>>,
+    fit: Option<Res<Fit>>,
+    mut camera: Single<(&mut Transform, &Projection), With<Camera2d>>,
     mut consumed: ResMut<MinimapClickConsumed>,
     panel: Query<(&Visibility, &Children), With<MinimapNode>>,
     picture: Query<(&ComputedNode, &UiGlobalTransform)>,
@@ -543,8 +544,13 @@ pub fn minimap_click(
         return;
     }
     let to = to_screen(minimap.map, at.clamp(Vec2::ZERO, Vec2::ONE));
-    camera.translation.x = to.x;
-    camera.translation.y = -to.y;
+    let (ref mut eye, projection) = *camera;
+    let off = match (fit, projection) {
+        (Some(fit), Projection::Orthographic(lens)) => fit.free(&window).middle * lens.scale,
+        _ => Vec2::ZERO,
+    };
+    eye.translation.x = to.x - off.x;
+    eye.translation.y = -to.y - off.y;
 }
 
 #[cfg(test)]

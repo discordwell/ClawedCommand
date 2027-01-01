@@ -28,6 +28,15 @@ pub struct GameHotkeys;
 #[derive(Component)]
 pub struct MenuButton;
 
+/// What fingers do, for who has no keys to look up.
+const FINGERS: [&str; 5] = [
+    "Tap one of yours: pick it",
+    "Tap twice: all of its kind",
+    "Tap anywhere else: go there",
+    "Drag: pick who is in the box",
+    "Two fingers: move the map, zoom",
+];
+
 /// What the menu stands on.
 #[derive(Component)]
 struct PausePanel;
@@ -168,7 +177,16 @@ pub fn spawn_pause_menu(mut commands: Commands) {
                         margin: UiRect::top(Val::Px(12.0)),
                         ..default()
                     })
-                    .with_children(crate::audio::volume::spawn_controls);
+                    .with_children(|side| {
+                        crate::audio::volume::spawn_controls(side);
+                        for line in FINGERS {
+                            side.spawn((
+                                super::kit::FingersOnly,
+                                super::kit::label(line, 13.0, super::kit::FAINT),
+                                Node { display: Display::None, ..default() },
+                            ));
+                        }
+                    });
             });
         });
 }
