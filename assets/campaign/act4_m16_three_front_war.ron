@@ -665,7 +665,7 @@
         ),
         (
             id: "east_a",
-            condition: All([TriggerFired("west_1"), BuildingAt((x: 47, y: 20)), UnitsAt(player: 1, position: (x: 47, y: 20), radius: 6, at_least: 4), Not(TriggerFired("bang_east"))]),
+            condition: All([TriggerFired("east_1"), BuildingAt((x: 47, y: 20)), UnitsAt(player: 1, position: (x: 47, y: 20), radius: 6, at_least: 4), Not(TriggerFired("bang_east"))]),
             actions: [
                 Choice(id: "east_a", prompt: "They are all over the East Graveyard. Push the button?", options: [(id: "push", label: "Push it. Whoever is in there goes up with it"), (id: "wait", label: "Not yet. Ours are still in there")]),
             ],
