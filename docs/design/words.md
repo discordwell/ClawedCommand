@@ -353,6 +353,9 @@ Mine: Kelpie, Patches, four chonks, six nuisances, four hissers and one mech. Th
 | don't just stand there, bite them! | four chonks and four hissers attack-move to 14,19 | Eight of us, three of them. I like our number better. It's bigger. |
 | chonk sit on them! | four chonks attack-move to 14,19 | The chonks charge! Faster, too, because you yelled. |
 | everybody pile on the marshal, ignore the small fry | nothing | I don't see any marshals over there. I see three swarmers. |
+| everybody over the bridge, stay close together | Kelpie, Patches, four chonks, six nuisances, four hissers and one mech move to 18,20 | Walking is just slow winning. Everyone goes to the bridge. |
+| all of you smash the first tunnel, don't chase the mice | Kelpie, Patches, four chonks, six nuisances, four hissers and one mech attack the Mousehole | Everyone takes the first tunnel. It was practically ours already. |
+| kelpie and everybody else, catch up! | two chonks, three nuisances and one hisser move to 6,22; *everyone but Kelpie follows Kelpie* | Everyone else follows Kelpie. Closely. Maybe too closely. |
 
 ## act1_m2_dead_drop, step 6
 
@@ -368,4 +371,4 @@ Mine: Kelpie, Patches, three mousers, four hissers and two chonks. Theirs in sig
 | kelpie go pick her up | Kelpie, Patches, three mousers, four hissers and two chonks hold position | Not one step. Everyone holds. Cats trained their whole lives for this. |
 | stand by Patches | four hissers and two chonks move to 5,34; *everyone but Patches protects Patches* | Everyone else sticks to Patches like fur to a sofa. |
 
-231 sentences, 213 of them understood and done or answered.
+234 sentences, 216 of them understood and done or answered.
