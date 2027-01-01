@@ -98,7 +98,7 @@ pub const SHAPED_CHARGE_RADIUS: Fixed = Fixed::from_bits(2 << 16);
 pub const SHAPED_CHARGE_BUILDING_MULT: Fixed = Fixed::from_bits(3 << 16);
 
 /// EcholocationPulse: reveal duration (ticks).
-pub const ECHOLOCATION_REVEAL_TICKS: u32 = 20;
+pub const ECHOLOCATION_REVEAL_TICKS: u32 = 80;
 
 // ---------------------------------------------------------------------------
 // Multi-faction Abilities

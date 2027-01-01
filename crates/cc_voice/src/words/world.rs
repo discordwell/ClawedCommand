@@ -9,7 +9,7 @@ use cc_core::commands::{CommandSource, EntityId};
 use cc_core::components::{
     AbilitySlots, AttackMoveTarget, AttackTarget, Backdrop, BuildOrder, Building, ChasingTarget, CursorGridPos, Dead,
     Downed, Faction, Gathering, Health, HeroIdentity, Look, MoveTarget, Owner, Path, Position, ProductionQueue,
-    ResourceDeposit, Selected, UnderConstruction, UnitType,
+    Berries, ResourceDeposit, Selected, UnderConstruction, UnitType,
     WaveMember,
 };
 use cc_core::coords::GridPos;
@@ -136,7 +136,7 @@ pub struct Eyes<'w, 's> {
     busy: Query<'w, 's, (), Busy>,
     builders: Query<'w, 's, (), With<BuildOrder>>,
     houses: Query<'w, 's, HouseRow, Without<Dead>>,
-    deposits: Query<'w, 's, (Entity, &'static Position, &'static ResourceDeposit)>,
+    deposits: Query<'w, 's, (Entity, &'static Position, &'static ResourceDeposit, Has<Berries>)>,
     glitter: Query<'w, 's, (&'static Position, &'static Glitter)>,
     waves: Query<'w, 's, (&'static WaveMember, &'static Position, &'static Owner, Has<Backdrop>), Without<Dead>>,
     map: Res<'w, MapResource>,
@@ -208,10 +208,10 @@ impl Eyes<'_, '_> {
                 queued: queue.map_or(0, |q| q.queue.len()),
             });
         }
-        for (entity, pos, deposit) in &self.deposits {
+        for (entity, pos, deposit, berries) in &self.deposits {
             if deposit.remaining > 0 {
                 let id = EntityId(entity.to_bits());
-                field.deposits.push(Deposit { id, what: deposit.resource_type, at: pos.world.to_grid() });
+                field.deposits.push(Deposit { id, what: deposit.resource_type, berries, at: pos.world.to_grid() });
             }
         }
         field.glitter =

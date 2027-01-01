@@ -2,6 +2,8 @@ use bevy::prelude::*;
 
 use cc_core::components::*;
 use cc_core::coords::{GridPos, WorldPos, depth_z, world_to_screen};
+use cc_core::components::Berries;
+use cc_sim::campaign::yard::DepositPicture;
 use cc_core::map_format::{MapDefinition, ResourceKind};
 use cc_core::terrain::ELEVATION_PIXEL_OFFSET;
 use cc_sim::resources::MapResource;
@@ -68,9 +70,9 @@ pub fn setup_game(mut commands: Commands) {
 }
 
 /// Spawn a generated map's resource deposits. Run by `mission_loader` after
-/// the map resource is set.
+/// the map resource is set. Raccoons find scrap where others find fish.
 pub fn spawn_deposits(
-    In(map_def): In<MapDefinition>,
+    In((map_def, scrap)): In<(MapDefinition, bool)>,
     mut commands: Commands,
     map_res: Res<MapResource>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -90,7 +92,20 @@ pub fn spawn_deposits(
             ResourceKind::MonkeyMine => (ResourceType::Nft, 500),
         };
 
-        if let Some(ref res_sprites) = resource_sprites {
+        let heap = match resource.kind {
+            ResourceKind::FishPond if scrap => Some("junk_mountain_3"),
+            ResourceKind::BerryBush if scrap => Some("tires"),
+            _ => None,
+        };
+        let mut deposit = if let Some(heap) = heap {
+            commands.spawn((
+                Position { world },
+                Velocity::zero(),
+                GridCell { pos: grid },
+                ResourceDeposit { resource_type, remaining },
+                DepositPicture(heap.into()),
+            ))
+        } else if let Some(ref res_sprites) = resource_sprites {
             commands.spawn((
                 Position { world },
                 Velocity::zero(),
@@ -109,7 +124,7 @@ pub fn spawn_deposits(
                     -screen.y + elevation_offset,
                     depth_z(world) - 0.1,
                 ),
-            ));
+            ))
         } else {
             // Fallback: colored rectangle
             let color = match resource.kind {
@@ -135,7 +150,10 @@ pub fn spawn_deposits(
                     -screen.y + elevation_offset,
                     depth_z(world) - 0.1,
                 ),
-            ));
+            ))
+        };
+        if resource.kind == ResourceKind::BerryBush {
+            deposit.insert(Berries);
         }
     }
 }

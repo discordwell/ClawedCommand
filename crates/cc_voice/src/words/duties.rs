@@ -10,7 +10,7 @@ use cc_core::coords::GridPos;
 
 use super::act::{Deed, Did, Memory, Named, Outcome, carry_out_for, name_units};
 use super::field::{Field, Side, Unit, center, dist, dist2};
-use super::read::{Act, Clause};
+use super::read::{Act, Clause, UpTo};
 use crate::intent::{unit_name_matches, unit_word};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -30,7 +30,7 @@ pub enum Job {
     Follow { leader: Vec<EntityId> },
     /// The hurt go home; `away` are those already sent.
     PullBackHurt { away: Vec<EntityId> },
-    KeepTraining(UnitKind),
+    KeepTraining { kind: UnitKind, up_to: Option<UpTo> },
     /// Ends every [`Job::KeepTraining`]; never kept.
     StopTraining,
     Patrol { ends: [GridPos; 2], to: usize },
@@ -141,7 +141,7 @@ impl Duties {
         for duty in &outcome.duties {
             if duty.job == Job::StopTraining {
                 let trains = |job: &Job| match job {
-                    Job::KeepTraining(_) => true,
+                    Job::KeepTraining { .. } => true,
                     Job::Then { clause, .. } => matches!(clause.act, Act::Train { .. }),
                     _ => false,
                 };
@@ -175,7 +175,7 @@ impl Duties {
         let saving = self.kept.iter().any(saves);
         let mut paid = false;
         // Of several that are trained without end, whoever waited longest is next.
-        let trains = |k: &Kept| matches!(k.duty.job, Job::KeepTraining(_));
+        let trains = |k: &Kept| matches!(k.duty.job, Job::KeepTraining { .. });
         let turn = self.kept.iter().filter(|k| trains(k)).map(|k| k.since).min();
         let mut i = 0;
         while i < self.kept.len() {
@@ -225,7 +225,7 @@ impl Duties {
 fn is_rule(job: &Job) -> bool {
     match job {
         Job::Then { gate, .. } => !matches!(gate, Gate::Settled { .. }),
-        Job::PullBackHurt { .. } | Job::KeepTraining(_) => true,
+        Job::PullBackHurt { .. } | Job::KeepTraining { .. } => true,
         _ => false,
     }
 }
@@ -318,8 +318,14 @@ fn step_one(kept: &mut Kept, field: &Field, tick: u64, memory: &mut Memory) -> (
             let news = news.map(|d| Did { deed: Deed::PullBackHurt, until: Some("now".into()), ..d });
             (true, Some(Due { outcome, news }))
         }
-        Job::KeepTraining(kind) => {
+        Job::KeepTraining { kind, up_to } => {
             let kind = *kind;
+            if let Some(up_to) = up_to {
+                let counts = |u: &&Unit| u.kind == kind || up_to.of_all && !u.is_worker();
+                if field.mine.iter().filter(counts).count() >= up_to.count {
+                    return (false, None);
+                }
+            }
             let makers = field
                 .houses
                 .iter()
@@ -330,7 +336,7 @@ fn step_one(kept: &mut Kept, field: &Field, tick: u64, memory: &mut Memory) -> (
             if makers.map(|h| h.queued).all(|waiting| waiting > 0) || tick - kept.since < 5 {
                 return (true, None);
             }
-            let act = Act::Train { kind: Some(kind), scout: false, count: 1 };
+            let act = Act::Train { kind: Some(kind), scout: false, count: 1, up_to: None };
             let train = Clause { who: None, act, when: None, after: false, always: false };
             let mut outcome = carry_out_for(&train, &[], field, memory);
             outcome.rings.clear();
@@ -434,7 +440,10 @@ pub fn describe(duty: &Duty, field: &Field) -> String {
         Job::Protect { ward } => format!("{} protect{s} {}", who.name, name(ward).name),
         Job::Follow { leader } => format!("{} follow{s} {}", who.name, name(leader).name),
         Job::PullBackHurt { .. } => "the hurt go home".into(),
-        Job::KeepTraining(k) => format!("more {}", super::act::plural(unit_word(*k))),
+        Job::KeepTraining { kind, up_to } => {
+            let more = format!("more {}", super::act::plural(unit_word(*kind)));
+            up_to.map_or(more.clone(), |u| format!("{more} until we have {}", super::act::number_word(u.count)))
+        }
         Job::PickUp { .. } => format!("{} pick{s} up glitter", who.name),
         Job::StopTraining => String::new(),
         Job::Patrol { .. } => format!("{} on patrol", who.name),

@@ -10,6 +10,7 @@
 use cc_core::components::{BuildingKind, Faction, ResourceType, UnitKind};
 use cc_core::hero::HeroId;
 
+use super::act::faction_of;
 use super::field::{Field, Side, dist2};
 use super::lexicon::{
     Crowd, EVERYDAY, Foe, Goods, PlaceWord, Prep, Pronoun, Quality, Row, Stand, Verb, Word, split, static_rows,
@@ -150,6 +151,14 @@ pub enum Spot {
     It,
 }
 
+/// How many there are to be before the training ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UpTo {
+    pub count: usize,
+    /// Of all fighters, and not of that kind alone.
+    pub of_all: bool,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Act {
     Attack(Target),
@@ -173,7 +182,7 @@ pub enum Act {
     Hide(Option<Spot>),
     Gather(Goods, Option<Spot>),
     Build { house: House, count: usize, near: Option<Spot> },
-    Train { kind: Option<UnitKind>, scout: bool, count: usize },
+    Train { kind: Option<UnitKind>, scout: bool, count: usize, up_to: Option<UpTo> },
     Research(Option<UpgradeCategory>),
     Ability { id: cc_core::abilities::AbilityId, at: Option<Target> },
     Select,
@@ -535,7 +544,7 @@ pub fn read_with(text: &str, field: &Field, names: &Names) -> Reading {
     if let Some(talk) = talk::whole(&words).filter(|_| !is_goal(text, field)) {
         return Reading { said: Said::Talk(talk), loose, skipped: Vec::new() };
     }
-    let lexed = in_order(look_up(&tokens, names, &mut loose), names);
+    let lexed = whose_base(in_order(look_up(&tokens, names, &mut loose), names), field.faction);
     if let Some(topic) = talk::question(&words) {
         let about = about(&lexed, field, names);
         return Reading { said: Said::Ask(topic.about(about)), loose, skipped: Vec::new() };
@@ -568,6 +577,22 @@ pub fn read_with(text: &str, field: &Field, names: &Names) -> Reading {
 
 /// Who is told so goes there and does not stop to fight.
 const RUNS: &[&str] = &["run", "runs", "sprint", "sneak", "slip", "flee", "crawl", "swim", "retreat", "back"];
+
+/// "The badger base" is theirs, unless the badgers are mine.
+fn whose_base(mut lexed: Vec<Lex>, mine: Faction) -> Vec<Lex> {
+    for i in (1..lexed.len()).rev() {
+        let side = match lexed[i - 1].word {
+            Word::Animal(side) => Some(side),
+            Word::Kind(kind) => faction_of(kind),
+            _ => None,
+        };
+        if lexed[i].word == Word::Place(PlaceWord::Base) && side.is_some_and(|s| s != mine) {
+            lexed[i].word = Word::Place(PlaceWord::TheirBase);
+            lexed.remove(i - 1);
+        }
+    }
+    lexed
+}
 
 /// Two ways of speaking, put as the rest expects them.
 fn in_order(mut lexed: Vec<Lex>, names: &Names) -> Vec<Lex> {
@@ -758,7 +783,9 @@ fn about(lexed: &[Lex], field: &Field, names: &Names) -> talk::About {
                     || phrase.items.iter().any(|p| {
                         matches!(p.head, NounHead::Foe(_) | NounHead::Pronoun(Pronoun::Them))
                     });
+                let kind_of = |l: &Lex| if let Word::Kind(k) = l.word { Some(k) } else { None };
                 return talk::About {
+                    kinds: lexed.iter().filter_map(kind_of).collect(),
                     theirs,
                     who: reader.people(&phrase),
                     target: reader.target(&phrase),
@@ -797,6 +824,19 @@ impl Reader<'_> {
             let mut clauses = self.sentence(&rest)?;
             if let Some(first) = clauses.first_mut() {
                 first.when = Some(When::Seconds(seconds));
+            }
+            return Ok(clauses);
+        }
+        if let Some((up_to, rest)) = until_we_have(lexed)
+            && let Ok(mut clauses) = self.sentence(&rest)
+            && clauses.iter().any(|c| matches!(c.act, Act::Train { .. }))
+        {
+            let several = clauses.iter().filter(|c| matches!(c.act, Act::Train { .. })).count() > 1;
+            for clause in &mut clauses {
+                if let Act::Train { count, up_to: limit, .. } = &mut clause.act {
+                    *limit = Some(UpTo { of_all: up_to.of_all || several, ..up_to });
+                    (*count, clause.always) = (1, true);
+                }
             }
             return Ok(clauses);
         }
@@ -1813,7 +1853,7 @@ impl Reader<'_> {
                     let works = |w: &Who| matches!(w.parts[..], [Part { head: Head::Workers, .. }]).then_some(worker);
                     if let Some(kind) = who.as_ref().and_then(|w| one_kind(w).or(works(w))) {
                         let count = who.take().map_or(1, |w| count_of(&w));
-                        return Ok(Act::Train { kind: Some(kind), scout: false, count });
+                        return Ok(Act::Train { kind: Some(kind), scout: false, count, up_to: None });
                     }
                     return Err(who.take().map_or(Said::Lost { word: None }, |w| {
                         if w.parts.iter().any(|p| p.head == Head::Them) {
@@ -1839,7 +1879,7 @@ impl Reader<'_> {
                     NounHead::Goods(goods) => Act::Gather(goods, None),
                     NounHead::Upgrade(u) => Act::Research(Some(u)),
                     NounHead::Kind(kind) if !self.is_foe(&phrase) => {
-                        Act::Train { kind: Some(kind), scout: false, count: noun.count.map_or(1, number) }
+                        Act::Train { kind: Some(kind), scout: false, count: noun.count.map_or(1, number), up_to: None }
                     }
                     _ if self.place_only(&phrase).is_some() => {
                         rest.insert(0, phrase);
@@ -1978,7 +2018,7 @@ impl Reader<'_> {
                             self.people(&rest.remove(at)).as_ref().and_then(one_kind)
                         });
                         match kind {
-                            Some(kind) => Act::Train { kind: Some(kind), scout: false, count: 1 },
+                            Some(kind) => Act::Train { kind: Some(kind), scout: false, count: 1, up_to: None },
                             None => {
                                 let word = parts.unknown.first().map(|(w, _)| w.clone());
                                 return Err(Said::Lost { word });
@@ -2011,13 +2051,13 @@ impl Reader<'_> {
                     // "more barracks", "more food"
                     Some(NounHead::House(house)) => Act::Build { house, count, near: spot(self, rest) },
                     Some(NounHead::Goods(goods)) => Act::Gather(goods, None),
-                    Some(NounHead::Kind(kind)) => Act::Train { kind: Some(kind), scout: false, count },
-                    Some(NounHead::Scouts) => Act::Train { kind: None, scout: true, count },
+                    Some(NounHead::Kind(kind)) => Act::Train { kind: Some(kind), scout: false, count, up_to: None },
+                    Some(NounHead::Scouts) => Act::Train { kind: None, scout: true, count, up_to: None },
                     Some(NounHead::Crowd(Crowd::Workers)) => {
                         let worker = cc_sim::ai::fsm::faction_map(self.field.faction).worker;
-                        Act::Train { kind: Some(worker), scout: false, count }
+                        Act::Train { kind: Some(worker), scout: false, count, up_to: None }
                     }
-                    _ => Act::Train { kind: None, scout: false, count },
+                    _ => Act::Train { kind: None, scout: false, count, up_to: None },
                 }
             }
             Verb::Research => {
@@ -2204,6 +2244,17 @@ const LEAD_INS: &[&str] = &[
 
 /// "in ten seconds, attack" and "wait five seconds then charge": how long,
 /// and what is left to do.
+/// "Keep training hissers until we have 12": how many, and the rest of the sentence.
+fn until_we_have(lexed: &[Lex]) -> Option<(UpTo, Vec<Lex>)> {
+    let at = lexed.iter().position(|l| l.word == Word::Until)?;
+    let after = &lexed[at + 1..];
+    let end = after.iter().position(|l| matches!(l.word, Word::Comma | Word::Then | Word::Stop)).unwrap_or(after.len());
+    let count = after[..end].iter().find_map(|l| if let Word::Number(n) = l.word { Some(n) } else { None })?;
+    let of_all = after[..end].iter().any(|l| matches!(l.word, Word::Crowd(Crowd::Fighters | Crowd::Everyone)));
+    let rest = lexed[..at].iter().chain(&after[end..]).cloned().collect();
+    Some((UpTo { count, of_all }, rest))
+}
+
 fn delay(lexed: &[Lex]) -> Option<(usize, Vec<Lex>)> {
     let unit = |l: &Lex| match l.text.as_str() {
         "second" | "seconds" | "secs" => Some(1),
