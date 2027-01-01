@@ -17,7 +17,7 @@ use cc_core::components::{
 use cc_core::coords::{GridPos, WorldPos};
 use cc_core::map::GameMap;
 use cc_core::mission::Errand;
-use cc_core::math::{FIXED_ONE, FIXED_ZERO, Fixed, approx_distance};
+use cc_core::math::{FIXED_ONE, FIXED_ZERO, Fixed};
 use cc_core::terrain::{FLAG_LAVA, FactionId, TerrainType};
 
 use crate::pathfinding;
@@ -35,10 +35,6 @@ const GUARD_RADIUS: i32 = 6;
 const LONGEST_DETOUR: usize = 16;
 /// So far away an enemy may stand whose shells are answered, in tiles.
 const SHELLED_RADIUS: i32 = 12;
-/// Units nearer to each other than this (tiles) step apart, by at most `STEP`
-/// a tick.
-const ELBOW_ROOM: f32 = 0.75;
-const STEP: f32 = 0.06;
 /// Ticks without a scratch before the player's units start to recover, and
 /// how much of their health comes back a tick.
 const BREATHER_TICKS: u64 = 40;
@@ -197,7 +193,7 @@ pub fn fight_back_system(
             Entity,
             &Position,
             &Owner,
-            Has<AttackMoveTarget>,
+            Option<&AttackMoveTarget>,
             Has<PatrolWaypoints>,
             Has<MoveTarget>,
             Has<DugIn>,
@@ -275,9 +271,11 @@ pub fn fight_back_system(
             }
             // There. Without this it would stay on the attack for ever and run
             // off after things far away.
-            None if fighting => {
+            None if fighting.is_some_and(|goal| apart(here, goal.target) <= 4) => {
                 commands.entity(unit).remove::<AttackMoveTarget>();
             }
+            // On the way: `carry_on_system` sends it on.
+            None if fighting.is_some() => {}
             None => {
                 let Some(Post(back)) = post else {
                     continue;
@@ -747,62 +745,6 @@ fn tiles_around(map: &GameMap, middle: GridPos, n: usize, walker: FactionId) -> 
     }
     found.resize(n, middle);
     found
-}
-
-/// Units that stand in each other step apart, so that an army is seen as many
-/// and not as one.
-pub fn keep_apart_system(
-    map: Res<MapResource>,
-    mut units: Query<
-        (Entity, &mut Position, &Owner, Has<Swims>),
-        (With<UnitType>, Without<Dead>, Without<Gathering>),
-    >,
-) {
-    let at: Vec<(Entity, WorldPos, FactionId)> = units
-        .iter()
-        .map(|(e, p, o, swims)| (e, p.world, FactionId::of_walker(o.player_id, swims)))
-        .collect();
-    let room = Fixed::from_num(ELBOW_ROOM);
-    let step = Fixed::from_num(STEP);
-    for (i, &(unit, here, walker)) in at.iter().enumerate() {
-        let (mut dx, mut dy) = (FIXED_ZERO, FIXED_ZERO);
-        for (j, &(_, there, _)) in at.iter().enumerate() {
-            if i == j {
-                continue;
-            }
-            let (x, y) = (here.x - there.x, here.y - there.y);
-            if x.abs() >= room || y.abs() >= room {
-                continue;
-            }
-            let apart = approx_distance(x, y);
-            if apart >= room {
-                continue;
-            }
-            if apart <= Fixed::from_num(0.01) {
-                // One on top of the other: each takes a direction of its own.
-                const WAYS: [(f32, f32); 5] =
-                    [(1.0, 0.2), (-0.8, 0.7), (0.3, -1.0), (-0.9, -0.5), (0.4, 0.9)];
-                let (x, y) = WAYS[i % WAYS.len()];
-                dx += Fixed::from_num(x);
-                dy += Fixed::from_num(y);
-            } else {
-                dx += x / apart;
-                dy += y / apart;
-            }
-        }
-        let length = approx_distance(dx, dy);
-        if length <= FIXED_ZERO {
-            continue;
-        }
-        let to = WorldPos::new(here.x + dx * step / length, here.y + dy * step / length);
-        let (from_tile, to_tile) = (here.to_grid(), to.to_grid());
-        let open = from_tile == to_tile
-            || map.map.is_passable_for(to_tile, walker)
-                && map.map.can_move_between(from_tile, to_tile);
-        if open && let Ok((_, mut pos, ..)) = units.get_mut(unit) {
-            pos.world = to;
-        }
-    }
 }
 
 /// The player's units recover once nobody has hurt them for a while.

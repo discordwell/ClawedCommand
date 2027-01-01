@@ -171,7 +171,6 @@ impl Plugin for CampaignPlugin {
                 (
                     instincts::spread_orders_system.before(command_system::process_commands),
                     instincts::break_step_system.after(instincts::hunt_system),
-                    instincts::keep_apart_system.after(instincts::recover_system),
                 )
                     .run_if(crate::systems::sim_advances)
                     .run_if(watched),

@@ -24,6 +24,9 @@ use crate::campaign::mutator_state::MutatorState;
 /// How long a unit forgets about enemies it has no way to.
 const OUT_OF_REACH_TICKS: u32 = 30;
 
+/// Half the width of a house, in tiles.
+const HOUSE_RADIUS: f32 = 1.0;
+
 /// Core combat system: tick cooldowns, fire when ready, chase when out of range.
 pub fn combat_system(
     mut commands: Commands,
@@ -57,6 +60,7 @@ pub fn combat_system(
             &Position,
             Option<&StatModifiers>,
             Option<&StationaryTimer>,
+            Has<Building>,
         ),
         (Or<(With<UnitType>, With<Building>)>, Without<Dead>),
     >,
@@ -89,7 +93,8 @@ pub fn combat_system(
         };
 
         let target_entity = Entity::from_bits(target.target.0);
-        let Ok((_, target_pos, target_mods, target_stationary)) = targets.get(target_entity) else {
+        let Ok((_, target_pos, target_mods, target_stationary, house)) = targets.get(target_entity)
+        else {
             // Target doesn't exist or is dead
             continue;
         };
@@ -118,6 +123,10 @@ pub fn combat_system(
         } else {
             stats.range
         };
+        // A house is hit at its walls, not in its middle: there is room for a
+        // whole army around it.
+        let walls = if house { Fixed::from_num(HOUSE_RADIUS) } else { Fixed::ZERO };
+        let effective_range = effective_range + walls;
         let range_sq = effective_range * effective_range;
 
         if dist_sq <= range_sq {
