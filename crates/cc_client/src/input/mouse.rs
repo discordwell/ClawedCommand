@@ -58,8 +58,9 @@ pub fn handle_mouse_input(
             Option<&Selected>,
             &UnitType,
         ),
-        // Who is only there to be seen takes no orders.
-        Without<Backdrop>,
+        // Who is only there to be seen takes no orders, and who carries
+        // something walks as the story says.
+        (Without<Backdrop>, Without<cc_sim::campaign::junk::Load>),
     >,
     buildings_q: Query<(Entity, &Position, &Owner), With<Building>>,
     selected_buildings_q: Query<

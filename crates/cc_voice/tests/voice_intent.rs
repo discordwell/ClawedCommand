@@ -1529,3 +1529,18 @@ fn guards_are_sent_but_never_put_on_hold() {
     }
     assert!(matches!(orders[..], [GameCommand::AttackMove { .. }]), "{orders:?}");
 }
+
+/// Regression: "everyone back to the hollow" took Zip along, who walks by
+/// himself with the prototype, and the mission stood still for ever.
+#[test]
+fn who_carries_something_for_the_story_goes_its_own_way() {
+    use cc_sim::campaign::junk::Load;
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(32, 32));
+    let bandit = spawn_owned_unit(&mut world, GridPos::new(10, 10), 0, UnitKind::Bandit);
+    let zip = spawn_owned_unit(&mut world, GridPos::new(12, 10), 0, UnitKind::GlitchRat);
+    world.entity_mut(zip).insert(Load("prototype_3".into()));
+    world.resource_mut::<Messages<VoiceCommandEvent>>().write(VoiceCommandEvent::typed("everyone go south"));
+    tick(&mut world, &mut schedule);
+    let orders = drain_commands(&mut world);
+    assert_eq!(orders[0].unit_ids(), Some(&vec![id(bandit)]), "{orders:?}");
+}
