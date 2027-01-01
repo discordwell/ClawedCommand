@@ -134,6 +134,18 @@ pub struct Breather {
     health: Fixed,
 }
 
+/// Where one of the player's stood before it went for somebody by itself. It
+/// comes back here: an army stays where it was sent.
+#[derive(Component)]
+pub struct Post(GridPos);
+
+/// Nobody runs after an enemy farther than this from their post, in tiles.
+const LEASH: i32 = 9;
+
+fn apart(a: GridPos, b: GridPos) -> i32 {
+    (a.x - b.x).abs().max((a.y - b.y).abs())
+}
+
 /// Send a unit to a tile: fighting whatever it meets, or only running.
 pub fn send(
     commands: &mut Commands,
@@ -187,6 +199,7 @@ pub fn fight_back_system(
             Has<MoveTarget>,
             Has<DugIn>,
             Has<Swims>,
+            Option<&Post>,
         ),
         (
             With<UnitType>,
@@ -215,10 +228,12 @@ pub fn fight_back_system(
         ),
     >,
 ) {
-    for (unit, pos, owner, fighting, patrols, moving, dug_in, swims) in idle.iter() {
+    for (unit, pos, owner, fighting, patrols, moving, dug_in, swims, post) in idle.iter() {
         if moving && !patrols {
             continue;
         }
+        let here = pos.world.to_grid();
+        let stays = (owner.player_id == 0).then(|| post.map_or(here, |p| p.0));
         let nearest = others
             .iter()
             .filter(|(_, o, c, _)| {
@@ -228,7 +243,9 @@ pub fn fight_back_system(
                 let guards = if dug_in && !hits { HOLD_RADIUS } else { GUARD_RADIUS };
                 (pos.world.distance_squared(p.world), p.world.to_grid(), guards)
             })
-            .filter(|(d, _, guards)| *d <= square(*guards))
+            .filter(|(d, at, guards)| {
+                *d <= square(*guards) && stays.is_none_or(|post| apart(post, *at) <= LEASH)
+            })
             .map(|(d, at, _)| (d, at))
             .min_by_key(|(d, _)| *d);
         match nearest {
@@ -238,6 +255,9 @@ pub fn fight_back_system(
                 let way = pathfinding::find_path(&map.map, from, at, faction);
                 if way.is_some_and(|w| w.len() <= LONGEST_DETOUR) {
                     send_as(&mut commands, &map.map, unit, from, at, faction, true);
+                    if let Some(stays) = stays {
+                        commands.entity(unit).insert(Post(stays));
+                    }
                 } else if map.map.is_passable_for(at, faction) && map.map.is_passable_for(from, faction) {
                     commands.entity(unit).insert(OutOfReach { ticks: 30 });
                 }
@@ -247,7 +267,16 @@ pub fn fight_back_system(
             None if fighting => {
                 commands.entity(unit).remove::<AttackMoveTarget>();
             }
-            None => {}
+            None => {
+                let Some(Post(back)) = post else {
+                    continue;
+                };
+                commands.entity(unit).remove::<Post>();
+                if apart(here, *back) > 2 {
+                    let faction = FactionId::of_walker(owner.player_id, swims);
+                    send_as(&mut commands, &map.map, unit, here, *back, faction, false);
+                }
+            }
         }
     }
 }
@@ -489,6 +518,7 @@ pub fn spread_orders_system(
                 let Ok(mut unit) = commands.get_entity(entity(id)) else {
                     continue;
                 };
+                unit.remove::<Post>();
                 match pace {
                     Some(pace) => unit.insert(GroupPace(pace)),
                     None => unit.remove::<GroupPace>(),
