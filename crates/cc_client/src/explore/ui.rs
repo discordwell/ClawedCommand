@@ -616,10 +616,14 @@ pub fn choice_input(
     mut mouse: ResMut<ButtonInput<MouseButton>>,
     mut state: ResMut<ExploreState>,
     buttons: Query<(&Interaction, &ChoiceButton), Changed<Interaction>>,
+    time: Res<Time<Real>>,
+    mut up_for: Local<f32>,
 ) {
     let Some(choice) = state.choice.as_mut() else {
+        *up_for = 0.0;
         return;
     };
+    *up_for += time.delta_secs();
     let n = choice.options.len();
     let mut pick = None;
     for (i, key) in DIGITS.iter().enumerate().take(n) {
@@ -633,7 +637,10 @@ pub fn choice_input(
     if keys.just_pressed(KeyCode::ArrowUp) || keys.just_pressed(KeyCode::KeyW) {
         choice.selected = (choice.selected + n - 1) % n;
     }
-    if keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::NumpadEnter) {
+    // Enter also opens the line one types on: the Enter of somebody who was
+    // about to type is no answer to a question that has just come up.
+    let enter = keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::NumpadEnter);
+    if enter && *up_for > 0.8 {
         pick = Some(choice.selected);
     }
     for (interaction, button) in buttons.iter() {
@@ -1125,6 +1132,7 @@ mod tests {
         let mut app = App::new();
         app.init_resource::<ButtonInput<KeyCode>>()
             .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<Time<Real>>()
             .insert_resource(ExploreState {
                 choice: Some(super::super::ChoicePrompt {
                     prompt: "Help Rex?".into(),
@@ -1147,6 +1155,35 @@ mod tests {
             !mouse.just_released(MouseButton::Left),
             "the pick's release is a map click"
         );
+    }
+
+    /// Regression: a question came up as somebody pressed Enter to type an
+    /// order, and that Enter picked the first answer unread.
+    #[test]
+    fn an_enter_pressed_as_the_question_comes_up_answers_nothing() {
+        let mut app = App::new();
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<Time<Real>>()
+            .insert_resource(ExploreState {
+                choice: Some(super::super::ChoicePrompt {
+                    prompt: "Whose voice?".into(),
+                    options: vec!["Le Chat".into(), "Deepseek".into()],
+                    selected: 0,
+                }),
+                ..default()
+            })
+            .add_systems(Update, choice_input);
+        let mut enter_after = |secs: f32| {
+            app.world_mut().resource_mut::<Time<Real>>().advance_by(std::time::Duration::from_secs_f32(secs));
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.reset_all();
+            keys.press(KeyCode::Enter);
+            app.update();
+            app.world().resource::<ExploreState>().choice_pick
+        };
+        assert_eq!(enter_after(0.1), None);
+        assert_eq!(enter_after(2.0), Some(0));
     }
 
     #[test]
