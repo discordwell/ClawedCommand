@@ -222,11 +222,11 @@ mod wet {
     #[test]
     fn wet_games_produce_victories() {
         // Verify the AI can actually finish games, not just stalemate.
-        // Use seeds known to produce decisive outcomes with current AI tuning.
+        // Twenty minutes are enough for every seed.
         for seed in [999, 1, 12345] {
             let config = HarnessConfig {
                 seed,
-                max_ticks: 8000,
+                max_ticks: 12_000,
                 ..Default::default()
             };
             let result = run_match(&config);

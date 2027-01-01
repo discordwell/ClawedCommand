@@ -418,6 +418,11 @@ impl<'a> Hand<'a, '_> {
                 let place = self.field.places.get(*i).ok_or(Cannot::NoSuchPlace { asked: "that".into() })?;
                 Ok(self.stand_at(place, walk, guarding))
             }
+            // Somebody must go to all of them: to the first.
+            Spot::Each { places, .. } => {
+                let first = Spot::Named(places.first().copied().unwrap_or_default());
+                self.spot(&first, from, walk, guarding)
+            }
             Spot::House { house, theirs } => {
                 let fits = |h: &&super::field::House| is_house(h.kind, *house) && h.mine != *theirs;
                 let found = self
@@ -831,6 +836,12 @@ impl<'a> Hand<'a, '_> {
             }
             _ => {}
         }
+        if let Act::Go(Some(Spot::Each { places, apiece }))
+        | Act::Take(Spot::Each { places, apiece })
+        | Act::Guard(Spot::Each { places, apiece }) = &clause.act
+        {
+            return self.share_out(clause, places, *apiece);
+        }
         // Where it goes decides who goes, when only two are asked.
         let all = self.crowd(who, None)?;
         let some = who.is_some_and(|w| w.parts.iter().any(|p| p.count.is_some()));
@@ -842,6 +853,54 @@ impl<'a> Hand<'a, '_> {
             _ => all,
         };
         self.move_crowd(clause, crowd)
+    }
+
+    /// "Everybody to the ponds": some to each, the nearest. "Two hissers to
+    /// each pond": two to each, as far as they go.
+    fn share_out(&mut self, clause: &Clause, places: &[usize], apiece: bool) -> Result<Did, Cannot> {
+        // "One chonk and two hissers to each pond": so many of these, so many
+        // of those. Without numbers all of them in even shares.
+        let parts = clause.who.as_ref().map_or(&[][..], |w| &w.parts[..]);
+        let counted = |p: &Part| matches!(p.count, Some(Count::Exactly(_)));
+        let mut groups: Vec<(Vec<&Unit>, Option<usize>)> = Vec::new();
+        if apiece && !parts.is_empty() && parts.iter().all(counted) {
+            for part in parts {
+                let all = Who { parts: vec![Part { count: None, ..part.clone() }], except: Vec::new() };
+                let Some(Count::Exactly(n)) = part.count else { continue };
+                groups.push((self.crowd(Some(&all), None)?, Some(n)));
+            }
+        } else {
+            groups.push((self.crowd(clause.who.as_ref(), None)?, None));
+        }
+        let mut sent: Vec<&Unit> = Vec::new();
+        let mut done = None;
+        let mut names = Vec::new();
+        for (k, &i) in places.iter().enumerate() {
+            let Some(place) = self.field.places.get(i) else { continue };
+            let mut some: Vec<&Unit> = Vec::new();
+            for (free, each) in &mut groups {
+                let n = each.unwrap_or(free.len().div_ceil(places.len() - k)).min(free.len());
+                free.sort_by_key(|u| (dist2(u.at, place.center), u.id.0));
+                some.extend(free.drain(..n));
+            }
+            if some.is_empty() {
+                break;
+            }
+            sent.extend(&some);
+            let spot = Spot::Named(i);
+            let act = match clause.act {
+                Act::Take(_) => Act::Take(spot),
+                Act::Guard(_) => Act::Guard(spot),
+                _ => Act::Go(Some(spot)),
+            };
+            done = Some(self.move_crowd(&Clause { act, ..clause.clone() }, some)?);
+            names.push(place.name.clone());
+        }
+        let done = done.ok_or(Cannot::NobodyThere)?;
+        let last = names.pop().unwrap_or_default();
+        let name = if names.is_empty() { last } else { format!("{} and {last}", names.join(", ")) };
+        let place = done.place.clone().map(|p| Where { name, ..p });
+        Ok(Did { who: self.name(&sent), place, ..done })
     }
 
     fn aim(&self, act: &Act, from: GridPos) -> Option<GridPos> {
