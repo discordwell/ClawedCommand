@@ -16,6 +16,7 @@ use cc_core::coords::GridPos;
 use cc_core::mission::{GuideMark, ObjectiveCondition};
 use cc_core::status_effects::StatusEffects;
 use cc_sim::campaign::barriers::Bars;
+use cc_sim::campaign::junk::Load;
 use cc_sim::campaign::mutator_state::ControlRestrictions;
 use cc_sim::campaign::state::CampaignState;
 use cc_sim::campaign::thief::Glitter;
@@ -102,7 +103,7 @@ type UnitRow = (
     Option<&'static AbilitySlots>,
     Option<&'static Look>,
     Has<Selected>,
-    (Has<Downed>, Has<Backdrop>),
+    (Has<Downed>, Has<Backdrop>, Has<Load>),
 );
 type Busy = Or<(
     With<MoveTarget>,
@@ -154,7 +155,7 @@ impl Eyes<'_, '_> {
     pub fn field(&self, typing: bool, start: Option<GridPos>) -> Field {
         let sees = |at: GridPos| self.sight.as_ref().is_none_or(|s| s.sees(at));
         let mut field = Field::new(self.map.map.clone());
-        for (entity, kind, pos, owner, health, hero, slots, look, selected, (down, watches)) in &self.units {
+        for (entity, kind, pos, owner, health, hero, slots, look, selected, (down, watches, carries)) in &self.units {
             let at = pos.world.to_grid();
             let unit = Unit {
                 id: EntityId(entity.to_bits()),
@@ -186,6 +187,8 @@ impl Eyes<'_, '_> {
             };
             match owner.player_id == ME {
                 _ if watches => field.others.push(unit),
+                // Zip with the prototype walks as the story says.
+                true if carries => field.others.push(unit),
                 true if down => field.down.push(unit),
                 true => field.mine.push(unit),
                 false => field.foes.push(unit),

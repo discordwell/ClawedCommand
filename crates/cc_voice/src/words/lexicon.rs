@@ -247,9 +247,9 @@ const VERBS: Rows<Verb> = &[
     (Verb::Guard, &[
         "guard", "defend", "protect", "watch over", "look after", "cover", "shield", "escort", "take care of",
         "keep safe", "babysit", "bodyguard", "keep an eye on", "stand guard", "stand watch", "secure the area",
-        "dont let die", "save", "dont lose", "help", "help out", "rescue", "aid", "come help", "go help", "come and help", "go and help", "stay with", "stick with", "fortify",
+        "dont let die", "save", "dont lose", "stay close to", "keep close to", "watch his back", "watch her back", "watch their back", "help", "help out", "rescue", "aid", "come help", "go help", "come and help", "go and help", "stay with", "stick with", "fortify",
     ]),
-    (Verb::Follow, &["catch up", "catch up with", "follow", "go with", "go along with", "tail", "trail", "shadow", "accompany", "keep up with", "stay close to", "stick to"]),
+    (Verb::Follow, &["catch up", "catch up with", "follow", "go with", "go along with", "tail", "trail", "shadow", "accompany", "keep up with", "stick to"]),
     (Verb::Spread, &[
         "spread out", "spread", "split up", "scatter", "disperse", "fan out", "dont bunch up", "space out",
         "make some room", "split",
