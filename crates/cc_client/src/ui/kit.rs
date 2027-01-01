@@ -37,6 +37,10 @@ pub struct Scrolls;
 #[derive(Component)]
 pub struct KeyName;
 
+/// Said only to who plays with fingers.
+#[derive(Component)]
+pub struct FingersOnly;
+
 /// The size of a text in a usual window and in a small one.
 #[derive(Component, Clone, Copy)]
 pub struct Letters(pub f32, pub f32);
@@ -52,7 +56,42 @@ pub struct Fit {
     pub fingers: bool,
 }
 
+/// The part of the window that no panel covers.
+#[derive(Clone, Copy, Debug)]
+pub struct Free {
+    /// Its middle as seen from the middle of the window, in pixels, y up.
+    pub middle: Vec2,
+    pub size: Vec2,
+}
+
+/// What stands over and under the map on a phone held upright, in the units of
+/// the screens: goal and talk; small map, units and orders.
+const OVER_MAP: f32 = 120.0;
+const UNDER_MAP: f32 = 348.0;
+
 impl Fit {
+    pub fn of(window: &Window) -> Self {
+        let size = scale_for(window.width(), window.height());
+        Self {
+            narrow: window.width() / size < WIDE,
+            low: window.height() / size < HIGH,
+            fingers: by_finger(),
+        }
+    }
+
+    /// Where the map is to be seen. Everywhere else the panels leave the middle
+    /// of the window free; held upright they cover its lower third.
+    pub fn free(self, window: &Window) -> Free {
+        let size = Vec2::new(window.width(), window.height());
+        if !self.narrow || self.low {
+            return Free { middle: Vec2::ZERO, size };
+        }
+        let scale = scale_for(size.x, size.y);
+        let (over, under) = (OVER_MAP * scale, UNDER_MAP * scale);
+        let high = (size.y - over - under).max(size.y * 0.3);
+        Free { middle: Vec2::Y * (under - over) / 2.0, size: Vec2::new(size.x, high) }
+    }
+
     pub fn small(self) -> bool {
         self.narrow || self.low
     }
@@ -200,8 +239,8 @@ pub fn by_finger() -> bool {
     false
 }
 
-/// What a hint for mouse and keys says to who plays by finger, where a long
-/// press is the right click.
+/// What a hint for mouse and keys says to who plays by finger, where a tap
+/// picks one's own and sends them anywhere else.
 pub fn finger_words(hint: &str) -> String {
     let mut said = hint.to_string();
     for (keys, finger) in [
@@ -220,10 +259,9 @@ pub fn finger_words(hint: &str) -> String {
         ("press Q or W", "then who you want"),
         ("press Q or R", "then who you want"),
         ("press Q", "then the first button"),
-        ("Right-click there", "Hold a finger there"),
-        ("right-click beside", "hold a finger beside"),
-        ("Right-click", "Hold a finger on"),
-        ("right-click", "hold a finger on"),
+        (", right-click", ", then tap"),
+        ("Right-click", "Tap"),
+        ("right-click", "tap"),
         ("Double-click", "Tap twice on"),
         ("double-click", "tap twice on"),
         ("Click", "Tap"),
@@ -245,6 +283,14 @@ pub fn finger_words(hint: &str) -> String {
     }
 }
 
+/// Whether the player has ever moved the map with two fingers.
+pub fn two_fingers_used() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    return crate::web::gripped();
+    #[cfg(not(target_arch = "wasm32"))]
+    false
+}
+
 /// How large screens are drawn in a window. They are laid out for 1280x720. A
 /// phone keeps nearly that size of letters, and the layouts fold instead.
 pub fn scale_for(width: f32, height: f32) -> f32 {
@@ -258,17 +304,14 @@ pub fn fit_window(
     mut fit: ResMut<Fit>,
     mut wide_only: Query<&mut Node, With<WideOnly>>,
     mut keys: Query<&mut Node, (With<KeyName>, Without<WideOnly>)>,
+    mut fingers: Query<&mut Node, (With<FingersOnly>, Without<WideOnly>, Without<KeyName>)>,
     mut letters: Query<(&Letters, &mut TextFont)>,
 ) {
     let size = scale_for(window.width(), window.height());
     if (scale.0 - size).abs() > 0.001 {
         scale.0 = size;
     }
-    let now = Fit {
-        narrow: window.width() / size < WIDE,
-        low: window.height() / size < HIGH,
-        fingers: by_finger(),
-    };
+    let now = Fit::of(&window);
     if *fit == now {
         return;
     }
@@ -278,6 +321,9 @@ pub fn fit_window(
     }
     for mut node in &mut keys {
         node.display = if now.narrow || now.fingers { Display::None } else { Display::Flex };
+    }
+    for mut node in &mut fingers {
+        node.display = if now.fingers { Display::Flex } else { Display::None };
     }
     for (Letters(usual, small), mut font) in &mut letters {
         font.font_size = if now.small() { *small } else { *usual };
@@ -333,7 +379,7 @@ mod tests {
         assert!(hints > 100, "read the missions");
         assert_eq!(
             finger_words("Press V, right-click the arrow, do not stop"),
-            "Tap Everybody, hold a finger on the arrow, do not stop"
+            "Tap Everybody, then tap the arrow, do not stop"
         );
     }
 }

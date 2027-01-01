@@ -8,7 +8,7 @@ use bevy::ui::{UiGlobalTransform, UiScale};
 
 use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::{
-    Backdrop, BuildOrder, Dead, Gathering, HeroIdentity, Owner, Position, UnitType,
+    Backdrop, BuildOrder, Dead, Downed, Gathering, HeroIdentity, Owner, Position, UnitType,
 };
 use cc_core::mutator::is_dream_mission;
 use cc_sim::campaign::junk::Load;
@@ -111,7 +111,8 @@ pub fn place_corner(
         (
             [Some(12.0), None, None, Some(bottom)],
             [None, Some(16.0), None, Some(9.0)],
-            [Some(12.0), None, None, Some(bottom + high + 8.0)],
+            // Beside the map, where it hides nobody.
+            [Some(drawn.x + 32.0), None, None, Some(bottom)],
         )
     } else {
         (
@@ -143,8 +144,12 @@ pub fn place_corner(
     for node in &mut button {
         stand(node, button_at);
     }
-    // No wider than the small map over it, or it runs into the talk.
-    let widest = if fit.low { Val::Px(drawn.x + 2.0 * minimap::PADDING) } else { Val::Auto };
+    // No wider than the small map over it, or it runs into the talk; beside it, up to the edge.
+    let widest = match *fit {
+        f if f.low => Val::Px(drawn.x + 2.0 * minimap::PADDING),
+        f if f.narrow => Val::Px((window.width() / scale.0 - drawn.x - 44.0).round()),
+        _ => Val::Auto,
+    };
     for mut node in &mut notice {
         if node.max_width != widest {
             node.max_width = widest;
@@ -158,12 +163,15 @@ pub fn pick_everybody(
     campaign: Res<CampaignState>,
     mode: Res<InputMode>,
     window: Single<&Window>,
+    fit: Option<Res<kit::Fit>>,
     map: Res<MapResource>,
     mut queue: ResMut<CommandQueue>,
     button: Query<&Interaction, (With<EverybodyButton>, Changed<Interaction>)>,
     shown: Query<&InheritedVisibility, With<EverybodyButton>>,
     heroes: Query<(&HeroIdentity, &Owner, &Position), (Without<Dead>, Without<Backdrop>)>,
     units: Query<(Entity, &Owner, &Position, &UnitType), (Without<Dead>, Without<Gathering>, Without<BuildOrder>, Without<Backdrop>, Without<Load>)>,
+    everyone: Query<(Entity, &Owner, &Position, &UnitType), Without<Dead>>,
+    fallen: Query<(), With<Downed>>,
     mut camera: Single<(&mut Transform, &Projection), With<Camera2d>>,
 ) {
     let clicked = button.iter().any(|i| *i == Interaction::Pressed);
@@ -175,6 +183,10 @@ pub fn pick_everybody(
     let base = campaign.current_mission.as_ref().is_some_and(|m| !m.builds.is_empty());
     if campaign.phase == CampaignPhase::Inactive || base {
         mine.retain(|(.., unit)| !unit.kind.is_worker());
+        // No fighter stands any more: then it is the workers who can help.
+        if base && !mine.iter().any(|(unit, ..)| !fallen.contains(*unit)) {
+            mine = everyone.iter().filter(|(_, o, _, u)| o.player_id == LOCAL_PLAYER && u.kind.is_worker()).collect();
+        }
     }
     if mine.is_empty() {
         return;
@@ -188,8 +200,10 @@ pub fn pick_everybody(
     let Projection::Orthographic(lens) = projection else {
         return;
     };
-    let half = Vec2::new(window.width(), window.height()) * lens.scale * 0.4;
-    let here = view.translation.truncate();
+    let free = fit.map_or(kit::Fit::default(), |f| *f).free(&window);
+    let half = free.size * lens.scale * 0.4;
+    let middle_off = free.middle * lens.scale;
+    let here = view.translation.truncate() + middle_off;
     // Most of them out of view: go there.
     let seen = places.iter().filter(|p| (**p - here).abs().cmple(half).all()).count();
     if seen * 2 < places.len() {
@@ -202,7 +216,7 @@ pub fn pick_everybody(
             .map(|(.., p)| on_ground(&map.map, p.world));
         let nearest = hero.as_ref().or(nearest);
         if let Some(at) = nearest {
-            view.translation = at.extend(view.translation.z);
+            view.translation = (at - middle_off).extend(view.translation.z);
         }
     }
 }

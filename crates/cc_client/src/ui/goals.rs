@@ -20,6 +20,7 @@ use cc_core::mutator::is_dream_mission;
 use cc_sim::campaign::contacts::Unproven;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState, StepEnd};
 use cc_sim::campaign::wave_spawner::WaveTracker;
+use cc_sim::campaign::junk::Load;
 use cc_sim::campaign::yard::Base;
 use cc_sim::resources::{MapResource, PlayerResources, SimClock};
 
@@ -27,6 +28,7 @@ use super::kit;
 use super::unit_panel::PanelBody;
 use crate::LOCAL_PLAYER;
 use crate::explore::ExploreState;
+use crate::who::Who;
 use crate::renderer::ground::relief::on_ground;
 
 /// How long a finished step stays, ticked off, and how long one that was lost.
@@ -91,6 +93,8 @@ pub struct GoalPictures {
 
 /// This near its tip a click is meant for the arrow.
 const ARROW_REACH: f32 = 52.0;
+/// And this near the middle of its picture a touch is.
+const ARROW_TOUCH: f32 = 30.0;
 
 /// What the goal line says right now.
 #[derive(Resource, Default)]
@@ -113,6 +117,8 @@ pub struct GoalLine {
     pub lit: Option<WorldPos>,
     /// The spot of the window its tip stands on.
     pub tip: Option<Vec2>,
+    /// The middle of its picture.
+    picture: Option<Vec2>,
     /// The place is out of view: the arrow stands at the edge.
     pub off_screen: bool,
 }
@@ -135,6 +141,12 @@ impl GoalLine {
 
     pub fn hint(&self) -> &str {
         &self.hint
+    }
+
+    /// The place it points at, when a finger is on the picture of the arrow.
+    pub fn on_arrow(&self, finger: Vec2) -> Option<WorldPos> {
+        let picture = self.picture?;
+        self.mark.filter(|_| picture.distance(finger) < ARROW_TOUCH)
     }
 
     /// The far place, when the pointer is on the arrow that points out of view.
@@ -219,7 +231,6 @@ pub fn spawn_goals(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
         TextShadow::default(),
         Node {
             position_type: PositionType::Absolute,
-            top: Val::Percent(66.0),
             left: Val::Px(12.0),
             right: Val::Px(12.0),
             ..default()
@@ -248,6 +259,12 @@ pub struct Field<'w, 's> {
     >,
     fallen: Query<'w, 's, (&'static HeroIdentity, &'static Position), (With<Downed>, Without<Dead>)>,
     base: Base<'w, 's>,
+    standing: Query<
+        'w,
+        's,
+        (&'static UnitType, &'static Owner),
+        (Without<Dead>, Without<Downed>, Without<Backdrop>, Without<Load>),
+    >,
 }
 
 impl Field<'_, '_> {
@@ -264,6 +281,18 @@ impl Field<'_, '_> {
             .filter(|(_, o, wave, _)| o.player_id != LOCAL_PLAYER && wanted(*wave))
             .map(|(p, ..)| p.world)
             .min_by_key(|p| mine.iter().map(|m| m.distance_squared(*p)).min())
+    }
+
+    /// The player's workers, where no fighter of theirs stands.
+    fn who_can_help(&self) -> Option<&'static str> {
+        let mut worker = None;
+        for kind in self.standing.iter().filter(|(_, o)| o.player_id == LOCAL_PLAYER).map(|(u, _)| u.kind) {
+            if !kind.is_worker() {
+                return None;
+            }
+            worker = Some(Who::Kind(kind).name());
+        }
+        worker
     }
 
     fn place(&self, mark: &GuideMark) -> Option<WorldPos> {
@@ -495,7 +524,12 @@ pub fn update_goals(
         (goal.lost.clone().unwrap_or(goal.text.clone()), String::new(), None)
     } else if let Some((hero, at)) = fallen {
         let name = hero_data(hero.hero_id).name;
-        (format!("{name} is down"), format!("Stand by {name}, and no enemy near"), Some(at.world))
+        // Who is left when no fighter stands any more: a worker can help as well.
+        let hint = match field.who_can_help() {
+            Some(worker) => format!("Send a {worker} to {name}: press V, right-click the arrow"),
+            None => format!("Stand by {name}, and no enemy near"),
+        };
+        (format!("{name} is down"), hint, Some(at.world))
     } else if let Some(step) = step {
         count = field.count(&step.done, &campaign);
         let mark = step.marks().iter().find_map(|m| field.place(m));
@@ -534,6 +568,7 @@ pub fn update_goals(
             (false, Some(count)) => format!("{text}  {count}"),
             (false, None) => text,
         };
+        let full = if fit.fingers { kit::finger_words(&full) } else { full };
         kit::put(&mut line, &full);
         color.0 = if lost { kit::RED } else if done { kit::ACCENT } else { kit::INK };
     }
@@ -587,6 +622,7 @@ pub fn point_the_arrow(
     kit::show(&mut vis, at.is_some());
     goal.tip = at;
     let Some(at) = at else {
+        goal.picture = None;
         goal.off_screen = false;
         return;
     };
@@ -602,6 +638,9 @@ pub fn point_the_arrow(
         size.y - if fit.low { 60.0 } else { 90.0 },
         |(node, at)| (at.translation.y - node.size().y / 2.0) / window.scale_factor(),
     );
+    // And clear of the small map, where that stands over the panel.
+    let free = fit.free(&window);
+    let floor = if fit.narrow { floor.min(size.y / 2.0 - free.middle.y + free.size.y / 2.0 + EDGE / 2.0) } else { floor };
     let most = Vec2::new(size.x - EDGE, floor - EDGE).max(least);
     let on_screen = at.cmpge(least).all() && at.cmple(most).all();
     let bob = (time.elapsed_secs() * 5.0).sin() * 5.0;
@@ -623,6 +662,7 @@ pub fn point_the_arrow(
         // The picture points down.
         (edge + way * bob, Rot2::radians(way.y.atan2(way.x) - std::f32::consts::FRAC_PI_2))
     };
+    goal.picture = Some(tip);
     let corner = tip / scale.0 - Vec2::splat(22.0);
     node.left = Val::Px(corner.x);
     node.top = Val::Px(corner.y);
@@ -661,11 +701,17 @@ pub fn show_title(
     goal: Res<GoalLine>,
     mut left: Local<f32>,
     mut told: Local<u64>,
-    mut title: Query<(&mut Text, &mut TextColor, &mut TextShadow, &mut Visibility), With<MissionTitle>>,
+    fit: Res<kit::Fit>,
+    mut title: Query<(&mut Text, &mut TextColor, &mut TextShadow, &mut Visibility, &mut Node), With<MissionTitle>>,
 ) {
-    let Ok((mut text, mut color, mut shadow, mut vis)) = title.single_mut() else {
+    let Ok((mut text, mut color, mut shadow, mut vis, mut node)) = title.single_mut() else {
         return;
     };
+    // Held upright the small map stands lower down.
+    let top = Val::Percent(if fit.narrow && !fit.low { 47.0 } else { 66.0 });
+    if node.top != top {
+        node.top = top;
+    }
     let scene = explore.is_some_and(|e| e.is_scene);
     let playing = campaign.phase == CampaignPhase::InMission && !goal.text.is_empty() && !scene;
     if playing && *told != campaign.mission_generation {

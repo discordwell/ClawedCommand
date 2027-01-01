@@ -3,11 +3,13 @@
 
 use bevy::prelude::*;
 
-use cc_core::components::{Backdrop, Building, Dead, MoveTarget, Owner, UnitType};
+use cc_core::components::{Backdrop, Building, Dead, MoveTarget, Owner, Selected, UnitType};
 
 use crate::renderer::building_gen::building_width;
 use crate::renderer::selection::{Side, side_of};
+use crate::LOCAL_PLAYER;
 use crate::renderer::tweens::TweenState;
+use crate::ui::kit::Fit;
 
 /// The unit or building under the pointer this frame.
 #[derive(Resource, Default, Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,15 +48,21 @@ pub fn find_hovered(
         (With<UnitType>, Without<Dead>, Without<Backdrop>),
     >,
     buildings: Query<(Entity, &Transform, &Owner, &Building), Without<Dead>>,
+    picked: Query<&Owner, (With<Selected>, With<UnitType>)>,
+    fit: Option<Res<Fit>>,
     mut hovered: ResMut<Hovered>,
 ) {
+    // A finger is broad. While it has somebody to send it means an enemy before
+    // one's own beside him, and the ground before one's own near by.
+    let sends = fit.is_some_and(|f| f.fingers) && picked.iter().any(|o| o.player_id == LOCAL_PLAYER);
     let (camera, view) = *camera_q;
     let point = window
         .cursor_position()
         .and_then(|cursor| camera.viewport_to_world_2d(view, cursor).ok());
     let mut best: Option<(f32, Target)> = None;
     let mut offer = |how_far: f32, target: Target| {
-        if how_far < 1.0 && best.is_none_or(|(b, _)| how_far < b) {
+        let within = if target.side == Side::Enemy && sends && target.is_unit { 0.0 } else { 1.0 };
+        if how_far < within && best.is_none_or(|(b, _)| how_far < b) {
             best = Some((how_far, target));
         }
     };
@@ -67,6 +75,11 @@ pub fn find_hovered(
             let half = Vec2::new(0.6, 0.75) * tween.size + GRACE;
             let target = Target { entity, side: side_of(owner), is_unit: true };
             let how_far = oval(point, middle, half);
+            if sends {
+                let enemy = target.side == Side::Enemy;
+                offer(if enemy { how_far / NEAR_MISS - 1.0 } else { how_far }, target);
+                continue;
+            }
             offer(how_far, target);
             let meant = walks && target.side == Side::Enemy || target.side == Side::Mine;
             if meant && (1.0..NEAR_MISS).contains(&how_far) {

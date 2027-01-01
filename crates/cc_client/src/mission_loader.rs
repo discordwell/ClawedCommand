@@ -37,6 +37,7 @@ use crate::ui::act_title_card::ActTitleTimer;
 use crate::ui::briefing::{BriefingTypewriter, skips_briefing};
 use crate::ui::debrief::DebriefState;
 use crate::ui::dialogue::{DialogueState, HeardLines};
+use crate::ui::kit::Fit;
 
 /// Camera zoom used when a mission starts (no cutscene override).
 const MISSION_CAMERA_ZOOM: f32 = 1.0;
@@ -555,10 +556,13 @@ fn point_camera(world: &mut World, focus: CameraFocus) {
         })
         .unwrap_or(focus);
     let screen = world_to_screen(WorldPos::from_grid(focus.grid));
+    // The middle of what no panel covers.
+    let window = world.query::<&Window>().iter(world).next();
+    let off = window.map_or(Vec2::ZERO, |w| Fit::of(w).free(w).middle) * focus.zoom;
     let mut cameras = world.query_filtered::<(&mut Transform, &mut Projection), With<Camera2d>>();
     for (mut transform, mut projection) in cameras.iter_mut(world) {
-        transform.translation.x = screen.x;
-        transform.translation.y = -screen.y;
+        transform.translation.x = screen.x - off.x;
+        transform.translation.y = -screen.y - off.y;
         if let Projection::Orthographic(ortho) = projection.as_mut() {
             ortho.scale = focus.zoom;
         }

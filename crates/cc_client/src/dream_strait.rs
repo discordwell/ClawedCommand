@@ -25,6 +25,7 @@ use cc_sim::strait_sim::*;
 pub use cc_sim::strait_sim::StraitState;
 
 use crate::audio::{PlaySound, Sound};
+use crate::ui::kit::{self, Fit};
 
 // ---------------------------------------------------------------------------
 // Look
@@ -73,6 +74,8 @@ pub struct StraitMouseConsumed(pub bool);
 #[derive(Resource, Default)]
 struct StraitSession {
     mission: Option<usize>,
+    /// The window its screen was laid out for.
+    fit: Fit,
     attempts: u64,
     saved_clear_color: Option<Color>,
     /// The camera's place and zoom before the strait framed the board.
@@ -324,6 +327,13 @@ fn strait_lifecycle(world: &mut World) {
             };
             begin_attempt(world, config, mission_key);
         }
+        // A phone was turned.
+        Some(_) if running && world.get_resource::<Fit>().is_some_and(|f| *f != world.resource::<StraitSession>().fit) => {
+            let scenario = world.resource::<StraitState>().scenario;
+            teardown_ui(world);
+            frame_camera(world);
+            spawn_hud(world, scenario);
+        }
         None if running => end_attempt(world),
         _ => {}
     }
@@ -404,6 +414,7 @@ fn set_world_chrome(world: &mut World, vis: Visibility) {
 
 /// Frame the whole strait: the fleet at Dubai and the full convoy lane.
 fn frame_camera(world: &mut World) {
+    let fit = world.get_resource::<Fit>().copied().unwrap_or_default();
     let win = world
         .query::<&Window>()
         .iter(world)
@@ -413,8 +424,17 @@ fn frame_camera(world: &mut World) {
     let mut q = world.query_filtered::<(&mut Transform, &mut Projection), With<Camera2d>>();
     for (mut t, mut p) in q.iter_mut(world) {
         frame(&mut t, &mut p, win);
+        // Lower where the phone's HUD and talk stand closer over it.
+        if fit.small()
+            && let Projection::Orthographic(lens) = &*p
+        {
+            t.translation.y += (SMALL_BOARD_AT - 0.4) * win.y * lens.scale;
+        }
     }
 }
+
+/// How far down the middle of the board stands on a phone, as a share of the window.
+const SMALL_BOARD_AT: f32 = 0.45;
 
 /// Center the board and fit its full width, leaving room above and below for
 /// the HUD and the legend.
@@ -480,6 +500,11 @@ fn spawn_hud(world: &mut World, scenario: StraitScenario) {
     let panel = BackgroundColor(Color::srgba(0.0, 0.03, 0.02, 0.82));
     let failures = world.resource::<CampaignState>().persistent.counter(STRAIT_FAILURES);
     let tips = (scenario == StraitScenario::Convoy).then(|| earned_tips_text(failures)).flatten();
+    let fit = world.get_resource::<Fit>().copied().unwrap_or_default();
+    world.resource_mut::<StraitSession>().fit = fit;
+    let small = fit.small();
+    // The menu button has the corner.
+    let right = if fit.fingers { Val::Px(kit::FINGER + 16.0) } else { Val::Auto };
 
     world
         .spawn((
@@ -488,8 +513,9 @@ fn spawn_hud(world: &mut World, scenario: StraitScenario) {
                 position_type: PositionType::Absolute,
                 top: Val::Px(8.0),
                 left: Val::Px(8.0),
+                right,
                 flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(4.0),
+                row_gap: Val::Px(if small { 1.0 } else { 4.0 }),
                 padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
                 ..default()
             },
@@ -497,9 +523,10 @@ fn spawn_hud(world: &mut World, scenario: StraitScenario) {
             ZIndex(30),
         ))
         .with_children(|p| {
-            p.spawn((HudLine::Convoy, text(18.0, TERM_GREEN)));
-            p.spawn((HudLine::Assets, text(16.0, TERM_GREEN)));
-            p.spawn((HudLine::Mode, text(16.0, WARNING_AMBER)));
+            let size = |usual: f32| if small { 13.0 } else { usual };
+            p.spawn((HudLine::Convoy, text(size(18.0), TERM_GREEN)));
+            p.spawn((HudLine::Assets, text(size(16.0), TERM_GREEN)));
+            p.spawn((HudLine::Mode, text(size(16.0), WARNING_AMBER)));
         });
 
     world
@@ -525,8 +552,8 @@ fn spawn_hud(world: &mut World, scenario: StraitScenario) {
             ));
         });
 
-    let legend = if crate::ui::kit::by_finger() {
-        "Tap or drag: choose drones    Hold: send them    Two fingers: look around"
+    let legend = if fit.fingers {
+        "Tap or drag: choose drones    Tap the sea: send them    Two fingers: look around"
     } else {
         "Click or drag: choose drones    Right-click: send them    WASD: look around    + -: zoom"
     };
@@ -547,7 +574,8 @@ fn spawn_hud(world: &mut World, scenario: StraitScenario) {
             StraitUi,
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Percent(63.0),
+                top: if small { Val::Auto } else { Val::Percent(63.0) },
+                bottom: if small { Val::Px(6.0) } else { Val::Auto },
                 left: Val::Px(8.0),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(4.0),
@@ -586,14 +614,22 @@ fn spawn_hud(world: &mut World, scenario: StraitScenario) {
                     ));
                 }
             });
-            p.spawn((Text::new(legend), TextFont { font_size: 13.0, ..default() }, TextColor(TERM_GREEN_DIM)));
-            p.spawn(Node { column_gap: Val::Px(24.0), ..default() }).with_children(|row| {
+            // Sideways the line over the board says it, when it is time.
+            if !fit.low {
+                p.spawn((Text::new(legend), TextFont { font_size: 13.0, ..default() }, TextColor(TERM_GREEN_DIM)));
+            }
+            p.spawn(Node {
+                column_gap: Val::Px(if small { 14.0 } else { 24.0 }),
+                flex_wrap: if small { FlexWrap::Wrap } else { FlexWrap::NoWrap },
+                ..default()
+            })
+            .with_children(|row| {
                 for (what, color) in key {
                     row.spawn((Text::new(*what), TextFont { font_size: 13.0, ..default() }, TextColor(*color)));
                 }
             });
             // What Rex has told Kell on the wakes so far, under the controls.
-            if let Some(tips) = tips {
+            if let Some(tips) = tips.map(|t| if fit.fingers { keys_to_buttons(&t) } else { t }) {
                 p.spawn((StraitTips, Text::new(tips), TextFont { font_size: 13.0, ..default() }, TextColor(WARNING_AMBER)));
             }
         });
@@ -638,18 +674,48 @@ fn strait_buttons(
         ink.0 = color;
         // Two of them turn something over, and say which way.
         match (*code, state.convoy_hold, state.patriot_mode) {
-            (KeyCode::Enter, true, _) => crate::ui::kit::put(&mut text, &with_key("Enter", "Launch the convoy")),
-            (KeyCode::Enter, false, _) => crate::ui::kit::put(&mut text, &with_key("Enter", "Hold the convoy")),
-            (KeyCode::KeyM, _, PatriotMode::Auto) => crate::ui::kit::put(&mut text, &with_key("M", "Patriots: missiles only")),
-            (KeyCode::KeyM, _, PatriotMode::MissilesOnly) => crate::ui::kit::put(&mut text, &with_key("M", "Patriots: all targets")),
+            (KeyCode::Enter, true, _) => kit::put(&mut text, &with_key("Enter", "Launch the convoy")),
+            (KeyCode::Enter, false, _) => kit::put(&mut text, &with_key("Enter", "Hold the convoy")),
+            (KeyCode::KeyM, _, PatriotMode::Auto) => kit::put(&mut text, &with_key("M", "Patriots: missiles only")),
+            (KeyCode::KeyM, _, PatriotMode::MissilesOnly) => kit::put(&mut text, &with_key("M", "Patriots: all targets")),
             _ => {}
         }
     }
 }
 
+/// "Press P, click one end" for who has the button and not the key. Lines that
+/// name no key stay as they are.
+pub fn keys_to_buttons(said: &str) -> String {
+    let named = |word: &str| {
+        let order = ORDERS.iter().find(|(_, key, ..)| *key == word)?;
+        Some(order.2.split(':').next().unwrap_or(order.2).trim_end_matches(" the convoy"))
+    };
+    let words: Vec<&str> = said.split_inclusive(|c: char| !c.is_alphanumeric()).collect();
+    let bare = |word: &str| word.trim_end_matches(|c: char| !c.is_alphanumeric()).to_string();
+    let asks = words.windows(2).any(|two| bare(two[0]).eq_ignore_ascii_case("press") && named(&bare(two[1])).is_some());
+    if !asks && !said.contains("click") {
+        return said.to_string();
+    }
+    let said = said
+        .replace("P sets a patrol, B drops a bomb", "Patrol and Bomb are buttons")
+        .replace("O key, click", "Satellite, then tap");
+    let mut out = String::new();
+    for word in said.split_inclusive(|c: char| !c.is_alphanumeric()) {
+        let name = bare(word);
+        let instead = match name.as_str() {
+            "Press" | "Click" => Some("Tap"),
+            "press" | "click" => Some("tap"),
+            key => named(key),
+        };
+        out.push_str(instead.unwrap_or(&name));
+        out.push_str(&word[name.len()..]);
+    }
+    out.replace("right-tap to move them", "then tap where they go")
+}
+
 /// What a button does, with its key for who has one.
 fn with_key(key: &str, does: &str) -> String {
-    if crate::ui::kit::by_finger() { does.to_string() } else { format!("[{key}] {does}") }
+    if kit::by_finger() { does.to_string() } else { format!("[{key}] {does}") }
 }
 
 fn strait_hud(
@@ -661,7 +727,9 @@ fn strait_hud(
     talk: Option<Res<crate::ui::dialogue::DialogueState>>,
     mut tips: Query<&mut Visibility, With<StraitTips>>,
     mut lines: Query<(&HudLine, &mut Text, &mut TextColor, Option<&mut BackgroundColor>)>,
+    fit: Option<Res<Fit>>,
 ) {
+    let fingers = fit.is_some_and(|f| f.fingers);
     for mut vis in tips.iter_mut() {
         crate::ui::kit::show(&mut vis, talk.as_ref().is_none_or(|t| !t.active));
     }
@@ -720,7 +788,9 @@ fn strait_hud(
             }
             HudLine::Mode => {
                 let sel = input.selected.len();
-                match input.mode {
+                let mode = match input.mode {
+                    ClickMode::Select if sel == 0 && fingers => "NO DRONES SELECTED: tap one, or drag a box".to_string(),
+                    ClickMode::Select if fingers => format!("{sel} DRONES SELECTED: tap where to send them"),
                     ClickMode::Select if sel == 0 => "NO DRONES SELECTED".to_string(),
                     ClickMode::Select => format!("{sel} DRONES SELECTED"),
                     ClickMode::PatrolStart => format!("PATROL: click one end of the route ({sel} drones)"),
@@ -728,7 +798,8 @@ fn strait_hud(
                     ClickMode::Bomb => format!("BOMB: click a target ({sel} drones)"),
                     ClickMode::Airstrike => "AIRSTRIKE: click a target".to_string(),
                     ClickMode::Satellite => "SATELLITE: click where to look".to_string(),
-                }
+                };
+                if fingers { kit::finger_words(&mode) } else { mode }
             }
             HudLine::Banner => match state.outcome {
                 None => String::new(),
@@ -778,7 +849,9 @@ fn strait_input(
     rts_mode: Option<ResMut<crate::input::InputMode>>,
     buttons: Query<(&Interaction, &StraitButton), Changed<Interaction>>,
     hud: Query<&Interaction>,
+    fit: Option<Res<Fit>>,
 ) {
+    let fingers = fit.is_some_and(|f| f.fingers);
     // The strait owns the mouse while it runs.
     consumed.0 = true;
     // Typing into the AI prompt is not a strait order. The RTS keys G and M
@@ -885,11 +958,19 @@ fn strait_input(
     if mouse.just_released(MouseButton::Left)
         && let Some(start) = input.drag_start.take()
     {
+        let drag = (world - start).abs();
+        let dragged = drag.x.max(drag.y) > 6.0 * scale;
+        let reach = if fingers { 20.0 } else { 10.0 } * scale;
+        // A tap of a finger on the sea sends who is chosen, and so drops nobody.
+        let on_drone = alive.iter().any(|(_, p)| to_screen(p.x, p.y).distance(world) <= reach);
+        if fingers && !dragged && !on_drone && !input.selected.is_empty() {
+            orders.0.extend(group_move(&input.selected, (tx, ty)));
+            return;
+        }
         if !shift {
             input.selected.clear();
         }
-        let drag = (world - start).abs();
-        if drag.x.max(drag.y) > 6.0 * scale {
+        if dragged {
             let (min, max) = (start.min(world), start.max(world));
             for (id, p) in &alive {
                 let s = to_screen(p.x, p.y);
@@ -901,7 +982,7 @@ fn strait_input(
             let hit = alive
                 .iter()
                 .map(|(id, p)| (*id, to_screen(p.x, p.y).distance(world)))
-                .filter(|(_, d)| *d <= 10.0 * scale)
+                .filter(|(_, d)| *d <= reach)
                 .min_by(|a, b| a.1.total_cmp(&b.1));
             if let Some((id, _)) = hit {
                 if let Some(i) = input.selected.iter().position(|s| *s == id) {

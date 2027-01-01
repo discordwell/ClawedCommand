@@ -115,10 +115,16 @@ impl DialogueState {
         if lines.is_empty() {
             return;
         }
+        let mut lines = lines.to_vec();
+        if kit::by_finger() {
+            for line in &mut lines {
+                line.text = crate::dream_strait::keys_to_buttons(&line.text);
+            }
+        }
         if self.active {
-            self.queue.extend(lines.iter().cloned());
+            self.queue.extend(lines);
         } else {
-            *self = Self { queue: lines.to_vec(), active: true, ..default() };
+            *self = Self { queue: lines, active: true, ..default() };
             let (ls, rs, lp, rp) = detect_speakers(&self.queue);
             self.left_speaker = ls;
             self.right_speaker = rs;
@@ -418,10 +424,15 @@ pub fn draw_dialogue(
     let Some(line) = line else {
         return;
     };
-    let below = stands_below(&campaign, explore.as_deref());
-
+    // On a phone the orders of the Strait have the foot of the window.
     let small = fit.small();
-    let (top, bottom, width, sides) = if below {
+    let foot = stands_below(&campaign, explore.as_deref());
+    let strait = foot && small && !read_by_hand(explore.as_deref());
+    let below = foot && !strait;
+
+    let (top, bottom, width, sides) = if strait {
+        (Val::Px(if fit.low { 82.0 } else { 118.0 }), Val::Auto, 560.0, (8.0, 8.0))
+    } else if below {
         (Val::Auto, Val::Px(if small { 8.0 } else { 20.0 }), 800.0, (12.0, 12.0))
     } else {
         // Beside the goal stands the menu button, and nothing beside the talk of a narrow window.
