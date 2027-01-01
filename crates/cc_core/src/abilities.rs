@@ -2034,6 +2034,14 @@ pub fn self_buff_effects(
     }
 }
 
+/// Whether a unit sits where it is as long as this is switched on.
+pub fn sits_down(id: AbilityId) -> bool {
+    use crate::status_effects::StatusEffectId::{Entrenched, JunkMortarDeployed, LoafModeActive, SiegeNapDeployed};
+    self_buff_effects(id)
+        .iter()
+        .any(|(effect, _)| matches!(effect, Entrenched | JunkMortarDeployed | LoafModeActive | SiegeNapDeployed))
+}
+
 /// Catnapper DreamSiege damage multiplier — ramps the longer it attacks the same target.
 pub fn dream_siege_multiplier(ticks_on_target: u32) -> Fixed {
     match ticks_on_target {

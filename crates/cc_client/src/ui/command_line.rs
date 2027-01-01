@@ -875,7 +875,13 @@ fn draw_bar(
         .as_ref()
         .is_some_and(|l| time.elapsed() < since.1 + reading_time(&l.answer.text));
     let key = key_label(config.push_to_talk_key);
-    let first = if number == 0 || mission.active { hint(&status, *mission, &key, *fit) } else { String::new() };
+    let first = if number == 0 || mission.active {
+        hint(&status, *mission, &key, *fit)
+    } else if le_chat.waiting.is_empty() {
+        String::new()
+    } else {
+        format!("Waiting: {}", le_chat.waiting)
+    };
     let mut shown = pieces(&line, &status, fresh.then_some(&*le_chat), &first);
     if notice.as_ref().is_some_and(|n| n.is_changed()) {
         *noticed = time.elapsed();

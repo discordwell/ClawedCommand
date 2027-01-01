@@ -3,7 +3,7 @@ use std::collections::VecDeque;
 
 use crate::pathfinding;
 use crate::resources::{CommandQueue, ControlGroups, MapResource, PlayerResources, VoiceOverride};
-use cc_core::abilities::{AbilityActivation, AbilityId, ability_def};
+use cc_core::abilities::{AbilityActivation, AbilityId, ability_def, sits_down};
 use cc_core::building_stats::building_stats;
 use cc_core::commands::{CommandSource, EntityId, GameCommand};
 use cc_core::components::{
@@ -151,6 +151,18 @@ pub fn process_commands(
             }
             cmd
         };
+        // Who sits gets up when a person says march. A script says so itself.
+        if let (CommandSource::PlayerInput | CommandSource::VoiceCommand, GameCommand::Move { unit_ids, .. } | GameCommand::AttackMove { unit_ids, .. }) =
+            (source, &cmd)
+        {
+            for id in unit_ids {
+                let entity = Entity::from_bits(id.0);
+                let theirs = unit_owners.get(entity).is_ok_and(|o| owner_matches_issuer(Some(o), issuer_player_id));
+                if theirs && let Ok((mut abilities, _)) = ability_query.get_mut(entity) {
+                    abilities.slots.iter_mut().filter(|s| sits_down(s.id)).for_each(|s| s.active = false);
+                }
+            }
+        }
         match cmd {
             GameCommand::Move { unit_ids, target } => {
                 for (entity, pos, owner, move_target, path) in query.iter_mut() {

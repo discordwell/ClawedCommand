@@ -438,6 +438,7 @@ pub fn describe(duty: &Duty, field: &Field) -> String {
                 format!("{} {} {}", super::act::number_word(*count), if *count > 1 { super::act::plural(unit_word(*k)) } else { unit_word(*k).into() }, gate.words(field))
             }
             Act::Build { house, .. } => format!("{} {}", super::act::house_name(*house, field.faction), gate.words(field)),
+            Act::Research(_) => format!("an upgrade {}", gate.words(field)),
             _ => gate.words(field),
         },
         Job::Then { gate, .. } => format!("{} waiting: {}", who.name, gate.words(field)),

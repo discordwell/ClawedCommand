@@ -27,7 +27,7 @@ use cc_sim::resources::{
 
 use super::act::{Listening, Memory, Outcome, carry_out};
 use super::answer::{self, Answer, Wit};
-use super::duties::Duties;
+use super::duties::{Duties, Duty, Gate, Job, describe};
 use super::field::{Deposit, Field, House, Purse, Unit, center};
 use super::places::{NamedSpot, find_places};
 use super::read::{Said, read};
@@ -69,6 +69,8 @@ pub struct LeChat {
     pub duties: Duties,
     pub wit: Wit,
     pub line: Option<Line>,
+    /// What was ordered and waits for food or for its turn, in a few words.
+    pub waiting: String,
     /// Where my side stood when the mission began.
     start: Option<GridPos>,
     /// To notice that another mission began.
@@ -428,7 +430,11 @@ pub fn keep_duties(
     }
     le_chat.tick = clock.tick;
     let playing = state.is_none_or(|s| *s == GameState::Playing);
-    if !playing || le_chat.duties.is_empty() || clock.tick % LOOK_EVERY != 0 {
+    if !playing || clock.tick % LOOK_EVERY != 0 {
+        return;
+    }
+    if le_chat.duties.is_empty() {
+        le_chat.waiting.clear();
         return;
     }
     let field = eyes.field(true, le_chat.start);
@@ -440,6 +446,11 @@ pub fn keep_duties(
             le_chat.say(answer, None);
         }
     }
+    let waits = |d: &&Duty| matches!(d.job, Job::Then { gate: Gate::Purse { .. }, .. } | Job::KeepTraining { .. });
+    let all: Vec<String> = le_chat.duties.list().filter(waits).map(|d| describe(d, &field)).collect();
+    let more = if all.len() > 3 { format!(" and {} more", all.len() - 3) } else { String::new() };
+    let text = format!("{}{more}", all[..all.len().min(3)].join(", "));
+    le_chat.waiting = Answer::new(true, text).in_words_of(field.faction).text;
 }
 
 /// A click is an order too: it ends what the same units were told in words.
