@@ -216,6 +216,7 @@ const VERBS: Rows<Verb> = &[
         "press on", "sprint", "step", "fly", "go up", "go down", "move up", "move down", "crawl",
         "head out", "set off", "move out", "roll out", "get going", "get moving", "position yourselves",
         "position", "occupy", "stand", "visit", "climb", "climb up", "turn", "spin",
+        "see", "go see", "go and see", "go and see what", "see what", "go and talk to", "go ask", "go and ask",
     ]),
     (Verb::Come, &["come", "come over", "get over", "return to me", "gather round", "get your tails over"]),
     (Verb::Send, &["send", "bring", "pull", "draw", "haul", "lead", "escort to", "dispatch", "deploy", "put", "place", "drag", "steer", "guide"]),
@@ -386,6 +387,7 @@ const QUALITIES: Rows<Quality> = &[
 
 const FOES: Rows<Foe> = &[
     (Foe::Any, &[
+        "last of them", "last ones", "rest of them", "whoever is left", "who is left", "whats left of them", "leftovers", 
         "enemy", "enemies", "bad guys", "bad guy", "baddies", "baddie", "foes", "foe", "hostiles", "hostile",
         "invaders", "raiders", "raider", "monkeys", "monkey", "ferals", "feral", "villains", "opponents",
         "attackers", "intruders", "bastards", "those guys", "enemy units", "enemy army", "enemy forces",
@@ -546,7 +548,7 @@ const FILLERS: &[&str] = &[
     "slowly", "fast as you can", "as fast as you can", "as fast as possible", "hard", "all the way", "at once",
     "the hell", "fucking", "damn", "bloody", "goddamn", "asap please", "real", "please please", "yes", "yeah", "yep",
     "sure", "no", "good", "nice", "do", "does", "did", "that are", "who are", "which are", "thats", "that is", "whos",
-    "who is", "who can still walk", "who can walk", "who can still fight", "who can fight", "who can", "who is left",
+    "who is", "who can still walk", "who can walk", "who can still fight", "who can fight", "who can",
     "who is still standing", "still standing", "still alive", "currently", "left over", "as well", "too", "together", "there is", "there are", "straight away", "way",
     "guys please", "sir", "siege mode", "at ease", "in there", "out there", "up there", "down there", "position there",
     "actually", "instead", "simply", "everywhere", "way over", "anyway", "still", "have to", "has to", "need to",

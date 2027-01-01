@@ -494,6 +494,10 @@ pub fn read_with(text: &str, field: &Field, names: &Names) -> Reading {
 /// Does the sentence say the next goal in the mission's own words, or point
 /// at it ("do it")?
 fn is_goal(text: &str, field: &Field) -> bool {
+    // Whom one shouts at is no part of it: "..., everybody!"
+    let all = ["everybody", "everyone", "all", "guys", "cats"];
+    let plain: Vec<String> = tokens(text).into_iter().filter(|t| !all.contains(&&**t) && t != "," && t != ".").collect();
+    let text = &*plain.join(" ");
     field.goal.is_some()
         && (field.goals.first().is_some_and(|goal| phrase_likeness(text, goal) > 0.8)
             || ["do it", "do that", "do the goal", "do the objective", "go on", "next"].contains(&text.to_lowercase().trim()))

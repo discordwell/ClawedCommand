@@ -1464,3 +1464,47 @@ fn who_has_fallen_or_only_watches_gets_no_orders_but_can_be_walked_up_to() {
         );
     }
 }
+
+/// Two chonks with fish for one: the second follows when there is enough, and
+/// before what is trained without end.
+#[test]
+fn what_cannot_be_paid_now_is_bought_as_soon_as_it_can() {
+    use cc_sim::resources::{PlayerResources, SimClock};
+    use cc_voice::words::world::keep_duties;
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(32, 32));
+    world.init_resource::<SimClock>();
+    world.init_resource::<PlayerResources>();
+    schedule.add_systems(keep_duties.after(hear_words));
+    spawn_owned_unit(&mut world, GridPos::new(10, 10), 0, UnitKind::Pawdler);
+    let tree = spawn_building(&mut world, GridPos::new(14, 10), 0, BuildingKind::CatTree);
+    world.entity_mut(tree).insert((Producer, ProductionQueue::default()));
+    world.spawn((
+        Position { world: WorldPos::from_grid(GridPos::new(6, 10)) },
+        ResourceDeposit { resource_type: ResourceType::Food, remaining: 500 },
+    ));
+    let mut with_food = |food: u32, text: &str| {
+        let purse = &mut world.resource_mut::<PlayerResources>().players[0];
+        (purse.food, purse.supply, purse.supply_cap) = (food, 1, 20);
+        if !text.is_empty() {
+            world.resource_mut::<Messages<VoiceCommandEvent>>().write(VoiceCommandEvent::typed(text));
+        }
+        let mut trained = Vec::new();
+        for _ in 0..8 {
+            world.resource_mut::<SimClock>().tick += 1;
+            schedule.run(&mut world);
+            for order in drain_commands(&mut world) {
+                if let GameCommand::TrainUnit { unit_kind, .. } = order {
+                    trained.push(unit_kind);
+                    world.resource_mut::<PlayerResources>().players[0].food -= base_stats(unit_kind).food_cost;
+                }
+            }
+        }
+        trained
+    };
+    assert_eq!(with_food(160, "train two chonks"), [UnitKind::Chonk]);
+    // One at once, and then the chonk has its turn first.
+    assert_eq!(with_food(140, "keep training nuisances"), [UnitKind::Nuisance]);
+    assert_eq!(with_food(140, ""), []);
+    assert_eq!(with_food(155, ""), [UnitKind::Chonk]);
+    assert_eq!(with_food(80, "").first(), Some(&UnitKind::Nuisance));
+}

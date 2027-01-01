@@ -95,6 +95,8 @@ pub struct Did {
     pub foes: usize,
     /// "three", when fewer than asked could be made: asked and done.
     pub short: Option<(usize, usize, Lack)>,
+    /// The rest of them follow as soon as they can be paid.
+    pub rest_later: bool,
     /// For [`Deed::Later`]: what it waits for, in words.
     pub until: Option<String>,
 }
@@ -177,6 +179,8 @@ pub struct Outcome {
     pub forget: Option<Vec<EntityId>>,
     /// What this sentence has already spent.
     pub(super) spent: Purse,
+    /// What one of the things asked for last costs, food and chips.
+    pub(super) price: (u32, u32),
 }
 
 /// How a crowd is chosen when nobody was named.
@@ -766,6 +770,41 @@ impl<'a> Hand<'a, '_> {
         })
     }
 
+    /// What cannot be paid now waits until it can, as long as somebody works.
+    /// Nobody wants to say "two chonks" every few seconds.
+    fn or_when_we_can(&mut self, clause: &Clause, done: Result<Did, Cannot>) -> Result<Did, Cannot> {
+        let works = self.field.mine.iter().any(|u| u.is_worker()) && !self.field.deposits.is_empty();
+        let (food, gpu) = self.out.price;
+        let kept = self.fixed.is_some();
+        let costs = |lack: &Lack| works && matches!(lack, Lack::Food { .. } | Lack::Gpu { .. });
+        // So many are still to come, and what they are called.
+        let (left, what) = match &done {
+            Err(Cannot::Lacks { what, lack }) if costs(lack) && !clause.always => (None, what.clone()),
+            Ok(Did { short: Some((asked, made, lack)), .. }) if costs(lack) => (Some(asked - made), String::new()),
+            _ => return done,
+        };
+        let mut rest = Clause { who: None, when: None, after: false, ..clause.clone() };
+        let mut asked = 1;
+        if let Act::Build { count, .. } | Act::Train { count, .. } = &mut rest.act {
+            *count = left.unwrap_or(*count);
+            asked = *count;
+        }
+        let gate = Gate::Purse { food, gpu };
+        let until = gate.words(self.field);
+        self.out.duties.push(Duty { who: Vec::new(), job: Job::Then { gate, clause: rest } });
+        match done {
+            // Said once is enough.
+            done if kept => done.map(|d| Did { short: None, ..d }),
+            Ok(did) => Ok(Did { rest_later: true, ..did }),
+            Err(_) => {
+                let deed = if matches!(clause.act, Act::Build { .. }) { Deed::Build } else { Deed::Train };
+                let bare = what.trim_start_matches("a ").trim_start_matches("an ");
+                let whom = if asked > 1 { format!("{} {}", number_word(asked), plural(bare)) } else { article(bare) };
+                Ok(Did { whom: Some(whom), until: Some(until), ..Did::new(deed, Named::default()) })
+            }
+        }
+    }
+
     fn when(&mut self, clause: &Clause, when: &When) -> Result<Did, Cannot> {
         match when {
             When::Hurt(whom) if matches!(clause.act, Act::Retreat | Act::Go(Some(Spot::Back)) | Act::Heal | Act::Hide(_)) => {
@@ -815,9 +854,13 @@ impl<'a> Hand<'a, '_> {
         let who = clause.who.as_ref();
         match &clause.act {
             Act::Gather(goods, near) => return self.gather(who, *goods, near.as_ref()),
-            Act::Build { house, count, near } => return self.build(*house, *count, near.as_ref()),
+            Act::Build { house, count, near } => {
+                let done = self.build(*house, *count, near.as_ref());
+                return self.or_when_we_can(clause, done);
+            }
             Act::Train { kind, scout, count } => {
-                return self.train(*kind, *scout, *count, clause.always);
+                let done = self.train(*kind, *scout, *count, clause.always);
+                return self.or_when_we_can(clause, done);
             }
             Act::Research(category) => return self.research(*category),
             Act::CancelTraining => return self.cancel_training(),
@@ -1398,6 +1441,7 @@ impl<'a> Hand<'a, '_> {
         }
         let stats = building_stats(kind);
         let purse = self.purse();
+        self.out.price = (stats.food_cost, stats.gpu_cost);
         let (mut food, mut gpu) = (purse.food, purse.gpu);
         let base = self.field.my_base().map(|b| b.at).unwrap_or(workers[0].at);
         let walk = self.field.walk_from(middle_unit(&workers));
@@ -1506,6 +1550,7 @@ impl<'a> Hand<'a, '_> {
             return Err(Cannot::NotYet { what: plural(word), needs: words_of_name(&format!("{needs:?}")) });
         }
         let stats = base_stats(kind);
+        self.out.price = (stats.food_cost, stats.gpu_cost);
         let mut purse = self.purse();
         let mut queues: Vec<(usize, EntityId, GridPos)> = makers()
             .filter(|h| building_stats(h.kind).can_produce.contains(&kind))
@@ -1637,7 +1682,7 @@ impl Did {
     }
 
     fn new(deed: Deed, who: Named) -> Self {
-        Self { deed, who, whom: None, place: None, blind: false, foes: 0, short: None, until: None }
+        Self { deed, who, whom: None, place: None, blind: false, foes: 0, short: None, rest_later: false, until: None }
     }
 }
 
@@ -1840,7 +1885,7 @@ fn my_building(house: House, faction: Faction) -> BuildingKind {
     mine.iter().find(|(r, _)| Some(*r) == role).map_or(mine[0].1, |(_, k)| *k)
 }
 
-fn house_name(house: House, faction: Faction) -> String {
+pub fn house_name(house: House, faction: Faction) -> String {
     match house {
         House::Kind(kind) => building_name(kind),
         House::Role(_) => building_name(my_building(house, faction)),
