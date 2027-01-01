@@ -17,6 +17,7 @@ use crate::resources::{MapResource, PlayerResources, SimClock};
 
 use super::barriers::Bars;
 use super::contacts;
+use super::thief;
 use super::instincts::{self, Hunting, Lookout};
 use super::state::{CampaignPhase, CampaignState};
 
@@ -414,6 +415,7 @@ fn spawn_wave_entities(
                 let still = StatModifiers { invulnerable: true, cannot_attack: true, ..default() };
                 commands.entity(entity_id).insert((HoldPosition, Backdrop, still));
             }
+            WaveAiBehavior::Flit(perches) => thief::perch(commands, entity_id, perches.clone()),
             WaveAiBehavior::Hunt => {
                 commands.entity(entity_id).insert(Hunting);
             }
@@ -461,7 +463,7 @@ fn spawn_wave_entities(
 }
 
 /// Spawn a single combat unit with base stats.
-fn spawn_unit(
+pub fn spawn_unit(
     commands: &mut Commands,
     kind: UnitKind,
     pos: cc_core::coords::GridPos,

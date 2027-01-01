@@ -448,11 +448,13 @@ pub fn minimap_click(
         consumed.0 = false;
         return;
     };
-    if mouse.just_released(MouseButton::Left) {
+    // On a slow computer a whole click fits into one frame.
+    let pressed = mouse.just_pressed(MouseButton::Left);
+    if mouse.just_released(MouseButton::Left) && !pressed {
         // The mouse code still has to see this frame's release as ours.
         return;
     }
-    if !mouse.pressed(MouseButton::Left) {
+    if !mouse.pressed(MouseButton::Left) && !pressed {
         consumed.0 = false;
         return;
     }
@@ -461,7 +463,7 @@ pub fn minimap_click(
         return;
     };
     let at = (cursor - place.translation) / node.size() + 0.5;
-    if mouse.just_pressed(MouseButton::Left) {
+    if pressed {
         consumed.0 = at.min_element() >= 0.0 && at.max_element() <= 1.0;
     }
     if !consumed.0 {
