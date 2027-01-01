@@ -449,5 +449,6 @@ Mine: Kelpie, Jinx, King Ringtail, one ironhide, three scroungers, four bandits,
 | stay close to zip and watch his back | Kelpie, Jinx, King Ringtail, one ironhide, four bandits, two titans, three grease monkeys and one wrecker attack-move to 20,13; *everyone still on the way* | Everyone guards Zip, then holds. That's practically tactics. |
 | everybody run south with zip! | Kelpie, Jinx, King Ringtail, one ironhide, three scroungers, four bandits, two titans, three grease monkeys and one wrecker move to 24,22 | Everyone goes south. No questions. I asked them not to have any. |
 | run for it! everyone back to the hollow | Kelpie, Jinx, King Ringtail, one ironhide, four bandits, two titans, three grease monkeys and one wrecker move to 20,18; Kelpie, Jinx, King Ringtail, one ironhide, three scroungers, four bandits, two titans, three grease monkeys and one wrecker move to 16,48 | Everyone goes back and everyone goes to the hollow. |
+| everybody to the bridge, move it | Kelpie, Jinx, King Ringtail, one ironhide, three scroungers, four bandits, two titans, three grease monkeys and one wrecker move to 20,70 | Everyone goes to the bridge. If anybody asks, it was my idea. It was yours. |
 
-268 sentences, 245 of them understood and done or answered.
+269 sentences, 246 of them understood and done or answered.

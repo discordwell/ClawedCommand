@@ -765,6 +765,10 @@ impl Reader<'_> {
                 }
                 Err(said) => return Err(said),
             };
+            // "To the bridge, move it!", "back to the pond, go go go!"
+            if clause.who.is_none() && clause.act == Act::Go(None) && link != Link::Then && !clauses.is_empty() {
+                continue;
+            }
             // "Make me two titans and three wreckers"
             verb = if matches!(clause.act, Act::Train { .. }) { Some(Verb::Train) } else { said_verb.or(verb) };
             // "Hold. Let's gather." and "Select, pull, visit.": orders to
