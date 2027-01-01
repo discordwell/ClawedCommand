@@ -107,10 +107,9 @@ pub fn handle_mouse_input(
         return;
     };
 
-    // With a base on the map the arrow at the edge stands for the far place it points at.
-    let has_base = campaign.phase == CampaignPhase::Inactive
-        || campaign.current_mission.as_ref().is_some_and(|m| !m.builds.is_empty());
-    let far = state.goal.beyond(cursor_pos).filter(|_| has_base);
+    // The arrow at the edge stands for the far place it points at.
+    let builds = matches!(*state.input_mode, InputMode::BuildPlacement { .. });
+    let far = state.goal.beyond(cursor_pos).filter(|_| !builds);
     let iso_world = far.unwrap_or_else(|| pick(&map_res.map, world_pos));
     let cursor_grid = tile_at(iso_world);
 

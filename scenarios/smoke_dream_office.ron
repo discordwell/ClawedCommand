@@ -1,5 +1,5 @@
 // Dream office smoke: begin the mission from the briefing card, walk Kell away from his desk and
-// back by clicking map tiles, press F at the desk, and see one work session finish on the HUD.
+// back by clicking map tiles and the desk, and see one work session finish on the HUD.
 Scenario(
     args: ["--demo", "dream", "office"],
     timeout_secs: 240,
@@ -18,11 +18,10 @@ Scenario(
         Click(Grid(51, 31)),
         WaitUntil(HeroNear(KellFisher, 51, 31, 1.5), 30),
         Shot("02_away_from_desk"),
+        // A click on the desk walks there and sits down to work.
         Click(Grid(57, 28)),
-        WaitUntil(HeroNear(KellFisher, 57, 28, 1.5), 30),
-        WaitUntil(TextVisible("[F]  Work"), 5),
+        WaitUntil(TextVisible("Working"), 30),
         Shot("03_at_desk"),
-        Key(KeyF),
         Assert(Not(TextVisible("SESSION 1/20"))),
         WaitUntil(TextVisible("SESSION 1/20"), 10),
         Shot("04_after_work"),

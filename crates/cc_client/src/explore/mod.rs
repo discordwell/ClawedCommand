@@ -597,9 +597,12 @@ fn explore_tick(
             _ => None,
         };
         if let (Some(at), Some(h)) = (state.clicked.take(), hero_pos) {
-            let thing = runtime
-                .focus(&*ctx.store, at, &npc_pos)
-                .filter(|f| (f.pos.x - at.x).abs().max((f.pos.y - at.y).abs()) <= 1);
+            // The thing itself, or its picture, which rises over the tiles behind it.
+            // The free floor beside a thing is only floor.
+            let thing = [(0, 0), (1, 1), (0, 1), (1, 0)].into_iter().find_map(|(dx, dy)| {
+                let tile = GridPos::new(at.x + dx, at.y + dy);
+                runtime.focus(&*ctx.store, tile, &npc_pos).filter(|f| f.pos == tile)
+            });
             state.walk_to = Some(thing.as_ref().map_or(at, |f| stand_tile(&map.map, h, f.pos, 1)));
             state.interact_request = thing.map(|f| f.id);
         }

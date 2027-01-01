@@ -239,6 +239,17 @@ impl Eyes<'_, '_> {
                 .iter()
                 .map(|p| NamedSpot { name: p.name.clone(), also: p.also.clone(), at: p.at })
                 .collect();
+            // "Down to the next hall": what the goal line calls the place is a
+            // name for it, unless the mission has one.
+            let step = mission.guide.get(campaign.guide_step);
+            if let (Some(at), Some(name)) = (field.goal, step.and_then(|s| named_in(&s.text))) {
+                let known = |n: &NamedSpot| {
+                    n.name.to_lowercase().ends_with(&name) || n.also.iter().any(|a| *a == name)
+                };
+                if !named.iter().any(known) {
+                    named.push(NamedSpot { name: format!("the {name}"), also: vec![name], at });
+                }
+            }
         }
         field.places = find_places(&field.map, &named);
         field
@@ -398,4 +409,12 @@ pub fn mouse_overrules(queue: Res<CommandQueue>, mut le_chat: ResMut<LeChat>) {
     if !ids.is_empty() {
         le_chat.duties.release(&ids);
     }
+}
+
+/// The place a goal line names: "the next hall" in "Down to the next hall".
+fn named_in(goal: &str) -> Option<String> {
+    let goal = goal.trim_end_matches(['!', '.']).to_lowercase();
+    let (_, name) = goal.rsplit_once(" to the ").or_else(|| goal.rsplit_once(" into the "))?;
+    let plain = name.chars().all(|c| c.is_alphabetic() || c == ' ' || c == '-');
+    (plain && name.split(' ').count() <= 3).then(|| name.to_string())
 }
