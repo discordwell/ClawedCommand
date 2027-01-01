@@ -22,6 +22,7 @@ use super::ground::relief::tile_at;
 use super::ground::{GroundNoise, MapVisual};
 use crate::LOCAL_PLAYER;
 use crate::explore::ExploreState;
+use crate::ui::goals::GoalLine;
 
 /// Above everything in the world, below the user interface.
 const FOG_Z: f32 = 100.0;
@@ -221,6 +222,7 @@ pub fn update_fog_visibility(
     fog_state: Option<Res<FogState>>,
     lookouts: Query<(&GridCell, &Owner, Has<Building>), Or<(With<UnitType>, With<Building>)>>,
     explore: Option<Res<ExploreState>>,
+    goal: Option<Res<GoalLine>>,
 ) {
     if !fog.enabled || fog.visible.is_empty() {
         return;
@@ -238,6 +240,9 @@ pub fn update_fog_visibility(
     // Where the camera is sent to look there is something to see.
     if let Some(FocusTarget::Pos(place)) = explore.as_ref().and_then(|e| e.camera_target.as_ref()) {
         from.push((*place, UNIT_SIGHT));
+    }
+    if let Some(at) = goal.and_then(|g| g.lit) {
+        from.push((tile_at(at), 2));
     }
     from.sort_by_key(|(at, range)| (at.x, at.y, *range));
     from.dedup();

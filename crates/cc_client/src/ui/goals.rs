@@ -17,6 +17,7 @@ use cc_core::coords::WorldPos;
 use cc_core::hero::hero_data;
 use cc_core::mission::{CmpOp, GuideMark, MissionDefinition, ObjectiveCondition, TriggerCondition};
 use cc_core::mutator::is_dream_mission;
+use cc_sim::campaign::contacts::Unproven;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::campaign::wave_spawner::WaveTracker;
 use cc_sim::campaign::yard::Base;
@@ -81,6 +82,9 @@ pub struct GoalLine {
     step: Option<(u64, usize)>,
     /// Where the arrow points.
     pub mark: Option<WorldPos>,
+    /// Who the line speaks of stands there: the fog lifts, or the arrow would
+    /// point at the dark.
+    pub lit: Option<WorldPos>,
     /// The spot of the window its tip stands on.
     pub tip: Option<Vec2>,
     /// The place is out of view: the arrow stands at the edge.
@@ -355,6 +359,7 @@ pub fn update_goals(
     campaign: Res<CampaignState>,
     explore: Option<Res<ExploreState>>,
     (free, scene): (Res<FreeGoal>, Res<super::letterbox::InScene>),
+    unproven: Query<(), With<Unproven>>,
     pictures: Res<GoalPictures>,
     field: Field,
     mut goal: ResMut<GoalLine>,
@@ -417,6 +422,9 @@ pub fn update_goals(
     let scene = scene.0;
     kit::show(&mut vis, !text.is_empty() && !scene);
     goal.mark = mark.filter(|_| !scene);
+    // Where some of them are made up, not knowing is the point.
+    let speaks_of = step.and_then(|s| s.mark()).is_some_and(|m| matches!(m, GuideMark::Wave(_)));
+    goal.lit = goal.mark.filter(|_| speaks_of && unproven.is_empty());
     if fallen.is_none() {
         goal.text = text.clone();
         goal.hint = hint.clone();
