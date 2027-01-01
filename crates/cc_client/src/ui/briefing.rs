@@ -236,7 +236,7 @@ pub fn skips_briefing(mission: &MissionDefinition, campaign: &CampaignState) -> 
 /// begins at once.
 pub fn briefing_input_system(
     keys: Res<ButtonInput<KeyCode>>,
-    mouse: Res<ButtonInput<MouseButton>>,
+    mut mouse: ResMut<ButtonInput<MouseButton>>,
     mut campaign: ResMut<CampaignState>,
     mut typewriter: ResMut<BriefingTypewriter>,
     start: Query<&Interaction, (With<BriefingStartButton>, Changed<Interaction>)>,
@@ -257,6 +257,8 @@ pub fn briefing_input_system(
         || keys.any_just_pressed([KeyCode::Enter, KeyCode::Space]);
     if start || go_on && typewriter.all_there() {
         campaign.phase = CampaignPhase::InMission;
+        // The click is used up here: the map must not take it for an order.
+        mouse.reset(MouseButton::Left);
     } else if go_on {
         typewriter.complete = true;
     }
@@ -265,6 +267,29 @@ pub fn briefing_input_system(
 #[cfg(test)]
 mod portrait_tests {
     use super::*;
+
+    /// Regression: the click that began a story scene was also one on the floor
+    /// under the button, and the hero walked off by himself.
+    #[test]
+    fn the_click_that_begins_the_mission_is_no_order() {
+        let mut app = App::new();
+        let mut campaign = CampaignState::default();
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/campaign/dream_office.ron");
+        campaign.load_mission(ron::from_str(&std::fs::read_to_string(path).unwrap()).unwrap());
+        campaign.phase = CampaignPhase::Briefing;
+        let mut read = BriefingTypewriter::default();
+        read.read();
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .insert_resource(campaign)
+            .insert_resource(read)
+            .add_systems(Update, briefing_input_system);
+        app.world_mut().resource_mut::<ButtonInput<MouseButton>>().press(MouseButton::Left);
+        app.update();
+        assert_eq!(app.world().resource::<CampaignState>().phase, CampaignPhase::InMission);
+        let mouse = app.world().resource::<ButtonInput<MouseButton>>();
+        assert!(!mouse.just_pressed(MouseButton::Left) && !mouse.pressed(MouseButton::Left));
+    }
 
     /// Regression: the briefing card loaded `portraits/<key>.png` for a scene's portrait key,
     /// so a character whose key is not a file (Lorraine; any key mapped in portraits.ron)
