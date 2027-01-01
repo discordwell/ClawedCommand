@@ -582,6 +582,13 @@ fn in_order(mut lexed: Vec<Lex>, names: &Names) -> Vec<Lex> {
             lexed[i - 2].word = Word::Prep(Prep::To);
         }
     }
+    // "The next birds" is no "next, ...".
+    for i in 1..lexed.len() {
+        if lexed[i].text == "next" && lexed[i - 1].word == Word::The {
+            lexed.remove(i);
+            break;
+        }
+    }
     // "Kill those pigs!": whatever they are, they are over there.
     for i in (1..lexed.len()).rev() {
         if lexed[i].word == Word::Unknown && ["those", "these"].contains(&&*lexed[i - 1].text) {
@@ -883,6 +890,12 @@ impl Reader<'_> {
                 && !clauses.is_empty()
             {
                 *leader = Who::of(Head::Them);
+            }
+            // "Kelpie, run up and peek at them"
+            if matches!(clauses.last(), Some(Clause { act: Act::Go(None), .. })) && link == Link::And && same_people {
+                let told = clauses.pop().and_then(|c| c.who);
+                clause.who = told.or(clause.who);
+                clause.after = false;
             }
             // "RUN! Everybody run home!"
             if matches!(clauses.last(), Some(Clause { who: None, act: Act::Go(None), .. })) && clause.who.is_some() {
@@ -1932,6 +1945,13 @@ impl Reader<'_> {
             Verb::Patrol => Act::Patrol(spot(self, rest)),
             Verb::Cross => Act::Cross(spot(self, rest)),
             Verb::Hide => Act::Hide(spot(self, rest)),
+            // "Somebody fetch Kelpie"
+            Verb::Gather
+                if let Some(at) = rest.iter().position(|p| matches!(p.items[0].head, NounHead::Hero(_)) && p.prep.is_none()) =>
+            {
+                let phrase = rest.remove(at);
+                self.people(&phrase).map(Act::Protect).ok_or(Said::Lost { word: None })?
+            }
             Verb::Gather => {
                 let goods = rest.iter().position(|p| matches!(p.items[0].head, NounHead::Goods(_)));
                 let goods = goods.map(|at| rest.remove(at).items[0].head);

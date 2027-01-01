@@ -174,9 +174,9 @@ Mine: Kelpie, Patches, one mech, four chonks, six nuisances and four hissers. Th
 | attack their base | Kelpie, Patches, one mech, four chonks, six nuisances and four hissers attack the Mousehole | Everyone goes to their base and argues with whoever sits there. |
 | where is the bridge | a question | The bridge is south-east of us. |
 | what is a chonk | a question | A chonk: big, slow and proud. Goes in front. |
-| chonks go first and take the bridge, everyone else follow them | four chonks attack-move to 14,19; Kelpie, Patches, one mech, six nuisances and four hissers move to 17,20; *the chonks still on the way*; *13 of you follow the chonks* | The chonks go forward, then take the bridge and 13 of you follow the chonks. I got all of that. I think. Yes. |
+| chonks go first and take the bridge, everyone else follow them | four chonks attack-move to 18,20; Kelpie, Patches, one mech, six nuisances and four hissers move to 17,20; *13 of you follow the chonks* | The chonks take the bridge and 13 of you follow the chonks. Look at us, coordinating. |
 | two nuisances and the hissers hold the bridge, four nuisances and Kelpie attack | two nuisances and four hissers attack-move to 16,20; Kelpie and four nuisances attack-move to 14,19 | Two nuisances and the hissers guard the bridge and Kelpie and four nuisances attack the nearest swarmer. A plan with parts! I'm so proud. |
-| two hissers stay here, the other hissers go to the bridge | two hissers hold position; two hissers attack-move to 18,20 | Two hissers hold and two hissers take the bridge. Look at us, coordinating. |
+| two hissers stay here, the other hissers go to the bridge | two hissers hold position; two hissers attack-move to 18,20 | Two hissers hold and two hissers take the bridge. I got all of that. I think. Yes. |
 
 ## act1_m4_envoy
 
@@ -545,4 +545,16 @@ Mine: Kelpie, Ironjaw, four wardens, five ironhides, two dustclaws and one cragb
 | kelpie and half of them go to the core tap | Kelpie, two wardens and one cragback attack-move to 24,39 | We want Core Tap. Four of you go there claws first. |
 | check out those birds | one dustclaw move to 23,34 | One dustclaw will be my eyes at the nearest rookclaw. Mine are mostly made up. |
 
-300 sentences, 278 of them understood and done or answered.
+## act2_m6_triangulation
+
+Listening
+
+Mine: Kelpie, Ironjaw, eight ironhides, three wardens and two cragbacks. Theirs in sight: three rookclaws and one sentinel; out of sight: 4. Places: Middle, Core Tap, Food store, Tunnel gate, Masts, Sett road, the listen, the north-east pond, the north-west pond, the south pond, the east woods, the west woods.
+
+| You type | It becomes | Le Chat says |
+|---|---|---|
+| somebody fetch kelpie, quick | *one ironhide protects Kelpie* | One ironhide protects Kelpie, who will pretend not to need it. |
+| kelpie run up and peek at the next birds | Kelpie move to 22,22 | Kelpie goes to the nearest sentinel to have a look. Quiet paws. |
+| badgers back to the middle, kelpie go listen in the east | eight ironhides, three wardens and two cragbacks attack-move to 27,24; Kelpie move to 36,14 | 13 of you take Middle and Kelpie scouts east. I got all of that. I think. Yes. |
+
+303 sentences, 281 of them understood and done or answered.
