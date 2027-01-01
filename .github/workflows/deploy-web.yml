@@ -45,15 +45,17 @@ jobs:
       - name: Build the site
         run: site/build.sh
 
-      - name: Deploy to OVH2
+      # The key may write the site's folder and nothing else (rrsync on the server).
+      - name: Deploy
         env:
           SSH_KEY: ${{ secrets.OVH2_SSH_KEY }}
         run: |
+          umask 077
           mkdir -p ~/.ssh
           echo "$SSH_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -p 41022 -H 15.204.59.61 >> ~/.ssh/known_hosts 2>/dev/null
+          echo "[15.204.59.61]:41022 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKNAKKXp1PUylElTUk8+n9QooWYURCN4YQ4SGnbXPq/k" >> ~/.ssh/known_hosts
           rsync -az --delete --exclude=downloads/ \
-            -e "ssh -p 41022 -i ~/.ssh/deploy_key" \
-            dist/ ubuntu@15.204.59.61:/opt/clawed/site/
+            -e "ssh -p 41022 -i ~/.ssh/deploy_key -o IdentitiesOnly=yes" \
+            dist/ ubuntu@15.204.59.61:./
           rm -f ~/.ssh/deploy_key
+          test "$(curl -s https://clawedcommand.com/play/version.txt)" = "$(cat dist/play/version.txt)"
