@@ -135,6 +135,9 @@ pub enum Spot {
     Named(usize),
     /// Shared out among several of them: "two hissers to each pond".
     Each { places: Vec<usize>, apiece: bool },
+    /// The one of them that the goal line speaks of, or the nearest where we
+    /// are not yet: "the next heap".
+    Next { places: Vec<usize> },
     House { house: House, theirs: bool },
     /// `true`: said as left, right, up or down.
     Side(Side, bool),
@@ -212,6 +215,7 @@ enum Name {
     Place(usize),
     /// All places of a set; `true`: each of them, "one on each rock".
     Each(usize, bool),
+    Next(usize),
     Ability(cc_core::abilities::AbilityId),
 }
 
@@ -265,6 +269,9 @@ impl Names {
                 self.add(split(&format!("{each} {kind}")), Name::Each(set, true));
             }
             let fewer = super::act::number_word(self.sets[set].len() - 1);
+            for next in ["next", "nearest", "closest", "another"] {
+                self.add(split(&format!("{next} {kind}")), Name::Next(set));
+            }
             self.add(split(&format!("each of the {many}")), Name::Each(set, true));
             self.add(split(&format!("each of the other {fewer} {many}")), Name::Each(set, true));
             for all in [
@@ -865,6 +872,7 @@ impl Reader<'_> {
                         Word::OfField(n) => match self.names.what[*n] {
                             Name::Place(p) => NounHead::Named(p),
                             Name::Each(set, apiece) => NounHead::Each(set, apiece),
+                            Name::Next(set) => NounHead::Next(set),
                             Name::Ability(a) => NounHead::Ability(a),
                         },
                         Word::One if touched || side.is_some() => NounHead::One,
@@ -1010,6 +1018,7 @@ impl Reader<'_> {
             }
             NounHead::Place(word) => Spot::Place { word, side: phrase.side, far: phrase.far },
             NounHead::Named(i) => Spot::Named(i),
+            NounHead::Next(set) => Spot::Next { places: self.names.sets[set].clone() },
             NounHead::Each(set, apiece) => Spot::Each { places: self.names.sets[set].clone(), apiece },
             NounHead::House(house) => Spot::House { house, theirs: phrase.theirs },
             NounHead::Side(side, screen) => Spot::Side(side, screen),
@@ -1949,6 +1958,7 @@ enum NounHead {
     Place(PlaceWord),
     Named(usize),
     Each(usize, bool),
+    Next(usize),
     House(House),
     Side(Side, bool),
     Goods(Goods),

@@ -420,6 +420,14 @@ impl<'a> Hand<'a, '_> {
                 let place = self.field.places.get(*i).ok_or(Cannot::NoSuchPlace { asked: "that".into() })?;
                 Ok(self.stand_at(place, walk, guarding))
             }
+            Spot::Next { places } => {
+                let all = places.iter().filter_map(|i| self.field.places.get(*i).map(|p| (*i, p.center)));
+                let meant = |at: GridPos| self.field.goal.is_some_and(|g| dist2(g, at) <= 16);
+                let here = |at: GridPos| dist2(from, at) <= 16;
+                let next = all.min_by_key(|(_, at)| (!meant(*at), here(*at), dist2(from, *at)));
+                let next = next.ok_or(Cannot::NoSuchPlace { asked: "that".into() })?.0;
+                self.spot(&Spot::Named(next), from, walk, guarding)
+            }
             // Somebody must go to all of them: to the first.
             Spot::Each { places, .. } => {
                 let first = Spot::Named(places.first().copied().unwrap_or_default());
