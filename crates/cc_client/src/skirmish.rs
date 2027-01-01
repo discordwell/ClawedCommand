@@ -217,6 +217,7 @@ fn name_the_next_step(
     purses: Res<PlayerResources>,
     spawns: Res<SpawnPositions>,
     buildings: Query<(&Building, &Owner, Has<UnderConstruction>), Without<Dead>>,
+    plans: Query<(&BuildOrder, &Owner)>,
     units: Query<(&UnitType, &Owner), Without<Dead>>,
     mut goal: ResMut<FreeGoal>,
 ) {
@@ -227,11 +228,19 @@ fn name_the_next_step(
         goal.set_if_neq(FreeGoal(None));
         return;
     };
-    // Some(true) when one stands, Some(false) while it rises.
+    // Some(true) when one stands, Some(false) while it rises or a worker walks there.
     let have = |kind: BuildingKind| {
         let mine = buildings.iter().filter(|(b, o, _)| o.player_id == LOCAL_PLAYER && b.kind == kind);
-        mine.map(|(.., rises)| !rises).max()
+        let planned = plans
+            .iter()
+            .any(|(plan, o)| o.player_id == LOCAL_PLAYER && plan.building_kind == kind);
+        mine.map(|(.., rises)| !rises).max().or(planned.then_some(false))
     };
+    let room_comes = plans.iter().any(|(p, o)| {
+        o.player_id == LOCAL_PLAYER && p.building_kind == BuildingKind::LitterBox
+    }) || buildings.iter().any(|(b, o, rises)| {
+        o.player_id == LOCAL_PLAYER && b.kind == BuildingKind::LitterBox && rises
+    });
     let army = units
         .iter()
         .filter(|(u, o)| o.player_id == LOCAL_PLAYER && !u.kind.is_worker())
@@ -252,9 +261,7 @@ fn name_the_next_step(
         Some(false) => {
             step("More workers, more food".into(), "Click The Box, press Q")
         }
-        Some(true)
-            if purse.supply >= purse.supply_cap && have(BuildingKind::LitterBox) != Some(false) =>
-        {
+        Some(true) if purse.supply >= purse.supply_cap && !room_comes => {
             step("Make room for more".into(), "Click a worker, press B, then L")
         }
         Some(true) => step(
