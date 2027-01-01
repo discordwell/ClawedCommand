@@ -430,10 +430,10 @@ pub fn keep_duties(
     }
     le_chat.tick = clock.tick;
     let playing = state.is_none_or(|s| *s == GameState::Playing);
-    if !playing || clock.tick % LOOK_EVERY != 0 {
+    if playing && clock.tick % LOOK_EVERY != 0 {
         return;
     }
-    if le_chat.duties.is_empty() {
+    if !playing || le_chat.duties.is_empty() {
         le_chat.waiting.clear();
         return;
     }

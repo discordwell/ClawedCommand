@@ -111,7 +111,7 @@ const QUESTIONS: &[(Topic, &[&str])] = &[
         "is everyone okay", "is everybody ok", "are you ok", "are you okay", "are we winning", "are we losing", "status report",
         "status", "report", "sitrep", "whats the status", "is kelpie", "are the", "how am i doing", "who is wounded", "health check", "you ok", "you okay", "everyone ok", "everyone okay", "are they winning", "did we win",
     ]),
-    (Topic::WhatDoing, &["what are you doing", "what are they doing", "what are you up to", "what is everyone doing", "what are my orders", "current orders", "what orders do"]),
+    (Topic::WhatDoing, &["what are you waiting for", "what are we waiting for", "what is waiting", "whats waiting", "what are you doing", "what are they doing", "what are you up to", "what is everyone doing", "what are my orders", "current orders", "what orders do"]),
     (Topic::WhoAreYou, &["who are you", "what are you", "whats your name", "what is your name", "are you an ai", "are you real", "are you alive", "are you human", "are you a robot", "are you le chat", "are you a bot", "are you chatgpt", "are you claude", "is this ai", "is anyone there", "is anybody there"]),
     (Topic::WhatIs, &["what is", "whats", "what are", "who is", "whos", "what does", "tell me about", "what do", "explain", "describe", "difference between", "whats better", "which is better", "compare"]),
 ];

@@ -1586,3 +1586,68 @@ fn who_is_off_to_build_is_not_sent_for_food() {
     let orders = drain_commands(&mut world);
     assert_eq!(orders[0].unit_ids(), Some(&vec![id(other)]), "{orders:?}");
 }
+
+/// Regression: a house that had to wait for food was built where the camera was by then, at the enemy's door.
+#[test]
+fn what_is_built_later_is_built_at_home() {
+    use cc_sim::resources::{PlayerResources, SimClock};
+    use cc_voice::words::world::{Sight, keep_duties};
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(48, 48));
+    world.init_resource::<SimClock>();
+    world.init_resource::<PlayerResources>();
+    world.insert_resource(Sight { view: Some(GridPos::new(42, 42)), pointing: true, ..Default::default() });
+    schedule.add_systems(keep_duties.after(hear_words));
+    spawn_owned_unit(&mut world, GridPos::new(7, 9), 0, UnitKind::Pawdler);
+    spawn_building(&mut world, GridPos::new(6, 6), 0, BuildingKind::TheBox);
+    let at = Position { world: WorldPos::from_grid(GridPos::new(4, 12)) };
+    world.spawn((at, ResourceDeposit { resource_type: ResourceType::Food, remaining: 500 }));
+    let mut sites = Vec::new();
+    for food in [0, 500] {
+        world.resource_mut::<PlayerResources>().players[0].food = food;
+        if food == 0 {
+            world.resource_mut::<Messages<VoiceCommandEvent>>().write(VoiceCommandEvent::typed("build a cat tree"));
+        }
+        for _ in 0..8 {
+            world.resource_mut::<SimClock>().tick += 1;
+            schedule.run(&mut world);
+            sites.extend(drain_commands(&mut world).into_iter().filter_map(|c| match c {
+                GameCommand::Build { position, .. } => Some(position),
+                _ => None,
+            }));
+        }
+    }
+    assert!(matches!(sites[..], [at, ..] if at.x < 20 && at.y < 20), "{sites:?}");
+}
+
+/// Regression: an upgrade that had to wait for food announced itself again and again.
+#[test]
+fn an_upgrade_that_waited_is_ordered_once() {
+    use cc_sim::resources::{PlayerResources, SimClock};
+    use cc_voice::words::world::keep_duties;
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(32, 32));
+    world.init_resource::<SimClock>();
+    world.init_resource::<PlayerResources>();
+    schedule.add_systems(keep_duties.after(hear_words));
+    spawn_owned_unit(&mut world, GridPos::new(7, 9), 0, UnitKind::Pawdler);
+    spawn_building(&mut world, GridPos::new(6, 6), 0, BuildingKind::ScratchingPost);
+    let at = Position { world: WorldPos::from_grid(GridPos::new(4, 12)) };
+    world.spawn((at, ResourceDeposit { resource_type: ResourceType::Food, remaining: 500 }));
+    let mut ordered = 0;
+    for food in [0, 500] {
+        let purse = &mut world.resource_mut::<PlayerResources>().players[0];
+        (purse.food, purse.gpu_cores) = (food, 500);
+        if food == 0 {
+            world.resource_mut::<Messages<VoiceCommandEvent>>().write(VoiceCommandEvent::typed("upgrade claws"));
+        }
+        for _ in 0..40 {
+            world.resource_mut::<SimClock>().tick += 1;
+            schedule.run(&mut world);
+            let orders = drain_commands(&mut world);
+            ordered += orders.iter().filter(|c| matches!(c, GameCommand::Research { .. })).count();
+        }
+    }
+    assert_eq!(ordered, 1);
+    // "At 100 food ...", and then that it is being done.
+    let said = world.resource::<cc_voice::words::world::LeChat>().line.as_ref().map(|l| l.number);
+    assert_eq!(said, Some(2));
+}

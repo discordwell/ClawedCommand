@@ -58,10 +58,6 @@ pub fn temper(faction: Faction, level: AiDifficulty) -> AiPersonalityProfile {
         Faction::SeekersOfTheDeep if level != AiDifficulty::Hard => raid * 2 / 3,
         _ => raid,
     };
-    // One of them is as good as two others, so they are to be fewer.
-    if faction == Faction::SeekersOfTheDeep && level != AiDifficulty::Hard {
-        temper.target_workers -= 1;
-    }
     // Time for a first army, whoever one plays against. Ten ticks a second.
     temper.quiet_until = match level {
         AiDifficulty::Easy | AiDifficulty::Medium => 2700,
@@ -76,9 +72,9 @@ pub fn give_head_start(world: &mut World, player: u8, home: GridPos, side: &Fact
     let extra = match level {
         AiDifficulty::Easy => return,
         AiDifficulty::Medium => Extra {
-            houses: vec![side.barracks, side.supply],
-            fighters: 1,
-            workers: 1,
+            houses: vec![side.barracks],
+            fighters: 0,
+            workers: 0,
             food: 0,
         },
         AiDifficulty::Hard => Extra {

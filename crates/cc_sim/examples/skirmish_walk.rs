@@ -6,7 +6,8 @@
 //!     cargo run --example skirmish_walk --features harness -- ford easy
 //!     cargo run --example skirmish_walk --features harness -- as=murder easy
 //!
-//! `--log` adds a line every half minute. One line per match: who won and when, when the enemy first came to the
+//! `--slow` plays like a newcomer: looks less often, and sends one full army after the other instead of everybody
+//! as they come. `--log` adds a line every half minute. One line per match: who won and when, when the enemy first came to the
 //! player's house, and how many units each side lost.
 
 use bevy::prelude::*;
@@ -28,6 +29,7 @@ const MAPS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/skirmish")
 const MAX_TICKS: u64 = 12_000;
 /// A person looks at the base about this often.
 const LOOK: u64 = 30;
+const SLOW_LOOK: u64 = 90;
 
 #[derive(serde::Deserialize)]
 struct Map {
@@ -40,13 +42,17 @@ struct Walk {
     app: App,
     built: u32,
     marching: bool,
+    /// Looks at the base this often (ticks).
+    every: u64,
+    /// Who marches now, for who sends one army after the other.
+    wave: Option<Vec<Entity>>,
     /// The goal line asks for so many.
     army: usize,
     side: FactionMap,
 }
 
 impl Walk {
-    fn new(map: &Map, mine: Faction, enemy: Faction, difficulty: AiDifficulty) -> Self {
+    fn new(map: &Map, mine: Faction, enemy: Faction, difficulty: AiDifficulty, slow: bool) -> Self {
         let mut app = headless_sim_app(mission_map(&map.map), 42);
         let world = app.world_mut();
         world.insert_resource(PlayerResources::default());
@@ -102,7 +108,7 @@ impl Walk {
         }
         world.insert_resource(SpawnPositions { positions });
         give_head_start(world, 1, map.homes[1], &faction_map(enemy), difficulty);
-        Self { app, built: 0, marching: false, army: army_to_beat(difficulty, &faction_map(mine)), side: faction_map(mine) }
+        Self { app, built: 0, marching: false, every: if slow { SLOW_LOOK } else { LOOK }, wave: slow.then(Vec::new), army: army_to_beat(difficulty, &faction_map(mine)), side: faction_map(mine) }
     }
 
     fn push(&mut self, command: GameCommand) {
@@ -202,7 +208,7 @@ impl Walk {
                 });
             }
             (Some((tree, waiting)), _) if waiting < 2 && !full => {
-                let kind = if self.app.world().resource::<cc_sim::resources::SimClock>().tick / LOOK % 2 == 0 {
+                let kind = if self.app.world().resource::<cc_sim::resources::SimClock>().tick / self.every % 2 == 0 {
                     building_stats(barracks).can_produce[0]
                 } else {
                     building_stats(barracks).can_produce[1]
@@ -212,6 +218,29 @@ impl Walk {
                 }
             }
             _ => {}
+        }
+        if let Some(mut wave) = self.wave.take() {
+            wave.retain(|e| army.iter().any(|(a, ..)| a == e));
+            if wave.len() <= 2 && army.len() >= self.army {
+                wave = army.iter().map(|(e, ..)| *e).collect();
+                self.marching = true;
+            }
+            let foes = self.units(1, false);
+            let near = |at: &GridPos| (at.x - home.x).abs().max((at.y - home.y).abs()) <= 9;
+            let raided = foes.iter().find(|(_, at, _)| near(at)).map(|(_, at, _)| *at);
+            let ids = |gone: bool| -> Vec<EntityId> {
+                let who = army.iter().filter(|(e, _, busy)| !busy && wave.contains(e) == gone);
+                who.map(|(e, ..)| EntityId::from_entity(*e)).collect()
+            };
+            let (away, here) = (ids(true), ids(false));
+            self.wave = Some(wave);
+            if !away.is_empty() {
+                self.push(GameCommand::AttackMove { unit_ids: away, target: nest });
+            }
+            if let (Some(target), false) = (raided, here.is_empty()) {
+                self.push(GameCommand::AttackMove { unit_ids: here, target });
+            }
+            return;
         }
         if army.len() >= self.army {
             self.marching = true;
@@ -255,12 +284,13 @@ fn main() {
         .and_then(|w| foes.iter().find(|(name, _)| *name == w))
         .map_or(Faction::CatGpt, |(_, f)| *f);
     let log = wanted.iter().any(|w| w == "--log");
+    let slow = wanted.iter().any(|w| w == "--slow");
     for file in files.into_iter().filter(|f| picked(f, &files)) {
         let text = std::fs::read_to_string(format!("{MAPS}/{file}.ron")).expect("map file");
         let map: Map = ron::from_str(&text).expect("map");
         for (foe, faction) in foes.iter().filter(|(f, _)| picked(f, &foes.map(|f| f.0))) {
             for (level, difficulty) in levels.iter().filter(|(l, _)| picked(l, &levels.map(|l| l.0))) {
-                let mut walk = Walk::new(&map, mine, *faction, *difficulty);
+                let mut walk = Walk::new(&map, mine, *faction, *difficulty, slow);
                 let (home, nest) = (map.homes[0], map.homes[1]);
                 let (mut came, mut marched, mut strongest) = (None, None, 0);
                 let (mut lost, mut killed, mut before) = (0, 0, [0usize; 2]);
@@ -295,7 +325,7 @@ fn main() {
                             time(tick), purse.food, purse.gpu_cores, purse.supply, purse.supply_cap
                         );
                     }
-                    if tick % LOOK == 0 {
+                    if tick % walk.every == 0 {
                         let world = walk.app.world_mut();
                         let mut ponds = world.query::<(Entity, &Position, &ResourceDeposit)>();
                         let ponds: Vec<_> = ponds

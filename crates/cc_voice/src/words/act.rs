@@ -207,7 +207,7 @@ pub fn carry_out(clauses: &[Clause], field: &Field, memory: &mut Memory, listeni
         if is_them(clause.who.as_ref()) && out.results.last().is_some_and(Result::is_err) {
             continue;
         }
-        let mut hand = Hand { field, memory, listening, named: &named, out: &mut out, fixed: None };
+        let mut hand = Hand { field, memory, listening, named: &named, out: &mut out, fixed: None, later: false };
         let result = if clause.after && before.is_some() {
             let (ids, at) = before.clone().unwrap_or_default();
             hand.later(clause, Gate::Settled { who: ids, at })
@@ -237,7 +237,7 @@ pub fn carry_out(clauses: &[Clause], field: &Field, memory: &mut Memory, listeni
 pub fn carry_out_for(clause: &Clause, who: &[EntityId], field: &Field, memory: &mut Memory) -> Outcome {
     let mut out = Outcome::default();
     let fixed = (!who.is_empty()).then(|| who.to_vec());
-    let mut hand = Hand { field, memory, listening: Listening::All, named: &[], out: &mut out, fixed };
+    let mut hand = Hand { field, memory, listening: Listening::All, named: &[], out: &mut out, fixed, later: true };
     let result = hand.clause(clause);
     out.results.push(result);
     out
@@ -251,6 +251,8 @@ struct Hand<'a, 'm> {
     named: &'m [EntityId],
     out: &'m mut Outcome,
     fixed: Option<Vec<EntityId>>,
+    /// It was said a while ago, and is carried out now.
+    later: bool,
 }
 
 /// How far "north" is.
@@ -825,6 +827,7 @@ impl<'a> Hand<'a, '_> {
             named: self.named,
             out: &mut trial,
             fixed: Some(who.ids.clone()),
+            later: self.later,
         }
         .clause(&rest);
         self.out.duties.push(Duty { who: who.ids.clone(), job: Job::Then { gate, clause: rest } });
@@ -1585,9 +1588,11 @@ impl<'a> Hand<'a, '_> {
         let walk = self.field.walk_from(middle_unit(&workers));
         let wish = match near {
             Some(spot) => self.spot(spot, base, &walk, false)?,
-            // Who talks points with the mouse; who types has it on the line.
+            // Who talks points with the mouse; who types has it on the line. And what had to wait
+            // is built at home, wherever the player looks by then.
             None => {
-                let at = self.field.here.filter(|_| self.listening == Listening::All).unwrap_or(base);
+                let talks = self.listening == Listening::All && !self.later;
+                let at = self.field.here.filter(|_| talks).unwrap_or(base);
                 Where { at: walk.nearest_to(at), name: "home".into(), wet: false }
             }
         };
@@ -1764,6 +1769,7 @@ impl<'a> Hand<'a, '_> {
             return Err(Cannot::HaveUpgrade { what });
         }
         let cost = upgrade_stats(upgrade);
+        self.out.price = (cost.food_cost, cost.gpu_cost);
         if field.purse.food < cost.food_cost {
             return Err(Cannot::Lacks { what, lack: Lack::Food { needs: cost.food_cost, have: field.purse.food } });
         }
@@ -1809,14 +1815,14 @@ impl<'a> Hand<'a, '_> {
 /// Everyone of mine a phrase names, for questions.
 pub fn members<'a>(who: &Who, field: &'a Field) -> Vec<&'a Unit> {
     let (memory, mut out) = (Memory::default(), Outcome::default());
-    let hand = Hand { field, memory: &memory, listening: Listening::All, named: &[], out: &mut out, fixed: None };
+    let hand = Hand { field, memory: &memory, listening: Listening::All, named: &[], out: &mut out, fixed: None, later: false };
     hand.crowd(Some(who), None).unwrap_or_default()
 }
 
 /// Where a place is, for questions.
 pub fn find_spot(spot: &Spot, field: &Field) -> Option<Where> {
     let (memory, mut out) = (Memory::default(), Outcome::default());
-    let hand = Hand { field, memory: &memory, listening: Listening::All, named: &[], out: &mut out, fixed: None };
+    let hand = Hand { field, memory: &memory, listening: Listening::All, named: &[], out: &mut out, fixed: None, later: false };
     let from = middle_unit(&hand.listeners());
     hand.spot(spot, from, &field.walk_from(from), false).ok()
 }

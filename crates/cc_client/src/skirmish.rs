@@ -126,7 +126,7 @@ impl Plugin for SkirmishPlugin {
                     update_end_screen,
                     press_end_screen,
                     (watch_the_base, name_the_next_step).chain(),
-                    (count_people, count_fallen, tell_what_is_empty),
+                    (count_people, count_fallen, tell_what_is_empty, tell_the_army_is_gone),
                     back_to_work,
                     where_needed,
                 ),
@@ -480,6 +480,31 @@ fn count_fallen(clock: Res<SimClock>, dead: Query<&Owner, (Added<Dead>, With<Uni
     }
 }
 
+/// Says so when an army went and nearly nobody is left of it.
+fn tell_the_army_is_gone(
+    clock: Res<SimClock>,
+    campaign: Res<CampaignState>,
+    units: Query<(&Owner, &UnitType), Without<Dead>>,
+    houses: Query<(&Owner, &Building, &Position), Without<Dead>>,
+    mut most: Local<usize>,
+    mut losses: ResMut<Losses>,
+) {
+    if clock.tick < 10 || campaign.phase != CampaignPhase::Inactive {
+        *most = 0;
+        return;
+    }
+    let army = units.iter().filter(|(o, u)| o.player_id == LOCAL_PLAYER && !u.kind.is_worker()).count();
+    *most = army.max(*most);
+    let home = houses.iter().find(|(o, b, _)| o.player_id == LOCAL_PLAYER && b.kind.is_hq());
+    if let Some((.., home)) = home
+        && *most >= 8
+        && army * 4 <= *most
+    {
+        losses.0.push(Loss { told: "The army is gone. Raise another".into(), at: home.world, good: false });
+        *most = army;
+    }
+}
+
 /// Says so when a pond the player's workers stand at has nothing left.
 fn tell_what_is_empty(
     deposits: Query<(&ResourceDeposit, &Position, Has<Berries>), Changed<ResourceDeposit>>,
@@ -597,7 +622,11 @@ fn name_the_next_step(
             mark: raid.at,
         },
         _ if army >= enough => FreeStep {
-            text: format!("Break {}", faction_map(setup.enemy).hq.display_name()),
+            text: if beaten {
+                format!("They have few left. Break {}", faction_map(setup.enemy).hq.display_name())
+            } else {
+                format!("Break {}", faction_map(setup.enemy).hq.display_name())
+            },
             hint: "Press V for everybody, then G, and click the arrow".into(),
             mark: Some(WorldPos::from_grid(*nest)),
         },
