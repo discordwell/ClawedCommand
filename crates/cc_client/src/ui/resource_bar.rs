@@ -1,115 +1,116 @@
+//! What the player owns: a small picture and a number each, top left.
+
 use bevy::prelude::*;
 
 use cc_sim::resources::{PlayerResourceState, PlayerResources, SimClock};
 
+use super::kit;
 use crate::LOCAL_PLAYER;
 
-/// Marker for the resource bar root node.
 #[derive(Component)]
 pub struct ResourceBarRoot;
 
-/// Marker for the resource bar text content.
-#[derive(Component)]
-pub struct ResourceBarText;
+/// One number of the bar.
+#[derive(Component, Clone, Copy, PartialEq)]
+pub enum Counter {
+    Food,
+    Gpu,
+    Nft,
+    Supply,
+    Time,
+}
 
-pub fn spawn_resource_bar(mut commands: Commands) {
+impl Counter {
+    const ALL: [Counter; 5] =
+        [Counter::Food, Counter::Gpu, Counter::Nft, Counter::Supply, Counter::Time];
+
+    fn picture(self) -> Option<&'static str> {
+        match self {
+            Counter::Food => Some("sprites/ui/food.png"),
+            Counter::Gpu => Some("sprites/ui/gpu.png"),
+            Counter::Nft => Some("sprites/ui/nft.png"),
+            Counter::Supply => Some("sprites/ui/supply.png"),
+            Counter::Time => None,
+        }
+    }
+
+    fn read(self, purse: &PlayerResourceState, tick: u64) -> String {
+        match self {
+            Counter::Food => purse.food.to_string(),
+            Counter::Gpu => purse.gpu_cores.to_string(),
+            Counter::Nft => purse.nfts.to_string(),
+            Counter::Supply => format!("{}/{}", purse.supply, purse.supply_cap),
+            Counter::Time => format!("{:02}:{:02}", tick / 600, tick / 10 % 60),
+        }
+    }
+}
+
+pub fn spawn_resource_bar(mut commands: Commands, server: Option<Res<AssetServer>>) {
     commands
         .spawn((
             ResourceBarRoot,
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Px(0.0),
-                left: Val::Px(0.0),
-                right: Val::Px(0.0),
-                height: Val::Px(28.0),
-                padding: UiRect::axes(Val::Px(12.0), Val::Px(4.0)),
-                align_items: AlignItems::Center,
+                top: Val::Px(10.0),
+                left: Val::Px(10.0),
+                padding: UiRect::axes(Val::Px(12.0), Val::Px(7.0)),
+                column_gap: Val::Px(14.0),
+                row_gap: Val::Px(5.0),
+                border_radius: BorderRadius::all(Val::Px(8.0)),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.7)),
+            BackgroundColor(kit::PANEL),
         ))
-        .with_children(|parent| {
-            parent.spawn((
-                ResourceBarText,
-                Text::new(""),
-                TextColor(Color::srgb(0.9, 0.9, 0.9)),
-                TextFont {
-                    font_size: 14.0,
+        .with_children(|bar| {
+            for counter in Counter::ALL {
+                bar.spawn(Node {
+                    column_gap: Val::Px(5.0),
+                    align_items: AlignItems::Center,
                     ..default()
-                },
-            ));
+                })
+                .with_children(|item| {
+                    if let (Some(path), Some(server)) = (counter.picture(), &server) {
+                        item.spawn((
+                            ImageNode::new(server.load(path)),
+                            Node { width: Val::Px(20.0), height: Val::Px(20.0), ..default() },
+                        ));
+                    }
+                    let ink = if counter == Counter::Time { kit::FAINT } else { kit::INK };
+                    item.spawn((counter, kit::label("", 15.0, ink)));
+                });
+            }
         });
 }
 
 pub fn update_resource_bar(
-    player_resources: Res<PlayerResources>,
+    purses: Res<PlayerResources>,
     clock: Option<Res<SimClock>>,
-    mut text_q: Query<&mut Text, With<ResourceBarText>>,
+    narrow: Option<Res<kit::Narrow>>,
+    mut bar: Query<&mut Node, With<ResourceBarRoot>>,
+    mut counters: Query<(&Counter, &mut Text, &mut TextColor)>,
 ) {
-    let Some(pres) = player_resources.players.get(LOCAL_PLAYER as usize) else {
+    let Some(purse) = purses.players.get(LOCAL_PLAYER as usize) else {
         return;
     };
-
-    let Ok(mut text) = text_q.single_mut() else {
-        return;
-    };
-
-    let tick = clock.as_ref().map(|c| c.tick).unwrap_or(0);
-    text.0 = format_resource_line(pres, tick);
-}
-
-/// Pure formatting for the resource bar — testable without Bevy.
-fn format_resource_line(pres: &PlayerResourceState, tick: u64) -> String {
-    let total_secs = tick / 10;
-    let mins = total_secs / 60;
-    let secs = total_secs % 60;
-
-    let supply_warn = if pres.supply >= pres.supply_cap {
-        "!"
+    // A phone has the goal and the talk across its top: a column below them.
+    let (way, top) = if narrow.is_some_and(|n| n.0) {
+        (FlexDirection::Column, Val::Px(178.0))
     } else {
-        ""
+        (FlexDirection::Row, Val::Px(10.0))
     };
-
-    format!(
-        "Food: {}  |  GPU: {}  |  NFTs: {}  |  Supply: {}/{}{}  |  {:02}:{:02}",
-        pres.food, pres.gpu_cores, pres.nfts, pres.supply, pres.supply_cap, supply_warn, mins, secs,
-    )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn format_resource_line_shows_all_fields() {
-        let pres = PlayerResourceState {
-            food: 300,
-            gpu_cores: 50,
-            nfts: 2,
-            supply: 5,
-            supply_cap: 10,
-            ..Default::default()
-        };
-        let line = format_resource_line(&pres, 615); // 61.5s = 01:01
-        assert!(line.contains("Food: 300"));
-        assert!(line.contains("GPU: 50"));
-        assert!(line.contains("NFTs: 2"));
-        assert!(line.contains("Supply: 5/10"));
-        assert!(line.contains("01:01"));
-        assert!(!line.contains('!'));
+    for mut node in bar.iter_mut().filter(|n| n.flex_direction != way || n.top != top) {
+        node.flex_direction = way;
+        node.top = top;
     }
-
-    #[test]
-    fn supply_warning_when_at_cap() {
-        let pres = PlayerResourceState {
-            food: 0,
-            gpu_cores: 0,
-            nfts: 0,
-            supply: 10,
-            supply_cap: 10,
-            ..Default::default()
-        };
-        let line = format_resource_line(&pres, 0);
-        assert!(line.contains("Supply: 10/10!"));
+    let tick = clock.map_or(0, |c| c.tick);
+    for (counter, mut text, mut color) in counters.iter_mut() {
+        let now = counter.read(purse, tick);
+        if text.0 != now {
+            text.0 = now;
+        }
+        if *counter == Counter::Supply {
+            let full = purse.supply >= purse.supply_cap;
+            color.set_if_neq(TextColor(if full { kit::RED } else { kit::INK }));
+        }
     }
 }

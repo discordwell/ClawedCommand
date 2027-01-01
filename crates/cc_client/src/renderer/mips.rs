@@ -19,7 +19,7 @@ const FIGURES: [&str; 4] =
     ["sprites/units", "sprites/heroes", "sprites/looks", "sprites/buildings"];
 
 /// Folders with pictures of things.
-const SMOOTH: [&str; 11] = [
+const SMOOTH: [&str; 12] = [
     "sprites/units",
     "sprites/heroes",
     "sprites/looks",
@@ -30,6 +30,7 @@ const SMOOTH: [&str; 11] = [
     "sprites/dream",
     "sprites/city",
     "sprites/people",
+    "sprites/ui",
     "portraits",
 ];
 
