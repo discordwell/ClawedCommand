@@ -242,6 +242,7 @@ impl Eyes<'_, '_> {
         if let Some(campaign) = &self.campaign
             && let Some(mission) = &campaign.current_mission
         {
+            field.sneaks = mission.sneaks;
             let open = |id: &str| !campaign.objective_status.iter().any(|o| o.id == id && o.completed);
             let mut goals: Vec<_> = mission.objectives.iter().filter(|o| open(&o.id)).collect();
             // "Kelpie must survive" is a rule, not something to go and do.

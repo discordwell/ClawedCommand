@@ -147,8 +147,19 @@ a { color: var(--accent); text-decoration: none; }
   position: relative;
   background: radial-gradient(ellipse at 50% 40%, rgba(66, 165, 245, 0.06) 0%, transparent 60%);
 }
+.by-finger { display: none; }
+@media (pointer: coarse) {
+  .by-mouse { display: none; }
+  .by-finger { display: inline; }
+}
 .hero-words { display: flex; flex-direction: column; align-items: center; }
 .hero-shot { position: relative; z-index: 1; margin-top: 40px; width: 100%; max-width: 1200px; }
+
+/* A phone held sideways: name and button before anything else. */
+@media (max-height: 500px) {
+  #hero { min-height: 0; padding-top: 48px; }
+  .hero-typing, .hero-words .hero-sprite { display: none; }
+}
 
 /* Beside each other on a laptop: the game is seen before anything is scrolled. */
 @media (min-width: 1000px) {
@@ -842,7 +853,7 @@ footer .end-tx {
   <div class="hero-punchline glitch">It said yes.</div>
 
   <a href="play/" class="play-btn">PLAY</a>
-  <div class="play-note">A strategy game. In the browser. Free. Best with a mouse.</div>
+  <div class="play-note">A strategy game. In the browser. Free. <span class="by-mouse">Best with a mouse.</span><span class="by-finger">Plays with a finger too.</span></div>
   </div>
 
   <figure class="screenshot-frame hero-shot">

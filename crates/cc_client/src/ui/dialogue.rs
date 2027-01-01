@@ -9,6 +9,7 @@ use std::collections::{HashMap, HashSet};
 
 use bevy::prelude::*;
 
+use cc_core::components::{Downed, HeroIdentity};
 use cc_core::mission::{DialogueLine, VoiceStyle};
 use cc_core::mutator::is_dream_mission;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState, Talk};
@@ -114,10 +115,16 @@ impl DialogueState {
         if lines.is_empty() {
             return;
         }
+        let mut lines = lines.to_vec();
+        if kit::by_finger() {
+            for line in &mut lines {
+                line.text = crate::dream_strait::keys_to_buttons(&line.text);
+            }
+        }
         if self.active {
-            self.queue.extend(lines.iter().cloned());
+            self.queue.extend(lines);
         } else {
-            *self = Self { queue: lines.to_vec(), active: true, ..default() };
+            *self = Self { queue: lines, active: true, ..default() };
             let (ls, rs, lp, rp) = detect_speakers(&self.queue);
             self.left_speaker = ls;
             self.right_speaker = rs;
@@ -387,6 +394,7 @@ pub fn draw_dialogue(
     asset_server: Res<AssetServer>,
     mut portraits: ResMut<PortraitHandles>,
     (fit, head): (Res<kit::Fit>, Res<super::goals::Head>),
+    fallen: Query<&HeroIdentity, With<Downed>>,
     mut strip: Query<&mut Node, (With<DialogueStrip>, Without<DialogueRoot>)>,
     mut root: Query<(&mut Visibility, &mut Node), With<DialogueRoot>>,
     mut speaker_q: Query<(&mut Text, &mut TextColor), With<DialogueSpeaker>>,
@@ -416,10 +424,15 @@ pub fn draw_dialogue(
     let Some(line) = line else {
         return;
     };
-    let below = stands_below(&campaign, explore.as_deref());
-
+    // On a phone the orders of the Strait have the foot of the window.
     let small = fit.small();
-    let (top, bottom, width, sides) = if below {
+    let foot = stands_below(&campaign, explore.as_deref());
+    let strait = foot && small && !read_by_hand(explore.as_deref());
+    let below = foot && !strait;
+
+    let (top, bottom, width, sides) = if strait {
+        (Val::Px(if fit.low { 82.0 } else { 118.0 }), Val::Auto, 560.0, (8.0, 8.0))
+    } else if below {
         (Val::Auto, Val::Px(if small { 8.0 } else { 20.0 }), 800.0, (12.0, 12.0))
     } else {
         // Beside the goal stands the menu button, and nothing beside the talk of a narrow window.
@@ -447,7 +460,10 @@ pub fn draw_dialogue(
     let letters: Vec<char> = line.text.chars().collect();
     let (now, later) = letters.split_at(state.chars_revealed.min(letters.len()));
     if let Ok((mut text, mut color)) = speaker_q.single_mut() {
-        kit::put(&mut text, &line.speaker);
+        // Who lies there talks on, and one should know where from.
+        let lies = fallen.iter().any(|h| cc_core::hero::hero_name(h.hero_id) == line.speaker);
+        let speaker = if lies { format!("{}, lying down", line.speaker) } else { line.speaker.clone() };
+        kit::put(&mut text, &speaker);
         color.0 = match line.voice_style {
             VoiceStyle::Normal => kit::INK,
             VoiceStyle::AiVoice => Color::srgb(0.4, 1.0, 0.4),

@@ -193,7 +193,7 @@ pub fn spawn_unit_panel(mut commands: Commands) {
 }
 
 fn spawn_facts(facts: &mut ChildSpawnerCommands) {
-    facts.spawn((PanelText::Name, Letters(19.0, 15.0), text("", 19.0, INK)));
+    facts.spawn((PanelText::Name, Letters(19.0, 15.0), Node::default(), text("", 19.0, INK)));
     facts
         .spawn((
             HealthRow,
@@ -222,7 +222,7 @@ fn spawn_facts(facts: &mut ChildSpawnerCommands) {
                     BackgroundColor(Color::WHITE),
                 ));
             });
-            row.spawn((PanelText::Health, Letters(14.0, 12.0), text("", 14.0, INK)));
+            row.spawn((PanelText::Health, Letters(14.0, 12.0), Node::default(), text("", 14.0, INK)));
         });
     facts
         .spawn((KindRow, Node { display: Display::None, column_gap: Val::Px(5.0), ..default() }))
@@ -431,9 +431,20 @@ pub fn update_unit_panel(
             node.width = width;
         }
     }
+    // Sideways one button of each kind takes the place of the picture and the name.
+    let several = facts.as_ref().is_some_and(|f| f.kinds.len() > 1);
+    let squeezed = fit.low && several;
     for (part, mut node) in nodes.p6().iter_mut() {
-        if matches!(part, Part::Frame | Part::Facts) {
-            set_display(&mut node, show(facts.is_some()));
+        match part {
+            Part::Frame => set_display(&mut node, show(facts.is_some() && !squeezed)),
+            Part::Facts => set_display(&mut node, show(facts.is_some())),
+            Part::HealthBar if fit.low => {
+                let (wide, high) = if squeezed { (Val::Percent(100.0), 7.0) } else { (Val::Px(62.0), 10.0) };
+                if node.width != wide {
+                    (node.width, node.height) = (wide, Val::Px(high));
+                }
+            }
+            _ => {}
         }
     }
     let Some(facts) = facts else {
@@ -443,7 +454,7 @@ pub fn update_unit_panel(
     let mixed = facts.kinds.iter().map(|(_, _, who)| who.len()).sum::<usize>() > 1;
     // One row has room for the health of all of them, or for what goes on.
     let (health, kinds, about) = match *fit {
-        f if f.low => (!facts.busy, false, facts.busy),
+        f if f.low => (!facts.busy, several, facts.busy),
         f if f.narrow => (!mixed, mixed, facts.busy),
         _ => (!mixed, mixed, true),
     };
@@ -453,8 +464,8 @@ pub fn update_unit_panel(
     for mut node in nodes.p2().iter_mut() {
         set_display(&mut node, show(kinds));
     }
-    for (_, mut node) in nodes.p5().iter_mut().filter(|(text, _)| **text == PanelText::About) {
-        set_display(&mut node, show(about));
+    for (text, mut node) in nodes.p5().iter_mut() {
+        set_display(&mut node, show(if *text == PanelText::About { about } else { !squeezed }));
     }
     let side = facts.side.unwrap_or(Side::Mine);
     if let Some((now, max)) = facts.health {

@@ -190,7 +190,7 @@ const PROTECT: Lines = &[
 
 const FOLLOW: Lines = &[
     (If::Any, "{Who} follow{s} {whom}. Closely. Maybe too closely."),
-    (If::Any, "Wherever {whom} is, {who} will be. Even if it's embarrassing."),
+    (If::Any, "{Who}, right behind {whom}. Even if it's embarrassing."),
     (If::Any, "{Who} {go} after {whom} like ducklings. Armed ducklings."),
 ];
 
