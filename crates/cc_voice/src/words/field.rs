@@ -80,6 +80,7 @@ impl Unit {
             Some(Look::FeralBruiser) => "big monkey",
             Some(Look::PackLeader) => "Pack Leader",
             Some(Look::As(kind)) => unit_word(kind),
+            Some(Look::Hero(hero)) => cc_core::hero::hero_name(hero),
             None => unit_word(self.kind),
         }
     }
@@ -87,7 +88,7 @@ impl Unit {
     /// One that gives the orders over there.
     pub fn is_leader(&self) -> bool {
         self.hero.is_some()
-            || self.look == Some(Look::PackLeader)
+            || matches!(self.look, Some(Look::PackLeader | Look::Hero(_)))
             || matches!(
                 self.kind,
                 UnitKind::MechCommander
