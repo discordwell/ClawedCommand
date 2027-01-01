@@ -296,7 +296,7 @@ impl<'a> Hand<'a, '_> {
                     plain
                 }
             }
-            Head::Hero(hero) => mine().filter(|u| u.hero == Some(hero)).collect(),
+            Head::Hero(hero) => mine().filter(|u| u.goes_by(hero)).collect(),
             Head::Animal(faction) => {
                 let kin: Vec<&Unit> =
                     mine().filter(|u| u.hero.is_none() && faction_of(u.kind) == Some(faction)).collect();
@@ -2160,16 +2160,16 @@ pub fn name_units(units: &[&Unit], field: &Field) -> Named {
     {
         return Named { ids, name: format!("everyone but {}", hero_name(*hero)), one: true };
     }
-    let mut names: Vec<String> = units.iter().filter_map(|u| u.hero).map(|h| hero_name(h).to_string()).collect();
+    let mut names: Vec<String> = units.iter().filter_map(|u| u.known_as()).map(|h| hero_name(h).to_string()).collect();
     let mut kinds: Vec<UnitKind> = Vec::new();
-    for u in units.iter().filter(|u| u.hero.is_none()) {
+    for u in units.iter().filter(|u| u.known_as().is_none()) {
         if !kinds.contains(&u.kind) {
             kinds.push(u.kind);
         }
     }
     for kind in &kinds {
-        let n = units.iter().filter(|u| u.hero.is_none() && u.kind == *kind).count();
-        let of = field.mine.iter().filter(|u| u.hero.is_none() && u.kind == *kind).count();
+        let n = units.iter().filter(|u| u.known_as().is_none() && u.kind == *kind).count();
+        let of = field.mine.iter().filter(|u| u.known_as().is_none() && u.kind == *kind).count();
         let word = unit_word(*kind);
         names.push(match (n, n == of) {
             (1, true) => format!("the {word}"),

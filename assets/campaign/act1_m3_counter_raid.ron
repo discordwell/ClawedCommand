@@ -296,7 +296,7 @@
             wave_id: "felix",
             trigger: OnTrigger("felix"),
             units: [
-                (kind: MechCommander, position: (x: 21, y: 20), player_id: 0),
+                (kind: MechCommander, position: (x: 21, y: 20), player_id: 0, look: Some(Hero(FelixNine))),
                 (kind: Chonk, position: (x: 20, y: 19), player_id: 0),
                 (kind: Chonk, position: (x: 20, y: 21), player_id: 0),
             ],

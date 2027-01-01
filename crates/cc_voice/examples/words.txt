@@ -346,3 +346,5 @@ what is good against frogs?
 # prologue: The ruins
 everybody take the ruins
 stay in the ruins and fight the monkeys
+# act1_m4_envoy: The highway
+follow the highway, attack anything on the way

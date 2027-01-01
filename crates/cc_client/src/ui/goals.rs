@@ -14,7 +14,7 @@ use bevy::ui::{UiGlobalTransform, UiScale};
 use cc_core::building_stats::building_stats;
 use cc_core::components::{Backdrop, Dead, Downed, HeroIdentity, Owner, Position, UnitType, WaveMember};
 use cc_core::coords::WorldPos;
-use cc_core::hero::hero_data;
+use cc_core::hero::{HeroId, hero_data};
 use cc_core::mission::{CmpOp, GuideMark, MissionDefinition, ObjectiveCondition, TriggerCondition};
 use cc_core::mutator::is_dream_mission;
 use cc_sim::campaign::contacts::Unproven;
@@ -514,7 +514,9 @@ pub fn update_goals(
         .filter(|_| campaign.guide_shown)
         .map(|s| s.as_shown(campaign.guide_hint));
     let step = step.as_ref();
-    let fallen = field.fallen.iter().next();
+    // Always in the same order, or the line flickers between two of them.
+    let mut fallen: Vec<_> = field.fallen.iter().collect();
+    fallen.sort_by_key(|(hero, _)| (hero.hero_id != HeroId::Kelpie, hero_data(hero.hero_id).name));
     let mut count = None;
     let (text, hint, mark) = if let Some(step) = free.filter(|_| mission.is_none()) {
         (step.text, step.hint, step.mark)
@@ -522,14 +524,19 @@ pub fn update_goals(
         ("Mission complete".to_string(), String::new(), None)
     } else if goal.ticked > 0.0 {
         (goal.lost.clone().unwrap_or(goal.text.clone()), String::new(), None)
-    } else if let Some((hero, at)) = fallen {
-        let name = hero_data(hero.hero_id).name;
+    } else if let Some((first, at)) = fallen.first() {
+        let name = hero_data(first.hero_id).name;
         // Who is left when no fighter stands any more: a worker can help as well.
         let hint = match field.who_can_help() {
             Some(worker) => format!("A {worker} can help: press V, right-click the arrow"),
             None => format!("Stand by {name}, and no enemy near"),
         };
-        (format!("{name} is down"), hint, Some(at.world))
+        let down = match &fallen[..] {
+            [_, (other, _)] => format!("{name} and {} are down", hero_data(other.hero_id).name),
+            [_, _, _, ..] => format!("{name} and {} others are down", fallen.len() - 1),
+            _ => format!("{name} is down"),
+        };
+        (down, hint, Some(at.world))
     } else if let Some(step) = step {
         count = field.count(&step.done, &campaign);
         let mark = step.marks().iter().find_map(|m| field.place(m));
@@ -552,14 +559,14 @@ pub fn update_goals(
     // Where some of them are made up, not knowing is the point.
     let speaks_of = step.and_then(|s| s.mark()).is_some_and(|m| matches!(m, GuideMark::Wave(_)));
     goal.lit = goal.mark.filter(|_| speaks_of && unproven.is_empty());
-    if fallen.is_none() {
+    if fallen.is_empty() {
         goal.text = text.clone();
         goal.hint = hint.clone();
     }
 
     let lost = goal.ticked > 0.0 && goal.lost.is_some();
     let done = mission.is_some() && !lost && (campaign.won_at.is_some() || goal.ticked > 0.0);
-    border.set_all(if lost { kit::RED } else if done { kit::ACCENT } else if fallen.is_some() { kit::RED } else { kit::GOLD });
+    border.set_all(if lost { kit::RED } else if done { kit::ACCENT } else if !fallen.is_empty() { kit::RED } else { kit::GOLD });
     if let Ok((mut line, mut color)) = text_q.single_mut() {
         // "Done: Mission complete" says it twice.
         let ticked = done && goal.ticked > 0.0 && campaign.won_at.is_none();

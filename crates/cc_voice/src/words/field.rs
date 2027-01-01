@@ -100,7 +100,7 @@ impl Unit {
 
     /// "Ironjaw", or else what they are.
     pub fn word_or_name(&self) -> &'static str {
-        self.hero.map_or_else(|| self.word(), hero_name)
+        self.known_as().map_or_else(|| self.word(), hero_name)
     }
 
     /// One that gives the orders over there.
@@ -122,9 +122,16 @@ impl Unit {
         if self.max_hp > 0.0 { self.hp / self.max_hp } else { 1.0 }
     }
 
-    /// Is that hero, or plays the part.
+    /// The hero it is, or plays the part of.
+    pub fn known_as(&self) -> Option<HeroId> {
+        match self.look {
+            Some(Look::Hero(hero)) => Some(hero),
+            _ => self.hero,
+        }
+    }
+
     pub fn goes_by(&self, hero: HeroId) -> bool {
-        self.hero == Some(hero) || self.look == Some(Look::Hero(hero))
+        self.hero == Some(hero) || self.known_as() == Some(hero)
     }
 
     /// Glitter does not daze a magpie.

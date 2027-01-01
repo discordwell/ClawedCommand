@@ -800,7 +800,7 @@ fn refusal(cannot: &Cannot, field: &Field, wit: &mut Wit) -> String {
                 &[
                     "Nobody to fight. I looked under everything.",
                     "No enemies! Enjoy it. It never lasts.",
-                    "I'd love to, but there's no one there. Give it a minute.",
+                    "No one there. I'd love to. Give it a minute.",
                 ],
                 0,
             )

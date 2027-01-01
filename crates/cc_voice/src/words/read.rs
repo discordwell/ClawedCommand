@@ -868,6 +868,10 @@ impl Reader<'_> {
         let mut clauses: Vec<Clause> = Vec::new();
         let mut verb: Option<Verb> = None;
         let cuts = cut(lexed);
+        let text = lexed.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join(" ");
+        let on_the_way = ["the way", "your way", "our way", "you meet", "we meet", "they meet", "you see", "you find"]
+            .iter()
+            .any(|w| text.contains(w));
         let several = cuts.len() > 1;
         let mut lost = None;
         let whole = cuts.len();
@@ -959,6 +963,16 @@ impl Reader<'_> {
             let crowd = matches!(&clause.act, Act::Attack(t) if matches!(t.prey, Prey::Any | Prey::Animal(_)) && t.quals.is_empty());
             let stays = matches!(clauses.last(), Some(Clause { act: Act::Guard(_) | Act::Hold, .. }));
             if stays && crowd && link == Link::And && same_people {
+                continue;
+            }
+            // "Follow the highway, attack anything on the way": one march, claws out.
+            if on_the_way
+                && crowd
+                && same_people
+                && let Some(Clause { act: act @ Act::Go(Some(_)), .. }) = clauses.last_mut()
+                && let Act::Go(Some(place)) = act
+            {
+                *act = Act::Take(place.clone());
                 continue;
             }
             // "RUN! Everybody run home!"
