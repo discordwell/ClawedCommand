@@ -238,7 +238,7 @@
             text: "Do not hurt him. He only needs to be heard",
             hint: "Right-click a mouse. He stops when he has had enough",
             when: TriggerFired("thimble_answer"),
-            done: TriggerFired("thimble_done"),
+            done: Any([TriggerFired("thimble_done"), TriggerFired("thimble_end")]),
             mark: Some(Wave("thimble_guard")),
         ),
         (
