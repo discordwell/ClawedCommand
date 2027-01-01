@@ -140,7 +140,7 @@
             (kind: ScrapHeap, position: (x: 17, y: 13), player_id: 0, pre_built: true),
             (kind: ScrapHeap, position: (x: 47, y: 20), player_id: 0, pre_built: true),
             (kind: ScrapHeap, position: (x: 27, y: 38), player_id: 0, pre_built: true),
-            (kind: TinkerBench, position: (x: 33, y: 39), player_id: 0, pre_built: true, health: Some(600)),
+            (kind: TinkerBench, position: (x: 33, y: 39), player_id: 0, pre_built: true, health: Some(800)),
             // For who begins here and never built anything.
             (kind: ChopShop, position: (x: 35, y: 21), player_id: 0, pre_built: true, spare: true),
             (kind: TetanusTower, position: (x: 13, y: 12), player_id: 0, pre_built: true, armed: true, spare: true),
@@ -312,7 +312,6 @@
             wave_id: "line_2",
             trigger: OnTrigger("line_2"),
             units: [
-                (kind: Ironhide, position: (x: 2, y: 13), player_id: 1),
                 (kind: Dustclaw, position: (x: 1, y: 15), player_id: 1),
                 (kind: Dustclaw, position: (x: 1, y: 14), player_id: 1),
                 (kind: Ironhide, position: (x: 3, y: 12), player_id: 1),
@@ -363,7 +362,6 @@
             wave_id: "guard",
             trigger: OnTrigger("guard"),
             units: [
-                (kind: Ironhide, position: (x: 23, y: 35), player_id: 1),
                 (kind: Warden, position: (x: 22, y: 37), player_id: 1),
                 (kind: Ironhide, position: (x: 22, y: 36), player_id: 1),
                 (kind: Ironhide, position: (x: 22, y: 38), player_id: 1),
@@ -375,7 +373,6 @@
             wave_id: "line_3",
             trigger: OnTrigger("line_3"),
             units: [
-                (kind: Ironhide, position: (x: 2, y: 13), player_id: 1),
                 (kind: Dustclaw, position: (x: 1, y: 11), player_id: 1),
                 (kind: Dustclaw, position: (x: 1, y: 15), player_id: 1),
                 (kind: Ironhide, position: (x: 3, y: 12), player_id: 1),
@@ -393,9 +390,7 @@
             units: [
                 (kind: Ironhide, position: (x: 5, y: 34), player_id: 1),
                 (kind: Ironhide, position: (x: 5, y: 36), player_id: 1),
-                (kind: Gutripper, position: (x: 4, y: 34), player_id: 1),
                 (kind: Gutripper, position: (x: 4, y: 36), player_id: 1),
-                (kind: Warden, position: (x: 2, y: 35), player_id: 1),
             ],
             ai_behavior: Raid((x: 28, y: 38)),
             contact: Some((made_up: false, heard: 0)),
@@ -532,7 +527,7 @@
             condition: All([AfterTrigger(id: "she_means_it", ticks: 220), Any([WaveEliminated("guard"), AfterTrigger(id: "she_means_it", ticks: 500)])]),
             actions: [
                 ChangeSide(who: Wave("granite"), player: 1),
-                GrowWave(wave: "granite", percent: 80),
+                GrowWave(wave: "granite", percent: 50),
                 SpawnWave("escort"),
                 ShowDialogue([39]),
             ],
