@@ -380,6 +380,18 @@
             ai_behavior: Raid((x: 16, y: 13)),
             contact: Some((made_up: false, heard: 0)),
         ),
+        // For who tries again.
+        (
+            wave_id: "friends",
+            trigger: OnTrigger("friends"),
+            units: [
+                (kind: Bandit, position: (x: 19, y: 16), player_id: 0),
+                (kind: Bandit, position: (x: 20, y: 16), player_id: 0),
+                (kind: HeapTitan, position: (x: 21, y: 16), player_id: 0),
+                (kind: GreaseMonkey, position: (x: 19, y: 17), player_id: 0),
+            ],
+            ai_behavior: Idle,
+        ),
     ],
     objectives: [
         (id: "hold", description: "Hold the yards against the Seekers", primary: true, condition: Manual),
@@ -529,6 +541,15 @@
             ],
             once: true,
         ),
+        (
+            id: "friends",
+            condition: All([AfterTrigger(id: "opening", ticks: 20), PersistentCounter(name: "act4_m15_iron_tide.failures", op: Ge, value: 1)]),
+            actions: [
+                SpawnWave("friends"),
+                ShowDialogue([38]),
+            ],
+            once: true,
+        ),
     ],
     dialogue: [
         // 0: dawn
@@ -579,6 +600,8 @@
         (speaker: "King Ringtail", text: "LLAMA holds! We ALWAYS hold! Not because we're strong. Because we're too stubborn to fall down!", voice_style: Shout),
         (speaker: "King Ringtail", text: "Also our walls are made of garbage, and garbage is surprisingly durable.", voice_style: Normal),
         (speaker: "Kelpie", text: "...She said he was kind.", voice_style: Whisper),
+        // 38: for who tries again
+        (speaker: "Jinx", text: "I found some of your people hiding in a van. You're welcome.", voice_style: Normal),
     ],
     briefing_text: "Dawn, and the western horizon is moving. Granite has decided that nobody gets The Cloud. What you built yesterday is all there is between her and Zip's workshop.",
     debrief_text: "The Seekers pull back. Not defeated, but stalled. The yards still stand, more or less. Kelpie has not said a word since the pit.",
