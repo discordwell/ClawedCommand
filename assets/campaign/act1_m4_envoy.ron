@@ -50,13 +50,6 @@
             "################################################################",
         ],
     ),
-    places: [
-        (name: "the highway", also: ["highway", "old town", "town"], at: (x: 26, y: 13)),
-        (name: "the hills", also: ["hills", "hill road"], at: (x: 27, y: 30)),
-        (name: "the pass", also: ["pass", "mountain pass"], at: (x: 44, y: 20)),
-        (name: "the pillar", also: ["pillar"], at: (x: 60, y: 20)),
-        (name: "the stream", also: ["stream"], at: (x: 32, y: 30)),
-    ],
     player_setup: (
         heroes: [
             (hero_id: Kelpie, position: (x: 6, y: 20), mission_critical: true),
@@ -320,7 +313,7 @@
         // The second choice. The lie is easier.
         (
             id: "ask",
-            condition: AfterTrigger(id: "pass", ticks: 2),
+            condition: AfterTrigger(id: "pass", ticks: 8),
             actions: [
                 Choice(id: "pass", prompt: "Claudeus Maximus would believe you again.", options: [(id: "lie", label: "LIE TO IT: send half of them away"), (id: "honest", label: "NO TRICKS: call Felix's outpost for help")]),
             ],
