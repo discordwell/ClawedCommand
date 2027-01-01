@@ -18,6 +18,7 @@ use cc_core::status_effects::StatusEffectId;
 use cc_core::terrain::FactionId;
 use cc_core::tuning::{ANNOYED_DURATION_TICKS, CORRODED_DURATION_TICKS, PROJECTILE_SPEED};
 
+use crate::campaign::birds::Flies;
 use crate::campaign::mutator_state::MutatorState;
 
 /// How long a unit forgets about enemies it has no way to.
@@ -37,7 +38,13 @@ pub fn combat_system(
             &AttackTypeMarker,
             Option<&AttackTarget>,
             Option<&Owner>,
-            (Option<&HoldPosition>, Option<&AttackMoveTarget>, Has<OutOfReach>, Has<Swims>),
+            (
+                Option<&HoldPosition>,
+                Option<&AttackMoveTarget>,
+                Has<OutOfReach>,
+                Has<Flies>,
+                Has<Swims>,
+            ),
             Option<&StatModifiers>,
             &UnitType,
             Option<&mut DreamSiegeTimer>,
@@ -61,7 +68,7 @@ pub fn combat_system(
         atk_type,
         attack_target,
         owner,
-        (hold, attack_move, walled_off, swims),
+        (hold, attack_move, walled_off, flies, swims),
         attacker_mods,
         unit_type,
         mut dream_siege_timer,
@@ -257,7 +264,11 @@ pub fn combat_system(
             let target_grid = target_pos.world.to_grid();
 
             let map = &map_res.map;
-            let way = pathfinding::find_way_up_to(map, start, target_grid, faction);
+            let way = if flies {
+                Some(vec![target_grid])
+            } else {
+                pathfinding::find_way_up_to(map, start, target_grid, faction)
+            };
             if start == target_grid {
                 // On the same tile already, but at the other end of it: right up to
                 // it. Its middle would not be near enough.

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use cc_core::components::{Backdrop, Dead, HeroIdentity, Owner, Position, UnitType};
 use cc_core::coords::GridPos;
 use cc_core::hero::hero_data;
-use cc_core::mission::{Errand, MissionDefinition, ObjectiveCondition, Who};
+use cc_core::mission::{Errand, MissionDefinition, ObjectiveCondition, TriggerAction, Who};
 
 use crate::resources::SimClock;
 
@@ -180,6 +180,8 @@ pub struct CampaignState {
     pub side_changes: Vec<(Who, u8)>,
     /// `CaveIn`s of this tick's triggers, by their corners.
     pub cave_ins: Vec<(GridPos, GridPos)>,
+    /// What this tick's triggers told thieves, glitter and machines to do.
+    pub stage_orders: Vec<TriggerAction>,
     /// Water on its way, from `Flood`s.
     pub floods: Vec<super::water::Flood>,
     /// Status of each objective in the current mission.
@@ -219,6 +221,7 @@ impl Default for CampaignState {
             wave_orders: Vec::new(),
             side_changes: Vec::new(),
             cave_ins: Vec::new(),
+            stage_orders: Vec::new(),
             floods: Vec::new(),
             objective_status: Vec::new(),
             phase: CampaignPhase::Inactive,
@@ -265,6 +268,7 @@ impl CampaignState {
         self.wave_orders.clear();
         self.side_changes.clear();
         self.cave_ins.clear();
+        self.stage_orders.clear();
         self.floods.clear();
         self.flags.clear();
         self.counters.clear();

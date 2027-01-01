@@ -18,13 +18,14 @@ use cc_core::coords::{GridPos, WorldPos};
 use cc_core::map::GameMap;
 use cc_core::mission::Errand;
 use cc_core::math::{FIXED_ONE, FIXED_ZERO, Fixed, approx_distance};
-use cc_core::terrain::{FactionId, TerrainType};
+use cc_core::terrain::{FLAG_LAVA, FactionId, TerrainType};
 
 use crate::pathfinding;
 use crate::resources::{CommandQueue, MapResource, SimClock};
 
 use super::contacts::Unproven;
 use super::state::CampaignState;
+use super::thief::Flighty;
 use super::wave_spawner::WaveTracker;
 
 /// An idle unit goes for enemies this near (tiles).
@@ -209,6 +210,7 @@ pub fn fight_back_system(
             Without<Lookout>,
             Without<Downed>,
             Without<Backdrop>,
+            Without<Flighty>,
             Without<UnderWater>,
         ),
     >,
@@ -621,8 +623,12 @@ pub fn hero_falls_system(
 /// were only knocked down come to by themselves.
 pub fn hero_gets_up_system(
     mut commands: Commands,
+    map: Res<MapResource>,
     mut fallen: Query<(Entity, &Position, &Owner, &mut Health, &mut Downed), Without<Dead>>,
-    others: Query<(&Position, &Owner), (With<UnitType>, Without<Dead>, Without<Downed>)>,
+    others: Query<
+        (&Position, &Owner),
+        (With<UnitType>, Without<Dead>, Without<Downed>, Without<Backdrop>),
+    >,
 ) {
     for (hero, pos, owner, mut health, mut downed) in fallen.iter_mut() {
         let near = |player: bool, tiles: i32| {
@@ -632,7 +638,9 @@ pub fn hero_gets_up_system(
             })
         };
         let mine = owner.player_id == 0;
-        if mine && !others.iter().any(|(_, o)| o.player_id == 0) {
+        // Nobody can stand by in the fire either.
+        let burns = map.map.get(pos.world.to_grid()).is_some_and(|t| t.dynamic_flags & FLAG_LAVA != 0);
+        if mine && (burns || !others.iter().any(|(_, o)| o.player_id == 0)) {
             health.current = FIXED_ZERO;
         } else if !mine || near(true, HELP_RADIUS) && !near(false, DANGER_RADIUS) {
             downed.help_needed = downed.help_needed.saturating_sub(1);

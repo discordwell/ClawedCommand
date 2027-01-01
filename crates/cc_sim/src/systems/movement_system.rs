@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use crate::campaign::birds::{Flies, ON_THE_WING};
 use crate::campaign::water::SWIMMING_COST;
 use crate::resources::MapResource;
 use cc_core::components::{
@@ -30,10 +31,13 @@ pub fn movement_system(
         Option<&mut Path>,
         Option<&StatModifiers>,
         Option<&GroupPace>,
+        Has<Flies>,
         Has<Swims>,
     )>,
 ) {
-    for (entity, mut pos, mut vel, speed, move_target, path, modifiers, pace, swims) in query.iter_mut() {
+    for (entity, mut pos, mut vel, speed, move_target, path, modifiers, pace, flies, swims) in
+        query.iter_mut()
+    {
         // Check immobilized
         if modifiers.is_some_and(|m| m.immobilized) {
             vel.dx = FIXED_ZERO;
@@ -50,6 +54,7 @@ pub fn movement_system(
 
         // Get terrain movement cost at current position
         let grid_pos = pos.world.to_grid();
+        let ground = map_res.map.movement_cost(grid_pos).filter(|_| !flies);
         let in_water = swims
             && matches!(
                 map_res.map.terrain_at(grid_pos),
@@ -58,11 +63,15 @@ pub fn movement_system(
         let terrain_cost = if in_water {
             Fixed::from_num(SWIMMING_COST)
         } else {
-            map_res.map.movement_cost(grid_pos).unwrap_or(FIXED_ONE)
+            ground.unwrap_or(FIXED_ONE)
         };
 
         // Apply speed_multiplier from StatModifiers
-        let own_speed = pace.map_or(speed.speed, |pace| speed.speed.min(pace.0));
+        let own_speed = match pace {
+            _ if flies => speed.speed * Fixed::from_num(ON_THE_WING),
+            Some(pace) => speed.speed.min(pace.0),
+            None => speed.speed,
+        };
         let base_speed = if let Some(mods) = modifiers {
             own_speed * mods.speed_multiplier
         } else {
