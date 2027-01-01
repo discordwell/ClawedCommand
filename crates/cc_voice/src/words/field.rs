@@ -26,6 +26,11 @@ pub struct Field {
     pub foes: Vec<Unit>,
     pub houses: Vec<House>,
     pub deposits: Vec<Deposit>,
+    /// Mine who have fallen and lie there until somebody stands by.
+    pub down: Vec<Unit>,
+    /// Who is only there to be seen, on either side: takes no orders and no
+    /// harm, but can be walked up to.
+    pub others: Vec<Unit>,
     /// Where a thief's glitter lies.
     pub glitter: Vec<GridPos>,
     /// The mission's own named places first, then what the ground shows.
@@ -85,6 +90,11 @@ impl Unit {
             Some(Look::Hero(hero)) => hero_name(hero),
             None => unit_word(self.kind),
         }
+    }
+
+    /// "Ironjaw", or else what they are.
+    pub fn word_or_name(&self) -> &'static str {
+        self.hero.map_or_else(|| self.word(), hero_name)
     }
 
     /// One that gives the orders over there.
@@ -158,6 +168,8 @@ impl Field {
             foes: Vec::new(),
             houses: Vec::new(),
             deposits: Vec::new(),
+            down: Vec::new(),
+            others: Vec::new(),
             glitter: Vec::new(),
             places: Vec::new(),
             here: None,

@@ -10,7 +10,7 @@
 use cc_core::components::{BuildingKind, Faction, UnitKind};
 use cc_core::hero::HeroId;
 
-use super::field::{Field, Side};
+use super::field::{Field, Side, dist2};
 use super::lexicon::{
     Crowd, EVERYDAY, Foe, Goods, PlaceWord, Prep, Pronoun, Quality, Row, Verb, Word, split, static_rows,
 };
@@ -272,6 +272,10 @@ impl Names {
             for next in ["next", "nearest", "closest", "another"] {
                 self.add(split(&format!("{next} {kind}")), Name::Next(set));
             }
+            // "The wheel", unless the word means something everywhere.
+            if !static_rows().iter().any(|r| r.phrase == [kind.as_str()]) {
+                self.add(vec![kind.clone()], Name::Next(set));
+            }
             self.add(split(&format!("each of the {many}")), Name::Each(set, true));
             self.add(split(&format!("each of the other {fewer} {many}")), Name::Each(set, true));
             for all in [
@@ -478,7 +482,10 @@ pub fn read_with(text: &str, field: &Field, names: &Names) -> Reading {
     // asks for, and we know where that is.
     if matches!(said, Said::Lost { .. } | Said::Called(_)) && is_goal(text, field) {
         let goal = Spot::Place { word: PlaceWord::Goal, side: None, far: false };
-        let clause = Clause { who: None, act: Act::Take(goal), when: None, after: false, always: false };
+        // "Kelpie, make some noise!" is for Kelpie.
+        let told = lexed.first().is_some_and(|l| starts_people(&l.word)).then(|| reader.phrase(&lexed, 0).0).flatten();
+        let who = told.and_then(|p| reader.people(&p)).filter(|w| w.parts.iter().all(|p| p.head != Head::Anybody));
+        let clause = Clause { who, act: Act::Take(goal), when: None, after: false, always: false };
         return Reading { said: Said::Orders(vec![clause]), loose: true, skipped: Vec::new() };
     }
     Reading { said, loose: reader.loose, skipped: reader.skipped }
@@ -1282,6 +1289,18 @@ impl Reader<'_> {
                 let phrase = rest.remove(at);
                 this.spot(&phrase)
             });
+            // "The wheel at the shell hall"
+            let beside = rest.iter().position(|p| {
+                matches!(p.prep, Some(Prep::At | Prep::Near)) && matches!(p.items[0].head, NounHead::Named(_))
+            });
+            let found = match (found, beside) {
+                (Some(Spot::Next { places }), Some(at)) => {
+                    let NounHead::Named(there) = rest.remove(at).items[0].head else { unreachable!() };
+                    let center = |i: usize| this.field.places[i].center;
+                    places.into_iter().min_by_key(|i| dist2(center(*i), center(there))).map(Spot::Named)
+                }
+                (found, _) => found,
+            };
             found.or(match parts.ahead {
                 Some(true) => Some(Spot::Ahead),
                 Some(false) => Some(Spot::Back),
@@ -1418,7 +1437,10 @@ impl Reader<'_> {
                     NounHead::Kind(kind) if !self.is_foe(&phrase) => {
                         Act::Train { kind: Some(kind), scout: false, count: noun.count.map_or(1, number) }
                     }
-                    _ if self.place_only(&phrase).is_some() => Act::Go(self.place_only(&phrase)),
+                    _ if self.place_only(&phrase).is_some() => {
+                        rest.insert(0, phrase);
+                        Act::Go(spot(self, rest))
+                    }
                     _ => self.target(&phrase).map(Act::Attack).ok_or(Said::Lost { word: None })?,
                 }
             }
