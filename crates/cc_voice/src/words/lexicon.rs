@@ -266,7 +266,7 @@ const VERBS: Rows<Verb> = &[
         "find them", "see whats there", "inspect", "patrol ahead", "sniff around", "scout around", "scout out",
     ]),
     (Verb::Flank, &[
-        "flank", "outflank", "go around", "go round", "circle around", "sneak around", "surround", "encircle",
+        "flank", "outflank", "go around", "go round", "circle around", "sneak around", "sneak round", "circle round", "surround", "encircle",
         "sneak up on", "attack from behind", "attack from the side", "get behind", "go behind", "circle",
     ]),
     (Verb::Patrol, &["patrol", "walk up and down", "make rounds", "do rounds", "keep watch"]),
@@ -501,7 +501,7 @@ const PRONOUNS: Rows<Pronoun> = &[
 const PREPS: Rows<Prep> = &[
     (Prep::To, &["to", "toward", "towards", "into", "onto", "inside", "up to", "over to", "all the way to", "until you reach"]),
     (Prep::At, &["at", "on", "in", "over", "across", "along", "through", "past"]),
-    (Prep::Near, &["near", "by", "next to", "beside", "close to", "around", "close by", "in front of", "at the side of", "between", "outside"]),
+    (Prep::Near, &["near", "by", "next to", "beside", "close to", "around", "round", "close by", "in front of", "at the side of", "between", "outside"]),
     (Prep::Behind, &["behind", "at the back of", "on the other side of"]),
     (Prep::With, &["with", "using", "together with", "along with", "by using"]),
     (Prep::From, &["from", "away from", "out of", "off"]),
@@ -551,6 +551,7 @@ const FILLERS: &[&str] = &[
     "sure", "no", "good", "nice", "do", "does", "did", "that are", "who are", "which are", "thats", "that is", "whos",
     "purple", "yellow", "white", "black", "red", "blue", "green", "grey", "gray", "brown", "orange", "pink",
     "or whatever they are", "or whatever", "whatever they are", "whoever they are",
+    "out",
     "no wait", "wait no", "off we go", "off you go", "here we go",
     "speed up", "wake up", "stand up", "cheer up", "get up", "stay close together", "keep close together",
     "dont just stand there", "do not just stand there", "dont just sit there", "dont stand there", "do something",

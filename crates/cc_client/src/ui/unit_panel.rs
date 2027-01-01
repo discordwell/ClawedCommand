@@ -24,6 +24,7 @@ use cc_core::components::{
     UnderConstruction,
 };
 use cc_core::hero::hero_slug;
+use cc_sim::campaign::levers::{Lever, Turning};
 
 /// Holds the panel's place; hidden in scenes without an army.
 #[derive(Component)]
@@ -342,7 +343,7 @@ pub fn update_unit_panel(
         0 => buildings
             .iter()
             .next()
-            .map(|b| building_facts(b, building_sprites.as_deref())),
+            .map(|b| building_facts(b, building_sprites.as_deref(), &server)),
         1 => units.single().ok().map(unit_facts),
         _ => Some(group_facts(units.iter().collect())),
     };
@@ -482,6 +483,7 @@ fn plural(name: &str) -> String {
 fn building_facts(
     (building, owner, health, work, queue, lever): SelectedBuilding,
     sprites: Option<&BuildingSprites>,
+    server: &AssetServer,
 ) -> Facts {
     let about = if let Some(work) = work {
         format!("Being built, {:.0}%", work.progress_f32() * 100.0)
@@ -514,7 +516,7 @@ fn building_facts(
         };
         let mut name = format!("{} wheel", lever.name);
         name[..1].make_ascii_uppercase();
-        let picture = Handle::default();
+        let picture = server.load("sprites/scenery/wheel.png");
         return Facts { name, about, health: None, side: Some(side_of(owner)), picture, kinds: Vec::new() };
     }
     Facts {

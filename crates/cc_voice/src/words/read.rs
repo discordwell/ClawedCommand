@@ -505,6 +505,9 @@ pub fn read_with(text: &str, field: &Field, names: &Names) -> Reading {
             (tokens[i - 2], tokens[i]) = ("help".into(), "please".into());
         }
         let who = best_row(&tokens[i..], names).map(|(_, w)| w);
+        if tokens[i - 2] == "pick" && tokens[i - 1] == "up" && matches!(who, Some(Word::Hero(_) | Word::Pronoun(Pronoun::Them))) {
+            (tokens[i - 2], tokens[i - 1]) = ("help".into(), "please".into());
+        }
         if tokens[i - 2] == "stand"
             && tokens[i - 1] == "by"
             && matches!(who, Some(Word::Hero(_) | Word::Kind(_) | Word::Pronoun(_) | Word::Animal(_)))
@@ -569,6 +572,15 @@ fn in_order(mut lexed: Vec<Lex>, names: &Names) -> Vec<Lex> {
     }
     let orders = |ls: &[Lex]| ls.iter().any(|l| matches!(l.word, Word::Verb(_)));
     let house = |l: &Lex| matches!(l.word, Word::House(_) | Word::Building(_));
+    // "These five": the ones that are selected.
+    for i in 1..lexed.len() {
+        if ["these", "those"].contains(&&*lexed[i - 1].text) && matches!(lexed[i].word, Word::Number(_)) {
+            lexed[i - 1].word = Word::Quality(Quality::Selected);
+            if !lexed.get(i + 1).is_some_and(|l| starts_people(&l.word)) {
+                lexed[i].word = Word::Filler;
+            }
+        }
+    }
     // "Finish those towers" is work and no fight.
     for i in 0..lexed.len() {
         if lexed[i].text == "finish" && lexed[i + 1..].iter().take(3).any(house) {
@@ -747,7 +759,8 @@ impl Reader<'_> {
                 }
                 Err(said) => return Err(said),
             };
-            verb = said_verb.or(verb);
+            // "Make me two titans and three wreckers"
+            verb = if matches!(clause.act, Act::Train { .. }) { Some(Verb::Train) } else { said_verb.or(verb) };
             // "Hold. Let's gather." and "Select, pull, visit.": orders to
             // nobody with only a pause between them are misheard names.
             if several && !spoken && clause.who.is_none() {
@@ -1787,7 +1800,12 @@ impl Reader<'_> {
                 });
                 let phrase = at.map(|at| rest.remove(at));
                 let noun = phrase.as_ref().map(|p| &p.items[0]);
-                let count = noun.and_then(|n| n.count).map_or(1, number);
+                // "Two more scroungers"
+                let before = match who.as_ref().map(|w| &w.parts[..]) {
+                    Some([Part { head: Head::Anybody, quals, count }]) if quals.is_empty() => *count,
+                    _ => None,
+                };
+                let count = noun.and_then(|n| n.count).or(before).map_or(1, number);
                 match noun.map(|n| n.head) {
                     // "more barracks", "more food"
                     Some(NounHead::House(house)) => Act::Build { house, count, near: spot(self, rest) },
@@ -2090,6 +2108,11 @@ fn follows_alone(left: &[Lex], right: &[Lex], separator: &Word) -> bool {
     }
     // "three hissers and two chonks" to train, two buildings to build
     let making = has(left, |w| matches!(w, Word::Verb(Verb::Build | Verb::Train | Verb::Research)));
+    // "Make me two titans and three wreckers"
+    let making = making
+        || has(left, |w| *w == Word::Verb(Verb::Have))
+            && matches!(next.first(), Some(Lex { word: Word::Number(_), .. }))
+            && !has(right, |w| matches!(w, Word::Verb(_)));
     making && has(next, |w| matches!(w, Word::House(_) | Word::Building(_) | Word::Kind(_) | Word::Upgrade(_)))
         || *separator == Word::Then
 }
