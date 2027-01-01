@@ -22,6 +22,7 @@ use cc_voice::words::world::NextStep;
 use crate::LOCAL_PLAYER;
 use crate::content;
 use crate::mission_loader::{MissionRequest, PendingMissionRequest};
+use crate::renderer::minimap::{picture_of, to_minimap};
 use crate::ui::goals::{FreeGoal, FreeStep};
 use crate::ui::kit;
 
@@ -571,7 +572,7 @@ fn label(text: &str, size: f32, color: Color) -> impl Bundle {
     (Text::new(text), TextColor(color), TextFont { font_size: size, ..default() })
 }
 
-fn spawn_menu(mut commands: Commands, assets: Res<AssetServer>) {
+fn spawn_menu(mut commands: Commands, assets: Res<AssetServer>, mut images: ResMut<Assets<Image>>) {
     commands
         .spawn((
             MenuRoot,
@@ -600,7 +601,7 @@ fn spawn_menu(mut commands: Commands, assets: Res<AssetServer>) {
                 flex_shrink: 0.0,
                 ..default()
             };
-            screen.spawn((Squeezed::Rows, middle)).with_children(|root| spawn_choices(root, &assets));
+            screen.spawn((Squeezed::Rows, middle)).with_children(|root| spawn_choices(root, &assets, &mut images));
         });
 }
 
@@ -610,6 +611,7 @@ enum Squeezed {
     Rows,
     Picture,
     Line,
+    Map,
 }
 
 fn squeeze_menu(fit: Res<kit::Fit>, mut parts: Query<(&Squeezed, &mut Node)>) {
@@ -624,11 +626,16 @@ fn squeeze_menu(fit: Res<kit::Fit>, mut parts: Query<(&Squeezed, &mut Node)>) {
                 (node.width, node.height) = (size, size);
             }
             Squeezed::Line => node.display = if fit.low { Display::None } else { Display::Flex },
+            Squeezed::Map => node.display = if fit.small() { Display::None } else { Display::Flex },
         }
     }
 }
 
-fn spawn_choices(root: &mut ChildSpawnerCommands, assets: &AssetServer) {
+/// Which army is the player's.
+#[derive(Component)]
+struct MyArmy;
+
+fn spawn_choices(root: &mut ChildSpawnerCommands, assets: &AssetServer, images: &mut Assets<Image>) {
     root.spawn(Node {
         column_gap: Val::Px(8.0),
         align_items: AlignItems::Center,
@@ -659,6 +666,12 @@ fn spawn_choices(root: &mut ChildSpawnerCommands, assets: &AssetServer) {
                 Node { width: Val::Px(54.0), height: Val::Px(54.0), ..default() },
             ));
         }
+        row.spawn((
+            MyArmy,
+            label("", 14.0, PALE),
+            // As wide as the longest, so that the faces stay where they are.
+            Node { width: Val::Px(104.0), margin: UiRect::left(Val::Px(8.0)), ..default() },
+        ));
     });
     root.spawn((kit::Letters(28.0, 20.0), label("WHO DO YOU FIGHT?", 28.0, PALE)));
     root.spawn(Node {
@@ -709,10 +722,20 @@ fn spawn_choices(root: &mut ChildSpawnerCommands, assets: &AssetServer) {
     });
     root.spawn(Node { column_gap: Val::Px(10.0), ..default() }).with_children(|row| {
         for (i, file) in content::ron_names("skirmish").iter().enumerate() {
-            if let Ok(map) = read_map(file) {
-                row.spawn(small_button(MenuButton::Map(i)))
-                    .with_child(label(&map.name, 14.0, PALE));
-            }
+            let Ok(map) = load_map(i).inspect_err(|e| warn!("{file}: {e}")) else {
+                continue;
+            };
+            let size = Vec2::new(map.width as f32, map.height as f32);
+            let picture = images.add(picture_of(&map.to_game_map()));
+            row.spawn(small_button(MenuButton::Map(i))).with_children(|button| {
+                button.spawn((Squeezed::Map, ImageNode::new(picture), map_picture())).with_children(|picture| {
+                    for home in &map.spawn_points {
+                        let at = to_minimap(size, WorldPos::from_grid(GridPos::new(home.pos.0, home.pos.1)));
+                        picture.spawn(home_dot(at, home.player == 0));
+                    }
+                });
+                button.spawn(label(&map.name, 14.0, PALE));
+            });
         }
     });
     root.spawn(Node {
@@ -737,11 +760,36 @@ fn spawn_choices(root: &mut ChildSpawnerCommands, assets: &AssetServer) {
     });
 }
 
+fn map_picture() -> Node {
+    Node { width: Val::Px(144.0), height: Val::Px(72.0), ..default() }
+}
+
+/// Where a side starts, on the picture of a map.
+fn home_dot(at: Vec2, mine: bool) -> impl Bundle {
+    let color = if mine { ACCENT } else { Color::srgb(0.93, 0.27, 0.25) };
+    (
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Percent(at.x * 100.0),
+            top: Val::Percent(at.y * 100.0),
+            width: Val::Px(9.0),
+            height: Val::Px(9.0),
+            margin: UiRect { left: Val::Px(-4.5), top: Val::Px(-4.5), ..default() },
+            border_radius: BorderRadius::MAX,
+            ..default()
+        },
+        BackgroundColor(color),
+    )
+}
+
 fn small_button(button: MenuButton) -> impl Bundle {
     (
         button,
         Button,
         Node {
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: Val::Px(6.0),
             padding: UiRect::axes(Val::Px(18.0), Val::Px(9.0)),
             border: UiRect::bottom(Val::Px(3.0)),
             border_radius: BorderRadius::all(Val::Px(4.0)),
@@ -757,6 +805,7 @@ fn update_menu(
     campaign: Res<CampaignState>,
     setup: Res<SkirmishSetup>,
     mut root: Single<&mut Visibility, With<MenuRoot>>,
+    mut my_army: Single<&mut Text, With<MyArmy>>,
     mut buttons: Query<(
         &MenuButton,
         &Interaction,
@@ -772,6 +821,9 @@ fn update_menu(
     root.set_if_neq(wanted);
     if !open.0 {
         return;
+    }
+    if let Some(army) = ARMIES.iter().find(|a| a.faction == setup.mine) {
+        my_army.set_if_neq(Text::new(army.name));
     }
     for (button, interaction, mut color, mut border, mut node) in &mut buttons {
         // Nobody fights their own kind.

@@ -153,16 +153,12 @@ fn tile_colour(map: &GameMap, floor: &Floor, at: GridPos) -> [u8; 3] {
     look(kind).base.map(|c| (f32::from(c) * bright).min(255.0) as u8)
 }
 
-pub fn setup_minimap(
-    mut commands: Commands,
-    mut images: ResMut<Assets<Image>>,
-    map_res: Res<MapResource>,
-) {
-    let map = &map_res.map;
+/// Per pixel of the picture, the tile under it and its colour.
+fn ground_of(map: &GameMap) -> Vec<(u32, [u8; 3])> {
     let size = Vec2::new(map.width as f32, map.height as f32);
     let floor = Floor::new(map);
     let (w, h) = picture_size();
-    let ground = (0..w * h)
+    (0..w * h)
         .map(|i| {
             let at = Vec2::new((i % w) as f32 + 0.5, (i / w) as f32 + 0.5) / Vec2::new(w as f32, h as f32);
             let s = to_screen(size, at);
@@ -173,10 +169,13 @@ pub fn setup_minimap(
                 (NO_TILE, [0; 3])
             }
         })
-        .collect();
+        .collect()
+}
 
+fn empty_picture() -> Image {
+    let (width, height) = picture_size();
     let mut image = Image::new_fill(
-        Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        Extent3d { width, height, depth_or_array_layers: 1 },
         TextureDimension::D2,
         &[0; 4],
         TextureFormat::Rgba8UnormSrgb,
@@ -187,6 +186,32 @@ pub fn setup_minimap(
         min_filter: ImageFilterMode::Linear,
         ..default()
     });
+    image
+}
+
+/// A whole map as the minimap shows it, without fog, to choose it by.
+pub fn picture_of(map: &GameMap) -> Image {
+    let mut image = empty_picture();
+    if let Some(data) = image.data.as_mut() {
+        for (texel, (tile, [r, g, b])) in data.chunks_exact_mut(4).zip(ground_of(map)) {
+            if tile != NO_TILE {
+                texel.copy_from_slice(&[r, g, b, 255]);
+            }
+        }
+    }
+    image
+}
+
+pub fn setup_minimap(
+    mut commands: Commands,
+    mut images: ResMut<Assets<Image>>,
+    map_res: Res<MapResource>,
+) {
+    let map = &map_res.map;
+    let size = Vec2::new(map.width as f32, map.height as f32);
+    let (w, h) = picture_size();
+    let ground = ground_of(map);
+    let image = empty_picture();
     let image = images.add(image);
     commands.insert_resource(Minimap {
         image: image.clone(),
