@@ -34,14 +34,11 @@ pub struct Answer {
 impl Answer {
     pub fn new(ok: bool, text: impl Into<String>) -> Self {
         let text = text.into();
-        // Every example stands in quotes after "Try", "Like" or "start with".
-        let examples = text
-            .split('"')
-            .skip(1)
-            .step_by(2)
-            .filter(|_| ["Try \"", "Like \"", "start with \"", "I'd try \""].iter().any(|lead| text.contains(lead)))
-            .map(str::to_string)
-            .collect();
+        // What stands in quotes behind one of these works as it is; before
+        // them it may be the player's own odd word.
+        let lead = ["Try \"", "Like \"", "start with \"", "I'd try \""];
+        let from = lead.iter().filter_map(|l| text.rfind(l)).max().unwrap_or(text.len());
+        let examples = text[from..].split('"').skip(1).step_by(2).map(str::to_string).collect();
         Self { text, ok, examples }
     }
 }
@@ -1039,4 +1036,18 @@ fn what_is(about: &About, field: &Field, wit: &mut Wit) -> String {
         0,
     )
     .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_what_works_becomes_a_button() {
+        let lost = Answer::new(false, "\"flibber\"? Nobody knew. Try \"kill the big one\".");
+        assert_eq!(lost.examples, ["kill the big one"]);
+        let help = Answer::new(true, "Say who. Like \"hold\", \"attack!\" and \"fall back!\".");
+        assert_eq!(help.examples, ["hold", "attack!", "fall back!"]);
+        assert!(Answer::new(true, "The word is \"hiss\".").examples.is_empty());
+    }
 }
