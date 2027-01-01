@@ -166,7 +166,7 @@
         ),
         (
             text: "Hold the bridge, Ringtail",
-            hint: "Right-click them. Who falls beside you gets up as yours",
+            hint: "Right-click them. Who falls there gets up as yours",
             when: TriggerFired("stand"),
             done: AfterTrigger(id: "stand", ticks: 1400),
             mark: Some(Pos((x: 20, y: 69))),

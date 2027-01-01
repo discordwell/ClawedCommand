@@ -33,6 +33,8 @@ use super::wave_spawner::WaveTracker;
 const GUARD_RADIUS: i32 = 6;
 /// But no further than so many steps.
 const LONGEST_DETOUR: usize = 16;
+/// So far away an enemy may stand whose shells are answered, in tiles.
+const SHELLED_RADIUS: i32 = 12;
 /// Units nearer to each other than this (tiles) step apart, by at most `STEP`
 /// a tick.
 const ELBOW_ROOM: f32 = 0.75;
@@ -217,7 +219,7 @@ pub fn fight_back_system(
         ),
     >,
     others: Query<
-        (&Position, &Owner, Option<&Unproven>, Has<AttackTarget>),
+        (&Position, &Owner, Option<&Unproven>, Option<&AttackTarget>),
         (
             With<UnitType>,
             Without<Dead>,
@@ -241,11 +243,19 @@ pub fn fight_back_system(
                 o.player_id != owner.player_id && !c.is_some_and(|c| c.0.made_up)
             })
             .map(|(p, .., hits)| {
-                let guards = if dug_in && !hits { HOLD_RADIUS } else { GUARD_RADIUS };
+                // Guns from afar are answered by whom they shell.
+                let shelled = owner.player_id == 0
+                    && !dug_in
+                    && hits.is_some_and(|a| a.target == EntityId::from_entity(unit));
+                let guards = match (dug_in && hits.is_none(), shelled) {
+                    (true, _) => HOLD_RADIUS,
+                    (_, true) => SHELLED_RADIUS,
+                    _ => GUARD_RADIUS,
+                };
                 (pos.world.distance_squared(p.world), p.world.to_grid(), guards)
             })
             .filter(|(d, at, guards)| {
-                *d <= square(*guards) && stays.is_none_or(|post| apart(post, *at) <= LEASH)
+                *d <= square(*guards) && stays.is_none_or(|post| apart(post, *at) <= LEASH.max(*guards))
             })
             .map(|(d, at, _)| (d, at))
             .min_by_key(|(d, _)| *d);

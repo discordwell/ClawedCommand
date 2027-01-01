@@ -426,7 +426,11 @@ pub fn handle_mouse_input(
             }
         }
 
-        if let Some(deposit) = clicked_deposit {
+        // Who cannot carry anything walks there like to any other place.
+        let hands = units
+            .iter()
+            .any(|(e, _, _, _, unit)| unit.kind.is_worker() && selected_ids.contains(&EntityId(e.to_bits())));
+        if let Some(deposit) = clicked_deposit.filter(|_| hands) {
             state.cmd_queue.push(GameCommand::GatherResource {
                 unit_ids: selected_ids,
                 deposit: EntityId(deposit.to_bits()),

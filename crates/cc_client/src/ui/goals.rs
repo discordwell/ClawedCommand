@@ -354,7 +354,7 @@ pub fn update_goals(
     time: Res<Time>,
     campaign: Res<CampaignState>,
     explore: Option<Res<ExploreState>>,
-    free: Res<FreeGoal>,
+    (free, scene): (Res<FreeGoal>, Res<super::letterbox::InScene>),
     pictures: Res<GoalPictures>,
     field: Field,
     mut goal: ResMut<GoalLine>,
@@ -413,8 +413,10 @@ pub fn update_goals(
     } else {
         Default::default()
     };
-    kit::show(&mut vis, !text.is_empty());
-    goal.mark = mark;
+    // What to do next waits until the scene is over.
+    let scene = scene.0;
+    kit::show(&mut vis, !text.is_empty() && !scene);
+    goal.mark = mark.filter(|_| !scene);
     if fallen.is_none() {
         goal.text = text.clone();
         goal.hint = hint.clone();

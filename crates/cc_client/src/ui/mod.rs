@@ -10,6 +10,7 @@ pub mod dialogue;
 pub mod everybody;
 pub mod goals;
 pub mod kit;
+pub mod letterbox;
 pub mod notifications;
 pub mod pause_menu;
 pub mod portraits;
@@ -51,6 +52,7 @@ impl Plugin for UiPlugin {
             .init_resource::<dialogue::PortraitHandles>()
             .init_resource::<dialogue::HeardLines>()
             .init_resource::<goals::GoalLine>()
+            .init_resource::<letterbox::InScene>()
             .init_resource::<kit::Narrow>()
             .init_resource::<cc_sim::campaign::state::Talk>()
             .init_resource::<campaign_menu::AvailableMissions>()
@@ -68,7 +70,7 @@ impl Plugin for UiPlugin {
                     notifications::spawn_notifications,
                     dialogue::spawn_dialogue,
                     goals::spawn_goals,
-                    (everybody::spawn_everybody, under_attack::spawn_notice),
+                    (everybody::spawn_everybody, under_attack::spawn_notice, letterbox::spawn_letterbox),
                     briefing::spawn_briefing,
                     campaign_menu::spawn_campaign_menu,
                     debrief::spawn_debrief,
@@ -116,7 +118,7 @@ impl Plugin for UiPlugin {
                 kit::shade_buttons,
                 dialogue::tell_the_simulation.after(dialogue::dialogue_event_reader),
                 dialogue::draw_dialogue.after(dialogue::dialogue_event_reader),
-                everybody::place_everybody,
+                (letterbox::draw_letterbox, everybody::place_everybody).chain(),
                 voices::hear_burst,
                 voices::babble,
                 goals::update_goals,

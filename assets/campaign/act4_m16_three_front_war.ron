@@ -225,7 +225,7 @@
         ),
         (
             text: "To the pit! Let them have the heap",
-            hint: "Press V, right-click the arrow. Then push the button",
+            hint: "Press V, right-click the arrow, push the button",
             when: TriggerFired("west_1"),
             done: WaveEliminated("west_1"),
             mark: Some(Pos((x: 28, y: 37))),
@@ -237,7 +237,7 @@
         ),
         (
             text: "Hold the pit until Zip is done",
-            hint: "Press V, right-click the arrow. Kelpie stays with Zip",
+            hint: "V, right-click the arrow. Kelpie stays with Zip",
             done: Any([Counter(name: "prototype", op: Ge, value: 100), TriggerFired("done")]),
             mark: Some(Pos((x: 28, y: 37))),
         ),

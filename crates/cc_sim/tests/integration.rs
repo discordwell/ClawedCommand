@@ -2676,6 +2676,23 @@ fn test_stop_builder_refunds_resources() {
     assert!(world.get::<BuildOrder>(builder).is_none());
 }
 
+/// Regression: a box around the workers that caught a fighter as well made the
+/// fighter fetch food, and who fetches does not fight.
+#[test]
+fn only_workers_fetch() {
+    let (mut world, mut schedule) = make_sim(GameMap::new(32, 32));
+    let deposit = spawn_deposit(&mut world, GridPos::new(12, 10));
+    let worker = spawn_combat_unit(&mut world, GridPos::new(8, 10), 0, UnitKind::Pawdler);
+    let fighter = spawn_combat_unit(&mut world, GridPos::new(8, 11), 0, UnitKind::Nuisance);
+    world.resource_mut::<CommandQueue>().push(GameCommand::GatherResource {
+        unit_ids: vec![EntityId(worker.to_bits()), EntityId(fighter.to_bits())],
+        deposit: EntityId(deposit.to_bits()),
+    });
+    run_ticks(&mut world, &mut schedule, 2);
+    assert!(world.get::<Gathering>(worker).is_some());
+    assert!(world.get::<Gathering>(fighter).is_none());
+}
+
 /// Regression: a worker on the way to build who was told to build something else
 /// kept the price of the first house, which then never rose.
 #[test]

@@ -739,11 +739,17 @@ impl Reader<'_> {
                 Word::Rest => {
                     noun.head = NounHead::Rest;
                     i += 1;
-                    // "the other hissers", "the rest of the army"
+                    // "the other hissers", "the other two hissers", "the rest of the army"
+                    let some = match (word(i), word(i + 1)) {
+                        (Some(Word::Number(n)), Some(Word::Kind(_))) => Some(*n),
+                        _ => None,
+                    };
+                    i += usize::from(some.is_some());
                     if let Some(Word::Kind(k)) = word(i) {
                         noun.head = NounHead::Kind(*k);
+                        noun.count = some.map(Count::Exactly).or(noun.count);
+                        noun.quals.push(Quality::Other);
                         noun.group = None;
-                        self.loose = true;
                         i += 1;
                     } else if matches!(word(i), Some(Word::Crowd(_) | Word::One)) {
                         i += 1;
@@ -1200,7 +1206,12 @@ impl Reader<'_> {
         let spot = |this: &mut Self, rest: &mut Vec<Phrase>| -> Option<Spot> {
             // "Through the trees to the arrow" goes to the arrow.
             let end = rest.iter().rposition(|p| p.prep == Some(Prep::To) && this.place_only(p).is_some());
-            let place = end.or_else(|| rest.iter().position(|p| this.place_only(p).is_some()));
+            // "Everybody in the middle attacks at the east post": where they are
+            // comes first, where they go comes last.
+            let at = |p: &Phrase| matches!(p.prep, Some(Prep::At));
+            let last = rest.iter().rposition(|p| at(p) && this.place_only(p).is_some());
+            let place =
+                end.or(last).or_else(|| rest.iter().position(|p| this.place_only(p).is_some()));
             let at = place.or_else(|| {
                 rest.iter().position(|p| p.prep.is_some_and(|p| !matches!(p, Prep::With | Prep::From | Prep::For)))
             });
@@ -1745,6 +1756,10 @@ fn follows_alone(left: &[Lex], right: &[Lex], separator: &Word) -> bool {
     if *separator == Word::Except {
         return false;
     }
+    // ", two hissers and Kelpie hold the pond": they belong to what follows.
+    if *separator == Word::Comma && people_up_to_a_verb(right) {
+        return true;
+    }
     // "hissers left and chonks right"
     let behind = has(next, |w| *w == Word::Prep(Prep::Behind));
     if has(next, is_person) && (has(next, is_somewhere) || behind) {
@@ -1754,6 +1769,27 @@ fn follows_alone(left: &[Lex], right: &[Lex], separator: &Word) -> bool {
     let making = has(left, |w| matches!(w, Word::Verb(Verb::Build | Verb::Train | Verb::Research)));
     making && has(next, |w| matches!(w, Word::House(_) | Word::Building(_) | Word::Kind(_) | Word::Upgrade(_)))
         || *separator == Word::Then
+}
+
+/// "Two hissers and Kelpie hold": only people, and then what they do.
+fn people_up_to_a_verb(mut words: &[Lex]) -> bool {
+    let people = |part: &[Lex]| has(part, is_person) && !has(part, is_somewhere);
+    loop {
+        let end = words
+            .iter()
+            .position(|l| matches!(l.word, Word::And | Word::Comma | Word::Stop | Word::Then | Word::Except | Word::If))
+            .unwrap_or(words.len());
+        let part = &words[..end];
+        match part.iter().position(|l| matches!(l.word, Word::Verb(_))) {
+            Some(verb) => return people(&part[..verb]),
+            None if !people(part) => return false,
+            None => {}
+        }
+        match words.get(end).map(|l| &l.word) {
+            Some(Word::And | Word::Comma) => words = &words[end + 1..],
+            _ => return false,
+        }
+    }
 }
 
 /// Is what follows "except" people, or a word that may have been some?

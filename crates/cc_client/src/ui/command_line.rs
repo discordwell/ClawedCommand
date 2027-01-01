@@ -679,6 +679,7 @@ fn draw_bar(
     config: Res<VoiceConfig>,
     notice: Option<Res<TalkNotice>>,
     narrow: Res<Narrow>,
+    curtain: Res<super::letterbox::InScene>,
     time: Res<Time<Real>>,
     mut roots: Query<&mut Node, (With<BarRoot>, Without<BarButton>)>,
     mut buttons: Query<(&BarButton, &mut Node), Without<BarRoot>>,
@@ -692,7 +693,7 @@ fn draw_bar(
             node.display = want;
         }
     };
-    let on = *scene == VoiceScene::Rts;
+    let on = *scene == VoiceScene::Rts && !curtain.0;
     for mut node in &mut roots {
         show(&mut node, on);
     }

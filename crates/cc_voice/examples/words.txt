@@ -114,6 +114,7 @@ climb the ridge
 hide
 run home
 kill the sentry
+sneak through the trees to the arrow
 # act1_m3_counter_raid: An army against a camp: a bridge, two tunnels, a canyon.
 take the bridge
 smash the first tunnel
@@ -134,6 +135,9 @@ three of the nuisances follow Patches
 attack their base
 where is the bridge
 what is a chonk
+chonks go first and take the bridge, everyone else follow them
+two nuisances and the hissers hold the bridge, four nuisances and Kelpie attack
+two hissers stay here, the other hissers go to the bridge
 # act1_m4_envoy: To the mountain, by the highway or through the hills.
 follow the highway
 go through the hills
