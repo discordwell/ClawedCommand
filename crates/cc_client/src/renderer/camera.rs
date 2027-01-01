@@ -24,6 +24,7 @@ pub fn camera_system(
     input_mode: Res<InputMode>,
     selected_producers: Query<&Owner, (With<Building>, With<Producer>, With<Selected>)>,
     map: Option<Res<MapResource>>,
+    board: Option<Res<cc_sim::strait_sim::StraitState>>,
 ) {
     // Block camera pan/zoom during prompt overlay
     if *input_mode == InputMode::Prompt {
@@ -113,11 +114,15 @@ pub fn camera_system(
         }
     }
 
-    if let Some(map) = map {
-        let on_map = keep_on_map(transform.translation.truncate(), map.map.width, map.map.height);
-        transform.translation.x = on_map.x;
-        transform.translation.y = on_map.y;
-    }
+    let eye = transform.translation.truncate();
+    let held = match (board, map) {
+        // The Strait is played on a board of its own, far from the map.
+        (Some(_), _) => crate::dream_strait::keep_on_board(eye),
+        (None, Some(map)) => keep_on_map(eye, map.map.width, map.map.height),
+        (None, None) => eye,
+    };
+    transform.translation.x = held.x;
+    transform.translation.y = held.y;
 }
 
 /// The nearest point to `eye` that lies over the map.
