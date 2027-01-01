@@ -666,15 +666,18 @@ fn open_tile_near(map: &GameMap, at: GridPos, walker: FactionId) -> GridPos {
 }
 
 /// `n` tiles one can walk to from `middle`, nearest first. Where there are too
-/// few, the middle takes the rest.
+/// few, the middle takes the rest. Who is sent into deep water is to be under:
+/// then they are all deep.
 fn tiles_around(map: &GameMap, middle: GridPos, n: usize, walker: FactionId) -> Vec<GridPos> {
+    let deep = |at: GridPos| map.terrain_at(at) == Some(TerrainType::Water);
     let mut found = vec![middle];
     let mut next = 0;
     while found.len() < n && next < found.len() && next < 200 {
         let from = found[next];
         next += 1;
         for tile in map.neighbors_for_faction(from, walker) {
-            if found.len() < n && !found.contains(&tile) && map.can_move_between(from, tile) {
+            let fits = map.can_move_between(from, tile) && (deep(tile) || !deep(middle));
+            if found.len() < n && !found.contains(&tile) && fits {
                 found.push(tile);
             }
         }

@@ -258,7 +258,13 @@ pub fn combat_system(
 
             let map = &map_res.map;
             let way = pathfinding::find_way_up_to(map, start, target_grid, faction);
-            if let Some(waypoints) = way {
+            if start == target_grid {
+                // On the same tile already, but at the other end of it: right up to
+                // it. Its middle would not be near enough.
+                let mut unit = commands.entity(entity);
+                unit.remove::<Path>();
+                unit.insert((ChasingTarget { target: target.target }, MoveTarget { target: target_pos.world }));
+            } else if let Some(waypoints) = way {
                 let first_waypoint = waypoints[0];
                 commands.entity(entity).insert(ChasingTarget {
                     target: target.target,

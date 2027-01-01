@@ -18,6 +18,8 @@
 //! only a quick hand wins shows here.
 //! `--look=25` looks up every 2.5 seconds, to see one of these runs again.
 //! `--map=60` draws the map with everybody on it every 60 seconds.
+//! `--flag=helped_rex`: something an earlier mission stored holds; as often as
+//! there are such things.
 //! `--split`: where a hint speaks of a half, only every other one goes, and the
 //! rest stands until a hint calls for everybody.
 
@@ -279,6 +281,13 @@ fn follow_guide(app: &mut App, mine: &[Unit], pick: usize) -> Option<GridPos> {
         return Some(here);
     }
     if there.is_some() && (hint.contains("stand still") || hint.contains("let them come")) {
+        // Who is still on land is called into the water.
+        if let Some(target) = there.filter(|_| hint.contains("deep water")) {
+            let away: Vec<EntityId> = mine.iter().filter(|u| apart(u.at, target) > 5).map(|u| u.id).collect();
+            if !away.is_empty() {
+                order(app, click, GameCommand::Move { unit_ids: away, target });
+            }
+        }
         return there;
     }
     // Somebody works each wheel that is ready while enough of them are before it.
@@ -435,13 +444,16 @@ fn answer(app: &mut App, pick: usize, log: bool, tick: u64) {
     }
 }
 
-fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>, look_up: u64) -> Result<String, String> {
+fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>, look_up: u64, stored: &[String]) -> Result<String, String> {
     let text = std::fs::read_to_string(format!("{CAMPAIGN}/{id}.ron")).map_err(|e| e.to_string())?;
     let mission: MissionDefinition = ron::from_str(&text).map_err(|e| e.to_string())?;
     let goals = mission.objectives.clone();
     let guided = !mission.guide.is_empty();
     let critical = mission.player_setup.heroes.iter().filter(|h| h.mission_critical).count();
     let mut app = headless_sim_app(mission_map(&mission.map), 1);
+    for flag in stored {
+        app.world_mut().resource_mut::<CampaignState>().persistent.set_flag(flag.clone());
+    }
     app.world_mut().resource_mut::<CampaignState>().load_mission(mission);
     app.world_mut().run_system_once(mission_setup_system).map_err(|e| e.to_string())?;
     // The client does this when it loads a mission.
@@ -610,6 +622,8 @@ fn main() {
     let log = flags.iter().any(|f| f == "--log");
     let seconds = flags.iter().find_map(|f| f.strip_prefix("--map=")?.parse().ok());
     let split = flags.iter().any(|f| f == "--split");
+    let stored: Vec<String> =
+        flags.iter().filter_map(|f| f.strip_prefix("--flag=").map(String::from)).collect();
     let pick = flags.iter().find_map(|f| f.strip_prefix("--pick=")?.parse().ok()).unwrap_or(0);
     if ids.is_empty() {
         ids = std::fs::read_dir(CAMPAIGN)
@@ -629,8 +643,9 @@ fn main() {
         .into_iter()
         .flat_map(|id| look_ups.iter().map(move |look_up| (id.clone(), *look_up)))
         .map(|(id, look_up)| {
+            let stored = stored.clone();
             std::thread::spawn(move || {
-                let line = play(&id, log, pick, split, seconds, look_up);
+                let line = play(&id, log, pick, split, seconds, look_up, &stored);
                 (id, line.unwrap_or_else(|e| format!("cannot play: {e}")))
             })
         })
