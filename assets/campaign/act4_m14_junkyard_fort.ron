@@ -543,7 +543,7 @@
             id: "raid_2",
             condition: Any([
                 All([AfterTrigger(id: "raid_1_beaten", ticks: 300), Built(kind: TetanusTower, near: Some((x: 51, y: 20)), radius: 8, at_least: 1), Has(kinds: [Bandit, Wrecker, HeapTitan, GreaseMonkey], at_least: 7)]),
-                AfterTrigger(id: "raid_1_beaten", ticks: 1200),
+                AfterTrigger(id: "raid_1_beaten", ticks: 1500),
             ]),
             actions: [
                 SpawnWave("raid_2"),

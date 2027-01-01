@@ -19,7 +19,7 @@ use crate::renderer::mark_images::MarkImages;
 use crate::renderer::minimap::{ALARM, MinimapPings};
 use crate::renderer::vfx::Particle;
 use crate::ui::goals::GoalLine;
-use crate::ui::under_attack::Losses;
+use crate::ui::under_attack::{Loss, Losses};
 
 /// Over the units, under the fog's marks.
 const Z: f32 = 101.4;
@@ -227,7 +227,7 @@ pub fn tell_of_losses(
     for yard in &gone {
         let told = if yard.lost { format!("{} is lost!", yard.name) } else { format!("{} is ours again", yard.name) };
         let at = WorldPos::from_grid(yard.at);
-        losses.0.push((told, at));
+        losses.0.push(Loss { told, at, good: !yard.lost });
         sounds.write(PlaySound::new(if yard.lost { Sound::Warning } else { Sound::Objective }));
         if let Some(pings) = pings.as_mut().filter(|_| yard.lost) {
             pings.add(at, ALARM);
@@ -257,7 +257,7 @@ pub fn tell_of_losses(
             n => format!("{} houses", n + 1),
         };
         let place = place.filter(|p| !p.to_lowercase().ends_with(&house.to_lowercase())).map_or(String::new(), |p| format!(" at {}", within(&p)));
-        losses.0.push((format!("{what} destroyed{place}"), at));
+        losses.0.push(Loss { told: format!("{what} destroyed{place}"), at, good: false });
     }
     let now: Vec<_> = plans
         .iter()
@@ -268,7 +268,7 @@ pub fn tell_of_losses(
         let (_, kind, at) = plan;
         if !houses.iter().any(|(house, pos)| house.kind == *kind && pos.world.to_grid() == *at) {
             let told = format!("Nobody builds the {} now. Its price is back", kind.display_name());
-            losses.0.push((told, WorldPos::from_grid(*at)));
+            losses.0.push(Loss { told, at: WorldPos::from_grid(*at), good: false });
         }
     }
     *planned = now;
