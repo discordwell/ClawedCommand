@@ -96,6 +96,13 @@ impl Plugin for CampaignPlugin {
             )
             .add_systems(
                 FixedUpdate,
+                instincts::fight_back_system
+                    .after(mutator_systems::mutator_tick_system)
+                    .run_if(crate::systems::sim_advances)
+                    .run_if(watched.and(not(in_mission))),
+            )
+            .add_systems(
+                FixedUpdate,
                 instincts::no_step_through_rock_system
                     .after(combat_system::combat_system)
                     .before(movement_system::movement_system)

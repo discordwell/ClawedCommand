@@ -55,6 +55,8 @@ pub enum Gate {
     AnyGone(Vec<EntityId>),
     /// Tenths of a second.
     Ticks(u32),
+    /// There is enough to pay for it.
+    Purse { food: u32, gpu: u32 },
 }
 
 impl Gate {
@@ -71,6 +73,9 @@ impl Gate {
             }
             Gate::FoesNear { .. } => "when they come".into(),
             Gate::AnyGone(_) => "when that happens".into(),
+            Gate::Purse { food, gpu: 0 } => format!("at {food} food"),
+            Gate::Purse { food: 0, gpu } => format!("at {gpu} GPU"),
+            Gate::Purse { food, gpu } => format!("at {food} food and {gpu} GPU"),
             Gate::Ticks(t) => match t / 10 {
                 1 => "in one second".into(),
                 n => format!("in {n} seconds"),
@@ -135,7 +140,12 @@ impl Duties {
         }
         for duty in &outcome.duties {
             if duty.job == Job::StopTraining {
-                self.kept.retain(|k| !matches!(k.duty.job, Job::KeepTraining(_)));
+                let trains = |job: &Job| match job {
+                    Job::KeepTraining(_) => true,
+                    Job::Then { clause, .. } => matches!(clause.act, Act::Train { .. }),
+                    _ => false,
+                };
+                self.kept.retain(|k| !trains(&k.duty.job));
             } else {
                 // The same rule said twice is one rule.
                 self.kept.retain(|k| !(is_rule(&k.duty.job) && k.duty == *duty));
@@ -159,8 +169,18 @@ impl Duties {
     pub fn step(&mut self, field: &Field, tick: u64, memory: &mut Memory) -> Vec<Due> {
         let mut due = Vec::new();
         let mut waiting: Vec<EntityId> = Vec::new();
+        let saves = |k: &Kept| matches!(k.duty.job, Job::Then { gate: Gate::Purse { .. }, .. });
+        // One purchase at a look: the next one has to see what is left. And what
+        // was asked for once comes before what is trained without end.
+        let saving = self.kept.iter().any(saves);
+        let mut paid = false;
         let mut i = 0;
         while i < self.kept.len() {
+            if saves(&self.kept[i]) && paid || saving && matches!(self.kept[i].duty.job, Job::KeepTraining(_)) {
+                i += 1;
+                continue;
+            }
+            let buys = saves(&self.kept[i]);
             let kept = &mut self.kept[i];
             let bound = !kept.duty.who.is_empty();
             kept.duty.who.retain(|id| field.mine.iter().any(|u| u.id == *id));
@@ -180,6 +200,7 @@ impl Duties {
             let (keep, done) = step_one(kept, field, tick, memory);
             let mut links = Vec::new();
             if let Some(done) = done {
+                paid |= buys;
                 links = done.outcome.duties.clone();
                 due.push(done);
             }
@@ -354,6 +375,7 @@ fn opens(gate: &Gate, units: &[&Unit], field: &Field, waited: u64) -> bool {
         Gate::FoesNear { at: None } => units.iter().any(|u| near_foe(field, u.at, COMING).is_some()),
         Gate::AnyGone(ids) => ids.iter().any(|id| field.unit(*id).is_none()),
         Gate::Ticks(n) => waited >= u64::from(*n),
+        Gate::Purse { food, gpu } => field.purse.food >= *food && field.purse.gpu >= *gpu,
     }
 }
 
@@ -391,6 +413,13 @@ pub fn describe(duty: &Duty, field: &Field) -> String {
     let s = if who.one { "s" } else { "" };
     match &duty.job {
         Job::Then { gate: Gate::Settled { .. }, .. } => format!("{} still on the way", who.name),
+        Job::Then { gate: gate @ Gate::Purse { .. }, clause } => match &clause.act {
+            Act::Train { kind: Some(k), count, .. } => {
+                format!("{} {} {}", super::act::number_word(*count), if *count > 1 { super::act::plural(unit_word(*k)) } else { unit_word(*k).into() }, gate.words(field))
+            }
+            Act::Build { house, .. } => format!("{} {}", super::act::house_name(*house, field.faction), gate.words(field)),
+            _ => gate.words(field),
+        },
         Job::Then { gate, .. } => format!("{} waiting: {}", who.name, gate.words(field)),
         Job::Hunt(Quarry::Anyone) => format!("{} hunt{s} everything", who.name),
         Job::Hunt(Quarry::Kind(k)) => format!("{} hunt{s} {}", who.name, super::act::plural(unit_word(*k))),

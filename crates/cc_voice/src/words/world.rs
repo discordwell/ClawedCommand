@@ -255,7 +255,9 @@ impl Eyes<'_, '_> {
             // "Down to the next hall": what the goal line calls the place is a
             // name for it, unless the mission has one.
             let step = mission.guide.get(campaign.guide_step);
-            if let (Some(at), Some(name)) = (field.goal, step.and_then(|s| named_in(&s.text))) {
+            let on_the_ground = |s: &&cc_core::mission::GuideStep| s.marks().iter().any(|m| matches!(m, GuideMark::Pos(_)));
+            let name = step.and_then(|s| named_in(&s.text, step.filter(on_the_ground).is_some()));
+            if let (Some(at), Some(name)) = (field.goal, name) {
                 let known = |n: &NamedSpot| {
                     n.name.to_lowercase().ends_with(&name) || n.also.iter().any(|a| *a == name)
                 };
@@ -424,10 +426,12 @@ pub fn mouse_overrules(queue: Res<CommandQueue>, mut le_chat: ResMut<LeChat>) {
     }
 }
 
-/// The place a goal line names: "the next hall" in "Down to the next hall".
-fn named_in(goal: &str) -> Option<String> {
+/// The place a goal line names: "the next hall" in "Down to the next hall",
+/// and "the ridge" in "Climb the ridge", if it is a spot `on_the_ground`.
+fn named_in(goal: &str, on_the_ground: bool) -> Option<String> {
     let goal = goal.trim_end_matches(['!', '.']).to_lowercase();
-    let (_, name) = goal.rsplit_once(" to the ").or_else(|| goal.rsplit_once(" into the "))?;
+    let way = goal.rsplit_once(" to the ").or_else(|| goal.rsplit_once(" into the "));
+    let (_, name) = way.or_else(|| goal.rsplit_once(" the ").filter(|_| on_the_ground))?;
     let plain = name.chars().all(|c| c.is_alphabetic() || c == ' ' || c == '-');
     (plain && name.split(' ').count() <= 3).then(|| name.to_string())
 }
