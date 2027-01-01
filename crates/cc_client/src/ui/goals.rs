@@ -526,7 +526,7 @@ pub fn update_goals(
         let name = hero_data(hero.hero_id).name;
         // Who is left when no fighter stands any more: a worker can help as well.
         let hint = match field.who_can_help() {
-            Some(worker) => format!("Send a {worker} to {name}: press V, right-click the arrow"),
+            Some(worker) => format!("A {worker} can help: press V, right-click the arrow"),
             None => format!("Stand by {name}, and no enemy near"),
         };
         (format!("{name} is down"), hint, Some(at.world))

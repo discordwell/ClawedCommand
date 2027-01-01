@@ -592,6 +592,7 @@ mod tests {
             .init_resource::<PlacementPreview>()
             .init_resource::<DoubleClickState>()
             .init_resource::<GoalLine>()
+            .init_resource::<crate::yard_view::LookAt>()
             .init_resource::<MinimapClickConsumed>()
             .init_resource::<CampaignState>()
             .insert_resource(MapResource { map: cc_core::map::GameMap::new(16, 16) })

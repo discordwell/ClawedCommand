@@ -680,8 +680,12 @@
             id: "north_a",
             condition: All([TriggerFired("west_1"), BuildingAt((x: 17, y: 13)), UnitsAt(player: 1, position: (x: 17, y: 13), radius: 6, at_least: 4), Not(TriggerFired("bang_north"))]),
             actions: [
-                PanCamera((x: 17, y: 13)),
-                Choice(id: "north_a", prompt: "They are all over the North Heap. Ringtail holds the button. Push it?", options: [(id: "push", label: "Push it. Whoever is in there goes up"), (id: "wait", label: "Not yet. Ours are still in there")]),
+                PanCamera((x: 11, y: 19)),
+                If(
+                    when: UnitsAt(player: 0, position: (x: 17, y: 13), radius: 7, at_least: 2),
+                    then: [Choice(id: "north_a", prompt: "They are all over the North Heap. So are some of ours! Push the button?", options: [(id: "push", label: "Push it. Ours go up as well"), (id: "wait", label: "Not yet. Get ours out first")])],
+                    otherwise: [Choice(id: "north_a", prompt: "They are all over the North Heap, and ours are out. Push the button?", options: [(id: "push", label: "Push it"), (id: "wait", label: "Not yet. Let more of them in")])],
+                ),
             ],
             once: true,
         ),
@@ -689,8 +693,12 @@
             id: "north_b",
             condition: All([FlagSet("north_a.wait"), AfterTrigger(id: "north_a", ticks: 120), BuildingAt((x: 17, y: 13)), UnitsAt(player: 1, position: (x: 17, y: 13), radius: 6, at_least: 4), Not(TriggerFired("bang_north"))]),
             actions: [
-                PanCamera((x: 17, y: 13)),
-                Choice(id: "north_b", prompt: "They are all over the North Heap. Ringtail holds the button. Push it?", options: [(id: "push", label: "Push it. Whoever is in there goes up"), (id: "wait", label: "Not yet. Ours are still in there")]),
+                PanCamera((x: 11, y: 19)),
+                If(
+                    when: UnitsAt(player: 0, position: (x: 17, y: 13), radius: 7, at_least: 2),
+                    then: [Choice(id: "north_b", prompt: "They are all over the North Heap. So are some of ours! Push the button?", options: [(id: "push", label: "Push it. Ours go up as well"), (id: "wait", label: "Not yet. Get ours out first")])],
+                    otherwise: [Choice(id: "north_b", prompt: "They are all over the North Heap, and ours are out. Push the button?", options: [(id: "push", label: "Push it"), (id: "wait", label: "Not yet. Let more of them in")])],
+                ),
             ],
             once: true,
         ),
@@ -698,8 +706,12 @@
             id: "north_c",
             condition: All([FlagSet("north_b.wait"), AfterTrigger(id: "north_b", ticks: 120), BuildingAt((x: 17, y: 13)), UnitsAt(player: 1, position: (x: 17, y: 13), radius: 6, at_least: 4), Not(TriggerFired("bang_north"))]),
             actions: [
-                PanCamera((x: 17, y: 13)),
-                Choice(id: "north_c", prompt: "They are all over the North Heap. Ringtail holds the button. Push it?", options: [(id: "push", label: "Push it. Whoever is in there goes up"), (id: "wait", label: "Not yet. Ours are still in there")]),
+                PanCamera((x: 11, y: 19)),
+                If(
+                    when: UnitsAt(player: 0, position: (x: 17, y: 13), radius: 7, at_least: 2),
+                    then: [Choice(id: "north_c", prompt: "They are all over the North Heap. So are some of ours! Push the button?", options: [(id: "push", label: "Push it. Ours go up as well"), (id: "wait", label: "Not yet. Get ours out first")])],
+                    otherwise: [Choice(id: "north_c", prompt: "They are all over the North Heap, and ours are out. Push the button?", options: [(id: "push", label: "Push it"), (id: "wait", label: "Not yet. Let more of them in")])],
+                ),
             ],
             once: true,
         ),
@@ -734,8 +746,12 @@
             id: "east_a",
             condition: All([TriggerFired("east_1"), BuildingAt((x: 47, y: 20)), UnitsAt(player: 1, position: (x: 47, y: 20), radius: 6, at_least: 4), Not(TriggerFired("bang_east"))]),
             actions: [
-                PanCamera((x: 47, y: 20)),
-                Choice(id: "east_a", prompt: "They are all over the East Graveyard. Ringtail holds the button. Push it?", options: [(id: "push", label: "Push it. Whoever is in there goes up"), (id: "wait", label: "Not yet. Ours are still in there")]),
+                PanCamera((x: 41, y: 26)),
+                If(
+                    when: UnitsAt(player: 0, position: (x: 47, y: 20), radius: 7, at_least: 2),
+                    then: [Choice(id: "east_a", prompt: "They are all over the East Graveyard. So are some of ours! Push the button?", options: [(id: "push", label: "Push it. Ours go up as well"), (id: "wait", label: "Not yet. Get ours out first")])],
+                    otherwise: [Choice(id: "east_a", prompt: "They are all over the East Graveyard, and ours are out. Push the button?", options: [(id: "push", label: "Push it"), (id: "wait", label: "Not yet. Let more of them in")])],
+                ),
             ],
             once: true,
         ),
@@ -743,8 +759,12 @@
             id: "east_b",
             condition: All([FlagSet("east_a.wait"), AfterTrigger(id: "east_a", ticks: 120), BuildingAt((x: 47, y: 20)), UnitsAt(player: 1, position: (x: 47, y: 20), radius: 6, at_least: 4), Not(TriggerFired("bang_east"))]),
             actions: [
-                PanCamera((x: 47, y: 20)),
-                Choice(id: "east_b", prompt: "They are all over the East Graveyard. Ringtail holds the button. Push it?", options: [(id: "push", label: "Push it. Whoever is in there goes up"), (id: "wait", label: "Not yet. Ours are still in there")]),
+                PanCamera((x: 41, y: 26)),
+                If(
+                    when: UnitsAt(player: 0, position: (x: 47, y: 20), radius: 7, at_least: 2),
+                    then: [Choice(id: "east_b", prompt: "They are all over the East Graveyard. So are some of ours! Push the button?", options: [(id: "push", label: "Push it. Ours go up as well"), (id: "wait", label: "Not yet. Get ours out first")])],
+                    otherwise: [Choice(id: "east_b", prompt: "They are all over the East Graveyard, and ours are out. Push the button?", options: [(id: "push", label: "Push it"), (id: "wait", label: "Not yet. Let more of them in")])],
+                ),
             ],
             once: true,
         ),
@@ -752,8 +772,12 @@
             id: "east_c",
             condition: All([FlagSet("east_b.wait"), AfterTrigger(id: "east_b", ticks: 120), BuildingAt((x: 47, y: 20)), UnitsAt(player: 1, position: (x: 47, y: 20), radius: 6, at_least: 4), Not(TriggerFired("bang_east"))]),
             actions: [
-                PanCamera((x: 47, y: 20)),
-                Choice(id: "east_c", prompt: "They are all over the East Graveyard. Ringtail holds the button. Push it?", options: [(id: "push", label: "Push it. Whoever is in there goes up"), (id: "wait", label: "Not yet. Ours are still in there")]),
+                PanCamera((x: 41, y: 26)),
+                If(
+                    when: UnitsAt(player: 0, position: (x: 47, y: 20), radius: 7, at_least: 2),
+                    then: [Choice(id: "east_c", prompt: "They are all over the East Graveyard. So are some of ours! Push the button?", options: [(id: "push", label: "Push it. Ours go up as well"), (id: "wait", label: "Not yet. Get ours out first")])],
+                    otherwise: [Choice(id: "east_c", prompt: "They are all over the East Graveyard, and ours are out. Push the button?", options: [(id: "push", label: "Push it"), (id: "wait", label: "Not yet. Let more of them in")])],
+                ),
             ],
             once: true,
         ),
