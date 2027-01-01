@@ -282,8 +282,9 @@ impl<'a> Hand<'a, '_> {
                 let kin: Vec<&Unit> =
                     mine().filter(|u| u.hero.is_none() && faction_of(u.kind) == Some(faction)).collect();
                 // "Cats, attack!" calls everyone, the otter too.
+                // But "Kelpie stay here, cats attack" has told Kelpie already.
                 if faction == Faction::CatGpt && !kin.is_empty() {
-                    mine().filter(|u| !u.is_worker()).collect()
+                    mine().filter(|u| !u.is_worker() && !self.named.contains(&u.id)).collect()
                 } else {
                     kin
                 }
@@ -646,7 +647,7 @@ impl<'a> Hand<'a, '_> {
         let word = foe.word();
         // One that stands out, or just the nearest of many alike.
         let known = self.field.known_foes();
-        let alike = known.len() > 1 && known.iter().all(|u| u.max_hp == foe.max_hp);
+        let alike = known.iter().all(|u| u.max_hp == foe.max_hp);
         match target.prey {
             _ if foe.look == Some(Look::PackLeader) => format!("the {word}"),
             Prey::Leader if !foe.is_leader() && alike => format!("whichever {word} looks most in charge"),
@@ -697,7 +698,7 @@ impl<'a> Hand<'a, '_> {
 
     fn when(&mut self, clause: &Clause, when: &When) -> Result<Did, Cannot> {
         match when {
-            When::Hurt(whom) if matches!(clause.act, Act::Retreat | Act::Go(Some(Spot::Back)) | Act::Heal | Act::Hide) => {
+            When::Hurt(whom) if matches!(clause.act, Act::Retreat | Act::Go(Some(Spot::Back)) | Act::Heal | Act::Hide(_)) => {
                 let units = self.crowd(whom.as_ref().or(clause.who.as_ref()).filter(|w| !is_them(Some(w))), None)?;
                 let who = self.name(&units);
                 self.out.duties.push(Duty { who: who.ids.clone(), job: Job::PullBackHurt { away: Vec::new() } });
@@ -1040,17 +1041,26 @@ impl<'a> Hand<'a, '_> {
                 self.out.duties.push(Duty { who: ids, job: Job::Patrol { ends: [from, place.at], to: 1 } });
                 Ok(Did { place: Some(place), ..done(Deed::Patrol) })
             }
-            Act::Cross => {
-                let bridges: Vec<&Place> = self
-                    .field
-                    .places
-                    .iter()
-                    .filter(|p| matches!(p.kind, PlaceKind::Bridge | PlaceKind::Ford))
-                    .collect();
-                let bridge = bridges
-                    .into_iter()
-                    .min_by_key(|p| walk.steps_to(walk.nearest_to(p.center)).unwrap_or(u32::MAX))
-                    .ok_or(Cannot::NoBridge)?;
+            Act::Cross(spot) => {
+                let crosses = |p: &&Place| {
+                    matches!(p.kind, PlaceKind::Bridge | PlaceKind::Ford)
+                        || p.called.iter().any(|c| c.contains("bridge") || c.contains("ford"))
+                };
+                let said = match spot {
+                    Some(Spot::Named(i)) => self.field.places.get(*i),
+                    _ => None,
+                };
+                // "Cross the clearing" has no bridge: it is a way to go.
+                if let Some(place) = said.filter(|p| !crosses(p) && !p.kind.is_water()) {
+                    let there = self.stand_at(place, &walk, false);
+                    self.order(&ids, go(there.at));
+                    return Ok(Did { place: Some(there), ..done(Deed::Go) });
+                }
+                let nearest = || {
+                    let steps = |p: &&Place| walk.steps_to(walk.nearest_to(p.center)).unwrap_or(u32::MAX);
+                    self.field.places.iter().filter(crosses).min_by_key(steps)
+                };
+                let bridge = said.filter(crosses).or_else(nearest).ok_or(Cannot::NoBridge)?;
                 // The other bank lies as far behind the bridge as this one
                 // lies in front of it.
                 let deep = |t: GridPos| self.field.map.get(t).is_some_and(|t| t.terrain.is_water());
@@ -1071,7 +1081,12 @@ impl<'a> Hand<'a, '_> {
                 self.order(&ids, fight_to(at));
                 Ok(Did { place: Some(Where { at, name: bridge.name.clone(), wet: true }), ..done(Deed::Cross) })
             }
-            Act::Hide => {
+            Act::Hide(Some(spot)) => {
+                let place = self.spot(spot, from, &walk, false)?;
+                self.order(&ids, go(place.at));
+                Ok(Did { place: Some(place), ..done(Deed::Hide) })
+            }
+            Act::Hide(None) => {
                 let cover: Vec<&Place> = self
                     .field
                     .places

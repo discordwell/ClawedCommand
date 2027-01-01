@@ -253,7 +253,7 @@ fn field_of(name: &str) -> Field {
         mission.player_setup.heroes.iter().map(|h| h.position),
     ))
     .expect("somebody plays");
-    for wave in first {
+    if let Some(wave) = first {
         for (i, unit) in wave.units.iter().enumerate() {
             // Half of them have come to seven tiles from us.
             let near = !quiet && i % 2 == 0;

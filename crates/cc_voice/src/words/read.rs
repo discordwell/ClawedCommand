@@ -164,8 +164,8 @@ pub enum Act {
     Scout(Option<Spot>),
     Flank(Option<Side>),
     Patrol(Option<Spot>),
-    Cross,
-    Hide,
+    Cross(Option<Spot>),
+    Hide(Option<Spot>),
     Gather(Goods, Option<Spot>),
     Build { house: House, count: usize, near: Option<Spot> },
     Train { kind: Option<UnitKind>, scout: bool, count: usize },
@@ -394,7 +394,7 @@ pub fn read_with(text: &str, field: &Field, names: &Names) -> Reading {
     let tokens = tokens(text);
     let mut loose = false;
     let words: Vec<String> = tokens.iter().filter(|t| *t != "," && *t != ".").cloned().collect();
-    if let Some(talk) = talk::whole(&words) {
+    if let Some(talk) = talk::whole(&words).filter(|_| !is_goal(text, field)) {
         return Reading { said: Said::Talk(talk), loose, skipped: Vec::new() };
     }
     let lexed = look_up(&tokens, names, &mut loose);
@@ -425,7 +425,8 @@ pub fn read_with(text: &str, field: &Field, names: &Names) -> Reading {
     Reading { said, loose: reader.loose, skipped: reader.skipped }
 }
 
-/// Does the sentence say the next goal in the mission's own words?
+/// Does the sentence say the next goal in the mission's own words, or point
+/// at it ("do it")?
 fn is_goal(text: &str, field: &Field) -> bool {
     field.goal.is_some()
         && (field.goals.first().is_some_and(|goal| phrase_likeness(text, goal) > 0.8)
@@ -1368,6 +1369,8 @@ impl Reader<'_> {
                     }
                 }
             }
+            // "Follow the trail"
+            Verb::Follow if rest.iter().any(|p| self.place_only(p).is_some()) => Act::Go(spot(self, rest)),
             Verb::Follow => {
                 let at = rest.iter().position(|p| self.people(p).is_some());
                 match at.map(|at| rest.remove(at)).and_then(|p| self.people(&p)) {
@@ -1397,14 +1400,8 @@ impl Reader<'_> {
                 }
             },
             Verb::Patrol => Act::Patrol(spot(self, rest)),
-            Verb::Cross => {
-                rest.clear();
-                Act::Cross
-            }
-            Verb::Hide => {
-                rest.clear();
-                Act::Hide
-            }
+            Verb::Cross => Act::Cross(spot(self, rest)),
+            Verb::Hide => Act::Hide(spot(self, rest)),
             Verb::Gather => {
                 let goods = rest.iter().position(|p| matches!(p.items[0].head, NounHead::Goods(_)));
                 let goods = goods.map(|at| rest.remove(at).items[0].head);
@@ -1612,7 +1609,7 @@ fn takes_time(act: &Act) -> bool {
     matches!(
         act,
         Act::Attack(_) | Act::Take(_) | Act::Go(_) | Act::Retreat | Act::Regroup(_) | Act::Scout(_)
-            | Act::Flank(_) | Act::Cross | Act::Hide | Act::Guard(_) | Act::Build { .. }
+            | Act::Flank(_) | Act::Cross(_) | Act::Hide(_) | Act::Guard(_) | Act::Build { .. }
     )
 }
 
@@ -1733,7 +1730,8 @@ fn follows_alone(left: &[Lex], right: &[Lex], separator: &Word) -> bool {
         return false;
     }
     // "hissers left and chonks right"
-    if has(next, is_person) && has(next, is_somewhere) {
+    let behind = has(next, |w| *w == Word::Prep(Prep::Behind));
+    if has(next, is_person) && (has(next, is_somewhere) || behind) {
         return true;
     }
     // "three hissers and two chonks" to train, two buildings to build
