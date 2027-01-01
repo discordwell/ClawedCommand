@@ -13,7 +13,7 @@ use crate::resources::{CommandQueue, QueuedCommand, SimClock};
 
 use super::mutator_state::MutatorState;
 use super::state::{
-    CampaignPhase, CampaignState, MissionResult, Talk, WaveOrder, count_hostile_units,
+    CampaignPhase, CampaignState, MissionResult, StepEnd, Talk, WaveOrder, count_hostile_units,
 };
 use super::wave_spawner::WaveTracker;
 use super::yard::Base;
@@ -449,18 +449,29 @@ pub fn guide_system(facts: Facts, mut campaign: ResMut<CampaignState>) {
         return;
     };
     while let Some(step) = mission.guide.get(campaign.guide_step) {
+        let seen = campaign.guide_shown;
         if !campaign.guide_shown {
             if !holds(&step.when, &campaign, &facts) {
                 return;
             }
             campaign.guide_shown = true;
         }
-        if !holds(&step.done, &campaign, &facts) {
+        let lost = step.lost.as_ref().filter(|l| holds(&l.when, &campaign, &facts));
+        let over = step.over.as_ref().is_some_and(|c| holds(c, &campaign, &facts));
+        let end = match lost {
+            Some(lost) => Some(StepEnd::Lost(lost.text.clone())),
+            None if holds(&step.done, &campaign, &facts) => Some(StepEnd::Done),
+            None => over.then_some(StepEnd::Over),
+        };
+        let Some(end) = end else {
             let hint = step.hints.iter().position(|h| holds(&h.when, &campaign, &facts));
             if campaign.guide_hint != hint {
                 campaign.guide_hint = hint;
             }
             return;
+        };
+        if seen {
+            campaign.guide_end = Some((campaign.guide_step, end));
         }
         campaign.guide_step += 1;
         campaign.guide_shown = false;

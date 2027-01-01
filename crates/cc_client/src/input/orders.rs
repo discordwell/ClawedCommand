@@ -234,8 +234,9 @@ pub fn update_order_card(
         orders.push(attack);
         orders.push(Order::new(KeyCode::KeyH, "Stop", Does::Stop));
         orders.push(Order::new(KeyCode::KeyH, "Hold", Does::Hold).with_shift());
-        let builds = first.kind.is_worker() || mine.any(|(u, _, _)| u.kind.is_worker());
-        if builds {
+        // Also when fighters are picked: the key finds a worker by itself.
+        let works = first.kind.is_worker() || mine.any(|(u, _, _)| u.kind.is_worker());
+        if works || worker.is_some() && !builds.is_empty() {
             orders.push(Order::new(KeyCode::KeyB, "Build", Does::OpenBuildMenu));
         }
         for (i, slot) in slots.iter().flat_map(|s| s.slots.iter().enumerate()) {

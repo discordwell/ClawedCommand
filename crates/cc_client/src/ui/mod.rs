@@ -48,6 +48,8 @@ impl Plugin for UiPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<LocalPlayer>()
             .init_resource::<UiState>()
+            .init_resource::<under_attack::Losses>()
+            .init_resource::<crate::yard_view::LookAt>()
             .init_resource::<dialogue::DialogueState>()
             .init_resource::<dialogue::PortraitHandles>()
             .init_resource::<dialogue::HeardLines>()
@@ -140,7 +142,14 @@ impl Plugin for UiPlugin {
                     crate::stage_view::draw_loads,
                     crate::stage_view::light_the_stage,
                 ),
-                (crate::yard_view::draw_voices, crate::yard_view::show_blasts),
+                (
+                    crate::yard_view::draw_voices,
+                    crate::yard_view::show_blasts,
+                    crate::yard_view::draw_lost_yards,
+                    crate::yard_view::draw_charges,
+                    crate::yard_view::tell_of_losses,
+                    crate::yard_view::look_at_the_site.after(goals::point_the_arrow),
+                ),
                 (
                     crate::water_view::draw_waterlines,
                     crate::water_view::sink_figures,

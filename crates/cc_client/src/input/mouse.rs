@@ -39,6 +39,7 @@ pub struct InputState<'w, 's> {
     placement_preview: ResMut<'w, PlacementPreview>,
     dbl_click: ResMut<'w, DoubleClickState>,
     goal: Res<'w, GoalLine>,
+    look_at: ResMut<'w, crate::yard_view::LookAt>,
     talk: Option<Res<'w, Talk>>,
     /// Who is on the way to build something.
     builders: Query<'w, 's, (), With<BuildOrder>>,
@@ -111,7 +112,8 @@ pub fn handle_mouse_input(
 
     // The arrow at the edge stands for the far place it points at.
     let builds = matches!(*state.input_mode, InputMode::BuildPlacement { .. });
-    let far = state.goal.beyond(cursor_pos).filter(|_| !builds);
+    // A house goes there only when the goal asks for one there.
+    let far = state.goal.beyond(cursor_pos).filter(|_| !builds || state.goal.site);
     let iso_world = far.unwrap_or_else(|| pick(&map_res.map, world_pos));
     let cursor_grid = tile_at(iso_world);
 
@@ -214,6 +216,13 @@ pub fn handle_mouse_input(
 
     // Clear placement preview when not in placement mode
     state.placement_preview.grid_pos = None;
+
+    // A click on the arrow at the edge goes and looks there, as one on the small map does.
+    if let Some(there) = far.filter(|_| mouse_button.just_pressed(MouseButton::Left) && *state.input_mode == InputMode::Normal) {
+        state.look_at.0 = Some(there);
+        state.drag_state.start = None;
+        return;
+    }
 
     // --- Left click down: start drag ---
     if mouse_button.just_pressed(MouseButton::Left) {

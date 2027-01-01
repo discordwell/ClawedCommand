@@ -135,6 +135,16 @@ pub struct WaveOrder {
     pub how: Errand,
 }
 
+/// How a step of the goal line ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StepEnd {
+    Done,
+    /// Something came between.
+    Over,
+    /// What it was about is gone, in these words.
+    Lost(String),
+}
+
 /// What the screen is telling the player right now. The client writes it; a
 /// headless world has none, and there missions end at once.
 #[derive(Resource, Debug, Default)]
@@ -169,6 +179,8 @@ pub struct CampaignState {
     pub fired_at: HashMap<String, u64>,
     /// The first guide step that is not done yet.
     pub guide_step: usize,
+    /// The step that was on show last and is over, and how it ended.
+    pub guide_end: Option<(usize, StepEnd)>,
     /// Whether that step may show: its `when` has held.
     pub guide_shown: bool,
     /// Which of its other hints holds now.
@@ -226,6 +238,7 @@ impl Default for CampaignState {
             fired_triggers: HashSet::new(),
             fired_at: HashMap::new(),
             guide_step: 0,
+            guide_end: None,
             guide_shown: false,
             guide_hint: None,
             won_at: None,
@@ -278,6 +291,7 @@ impl CampaignState {
         self.fired_triggers.clear();
         self.fired_at.clear();
         self.guide_step = 0;
+        self.guide_end = None;
         self.guide_shown = false;
         self.guide_hint = None;
         self.won_at = None;
