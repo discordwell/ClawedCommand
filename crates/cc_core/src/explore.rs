@@ -480,6 +480,7 @@ pub fn is_rts_only_condition(c: &TriggerCondition) -> bool {
             | TriggerCondition::Selected(_)
             | TriggerCondition::OrderedInWords
             | TriggerCondition::BuildingAt(_)
+            | TriggerCondition::BuildingHpBelow { .. }
     )
 }
 
@@ -543,7 +544,8 @@ impl Eval<'_> {
             | TriggerCondition::UnitsAlive { .. }
             | TriggerCondition::Selected(_)
             | TriggerCondition::OrderedInWords
-            | TriggerCondition::BuildingAt(_) => false,
+            | TriggerCondition::BuildingAt(_)
+            | TriggerCondition::BuildingHpBelow { .. } => false,
         }
     }
 }
@@ -1163,7 +1165,9 @@ impl ExploreRuntime {
                     self.set_wait(Wait::Dialogue);
                 }
             }
-            TriggerAction::ShowDialogue(indices) | TriggerAction::Scene(indices) => {
+            TriggerAction::ShowDialogue(indices)
+            | TriggerAction::Scene(indices)
+            | TriggerAction::Burst(indices) => {
                 if !indices.is_empty() {
                     self.outputs
                         .push(ExploreOutput::MissionDialogue(indices.clone()));
@@ -1216,6 +1220,9 @@ impl ExploreRuntime {
                     }
                     None => self.errors.push(format!("unknown cutscene '{id}'")),
                 }
+            }
+            TriggerAction::CaveIn { .. } => {
+                self.errors.push("CaveIn works in mission triggers only".into());
             }
             TriggerAction::SendWave { .. } => {
                 self.errors.push("SendWave works in mission triggers only".into());
@@ -1694,7 +1701,9 @@ pub fn validate_scene(
                     {
                         errors.push(format!("{owner}: CameraFocus on unknown interactable '{id}'"));
                     }
-                    TriggerAction::ShowDialogue(idx) | TriggerAction::Scene(idx) => {
+                    TriggerAction::ShowDialogue(idx)
+                    | TriggerAction::Scene(idx)
+                    | TriggerAction::Burst(idx) => {
                         for i in idx {
                             if *i >= mission.dialogue.len() {
                                 errors.push(format!("{owner}: dialogue index {i} out of range"));

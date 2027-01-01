@@ -29,6 +29,9 @@ use cc_core::hero::hero_slug;
 #[derive(Component)]
 pub struct UnitPanelRoot;
 
+/// How far from the left it begins: right of the minimap.
+pub const LEFT: f32 = 222.0;
+
 /// The panel itself, there while something is selected.
 #[derive(Component)]
 pub struct PanelBody;
@@ -100,7 +103,7 @@ pub fn spawn_unit_panel(mut commands: Commands) {
             Node {
                 position_type: PositionType::Absolute,
                 // Right of the minimap, above the line one types orders into.
-                left: Val::Px(222.0),
+                left: Val::Px(LEFT),
                 right: Val::Px(12.0),
                 bottom: Val::Px(46.0),
                 justify_content: JustifyContent::Center,
@@ -115,6 +118,8 @@ pub fn spawn_unit_panel(mut commands: Commands) {
                 display: Display::None,
                 padding: UiRect::all(Val::Px(8.0)),
                 column_gap: Val::Px(12.0),
+                row_gap: Val::Px(8.0),
+                flex_wrap: FlexWrap::Wrap,
                 align_items: AlignItems::Center,
                 border_radius: BorderRadius::all(Val::Px(10.0)),
                 ..default()
@@ -127,6 +132,7 @@ pub fn spawn_unit_panel(mut commands: Commands) {
             panel
                 .spawn((
                     PictureFrame,
+                    super::kit::WideOnly,
                     Node {
                         width: Val::Px(84.0),
                         height: Val::Px(84.0),

@@ -4,7 +4,7 @@ use bevy::prelude::*;
 
 use cc_core::commands::{CommandSource, GameCommand};
 use cc_core::components::{
-    Building, Dead, Health, HeroIdentity, Owner, Position, Selected, UnitType,
+    Backdrop, Building, Dead, Health, HeroIdentity, Owner, Position, Selected, UnitType,
 };
 use cc_core::coords::GridPos;
 use cc_core::mission::{DialogueLine, MissionOutcome, TriggerAction, TriggerCondition};
@@ -15,12 +15,22 @@ use super::mutator_state::MutatorState;
 use super::state::{CampaignPhase, CampaignState, MissionResult, WaveOrder, count_hostile_units};
 use super::wave_spawner::WaveTracker;
 
+/// How dialogue lines are shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Manner {
+    /// One after the other, over the fight.
+    Talk,
+    /// One after the other, and the fight holds until they are over.
+    Scene,
+    /// All at once.
+    Burst,
+}
+
 /// Message: dialogue lines to display.
 #[derive(Message)]
 pub struct DialogueEvent {
     pub lines: Vec<DialogueLine>,
-    /// Hold the fight until these lines are over (`TriggerAction::Scene`).
-    pub hold: bool,
+    pub manner: Manner,
 }
 
 /// Message: a specific trigger has fired (for chaining).
@@ -55,9 +65,9 @@ pub struct Facts<'w, 's> {
         'w,
         's,
         (&'static Owner, &'static Position, Has<Selected>),
-        (With<UnitType>, Without<Dead>),
+        (With<UnitType>, Without<Dead>, Without<Backdrop>),
     >,
-    buildings: Query<'w, 's, &'static Position, (With<Building>, Without<Dead>)>,
+    buildings: Query<'w, 's, (&'static Position, &'static Health), (With<Building>, Without<Dead>)>,
     waves: Res<'w, WaveTracker>,
 }
 
@@ -70,6 +80,12 @@ impl Facts<'_, '_> {
 
 fn near(a: GridPos, b: GridPos, radius: i32) -> bool {
     (a.x - b.x).abs() <= radius && (a.y - b.y).abs() <= radius
+}
+
+/// Less than so many percent left. In whole numbers: a hundred times the
+/// health of a strong hero is more than `Fixed` holds.
+fn below(health: &Health, percentage: u32) -> bool {
+    health.current.to_num::<i64>() * 100 < health.max.to_num::<i64>() * i64::from(percentage)
 }
 
 /// System: evaluate all scripted triggers each tick during a mission.
@@ -172,14 +188,20 @@ impl ActionSink<'_> {
                 continue;
             }
             match action {
-                TriggerAction::ShowDialogue(indices) | TriggerAction::Scene(indices) => {
+                TriggerAction::ShowDialogue(indices)
+                | TriggerAction::Scene(indices)
+                | TriggerAction::Burst(indices) => {
                     let lines: Vec<DialogueLine> = indices
                         .iter()
                         .filter_map(|&idx| mission.dialogue.get(idx).cloned())
                         .collect();
                     if !lines.is_empty() {
-                        let hold = matches!(action, TriggerAction::Scene(_));
-                        self.dialogues.push(DialogueEvent { lines, hold });
+                        let manner = match action {
+                            TriggerAction::Scene(_) => Manner::Scene,
+                            TriggerAction::Burst(_) => Manner::Burst,
+                            _ => Manner::Talk,
+                        };
+                        self.dialogues.push(DialogueEvent { lines, manner });
                     }
                 }
                 TriggerAction::SpawnWave(wave_id) => {
@@ -193,6 +215,7 @@ impl ActionSink<'_> {
                         how: *how,
                     });
                 }
+                TriggerAction::CaveIn { from, to } => self.campaign.cave_ins.push((*from, *to)),
                 TriggerAction::CompleteObjective(obj_id) => {
                     self.objectives.push(obj_id.clone());
                 }
@@ -287,14 +310,7 @@ fn holds(condition: &TriggerCondition, campaign: &CampaignState, facts: &Facts) 
             .heroes
             .iter()
             .find(|(identity, ..)| identity.hero_id == *hero)
-            .is_some_and(|(_, _, health)| {
-                let hp_pct = if health.max > cc_core::math::Fixed::ZERO {
-                    (health.current * cc_core::math::Fixed::from_num(100)) / health.max
-                } else {
-                    cc_core::math::Fixed::ZERO
-                };
-                hp_pct < cc_core::math::Fixed::from_num(*percentage)
-            }),
+            .is_some_and(|(_, _, health)| below(health, *percentage)),
 
         TriggerCondition::PersistentFlag(flag) => campaign.persistent.has_flag(flag),
 
@@ -346,7 +362,11 @@ fn holds(condition: &TriggerCondition, campaign: &CampaignState, facts: &Facts) 
             campaign.counters.get(WORD_ORDERS).is_some_and(|n| *n > 0)
         }
         TriggerCondition::BuildingAt(tile) => {
-            facts.buildings.iter().any(|pos| pos.world.to_grid() == *tile)
+            facts.buildings.iter().any(|(pos, _)| pos.world.to_grid() == *tile)
+        }
+        TriggerCondition::BuildingHpBelow { at, percentage } => {
+            let there = facts.buildings.iter().find(|(pos, _)| pos.world.to_grid() == *at);
+            there.is_none_or(|(_, health)| below(health, *percentage))
         }
     }
 }
@@ -394,6 +414,16 @@ pub fn guide_system(facts: Facts, mut campaign: ResMut<CampaignState>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cc_core::math::Fixed;
+
+    /// Regression: a hundred times 400 is more than the number type holds, so
+    /// asking for the health of a strong hero stopped the game.
+    #[test]
+    fn a_strong_heros_health_can_be_asked_for() {
+        let hero = |current: i32| Health { current: Fixed::from_num(current), max: Fixed::from_num(500) };
+        assert!(below(&hero(200), 50));
+        assert!(!below(&hero(400), 50));
+    }
 
     #[test]
     fn at_tick_condition() {

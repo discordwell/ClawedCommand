@@ -30,6 +30,13 @@ impl BriefingTypewriter {
         if self.complete { all } else { all.min((self.shown_for * LETTERS_A_SECOND) as usize) }
     }
 
+    /// Show all of the text, as after a click.
+    #[cfg(test)]
+    pub fn read(&mut self) {
+        self.shown_for = 1.0;
+        self.complete = true;
+    }
+
     fn all_there(&self) -> bool {
         self.letters() == self.full_text.chars().count()
     }

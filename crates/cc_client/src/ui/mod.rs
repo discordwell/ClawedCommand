@@ -14,6 +14,7 @@ pub mod pause_menu;
 pub mod portraits;
 pub mod resource_bar;
 pub mod unit_panel;
+pub mod voices;
 pub mod world_map;
 
 // Agent-dependent UI modules — need cc_agent crate
@@ -48,6 +49,7 @@ impl Plugin for UiPlugin {
             .init_resource::<dialogue::PortraitHandles>()
             .init_resource::<dialogue::HeardLines>()
             .init_resource::<goals::GoalLine>()
+            .init_resource::<kit::Narrow>()
             .init_resource::<cc_sim::campaign::state::Talk>()
             .init_resource::<campaign_menu::AvailableMissions>()
             .init_resource::<pause_menu::PauseMenuOpen>()
@@ -110,6 +112,8 @@ impl Plugin for UiPlugin {
                 kit::shade_buttons,
                 dialogue::tell_the_simulation.after(dialogue::dialogue_event_reader),
                 dialogue::draw_dialogue.after(dialogue::dialogue_event_reader),
+                voices::hear_burst,
+                voices::babble,
                 goals::update_goals,
                 goals::show_title.after(goals::update_goals),
                 goals::point_the_arrow
@@ -117,6 +121,11 @@ impl Plugin for UiPlugin {
                     .after(crate::renderer::camera::camera_system),
                 goals::hide_idle_resource_bar,
                 crate::mission_view::update_sight_discs,
+                (
+                    crate::contact_view::draw_contacts,
+                    crate::contact_view::show_faded_contacts,
+                    crate::contact_view::draw_states,
+                ),
                 crate::mission_view::place_scenery,
                 (crate::mission_view::look_there, crate::mission_view::come_along)
                     .chain()

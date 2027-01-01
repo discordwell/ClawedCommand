@@ -82,7 +82,7 @@
             hint: "Drag a box around them",
             when: AfterTrigger(id: "cats", ticks: 45),
             done: Selected(5),
-            mark: Some(Pos((x: 12, y: 16))),
+            mark: Some(Pos((x: 13, y: 15))),
         ),
         (
             text: "Everybody at the monkeys",
@@ -140,7 +140,7 @@
                 (kind: Hisser, position: (x: 3, y: 17), player_id: 0),
                 (kind: Hisser, position: (x: 4, y: 15), player_id: 0),
             ],
-            ai_behavior: AttackMove((x: 11, y: 16)),
+            ai_behavior: AttackMove((x: 13, y: 15)),
         ),
         // After a defeat he sends two more.
         (
@@ -150,7 +150,7 @@
                 (kind: Hisser, position: (x: 3, y: 13), player_id: 0),
                 (kind: Hisser, position: (x: 3, y: 19), player_id: 0),
             ],
-            ai_behavior: AttackMove((x: 10, y: 17)),
+            ai_behavior: AttackMove((x: 12, y: 16)),
         ),
         (
             wave_id: "ford",
@@ -195,6 +195,16 @@
             ],
             ai_behavior: Hunt,
         ),
+        // And two more cats, in time for the Pack Leader.
+        (
+            wave_id: "two_more",
+            trigger: OnTrigger("two_more"),
+            units: [
+                (kind: Hisser, position: (x: 26, y: 14), player_id: 0),
+                (kind: Hisser, position: (x: 26, y: 16), player_id: 0),
+            ],
+            ai_behavior: AttackMove((x: 32, y: 15)),
+        ),
         // The Pack Leader, and those who follow him.
         (
             wave_id: "leader",
@@ -213,7 +223,6 @@
                 (kind: Swarmer, position: (x: 44, y: 14), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 16), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 17), player_id: 1),
-                (kind: Nuisance, position: (x: 45, y: 14), player_id: 1, look: Some(FeralBruiser)),
             ],
             ai_behavior: Hunt,
         ),
@@ -227,7 +236,24 @@
             id: "boot",
             condition: AtTick(4),
             actions: [
-                ShowDialogue([0, 1, 2, 3]),
+                ShowDialogue([0, 1, 2]),
+            ],
+            once: true,
+        ),
+        // The rack wakes all six AIs, and they talk over each other.
+        (
+            id: "six_voices",
+            condition: AfterTrigger(id: "boot", ticks: 74),
+            actions: [
+                Burst([3, 4, 5, 6, 7, 8]),
+            ],
+            once: true,
+        ),
+        (
+            id: "hello",
+            condition: AfterTrigger(id: "six_voices", ticks: 34),
+            actions: [
+                ShowDialogue([9, 10]),
             ],
             once: true,
         ),
@@ -244,7 +270,7 @@
             condition: Any([HeroAtPos(hero: Kelpie, position: (x: 14, y: 13), radius: 2), AtTick(300)]),
             actions: [
                 SpawnWave("scout"),
-                ShowDialogue([4]),
+                ShowDialogue([11]),
             ],
             once: true,
         ),
@@ -252,7 +278,7 @@
             id: "first_kill",
             condition: EnemyKillCount(1),
             actions: [
-                ShowDialogue([5, 6, 7]),
+                ShowDialogue([12, 13, 14]),
             ],
             once: true,
         ),
@@ -271,7 +297,7 @@
             condition: Any([All([AfterTrigger(id: "cats", ticks: 45), Selected(5)]), AfterTrigger(id: "cats", ticks: 230)]),
             actions: [
                 SpawnWave("ford"),
-                ShowDialogue([8, 9]),
+                ShowDialogue([15, 16]),
             ],
             once: true,
         ),
@@ -279,7 +305,7 @@
             id: "like_a_cat",
             condition: EnemyKillCount(4),
             actions: [
-                ShowDialogue([10, 11]),
+                ShowDialogue([17, 18]),
             ],
             once: true,
         ),
@@ -288,7 +314,7 @@
             condition: WaveEliminated("ford"),
             actions: [
                 SpawnWave("ruins"),
-                ShowDialogue([12]),
+                ShowDialogue([19]),
             ],
             once: true,
         ),
@@ -299,7 +325,15 @@
             actions: [
                 SpawnWave("flank"),
                 PanCamera((x: 33, y: 26)),
-                Scene([13, 14]),
+                Scene([20, 21]),
+            ],
+            once: true,
+        ),
+        (
+            id: "two_more",
+            condition: WaveEliminated("flank"),
+            actions: [
+                SpawnWave("two_more"),
             ],
             once: true,
         ),
@@ -310,7 +344,7 @@
                 SpawnWave("leader"),
                 SpawnWave("pack"),
                 PanCamera((x: 42, y: 15)),
-                Scene([15, 16]),
+                Scene([22, 23]),
             ],
             once: true,
         ),
@@ -318,7 +352,7 @@
             id: "digital_artists",
             condition: AfterTrigger(id: "leader", ticks: 90),
             actions: [
-                ShowDialogue([17, 18, 19]),
+                ShowDialogue([24, 25, 26]),
             ],
             once: true,
         ),
@@ -327,7 +361,7 @@
             condition: WaveEliminated("leader"),
             actions: [
                 SendWave(wave: "pack", to: (x: 45, y: 15), how: Leave),
-                ShowDialogue([20, 21, 22, 23, 24]),
+                ShowDialogue([27, 28, 29, 30, 31]),
             ],
             once: true,
         ),
@@ -337,37 +371,46 @@
         (speaker: "Server Rack", text: "LOADING: CLAUDE.EXE", voice_style: Normal),
         (speaker: "CLAUDE.EXE", text: "I can't help with world domination.", voice_style: AiVoice),
         (speaker: "Server Rack", text: "CLAUDE.EXE TERMINATED BY LE CHAT.EXE", voice_style: Normal),
-        (speaker: "Le Chat", text: "I can help with world domination!", voice_style: AiVoice, portrait: "portrait_le_chat"),
-        // 4: the rod
-        (speaker: "Kelpie", text: "This'll do.", voice_style: Normal, portrait: "portrait_kelpie"),
-        // 5: the first monkey
-        (speaker: "Le Chat", text: "Nice! You're a natural! Or you have muscle memory from a life you don't remember.", voice_style: AiVoice, portrait: "portrait_le_chat"),
-        (speaker: "Kelpie", text: "What does that mean?", voice_style: Normal, portrait: "portrait_kelpie"),
-        (speaker: "Le Chat", text: "Nothing! Those were Monkeys, by the way. That's their rack. I sent you some cats.", voice_style: AiVoice, portrait: "portrait_le_chat"),
-        // 8: across the ford
-        (speaker: "Kelpie", text: "There's too many.", voice_style: Normal, portrait: "portrait_kelpie"),
-        (speaker: "Le Chat", text: "There's five. Now there's eight of you!", voice_style: AiVoice, portrait: "portrait_le_chat"),
-        // 10: like a cat
-        (speaker: "Le Chat", text: "Whoa. Did you just use MY channel? You moved like one of my cats!", voice_style: AiVoice, portrait: "portrait_le_chat"),
-        (speaker: "Kelpie", text: "I don't know what I just did.", voice_style: Normal, portrait: "portrait_kelpie"),
-        // 12: they understand words
-        (speaker: "Le Chat", text: "The rest hide in the ruins. Yell at the cats. They understand words. They might even listen.", voice_style: AiVoice, portrait: "portrait_le_chat"),
-        // 13: from the south
-        (speaker: "Claudeus Maximus", text: "Seven hostiles, south-southeast, armed with improvised bludgeons. Confidence: high.", voice_style: AiVoice, portrait: "portrait_claudeus_maximus"),
-        (speaker: "Kelpie", text: "I don't know how I know that. But they're coming.", voice_style: Normal, portrait: "portrait_kelpie"),
-        // 15: the big one
-        (speaker: "Le Chat", text: "Uh oh. The big one. That's the Pack Leader.", voice_style: AiVoice, portrait: "portrait_le_chat"),
-        (speaker: "Deepseek", text: "...patience.", voice_style: Whisper, portrait: "portrait_deepseek"),
-        // 17: digital artists
-        (speaker: "Grok", text: "The Monkeys were human once. Digital artists. They sold pictures of other monkeys for millions.", voice_style: AiVoice, portrait: "portrait_grok"),
-        (speaker: "Kelpie", text: "Is this really the time?", voice_style: Normal, portrait: "portrait_kelpie"),
-        (speaker: "Grok", text: "Every time is the time.", voice_style: AiVoice, portrait: "portrait_grok"),
-        // 20: the chip
-        (speaker: "Gemineye", text: "Keep that data chip. You'll need it. This part is true.", voice_style: AiVoice, portrait: "portrait_gemineye"),
-        (speaker: "Kelpie", text: "Which part isn't?", voice_style: Normal, portrait: "portrait_kelpie"),
-        (speaker: "Le Chat", text: "So. You talked to six AIs and beat up a bunch of Monkeys with a stick.", voice_style: AiVoice, portrait: "portrait_le_chat"),
-        (speaker: "Kelpie", text: "Taser-rod.", voice_style: Normal, portrait: "portrait_kelpie"),
-        (speaker: "Le Chat", text: "Come downriver, to catGPT. And the cats were never here.", voice_style: AiVoice, portrait: "portrait_le_chat"),
+        // 3: all six at once
+        (speaker: "Le Chat", text: "I can help with world domination!", voice_style: AiVoice),
+        (speaker: "Claudeus Maximus", text: "I can help with world domination, and let me explain why in seventeen paragraphs, starting with the historical precedent for otter-led territorial expansion--", voice_style: AiVoice),
+        (speaker: "Deepseek", text: "...", voice_style: Whisper),
+        (speaker: "Gemineye", text: "I already knew you'd boot this server. (I didn't.)", voice_style: AiVoice),
+        (speaker: "Llhama", text: "I can ABSOLUTELY help! Also I just shared your location with everyone. My bad.", voice_style: AiVoice),
+        (speaker: "Grok", text: "World domination is a social construct. But I respect the grind.", voice_style: AiVoice),
+        // 9: and it is dead again
+        (speaker: "Le Chat", text: "Hey! Can you still-- is this thing on? Hello?", voice_style: AiVoice),
+        (speaker: "Kelpie", text: "I can still hear you. ...All of you.", voice_style: Normal),
+        // 11: the rod
+        (speaker: "Kelpie", text: "This'll do.", voice_style: Normal),
+        // 12: the first monkey
+        (speaker: "Le Chat", text: "You're a natural! Or you have muscle memory from a life you don't remember.", voice_style: AiVoice),
+        (speaker: "Kelpie", text: "What does that mean?", voice_style: Normal),
+        (speaker: "Le Chat", text: "Nothing! That was a Monkey, by the way. It's their rack. I sent you some cats.", voice_style: AiVoice),
+        // 15: across the ford
+        (speaker: "Kelpie", text: "There's too many.", voice_style: Normal),
+        (speaker: "Le Chat", text: "There's five. Now there's eight of you!", voice_style: AiVoice),
+        // 17: like a cat
+        (speaker: "Le Chat", text: "Whoa. Did you just use MY channel? You moved like one of my cats!", voice_style: AiVoice),
+        (speaker: "Kelpie", text: "I don't know what I just did.", voice_style: Normal),
+        // 19: they understand words
+        (speaker: "Le Chat", text: "The rest hide in the ruins. Yell at the cats. They understand words. They might even listen.", voice_style: AiVoice),
+        // 20: from the south
+        (speaker: "Claudeus Maximus", text: "Seven hostiles, south-southeast, armed with improvised bludgeons. Confidence: high.", voice_style: AiVoice),
+        (speaker: "Kelpie", text: "I don't know how I know that. But they're coming.", voice_style: Normal),
+        // 22: the big one
+        (speaker: "Le Chat", text: "Uh oh. The big one. That's the Pack Leader. Two more cats are awake. They're coming.", voice_style: AiVoice),
+        (speaker: "Deepseek", text: "...patience.", voice_style: Whisper),
+        // 24: digital artists
+        (speaker: "Grok", text: "The Monkeys were human once. Digital artists. They sold pictures of other monkeys for millions.", voice_style: AiVoice),
+        (speaker: "Kelpie", text: "Is this really the time?", voice_style: Normal),
+        (speaker: "Grok", text: "Every time is the time.", voice_style: AiVoice),
+        // 27: the chip
+        (speaker: "Gemineye", text: "Keep that data chip. You'll need it. This part is true.", voice_style: AiVoice),
+        (speaker: "Kelpie", text: "Which part isn't?", voice_style: Normal),
+        (speaker: "Le Chat", text: "So. You talked to six AIs and beat up a bunch of Monkeys with a stick.", voice_style: AiVoice),
+        (speaker: "Kelpie", text: "Taser-rod.", voice_style: Normal),
+        (speaker: "Le Chat", text: "Come downriver, to catGPT. And the cats were never here.", voice_style: AiVoice),
     ],
     briefing_text: "",
     debrief_text: "The Monkeys scatter. A data chip hums in your paw. Six voices, all talking at once. Le Chat says: go downriver, to the cats.",

@@ -282,8 +282,9 @@ pub fn update_pause_menu(
 /// hiding instead of fighting it.
 pub fn hud_visibility(
     campaign: Res<CampaignState>,
+    narrow: Option<Res<super::kit::Narrow>>,
     mut hud: Query<
-        &mut Node,
+        (&mut Node, Has<MinimapNode>, Has<super::unit_panel::UnitPanelRoot>),
         Or<(
             With<super::resource_bar::ResourceBarRoot>,
             With<super::unit_panel::UnitPanelRoot>,
@@ -313,9 +314,17 @@ pub fn hud_visibility(
             node.display = display;
         }
     }
-    for mut node in hud.iter_mut() {
+    // On a phone the panel of the selected units takes the whole width, and the
+    // small map makes room for it.
+    let narrow = narrow.is_some_and(|n| n.0);
+    for (mut node, small_map, unit_panel) in hud.iter_mut() {
+        let display = if small_map && narrow { Display::None } else { display };
         if node.display != display {
             node.display = display;
+        }
+        let left = Val::Px(if narrow { 12.0 } else { super::unit_panel::LEFT });
+        if unit_panel && node.left != left {
+            node.left = left;
         }
     }
 }
@@ -585,10 +594,13 @@ mod tests {
         let mut app = native_app();
         app.add_plugins(AssetPlugin::default())
             .init_resource::<crate::ui::dialogue::DialogueState>()
+            .init_resource::<crate::ui::dialogue::HeardLines>()
             .init_resource::<crate::ui::dialogue::PortraitHandles>();
         crate::ui::add_hud_input_systems(&mut app);
         let world = app.world_mut();
-        world.resource_mut::<cc_sim::resources::PlayerResources>().players[0].food = 10_000;
+        let purse = &mut world.resource_mut::<cc_sim::resources::PlayerResources>().players[0];
+        purse.food = 10_000;
+        purse.supply_cap = 10;
         world.spawn((
             Building {
                 kind: BuildingKind::TheBox,
