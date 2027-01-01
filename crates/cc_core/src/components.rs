@@ -1236,6 +1236,11 @@ pub struct Downed {
     pub help_needed: u32,
 }
 
+/// Only there to be seen (`WaveAiBehavior::Backdrop`).
+#[derive(Debug, Clone, Copy)]
+#[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]
+pub struct Backdrop;
+
 /// Goes at the pace of its group (tiles a tick) until the fight begins or the
 /// way is done.
 #[derive(Debug, Clone, Copy, PartialEq)]

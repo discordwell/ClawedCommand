@@ -19,7 +19,7 @@ use cc_core::mutator::{DreamSceneType, MissionMutator};
 use cc_core::strait::*;
 use cc_core::terrain::TerrainType;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
-use cc_sim::campaign::triggers::DialogueEvent;
+use cc_sim::campaign::triggers::{DialogueEvent, Manner};
 use cc_sim::strait_sim::*;
 
 pub use cc_sim::strait_sim::StraitState;
@@ -1030,7 +1030,7 @@ fn strait_prelude_dialogue(
         *flag = true;
         let lines: Vec<_> = idx.iter().filter_map(|&i| mission.dialogue.get(i).cloned()).collect();
         if !lines.is_empty() {
-            writer.write(DialogueEvent { lines, hold: false });
+            writer.write(DialogueEvent { lines, manner: Manner::Talk });
         }
     };
     let lost = state.allies_lost;
@@ -1211,6 +1211,8 @@ mod tests {
         app.world_mut().spawn(Camera2d);
         enter(&mut app, mission(include_str!("../../../assets/campaign/dream_strait.ron")));
         app.world_mut().resource_mut::<CampaignState>().phase = CampaignPhase::Briefing;
+        // Read to the end; the first Enter would only show all of the text.
+        app.world_mut().resource_mut::<crate::ui::briefing::BriefingTypewriter>().read();
         app.update();
 
         let press_enter = |app: &mut App| {

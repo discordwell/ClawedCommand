@@ -49,6 +49,11 @@
             "############################################",
         ],
     ),
+    places: [
+        (name: "the North Pond", also: ["north pond", "first pond"], at: (x: 16, y: 8)),
+        (name: "the East Pond", also: ["east pond"], at: (x: 28, y: 19)),
+        (name: "Lily Pond", also: ["lily pond", "lily", "south pond"], at: (x: 16, y: 29)),
+    ],
     player_setup: (
         heroes: [
             (hero_id: Kelpie, position: (x: 8, y: 19), mission_critical: true),
@@ -211,7 +216,7 @@
             units: [
                 (kind: WarrenMarshal, position: (x: 33, y: 33), player_id: 1),
             ],
-            ai_behavior: Raid((x: 15, y: 29)),
+            ai_behavior: Raid((x: 12, y: 30)),
         ),
         // What Felix can spare, as picked.
         (
@@ -460,36 +465,36 @@
     ],
     dialogue: [
         // 0: opening
-        (speaker: "Patches", text: "Three ponds. North, East and Lily. They always hit where we are not.", voice_style: Normal, portrait: "portrait_patches"),
-        (speaker: "Kelpie", text: "Then we don't split. We pick a pond and react.", voice_style: Normal, portrait: "portrait_kelpie"),
-        (speaker: "Le Chat", text: "My money is on North! My accuracy rate is... a number. Definitely a number.", voice_style: AiVoice, portrait: "portrait_le_chat"),
+        (speaker: "Patches", text: "Three ponds. North, East and Lily. They always hit where we are not.", voice_style: Normal),
+        (speaker: "Kelpie", text: "Then we don't split. We pick a pond and react.", voice_style: Normal),
+        (speaker: "Le Chat", text: "My money is on North! My accuracy rate is... a number. Definitely a number.", voice_style: AiVoice),
         // 3: first raid
-        (speaker: "Le Chat", text: "Seven Swarmers! Fast little mice with sharp things. This is exciting! Well, exciting for me.", voice_style: AiVoice, portrait: "portrait_le_chat"),
+        (speaker: "Le Chat", text: "Seven Swarmers! Fast little mice with sharp things. This is exciting! Well, exciting for me.", voice_style: AiVoice),
         // 4: good at this
-        (speaker: "Kelpie", text: "You're good at this.", voice_style: Normal, portrait: "portrait_kelpie"),
-        (speaker: "Patches", text: "I've been doing this alone for weeks. Don't mistake desperation for skill.", voice_style: Normal, portrait: "portrait_patches"),
+        (speaker: "Kelpie", text: "You're good at this.", voice_style: Normal),
+        (speaker: "Patches", text: "I've been doing this alone for weeks. Don't mistake desperation for skill.", voice_style: Normal),
         // 6: overheard
-        (speaker: "Claudeus Maximus", text: "--raid timing adjusted. East and Lily, simultaneously, confidence 97%--", voice_style: AiVoice, portrait: "portrait_claudeus_maximus"),
-        (speaker: "Kelpie", text: "They'll hit East and Lily. Both at once.", voice_style: Normal, portrait: "portrait_kelpie"),
-        (speaker: "Patches", text: "How do you know that?", voice_style: Normal, portrait: "portrait_patches"),
-        (speaker: "Kelpie", text: "...a hunch.", voice_style: Normal, portrait: "portrait_kelpie"),
+        (speaker: "Claudeus Maximus", text: "--raid timing adjusted. East and Lily, simultaneously, confidence 97%--", voice_style: AiVoice),
+        (speaker: "Kelpie", text: "They'll hit East and Lily. Both at once.", voice_style: Normal),
+        (speaker: "Patches", text: "How do you know that?", voice_style: Normal),
+        (speaker: "Kelpie", text: "...a hunch.", voice_style: Normal),
         // 10: still has fur
-        (speaker: "Kelpie", text: "How badly are you holding?", voice_style: Normal, portrait: "portrait_kelpie"),
-        (speaker: "Patches", text: "Definitions vary. I still have fur, if that is what you are asking.", voice_style: Normal, portrait: "portrait_patches"),
+        (speaker: "Kelpie", text: "How badly are you holding?", voice_style: Normal),
+        (speaker: "Patches", text: "Definitions vary. I still have fur, if that is what you are asking.", voice_style: Normal),
         // 12: a hunch
-        (speaker: "Patches", text: "Both ponds, right on time. I'm a spy. I know what a real hunch looks like.", voice_style: Normal, portrait: "portrait_patches"),
-        (speaker: "Le Chat", text: "I'm filing a positive performance review for everyone. Especially me.", voice_style: AiVoice, portrait: "portrait_le_chat"),
+        (speaker: "Patches", text: "Both ponds, right on time. I'm a spy. I know what a real hunch looks like.", voice_style: Normal),
+        (speaker: "Le Chat", text: "I'm filing a positive performance review for everyone. Especially me.", voice_style: AiVoice),
         // 14: the push
-        (speaker: "Le Chat", text: "Uh. Kelpie? All three ponds. At once. In formation. Mice don't DO formation unless--", voice_style: AiVoice, portrait: "portrait_le_chat"),
-        (speaker: "Patches", text: "Unless a Warren Marshal leads them. At Lily.", voice_style: Normal, portrait: "portrait_patches"),
-        (speaker: "Kelpie", text: "North is a feint. Get the Marshal.", voice_style: Normal, portrait: "portrait_kelpie"),
+        (speaker: "Le Chat", text: "Uh. Kelpie? All three ponds. At once. In formation. Mice don't DO formation unless--", voice_style: AiVoice),
+        (speaker: "Patches", text: "Unless a Warren Marshal leads them. At Lily.", voice_style: Normal),
+        (speaker: "Kelpie", text: "North is a feint. Get the Marshal.", voice_style: Normal),
         // 17: scatter
-        (speaker: "Le Chat", text: "The Marshal is down! They have no idea what to do! I know the feeling!", voice_style: AiVoice, portrait: "portrait_le_chat"),
+        (speaker: "Le Chat", text: "The Marshal is down! They have no idea what to do! I know the feeling!", voice_style: AiVoice),
         // 18: held
-        (speaker: "Le Chat", text: "All of them are running! Felix is going to be SO pleased. Well. Felix does not do pleased.", voice_style: AiVoice, portrait: "portrait_le_chat"),
-        (speaker: "Felix Nine", text: "Ponds held. Casualties?", voice_style: Normal, portrait: "portrait_felix_nine"),
-        (speaker: "Kelpie", text: "Patches got scratched.", voice_style: Normal, portrait: "portrait_kelpie"),
-        (speaker: "Felix Nine", text: "Patches always gets scratched. Good work, otter.", voice_style: Normal, portrait: "portrait_felix_nine"),
+        (speaker: "Le Chat", text: "All of them are running! Felix is going to be SO pleased. Well. Felix does not do pleased.", voice_style: AiVoice),
+        (speaker: "Felix Nine", text: "Ponds held. Casualties?", voice_style: Normal),
+        (speaker: "Kelpie", text: "Patches got scratched.", voice_style: Normal),
+        (speaker: "Felix Nine", text: "Patches always gets scratched. Good work, otter.", voice_style: Normal),
     ],
     briefing_text: "Three fish ponds feed the cats. The Clawed raid them: mice, in numbers. Hold the ponds, and Felix lets you stay.",
     debrief_text: "The ponds are safe. Fish return to the surface. Felix does a slightly less disapproving version of his normal face.",

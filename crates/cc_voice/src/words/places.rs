@@ -55,6 +55,7 @@ pub struct Place {
 /// A name a mission gives to a spot.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NamedSpot {
+    /// As a sentence says it: "the East Pond", "Lily Pond".
     pub name: String,
     pub also: Vec<String>,
     pub at: GridPos,
@@ -144,15 +145,15 @@ pub fn find_places(map: &GameMap, named: &[NamedSpot]) -> Vec<Place> {
                 tiles: vec![spot.at],
             },
         };
-        place.name = with_the(&spot.name);
+        place.name = spot.name.clone();
+        // The mission knows better than the shape where the middle is.
+        if map.is_passable(spot.at) {
+            place.center = spot.at;
+        }
         place.called = called;
         places.insert(0, place);
     }
     places
-}
-
-fn with_the(name: &str) -> String {
-    if name.to_lowercase().starts_with("the ") { name.into() } else { format!("the {name}") }
 }
 
 fn water_kind(tiles: &[GridPos]) -> PlaceKind {

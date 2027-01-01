@@ -4,7 +4,7 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use cc_core::components::{Dead, HeroIdentity, Owner, Position, UnitType};
+use cc_core::components::{Backdrop, Dead, HeroIdentity, Owner, Position, UnitType};
 use cc_core::coords::GridPos;
 use cc_core::hero::hero_data;
 use cc_core::mission::{Errand, MissionDefinition, ObjectiveCondition, Who};
@@ -390,7 +390,7 @@ pub fn mission_objective_system(
     mut victory_writer: MessageWriter<MissionVictoryEvent>,
     mut fail_writer: MessageWriter<MissionFailedEvent>,
     heroes: Query<(&HeroIdentity, &Owner, Has<Dead>, Option<&Position>)>,
-    enemies: Query<(&Owner, Has<Dead>), With<UnitType>>,
+    enemies: Query<(&Owner, Has<Dead>), (With<UnitType>, Without<Backdrop>)>,
     wave_tracker: Res<super::wave_spawner::WaveTracker>,
     talk: Option<Res<Talk>>,
 ) {

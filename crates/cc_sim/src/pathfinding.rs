@@ -64,6 +64,7 @@ fn search(
         return Some(vec![to]);
     }
 
+    let in_rock = !map.is_passable_for(from, faction);
     let mut open = BinaryHeap::new();
     let mut closed: HashSet<GridPos> = HashSet::new();
     let mut came_from: HashMap<GridPos, GridPos> = HashMap::new();
@@ -87,8 +88,9 @@ fn search(
         let current_g = g_score[&current.pos];
 
         for neighbor in map.neighbors_for_faction(current.pos, faction) {
-            // Elevation check: must be able to move between elevation levels
-            if !map.can_move_between(current.pos, neighbor) {
+            // Elevation check: must be able to move between elevation levels.
+            // Who stopped while cutting a corner of the rock may step off it.
+            if !map.can_move_between(current.pos, neighbor) && !(in_rock && current.pos == from) {
                 continue;
             }
 

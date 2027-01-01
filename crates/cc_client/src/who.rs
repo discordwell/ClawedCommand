@@ -48,7 +48,16 @@ impl Who {
 
     /// Marked with a star over its head: one of a kind, worth protecting or worth hunting.
     pub fn is_leader(self) -> bool {
-        matches!(self, Who::Hero(_) | Who::Feral(Feral::PackLeader))
+        matches!(self, Who::Hero(_) | Who::Feral(Feral::PackLeader)) && !self.is_person()
+    }
+
+    /// The people of the dreams and the city. They fight nobody, so they get no
+    /// ring, no star and no bar.
+    pub fn is_person(self) -> bool {
+        matches!(
+            self,
+            Who::Hero(HeroId::KellFisher | HeroId::RexHarmon | HeroId::Lorraine)
+        )
     }
 
     /// Drawn above its shadow.

@@ -1,9 +1,9 @@
 //! Shapes of units in one colour: an outline behind the unit under the
-//! pointer, a white flash over one that is hit, a red blink on one that is to
-//! be attacked. The shape is the unit's own picture, grown a little and
+//! pointer, one in the colour of its side behind a unit in a crowd, a white
+//! flash over one that is hit, a red blink on one that is to be attacked. The shape is the unit's own picture, grown a little and
 //! filled; it is made the first time a picture needs it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::visibility::VisibilitySystems;
@@ -12,11 +12,13 @@ use bevy::sprite::Anchor;
 use bevy::transform::TransformSystems;
 
 use crate::input::pick::Hovered;
+use crate::renderer::crowd::Elbow;
 use crate::renderer::hits::UnitHit;
 use crate::renderer::mips::{LEVELS, add_mips};
-use crate::renderer::selection::{Side, side_color};
+use crate::renderer::selection::{Side, side_color, side_of};
 use crate::renderer::zoom_lod;
 use crate::setup::{BuildingMesh, UnitMesh};
+use cc_core::components::{Dead, Owner};
 
 /// How far a shape reaches beyond its picture, in picture pixels.
 const GROW: i32 = 4;
@@ -94,6 +96,8 @@ enum GlowKind {
     Blink,
     /// Around the unit under the pointer, for as long as it is there.
     Hover,
+    /// Around a unit whose ring others stand on, in the colour of its side.
+    Crowd,
 }
 
 const FLASH_SECS: f32 = 0.09;
@@ -103,19 +107,22 @@ const BLINK_SECS: f32 = 0.42;
 
 impl GlowKind {
     /// Colour and depth against the unit at an age, or `None` when over.
-    fn look(self, age: f32, hovered: Option<Side>) -> Option<(Color, f32)> {
+    fn look(self, age: f32, hovered: Option<Side>, crowd: Option<(Side, f32)>) -> Option<(Color, f32)> {
         match self {
             GlowKind::Flash => (age < FLASH_REST).then(|| {
                 let left = (1.0 - age / FLASH_SECS).max(0.0);
-                (Color::srgba(1.0, 1.0, 1.0, 0.9 * left), 0.001)
+                (Color::srgba(1.0, 1.0, 1.0, 0.7 * left), 0.001)
             }),
             GlowKind::Blink => (age < BLINK_SECS).then(|| {
                 let on = (age / BLINK_SECS * std::f32::consts::TAU * 2.0).cos() * 0.5 + 0.5;
                 (side_color(Side::Enemy).with_alpha(0.75 * on), 0.001)
             }),
             GlowKind::Hover => {
-                hovered.map(|side| (side_color(side).mix(&Color::WHITE, 0.25), -0.001))
+                hovered.map(|side| (side_color(side).mix(&Color::WHITE, 0.45), -0.001))
             }
+            GlowKind::Crowd => crowd
+                .filter(|(_, tight)| *tight > 0.04)
+                .map(|(side, tight)| (side_color(side).with_alpha(0.85 * tight), -0.0015)),
         }
     }
 }
@@ -146,6 +153,7 @@ impl Plugin for HighlightPlugin {
                 (
                     flash_when_hit.run_if(zoom_lod::is_tactical),
                     outline_hovered.run_if(resource_changed::<Hovered>),
+                    outline_crowded.run_if(zoom_lod::is_tactical),
                 ),
             )
             .add_systems(
@@ -179,6 +187,24 @@ fn outline_hovered(mut commands: Commands, hovered: Res<Hovered>, glows: Query<(
     }
 }
 
+/// Give those in a crowd their outline. It ends by itself when they have room.
+fn outline_crowded(
+    mut commands: Commands,
+    units: Query<(Entity, &Elbow), Without<Dead>>,
+    glows: Query<&Glow>,
+) {
+    let have: HashSet<Entity> = glows
+        .iter()
+        .filter(|g| g.kind == GlowKind::Crowd)
+        .map(|g| g.on)
+        .collect();
+    for (unit, elbow) in units.iter() {
+        if elbow.tight > 0.1 && !have.contains(&unit) {
+            commands.spawn(glow(unit, GlowKind::Crowd));
+        }
+    }
+}
+
 /// Fit every glow to what its unit looks like in this frame.
 fn lay_glows(
     mut commands: Commands,
@@ -187,7 +213,11 @@ fn lay_glows(
     mut shapes: ResMut<Shapes>,
     mut images: ResMut<Assets<Image>>,
     figures: Query<
-        (&Sprite, &Anchor, &Transform, &InheritedVisibility),
+        (
+            (&Sprite, &Anchor, &Transform, &InheritedVisibility),
+            Option<(&Owner, &Elbow)>,
+            Has<Dead>,
+        ),
         (Or<(With<UnitMesh>, With<BuildingMesh>)>, Without<Glow>),
     >,
     mut glows: Query<(
@@ -203,10 +233,14 @@ fn lay_glows(
         glows.iter_mut()
     {
         let side = hovered.0.filter(|t| t.entity == glow.on).map(|t| t.side);
-        let look = glow.kind.look(glow.age, side);
+        let figure = figures.get(glow.on).ok();
+        let crowd = figure.and_then(|(_, stand, dead)| {
+            let (owner, elbow) = stand.filter(|_| !dead)?;
+            Some((side_of(owner), elbow.tight))
+        });
+        let look = glow.kind.look(glow.age, side, crowd);
         glow.age += time.delta_secs();
-        let (Some((color, depth)), Ok((figure, foot, at, seen))) = (look, figures.get(glow.on))
-        else {
+        let (Some((color, depth)), Some(((figure, foot, at, seen), ..))) = (look, figure) else {
             commands.entity(entity).despawn();
             continue;
         };

@@ -4,7 +4,7 @@ use bevy::prelude::*;
 
 use cc_core::commands::{CommandSource, GameCommand};
 use cc_core::components::{
-    Building, Dead, Health, HeroIdentity, Owner, Position, Selected, UnitType,
+    Backdrop, Building, Dead, Health, HeroIdentity, Owner, Position, Selected, UnitType,
 };
 use cc_core::coords::GridPos;
 use cc_core::mission::{DialogueLine, MissionOutcome, TriggerAction, TriggerCondition};
@@ -12,15 +12,27 @@ use cc_core::mission::{DialogueLine, MissionOutcome, TriggerAction, TriggerCondi
 use crate::resources::{CommandQueue, QueuedCommand, SimClock};
 
 use super::mutator_state::MutatorState;
-use super::state::{CampaignPhase, CampaignState, MissionResult, WaveOrder, count_hostile_units};
+use super::state::{
+    CampaignPhase, CampaignState, MissionResult, Talk, WaveOrder, count_hostile_units,
+};
 use super::wave_spawner::WaveTracker;
+
+/// How dialogue lines are shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Manner {
+    /// One after the other, over the fight.
+    Talk,
+    /// One after the other, and the fight holds until they are over.
+    Scene,
+    /// All at once.
+    Burst,
+}
 
 /// Message: dialogue lines to display.
 #[derive(Message)]
 pub struct DialogueEvent {
     pub lines: Vec<DialogueLine>,
-    /// Hold the fight until these lines are over (`TriggerAction::Scene`).
-    pub hold: bool,
+    pub manner: Manner,
 }
 
 /// Message: a specific trigger has fired (for chaining).
@@ -55,7 +67,7 @@ pub struct Facts<'w, 's> {
         'w,
         's,
         (&'static Owner, &'static Position, Has<Selected>),
-        (With<UnitType>, Without<Dead>),
+        (With<UnitType>, Without<Dead>, Without<Backdrop>),
     >,
     buildings: Query<'w, 's, (&'static Position, &'static Health), (With<Building>, Without<Dead>)>,
     waves: Res<'w, WaveTracker>,
@@ -89,6 +101,7 @@ pub fn trigger_check_system(
     mut objective_writer: MessageWriter<ObjectiveCompleteEvent>,
     // Optional so sim-only worlds without a client runner still tick.
     mut script_writer: Option<ResMut<Messages<ScriptEffectEvent>>>,
+    mut talk: Option<ResMut<Talk>>,
 ) {
     if campaign.phase != CampaignPhase::InMission {
         return;
@@ -133,6 +146,12 @@ pub fn trigger_check_system(
             forward,
             ..
         } = sink;
+        // Hold from this tick on, not from when the screen has caught up.
+        let holds = dialogues.iter().any(|d| d.manner == Manner::Scene)
+            || forward.iter().any(|a| matches!(a, TriggerAction::Choice { .. }));
+        if let Some(talk) = talk.as_mut().filter(|_| holds) {
+            talk.holds = true;
+        }
         for event in dialogues {
             dialogue_writer.write(event);
         }
@@ -178,14 +197,20 @@ impl ActionSink<'_> {
                 continue;
             }
             match action {
-                TriggerAction::ShowDialogue(indices) | TriggerAction::Scene(indices) => {
+                TriggerAction::ShowDialogue(indices)
+                | TriggerAction::Scene(indices)
+                | TriggerAction::Burst(indices) => {
                     let lines: Vec<DialogueLine> = indices
                         .iter()
                         .filter_map(|&idx| mission.dialogue.get(idx).cloned())
                         .collect();
                     if !lines.is_empty() {
-                        let hold = matches!(action, TriggerAction::Scene(_));
-                        self.dialogues.push(DialogueEvent { lines, hold });
+                        let manner = match action {
+                            TriggerAction::Scene(_) => Manner::Scene,
+                            TriggerAction::Burst(_) => Manner::Burst,
+                            _ => Manner::Talk,
+                        };
+                        self.dialogues.push(DialogueEvent { lines, manner });
                     }
                 }
                 TriggerAction::SpawnWave(wave_id) => {
@@ -359,7 +384,7 @@ fn holds(condition: &TriggerCondition, campaign: &CampaignState, facts: &Facts) 
 }
 
 /// The mission counter of orders given in words, spoken or typed.
-const WORD_ORDERS: &str = "orders.words";
+pub const WORD_ORDERS: &str = "orders.words";
 
 /// System: count orders given in words before the command system takes them.
 pub fn word_order_system(queue: Res<CommandQueue>, mut campaign: ResMut<CampaignState>) {

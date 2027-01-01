@@ -8,9 +8,10 @@ use std::collections::VecDeque;
 
 use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::{
-    AttackMoveTarget, AttackStats, AttackTarget, Building, ChasingTarget, Dead, Downed, Gathering,
-    GroupPace, Health, HeroIdentity, HoldPosition, MoveTarget, MovementSpeed, OutOfReach, Owner, Path,
-    PatrolWaypoints, Position, StatModifiers, StationaryTimer, UnitKind, UnitType, WaveMember,
+    AttackMoveTarget, AttackStats, AttackTarget, Backdrop, Building, ChasingTarget, Dead, Downed,
+    Gathering, GroupPace, Health, HeroIdentity, HoldPosition, MoveTarget, MovementSpeed, OutOfReach,
+    Owner, Path, PatrolWaypoints, Position, StatModifiers, StationaryTimer, UnitKind, UnitType,
+    WaveMember,
 };
 use cc_core::coords::{GridPos, WorldPos};
 use cc_core::map::GameMap;
@@ -22,12 +23,13 @@ use crate::pathfinding;
 use crate::resources::{CommandQueue, MapResource, SimClock};
 
 use super::contacts::Unproven;
-use super::sides::Bystander;
 use super::state::CampaignState;
 use super::wave_spawner::WaveTracker;
 
 /// An idle unit goes for enemies this near (tiles).
 const GUARD_RADIUS: i32 = 6;
+/// But no further than so many steps.
+const LONGEST_DETOUR: usize = 16;
 /// Units nearer to each other than this (tiles) step apart, by at most `STEP`
 /// a tick.
 const ELBOW_ROOM: f32 = 0.75;
@@ -102,7 +104,7 @@ pub fn dig_in_system(
             With<UnitType>,
             Without<Dead>,
             Without<Downed>,
-            Without<Bystander>,
+            Without<Backdrop>,
         ),
     >,
 ) {
@@ -175,12 +177,18 @@ pub fn fight_back_system(
             Without<Lookout>,
             Without<Downed>,
             Without<Leaving>,
-            Without<Bystander>,
+            Without<Backdrop>,
         ),
     >,
     others: Query<
         (&Position, &Owner, Option<&Unproven>, Has<AttackTarget>),
-        (With<UnitType>, Without<Dead>, Without<Lookout>, Without<Downed>, Without<Bystander>),
+        (
+            With<UnitType>,
+            Without<Dead>,
+            Without<Lookout>,
+            Without<Downed>,
+            Without<Backdrop>,
+        ),
     >,
 ) {
     for (unit, pos, owner, fighting, patrols, moving, dug_in) in idle.iter() {
@@ -201,7 +209,14 @@ pub fn fight_back_system(
             .min_by_key(|(d, _)| *d);
         match nearest {
             Some((_, at)) => {
-                send(&mut commands, &map.map, unit, pos.world.to_grid(), at, owner.player_id, true);
+                // Not through a hedge, and not all around the mountain.
+                let (from, faction) = (pos.world.to_grid(), FactionId::for_player(owner.player_id));
+                let way = pathfinding::find_path(&map.map, from, at, faction);
+                if way.is_some_and(|w| w.len() <= LONGEST_DETOUR) {
+                    send(&mut commands, &map.map, unit, from, at, owner.player_id, true);
+                } else if map.map.is_passable_for(at, faction) && map.map.is_passable_for(from, faction) {
+                    commands.entity(unit).insert(OutOfReach { ticks: 30 });
+                }
             }
             // There. Without this it would stay on the attack for ever and run
             // off after things far away.
@@ -247,7 +262,12 @@ pub fn hunt_system(
     >,
     prey: Query<
         (&Position, &Owner),
-        (Or<(With<UnitType>, With<Building>)>, Without<Dead>, Without<Downed>, Without<Bystander>),
+        (
+            Or<(With<UnitType>, With<Building>)>,
+            Without<Dead>,
+            Without<Downed>,
+            Without<Backdrop>,
+        ),
     >,
 ) {
     for (unit, pos, owner) in hunters.iter() {
@@ -364,7 +384,13 @@ pub fn spread_orders_system(
     targets: Query<(&Position, &Health)>,
 ) {
     let entity = |id: &EntityId| Entity::from_bits(id.0);
-    for order in std::mem::take(&mut queue.commands) {
+    for mut order in std::mem::take(&mut queue.commands) {
+        if let GameCommand::Move { target, .. } | GameCommand::AttackMove { target, .. } =
+            &mut order.command
+        {
+            let walker = FactionId::for_player(order.player_id.unwrap_or(0));
+            *target = open_tile_near(&map.map, *target, walker);
+        }
         let Some(ids) = order.command.unit_ids().cloned() else {
             queue.commands.push(order);
             continue;
@@ -541,6 +567,21 @@ pub fn hero_gets_up_system(
         }
         commands.entity(hero).remove::<(Downed, StatModifiers)>();
     }
+}
+
+/// Where a click on rock or deep water sends somebody: the nearest tile one can
+/// stand on. Without it such a click does nothing at all.
+fn open_tile_near(map: &GameMap, at: GridPos, walker: FactionId) -> GridPos {
+    if map.is_passable_for(at, walker) {
+        return at;
+    }
+    let reach = -5..=5;
+    reach
+        .clone()
+        .flat_map(|dy| reach.clone().map(move |dx| GridPos::new(at.x + dx, at.y + dy)))
+        .filter(|tile| map.is_passable_for(*tile, walker))
+        .min_by_key(|tile| (tile.x - at.x).pow(2) + (tile.y - at.y).pow(2))
+        .unwrap_or(at)
 }
 
 /// `n` tiles one can walk to from `middle`, nearest first. Where there are too

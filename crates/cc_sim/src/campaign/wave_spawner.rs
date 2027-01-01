@@ -18,7 +18,6 @@ use crate::resources::{MapResource, PlayerResources, SimClock};
 use super::barriers::Bars;
 use super::contacts;
 use super::instincts::{self, Hunting, Lookout};
-use super::sides;
 use super::state::{CampaignPhase, CampaignState};
 
 /// Tracks per-wave entity counts for WaveEliminated condition.
@@ -200,7 +199,6 @@ pub fn ensure_mission_setup(
                     wave.eyes,
                     wave.look,
                     wave.contact,
-                    wave.peaceful,
                     wave_tracker,
                     map,
                 );
@@ -302,7 +300,6 @@ pub fn wave_spawner_system(
                 wave.eyes,
                 wave.look,
                 wave.contact,
-                wave.peaceful,
                 &mut wave_tracker,
                 &map_res.map,
             );
@@ -325,7 +322,6 @@ pub fn wave_spawner_system(
                 wave.eyes,
                 wave.look,
                 wave.contact,
-                wave.peaceful,
                 &mut wave_tracker,
                 &map_res.map,
             );
@@ -346,7 +342,6 @@ pub fn wave_spawner_system(
                 wave.eyes,
                 wave.look,
                 wave.contact,
-                wave.peaceful,
                 &mut wave_tracker,
                 &map_res.map,
             );
@@ -364,7 +359,6 @@ fn spawn_wave_entities(
     eyes: Option<u32>,
     wave_look: Option<Look>,
     contact: Option<Contact>,
-    peaceful: bool,
     wave_tracker: &mut WaveTracker,
     map: &GameMap,
 ) {
@@ -388,9 +382,6 @@ fn spawn_wave_entities(
         }
         if let Some(contact) = contact {
             contacts::mark(commands, entity_id, contact);
-        }
-        if peaceful {
-            sides::stand_by(commands, entity_id);
         }
 
         // Apply AI behavior
@@ -418,6 +409,10 @@ fn spawn_wave_entities(
             }
             WaveAiBehavior::Idle => {
                 // No additional components needed
+            }
+            WaveAiBehavior::Backdrop => {
+                let still = StatModifiers { invulnerable: true, cannot_attack: true, ..default() };
+                commands.entity(entity_id).insert((HoldPosition, Backdrop, still));
             }
             WaveAiBehavior::Hunt => {
                 commands.entity(entity_id).insert(Hunting);

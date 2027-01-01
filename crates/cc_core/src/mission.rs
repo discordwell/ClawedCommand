@@ -14,12 +14,13 @@
 //!   `done: Any([..])`.
 //! - **Time**: ten ticks are a second. Count from what happened
 //!   (`AfterTrigger`), not from the start (`AtTick`).
-//! - **Talk**: `ShowDialogue` goes on over the fight. `Scene` holds the fight;
-//!   `PanCamera` beside it looks at a place until the scene is over. `Choice`
-//!   holds it too and sets the flag `<id>.<option>` for a trigger to act on.
+//! - **Talk**: `ShowDialogue` goes on over the fight, `Burst` shows its lines all
+//!   at once. `Scene` holds the fight; `PanCamera` beside it looks at a place
+//!   until the scene is over. `Choice` holds it too and sets the flag
+//!   `<id>.<option>` for a trigger to act on.
 //! - **Waves**: `Hunt` comes to the player. `Raid(place)` goes there first, then
 //!   hunts. `Idle` stands until somebody comes within six tiles; `Defend` never
-//!   leaves its tile. A wave of player 0 is help. `SendWave` sends one off later:
+//!   leaves its tile; a `Backdrop` is only looked at. A wave of player 0 is help. `SendWave` sends one off later:
 //!   to `Fight`, to `Run`, or to `Leave` the map.
 //! - **Lookouts**: `eyes: Some(4)` on a wave that is `Idle` or on `Patrol`. The
 //!   ring they see is drawn. Who stays in it gives them the alarm (counter
@@ -31,9 +32,10 @@
 //!   it stands on until it falls. `armed: true` makes a tower shoot. `CaveIn`
 //!   shuts a tunnel for good. Badgers who stand for five seconds are dug in and
 //!   take a third less.
-//! - **Sides**: a wave that is `peaceful` stands in the scene and not in the
-//!   fight. `ChangeSide` turns a hero or a wave over to another player.
-//!   `captives: true` on the mission: nobody dies, who is beaten lies bound.
+//! - **Sides**: a `Backdrop` hurts nobody and nobody hurts it, so it also
+//!   stands in for the people of a scene. `ChangeSide` turns a hero or a wave
+//!   over to another player. `captives: true` on the mission: nobody dies, who
+//!   is beaten lies bound.
 //! - **Units help themselves** (`cc_sim::campaign::instincts`): they fight back,
 //!   keep apart, walk at one pace and recover out of the fight. A hero who falls
 //!   gets up when a friend stands by; the mission is lost only when nobody can.
@@ -449,10 +451,6 @@ pub struct EnemyWave {
     /// Shown through the fog, as red marks, before anybody has seen them.
     #[serde(default)]
     pub contact: Option<Contact>,
-    /// People of a scene: they hurt nobody and nobody hurts them, until
-    /// `ChangeSide` gives them a side.
-    #[serde(default)]
-    pub peaceful: bool,
 }
 
 /// What the detectors know of a wave nobody has seen yet: that something is
@@ -496,6 +494,9 @@ pub enum WaveAiBehavior {
     Hunt,
     /// Fight the way to a place, then hunt from there.
     Raid(GridPos),
+    /// Only there to be seen, out of everybody's reach: takes no part in the
+    /// fight and does not count among the enemies.
+    Backdrop,
 }
 
 // ---------------------------------------------------------------------------
@@ -711,6 +712,9 @@ pub enum TriggerAction {
     ShowDialogue(Vec<usize>),
     /// Show dialogue lines and hold the fight until they are over.
     Scene(Vec<usize>),
+    /// Show dialogue lines all at once, over each other, for a few seconds:
+    /// voices that do not let each other finish. The fight goes on.
+    Burst(Vec<usize>),
     /// Send what lives of a wave to a place.
     SendWave { wave: String, to: GridPos, how: Errand },
     /// Somebody takes the side of a player. 0 is the one who plays.
@@ -1013,7 +1017,9 @@ impl MissionDefinition {
             }
             for action in nested {
                 match action {
-                    TriggerAction::ShowDialogue(indices) | TriggerAction::Scene(indices) => {
+                    TriggerAction::ShowDialogue(indices)
+                    | TriggerAction::Scene(indices)
+                    | TriggerAction::Burst(indices) => {
                         for &idx in indices {
                             if idx >= self.dialogue.len() {
                                 errors.push(format!(
@@ -1210,7 +1216,6 @@ mod tests {
                 ai_behavior: WaveAiBehavior::Idle,
                 eyes: None,
                 contact: None,
-                peaceful: false,
                 look: None,
             }],
             objectives: vec![MissionObjective {

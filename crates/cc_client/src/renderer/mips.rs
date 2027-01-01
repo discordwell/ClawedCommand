@@ -14,8 +14,9 @@ use crate::renderer::unit_art::{ArtMeasures, measure};
 /// copies would blend one frame into the next.
 pub(super) const LEVELS: u32 = 4;
 
-/// Folders with pictures of units, which are measured as they load.
-const FIGURES: [&str; 3] = ["sprites/units", "sprites/heroes", "sprites/looks"];
+/// Folders with pictures that stand on the ground, which are measured as they load.
+const FIGURES: [&str; 4] =
+    ["sprites/units", "sprites/heroes", "sprites/looks", "sprites/buildings"];
 
 /// Folders with pictures of things.
 const SMOOTH: [&str; 11] = [

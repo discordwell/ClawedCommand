@@ -258,9 +258,18 @@ pub fn combat_system(
             let start = pos.world.to_grid();
             let target_grid = target_pos.world.to_grid();
 
-            if let Some(waypoints) =
-                pathfinding::find_way_up_to(&map_res.map, start, target_grid, faction)
-            {
+            // Who was sent at this one goes as near as a hedge lets them. Who
+            // only met it on the way goes where there is a way.
+            let map = &map_res.map;
+            let is_hedge = map.get(target_grid).is_some_and(|t| t.is_dynamically_blocked());
+            let way = pathfinding::find_way_up_to(map, start, target_grid, faction);
+            let way = way.filter(|w| {
+                attack_move.is_none() || is_hedge || {
+                    let end = w.last().copied().unwrap_or(start);
+                    (end.x - target_grid.x).abs() <= 1 && (end.y - target_grid.y).abs() <= 1
+                }
+            });
+            if let Some(waypoints) = way {
                 let first_waypoint = waypoints[0];
                 commands.entity(entity).insert(ChasingTarget {
                     target: target.target,

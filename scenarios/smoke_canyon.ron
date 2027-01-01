@@ -1,6 +1,6 @@
 // Canyon battle smoke: the demo mission loads into play, the simulation runs, the player's
-// formation script sends the cats forward, both armies are on the field, and typed text
-// reaches the AI prompt (opened with /, closed with Escape).
+// formation script sends the cats forward, both armies are on the field, and a typed order
+// (Enter, the words, Enter) is carried out and answered.
 Scenario(
     args: ["--demo", "canyon", "1"],
     timeout_secs: 180,
@@ -14,12 +14,14 @@ Scenario(
         ])),
         Assert(TextVisible("Supply:")),
         Shot("canyon"),
-        Key(Slash),
-        WaitUntil(TextVisible("> _"), 2),
-        TypeText("hold the line"),
-        WaitUntil(TextVisible("> hold the line_"), 2),
-        Shot("prompt_typed"),
-        Key(Escape),
-        WaitUntil(Not(TextVisible("hold the line")), 2),
+        Key(Enter),
+        WaitUntil(TextVisible("Who, what and where"), 2),
+        TypeText("everyone hold the line"),
+        WaitUntil(TextVisible("everyone hold the line|"), 2),
+        Shot("typed"),
+        Key(Enter),
+        WaitUntil(TextVisible("Le Chat: "), 2),
+        WaitUntil(UnitsWith(player: 0, order: Holding, at_least: 10), 5),
+        Shot("answered"),
     ],
 )

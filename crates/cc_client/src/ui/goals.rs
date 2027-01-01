@@ -9,10 +9,10 @@ use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-use bevy::ui::UiScale;
+use bevy::ui::{UiGlobalTransform, UiScale};
 
 use cc_core::building_stats::building_stats;
-use cc_core::components::{Dead, Downed, HeroIdentity, Owner, Position, UnitType, WaveMember};
+use cc_core::components::{Backdrop, Dead, Downed, HeroIdentity, Owner, Position, UnitType, WaveMember};
 use cc_core::coords::WorldPos;
 use cc_core::hero::hero_data;
 use cc_core::mission::{GuideMark, MissionDefinition, ObjectiveCondition, TriggerCondition};
@@ -22,6 +22,7 @@ use cc_sim::campaign::wave_spawner::WaveTracker;
 use cc_sim::resources::{MapResource, SimClock};
 
 use super::kit;
+use super::unit_panel::PanelBody;
 use crate::LOCAL_PLAYER;
 use crate::explore::ExploreState;
 use crate::renderer::ground::relief::on_ground;
@@ -78,6 +79,8 @@ pub struct GoalLine {
     pub mark: Option<WorldPos>,
     /// The spot of the window its tip stands on.
     pub tip: Option<Vec2>,
+    /// The place is out of view: the arrow stands at the edge.
+    pub off_screen: bool,
 }
 
 impl GoalLine {
@@ -185,7 +188,7 @@ pub struct Field<'w, 's> {
             Option<&'static WaveMember>,
             Has<cc_core::components::Selected>,
         ),
-        (With<UnitType>, Without<Dead>),
+        (With<UnitType>, Without<Dead>, Without<Backdrop>),
     >,
     fallen: Query<'w, 's, (&'static HeroIdentity, &'static Position), (With<Downed>, Without<Dead>)>,
 }
@@ -405,6 +408,7 @@ pub fn point_the_arrow(
     window: Single<&Window>,
     camera: Single<(&Camera, &GlobalTransform), With<Camera2d>>,
     panel: Query<&ComputedNode, With<GoalPanel>>,
+    unit_panel: Query<(&ComputedNode, &UiGlobalTransform), With<PanelBody>>,
     mut arrow: Query<(&mut Node, &mut UiTransform, &mut Visibility), With<GoalArrow>>,
 ) {
     let Ok((mut node, mut turn, mut vis)) = arrow.single_mut() else {
@@ -417,24 +421,35 @@ pub fn point_the_arrow(
     kit::show(&mut vis, at.is_some());
     goal.tip = at;
     let Some(at) = at else {
+        goal.off_screen = false;
         return;
     };
     let size = Vec2::new(window.width(), window.height());
     let head = panel.iter().next().map_or(0.0, |p| p.size().y * p.inverse_scale_factor() + 16.0);
     let least = Vec2::new(EDGE, EDGE + head * scale.0);
-    let most = (size - Vec2::new(EDGE, EDGE + 90.0)).max(least);
+    // Over the panel of the selected units: a click on that is no order.
+    let floor = unit_panel.iter().next().filter(|(node, _)| node.size().y > 0.0).map_or(
+        size.y - 90.0,
+        |(node, at)| (at.translation.y - node.size().y / 2.0) / window.scale_factor(),
+    );
+    let most = Vec2::new(size.x - EDGE, floor - EDGE).max(least);
     let on_screen = at.cmpge(least).all() && at.cmple(most).all();
     let bob = (time.elapsed_secs() * 5.0).sin() * 5.0;
+    // Out of view: where the straight way there leaves the window.
+    let (center, half) = ((least + most) / 2.0, (most - least) / 2.0);
+    let way = at - center;
+    let share = (half / way.abs().max(Vec2::splat(0.01))).min_element();
+    let edge = center + way * share;
+    goal.off_screen = !on_screen;
     if !on_screen {
-        goal.tip = Some(at.clamp(least, most));
+        goal.tip = Some(edge);
     }
     let (tip, rotation) = if on_screen {
         (at - Vec2::new(0.0, 40.0 * scale.0 - bob), Rot2::IDENTITY)
     } else {
-        let held = at.clamp(least, most);
-        let way = (at - held).normalize_or(Vec2::Y);
+        let way = way.normalize_or(Vec2::Y);
         // The picture points down.
-        (held + way * bob, Rot2::radians(way.y.atan2(way.x) - std::f32::consts::FRAC_PI_2))
+        (edge + way * bob, Rot2::radians(way.y.atan2(way.x) - std::f32::consts::FRAC_PI_2))
     };
     let corner = tip / scale.0 - Vec2::splat(22.0);
     node.left = Val::Px(corner.x);

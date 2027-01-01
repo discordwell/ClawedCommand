@@ -1,4 +1,4 @@
-//! Regressions on who goes how near to a target. In The Dead Drop the player's
+//! Regressions on who gets where and how near to a target. In The Dead Drop the player's
 //! own walked through the rock into the camp they only looked at, and a
 //! Cragback sent at a tower walked on until it stood under it.
 
@@ -23,7 +23,9 @@ fn field(wall: bool, units: &str, buildings: &str, waves: &str) -> App {
         player_setup: (heroes: [(hero_id: Kelpie, position: (x: 2, y: 4), mission_critical: false)],
             units: [{units}], buildings: [{buildings}],
             starting_food: 0, starting_gpu: 0, starting_nfts: 0),
-        enemy_waves: [{waves}], objectives: [], triggers: [], dialogue: [],
+        enemy_waves: [{waves}],
+        // Without a goal the mission would be won, and over, at once.
+        objectives: [(id: "open", description: "open", primary: true, condition: Manual)], triggers: [], dialogue: [],
         briefing_text: "", debrief_text: "")"#
     );
     let mission: MissionDefinition = ron::from_str(&ron).expect("mission RON");
@@ -55,6 +57,7 @@ fn nobody_walks_through_rock_at_an_enemy() {
     );
     for _ in 0..200 {
         step(&mut app);
+        assert_eq!(app.world().resource::<CampaignState>().phase, CampaignPhase::InMission);
         for (_, at) in mine(&mut app) {
             assert!(at.x < 12, "somebody of the player's stands in the rock at {at:?}");
         }
@@ -88,4 +91,21 @@ fn a_cragback_stops_where_it_can_reach_the_tower() {
     }
     let at = app.world().get::<Position>(guns[0]).expect("the Cragback").world.to_grid();
     assert!((12..=13).contains(&at.x), "the Cragback stands at {at:?}, the tower at 20,4");
+}
+
+/// Somebody who stopped on the corner of a rock, as one does who cuts it, could
+/// not be moved any more: no way led off the rock.
+#[test]
+fn nobody_is_stuck_on_the_corner_of_a_rock() {
+    let mut app = field(true, "(kind: Cragback, position: (x: 12, y: 4), player_id: 0)", "", "");
+    let gun = mine(&mut app).iter().find(|(_, at)| at.x == 12).expect("the Cragback").0;
+    app.world_mut().resource_mut::<CommandQueue>().push_for_player(
+        0,
+        GameCommand::Move { unit_ids: vec![EntityId::from_entity(gun)], target: GridPos::new(8, 4) },
+    );
+    for _ in 0..200 {
+        step(&mut app);
+    }
+    let at = app.world().get::<Position>(gun).expect("the Cragback").world.to_grid();
+    assert_eq!(at, GridPos::new(8, 4));
 }

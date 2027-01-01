@@ -183,6 +183,7 @@ fn place_ground_marks(
         };
         let size = Vec2::new(width, width * squash);
         let is_unit = unit.is_some();
+        let peaceful = peaceful || unit.is_some_and(|(_, art)| art.who.is_person());
         put(
             own.shadow,
             is_unit && !dead && !far,
