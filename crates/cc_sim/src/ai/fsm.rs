@@ -275,15 +275,15 @@ pub fn faction_personality(faction: Faction) -> AiPersonalityProfile {
         },
         Faction::SeekersOfTheDeep => AiPersonalityProfile {
             name: "Deepseek".into(),
-            attack_threshold: 8, // same as CatGPT but no econ investment = faster army
+            attack_threshold: 6, // a badger counts for more than a cat
             unit_preferences: vec![
-                (UnitKind::Sapjaw, 4),   // 100f 0gpu, 1.5 DPS melee — best T1 fighter
-                (UnitKind::Dustclaw, 3), // 75f 0gpu, 1.2 DPS melee, fast
-                (UnitKind::Warden, 3),   // 100f 0gpu, ranged support
-                (UnitKind::Ironhide, 2), // 125f 0gpu, 250 HP tank
+                (UnitKind::Sapjaw, 3),   // 100f 0gpu, 1.5 DPS melee — best T1 fighter
+                (UnitKind::Dustclaw, 1), // 75f 0gpu, 1.2 DPS melee, fast
+                (UnitKind::Warden, 5),   // 100f 0gpu, ranged support
+                (UnitKind::Ironhide, 3), // 125f 0gpu, 250 HP tank
             ], // removed GPU-gated: Embermaw, Cragback, Gutripper
             target_workers: 4,
-            economy_priority: true, // invest in upgrades (+20% dmg on Sapjaw) + SlagThrower
+            economy_priority: false, // an army first: upgrades came too late to save them
             retreat_threshold: 50,
             eval_speed_mult: 1.0,
             chaos_factor: 0,
