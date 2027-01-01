@@ -1396,7 +1396,11 @@ impl<'a> Hand<'a, '_> {
             Some(who) => self.crowd(Some(who), None)?,
             None => self.field.mine.iter().filter(|u| u.is_worker()).collect(),
         };
-        let workers: Vec<&Unit> = asked.iter().copied().filter(|u| u.is_worker()).collect();
+        let mut workers: Vec<&Unit> = asked.iter().copied().filter(|u| u.is_worker()).collect();
+        // Who builds a tower goes on building it.
+        if workers.iter().any(|u| !u.builds) {
+            workers.retain(|u| !u.builds);
+        }
         if workers.is_empty() {
             return Err(if who.is_some() && !asked.is_empty() {
                 Cannot::NotTheirJob { who: self.name(&asked).name }

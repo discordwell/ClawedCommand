@@ -133,6 +133,7 @@ pub struct NextStep(pub String);
 pub struct Eyes<'w, 's> {
     units: Query<'w, 's, UnitRow, (Without<Dead>, Without<Building>)>,
     busy: Query<'w, 's, (), Busy>,
+    builders: Query<'w, 's, (), With<BuildOrder>>,
     houses: Query<'w, 's, HouseRow, Without<Dead>>,
     deposits: Query<'w, 's, (Entity, &'static Position, &'static ResourceDeposit)>,
     glitter: Query<'w, 's, (&'static Position, &'static Glitter)>,
@@ -170,6 +171,7 @@ impl Eyes<'_, '_> {
                 seen: owner.player_id == ME || sees(at),
                 selected,
                 busy: self.busy.contains(entity),
+                builds: self.builders.contains(entity),
                 abilities: slots.map_or_else(Vec::new, |s| {
                     s.slots
                         .iter()

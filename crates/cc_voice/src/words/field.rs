@@ -77,6 +77,8 @@ pub struct Unit {
     pub seen: bool,
     pub selected: bool,
     pub busy: bool,
+    /// On the way to build a house, or at it.
+    pub builds: bool,
     /// What it can do now: slot, ability, ready.
     pub abilities: Vec<(u8, AbilityId, bool)>,
 }
