@@ -1,11 +1,11 @@
 //! The button that picks all of the player's units, wherever they are (V), and
 //! brings them into view. Who was left behind or lost from sight is one click
-//! away.
+//! away. Workers that fetch something stay at it.
 
 use bevy::prelude::*;
 
 use cc_core::commands::{EntityId, GameCommand};
-use cc_core::components::{Dead, Owner, Position, UnitType};
+use cc_core::components::{Dead, Gathering, Owner, Position, UnitType};
 use cc_core::mutator::is_dream_mission;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::resources::{CommandQueue, MapResource};
@@ -74,7 +74,7 @@ pub fn pick_everybody(
     mut queue: ResMut<CommandQueue>,
     button: Query<&Interaction, (With<EverybodyButton>, Changed<Interaction>)>,
     shown: Query<&InheritedVisibility, With<EverybodyButton>>,
-    units: Query<(Entity, &Owner, &Position), (With<UnitType>, Without<Dead>)>,
+    units: Query<(Entity, &Owner, &Position), (With<UnitType>, Without<Dead>, Without<Gathering>)>,
     mut camera: Single<(&mut Transform, &Projection), With<Camera2d>>,
 ) {
     let clicked = button.iter().any(|i| *i == Interaction::Pressed);
