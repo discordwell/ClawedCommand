@@ -553,7 +553,7 @@ a { color: var(--accent); text-decoration: none; }
   border: 1px solid rgba(66, 165, 245, 0.25);
   background: rgba(26, 31, 46, 0.6);
 }
-.screenshot-frame img { display: block; width: 100%; height: auto; }
+.screenshot-frame img, .screenshot-frame video { display: block; width: 100%; height: auto; }
 .screenshot-frame figcaption {
   padding: 10px 16px;
   font-size: 0.95rem;
@@ -846,7 +846,9 @@ footer .end-tx {
   </div>
 
   <figure class="screenshot-frame hero-shot">
-    <img src="assets/screenshots/pond.jpg" alt="Cats and an otter hold a pond against mice, and an order is being typed" width="1280" height="720">
+    <video autoplay muted loop playsinline poster="assets/screenshots/pond.jpg" width="1280" height="720" aria-label="Cats and an otter hold a pond against mice, and an order is being typed">
+      <source src="assets/screenshots/raid.mp4" type="video/mp4">
+    </video>
     <figcaption>Give orders with the mouse. Or in your own words.</figcaption>
   </figure>
 

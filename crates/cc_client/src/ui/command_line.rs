@@ -249,7 +249,10 @@ fn take_keys(
     let scripting = scripts.is_some_and(|s| s.active);
     #[cfg(not(any(feature = "native", feature = "wasm-agent")))]
     let scripting = false;
-    let may = may_open(&scene, &mode, pause.as_deref(), explore.as_deref(), scripting);
+    // Who is in the middle of a sentence when a question comes up finishes it
+    // first: the card waits, and the Enter is no answer to it.
+    let asked = explore.as_deref().filter(|_| !line.open);
+    let may = may_open(&scene, &mode, pause.as_deref(), asked, scripting);
     // A scene may begin in the middle of a sentence. One goes on typing it, and
     // it is said when the scene is over.
     let scene_runs = curtain.is_some_and(|c| c.0);

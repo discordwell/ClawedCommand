@@ -375,6 +375,12 @@ fn best_row(tokens: &[String], names: &Names) -> Option<(usize, Word)> {
     best.map(|(len, _, word)| (len, word.clone()))
 }
 
+/// Does this word mean something everywhere, on any field?
+pub fn known(word: &str) -> bool {
+    let stems = stem_candidates(word);
+    static_rows().iter().any(|r| matches!(&r.phrase[..], [one] if stems.contains(one)))
+}
+
 /// A slip of the finger: the one-word row nearest to `token` that begins the
 /// same way.
 fn nearest_row(token: &str, names: &Names) -> Option<Word> {
@@ -701,9 +707,11 @@ impl Reader<'_> {
                     continue;
                 }
                 // "take the pond, you beautiful idiots": the order stands.
-                Err(Said::Lost { word }) if !clauses.is_empty() => {
+                Err(Said::Lost { .. }) if !clauses.is_empty() => {
                     self.loose = true;
-                    self.skipped.extend(word);
+                    // Say which part went past us, not only one word of it.
+                    let part: Vec<&str> = words.iter().map(|l| &*l.text).filter(|t| *t != ",").collect();
+                    self.skipped.insert(0, part.join(" "));
                     continue;
                 }
                 Err(Said::Called(_)) if !clauses.is_empty() => {

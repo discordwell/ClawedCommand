@@ -22,6 +22,14 @@ pub enum Counter {
     Time,
 }
 
+/// Around a counter, to leave one out.
+#[derive(Component)]
+pub struct Holder(Counter);
+
+/// The word under a number.
+#[derive(Component)]
+pub struct CounterName(Counter);
+
 /// The picture beside the food, which is scrap to the raccoons.
 #[derive(Component)]
 pub struct FoodPicture;
@@ -37,6 +45,17 @@ impl Counter {
             Counter::Nft => Some("sprites/ui/nft.png"),
             Counter::Supply => Some("sprites/ui/supply.png"),
             Counter::Time => None,
+        }
+    }
+
+    /// What Le Chat calls it, too.
+    fn name(self) -> &'static str {
+        match self {
+            Counter::Food => "food",
+            Counter::Gpu => "GPU",
+            Counter::Nft => "NFT",
+            Counter::Supply => "beds",
+            Counter::Time => "",
         }
     }
 
@@ -69,11 +88,11 @@ pub fn spawn_resource_bar(mut commands: Commands, server: Option<Res<AssetServer
         ))
         .with_children(|bar| {
             for counter in Counter::ALL {
-                bar.spawn(Node {
+                bar.spawn((Holder(counter), Node {
                     column_gap: Val::Px(5.0),
                     align_items: AlignItems::Center,
                     ..default()
-                })
+                }))
                 .with_children(|item| {
                     if let (Some(path), Some(server)) = (counter.picture(), &server) {
                         let mut picture = item.spawn((
@@ -85,7 +104,12 @@ pub fn spawn_resource_bar(mut commands: Commands, server: Option<Res<AssetServer
                         }
                     }
                     let ink = if counter == Counter::Time { kit::FAINT } else { kit::INK };
-                    item.spawn((counter, kit::label("", 15.0, ink)));
+                    item.spawn(Node { flex_direction: FlexDirection::Column, ..default() }).with_children(|lines| {
+                        lines.spawn((counter, kit::label("", 15.0, ink)));
+                        if counter != Counter::Time {
+                            lines.spawn((CounterName(counter), kit::label(counter.name(), 10.0, kit::FAINT)));
+                        }
+                    });
                 });
             }
         });
@@ -96,6 +120,7 @@ pub fn picture_the_food(
     server: Res<AssetServer>,
     homes: Query<(&Building, &Owner), Changed<Building>>,
     mut pictures: Query<&mut ImageNode, With<FoodPicture>>,
+    mut names: Query<(&CounterName, &mut Text)>,
 ) {
     let Some((home, _)) = homes.iter().find(|(home, owner)| {
         owner.player_id == LOCAL_PLAYER && building_stats(home.kind).build_time == 0
@@ -106,6 +131,9 @@ pub fn picture_the_food(
     for mut picture in pictures.iter_mut() {
         picture.image = server.load(if scrap { "sprites/ui/scrap.png" } else { "sprites/ui/food.png" });
     }
+    for (_, mut text) in names.iter_mut().filter(|(n, _)| n.0 == Counter::Food) {
+        text.0 = if scrap { "scrap" } else { "food" }.into();
+    }
 }
 
 pub fn update_resource_bar(
@@ -114,6 +142,7 @@ pub fn update_resource_bar(
     narrow: Option<Res<kit::Narrow>>,
     mut bar: Query<&mut Node, With<ResourceBarRoot>>,
     mut counters: Query<(&Counter, &mut Text, &mut TextColor)>,
+    mut holders: Query<(&Holder, &mut Node), Without<ResourceBarRoot>>,
 ) {
     let Some(purse) = purses.players.get(LOCAL_PLAYER as usize) else {
         return;
@@ -127,6 +156,13 @@ pub fn update_resource_bar(
     for mut node in bar.iter_mut().filter(|n| n.flex_direction != way || n.top != top) {
         node.flex_direction = way;
         node.top = top;
+    }
+    // Most armies never see an NFT.
+    for (holder, mut node) in holders.iter_mut().filter(|(h, _)| h.0 == Counter::Nft) {
+        let display = if purse.nfts > 0 { Display::Flex } else { Display::None };
+        if node.display != display {
+            node.display = display;
+        }
     }
     let tick = clock.map_or(0, |c| c.tick);
     for (counter, mut text, mut color) in counters.iter_mut() {

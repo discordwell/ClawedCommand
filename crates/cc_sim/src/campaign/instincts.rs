@@ -710,6 +710,7 @@ pub fn hero_falls_system(
 pub fn hero_gets_up_system(
     mut commands: Commands,
     map: Res<MapResource>,
+    campaign: Res<CampaignState>,
     mut fallen: Query<(Entity, &Position, &Owner, &mut Health, &mut Downed), Without<Dead>>,
     others: Query<
         (&Position, &Owner),
@@ -724,11 +725,18 @@ pub fn hero_gets_up_system(
             })
         };
         let mine = owner.player_id == 0;
+        // It is won: nobody says the last words lying there.
+        if mine && campaign.won_at.is_some() {
+            downed.help_needed = 1;
+        }
         // Nobody can stand by in the fire either.
         let burns = map.map.get(pos.world.to_grid()).is_some_and(|t| t.dynamic_flags & FLAG_LAVA != 0);
         if mine && (burns || !others.iter().any(|(_, o)| o.player_id == 0)) {
             health.current = FIXED_ZERO;
-        } else if !mine || near(true, HELP_RADIUS) && !near(false, DANGER_RADIUS) {
+        } else if !mine
+            || campaign.won_at.is_some()
+            || near(true, HELP_RADIUS) && !near(false, DANGER_RADIUS)
+        {
             downed.help_needed = downed.help_needed.saturating_sub(1);
             if downed.help_needed > 0 {
                 continue;

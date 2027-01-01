@@ -801,6 +801,7 @@ pub fn update_explore_ui(
     m: ExploreUiMarks,
     mut w: ExploreUiWriters,
     mut fingers: Local<Option<bool>>,
+    line: Option<Res<crate::ui::command_line::CommandLine>>,
 ) {
     let Some(runtime) = state.runtime.as_ref() else {
         return;
@@ -907,7 +908,8 @@ pub fn update_explore_ui(
 
     // Choice.
     for e in m.choice_root.iter() {
-        w.show(e, state.choice.is_some());
+        // It waits for whoever is in the middle of a sentence.
+        w.show(e, state.choice.is_some() && !line.as_ref().is_some_and(|l| l.open));
     }
     if let Some(choice) = &state.choice {
         for e in m.choice_prompt.iter() {

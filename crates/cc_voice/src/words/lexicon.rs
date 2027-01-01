@@ -336,6 +336,7 @@ const NICKNAMES: Rows<UnitKind> = &[
     (UnitKind::JunkyardKing, &["junkyard king"]),
     (UnitKind::MurkCommander, &["murk commander"]),
     (UnitKind::Quillback, &["hedgehog", "porcupine"]),
+    (UnitKind::Cragback, &["armadillo", "artillery", "catapult"]),
     (UnitKind::Leapfrog, &["leap frog"]),
 ];
 
