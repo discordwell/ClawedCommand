@@ -175,12 +175,12 @@
         ],
         buildings: [
             (kind: TheParliament, position: (x: 74, y: 9), player_id: 0, pre_built: true),
-            (kind: ThornHedge, position: (x: 47, y: 19), player_id: 1, pre_built: true, health: Some(90), bars: true),
-            (kind: ThornHedge, position: (x: 47, y: 20), player_id: 1, pre_built: true, health: Some(90), bars: true),
-            (kind: ThornHedge, position: (x: 47, y: 22), player_id: 1, pre_built: true, health: Some(90), bars: true),
-            (kind: BulwarkGate, position: (x: 36, y: 19), player_id: 1, pre_built: true, health: Some(1000), bars: true),
-            (kind: BulwarkGate, position: (x: 36, y: 20), player_id: 1, pre_built: true, health: Some(1000), bars: true),
-            (kind: BulwarkGate, position: (x: 36, y: 21), player_id: 1, pre_built: true, health: Some(1000), bars: true),
+            (kind: ThornHedge, position: (x: 47, y: 19), player_id: 1, pre_built: true, health: Some(90), bars: true, door: Some("hedge")),
+            (kind: ThornHedge, position: (x: 47, y: 20), player_id: 1, pre_built: true, health: Some(90), bars: true, door: Some("hedge")),
+            (kind: ThornHedge, position: (x: 47, y: 22), player_id: 1, pre_built: true, health: Some(90), bars: true, door: Some("hedge")),
+            (kind: BulwarkGate, position: (x: 36, y: 19), player_id: 1, pre_built: true, health: Some(1000), bars: true, door: Some("gate")),
+            (kind: BulwarkGate, position: (x: 36, y: 20), player_id: 1, pre_built: true, health: Some(1000), bars: true, door: Some("gate")),
+            (kind: BulwarkGate, position: (x: 36, y: 21), player_id: 1, pre_built: true, health: Some(1000), bars: true, door: Some("gate")),
         ],
         starting_food: 0,
         starting_gpu: 0,
@@ -236,14 +236,14 @@
             mark: Some(Pos((x: 36, y: 20))),
         ),
         (
-            text: "Call the others back, and over the bridge",
-            hint: "Everybody: right-click the arrow. Birds fly",
-            done: Any([WaveEliminated("bridge2"), TriggerFired("at_patrol")]),
+            text: "Everybody over the bridge",
+            hint: "Everybody: right-click the arrow. The others fly",
+            done: Any([TriggerFired("over2"), TriggerFired("at_patrol")]),
             mark: Some(Pos((x: 28, y: 20))),
         ),
         (
             text: "Silence the gun on the ledge",
-            hint: "Birds only: right-click the gun",
+            hint: "Everybody: right-click it. Only birds get up there",
             done: Any([WaveEliminated("guns"), TriggerFired("at_patrol")]),
             mark: Some(Wave("guns")),
         ),
@@ -288,6 +288,14 @@
             trigger: OnTrigger("patches_free"),
             units: [
                 (kind: Mouser, position: (x: 67, y: 15), player_id: 0, look: Some(Hero(Patches))),
+            ],
+            ai_behavior: Idle,
+        ),
+        (
+            wave_id: "patches_ahead",
+            trigger: OnTrigger("patches_ahead"),
+            units: [
+                (kind: Mouser, position: (x: 6, y: 24), player_id: 0, look: Some(Hero(Patches))),
             ],
             ai_behavior: Idle,
         ),
@@ -460,7 +468,7 @@
                 If(when: PersistentCounter(name: "act3_m13_escape_parliament.failures", op: Ge, value: 1), then: [SpawnWave("spare")]),
                 If(when: PersistentFlag("helped_rex"),
                     then: [SpawnWave("flock"), Scene([0, 2, 3]), ShowDialogue([4])],
-                    otherwise: [SpawnWave("patches_free"), SpawnWave("no_column"), Scene([1, 2, 3]), ShowDialogue([5])]),
+                    otherwise: [SpawnWave("patches_free"), SpawnWave("no_column"), Scene([1, 2, 3]), GrowWave(wave: "patches_free", percent: 0, tougher: 150), ShowDialogue([5])]),
             ],
             once: true,
         ),
@@ -471,6 +479,12 @@
             id: "fetched",
             condition: All([PersistentFlag("helped_rex"), Not(TriggerFired("too_late")), UnitsAt(player: 0, position: (x: 73, y: 34), radius: 3, at_least: 1)]),
             actions: [SpawnWave("patches"), SetPersistentFlag("patches_fetched"), ClearPersistentFlag("patches_left"), ShowDialogue([11, 12])],
+            once: true,
+        ),
+        (
+            id: "tough_cat",
+            condition: AfterTrigger(id: "fetched", ticks: 3),
+            actions: [GrowWave(wave: "patches", percent: 0, tougher: 150)],
             once: true,
         ),
         (
@@ -541,9 +555,12 @@
             condition: All([TriggerFired("at_patrol"), HeroAtPos(hero: Kelpie, position: (x: 5, y: 25), radius: 6)]),
             actions: [
                 SpawnWave("wardenmother"),
+                // Patches is a spy, and the later acts need her: who fell on the way is there already.
+                If(when: Any([WaveEliminated("patches"), WaveEliminated("patches_free")]), then: [SpawnWave("patches_ahead"), SetFlag("cat_ahead")]),
                 If(when: UnitsAlive(player: 0, op: Ge, value: 10), then: [CompleteObjective("most_get_out")]),
                 SendWave(wave: "patrol", to: (x: 24, y: 21), how: Leave),
                 PanCamera((x: 18, y: 23)),
+                If(when: FlagSet("cat_ahead"), then: [Scene([48])]),
                 Scene([36, 37, 38, 39, 40]),
                 If(when: PersistentFlag("patches_left"), then: [Scene([41, 42])]),
                 Scene([6, 7, 8]),
@@ -619,6 +636,8 @@
         // 46: the gate
         (speaker: "Jinx", text: "They shut the gate! Our OWN gate! Who DOES that?", voice_style: Shout),
         (speaker: "Kelpie", text: "Somebody who was scared. Break it. The rest of you, keep those Ironhides off us.", voice_style: Normal),
+        // 48: who was lost on the way
+        (speaker: "Patches", text: "You took the ROAD? I've been sitting here for five minutes. Don't ask.", voice_style: Normal),
     ],
     briefing_text: "Dawn, and the mountains in the east are moving. Three hundred badgers march on the Parliament, and they want only one thing in it. The fire runs ahead of them. Go west, and do not stop.",
     briefing_variants: [

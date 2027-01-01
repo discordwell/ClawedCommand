@@ -13,6 +13,9 @@
     portrait: Some("portrait_kell_fisher"),
     clock: Some((start_hour: 2.1666667, start_day: 3, tint: true)),
     hud: Some("SESSION {counter:session}/20  |  Day {day}  |  {time}"),
+    hud_lines: [
+        (when: All([FlagSet("tv_switch"), FlagSet("tv_on")]), text: "Turn off the TV.", at: Some((x: 9, y: 3))),
+    ],
     speakers: {
         "Cmdr. Kell Fisher": "portrait_kell_fisher",
         "Pete": "portrait_pete",

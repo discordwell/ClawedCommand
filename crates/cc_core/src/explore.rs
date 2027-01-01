@@ -138,6 +138,10 @@ pub struct ExploreClock {
 pub struct HudLine {
     pub when: TriggerCondition,
     pub text: String,
+    /// Where to go for it. A line with a place is what to do next: it stands
+    /// on the goal line, with the arrow, and not in the HUD.
+    #[serde(default)]
+    pub at: Option<GridPos>,
 }
 
 /// How a prompt reads.
@@ -1339,13 +1343,24 @@ impl ExploreRuntime {
     pub fn hud_text(&self, store: &dyn ScriptStore) -> Option<String> {
         let template = self.scene.hud.as_ref()?;
         let mut out = render_template(template, store, self.hour, self.day);
-        for line in &self.scene.hud_lines {
+        for line in self.scene.hud_lines.iter().filter(|l| l.at.is_none()) {
             if self.preview(&line.when, store, None) {
                 out.push('\n');
                 out.push_str(&render_template(&line.text, store, self.hour, self.day));
             }
         }
         Some(out)
+    }
+
+    /// What to do next and where: the first line with a place whose condition
+    /// holds.
+    pub fn goal(&self, store: &dyn ScriptStore) -> Option<(String, GridPos)> {
+        let line = self
+            .scene
+            .hud_lines
+            .iter()
+            .find(|l| l.at.is_some() && self.preview(&l.when, store, None))?;
+        Some((render_template(&line.text, store, self.hour, self.day), line.at?))
     }
 }
 
@@ -1693,6 +1708,14 @@ pub fn validate_scene(
     }
     for l in &scene.hud_lines {
         conditions.push(("hud line".to_string(), &l.when));
+        if let Some(at) = l.at
+            && !near_reachable(at, 1)
+        {
+            errors.push(format!(
+                "hud line '{}' leads to ({}, {}), which cannot be reached from the hero spawn",
+                l.text, at.x, at.y
+            ));
+        }
     }
 
     for (owner, list) in &lists {

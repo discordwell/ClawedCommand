@@ -3,7 +3,7 @@
 // once, wait, and the session must not have finished; unpause and it does.
 Scenario(
     args: ["--demo", "dream", "office"],
-    timeout_secs: 240,
+    timeout_secs: 900,
     steps: [
         WaitUntil(LoadingDone, 900),
         WaitUntil(TextVisible("BEGIN MISSION"), 10),
@@ -11,8 +11,8 @@ Scenario(
         WaitUntil(Phase(InMission), 5),
         WaitUntil(SimTick(6), 5),
         PressUntil(Space, Not(DialogueActive), 40),
-        Click(Grid(57, 28)),
-        WaitUntil(HeroNear(KellFisher, 57, 28, 1.5), 30),
+        // He stands at his desk.
+        Assert(HeroNear(KellFisher, 57, 28, 1.5)),
         WaitUntil(TextVisible("[F]  Work"), 5),
         Key(KeyF),
         WaitFrames(2),

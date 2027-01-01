@@ -49,9 +49,9 @@ pub fn grow_system(
     >,
 ) {
     for order in std::mem::take(&mut campaign.stage_orders) {
-        let (who, percent) = match order {
-            TriggerAction::GrowWave { wave, percent } => (Who::Wave(wave), percent),
-            TriggerAction::GrowHero { hero, percent } => (Who::Hero(hero), percent),
+        let (who, percent, tougher) = match order {
+            TriggerAction::GrowWave { wave, percent, tougher } => (Who::Wave(wave), percent, tougher),
+            TriggerAction::GrowHero { hero, percent } => (Who::Hero(hero), percent, 0),
             TriggerAction::Load { wave, picture } => {
                 let carries = |member: Option<&WaveMember>| member.is_some_and(|m| m.wave_id == wave);
                 for (unit, ..) in units.iter().filter(|(_, member, ..)| carries(*member)) {
@@ -64,7 +64,8 @@ pub fn grow_system(
             }
             _ => continue,
         };
-        let part = Fixed::from_num(percent) / Fixed::from_num(100);
+        let share = |percent: u32| Fixed::from_num(percent) / Fixed::from_num(100);
+        let (part, armour) = (share(percent), share(percent + tougher));
         for (unit, member, hero, mut health, mut stats, grown) in units.iter_mut() {
             let meant = match &who {
                 Who::Wave(wave) => member.is_some_and(|m| m.wave_id == *wave),
@@ -75,8 +76,8 @@ pub fn grow_system(
             }
             let (times, base_health, base_damage) =
                 grown.map_or((0, health.max, stats.damage), |g| (g.times, g.health, g.damage));
-            health.max += base_health * part;
-            health.current += base_health * part;
+            health.max += base_health * armour;
+            health.current += base_health * armour;
             stats.damage += base_damage * part;
             commands.entity(unit).insert(Grown {
                 times: times + 1,

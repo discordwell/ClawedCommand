@@ -21,7 +21,7 @@
     seed: 7741,
     hud: "The Millstone River",
     hud_lines: [
-        (when: Not(FlagSet("sat")), text: "Say goodbye, if you like. The rack is by the water."),
+        (when: Not(FlagSet("sat")), text: "Say goodbye, if you like. The rack is by the water.", at: (x: 13, y: 12)),
     ],
     places: [
         (name: "the rack", pos: (x: 13, y: 12), aliases: ["rack", "server", "the server"]),

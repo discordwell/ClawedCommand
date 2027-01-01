@@ -20,7 +20,9 @@ FAIL control_must_fail (exit 1, 1s) <repo>/target/scenario-out/control_must_fail
 ```
 
 It exits 1 if any scenario failed. `CC_SCENARIO_FLAGS=--visible` shows the window (do not touch
-the mouse over it). `CC_SCENARIO_NO_BUILD=1` reuses the existing binary.
+the mouse over it). `CC_SCENARIO_NO_BUILD=1` reuses the existing binary. `CC_SCENARIO_DRAW=shots`
+draws only the frames somebody looks at, which makes a run on a machine without a graphics card
+many times faster.
 
 Each output dir holds the PNGs, `report.json` (every step with status, frames, game and wall time,
 observed values) and `client.log`. A failed step also writes `FAIL_<step>.png`. Read the PNGs you
@@ -63,6 +65,10 @@ Keys are Bevy `KeyCode` names.
 farthest tile of the shortest path that is well inside the window, waits for the hero to get
 there or stop, and clicks again until the hero is within 1.5 tiles (180 game seconds at most).
 Use it instead of `Click(Grid(..))` when the target is off screen (the camera follows the hero).
+It clicks floor only: a click on the picture of a thing or a person would use it.
+
+`FollowGoal(cond, game_secs)` plays an explore scene as somebody who only follows the arrow of the
+goal line: it clicks what the arrow points at, and clicks the talk away, until the condition holds.
 
 `StraitPolicy(level)` hands the Strait to the hint-ladder policy that knows the first `level`
 hints (0 = the naive player, 5 = every hint; `docs/design/strait_hints.md`). It plays every
@@ -70,6 +76,8 @@ Strait attempt from then on with the player's own gestures, while later steps wa
 
 Targets: `Grid(x, y)` (tile center through the game camera), `UiText("...")` (the button whose
 visible text contains it), `Screen(x, y)` (logical px in the 1280x720 window), `Hero(KellFisher)`,
+`Thing("photo_wall")` (the picture of a thing or a person in an explore scene, by its id in the
+scene file: the hero walks up to it and uses it),
 `Minimap(x, y)` (click there to pan the camera to a tile). A target off screen fails the step.
 
 Conditions: `LoadingDone`, `Phase(InMission)`, `MissionId("...")`, `Flag("...")`,
@@ -94,6 +102,8 @@ and add a unit test there.
 - `dream_base_tour.ron`: all 26 rooms of the dream base, a prop in each, a few people.
 - `dream_first_pass.ron`: the dream played straight: rant, twenty sessions with the forced
   drinks and workouts, pass-out, lake, Prelude, the Strait's C2 briefing.
+- `dream_by_the_arrow.ron`, `yaac_by_the_arrow.ron`: the dream and "You Are a Cat" played by
+  somebody who only clicks what the arrow points at (`FollowGoal`).
 - `dream_strait_loop.ron`: two Strait failures, two wakes, two hints, the C2 console back in.
 - `dream_strait_win.ron`: a won Strait continues to the next campaign mission.
 - `bug_*.ron`: a known bug; fails until it is fixed. The header says where.

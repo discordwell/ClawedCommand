@@ -67,11 +67,13 @@ impl ExploreNpc {
         iso_on(map, self.world())
     }
 
-    /// Path to a tile; the NPC adopts it as its new home.
-    pub fn walk_to(&mut self, to: GridPos, map: &GameMap) {
+    /// Path to a tile, over the free floor if there is a way; the NPC adopts
+    /// it as its new home.
+    pub fn walk_to(&mut self, to: GridPos, floor: &GameMap, map: &GameMap) {
         self.scripted = true;
         self.home = to;
-        self.path = find_path_basic(map, self.tile(), to)
+        self.path = find_path_basic(floor, self.tile(), to)
+            .or_else(|| find_path_basic(map, self.tile(), to))
             .map(VecDeque::from)
             .unwrap_or_else(|| VecDeque::from([to]));
         if self.path.front() == Some(&self.tile()) {
@@ -172,11 +174,12 @@ pub fn npc_movement(
 ) {
     let ambient = state.runtime.as_ref().is_some_and(|r| !r.is_busy());
     let dt = time.delta_secs();
-    for mut npc in npcs.iter_mut() {
-        if npc.advance(dt, &map.map, ambient) {
-            state.npc_arrivals.push(npc.id.clone());
-        }
-    }
+    let floor = state.floor.as_ref().unwrap_or(&map.map);
+    let arrived: Vec<String> = npcs
+        .iter_mut()
+        .filter_map(|mut npc| npc.advance(dt, floor, ambient).then(|| npc.id.clone()))
+        .collect();
+    state.npc_arrivals.extend(arrived);
 }
 
 /// Place NPC figures and apply Hide/Show/present.
@@ -231,7 +234,7 @@ mod tests {
     fn scripted_walks_go_around_walls_and_report_arrival_once() {
         let map = walled_map();
         let mut n = npc("Idle");
-        n.walk_to(GridPos::new(6, 2), &map);
+        n.walk_to(GridPos::new(6, 2), &map, &map);
         let mut arrived = 0;
         for _ in 0..600 {
             if n.advance(0.05, &map, true) {

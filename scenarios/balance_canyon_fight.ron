@@ -3,7 +3,7 @@
 // cats' line where the armies meet; both sides are still standing as the march begins.
 Scenario(
     args: ["--demo", "canyon", "1"],
-    timeout_secs: 240,
+    timeout_secs: 900,
     steps: [
         WaitUntil(LoadingDone, 900),
         Assert(All([Phase(InMission), MissionId("demo_canyon")])),

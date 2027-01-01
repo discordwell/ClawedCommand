@@ -21,10 +21,11 @@
     clock: (start_hour: 8.0, start_day: 1, tint: true),
     hud: "SESSION {counter:work_sessions}/20  |  Day {day}  |  {time}",
     hud_lines: [
-        (when: FlagSet("need_drink"), text: "Kell needs an energy drink."),
-        (when: FlagSet("need_workout"), text: "Kell needs to move."),
+        (when: FlagSet("need_drink"), text: "Kell needs an energy drink.", at: (x: 31, y: 29)),
+        (when: FlagSet("need_workout"), text: "Kell needs to move. The gym.", at: (x: 29, y: 44)),
         (when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1),
-         text: "Convoy at 0600. Take the C2 console, or work one more session."),
+         text: "Convoy at 0600. Take the C2 console, or work one more session.", at: (x: 90, y: 26)),
+        (when: Always, text: "Work at your desk.", at: (x: 57, y: 27)),
     ],
     speakers: {
         "Cmdr. Kell Fisher": "portrait_kell_fisher",

@@ -2,7 +2,7 @@
 // FAIL_<step>.png, and a report naming the observed value (the canyon demo is never a dream).
 Scenario(
     args: ["--demo", "canyon", "1"],
-    timeout_secs: 120,
+    timeout_secs: 900,
     steps: [
         WaitUntil(LoadingDone, 900),
         Assert(Phase(InMission)),

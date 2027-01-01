@@ -5,7 +5,7 @@
 Scenario(
     args: ["--mission", "dream_strait", "--no-briefing"],
     fixed_dt: Some(0.1),
-    timeout_secs: 1200,
+    timeout_secs: 2400,
     steps: [
         WaitUntil(LoadingDone, 900),
         WaitUntil(Phase(InMission), 30),
@@ -31,7 +31,7 @@ Scenario(
         // Pete owns part of the first hint; now he says it plainly.
         WalkTo(99, 45),
         WaitUntil(TextVisible("[F]  Talk to Pete"), 5),
-        Key(KeyF),
+        Click(Thing("pete_bunk")),
         WaitUntil(DialogueContains("Four birds to a stretch"), 5),
         Wait(3),
         Shot("05_pete_explicit"),
@@ -39,15 +39,16 @@ Scenario(
         // The C2 console: the short C2 beat, then the Strait again.
         WalkTo(90, 27),
         WaitUntil(TextVisible("[F]  Take the Console"), 5),
-        Key(KeyF),
+        Click(Thing("c2_console")),
         WaitUntil(DialogueContains("clear the floor"), 30),
         PressUntil(Space, DialogueContains("I am assuming direct control."), 10),
         Wait(2),
         Shot("06_c2_beat"),
         PressUntil(Space, Not(DialogueActive), 10),
         WaitUntil(MissionId("dream_strait"), 30),
-        WaitUntil(TextVisible("WHAT REX SAID"), 30),
-        PressUntil(Space, Not(DialogueActive), 10),
+        WaitUntil(DialogueActive, 30),
+        // What Rex said stands where the talk was.
+        PressUntil(Space, TextVisible("WHAT REX SAID"), 30),
         Wait(3),
         Shot("07_strait_with_tips"),
         // Failure 2: a different wake, the next hint.

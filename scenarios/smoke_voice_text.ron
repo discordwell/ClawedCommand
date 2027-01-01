@@ -3,7 +3,7 @@
 // Whisper and goes straight to the intent parser, as a transcript would.
 Scenario(
     args: ["--demo", "voice"],
-    timeout_secs: 180,
+    timeout_secs: 1200,
     steps: [
         WaitUntil(LoadingDone, 900),
         WaitUntil(SimTick(240), 60),

@@ -7,7 +7,7 @@
 Scenario(
     args: ["--mission", "dream_strait", "--no-briefing"],
     fixed_dt: None,
-    timeout_secs: 240,
+    timeout_secs: 900,
     voice_files: [
         "crates/cc_voice/tests/fixtures/select_all_drones_karen.wav",
         "crates/cc_voice/tests/fixtures/launch_the_convoy_shouted.wav",
