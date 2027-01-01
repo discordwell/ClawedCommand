@@ -6,7 +6,7 @@ use bevy::prelude::*;
 
 use cc_core::components::{
     AttackTarget, Backdrop, BuildOrder, Building, Dead, Downed, Gathering, HoldPosition, MoveTarget,
-    Owner, Position, StatModifiers, Swims, UnderWater, UnitType, Velocity,
+    Owner, Position, StatModifiers, Swims, UnderWater, UnitKind, UnitType, Velocity,
 };
 use cc_core::coords::WorldPos;
 use cc_core::math::{FIXED_ZERO, Fixed, approx_distance};
@@ -22,6 +22,8 @@ use crate::resources::MapResource;
 const ROOM: f32 = 0.8;
 /// Friends keep farther apart: in a heap nobody can tell who is who.
 const FRIENDS_ROOM: f32 = 0.95;
+/// But mice are small, and live of being many at one place.
+const MICE_ROOM: f32 = 0.7;
 /// Part of an overlap that goes away in a tick, and the longest step of that
 /// kind, in tiles.
 const PUSH: f32 = 0.2;
@@ -34,9 +36,17 @@ const LEAST_STEP: f32 = 0.008;
 /// Ways for two who stand on the very same point.
 const WAYS: [(i32, i32); 8] = [(1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1)];
 
+fn is_mouse(kind: UnitKind) -> bool {
+    matches!(
+        kind,
+        UnitKind::Swarmer | UnitKind::Gnawer | UnitKind::Plaguetail | UnitKind::Sparks | UnitKind::Shrieker | UnitKind::Nibblet
+    )
+}
+
 struct Body {
     entity: Entity,
     side: u8,
+    mouse: bool,
     at: WorldPos,
     /// Stays where it is and only pushes others.
     firm: bool,
@@ -55,7 +65,7 @@ pub fn elbow_room_system(
         (
             Entity,
             &mut Position,
-            &Owner,
+            (&Owner, &UnitType),
             (Has<HoldPosition>, Has<DugIn>, Has<Lookout>),
             Option<&AttackTarget>,
             (Option<&MoveTarget>, Option<&Velocity>),
@@ -63,7 +73,6 @@ pub fn elbow_room_system(
             Has<Swims>,
         ),
         (
-            With<UnitType>,
             Without<Dead>,
             Without<Downed>,
             Without<Backdrop>,
@@ -77,11 +86,13 @@ pub fn elbow_room_system(
     houses: Query<(&Position, Has<Bars>), (With<Building>, Without<UnitType>, Without<Dead>)>,
 ) {
     let (foes, friends) = (Fixed::from_num(ROOM), Fixed::from_num(FRIENDS_ROOM));
+    let mice = Fixed::from_num(MICE_ROOM);
     let mut bodies: Vec<Body> = units
         .iter()
-        .map(|(entity, at, owner, (holds, dug_in, looks_out), target, (walks, pace), mods, swims)| Body {
+        .map(|(entity, at, (owner, kind), (holds, dug_in, looks_out), target, (walks, pace), mods, swims)| Body {
             entity,
             side: owner.player_id,
+            mouse: is_mouse(kind.kind),
             at: at.world,
             firm: holds || dug_in || looks_out || mods.is_some_and(|m| m.immobilized),
             fights: target.filter(|_| walks.is_none()).map(|t| Entity::from_bits(t.target.0)),
@@ -98,7 +109,11 @@ pub fn elbow_room_system(
             if dx >= friends {
                 break;
             }
-            let room = if bodies[i].side == bodies[j].side { friends } else { foes };
+            let room = match bodies[i].side == bodies[j].side {
+                true if bodies[i].mouse && bodies[j].mouse => mice,
+                true => friends,
+                false => foes,
+            };
             let apart = approx_distance(dx, dy);
             if apart >= room || bodies[i].firm && bodies[j].firm {
                 continue;
@@ -192,7 +207,7 @@ pub fn elbow_room_system(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cc_core::components::{BuildingKind, MovementSpeed, Path, UnitKind};
+    use cc_core::components::{BuildingKind, MovementSpeed, Path};
     use cc_core::coords::GridPos;
     use cc_core::map::GameMap;
 

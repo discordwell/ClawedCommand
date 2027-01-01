@@ -265,7 +265,7 @@ pub fn faction_personality(faction: Faction) -> AiPersonalityProfile {
         },
         Faction::TheClawed => AiPersonalityProfile {
             name: "Claudeus Maximus".into(),
-            attack_threshold: 10, // swarm identity: overwhelm with cheap units
+            attack_threshold: 15, // one mouse is nothing, fifteen are a swarm
             quiet_until: 0,
             unit_preferences: vec![
                 (UnitKind::Swarmer, 6),
@@ -301,7 +301,7 @@ pub fn faction_personality(faction: Faction) -> AiPersonalityProfile {
         },
         Faction::TheMurder => AiPersonalityProfile {
             name: "Gemineye".into(),
-            attack_threshold: 10, // a whole flock, or none
+            attack_threshold: 8,
             quiet_until: 0,
             unit_preferences: vec![
                 (UnitKind::Rookclaw, 4),
@@ -319,7 +319,7 @@ pub fn faction_personality(faction: Faction) -> AiPersonalityProfile {
         },
         Faction::Llama => AiPersonalityProfile {
             name: "Llhama".into(),
-            attack_threshold: 7,
+            attack_threshold: 8,
             quiet_until: 0,
             unit_preferences: vec![
                 (UnitKind::Bandit, 4),
@@ -336,7 +336,7 @@ pub fn faction_personality(faction: Faction) -> AiPersonalityProfile {
         },
         Faction::Croak => AiPersonalityProfile {
             name: "Grok".into(),
-            attack_threshold: 8,
+            attack_threshold: 9,
             quiet_until: 0,
             unit_preferences: vec![
                 (UnitKind::Regeneron, 4),   // barracks melee — fast, cheap, solid DPS

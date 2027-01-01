@@ -983,8 +983,10 @@ impl<'a> Hand<'a, '_> {
                 let leader = if is_them(Some(leader)) && self.named.is_empty() && nobody_leads { &me } else { leader };
                 let leaders = self.crowd(Some(leader), None)?;
                 let leader = self.name(&leaders);
-                let who: Vec<&Unit> =
-                    self.crowd(who, None)?.into_iter().filter(|u| !leader.ids.contains(&u.id)).collect();
+                let led = leader.ids.clone();
+                let asked = self.crowd(who, None)?;
+                let with_leader = who.is_some_and(|w| w.parts.len() > 1) && asked.iter().any(|u| led.contains(&u.id));
+                let who: Vec<&Unit> = asked.into_iter().filter(|u| !led.contains(&u.id)).collect();
                 if who.is_empty() {
                     return Err(Cannot::NobodyThere);
                 }
@@ -994,7 +996,12 @@ impl<'a> Hand<'a, '_> {
                 self.out.rings.push(at);
                 self.out.ordered.extend(&named.ids);
                 self.out.duties.push(Duty { who: named.ids.clone(), job: Job::Follow { leader: leader.ids } });
-                return Ok(Did { whom: Some(leader.name), ..Did::new(Deed::Follow, named.but_them()) });
+                // Who takes the others along is with them for what comes next.
+                let mut told = named.but_them();
+                if with_leader {
+                    told.ids.extend(led);
+                }
+                return Ok(Did { whom: Some(leader.name), ..Did::new(Deed::Follow, told) });
             }
             _ => {}
         }

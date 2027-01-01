@@ -73,7 +73,7 @@ Mine: Kelpie, Patches, nine hissers, two chonks, 13 nuisances and two mousers. T
 | hold the pond with the hissers | nine hissers attack-move to 13,26 | Lily Pond is now the safest place I know. The hissers go there and stay. |
 | protect Kelpie | five hissers and seven nuisances move to 6,19; *everyone but Kelpie protects Kelpie* | Everyone else protects Kelpie, who will pretend not to need it. |
 | everyone protect Kelpie | five hissers and seven nuisances move to 6,19; *everyone but Kelpie protects Kelpie* | Nobody touches Kelpie. Everyone else is on it. |
-| follow Kelpie | five hissers and seven nuisances move to 6,19; *everyone but Kelpie follows Kelpie* | Wherever Kelpie is, everyone else will be. Even if it's embarrassing. |
+| follow Kelpie | five hissers and seven nuisances move to 6,19; *everyone but Kelpie follows Kelpie* | Everyone else, right behind Kelpie. Even if it's embarrassing. |
 | follow me | five hissers and seven nuisances move to 6,19; *everyone but Kelpie follows Kelpie* | Everyone else goes after Kelpie like ducklings. Armed ducklings. |
 | spread out | one hisser move to 7,19; one hisser move to 4,21; one hisser move to 6,16; one hisser move to 8,22; one chonk move to 2,18; one chonk move to 5,24; one nuisance move to 3,14; one nuisance move to 10,16; one nuisance move to 8,26; one nuisance move to 9,13; one nuisance move to 12,21; one nuisance move to 6,29; one nuisance move to 5,10; one hisser move to 13,25; one nuisance move to 14,17; one nuisance move to 11,28; one hisser move to 8,9; one hisser move to 13,12; Kelpie move to 16,20; Patches move to 16,14; one nuisance move to 13,9; one nuisance move to 17,11; one nuisance move to 8,31; one nuisance move to 17,25; one hisser move to 2,8; one hisser move to 2,30; one mouser move to 19,18; one mouser move to 6,6 | Everyone spreads out. It looks like more of us now. |
 | regroup | Kelpie, Patches, nine hissers, two chonks, 13 nuisances and two mousers move to 8,19 | All in one pile. Everyone goes to Kelpie. |
@@ -355,7 +355,7 @@ Mine: Kelpie, Patches, one mech, four chonks, six nuisances and four hissers. Th
 | everybody pile on the marshal, ignore the small fry | nothing | I don't see any marshals over there. I see six swarmers. |
 | everybody over the bridge, stay close together | Kelpie, Patches, one mech, four chonks, six nuisances and four hissers attack-move to 18,20 | We want the bridge. Everyone goes there claws first. |
 | all of you smash the first tunnel, don't chase the mice | Kelpie, Patches, one mech, four chonks, six nuisances and four hissers attack the Mousehole | The first tunnel: ours in a minute. Or two. I'm less good at minutes. Everyone is going. |
-| kelpie and everybody else, catch up! | one mech, four chonks, three nuisances and one hisser move to 8,20; *everyone but Kelpie follows Kelpie* | Everyone else follows Kelpie. Closely. Maybe too closely. |
+| kelpie and everybody else, catch up! | one mech, four chonks, three nuisances and one hisser move to 8,20; *everyone but Kelpie follows Kelpie* | Everyone else goes after Kelpie like ducklings. Armed ducklings. |
 
 ## act1_m2_dead_drop, step 6
 
@@ -533,4 +533,16 @@ Mine: four pawdlers, two nuisances, two hissers and two chonks. Theirs in sight:
 | and a server rack | build a Server Rack at 12,16 | One pawdler builds a server rack. Hard hats on. There are no hard hats. |
 | two litter boxes | build a Litter Box at 12,16; build a Litter Box at 12,8 | Two litter boxes, coming up. I drew the plans. Sorry in advance. |
 
-297 sentences, 275 of them understood and done or answered.
+## act2_m5_false_front
+
+Who goes and who stays
+
+Mine: Kelpie, Ironjaw, four wardens, five ironhides, two dustclaws and one cragback. Theirs in sight: four rookclaws and one sentinel; out of sight: 5. Places: Core Tap, Lower valley, Middle valley, Top of the pass, Eastern ledge, South gate, the red marks, the river, the north-west ruins, the south ruins, the north-east woods, the south-east woods, the south-west woods, the east hill, the west hill.
+
+| You type | It becomes | Le Chat says |
+|---|---|---|
+| kelpie take half of them and check out those birds, the rest guard the core tap | two ironhides, one warden and two dustclaws move to 22,35; Kelpie, three ironhides, two wardens and two dustclaws move to 23,34; Ironjaw, two wardens, two ironhides and one cragback attack-move to 24,39; *seven of you follow Kelpie* | Seven of you follow Kelpie, eight of you scout the nearest rookclaw and six of you guard Core Tap. |
+| kelpie and half of them go to the core tap | Kelpie, two wardens and one cragback attack-move to 24,39 | We want Core Tap. Four of you go there claws first. |
+| check out those birds | one dustclaw move to 23,34 | One dustclaw will be my eyes at the nearest rookclaw. Mine are mostly made up. |
+
+300 sentences, 278 of them understood and done or answered.
