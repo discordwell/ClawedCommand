@@ -54,6 +54,11 @@ fn no_choice_open(explore: Option<Res<crate::explore::ExploreState>>) -> bool {
     explore.is_none_or(|e| e.choice.is_none())
 }
 
+/// Who types on while a scene begins gives no orders by letters.
+fn no_scene_runs(scene: Option<Res<crate::ui::letterbox::InScene>>) -> bool {
+    scene.is_none_or(|s| !s.0)
+}
+
 pub struct InputPlugin;
 
 impl Plugin for InputPlugin {
@@ -73,7 +78,7 @@ impl Plugin for InputPlugin {
                         pick::find_hovered,
                         orders::update_order_card,
                     ),
-                    (mouse::handle_mouse_input, keyboard::handle_keyboard)
+                    (mouse::handle_mouse_input, keyboard::handle_keyboard.run_if(no_scene_runs))
                         .run_if(no_choice_open),
                 )
                     .chain()

@@ -29,10 +29,12 @@ SKIN = {
     "tan": ("#cf9562", "#a86f42"),
     "brown": ("#a06a42", "#7b4c2c"),
     "dark": ("#6e452c", "#4f2f1d"),
+    "moon": ("#dbeaf7", "#a9c4de"),
 }
 HAIR = {
     "black": "#1f1c22", "brown": "#4b3020", "chestnut": "#7a4526", "red": "#a34a24",
     "blond": "#cfa24e", "grey": "#9a9a9c", "white": "#dcdad4", "pink": "#c9588a", "teal": "#2f8f8c",
+    "moon": "#f3f8fd",
 }
 # (light, shade)
 CLOTH = {
@@ -42,7 +44,7 @@ CLOTH = {
     "blue": ("#3f73ad", "#2d5583"), "mustard": ("#c9952f", "#9a6f1f"), "green": ("#4b8a5a", "#346543"),
     "denim": ("#46597d", "#32415e"), "khaki": ("#b59a6a", "#8e764c"), "plum": ("#77436e", "#562f50"),
     "orange": ("#d0702c", "#a0521c"), "cream": ("#e2d3b0", "#b9a881"), "rose": ("#cf8391", "#a8606f"),
-    "brown": ("#7b5536", "#5a3c25"),
+    "brown": ("#7b5536", "#5a3c25"), "water": ("#5f97c4", "#3c6c9b"),
 }
 
 
@@ -71,6 +73,11 @@ def ball(x, y, r, fill, line=2.0):
 def legs(p):
     light, shade = CLOTH[p["legs"]]
     shoe = p.get("shoes", "#26232a")
+    if p.get("gown"):  # to the ground, lines of text running down it into the water
+        out = path("M49 60 L79 61 Q84 94 93 114 Q66 124 36 113 Q46 92 49 60 Z", light) + flat("M70 62 L78 62 Q83 94 91 113 Q82 117 74 118 Q76 90 70 62 Z", shade)
+        for i, (x, y, w) in enumerate(((53, 72, 9), (52, 79, 15), (50, 86, 7), (49, 93, 17), (47, 100, 11), (45, 107, 20), (60, 86, 8), (61, 100, 7))):
+            out += stroke(f"M{x} {y} h{w}", "#c9f4ff" if i % 3 else "#8ff0c8", 1.7)
+        return out + "".join(f'<ellipse cx="64" cy="115" rx="{r}" ry="{r / 5}" fill="none" stroke="#d9f1fb" stroke-width="1.4" opacity="{o}"/>' for r, o in ((38, .8), (48, .45)))
     if p.get("skirt"):
         c, s = CLOTH[p["skirt"]]
         skin = SKIN[p["skin"]]
@@ -363,6 +370,8 @@ PEOPLE = {
     "ops_b": dict(OPS, skin="dark", hair="bun", hair_color="black", height=-0.05),
     "ops_c": dict(OPS, skin="tan", hair="buzz", hair_color="black", glasses=True, pose="crossed"),
     "ops_d": dict(OPS, skin="fair", hair="bob", hair_color="chestnut", pose="both", holds="tablet", height=-0.04),
+    # The lake
+    "claude_lake": dict(top="water", legs="water", gown=True, collar="vee", skin="moon", hair="long", hair_color="moon", pose="both", mouth="smile", height=0.03),
     # The city
     "marguerite": dict(top="plum", legs="black", coat=True, scarf="mustard", skin="pale", hair="bun", hair_color="white", glasses=True, wrinkles=True, mouth="smile", height=-0.08),
     "bao": dict(top="black", legs="denim", apron="green", collar="vee", skin="fair", hair="side", hair_color="black", glasses=True, pose="hold", holds="mug", mouth="smile"),
@@ -397,7 +406,7 @@ LORRAINE = dict(top="mustard", legs="navy", coat=True, open="cream", scarf="gree
 
 # Who speaks in the dialogue box: assets/portraits/<name>.png, on a plain card.
 PORTRAITS = {"lorraine": "#31566b", "marguerite": "#5b3f55", "dev": "#3d4a63", "roberto": "#5a4a34",
-             "juno": "#2f4f4a", "felix": "#3f4650", "pete": "#3f4a34", "okafor": "#3a3f49", "bao": "#4b3a30"}
+             "juno": "#2f4f4a", "felix": "#3f4650", "pete": "#3f4a34", "okafor": "#3a3f49", "bao": "#4b3a30", "claude_lake": "#1f4560"}
 
 
 def portrait(p, card):
@@ -421,7 +430,8 @@ def main() -> int:
     walk.save(heroes / "lorraine_walk.png", optimize=True)
     for name, card in PORTRAITS.items():
         who = LORRAINE if name == "lorraine" else PEOPLE[name]
-        portrait(who, card).save(ROOT / f"assets/portraits/city_{name}.png", optimize=True)
+        where = "portrait" if name == "claude_lake" else "city"
+        portrait(who, card).save(ROOT / f"assets/portraits/{where}_{name}.png", optimize=True)
     for name, person in PEOPLE.items():
         draw(person).save(OUT / f"{name}.png", optimize=True)
     print(f"{len(PEOPLE)} people, {sum(f.stat().st_size for f in OUT.glob('*.png')) / 1000:.0f} kB")

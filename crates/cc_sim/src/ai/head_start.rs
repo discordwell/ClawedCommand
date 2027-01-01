@@ -45,7 +45,8 @@ pub fn temper(faction: Faction, level: AiDifficulty) -> AiPersonalityProfile {
     let mut temper = faction_personality(faction);
     let least = match level {
         AiDifficulty::Easy => 0,
-        AiDifficulty::Medium => 12,
+        // A first raid that a first army can meet.
+        AiDifficulty::Medium => 9,
         AiDifficulty::Hard => 18,
     };
     // Mice are cheap: a dozen stand there before anybody has a barracks.
@@ -53,7 +54,8 @@ pub fn temper(faction: Faction, level: AiDifficulty) -> AiPersonalityProfile {
     temper.attack_threshold = temper.attack_threshold.max(least);
     // Time for a first army, whoever one plays against. Ten ticks a second.
     temper.quiet_until = match level {
-        AiDifficulty::Easy | AiDifficulty::Medium => 1800,
+        AiDifficulty::Easy => 1800,
+        AiDifficulty::Medium => 2400,
         AiDifficulty::Hard => 1500,
     };
     temper

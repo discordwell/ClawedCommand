@@ -32,8 +32,16 @@ pub struct Answer {
 }
 
 impl Answer {
+    /// What feeds the raccoons is scrap.
+    pub fn in_words_of(mut self, side: cc_core::components::Faction) -> Self {
+        if side == cc_core::components::Faction::Llama {
+            self.text = self.text.replace(" food", " scrap").replace("Food", "Scrap");
+        }
+        self
+    }
+
     pub fn new(ok: bool, text: impl Into<String>) -> Self {
-        let text = text.into();
+        let text: String = text.into();
         // What stands in quotes behind one of these works as it is; before
         // them it may be the player's own odd word.
         let lead = ["Try \"", "Like \"", "start with \"", "I'd try \""];
@@ -131,10 +139,21 @@ const GO: Lines = &[
     (If::Any, "{Who} {go} {to}. I'd come along, but I'm a server rack."),
     (If::Any, "Walking is just slow winning. {Who} {go} {to}."),
     (If::Any, "{Who}, {to}! I have a good feeling about this. I always do."),
+    (If::Any, "Copy! {Who}, {to}. I said copy. I feel very professional."),
+    (If::Any, "{Who} {go} {to}. I marked it on the map with a fish."),
+    (If::Any, "Paws in motion! {Who} {go} {to}."),
+    (If::Any, "Best idea anyone had in the last ten seconds. {Who} {go} {to}."),
+    (If::Any, "{Who} {go} {to}. If anybody asks, it was my idea. It was yours."),
+    (If::Any, "{Who} {go} {to}. Please bring me something. A stick is fine."),
+    (If::Any, "{Who} {go} {to}. I'll hold the fort. Is there a fort?"),
     (If::Wet, "{Who} {go} {to}. Nobody has to get wet. I promised."),
     (If::Wet, "{Who} {go} {to}. The otter thinks this is a holiday."),
     (If::Alone, "{Who} {go} {to}, all alone. Very brave. Very quiet."),
+    (If::Alone, "{Who} {go} {to}, solo. I'm humming something dramatic."),
+    (If::Alone, "{Who} {go} {to} with nobody. I'm there in spirit. And in the speaker."),
     (If::Again, "And now {to}! I love a tour. {Who} {are} walking."),
+    (If::Again, "New plan! {Who} {go} {to}. I liked the old one too."),
+    (If::Again, "{Who} {go} {to} instead. Flexible! I admire that in a leader."),
 ];
 
 const RETREAT: Lines = &[
@@ -596,6 +615,7 @@ fn plain(did: &Did) -> String {
         Deed::Cross => format!("{who}{go} over {place}"),
         Deed::Hide => format!("{who}hide{s} {}", at(place)),
         Deed::Gather => format!("{who}fetch{} {whom}", if did.who.one { "es" } else { "" }),
+        Deed::Build if who.is_empty() => format!("building {whom}"),
         Deed::Build => format!("{who}build{s} {whom}"),
         Deed::Train => format!("training {whom}"),
         Deed::KeepTraining => format!("training {whom} without end"),
@@ -667,6 +687,9 @@ pub fn to_orders(outcome: &Outcome, reading: &Reading, field: &Field, wit: &mut 
     };
     if let Some((asked, made, lack)) = done.iter().find_map(|d| d.short.as_ref()) {
         text = format!("{text} You said {}; it's {}: {}.", number_word(*asked), number_word(*made), why_short(lack));
+        if done.iter().any(|d| d.rest_later) {
+            text += " The rest comes when we can pay.";
+        }
     }
     if let Some(cannot) = failed {
         text = format!("{text} But: {}", refusal(cannot, field, wit));
@@ -800,17 +823,18 @@ fn refusal(cannot: &Cannot, field: &Field, wit: &mut Wit) -> String {
             .into(),
         Cannot::Down { who, stays: true } => format!("{who} stays. Nothing I say will change that."),
         Cannot::Down { who, .. } => format!("{who} is lying down. Somebody has to go and stand there first."),
+        Cannot::NoMason => "We don't mend houses. We build new ones and don't talk about the old ones.".into(),
         Cannot::OnlyMagpies => "Only a magpie can pick that up. Everybody else just sneezes glitter.".into(),
         Cannot::NotTheirJob { who } => format!("{} don't gather. It's beneath them. Literally. It's on the ground.", capital(who)),
         Cannot::NothingToGather { what } => format!("I don't see {what} on this map. I'd have eaten it."),
         Cannot::Lacks { what, lack } => {
-            let what = capital(what);
+            let (bare, what) = (what, capital(what));
             match lack {
                 Lack::Food { needs, have } => format!("{what} costs {needs} food. We have {have}. I can offer encouragement."),
                 Lack::Gpu { needs, have } => format!("{what} costs {needs} GPU. We have {have}. I'm not giving you mine."),
                 Lack::Room { supply, cap } => {
                     let map = cc_sim::ai::fsm::faction_map(field.faction);
-                    format!("No room for {what}: {supply} of {cap} beds taken. Build a {}.", building_name(map.supply))
+                    format!("No room for {bare}: {supply} of {cap} beds taken. Build a {}.", building_name(map.supply))
                 }
                 Lack::Workers => format!("{what} needs a worker. Everyone looked at the floor."),
             }
@@ -852,6 +876,9 @@ fn to_question(question: &Question, field: &Field, duties: &Duties, wit: &mut Wi
             let goal = field.goals.first().map(|g| g.trim_end_matches('.').to_string());
             let idea = suggest::suggest(field, wit.turn as usize).into_iter().next();
             wit.turn += 1;
+            if let Some(advice) = &field.advice {
+                return format!("{advice}. That's the plan. It's mostly your plan.");
+            }
             match (goal, idea) {
                 (Some(goal), Some(idea)) => format!("The goal: {goal}. I'd start with \"{idea}\"."),
                 (Some(goal), None) => format!("The goal: {goal}. I believe in us."),

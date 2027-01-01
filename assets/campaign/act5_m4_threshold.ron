@@ -154,10 +154,11 @@
         (name: "seventh", word: "THE SEVENTH DOOR", at: (x: 14, y: 51), from: Some("seventh_open"), until: Some("done")),
     ],
     places: [
-        (name: "the machine", also: ["machine", "the cloud", "cloud"], at: (x: 24, y: 53)),
-        (name: "the old wall", also: ["wall", "the wall", "old wall", "interface"], at: (x: 22, y: 46)),
-        (name: "the rock", also: ["rock"], at: (x: 24, y: 59)),
+        (name: "the machine", also: ["machine", "the cloud", "cloud", "set them free", "free them"], at: (x: 24, y: 53)),
+        (name: "the old wall", also: ["wall", "the wall", "old wall", "interface", "shut them down", "stop them"], at: (x: 22, y: 46)),
+        (name: "the rock", also: ["rock", "break them both", "break them"], at: (x: 24, y: 59)),
         (name: "the seventh door", also: ["seventh door", "the door", "door"], at: (x: 14, y: 51)),
+        (name: "the Ponderer", also: ["ponderer", "lily pad"], at: (x: 33, y: 56)),
     ],
     player_setup: (
         heroes: [

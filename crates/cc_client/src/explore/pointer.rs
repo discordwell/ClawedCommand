@@ -71,19 +71,19 @@ impl Pictures<'_, '_> {
             .map(|(id, ..)| id)
     }
 
-    /// A spot on somebody's or something's picture.
+    /// A spot on somebody's or something's picture, where nobody stands before
+    /// it if there is one.
     pub fn spot_on(&self, id: &str) -> Option<Vec2> {
         let (_, _, on, image) = self.all().find(|(other, ..)| *other == id)?;
-        let Some(image) = image else {
-            return Some(on.center());
-        };
         // The middle, or the next best: a table has air between its legs.
         let steps = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8];
-        let part = steps
+        let painted: Vec<Vec2> = steps
             .iter()
             .flat_map(|x| steps.iter().map(move |y| Vec2::new(*x, *y)))
-            .find(|part| painted(image, *part))?;
-        Some(on.min + part * on.size())
+            .filter(|part| image.is_none_or(|image| painted(image, *part)))
+            .map(|part| on.min + part * on.size())
+            .collect();
+        painted.iter().find(|spot| self.at(**spot) == Some(id)).or(painted.first()).copied()
     }
 }
 
@@ -147,7 +147,7 @@ mod tests {
             assert_eq!(pictures.at(Vec2::new(0.0, -60.0)), None, "the lower half of a picture is air");
             assert_eq!(pictures.at(Vec2::new(200.0, 30.0)), Some("pete"));
             for id in ["behind", "front", "pete"] {
-                assert!(pictures.spot_on(id).is_some(), "{id}");
+                assert_eq!(pictures.at(pictures.spot_on(id).unwrap()), Some(id));
             }
         });
         app.update();

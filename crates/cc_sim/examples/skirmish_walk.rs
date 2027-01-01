@@ -50,6 +50,8 @@ impl Walk {
         let mut app = headless_sim_app(mission_map(&map.map), 42);
         let world = app.world_mut();
         world.insert_resource(PlayerResources::default());
+        // Somebody sits at the screen: the player's army has its instincts.
+        world.init_resource::<cc_sim::campaign::state::Talk>();
         world.insert_resource(MultiAiState {
             players: vec![AiState {
                 player_id: 1,

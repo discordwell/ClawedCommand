@@ -108,7 +108,8 @@ fn ideas(field: &Field) -> Vec<Vec<String>> {
         .filter(|h| h.mine && h.ready)
         .flat_map(|h| building_stats(h.kind).can_produce.iter().copied())
         .collect();
-    if !makes.is_empty() {
+    // Nobody talks of training where there is nothing to train with.
+    if !makes.is_empty() && field.purse.food > 0 {
         let fighter = makes.iter().copied().find(|k| !k.is_worker());
         out.insert(0, match fighter {
             Some(k) => vec![format!("keep training {}", many(k)), format!("train two {}", many(k))],

@@ -77,8 +77,10 @@ pub fn find_hovered(
         for (entity, at, owner, building) in buildings.iter() {
             let half = Vec2::new(0.5, 0.45) * building_width(building.kind);
             let target = Target { entity, side: side_of(owner), is_unit: false };
-            // A unit in front of a building wins: its middle is nearer.
-            offer(oval(point, at.translation.truncate(), half) + 0.05, target);
+            // A unit in front of a building wins, its middle is nearer; but not
+            // over the heart of a house of one's own, where its people stand about.
+            let how_far = oval(point, at.translation.truncate(), half);
+            offer(if target.side == Side::Mine { how_far * 0.75 } else { how_far + 0.05 }, target);
         }
     }
     hovered.set_if_neq(Hovered(best.map(|(_, target)| target)));

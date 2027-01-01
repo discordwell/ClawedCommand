@@ -3,7 +3,7 @@
 
 use bevy::prelude::*;
 
-use cc_core::components::{Building, Dead, Owner, Position, UnitType};
+use cc_core::components::{Building, Dead, HeroIdentity, Look, Owner, Position, UnitType};
 use cc_core::coords::WorldPos;
 use cc_sim::campaign::state::CampaignState;
 use cc_sim::resources::MapResource;
@@ -66,7 +66,7 @@ pub fn tell_of_attacks(
     window: Single<&Window>,
     narrow: Res<kit::Narrow>,
     buildings: Query<(&Position, &Owner, &Building), Without<Dead>>,
-    units: Query<(&Position, &Owner, &UnitType), Without<Dead>>,
+    units: Query<(&Position, &Owner, &UnitType, Option<&HeroIdentity>, Option<&Look>), Without<Dead>>,
     mut camera: Single<(&mut Transform, &Projection), With<Camera2d>>,
     mut notice: Single<(&mut Node, &mut Visibility, Ref<Interaction>), With<Notice>>,
     mut text: Single<&mut Text, With<NoticeText>>,
@@ -99,10 +99,17 @@ pub fn tell_of_attacks(
             .min_by(|a, b| a.0.total_cmp(&b.0));
         let unit = units
             .iter()
-            .filter_map(|(p, o, u)| Some((near(p, o)?, Who::Kind(u.kind).name().to_string())))
+            .filter_map(|(p, o, u, hero, look)| Some((near(p, o)?, Who::new(u.kind, hero, look).name().to_string())))
             .min_by(|a, b| a.0.total_cmp(&b.0));
-        if let Some((_, name)) = place.or(house).or(unit) {
-            kit::put(&mut text, &format!("{name} under attack!"));
+        // The place may be theirs: it is the player's people who are hit there.
+        let told = match (place, house, unit) {
+            (Some((_, place)), Some(_), _) => Some(format!("{place} under attack!")),
+            (Some((_, place)), None, Some((_, name))) => Some(format!("{name} under attack at {place}!")),
+            (None, Some((_, name)), _) | (None, None, Some((_, name))) => Some(format!("{name} under attack!")),
+            _ => None,
+        };
+        if let Some(told) = told {
+            kit::put(&mut text, &told);
         }
     }
 

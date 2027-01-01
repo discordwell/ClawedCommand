@@ -239,6 +239,8 @@ fn take_keys(
     mode: Res<InputMode>,
     pause: Option<Res<PauseMenuOpen>>,
     explore: Option<Res<ExploreState>>,
+    curtain: Option<Res<super::letterbox::InScene>>,
+    mut after_scene: Local<Vec<String>>,
     #[cfg(any(feature = "native", feature = "wasm-agent"))] scripts: Option<
         Res<cc_agent::construct_mode::ConstructModeState>,
     >,
@@ -247,9 +249,20 @@ fn take_keys(
     let scripting = scripts.is_some_and(|s| s.active);
     #[cfg(not(any(feature = "native", feature = "wasm-agent")))]
     let scripting = false;
-    let may = may_open(&scene, &mode, pause.as_deref(), explore.as_deref(), scripting);
+    // Who is in the middle of a sentence when a question comes up finishes it
+    // first: the card waits, and the Enter is no answer to it.
+    let asked = explore.as_deref().filter(|_| !line.open);
+    let may = may_open(&scene, &mode, pause.as_deref(), asked, scripting);
+    // A scene may begin in the middle of a sentence. One goes on typing it, and
+    // it is said when the scene is over.
+    let scene_runs = curtain.is_some_and(|c| c.0);
     if line.open && !may {
         line.close();
+    }
+    if !scene_runs {
+        for text in after_scene.drain(..) {
+            typed.write(VoiceCommandEvent::typed(text));
+        }
     }
     // In one slow frame the line may open, take a whole sentence and close.
     let mut mine = line.open;
@@ -274,7 +287,11 @@ fn take_keys(
         if line.key(event, ctrl)
             && let Some(text) = line.send()
         {
-            typed.write(VoiceCommandEvent::typed(text));
+            if scene_runs {
+                after_scene.push(text);
+            } else {
+                typed.write(VoiceCommandEvent::typed(text));
+            }
         }
     }
     if mine {
@@ -693,7 +710,8 @@ fn draw_bar(
             node.display = want;
         }
     };
-    let on = *scene == VoiceScene::Rts && !curtain.0;
+    // In a scene it shows only to who writes on it.
+    let on = *scene == VoiceScene::Rts && (!curtain.0 || line.open);
     for mut node in &mut roots {
         show(&mut node, on);
     }

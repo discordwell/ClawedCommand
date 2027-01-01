@@ -201,11 +201,11 @@ const VERBS: Rows<Verb> = &[
         "hit", "shoot", "shoot at", "fire", "fire at", "open fire", "open fire on", "engage", "charge",
         "charge at", "charge into", "assault", "siege", "lay siege to", "ambush", "eat", "get rid of",
         "take out", "take down", "finish", "finish off", "wipe out", "beat", "beat up", "defeat",
-        "eliminate", "go after", "go for", "chase", "catch", "catch up with", "hunt", "hunt down", "strike", "raid", "focus",
+        "eliminate", "go after", "go for", "chase", "catch", "hunt", "hunt down", "strike", "raid", "focus",
         "focus on", "focus fire", "focus fire on", "concentrate on", "target", "gang up on", "jump on",
         "pounce", "pounce on", "rush", "slap", "punch", "bonk", "stab", "tear up", "maul", "invade",
         "conquer", "murder them", "sic em", "sic", "murder", "deal with", "attack move",
-        "all out attack", "neutralize", "snipe", "crush", "break", "break down", "break up", "break through", "break open", "tear down", "knock down", "kick down", "pull down", "demolish", "wreck", "whack", "go get", "fight back",
+        "all out attack", "neutralize", "snipe", "crush", "smack", "kick", "batter", "thrash", "wallop", "hammer", "knock out", "rip apart", "tear apart", "rip up", "sit on", "pile on", "pile onto", "pile in on", "dogpile", "mob", "spit", "spit at", "spit on", "hiss at", "break", "break down", "break up", "break through", "break open", "tear down", "knock down", "kick down", "pull down", "demolish", "wreck", "whack", "go get", "fight back",
         "bring down", "clear", "clear out", "teach a lesson", "push into", "roast", "ruin their day",
         "shell", "bombard", "burn", "burn down", "torch", "toast", "fry", "grill", "zap", "tase", "blast", "bash", "thump", "clobber",
         "pummel", "squash", "squish", "scare off", "drive off", "drive away", "chase off", "chase away", "swat",
@@ -216,6 +216,7 @@ const VERBS: Rows<Verb> = &[
         "press on", "sprint", "step", "fly", "go up", "go down", "move up", "move down", "crawl",
         "head out", "set off", "move out", "roll out", "get going", "get moving", "position yourselves",
         "position", "occupy", "stand", "visit", "climb", "climb up", "turn", "spin",
+        "see", "go see", "go and see", "go and see what", "see what", "go and talk to", "go ask", "go and ask",
     ]),
     (Verb::Come, &["come", "come over", "get over", "return to me", "gather round", "get your tails over"]),
     (Verb::Send, &["send", "bring", "pull", "draw", "haul", "lead", "escort to", "dispatch", "deploy", "put", "place", "drag", "steer", "guide"]),
@@ -246,9 +247,9 @@ const VERBS: Rows<Verb> = &[
     (Verb::Guard, &[
         "guard", "defend", "protect", "watch over", "look after", "cover", "shield", "escort", "take care of",
         "keep safe", "babysit", "bodyguard", "keep an eye on", "stand guard", "stand watch", "secure the area",
-        "dont let die", "save", "dont lose", "stay with", "stick with", "fortify",
+        "dont let die", "save", "dont lose", "help", "help out", "rescue", "aid", "come help", "go help", "come and help", "go and help", "stay with", "stick with", "fortify",
     ]),
-    (Verb::Follow, &["follow", "go with", "go along with", "tail", "trail", "shadow", "accompany", "keep up with", "stay close to", "stick to"]),
+    (Verb::Follow, &["catch up", "catch up with", "follow", "go with", "go along with", "tail", "trail", "shadow", "accompany", "keep up with", "stay close to", "stick to"]),
     (Verb::Spread, &[
         "spread out", "spread", "split up", "scatter", "disperse", "fan out", "dont bunch up", "space out",
         "make some room", "split",
@@ -265,7 +266,7 @@ const VERBS: Rows<Verb> = &[
         "find them", "see whats there", "inspect", "patrol ahead", "sniff around", "scout around", "scout out",
     ]),
     (Verb::Flank, &[
-        "flank", "outflank", "go around", "go round", "circle around", "sneak around", "surround", "encircle",
+        "flank", "outflank", "go around", "go round", "circle around", "sneak around", "sneak round", "circle round", "surround", "encircle",
         "sneak up on", "attack from behind", "attack from the side", "get behind", "go behind", "circle",
     ]),
     (Verb::Patrol, &["patrol", "walk up and down", "make rounds", "do rounds", "keep watch"]),
@@ -276,7 +277,7 @@ const VERBS: Rows<Verb> = &[
         "get to work", "go to work", "get resources", "make money", "get some food", "gather food", "bring food",
         "get more food", "scrounge", "chop", "pick up", "clean up", "tidy up", "fetch", "remove", "steal",
     ]),
-    (Verb::Build, &["build", "construct", "set up", "erect", "make a building", "rebuild", "put up", "build up"]),
+    (Verb::Build, &["build", "construct", "set up", "erect", "make a building", "rebuild", "put up", "build up", "throw up", "put together", "slap together", "put down", "raise"]),
     (Verb::Train, &[
         "train", "recruit", "hire", "produce", "spawn", "make more", "get more", "build more", "train more",
         "reinforce", "reinforcements", "send reinforcements", "summon", "breed", "create", "give me", "buy",
@@ -335,6 +336,7 @@ const NICKNAMES: Rows<UnitKind> = &[
     (UnitKind::JunkyardKing, &["junkyard king"]),
     (UnitKind::MurkCommander, &["murk commander"]),
     (UnitKind::Quillback, &["hedgehog", "porcupine"]),
+    (UnitKind::Cragback, &["armadillo", "artillery", "catapult"]),
     (UnitKind::Leapfrog, &["leap frog"]),
 ];
 
@@ -348,7 +350,7 @@ const HEROES: Rows<HeroId> = &[
     (HeroId::Thimble, &["thimble"]),
     (HeroId::MotherGranite, &["mother granite", "granite", "mother", "old granite"]),
     (HeroId::RexSolstice, &["rex solstice", "rex", "solstice"]),
-    (HeroId::KingRingtail, &["king ringtail", "ringtail"]),
+    (HeroId::KingRingtail, &["king ringtail", "ringtail", "king", "the king", "your majesty"]),
     (HeroId::TheEternal, &["the eternal", "eternal"]),
     (HeroId::Patches, &["patches", "calico"]),
     (HeroId::Ironjaw, &["ironjaw", "iron jaw", "jaw"]),
@@ -386,6 +388,7 @@ const QUALITIES: Rows<Quality> = &[
 
 const FOES: Rows<Foe> = &[
     (Foe::Any, &[
+        "last of them", "last ones", "rest of them", "whoever is left", "who is left", "whats left of them", "leftovers", 
         "enemy", "enemies", "bad guys", "bad guy", "baddies", "baddie", "foes", "foe", "hostiles", "hostile",
         "invaders", "raiders", "raider", "monkeys", "monkey", "ferals", "feral", "villains", "opponents",
         "attackers", "intruders", "bastards", "those guys", "enemy units", "enemy army", "enemy forces",
@@ -468,13 +471,13 @@ const HOUSES: Rows<Role> = &[
     (Role::Rack, &["tech building", "tech lab", "server", "servers"]),
     (Role::Post, &["research building", "lab", "laboratory", "research lab", "workshop", "scratching pole"]),
     (Role::Tower, &["tower", "defense tower", "turret", "guard tower", "cannon", "laser", "defense", "defenses", "defence"]),
-    (Role::Supply, &["supply", "supply building", "supply depot", "housing", "houses", "supplies", "more supply", "more room"]),
+    (Role::Supply, &["supply", "supply building", "supply depot", "housing", "houses", "supplies", "more supply", "more room", "more beds", "more space", "more housing", "some room", "room for"]),
     (Role::Garrison, &["bunker", "gate", "wall", "walls", "shelter", "door"]),
     (Role::Box, &["box", "main building", "town hall"]),
 ];
 
 const GOODS: Rows<Goods> = &[
-    (Goods::Only(ResourceType::Food), &["food", "fishes", "berries", "berry bush", "snacks", "dinner", "lunch", "meat", "salmon", "tuna"]),
+    (Goods::Only(ResourceType::Food), &["food", "fishes", "berries", "berry bush", "snacks", "dinner", "lunch", "meat", "salmon", "tuna", "scrap", "scraps", "junk", "metal"]),
     (Goods::Only(ResourceType::GpuCores), &["gpu", "gpus", "gpu cores", "chips", "cores", "gpu deposit", "graphics cards", "compute"]),
     (Goods::Only(ResourceType::Nft), &["nft", "nfts", "monkey mine"]),
     (Goods::Glitter, &["glitter", "glitter bomb", "glitter bombs", "glitter bag", "glitter bags", "bags", "sacks", "pink bags"]),
@@ -498,7 +501,7 @@ const PRONOUNS: Rows<Pronoun> = &[
 const PREPS: Rows<Prep> = &[
     (Prep::To, &["to", "toward", "towards", "into", "onto", "inside", "up to", "over to", "all the way to", "until you reach"]),
     (Prep::At, &["at", "on", "in", "over", "across", "along", "through", "past"]),
-    (Prep::Near, &["near", "by", "next to", "beside", "close to", "around", "close by", "in front of", "at the side of", "between", "outside"]),
+    (Prep::Near, &["near", "by", "next to", "beside", "close to", "around", "round", "close by", "in front of", "at the side of", "between", "outside"]),
     (Prep::Behind, &["behind", "at the back of", "on the other side of"]),
     (Prep::With, &["with", "using", "together with", "along with", "by using"]),
     (Prep::From, &["from", "away from", "out of", "off"]),
@@ -526,7 +529,7 @@ const LITTLE: &[(Word, &[&str])] = &[
     (Word::Number(1), &["one of the", "one of", "one of our", "one of my", "one of your"]),
     (Word::Half, &["half", "half of", "half the", "half of the", "50 percent of"]),
     (Word::Few, &["few", "a few", "some", "some of", "several", "a couple", "a couple of", "couple", "couple of", "a bunch of", "a bunch", "bunch of"]),
-    (Word::Rest, &["everyone else", "everybody else", "anyone else", "rest", "the rest", "others", "the others", "remaining", "other", "the other", "rest of", "the rest of", "other half", "the other half", "remainder"]),
+    (Word::Rest, &["everyone else", "everybody else", "anyone else", "rest", "the rest", "others", "the others", "remaining", "other", "the other", "rest of", "the rest of", "rest of you", "the rest of you", "rest of you guys", "rest of us", "other half", "the other half", "remainder"]),
     (Word::Building(BuildingKind::ThornHedge), &[
         "barricade", "barricades", "barrier", "barriers", "hedge", "hedges", "roadblock", "blockade",
     ]),
@@ -546,7 +549,15 @@ const FILLERS: &[&str] = &[
     "slowly", "fast as you can", "as fast as you can", "as fast as possible", "hard", "all the way", "at once",
     "the hell", "fucking", "damn", "bloody", "goddamn", "asap please", "real", "please please", "yes", "yeah", "yep",
     "sure", "no", "good", "nice", "do", "does", "did", "that are", "who are", "which are", "thats", "that is", "whos",
-    "who is", "who can still walk", "who can walk", "who can still fight", "who can fight", "who can", "who is left",
+    "purple", "yellow", "white", "black", "red", "blue", "green", "grey", "gray", "brown", "orange", "pink",
+    "or whatever they are", "or whatever", "whatever they are", "whoever they are",
+    "out",
+    "no wait", "wait no", "off we go", "off you go", "here we go",
+    "speed up", "wake up", "stand up", "cheer up", "get up", "stay close together", "keep close together",
+    "dont just stand there", "do not just stand there", "dont just sit there", "dont stand there", "do something",
+    "ignore the small fry", "ignore the small ones", "ignore the others", "ignore the rest", "ignore them", "forget the rest",
+    "forget the others", "leave the rest", "leave the others", "leave the small ones", "small fry",
+    "who is", "who can still walk", "who can walk", "who can still fight", "who can fight", "who can",
     "who is still standing", "still standing", "still alive", "currently", "left over", "as well", "too", "together", "there is", "there are", "straight away", "way",
     "guys please", "sir", "siege mode", "at ease", "in there", "out there", "up there", "down there", "position there",
     "actually", "instead", "simply", "everywhere", "way over", "anyway", "still", "have to", "has to", "need to",

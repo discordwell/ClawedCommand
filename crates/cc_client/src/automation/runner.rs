@@ -368,9 +368,18 @@ impl Runner {
                 Some(format!("hero at ({}, {})", hero.x, hero.y)),
             );
         }
-        // A click in progress: hover, press, release.
+        // A click in progress: hover, press, release. The view moves along with the hero, so the
+        // tile is looked up anew, and a tile that something has moved over is left alone.
         if let Some(n) = walk.click_frame {
-            let pos = walk.aim.expect("aim set with the click");
+            let tile = walk.waypoint.expect("waypoint set with the click");
+            let pos = match world_to_viewport(world, WorldPos::from_grid(tile)) {
+                Ok(pos) if n != 1 || !is_taken(world, tile, pos) => pos,
+                _ => {
+                    let walk = self.walk.as_mut().expect("set above");
+                    (walk.click_frame, walk.waypoint) = (None, None);
+                    return Progress::Running;
+                }
+            };
             self.cursor = Some(pos);
             if n == 1 || n == 2 {
                 let state = if n == 1 { ButtonState::Pressed } else { ButtonState::Released };
@@ -403,7 +412,6 @@ impl Runner {
             Ok((tile, pos)) => {
                 let walk = self.walk.as_mut().expect("set above");
                 walk.waypoint = Some(tile);
-                walk.aim = Some(pos);
                 walk.click_frame = Some(0);
                 walk.still_frames = 0;
                 walk.clicks += 1;

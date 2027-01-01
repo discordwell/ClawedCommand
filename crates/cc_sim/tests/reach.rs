@@ -192,3 +192,24 @@ fn an_attack_goes_on_after_a_fight_on_the_way() {
     let places: Vec<i32> = living.map(|p| p.world.to_grid().x).collect();
     assert!(!places.is_empty() && places.iter().all(|x| *x >= 29), "they stand at {places:?}");
 }
+
+/// Regression: in a skirmish mice ate the workers for half a minute while ten
+/// hissers sat eight tiles away. The player's army comes; the other side has
+/// an AI for that.
+#[test]
+fn in_a_skirmish_the_army_comes_when_a_worker_is_hit() {
+    let mut app = headless_sim_app(GameMap::new(40, 40), 1);
+    app.init_resource::<cc_sim::campaign::state::Talk>();
+    let world = app.world_mut();
+    let worker = spawn_combat_unit(world, GridPos::new(10, 10), 0, UnitKind::Pawdler);
+    let hisser = spawn_combat_unit(world, GridPos::new(20, 10), 0, UnitKind::Hisser);
+    let mouse = spawn_combat_unit(world, GridPos::new(10, 11), 1, UnitKind::Swarmer);
+    let health = |app: &App, e: Entity| app.world().get::<cc_core::components::Health>(e).map(|h| h.current);
+    let (whole, unhurt) = (health(&app, mouse), health(&app, worker));
+    for _ in 0..160 {
+        step(&mut app);
+    }
+    assert!(health(&app, worker) < unhurt, "the mouse never bit");
+    let at = app.world().get::<Position>(hisser).unwrap().world.to_grid();
+    assert!(at.x < 18 || health(&app, mouse) < whole, "the hisser sat at {at:?} and watched");
+}
