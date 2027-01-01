@@ -9,7 +9,6 @@
 
 use std::collections::VecDeque;
 
-use cc_core::components::UnitKind;
 use cc_core::unit_stats::base_stats;
 
 use super::act::{
@@ -119,6 +118,12 @@ const TAKE: Lines = &[
     (If::Any, "We want {where}. {Who} {go} there claws first."),
     (If::Any, "{Where}: ours in a minute. Or two. I'm less good at minutes. {Who} {are} going."),
     (If::Any, "{Who} {go} {to} and argue{s} with whoever sits there."),
+];
+
+const GOAL: Lines = &[
+    (If::Any, "Exactly as the sign says. {Who} {go} {to}."),
+    (If::Any, "The goal! I love goals. {Who} {are} on it."),
+    (If::Any, "{Who} {go} {to}. Somebody put it there for us. How nice."),
 ];
 
 const GO: Lines = &[
@@ -301,6 +306,7 @@ fn lines(did: &Did) -> Lines {
         Deed::Hunt => HUNT,
         Deed::Take => TAKE,
         Deed::Go => GO,
+        Deed::Goal => GOAL,
         Deed::Retreat => RETREAT,
         Deed::Hold => HOLD,
         Deed::Guard => GUARD,
@@ -504,6 +510,8 @@ fn fill(line: &str, did: &Did) -> String {
     let name = if who.name.is_empty() { "we" } else { &who.name };
     let one = who.one;
     let number = |a: &'static str, b: &'static str| if one { a } else { b };
+    // One goes there and comes here.
+    let here = did.place.as_ref().is_some_and(|p| p.name == "here");
     let whom = did.whom.clone().unwrap_or_else(|| "them".into());
     let place = did.place.as_ref().map_or("there", |p| p.name.as_str());
     let where_ = if bare(place) { to(place) } else { place.to_string() };
@@ -519,7 +527,7 @@ fn fill(line: &str, did: &Did) -> String {
         ("{at}", at(place)),
         ("{s}", number("s", "").into()),
         ("{es}", number("es", "").into()),
-        ("{go}", number("goes", "go").into()),
+        ("{go}", if here { number("comes", "come") } else { number("goes", "go") }.into()),
         ("{are}", number("is", "are").into()),
         ("{have}", number("has", "have").into()),
         ("{n}", number_word(who.ids.len())),
@@ -562,7 +570,12 @@ fn sentences(text: &str) -> String {
 fn plain(did: &Did) -> String {
     let who = if did.who.name.is_empty() { String::new() } else { format!("{} ", did.who.name) };
     let s = if did.who.one { "s" } else { "" };
-    let go = if did.who.one { "goes" } else { "go" };
+    let go = match (did.place.as_ref().is_some_and(|p| p.name == "here"), did.who.one) {
+        (true, true) => "comes",
+        (true, false) => "come",
+        (false, true) => "goes",
+        (false, false) => "go",
+    };
     let whom = did.whom.as_deref().unwrap_or("them");
     let place = did.place.as_ref().map_or("there", |p| p.name.as_str());
     match did.deed {
@@ -572,7 +585,7 @@ fn plain(did: &Did) -> String {
         },
         Deed::Hunt => format!("{who}hunt{s} {whom}"),
         Deed::Take => format!("{who}take{s} {place}"),
-        Deed::Go | Deed::Regroup => format!("{who}{go} {}", to(place)),
+        Deed::Go | Deed::Goal | Deed::Regroup => format!("{who}{go} {}", to(place)),
         Deed::Retreat | Deed::Heal | Deed::PullBackHurt => format!("{who}{go} {}", to(place)),
         Deed::Hold => format!("{who}hold{s}"),
         Deed::Guard => format!("{who}guard{s} {place}"),
@@ -723,18 +736,17 @@ fn with_try(line: &str, said: &str, field: &Field, wit: &Wit) -> String {
 
 /// "four nuisances and two hissers".
 pub fn count_up(units: &[&Unit]) -> String {
-    let mut kinds: Vec<(UnitKind, usize)> = Vec::new();
+    let mut words: Vec<(&str, usize)> = Vec::new();
     for u in units.iter().filter(|u| u.hero.is_none()) {
-        match kinds.iter_mut().find(|(k, _)| *k == u.kind) {
+        match words.iter_mut().find(|(w, _)| *w == u.word()) {
             Some((_, n)) => *n += 1,
-            None => kinds.push((u.kind, 1)),
+            None => words.push((u.word(), 1)),
         }
     }
     let mut parts: Vec<String> =
         units.iter().filter_map(|u| u.hero).map(|h| hero_name(h).to_string()).collect();
-    parts.extend(kinds.iter().map(|(k, n)| {
-        let word = unit_word(*k);
-        format!("{} {}", number_word(*n), if *n == 1 { word.to_string() } else { plural(word) })
+    parts.extend(words.iter().map(|(word, n)| {
+        format!("{} {}", number_word(*n), if *n == 1 { (*word).to_string() } else { plural(word) })
     }));
     if parts.is_empty() { "nobody".into() } else { join(&parts) }
 }

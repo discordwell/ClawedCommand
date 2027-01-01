@@ -308,7 +308,7 @@ fn step_one(kept: &mut Kept, field: &Field, tick: u64, memory: &mut Memory) -> (
             let act = Act::Train { kind: Some(kind), scout: false, count: 1 };
             let train = Clause { who: None, act, when: None, after: false, always: false };
             let mut outcome = carry_out_for(&train, &[], field, memory);
-            outcome.marks.clear();
+            outcome.rings.clear();
             (true, (!outcome.commands.is_empty()).then_some(Due { outcome, news: None }))
         }
         Job::StopTraining => (false, None),

@@ -8,7 +8,7 @@ use cc_core::building_stats::building_stats;
 use cc_core::commands::{CommandSource, EntityId};
 use cc_core::components::{
     AbilitySlots, AttackMoveTarget, AttackTarget, BuildOrder, Building, ChasingTarget, CursorGridPos, Dead,
-    Faction, Gathering, Health, HeroIdentity, MoveTarget, Owner, Path, Position, ProductionQueue,
+    Faction, Gathering, Health, HeroIdentity, Look, MoveTarget, Owner, Path, Position, ProductionQueue,
     ResourceDeposit, Selected, UnderConstruction, UnitType,
     WaveMember,
 };
@@ -98,6 +98,7 @@ type UnitRow = (
     Option<&'static Health>,
     Option<&'static HeroIdentity>,
     Option<&'static AbilitySlots>,
+    Option<&'static Look>,
     Has<Selected>,
 );
 type Busy = Or<(
@@ -141,12 +142,17 @@ impl Eyes<'_, '_> {
     pub fn field(&self, typing: bool, start: Option<GridPos>) -> Field {
         let sees = |at: GridPos| self.sight.as_ref().is_none_or(|s| s.sees(at));
         let mut field = Field::new(self.map.map.clone());
-        for (entity, kind, pos, owner, health, hero, slots, selected) in &self.units {
+        for (entity, kind, pos, owner, health, hero, slots, look, selected) in &self.units {
             let at = pos.world.to_grid();
             let unit = Unit {
                 id: EntityId(entity.to_bits()),
-                kind: kind.kind,
+                // The name the player sees is the one that counts.
+                kind: match look {
+                    Some(Look::As(kind)) => *kind,
+                    _ => kind.kind,
+                },
                 hero: hero.map(|h| h.hero_id),
+                look: look.copied(),
                 at,
                 hp: health.map_or(1.0, |h| h.current.to_num()),
                 max_hp: health.map_or(1.0, |h| h.max.to_num()),
@@ -268,12 +274,10 @@ impl Hands<'_, '_> {
         }
         // Scripts leave these units alone for a while.
         self.spoken_for.set(&outcome.ordered);
-        for mark in &outcome.marks {
-            self.pings.write(VoicePingRequest {
-                target: mark.at,
-                elevation: field.map.elevation_at(mark.at),
-                hostile: mark.hostile,
-            });
+        // Commands with a place or a foe are marked by the renderer, as clicks
+        // are; the rest gets a ring around those who heard it.
+        for at in &outcome.rings {
+            self.pings.write(VoicePingRequest { target: *at, elevation: field.map.elevation_at(*at) });
         }
         let fired_up: Vec<Entity> =
             outcome.fired_up.iter().filter_map(|id| Entity::try_from_bits(id.0)).collect();

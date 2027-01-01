@@ -433,7 +433,18 @@ fn spawn(mut commands: Commands) {
         .with_children(|root| {
             root.spawn((
                 IdeaRow,
-                Node { column_gap: Val::Px(6.0), row_gap: Val::Px(6.0), flex_wrap: FlexWrap::Wrap, display: Display::None, ..default() },
+                Node {
+                    column_gap: Val::Px(6.0),
+                    row_gap: Val::Px(6.0),
+                    padding: UiRect::all(Val::Px(4.0)),
+                    align_self: AlignSelf::FlexStart,
+                    flex_wrap: FlexWrap::Wrap,
+                    border_radius: BorderRadius::all(Val::Px(6.0)),
+                    display: Display::None,
+                    ..default()
+                },
+                // Solid: the unit panel lies behind it.
+                BackgroundColor(Color::srgb(0.04, 0.05, 0.08)),
             ))
             .with_children(|row| {
                 for i in 0..IDEAS {
