@@ -626,6 +626,7 @@ fn draw_bar(
     mut buttons: Query<(&BarButton, &mut Node), Without<BarRoot>>,
     mut texts: Query<(&BarText, Option<&mut Text>, Option<&mut TextSpan>, &mut TextColor)>,
     mut since: Local<(u64, Duration)>,
+    mut noticed: Local<Duration>,
 ) {
     let show = |node: &mut Mut<Node>, on: bool| {
         let want = if on { Display::Flex } else { Display::None };
@@ -657,7 +658,11 @@ fn draw_bar(
     let key = key_label(config.push_to_talk_key);
     let first = if number == 0 || mission.active { hint(&status, *mission, &key) } else { String::new() };
     let mut shown = pieces(&line, &status, fresh.then_some(&*le_chat), &first);
-    if let Some(notice) = notice.filter(|n| !n.0.is_empty() && !line.open) {
+    if notice.as_ref().is_some_and(|n| n.is_changed()) {
+        *noticed = time.elapsed();
+    }
+    let current = |n: &Res<TalkNotice>| !n.0.is_empty() && time.elapsed() < *noticed + 2 * reading_time(&n.0);
+    if let Some(notice) = notice.filter(|n| current(n) && !line.open) {
         shown = [(notice.0.clone(), PUZZLED), (String::new(), PALE), (String::new(), PALE)];
     }
     let [a, b, c] = shown;
