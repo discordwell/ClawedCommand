@@ -196,10 +196,10 @@
     ),
     guide: [
         (
-            text: "Up to the oil pond",
+            text: "Up to the first wall",
             hint: "Pick everybody, right-click the arrow",
             done: TriggerFired("leak"),
-            mark: Some(Pos((x: 57, y: 23))),
+            mark: Some(Pos((x: 49, y: 22))),
         ),
         (
             text: "They all run north. Take the south gate",
@@ -258,7 +258,7 @@
         (
             text: "Kelpie, to the relay",
             hint: "Right-click the arrow",
-            done: HeroAtPos(hero: Kelpie, position: (x: 7, y: 22), radius: 4),
+            done: HeroAtPos(hero: Kelpie, position: (x: 7, y: 22), radius: 7),
             mark: Some(Pos((x: 7, y: 22))),
         ),
     ],
@@ -418,14 +418,14 @@
             condition: AtTick(5),
             actions: [
                 If(when: PersistentCounter(name: "act3_m10_llama_perimeter.failures", op: Ge, value: 1), then: [SpawnWave("spare")]),
-                ShowDialogue([0, 1, 2, 3]),
+                ShowDialogue([0, 3]),
             ],
             once: true,
         ),
         // The whole world hears the plan.
         (
             id: "leak",
-            condition: All([AfterTrigger(id: "opening", ticks: 20), Any([UnitsAt(player: 0, position: (x: 57, y: 23), radius: 2, at_least: 5), AfterTrigger(id: "opening", ticks: 200)])]),
+            condition: All([AfterTrigger(id: "opening", ticks: 80), Any([UnitsAt(player: 0, position: (x: 49, y: 22), radius: 4, at_least: 5), UnitsAt(player: 0, position: (x: 47, y: 35), radius: 4, at_least: 3), UnitsAt(player: 0, position: (x: 47, y: 10), radius: 4, at_least: 3), AfterTrigger(id: "opening", ticks: 400)])]),
             actions: [
                 SendWave(wave: "band1", to: (x: 41, y: 10), how: Run),
                 ShowDialogue([4, 5, 6, 7, 8]),
@@ -574,13 +574,13 @@
             condition: All([TriggerFired("through3"), WaveEliminated("band3")]),
             actions: [
                 If(when: Not(FlagSet("expected")), then: [CompleteObjective("never_expected")]),
-                ShowDialogue([34, 35]),
+                ShowDialogue([34, 1, 2, 35]),
             ],
             once: true,
         ),
         (
             id: "at_the_relay",
-            condition: All([TriggerFired("clear3"), HeroAtPos(hero: Kelpie, position: (x: 7, y: 22), radius: 4)]),
+            condition: All([TriggerFired("clear3"), HeroAtPos(hero: Kelpie, position: (x: 7, y: 22), radius: 7)]),
             actions: [
                 If(when: PersistentFlag("flicker.met"), then: [Scene([49])]),
                 Scene([36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48]),
@@ -593,7 +593,7 @@
         // 0: the Scrapmire
         (speaker: "Jinx", text: "I love LLAMA territory. Everything's shiny and nothing's bolted down.", voice_style: Normal),
         (speaker: "Kelpie", text: "Jinx. Focus.", voice_style: Normal),
-        (speaker: "Jinx", text: "I AM focused. I'm focused on how shiny everything is. Can't fly here, though. The smell.", voice_style: Normal),
+        (speaker: "Jinx", text: "I AM focused. I'm focused on how shiny everything is.", voice_style: Normal),
         (speaker: "Gemineye", text: "Two gates in the first wall. The plan is the north one. Nobody knows the plan.", voice_style: AiVoice),
         // 4: everybody knows the plan
         (speaker: "Llhama", text: "ATTENTION EVERYONE! The Murder is attacking at the Scrapmire! Their commander is an otter named Kelpie who can hear all of us! They're coming through the NORTH GATE!", voice_style: AiVoice),
@@ -659,7 +659,7 @@
         // 49: for who listened to her in act 1
         (speaker: "Kelpie", text: "I know that voice. The mouse with the battery.", voice_style: Normal),
     ],
-    briefing_text: "The chip Jinx stole was a copy. The original lies in King Ringtail's junkyard, behind three walls of stacked washing machines. The Rex lends you his birds. One problem: Llhama repeats everything it hears, to everybody, at the top of its voice.",
+    briefing_text: "The chip Jinx stole was a copy. The original lies in King Ringtail's junkyard, behind three walls of stacked washing machines. The Rex lends you his birds, and they have to walk: nothing with wings flies through that smell. One more problem: Llhama repeats everything it hears, to everybody, at the top of its voice.",
     debrief_text: "Far below the ground Marshal Thimble listens to three scouts at once. \"The otter again,\" he says. \"It goes from one people to the next. It is collecting something.\" He puts on his thimble. \"Then we go where the otter goes.\"",
     failure_text: "Llhama's people run where it tells them to. Attack the other gate, and beat them as they come, one after the other.",
     next_mission: Fixed("act3_m11_junkyard"),

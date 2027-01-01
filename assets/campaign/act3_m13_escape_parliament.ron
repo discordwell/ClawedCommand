@@ -262,7 +262,7 @@
         (
             text: "Run! Through them, to the junkyard",
             hint: "Right-click the arrow, and do not stop",
-            done: HeroAtPos(hero: Kelpie, position: (x: 5, y: 25), radius: 4),
+            done: HeroAtPos(hero: Kelpie, position: (x: 5, y: 25), radius: 6),
             mark: Some(Pos((x: 5, y: 25))),
         ),
     ],
@@ -469,15 +469,9 @@
             actions: [
                 If(when: PersistentCounter(name: "act3_m13_escape_parliament.failures", op: Ge, value: 1), then: [SpawnWave("spare")]),
                 If(when: PersistentFlag("helped_rex"),
-                    then: [SpawnWave("flock"), ShowDialogue([0, 2, 3, 4])],
-                    otherwise: [SpawnWave("patches_free"), SpawnWave("no_column"), ShowDialogue([1, 2, 3, 5])]),
+                    then: [SpawnWave("flock"), Scene([0, 2, 3]), ShowDialogue([4])],
+                    otherwise: [SpawnWave("patches_free"), SpawnWave("no_column"), Scene([1, 2, 3]), ShowDialogue([5])]),
             ],
-            once: true,
-        ),
-        (
-            id: "prophecy",
-            condition: AfterTrigger(id: "opening", ticks: 130),
-            actions: [ShowDialogue([6, 7, 8])],
             once: true,
         ),
         (id: "first", condition: AtTick(150), actions: [SpawnWave("first")], once: true),
@@ -554,7 +548,7 @@
         ),
         (
             id: "across",
-            condition: All([TriggerFired("at_patrol"), HeroAtPos(hero: Kelpie, position: (x: 5, y: 25), radius: 4)]),
+            condition: All([TriggerFired("at_patrol"), HeroAtPos(hero: Kelpie, position: (x: 5, y: 25), radius: 6)]),
             actions: [
                 SpawnWave("wardenmother"),
                 If(when: UnitsAlive(player: 0, op: Ge, value: 10), then: [CompleteObjective("most_get_out")]),
@@ -562,6 +556,7 @@
                 PanCamera((x: 18, y: 23)),
                 Scene([36, 37, 38, 39, 40]),
                 If(when: PersistentFlag("patches_left"), then: [Scene([41, 42])]),
+                Scene([6, 7, 8]),
                 Scene([43, 44, 45]),
                 CompleteObjective("reach_border"),
             ],
@@ -576,7 +571,7 @@
         (speaker: "Kelpie", text: "Then I have to be somewhere else. Ringtail's border is in the west.", voice_style: Normal),
         (speaker: "Rex Solstice", text: "Take what flies. Your cat sits in the cells below, on the wrong side. Your choice again, otter.", voice_style: Normal),
         (speaker: "Patches", text: "I know a way. I've been sneaking around in here for two days.", voice_style: Normal),
-        // 6: the second prophecy
+        // 6: the second prophecy, heard in the junkyard's gates
         (speaker: "The Ponderer", text: "The crow's parliament will burn but the crow will not. The otter will flee through junkyard gates. This will happen on a Friday.", voice_style: Whisper),
         (speaker: "Gemineye", text: "It is Saturday. That frog is always wrong by exactly one day. I find this more disturbing than the predictions.", voice_style: AiVoice),
         (speaker: "Rex Solstice", text: "File it. We have a siege to survive.", voice_style: Normal),
