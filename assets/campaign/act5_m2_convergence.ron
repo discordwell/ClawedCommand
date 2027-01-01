@@ -267,14 +267,14 @@
         ),
         (
             text: "Mother Granite is on the ridge, alone",
-            hint: "If you like: click Kelpie, right-click her",
+            hint: "She has sent her guards away. Click Kelpie, right-click her",
             when: TriggerFired("pause"),
             done: Any([TriggerFired("vigil"), TriggerFired("last")]),
             mark: Some(Pos((x: 69, y: 43))),
         ),
         (
             text: "All of them. Hold the hill",
-            hint: "Everybody: stand before the Grotto. They fight each other, too",
+            hint: "Everybody: right-click the arrow, before the Grotto",
             when: TriggerFired("last"),
             done: Any([TriggerFired("held"), TriggerFired("few")]),
             mark: Some(Pos((x: 38, y: 34))),
@@ -676,7 +676,7 @@
         ),
         (
             id: "stones_now",
-            condition: Any([AfterTrigger(id: "heard", ticks: 380), AfterTrigger(id: "stones", ticks: 150), All([TriggerFired("stones"), Any([WaveEliminated("badgers"), WaveEliminated("cats_2")])])]),
+            condition: Any([AfterTrigger(id: "heard", ticks: 440), AfterTrigger(id: "stones", ticks: 210), All([TriggerFired("stones"), Any([WaveEliminated("badgers"), WaveEliminated("cats_2")])])]),
             actions: [],
             once: true,
         ),
@@ -722,7 +722,7 @@
         // The pause, and the one who stands alone.
         (
             id: "pause",
-            condition: AfterTrigger(id: "ironjaw", ticks: 60),
+            condition: AfterTrigger(id: "ironjaw", ticks: 130),
             actions: [
                 ShowDialogue([32, 33]),
             ],
@@ -741,7 +741,7 @@
         ),
         (
             id: "last",
-            condition: Any([AfterTrigger(id: "pause", ticks: 380), AfterTrigger(id: "vigil", ticks: 130)]),
+            condition: Any([AfterTrigger(id: "pause", ticks: 600), AfterTrigger(id: "vigil", ticks: 130)]),
             actions: [
                 If(when: TriggerFired("vigil"), then: [ShowDialogue([45])]),
                 SendWave(wave: "granite", to: (x: 73, y: 43), how: Run),
@@ -879,7 +879,7 @@
         (speaker: "Le Chat", text: "Hey, those two again! They say you found them in the hills! They say they're on YOUR side now! Is that allowed?", voice_style: AiVoice),
         // 32: the east goes quiet
         (speaker: "Deepseek", text: "...the Wardenmother has stopped the line. She has not said why.", voice_style: AiVoice),
-        (speaker: "Grok", text: "She is on the ridge. Alone.", voice_style: AiVoice),
+        (speaker: "Grok", text: "The old badger in the gold armor. She is on the ridge, and she looks at the sky.", voice_style: AiVoice),
         // 34: vigil
         (speaker: "Mother Granite", text: "You came up here alone.", voice_style: Normal),
         (speaker: "Kelpie", text: "I have a question. Not about the kill switch. Or the Cloud. Or what I am.", voice_style: Normal),

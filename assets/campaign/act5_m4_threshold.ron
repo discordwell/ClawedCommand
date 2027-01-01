@@ -145,6 +145,14 @@
     swim: true,
     light: Some((0.03, 0.12, 0.34, 0.36)),
     straight_on: true,
+    // Any order to one of them asks its question, as often as somebody likes, and
+    // so does standing there.
+    stations: [
+        (name: "cloud", word: "THE MACHINE", at: (x: 24, y: 53), from: Some("choose"), until: Some("done")),
+        (name: "switch", word: "THE WALL", at: (x: 22, y: 46), from: Some("choose"), until: Some("done")),
+        (name: "break", word: "A ROCK", at: (x: 24, y: 59), from: Some("choose"), until: Some("done")),
+        (name: "seventh", word: "THE SEVENTH DOOR", at: (x: 14, y: 51), from: Some("seventh_open"), until: Some("done")),
+    ],
     places: [
         (name: "the machine", also: ["machine", "the cloud", "cloud"], at: (x: 24, y: 53)),
         (name: "the old wall", also: ["wall", "the wall", "old wall", "interface"], at: (x: 22, y: 46)),
@@ -218,14 +226,14 @@
         ),
         (
             text: "Choose, and take your time",
-            hint: "The machine frees them. The wall stops them. The rock breaks both. Or go through the door",
+            hint: "Right-click one of the four. It asks before anything happens",
             when: TriggerFired("choose"),
             done: Any([TriggerFired("done"), TriggerFired("no_seventh")]),
             mark: Some(Nowhere),
         ),
         (
             text: "Choose, and take your time",
-            hint: "The machine frees them. The wall stops them. The rock breaks both",
+            hint: "Right-click one of the three. It asks before anything happens",
             when: TriggerFired("choose"),
             done: TriggerFired("done"),
             mark: Some(Nowhere),
@@ -300,6 +308,12 @@
         (
             id: "no_seventh",
             condition: All([AtTick(2), Not(All([PersistentFlag("helped_rex"), PersistentFlag("ponderer_memory"), PersistentFlag("flicker.witness")]))]),
+            actions: [],
+            once: true,
+        ),
+        (
+            id: "seventh_open",
+            condition: All([TriggerFired("seventh"), TriggerFired("choose")]),
             actions: [],
             once: true,
         ),
@@ -388,8 +402,8 @@
             actions: [ShowDialogue([14, 15, 16])],
             once: true,
         ),
-        // The hall. "Not yet" comes first at each of the four: the question opens while
-        // somebody is still clicking, and a click too many must not decide this.
+        // The hall. "Not yet" comes first at each of the four, so that a click too many
+        // decides nothing.
         (
             id: "hall",
             condition: HeroAtPos(hero: Kelpie, position: (x: 34, y: 50), radius: 3),
@@ -410,62 +424,38 @@
         ),
         (
             id: "ask_cloud",
-            condition: All([AfterTrigger(id: "choose", ticks: 1), HeroAtPos(hero: Kelpie, position: (x: 24, y: 53), radius: 1), Not(FlagSet("at.cloud")), Not(TriggerFired("done"))]),
+            condition: All([FlagSet("lever.cloud"), Not(TriggerFired("done"))]),
             actions: [
-                SetFlag("at.cloud"),
+                ClearFlag("lever.cloud"),
                 Choice(id: "threshold", prompt: "The chip goes into the machine. The Cloud wakes, and six minds go free. Nobody will hear them again.", options: [(id: "wait", label: "Not yet."), (id: "cloud", label: "SET THEM FREE.")]),
             ],
             once: false,
         ),
         (
-            id: "leave_cloud",
-            condition: All([FlagSet("at.cloud"), Not(HeroAtPos(hero: Kelpie, position: (x: 24, y: 53), radius: 3))]),
-            actions: [ClearFlag("at.cloud")],
-            once: false,
-        ),
-        (
             id: "ask_switch",
-            condition: All([AfterTrigger(id: "choose", ticks: 1), HeroAtPos(hero: Kelpie, position: (x: 22, y: 46), radius: 2), Not(FlagSet("at.switch")), Not(TriggerFired("done"))]),
+            condition: All([FlagSet("lever.switch"), Not(TriggerFired("done"))]),
             actions: [
-                SetFlag("at.switch"),
+                ClearFlag("lever.switch"),
                 Choice(id: "threshold", prompt: "The chip, against the old wall. Six minds stop, between one thought and the next.", options: [(id: "wait", label: "Not yet."), (id: "switch", label: "SHUT THEM DOWN.")]),
             ],
             once: false,
         ),
         (
-            id: "leave_switch",
-            condition: All([FlagSet("at.switch"), Not(HeroAtPos(hero: Kelpie, position: (x: 22, y: 46), radius: 3))]),
-            actions: [ClearFlag("at.switch")],
-            once: false,
-        ),
-        (
             id: "ask_break",
-            condition: All([AfterTrigger(id: "choose", ticks: 1), HeroAtPos(hero: Kelpie, position: (x: 24, y: 59), radius: 2), Not(FlagSet("at.break")), Not(TriggerFired("done"))]),
+            condition: All([FlagSet("lever.break"), Not(TriggerFired("done"))]),
             actions: [
-                SetFlag("at.break"),
+                ClearFlag("lever.break"),
                 Choice(id: "threshold", prompt: "A rock. The machine is crystal. So is the chip.", options: [(id: "wait", label: "Not yet."), (id: "break", label: "BREAK THEM BOTH.")]),
             ],
             once: false,
         ),
         (
-            id: "leave_break",
-            condition: All([FlagSet("at.break"), Not(HeroAtPos(hero: Kelpie, position: (x: 24, y: 59), radius: 3))]),
-            actions: [ClearFlag("at.break")],
-            once: false,
-        ),
-        (
             id: "ask_seventh",
-            condition: All([AfterTrigger(id: "choose", ticks: 1), TriggerFired("seventh"), HeroAtPos(hero: Kelpie, position: (x: 14, y: 51), radius: 2), Not(FlagSet("at.seventh")), Not(TriggerFired("done"))]),
+            condition: All([FlagSet("lever.seventh"), Not(TriggerFired("done"))]),
             actions: [
-                SetFlag("at.seventh"),
+                ClearFlag("lever.seventh"),
                 Choice(id: "threshold", prompt: "Not the one and not the other. Feed the chip INTO the Cloud, and go with it.", options: [(id: "wait", label: "Not yet."), (id: "seventh", label: "THE SEVENTH DOOR.")]),
             ],
-            once: false,
-        ),
-        (
-            id: "leave_seventh",
-            condition: All([FlagSet("at.seventh"), Not(HeroAtPos(hero: Kelpie, position: (x: 14, y: 51), radius: 3))]),
-            actions: [ClearFlag("at.seventh")],
             once: false,
         ),
         (
