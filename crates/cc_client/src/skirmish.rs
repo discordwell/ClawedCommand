@@ -6,14 +6,17 @@ use bevy::prelude::*;
 use cc_core::building_stats::building_stats;
 use cc_core::components::*;
 use cc_core::coords::{GridPos, WorldPos};
-use cc_core::map_format::SpawnPoint;
+use cc_core::map_format::{MapDefinition, MapSymmetry, ResourceKind, ResourcePlacement, SpawnPoint};
+use cc_core::mission::MissionMap;
 use cc_core::unit_stats::base_stats;
-use cc_sim::ai::fsm::{AiDifficulty, AiState, faction_map, faction_personality};
+use cc_sim::ai::fsm::{AiDifficulty, AiState, faction_map};
+use cc_sim::ai::head_start::{army_to_beat, temper};
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_core::commands::{EntityId, GameCommand};
 use cc_sim::resources::{CommandQueue, GameState, MapResource, PlayerResources, SpawnPositions};
 
 use crate::LOCAL_PLAYER;
+use crate::content;
 use crate::mission_loader::{MissionRequest, PendingMissionRequest};
 use crate::ui::goals::{FreeGoal, FreeStep};
 
@@ -22,11 +25,13 @@ use crate::ui::goals::{FreeGoal, FreeStep};
 pub struct SkirmishSetup {
     pub enemy: Faction,
     pub difficulty: AiDifficulty,
+    /// Which of the files in `assets/skirmish`, in the order of their names.
+    pub map: usize,
 }
 
 impl Default for SkirmishSetup {
     fn default() -> Self {
-        Self { enemy: Faction::TheClawed, difficulty: AiDifficulty::Easy }
+        Self { enemy: Faction::TheClawed, difficulty: AiDifficulty::Easy, map: 0 }
     }
 }
 
@@ -95,6 +100,49 @@ impl Plugin for SkirmishPlugin {
     }
 }
 
+/// A file in `assets/skirmish`.
+#[derive(serde::Deserialize)]
+struct SkirmishMap {
+    name: String,
+    map: MissionMap,
+    /// Where each player's house stands, the human's first.
+    homes: Vec<GridPos>,
+    deposits: Vec<(ResourceKind, GridPos)>,
+}
+
+fn read_map(file: &str) -> Result<SkirmishMap, String> {
+    let text = content::read(&format!("skirmish/{file}.ron"))?;
+    ron::from_str(&text).map_err(|e| format!("{file}: {e}"))
+}
+
+/// The map of that number, ready for the loader.
+pub fn load_map(number: usize) -> Result<MapDefinition, String> {
+    let files = content::ron_names("skirmish");
+    let file = files.get(number).ok_or(format!("there is no map {number}"))?;
+    let SkirmishMap { name, map, homes, deposits } = read_map(file)?;
+    let MissionMap::Inline { width, height, tiles, elevation } = map else {
+        return Err(format!("{file}: a skirmish map is drawn"));
+    };
+    Ok(MapDefinition {
+        name,
+        width,
+        height,
+        tiles: tiles.iter().map(|t| *t as u8).zip(elevation).collect(),
+        spawn_points: (0..)
+            .zip(homes)
+            .map(|(player, at)| SpawnPoint { player, pos: (at.x, at.y) })
+            .collect(),
+        resources: deposits
+            .into_iter()
+            .map(|(kind, at)| ResourcePlacement { kind, pos: (at.x, at.y) })
+            .collect(),
+        neutral_camps: Vec::new(),
+        symmetry: MapSymmetry::Rotational180,
+        template: None,
+        map_size: None,
+    })
+}
+
 // ---------------------------------------------------------------------------
 // The bases
 // ---------------------------------------------------------------------------
@@ -128,7 +176,7 @@ pub fn spawn_bases(
     deposits: Query<(Entity, &Position, &ResourceDeposit)>,
 ) {
     ai.difficulty = setup.difficulty;
-    ai.profile = faction_personality(setup.enemy);
+    ai.profile = temper(setup.enemy, setup.difficulty);
     ai.fmap = faction_map(setup.enemy);
 
     for spawn in spawn_points {
@@ -254,9 +302,6 @@ fn back_to_work(
     *before = now;
 }
 
-/// So many fighters are worth a walk to the other side.
-const ARMY: usize = 8;
-
 /// Say what a newcomer would do next: a barracks, room, an army, the enemy.
 fn name_the_next_step(
     game: Res<GameState>,
@@ -293,27 +338,32 @@ fn name_the_next_step(
         .iter()
         .filter(|(u, o)| o.player_id == LOCAL_PLAYER && !u.kind.is_worker())
         .count();
+    let enough = army_to_beat(setup.difficulty);
+    let full = purse.supply >= purse.supply_cap && !room_comes;
     let price = |kind: BuildingKind| building_stats(kind).food_cost;
+    let short = |kind: BuildingKind| purse.food < price(kind);
     let step = |text: String, hint: &str| FreeStep { text, hint: hint.into(), mark: None };
+    let wait_for = |kind: BuildingKind| {
+        let text = format!("Food for a {}  {}/{}", kind.display_name(), purse.food, price(kind));
+        step(text, "Your workers fetch it")
+    };
     let next = match have(BuildingKind::CatTree) {
-        _ if army >= ARMY => FreeStep {
+        _ if army >= enough => FreeStep {
             text: format!("Break {}", faction_map(setup.enemy).hq.display_name()),
             hint: "Press V for everybody, then G, and click the arrow".into(),
             mark: Some(WorldPos::from_grid(*nest)),
         },
-        None if purse.food < price(BuildingKind::CatTree) => step(
-            format!("Food for a Cat Tree  {}/{}", purse.food, price(BuildingKind::CatTree)),
-            "Your workers fetch it. More workers: click The Box, press Q",
-        ),
-        None => step("Build a Cat Tree".into(), "Click a worker, press B, then T"),
+        None if short(BuildingKind::CatTree) => wait_for(BuildingKind::CatTree),
+        None => step("Build a Cat Tree".into(), "Press B, then T, and click a free spot"),
         Some(false) => {
             step("More workers, more food".into(), "Click The Box, press Q")
         }
-        Some(true) if purse.supply >= purse.supply_cap && !room_comes => {
-            step("Make room for more".into(), "Click a worker, press B, then L")
+        Some(true) if full && short(BuildingKind::LitterBox) => wait_for(BuildingKind::LitterBox),
+        Some(true) if full => {
+            step("Make room for more".into(), "Press B, then L, and click a free spot")
         }
         Some(true) => step(
-            format!("Raise an army  {army}/{ARMY}"),
+            format!("Raise an army  {army}/{enough}"),
             "Click the Cat Tree, press Q or W",
         ),
     };
@@ -336,6 +386,7 @@ struct MenuRoot;
 enum MenuButton {
     Fight(usize),
     Level(usize),
+    Map(usize),
     Back,
 }
 
@@ -408,6 +459,14 @@ fn spawn_menu(mut commands: Commands, assets: Res<AssetServer>) {
                     row.spawn(small_button(MenuButton::Level(i))).with_child(label(name, 14.0, PALE));
                 }
             });
+            root.spawn(Node { column_gap: Val::Px(10.0), ..default() }).with_children(|row| {
+                for (i, file) in content::ron_names("skirmish").iter().enumerate() {
+                    if let Ok(map) = read_map(file) {
+                        row.spawn(small_button(MenuButton::Map(i)))
+                            .with_child(label(&map.name, 14.0, PALE));
+                    }
+                }
+            });
             root.spawn(small_button(MenuButton::Back)).with_child(label("BACK", 14.0, PALE));
         });
 }
@@ -444,8 +503,12 @@ fn update_menu(
     }
     for (button, interaction, mut color, mut border) in &mut buttons {
         color.0 = if *interaction == Interaction::None { PANEL } else { PANEL_HOVER };
-        if let MenuButton::Level(i) = button {
-            let chosen = LEVELS[*i].1 == setup.difficulty;
+        let chosen = match button {
+            MenuButton::Level(i) => Some(LEVELS[*i].1 == setup.difficulty),
+            MenuButton::Map(i) => Some(*i == setup.map),
+            MenuButton::Fight(_) | MenuButton::Back => None,
+        };
+        if let Some(chosen) = chosen {
             *border = BorderColor::all(if chosen { ACCENT } else { Color::NONE });
         }
     }
@@ -474,6 +537,7 @@ fn press_menu(
                 requests.set(MissionRequest::Skirmish);
             }
             MenuButton::Level(i) => setup.difficulty = LEVELS[*i].1,
+            MenuButton::Map(i) => setup.map = *i,
             MenuButton::Back => open.0 = false,
         }
     }

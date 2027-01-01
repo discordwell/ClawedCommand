@@ -9,8 +9,9 @@ use cc_core::abilities::{AbilityActivation, ability_def};
 use cc_core::building_stats::building_stats;
 use cc_core::commands::{AbilityTarget, EntityId, GameCommand};
 use cc_core::components::{
-    AbilitySlots, Building, BuildingKind, Faction, Owner, Producer, ProductionQueue, ResearchQueue,
-    Researcher, Selected, UnderConstruction, UnitKind, UnitType, UpgradeType,
+    AbilitySlots, BuildOrder, Building, BuildingKind, Dead, Faction, MoveTarget, Owner, Producer,
+    ProductionQueue, ResearchQueue, Researcher, Selected, UnderConstruction, UnitKind, UnitType,
+    UpgradeType,
 };
 use cc_core::unit_stats::base_stats;
 use cc_core::upgrade_stats::upgrade_stats;
@@ -130,17 +131,28 @@ pub fn food_word(side: Faction) -> &'static str {
 #[derive(Resource, Default, Debug, PartialEq)]
 pub struct OrderCard(pub Vec<Order>);
 
-/// What the workers of a side build. A job has the same key on every side.
-fn build_keys(side: Faction) -> [(KeyCode, BuildingKind); 7] {
-    let houses = faction_map(side);
+/// What the workers of a side can build, the same key for the same purpose.
+fn build_keys(worker: UnitKind) -> [(KeyCode, BuildingKind); 7] {
+    let side = [
+        Faction::CatGpt,
+        Faction::TheClawed,
+        Faction::SeekersOfTheDeep,
+        Faction::TheMurder,
+        Faction::Llama,
+        Faction::Croak,
+    ]
+    .map(faction_map)
+    .into_iter()
+    .find(|side| side.worker == worker)
+    .unwrap_or_else(|| faction_map(Faction::CatGpt));
     [
-        (KeyCode::KeyT, houses.barracks),
-        (KeyCode::KeyF, houses.resource_depot),
-        (KeyCode::KeyL, houses.supply),
-        (KeyCode::KeyS, houses.tech),
-        (KeyCode::KeyP, houses.research),
-        (KeyCode::KeyC, houses.garrison),
-        (KeyCode::KeyR, houses.defense_tower),
+        (KeyCode::KeyT, side.barracks),
+        (KeyCode::KeyF, side.resource_depot),
+        (KeyCode::KeyL, side.supply),
+        (KeyCode::KeyS, side.tech),
+        (KeyCode::KeyP, side.research),
+        (KeyCode::KeyC, side.garrison),
+        (KeyCode::KeyR, side.defense_tower),
     ]
 }
 const TRAIN_KEYS: [KeyCode; 4] = [KeyCode::KeyQ, KeyCode::KeyW, KeyCode::KeyE, KeyCode::KeyR];
@@ -182,6 +194,7 @@ pub fn update_order_card(
     mode: Res<InputMode>,
     resources: Option<Res<PlayerResources>>,
     units: Query<(&UnitType, &Owner, Option<&AbilitySlots>), With<Selected>>,
+    everybody: Query<(&UnitType, &Owner), Without<Dead>>,
     buildings: Query<SelectedBuilding, (With<Selected>, Without<UnderConstruction>)>,
     campaign: Option<Res<CampaignState>>,
     mut card: ResMut<OrderCard>,
@@ -193,18 +206,18 @@ pub fn update_order_card(
         .and_then(|c| c.current_mission.as_ref())
         .map_or(&[], |m| &m.builds);
     let offered = |kind: BuildingKind| builds.is_empty() || builds.contains(&kind);
-    let worker_side = units
-        .iter()
-        .filter(|(u, o, _)| o.player_id == LOCAL_PLAYER && u.kind.is_worker())
-        .find_map(|(u, ..)| faction_of(u.kind));
     let purse = resources
         .as_ref()
         .and_then(|r| r.players.get(LOCAL_PLAYER as usize));
     let mut orders = Vec::new();
     let mut mine = units.iter().filter(|(_, o, _)| o.player_id == LOCAL_PLAYER);
-    if *mode == InputMode::BuildMenu {
-        let side = worker_side.unwrap_or(Faction::CatGpt);
-        for (key, kind) in build_keys(side).into_iter().filter(|(_, kind)| offered(*kind)) {
+    let worker = everybody
+        .iter()
+        .find(|(u, o)| o.player_id == LOCAL_PLAYER && u.kind.is_worker())
+        .map(|(u, _)| u.kind);
+    if let (InputMode::BuildMenu, Some(worker)) = (*mode, worker) {
+        let side = faction_of(worker).unwrap_or(Faction::CatGpt);
+        for (key, kind) in build_keys(worker).into_iter().filter(|(_, kind)| offered(*kind)) {
             let stats = building_stats(kind);
             let price = Price { food: stats.food_cost, gpu: stats.gpu_cost, supply: 0 };
             orders.push(Order::new(key, kind.display_name(), Does::Place(kind)).priced(price, purse, side));
@@ -219,7 +232,8 @@ pub fn update_order_card(
         orders.push(attack);
         orders.push(Order::new(KeyCode::KeyH, "Stop", Does::Stop));
         orders.push(Order::new(KeyCode::KeyH, "Hold", Does::Hold).with_shift());
-        if worker_side.is_some() {
+        let builds = first.kind.is_worker() || mine.any(|(u, _, _)| u.kind.is_worker());
+        if builds {
             orders.push(Order::new(KeyCode::KeyB, "Build", Does::OpenBuildMenu));
         }
         for (i, slot) in slots.iter().flat_map(|s| s.slots.iter().enumerate()) {
@@ -251,6 +265,12 @@ pub fn update_order_card(
         .filter(|(_, b, ..)| offered(b.kind) || building_stats(b.kind).build_time == 0)
     {
         building_orders(building, purse, &mut orders);
+        if worker.is_some() {
+            orders.push(Order::new(KeyCode::KeyB, "Build", Does::OpenBuildMenu));
+        }
+    } else if worker.is_some() {
+        // Nobody picked: the key finds a worker by itself.
+        orders.push(Order::new(KeyCode::KeyB, "Build", Does::OpenBuildMenu));
     }
     card.set_if_neq(OrderCard(orders));
 }
@@ -322,9 +342,33 @@ pub struct Desk<'w, 's> {
         (Entity, &'static UnitType, &'static Owner, Option<&'static AbilitySlots>),
         With<Selected>,
     >,
+    workers: Query<
+        'w,
+        's,
+        (Entity, &'static UnitType, &'static Owner, Has<MoveTarget>, Has<BuildOrder>),
+        Without<Dead>,
+    >,
 }
 
 impl Desk<'_, '_> {
+    /// Pick a worker when none is picked: one that stands, if there is one,
+    /// and none that already goes to build.
+    fn fetch_a_worker(&mut self) {
+        let mine = |owner: &Owner| owner.player_id == LOCAL_PLAYER;
+        if self.units.iter().any(|(_, u, o, _)| mine(o) && u.kind.is_worker()) {
+            return;
+        }
+        let free = self
+            .workers
+            .iter()
+            .filter(|(_, u, o, ..)| mine(o) && u.kind.is_worker())
+            .min_by_key(|(.., walks, builds)| (*builds, *walks));
+        if let Some((worker, ..)) = free {
+            self.queue.push(GameCommand::Deselect);
+            self.queue.push(GameCommand::Select { unit_ids: vec![EntityId::from_entity(worker)] });
+        }
+    }
+
     /// Carry out an order, from its key or its button alike.
     pub fn carry_out(&mut self, order: &Order) {
         if order.ready == Ready::No {
@@ -342,7 +386,10 @@ impl Desk<'_, '_> {
                     _ => InputMode::AttackMove,
                 }
             }
-            Does::OpenBuildMenu => *self.mode = InputMode::BuildMenu,
+            Does::OpenBuildMenu => {
+                self.fetch_a_worker();
+                *self.mode = InputMode::BuildMenu;
+            }
             Does::CloseBuildMenu => *self.mode = InputMode::Normal,
             Does::Place(kind) => *self.mode = InputMode::BuildPlacement { kind },
             Does::Ability(kind, slot) => {

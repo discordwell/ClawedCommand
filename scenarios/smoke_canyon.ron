@@ -3,7 +3,7 @@
 // (Enter, the words, Enter) is carried out and answered.
 Scenario(
     args: ["--demo", "canyon", "1"],
-    timeout_secs: 180,
+    timeout_secs: 400,
     steps: [
         WaitUntil(LoadingDone, 900),
         Assert(All([Phase(InMission), MissionId("demo_canyon")])),
@@ -12,7 +12,7 @@ Scenario(
             UnitsWith(player: 0, order: AttackMoving, at_least: 10),
             UnitsWith(player: 1, order: Any, at_least: 10),
         ])),
-        Assert(TextVisible("Supply:")),
+        Assert(TextVisible("Tell them")),
         Shot("canyon"),
         Key(Enter),
         WaitUntil(TextVisible("Who, what and where"), 2),

@@ -194,7 +194,7 @@
         ),
         (
             text: "A tower for the North Heap",
-            hint: "Click a Scrounger, press B, R, click the arrow",
+            hint: "Press B, then R, then click the arrow",
             done: Any([Built(kind: TetanusTower, near: Some((x: 13, y: 13)), radius: 7, at_least: 1, begun: true), TriggerFired("raid_1")]),
         ),
         (
@@ -211,13 +211,13 @@
         ),
         (
             text: "Build a Chop Shop",
-            hint: "Click a Scrounger, press B, T, click the arrow",
+            hint: "Press B, then T, then click the arrow",
             done: Any([Built(kind: ChopShop, at_least: 1, begun: true), TriggerFired("raid_2")]),
             mark: Some(Pos((x: 35, y: 21))),
         ),
         (
             text: "A tower for the East Graveyard",
-            hint: "Click a Scrounger, press B, R, click the arrow",
+            hint: "Press B, then R, then click the arrow",
             done: Any([Built(kind: TetanusTower, near: Some((x: 51, y: 20)), radius: 8, at_least: 1, begun: true), TriggerFired("raid_2")]),
         ),
         (
@@ -234,17 +234,17 @@
         ),
         (
             text: "Two towers for the South Pit",
-            hint: "Click a Scrounger, press B, R, click the arrow",
+            hint: "Press B, then R, then click the arrow",
             done: Any([Built(kind: TetanusTower, near: Some((x: 23, y: 36)), radius: 9, at_least: 2, begun: true), TriggerFired("night")]),
         ),
         (
             text: "Another tower for the North Heap",
-            hint: "Click a Scrounger, press B, R, click the arrow",
+            hint: "Press B, then R, then click the arrow",
             done: Any([Built(kind: TetanusTower, near: Some((x: 13, y: 14)), radius: 7, at_least: 2, begun: true), TriggerFired("night")]),
         ),
         (
             text: "Another for the East Graveyard",
-            hint: "Click a Scrounger, press B, R, click the arrow",
+            hint: "Press B, then R, then click the arrow",
             done: Any([Built(kind: TetanusTower, near: Some((x: 51, y: 21)), radius: 8, at_least: 2, begun: true), TriggerFired("night")]),
         ),
         (

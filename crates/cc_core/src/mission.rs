@@ -29,7 +29,8 @@
 //!   marks show it through the fog, true or not. Who comes near finds out, and
 //!   Kelpie hears it from `heard` tiles away; then `known.<wave>` is a flag.
 //! - **Ground**: a building with `bars: true` (a hedge, a gate) shuts the tile
-//!   it stands on until it falls. `armed: true` makes a tower shoot. `CaveIn`
+//!   it stands on until it falls, and with it all pieces of one `door`.
+//!   `armed: true` makes a tower shoot. `CaveIn`
 //!   shuts a tunnel for good. Badgers who stand for five seconds are dug in and
 //!   take a third less.
 //! - **A base**: a worker of any side builds (`builds` says what, and with it
@@ -128,8 +129,8 @@ pub struct MissionDefinition {
     #[serde(default)]
     pub guide: Vec<GuideStep>,
     /// They are to be caught, not killed: who is beaten lies there bound. The
-    /// player's get up when a friend stands by, the others by themselves after
-    /// a while. Lost when nobody of the player's stands.
+    /// player's get up when a friend stands by, the others once, by themselves,
+    /// after a while. Lost when nobody of the player's stands.
     #[serde(default)]
     pub captives: bool,
     /// What workers can fetch here.
@@ -482,6 +483,9 @@ pub struct BuildingSpawn {
     /// Only stands for who brings no base along (`MissionDefinition::base`).
     #[serde(default)]
     pub spare: bool,
+    /// The door it is a piece of. Once one piece falls, all of the door do.
+    #[serde(default)]
+    pub door: Option<String>,
 }
 
 // ---------------------------------------------------------------------------

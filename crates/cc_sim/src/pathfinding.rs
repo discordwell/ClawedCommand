@@ -5,6 +5,17 @@ use cc_core::coords::GridPos;
 use cc_core::map::GameMap;
 use cc_core::terrain::{FactionId, is_passable_for_faction};
 
+/// What ends a search.
+#[derive(Clone, Copy, PartialEq)]
+enum Goal {
+    /// The place itself.
+    There,
+    /// A tile right beside it: it is shut itself.
+    Beside,
+    /// The place, or what one can reach that is nearest to it.
+    Near,
+}
+
 /// A* pathfinding on the isometric grid with 8-directional movement.
 /// Faction-aware: respects faction-specific terrain passability and costs.
 pub fn find_path(
@@ -16,7 +27,7 @@ pub fn find_path(
     if !map.is_passable_for(to, faction) {
         return None;
     }
-    search(map, from, to, faction, false)
+    search(map, from, to, faction, Goal::There)
 }
 
 /// The way to a place, or as near to it as a shut way (a hedge, a gate, a
@@ -27,27 +38,33 @@ pub fn find_way(
     to: GridPos,
     faction: FactionId,
 ) -> Option<Vec<GridPos>> {
-    find_path(map, from, to, faction).or_else(|| {
-        let open = map.get(to).is_some_and(|t| is_passable_for_faction(t.effective_terrain(), faction));
-        let shut = map.tiles().iter().any(|t| t.is_dynamically_blocked());
-        (open && shut).then(|| search(map, from, to, faction, true)).flatten()
-    })
+    let ground = map.get(to)?.effective_terrain();
+    if !is_passable_for_faction(ground, faction) {
+        return None;
+    }
+    let way = search(map, from, to, faction, Goal::Near)?;
+    let shut = || map.tiles().iter().any(|t| t.is_dynamically_blocked());
+    (way.last() == Some(&to) || shut()).then_some(way)
 }
 
-/// The way to somebody, who may stand half in the rock or the water: then to
-/// the open tile beside them that is nearest.
+/// The way to somebody or something one wants to strike. Who stands half in the
+/// rock is reached from the nearest open tile, and a shut door from before it.
 pub fn find_way_up_to(
     map: &GameMap,
     from: GridPos,
     to: GridPos,
     faction: FactionId,
 ) -> Option<Vec<GridPos>> {
-    if map.get(to).is_some_and(|t| is_passable_for_faction(t.effective_terrain(), faction)) {
-        return find_way(map, from, to, faction);
+    let tile = map.get(to)?;
+    if !is_passable_for_faction(tile.effective_terrain(), faction) {
+        let beside = map.neighbors_for_faction(to, faction);
+        let nearest = beside.into_iter().min_by_key(|t| (heuristic(from, *t), t.x, t.y))?;
+        find_path(map, from, nearest, faction)
+    } else if tile.is_dynamically_blocked() {
+        search(map, from, to, faction, Goal::Beside)
+    } else {
+        find_path(map, from, to, faction)
     }
-    let beside = map.neighbors_for_faction(to, faction);
-    let nearest = beside.into_iter().min_by_key(|t| (heuristic(from, *t), t.x, t.y))?;
-    find_path(map, from, nearest, faction)
 }
 
 fn search(
@@ -55,7 +72,7 @@ fn search(
     from: GridPos,
     to: GridPos,
     faction: FactionId,
-    near_will_do: bool,
+    goal: Goal,
 ) -> Option<Vec<GridPos>> {
     if !map.in_bounds(from) {
         return None;
@@ -77,8 +94,9 @@ fn search(
     });
 
     while let Some(current) = open.pop() {
-        if current.pos == to {
-            return Some(reconstruct_path(&came_from, to));
+        let beside = || (current.pos.x - to.x).abs() + (current.pos.y - to.y).abs() == 1;
+        if current.pos == to || goal == Goal::Beside && beside() && map.can_move_between(current.pos, to) {
+            return Some(reconstruct_path(&came_from, current.pos));
         }
 
         if !closed.insert(current.pos) {
@@ -136,7 +154,7 @@ fn search(
         }
     }
 
-    let nearest = closed.iter().filter(|_| near_will_do).min_by_key(|p| (heuristic(**p, to), g_score[p], p.x, p.y));
+    let nearest = closed.iter().filter(|_| goal == Goal::Near).min_by_key(|p| (heuristic(**p, to), g_score[p], p.x, p.y));
     nearest.map(|end| reconstruct_path(&came_from, *end))
 }
 

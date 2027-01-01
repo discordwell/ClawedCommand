@@ -61,7 +61,8 @@ const ARTILLERY_REACH: i32 = 8;
 /// its place, unless they hit somebody already. It takes this share of a blow.
 const HOLD_RADIUS: i32 = 3;
 const DUG_IN_SHARE: f32 = 0.7;
-/// How long an enemy who is to be caught and not killed lies there, in ticks.
+/// How long an enemy who was only knocked down lies there, in ticks. The second
+/// time one stays down, or such a fight would never end.
 const STUNNED_TICKS: u32 = 150;
 /// The mission counter of alarms given.
 const ALARMS: &str = "alarms";
@@ -82,6 +83,10 @@ pub struct Lookout {
     /// How long it has had somebody in sight, in ticks.
     pub noticed: u32,
 }
+
+/// An enemy who was knocked down once and came to.
+#[derive(Component)]
+pub struct Shaken;
 
 /// Has stood for five seconds and sits deep in the ground now. Badgers only.
 #[derive(Component)]
@@ -228,6 +233,35 @@ pub fn fight_back_system(
     }
 }
 
+/// Who attacks on the move steps straight up to a target that is within reach,
+/// also when it stands behind a wall of rock or up on a ledge. Then it stays
+/// where it is and shoots.
+#[allow(clippy::type_complexity)]
+pub fn no_step_through_rock_system(
+    mut commands: Commands,
+    map: Res<MapResource>,
+    movers: Query<
+        (Entity, &Position, &Owner, &MoveTarget),
+        (With<AttackTarget>, Without<Path>, Without<Dead>),
+    >,
+) {
+    for (unit, pos, owner, to) in movers.iter() {
+        let faction = FactionId::for_player(owner.player_id);
+        let (x, y) = (to.target.x - pos.world.x, to.target.y - pos.world.y);
+        let steps = (x.abs().max(y.abs()).to_num::<i32>() + 1) * 2;
+        let mut last = pos.world.to_grid();
+        let shut = (1..steps).any(|i| {
+            let share = Fixed::from_num(i) / Fixed::from_num(steps);
+            let at = WorldPos::new(pos.world.x + x * share, pos.world.y + y * share).to_grid();
+            let from = std::mem::replace(&mut last, at);
+            !map.map.is_passable_for(at, faction) || !map.map.can_move_between(from, at)
+        });
+        if shut {
+            commands.entity(unit).remove::<(MoveTarget, ChasingTarget)>();
+        }
+    }
+}
+
 /// Artillery stands still as soon as the target is within reach. Without this a
 /// Cragback sent at a tower walks on until it stands under it. Who shoots from
 /// nearer still presses on, as act 1 was measured with.
@@ -258,7 +292,14 @@ pub fn hunt_system(
     map: Res<MapResource>,
     hunters: Query<
         (Entity, &Position, &Owner),
-        (With<Hunting>, Without<Dead>, Without<Downed>, Without<AttackTarget>, Without<MoveTarget>),
+        (
+            With<Hunting>,
+            Without<Dead>,
+            Without<Downed>,
+            Without<AttackTarget>,
+            Without<MoveTarget>,
+            Without<OutOfReach>,
+        ),
     >,
     prey: Query<
         (&Position, &Owner),
@@ -277,7 +318,12 @@ pub fn hunt_system(
             .map(|(p, _)| (pos.world.distance_squared(p.world), p.world.to_grid()))
             .min_by_key(|(d, _)| *d);
         if let Some((_, at)) = nearest {
-            send(&mut commands, &map.map, unit, pos.world.to_grid(), at, owner.player_id, true);
+            let (from, faction) = (pos.world.to_grid(), FactionId::for_player(owner.player_id));
+            send(&mut commands, &map.map, unit, from, at, owner.player_id, true);
+            // Behind a shut door they come up to it, and look again in a while.
+            if pathfinding::find_way_up_to(&map.map, from, at, faction).is_none() {
+                commands.entity(unit).insert(OutOfReach { ticks: 50 });
+            }
         }
     }
 }
@@ -381,7 +427,9 @@ pub fn spread_orders_system(
     mut queue: ResMut<CommandQueue>,
     speeds: Query<&MovementSpeed>,
     fighters: Query<(&Position, &AttackStats)>,
-    targets: Query<(&Position, &Health)>,
+    // Everybody goes for a building: half of a crowd sent at one door must not
+    // end up at the next.
+    targets: Query<(&Position, &Health), Without<Building>>,
 ) {
     let entity = |id: &EntityId| Entity::from_bits(id.0);
     for mut order in std::mem::take(&mut queue.commands) {
@@ -498,7 +546,7 @@ pub fn hero_falls_system(
     mut commands: Commands,
     campaign: Res<CampaignState>,
     mut units: Query<
-        (Entity, &Owner, &mut Health, Has<Downed>, Has<HeroIdentity>),
+        (Entity, &Owner, &mut Health, Has<Downed>, Has<HeroIdentity>, Has<Shaken>),
         (With<UnitType>, Without<Dead>),
     >,
 ) {
@@ -509,8 +557,8 @@ pub fn hero_falls_system(
     // Who falls just now is no help.
     let helped = units
         .iter()
-        .any(|(_, o, h, down, _)| o.player_id == 0 && !down && h.current > FIXED_ZERO);
-    for (unit, owner, mut health, down, hero) in units.iter_mut() {
+        .any(|(_, o, h, down, ..)| o.player_id == 0 && !down && h.current > FIXED_ZERO);
+    for (unit, owner, mut health, down, hero, shaken) in units.iter_mut() {
         if health.current > FIXED_ZERO {
             continue;
         }
@@ -526,7 +574,13 @@ pub fn hero_falls_system(
         commands
             .entity(unit)
             .insert((
-                Downed { help_needed: if mine { HELP_TICKS } else { STUNNED_TICKS } },
+                Downed {
+                    help_needed: match (mine, shaken) {
+                        (true, _) => HELP_TICKS,
+                        (false, false) => STUNNED_TICKS,
+                        (false, true) => u32::MAX,
+                    },
+                },
                 StatModifiers {
                     invulnerable: true,
                     immobilized: true,
@@ -566,6 +620,9 @@ pub fn hero_gets_up_system(
             continue;
         }
         commands.entity(hero).remove::<(Downed, StatModifiers)>();
+        if !mine {
+            commands.entity(hero).insert(Shaken);
+        }
     }
 }
 

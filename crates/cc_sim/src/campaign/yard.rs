@@ -142,6 +142,7 @@ fn remembered(persistent: &PersistentCampaignState, name: &str) -> Vec<BuildingS
                 armed: true,
                 bars: false,
                 spare: false,
+                door: None,
             })
         })
         .collect();
@@ -316,6 +317,7 @@ mod tests {
             armed: true,
             bars: false,
             spare,
+            door: None,
         };
         let mut mission = MissionDefinition { base: Some("yards".into()), ..Default::default() };
         mission.player_setup.buildings = vec![house(3, false), house(9, true)];

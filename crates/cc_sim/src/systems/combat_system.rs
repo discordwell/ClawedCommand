@@ -37,7 +37,7 @@ pub fn combat_system(
             &AttackTypeMarker,
             Option<&AttackTarget>,
             Option<&Owner>,
-            (Option<&HoldPosition>, Option<&AttackMoveTarget>),
+            (Option<&HoldPosition>, Option<&AttackMoveTarget>, Has<OutOfReach>),
             Option<&StatModifiers>,
             &UnitType,
             Option<&mut DreamSiegeTimer>,
@@ -61,7 +61,7 @@ pub fn combat_system(
         atk_type,
         attack_target,
         owner,
-        (hold, attack_move),
+        (hold, attack_move, walled_off),
         attacker_mods,
         unit_type,
         mut dream_siege_timer,
@@ -249,7 +249,7 @@ pub fn combat_system(
                     });
                 }
             }
-        } else if hold.is_none() {
+        } else if hold.is_none() && !walled_off {
             // Out of range and not holding — chase
             let faction = owner
                 .and_then(|o| FactionId::from_u8(o.player_id))
@@ -258,17 +258,8 @@ pub fn combat_system(
             let start = pos.world.to_grid();
             let target_grid = target_pos.world.to_grid();
 
-            // Who was sent at this one goes as near as a hedge lets them. Who
-            // only met it on the way goes where there is a way.
             let map = &map_res.map;
-            let is_hedge = map.get(target_grid).is_some_and(|t| t.is_dynamically_blocked());
             let way = pathfinding::find_way_up_to(map, start, target_grid, faction);
-            let way = way.filter(|w| {
-                attack_move.is_none() || is_hedge || {
-                    let end = w.last().copied().unwrap_or(start);
-                    (end.x - target_grid.x).abs() <= 1 && (end.y - target_grid.y).abs() <= 1
-                }
-            });
             if let Some(waypoints) = way {
                 let first_waypoint = waypoints[0];
                 commands.entity(entity).insert(ChasingTarget {
@@ -280,17 +271,18 @@ pub fn combat_system(
                 commands.entity(entity).insert(MoveTarget {
                     target: WorldPos::from_grid(first_waypoint),
                 });
-            } else if map_res.map.is_passable_for(start, faction) {
-                // No way there. An attack-mover was sent at it in a straight line,
-                // which would lead through the rock: back to where it was going.
-                // (Who just cuts a corner of the rock finds no way for a moment
-                // and keeps to the straight line.)
+            } else {
+                // No way there, and a straight line would lead through the rock.
+                // Who only met it goes on to where they were going; who was sent
+                // at it goes as near as the walls let them.
                 let mut unit = commands.entity(entity);
-                unit.remove::<(AttackTarget, ChasingTarget, MoveTarget, Path)>();
+                unit.remove::<(ChasingTarget, MoveTarget, Path)>();
                 unit.insert(OutOfReach { ticks: OUT_OF_REACH_TICKS });
-                let way = attack_move
-                    .and_then(|a| pathfinding::find_way(&map_res.map, start, a.target, faction));
-                if let Some(way) = way {
+                if attack_move.is_some() {
+                    unit.remove::<AttackTarget>();
+                }
+                let goal = attack_move.map_or(target_grid, |a| a.target);
+                if let Some(way) = pathfinding::find_way(map, start, goal, faction) {
                     unit.insert(MoveTarget { target: WorldPos::from_grid(way[0]) });
                     unit.insert(Path { waypoints: VecDeque::from(way) });
                 } else {

@@ -12,7 +12,9 @@ pub mod yard;
 
 use bevy::prelude::*;
 
-use crate::systems::{cleanup_system, command_system, grid_sync_system};
+use crate::systems::{
+    cleanup_system, combat_system, command_system, grid_sync_system, movement_system,
+};
 
 /// Campaign plugin — registers resources, messages, and systems for mission play.
 pub struct CampaignPlugin;
@@ -61,6 +63,7 @@ impl Plugin for CampaignPlugin {
                     yard::mend_system,
                     sides::change_side_system,
                     barriers::barrier_system,
+                    barriers::nearest_piece_system,
                     contacts::contact_system,
                     instincts::leave_system,
                     instincts::wave_order_system,
@@ -74,6 +77,14 @@ impl Plugin for CampaignPlugin {
                 )
                     .chain()
                     .after(mutator_systems::mutator_tick_system)
+                    .run_if(crate::systems::sim_advances)
+                    .run_if(in_mission),
+            )
+            .add_systems(
+                FixedUpdate,
+                instincts::no_step_through_rock_system
+                    .after(combat_system::combat_system)
+                    .before(movement_system::movement_system)
                     .run_if(crate::systems::sim_advances)
                     .run_if(in_mission),
             )
