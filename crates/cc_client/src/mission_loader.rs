@@ -9,7 +9,7 @@
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 
-use cc_core::components::{Owner, Position, Selected, UnitType};
+use cc_core::components::{Backdrop, Owner, Position, Selected, UnitType};
 use cc_core::coords::{GridPos, WorldPos, world_to_screen};
 use cc_core::map::GameMap;
 use cc_core::map_format::MapDefinition;
@@ -288,7 +288,7 @@ pub fn start_mission(world: &mut World, mission: MissionDefinition, entry: Missi
 /// somebody.
 fn select_everybody(
     mut commands: Commands,
-    units: Query<(Entity, &Owner), With<UnitType>>,
+    units: Query<(Entity, &Owner), (With<UnitType>, Without<Backdrop>)>,
 ) {
     for (unit, owner) in units.iter() {
         if owner.player_id == crate::LOCAL_PLAYER {
