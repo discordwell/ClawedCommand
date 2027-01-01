@@ -59,8 +59,8 @@ Full isometric 2D renderer with:
 - **Zoom LOD**: Tactical view (< 2.0x) shows full sprites, health bars, VFX. Strategic view (>= 2.0x) switches to colored-dot icons with inverse-scaled labels.
 - **Animation**: 4-frame sprite sheets (idle/walk/attack) driven by ECS state
 - **VFX**: Lightweight particle system (200 cap) with trail + impact bursts
-- **Fog of War**: Per-tile visibility overlays
-- **Minimap**: Click-to-jump overview with unit dots
+- **Fog of War**: One soft sheet over the map; what was seen before is dimmed, enemies out of sight are hidden
+- **Minimap**: The map as the camera shows it, with unit dots, the view frame and alarm rings; click to jump
 - **Autotile terrain**: Borders, water animation, terrain atlas
 
 ### AI Agent
