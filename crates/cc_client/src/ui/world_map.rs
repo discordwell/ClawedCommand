@@ -58,14 +58,16 @@ pub fn spawn_world_map(mut commands: Commands) {
         ))
         .with_children(|parent| {
             parent.spawn(kit::label("CAMPAIGN", 26.0, kit::INK));
-            // One row per act.
+            // One card per act, two beside each other.
             parent.spawn((
                 WorldMapContent,
                 Node {
                     width: Val::Percent(100.0),
-                    max_width: Val::Px(1080.0),
-                    flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(12.0),
+                    max_width: Val::Px(1120.0),
+                    flex_wrap: FlexWrap::Wrap,
+                    align_content: AlignContent::FlexStart,
+                    column_gap: Val::Px(14.0),
+                    row_gap: Val::Px(14.0),
                     flex_grow: 1.0,
                     ..default()
                 },
@@ -280,6 +282,7 @@ pub fn update_world_map(
     content_q: Query<Entity, With<WorldMapContent>>,
     existing_nodes: Query<Entity, Or<(With<MissionNode>, With<ActColumn>)>>,
     mut progress_q: Query<&mut Text, With<WorldMapProgress>>,
+    server: Option<Res<AssetServer>>,
     mut was_shown: Local<bool>,
 ) {
     let show = campaign.phase == CampaignPhase::WorldMap;
@@ -336,60 +339,130 @@ pub fn update_world_map(
         .find(|n| n.unlocked && !n.completed)
         .map(|n| n.mission_id.clone());
 
+    // The prologue is the first page of act 1.
+    let mut columns = columns;
+    if columns.first().is_some_and(|c| c.accent_act == 0 && c.nodes.len() == 1) && columns.len() > 1 {
+        let prologue = columns.remove(0);
+        columns[0].nodes.splice(0..0, prologue.nodes);
+    }
     for column in columns {
         let accent = faction_accent_color(column.accent_act);
-        let row = commands
+        let open = column.nodes.iter().any(|n| n.unlocked);
+        let done = column.nodes.iter().filter(|n| n.completed).count();
+        let face = match &server {
+            Some(server) => ImageNode {
+                image: server.load(format!("portraits/{}.png", host(column.accent_act))),
+                // Who is still to come is only a shape.
+                color: if open { Color::WHITE } else { Color::srgb(0.09, 0.11, 0.15) },
+                ..default()
+            },
+            None => ImageNode::default(),
+        };
+        let card = commands
             .spawn((
                 ActColumn,
                 Node {
-                    flex_wrap: FlexWrap::Wrap,
-                    align_items: AlignItems::Center,
-                    column_gap: Val::Px(8.0),
-                    row_gap: Val::Px(6.0),
+                    width: Val::Px(553.0),
+                    max_width: Val::Percent(100.0),
+                    min_height: Val::Px(150.0),
+                    column_gap: Val::Px(14.0),
+                    padding: UiRect::all(Val::Px(12.0)),
+                    border: UiRect::left(Val::Px(3.0)),
+                    border_radius: BorderRadius::all(Val::Px(8.0)),
                     ..default()
                 },
+                BackgroundColor(kit::PANEL.with_alpha(if open { 1.0 } else { 0.6 })),
+                BorderColor::all(if open { accent } else { LOCKED.idle }),
             ))
             .with_child((
-                kit::label(column.header.clone(), 14.0, accent),
-                Node { width: Val::Px(290.0), ..default() },
+                kit::WideOnly,
+                face,
+                Node { width: Val::Px(112.0), height: Val::Px(112.0), flex_shrink: 0.0, ..default() },
             ))
-            .with_children(|row| {
-                for (i, map_node) in column.nodes.iter().enumerate() {
-                    let is_next = next.as_ref() == Some(&map_node.mission_id);
-                    let (shades, ink) = match (map_node.completed, map_node.unlocked) {
-                        _ if is_next => (kit::MAIN, kit::INK),
-                        (true, _) => (kit::PLAIN, kit::FAINT),
-                        (_, true) => (kit::PLAIN, kit::INK),
-                        _ => (LOCKED, Color::srgb(0.35, 0.38, 0.42)),
-                    };
-                    // What is still closed says only that there is more.
-                    let text = if map_node.unlocked {
-                        map_node.label.clone()
-                    } else {
-                        (i + 1).to_string()
-                    };
-                    row.spawn((
-                        MissionNode {
-                            mission_id: map_node.mission_id.clone(),
-                            unlocked: map_node.unlocked,
-                        },
-                        Button,
-                        shades,
-                        Node {
-                            padding: UiRect::axes(Val::Px(12.0), Val::Px(8.0)),
-                            border: UiRect::all(Val::Px(2.0)),
-                            border_radius: BorderRadius::all(Val::Px(6.0)),
-                            ..default()
-                        },
-                        BackgroundColor(shades.idle),
-                        BorderColor::all(if map_node.unlocked { accent } else { Color::NONE }),
-                    ))
-                    .with_child(kit::label(text, 14.0, ink));
-                }
+            .with_children(|card| {
+                card.spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(9.0),
+                    flex_grow: 1.0,
+                    flex_basis: Val::Px(0.0),
+                    ..default()
+                })
+                .with_children(|page| {
+                    page.spawn(Node {
+                        justify_content: JustifyContent::SpaceBetween,
+                        column_gap: Val::Px(8.0),
+                        ..default()
+                    })
+                    .with_children(|head| {
+                        let ink = if open { accent } else { kit::FAINT };
+                        head.spawn(kit::label(column.header.clone(), 15.0, ink));
+                        let count = format!("{done}/{}", column.nodes.len());
+                        head.spawn(kit::label(count, 13.0, kit::FAINT));
+                    });
+                    page.spawn(Node {
+                        flex_wrap: FlexWrap::Wrap,
+                        column_gap: Val::Px(7.0),
+                        row_gap: Val::Px(7.0),
+                        ..default()
+                    })
+                    .with_children(|row| {
+                        for (i, map_node) in column.nodes.iter().enumerate() {
+                            let is_next = next.as_ref() == Some(&map_node.mission_id);
+                            spawn_mission(row, map_node, i, is_next, accent);
+                        }
+                    });
+                });
             })
             .id();
-        commands.entity(content_entity).add_child(row);
+        commands.entity(content_entity).add_child(card);
     }
+}
+
+/// Who stands for an act: its host.
+fn host(act: u32) -> &'static str {
+    match act {
+        1 => "hero_felix_nine",
+        2 => "hero_mother_granite",
+        3 => "hero_rex_solstice",
+        4 => "hero_king_ringtail",
+        5 => "hero_the_eternal",
+        _ => "hero_flicker",
+    }
+}
+
+fn spawn_mission(
+    row: &mut ChildSpawnerCommands,
+    map_node: &MapNode,
+    i: usize,
+    is_next: bool,
+    accent: Color,
+) {
+    let (shades, ink) = match (map_node.completed, map_node.unlocked) {
+        _ if is_next => (kit::MAIN, kit::INK),
+        (true, _) => (kit::PLAIN, kit::FAINT),
+        (_, true) => (kit::PLAIN, kit::INK),
+        _ => (LOCKED, Color::srgb(0.35, 0.38, 0.42)),
+    };
+    // What is still closed says only that there is more.
+    let text = if map_node.unlocked { map_node.label.clone() } else { (i + 1).to_string() };
+    row.spawn((
+        MissionNode { mission_id: map_node.mission_id.clone(), unlocked: map_node.unlocked },
+        Button,
+        shades,
+        Node {
+            padding: UiRect::axes(Val::Px(11.0), Val::Px(6.0)),
+            border: UiRect::all(Val::Px(2.0)),
+            border_radius: BorderRadius::all(Val::Px(6.0)),
+            ..default()
+        },
+        BackgroundColor(shades.idle),
+        BorderColor::all(match (map_node.completed, map_node.unlocked) {
+            (true, _) => accent.with_alpha(0.35),
+            (_, true) => accent,
+            _ => Color::NONE,
+        }),
+    ))
+    .with_child(kit::label(text, 14.0, ink));
 }
 
 const LOCKED: kit::Shades = kit::Shades {
