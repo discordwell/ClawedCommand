@@ -144,7 +144,7 @@
             (kind: ScrapHeap, position: (x: 17, y: 13), player_id: 0, pre_built: true),
             (kind: ScrapHeap, position: (x: 47, y: 20), player_id: 0, pre_built: true),
             (kind: ScrapHeap, position: (x: 27, y: 38), player_id: 0, pre_built: true),
-            (kind: TinkerBench, position: (x: 33, y: 39), player_id: 0, pre_built: true, health: Some(700)),
+            (kind: TinkerBench, position: (x: 33, y: 39), player_id: 0, pre_built: true, health: Some(1000)),
             // For who begins here and never built anything.
             (kind: ChopShop, position: (x: 35, y: 21), player_id: 0, pre_built: true, spare: true),
             (kind: TetanusTower, position: (x: 20, y: 10), player_id: 0, pre_built: true, armed: true, spare: true),
@@ -283,7 +283,6 @@
             units: [
                 (kind: Chonk, position: (x: 25, y: 2), player_id: 1),
                 (kind: Chonk, position: (x: 27, y: 2), player_id: 1),
-                (kind: Mouser, position: (x: 24, y: 1), player_id: 1),
                 (kind: Mouser, position: (x: 26, y: 1), player_id: 1),
                 (kind: Mouser, position: (x: 28, y: 1), player_id: 1),
                 (kind: Hisser, position: (x: 25, y: 3), player_id: 1),
@@ -297,7 +296,6 @@
             wave_id: "north_3",
             trigger: OnTrigger("north_3"),
             units: [
-                (kind: Chonk, position: (x: 25, y: 2), player_id: 1),
                 (kind: Chonk, position: (x: 27, y: 2), player_id: 1),
                 (kind: Chonk, position: (x: 24, y: 1), player_id: 1),
                 (kind: Nuisance, position: (x: 26, y: 1), player_id: 1),
@@ -330,7 +328,6 @@
             wave_id: "east_2",
             trigger: OnTrigger("east_2"),
             units: [
-                (kind: Rookclaw, position: (x: 58, y: 19), player_id: 1),
                 (kind: Rookclaw, position: (x: 58, y: 20), player_id: 1),
                 (kind: Rookclaw, position: (x: 58, y: 21), player_id: 1),
                 (kind: Rookclaw, position: (x: 57, y: 19), player_id: 1),
@@ -394,7 +391,6 @@
                 (kind: Ironhide, position: (x: 3, y: 35), player_id: 1),
                 (kind: Warden, position: (x: 2, y: 34), player_id: 1),
                 (kind: Warden, position: (x: 2, y: 36), player_id: 1),
-                (kind: Cragback, position: (x: 2, y: 35), player_id: 1),
             ],
             ai_behavior: Raid((x: 28, y: 37)),
             contact: Some((made_up: false, heard: 0)),
@@ -403,11 +399,9 @@
             wave_id: "west_3",
             trigger: OnTrigger("west_3"),
             units: [
-                (kind: Ironhide, position: (x: 3, y: 34), player_id: 1),
                 (kind: Ironhide, position: (x: 3, y: 36), player_id: 1),
                 (kind: Ironhide, position: (x: 3, y: 35), player_id: 1),
                 (kind: Ironhide, position: (x: 2, y: 34), player_id: 1),
-                (kind: Gutripper, position: (x: 2, y: 36), player_id: 1),
                 (kind: Gutripper, position: (x: 2, y: 35), player_id: 1),
             ],
             ai_behavior: Raid((x: 28, y: 37)),
@@ -462,7 +456,7 @@
         // Zip gets on by himself, and twice as fast while Kelpie reads the protocol aloud.
         (
             id: "zip_works",
-            condition: All([TriggerFired("north_1"), Periodic(interval_ticks: 320, offset_ticks: 0), Not(Counter(name: "prototype", op: Ge, value: 100))]),
+            condition: All([TriggerFired("north_1"), Periodic(interval_ticks: 280, offset_ticks: 0), Not(Counter(name: "prototype", op: Ge, value: 100))]),
             actions: [
                 AddCounter("prototype", 1),
             ],
@@ -470,7 +464,7 @@
         ),
         (
             id: "kelpie_helps",
-            condition: All([TriggerFired("north_1"), Periodic(interval_ticks: 320, offset_ticks: 160), HeroAtPos(hero: Kelpie, position: (x: 33, y: 39), radius: 5), Not(Counter(name: "prototype", op: Ge, value: 100))]),
+            condition: All([TriggerFired("north_1"), Periodic(interval_ticks: 280, offset_ticks: 140), HeroAtPos(hero: Kelpie, position: (x: 33, y: 39), radius: 5), Not(Counter(name: "prototype", op: Ge, value: 100))]),
             actions: [
                 AddCounter("prototype", 1),
             ],

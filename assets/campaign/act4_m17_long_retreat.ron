@@ -359,7 +359,6 @@
                 (kind: Ironhide, position: (x: 21, y: 54), player_id: 1),
                 (kind: Ironhide, position: (x: 18, y: 55), player_id: 1),
                 (kind: Cragback, position: (x: 22, y: 55), player_id: 1),
-                (kind: Cragback, position: (x: 19, y: 53), player_id: 1),
             ],
             ai_behavior: Raid((x: 20, y: 80)),
             contact: Some((made_up: false, heard: 0)),
@@ -518,7 +517,7 @@
                 BowOut(who: Hero(Jinx), to: (x: 22, y: 79)),
                 BowOut(who: Wave("crew"), to: (x: 20, y: 84)),
                 BowOut(who: Wave("carts"), to: (x: 20, y: 86)),
-                GrowHero(hero: KingRingtail, percent: 200),
+                GrowHero(hero: KingRingtail, percent: 250),
                 If(when: PersistentCounter(name: "act4_m17_long_retreat.failures", op: Ge, value: 1), then: [GrowHero(hero: KingRingtail, percent: 90)]),
                 ShowDialogue([17]),
             ],
@@ -614,7 +613,7 @@
         ),
         (
             id: "over",
-            condition: All([TriggerFired("stand"), UnitsAt(player: 1, position: (x: 20, y: 79), radius: 3, at_least: 1)]),
+            condition: All([TriggerFired("stand"), UnitsAt(player: 1, position: (x: 20, y: 79), radius: 3, at_least: 3)]),
             actions: [
                 EndMission(result: Failure, reason: "They are over the bridge"),
             ],
