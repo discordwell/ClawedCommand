@@ -79,6 +79,8 @@ pub struct GoalLine {
     pub mark: Option<WorldPos>,
     /// The spot of the window its tip stands on.
     pub tip: Option<Vec2>,
+    /// The place is out of view: the arrow stands at the edge.
+    pub off_screen: bool,
 }
 
 impl GoalLine {
@@ -419,6 +421,7 @@ pub fn point_the_arrow(
     kit::show(&mut vis, at.is_some());
     goal.tip = at;
     let Some(at) = at else {
+        goal.off_screen = false;
         return;
     };
     let size = Vec2::new(window.width(), window.height());
@@ -432,6 +435,7 @@ pub fn point_the_arrow(
     let most = Vec2::new(size.x - EDGE, floor - EDGE).max(least);
     let on_screen = at.cmpge(least).all() && at.cmple(most).all();
     let bob = (time.elapsed_secs() * 5.0).sin() * 5.0;
+    goal.off_screen = !on_screen;
     if !on_screen {
         goal.tip = Some(at.clamp(least, most));
     }

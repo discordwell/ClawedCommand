@@ -195,6 +195,16 @@
             ],
             ai_behavior: Hunt,
         ),
+        // And two more cats, in time for the Pack Leader.
+        (
+            wave_id: "two_more",
+            trigger: OnTrigger("two_more"),
+            units: [
+                (kind: Hisser, position: (x: 26, y: 14), player_id: 0),
+                (kind: Hisser, position: (x: 26, y: 16), player_id: 0),
+            ],
+            ai_behavior: AttackMove((x: 32, y: 15)),
+        ),
         // The Pack Leader, and those who follow him.
         (
             wave_id: "leader",
@@ -213,7 +223,6 @@
                 (kind: Swarmer, position: (x: 44, y: 14), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 16), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 17), player_id: 1),
-                (kind: Nuisance, position: (x: 45, y: 14), player_id: 1, look: Some(FeralBruiser)),
             ],
             ai_behavior: Hunt,
         ),
@@ -321,6 +330,14 @@
             once: true,
         ),
         (
+            id: "two_more",
+            condition: WaveEliminated("flank"),
+            actions: [
+                SpawnWave("two_more"),
+            ],
+            once: true,
+        ),
+        (
             id: "leader",
             condition: WaveEliminated("flank"),
             actions: [
@@ -382,7 +399,7 @@
         (speaker: "Claudeus Maximus", text: "Seven hostiles, south-southeast, armed with improvised bludgeons. Confidence: high.", voice_style: AiVoice),
         (speaker: "Kelpie", text: "I don't know how I know that. But they're coming.", voice_style: Normal),
         // 22: the big one
-        (speaker: "Le Chat", text: "Uh oh. The big one. That's the Pack Leader.", voice_style: AiVoice),
+        (speaker: "Le Chat", text: "Uh oh. The big one. That's the Pack Leader. Two more cats are awake. They're coming.", voice_style: AiVoice),
         (speaker: "Deepseek", text: "...patience.", voice_style: Whisper),
         // 24: digital artists
         (speaker: "Grok", text: "The Monkeys were human once. Digital artists. They sold pictures of other monkeys for millions.", voice_style: AiVoice),
