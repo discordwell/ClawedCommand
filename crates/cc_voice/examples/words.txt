@@ -238,9 +238,46 @@ chonks, come help patches, hissers too!
 don't just stand there, bite them!
 chonk sit on them!
 everybody pile on the marshal, ignore the small fry
+everybody over the bridge, stay close together
+all of you smash the first tunnel, don't chase the mice
+kelpie and everybody else, catch up!
 # act1_m2_dead_drop, step 6: A mission of trails and ridges
 up the ridge, softly
 sneak along the path, keep away from the yellow
 patches get back here!! everyone into the bushes
 kelpie go pick her up
 stand by Patches
+# skirmish: What somebody shouts who builds a base for the first time
+two cats fetch berries, two get computer chips
+box, make more workers
+cat tree, pump out hissers and nuisances nonstop
+we need more room for cats
+we need a cat tree
+no more nuisances please, only hissers from now on
+pawdlers build another cat tree, no wait, a litter box
+what should I do now?
+# act1_m4_envoy: And on the road
+off we go, down the highway, chonk in front
+it's a trap! fight back!
+CHARGE! attack everything between us and the pillar
+kelpie, run to the pillar, rest of you stay with her
+# act4_m14_junkyard_fort: Shouted at raccoons
+king, go stand by the north sign
+everybody smack those birds or whatever they are!
+bandits hit the purple ones
+somebody throw up a chop shop by the dumpster
+put another tower up in the north
+fix up the north heap, it got smashed
+more scroungers! we need hands
+all fighters run down to the pit and guard zip
+all scroungers get scrap
+another tower in the east graveyard please
+now everybody up north, kill those pigs
+# act4_m15_iron_tide: The raccoons under siege
+make me two titans and three wreckers
+everybody but the scroungers get to the pit and kick those badgers out
+everybody get those armadillos at the back
+fighters stay by the north heap
+these five sneak around and jump the big guns from behind
+titan and bandit, sneak round and pick up kelpie
+scroungers, now build three towers up at north heap

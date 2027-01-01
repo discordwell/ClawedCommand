@@ -171,6 +171,8 @@ pub struct CampaignState {
     pub guide_step: usize,
     /// Whether that step may show: its `when` has held.
     pub guide_shown: bool,
+    /// Which of its other hints holds now.
+    pub guide_hint: Option<usize>,
     /// The tick in which the last main goal was done. The mission stays open
     /// from then on until its last lines are spoken, and nothing can lose it.
     pub won_at: Option<u64>,
@@ -225,6 +227,7 @@ impl Default for CampaignState {
             fired_at: HashMap::new(),
             guide_step: 0,
             guide_shown: false,
+            guide_hint: None,
             won_at: None,
             wave_orders: Vec::new(),
             side_changes: Vec::new(),
@@ -276,6 +279,7 @@ impl CampaignState {
         self.fired_at.clear();
         self.guide_step = 0;
         self.guide_shown = false;
+        self.guide_hint = None;
         self.won_at = None;
         self.wave_orders.clear();
         self.side_changes.clear();
@@ -493,7 +497,7 @@ pub fn mission_objective_system(
                 // This is a FAIL condition — if the hero is dead, mission fails
                 for (identity, _owner, is_dead, _pos) in heroes.iter() {
                     if identity.hero_id == *hero_id && is_dead {
-                        let reason = fallen(*hero_id, mission.captives);
+                        let reason = fallen(*hero_id, &mission);
                         fail_writer.write(MissionFailedEvent {
                             reason: reason.clone(),
                         });
@@ -521,7 +525,7 @@ pub fn mission_objective_system(
     // Check mission-critical heroes
     for (identity, _owner, is_dead, _pos) in heroes.iter() {
         if identity.mission_critical && is_dead {
-            let reason = fallen(identity.hero_id, mission.captives);
+            let reason = fallen(identity.hero_id, &mission);
             fail_writer.write(MissionFailedEvent {
                 reason: reason.clone(),
             });
@@ -542,9 +546,16 @@ pub fn mission_objective_system(
 }
 
 /// Why the mission was lost when a hero it needs has died.
-fn fallen(hero: cc_core::hero::HeroId, captives: bool) -> String {
-    let end = if captives { "was caught" } else { "went down" };
-    format!("{} {end}.", hero_data(hero).name)
+fn fallen(hero: cc_core::hero::HeroId, mission: &MissionDefinition) -> String {
+    let setup = &mission.player_setup;
+    let alone = setup.heroes.len() + setup.units.len() <= 1;
+    let end = match (mission.captives, alone) {
+        (true, _) => "was caught.",
+        (false, true) => "went down.",
+        // A fallen hero gets up when a friend stands by.
+        (false, false) => "went down, and nobody was left to help.",
+    };
+    format!("{} {end}", hero_data(hero).name)
 }
 
 #[cfg(test)]

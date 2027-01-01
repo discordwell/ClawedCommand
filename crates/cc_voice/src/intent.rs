@@ -236,6 +236,12 @@ pub fn unit_name_matches(spoken: UnitKind, kind: UnitKind) -> bool {
 
 /// The spoken name of one unit of `kind`: "hisser", "fox".
 pub fn unit_word(kind: UnitKind) -> &'static str {
+    // The word for the microphone is short; nobody calls two of them greases.
+    match kind {
+        UnitKind::GreaseMonkey => return "grease monkey",
+        UnitKind::JunkyardKing => return "junkyard king",
+        _ => {}
+    }
     UNIT_NAMES
         .iter()
         .find(|(_, k)| unit_name_matches(*k, kind))

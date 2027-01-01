@@ -9,6 +9,7 @@ use cc_core::map::GameMap;
 use cc_core::mission::{EnemyWave, MissionDefinition, ObjectiveCondition, UnitSpawn, WaveAiBehavior};
 use cc_core::terrain::FactionId;
 use cc_sim::campaign::birds::has_wings;
+use cc_sim::campaign::water::swims;
 use cc_sim::harness::mission_map;
 
 fn reachable(map: &GameMap, from: GridPos) -> HashSet<GridPos> {
@@ -54,7 +55,9 @@ fn goals_and_enemies_can_be_reached() {
         }
         let fighting = |w: &&EnemyWave| !matches!(w.ai_behavior, WaveAiBehavior::Backdrop);
         for wave in mission.enemy_waves.iter().filter(fighting) {
-            let walks = |u: &&UnitSpawn| !(mission.birds_fly && has_wings(u.kind, None));
+            let walks = |u: &&UnitSpawn| {
+                !(mission.birds_fly && has_wings(u.kind, None)) && !(mission.swim && swims(u.kind, None))
+            };
             for unit in wave.units.iter().filter(walks).filter(|u| !open.contains(&u.position)) {
                 let at = unit.position;
                 // Birds get at who stands on a rock.

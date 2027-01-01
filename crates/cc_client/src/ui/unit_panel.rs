@@ -25,6 +25,7 @@ use cc_core::components::{
     UnderConstruction,
 };
 use cc_core::hero::hero_slug;
+use cc_sim::campaign::levers::{Lever, Turning};
 
 /// Holds the panel's place; hidden in scenes without an army.
 #[derive(Component)]
@@ -369,6 +370,7 @@ type SelectedBuilding<'a> = (
     &'a Health,
     Option<&'a UnderConstruction>,
     Option<&'a ProductionQueue>,
+    Option<&'a Lever>,
 );
 
 /// The kinds shown in the mixed selection, for their buttons.
@@ -403,7 +405,7 @@ pub fn update_unit_panel(
         0 => buildings
             .iter()
             .next()
-            .map(|b| building_facts(b, building_sprites.as_deref())),
+            .map(|b| building_facts(b, building_sprites.as_deref(), &server)),
         1 => units.single().ok().map(unit_facts),
         _ => Some(group_facts(units.iter().collect())),
     };
@@ -570,8 +572,9 @@ fn plural(name: &str) -> String {
 }
 
 fn building_facts(
-    (building, owner, health, work, queue): SelectedBuilding,
+    (building, owner, health, work, queue, lever): SelectedBuilding,
     sprites: Option<&BuildingSprites>,
+    server: &AssetServer,
 ) -> Facts {
     let about = if let Some(work) = work {
         format!("Being built, {:.0}%", work.progress_f32() * 100.0)
@@ -592,6 +595,21 @@ fn building_facts(
         }
         .to_string()
     };
+    if let Some(lever) = lever {
+        let about = match lever.turning {
+            Turning::Hindered => "Enemies are in the way".to_string(),
+            Turning::Ready => "Ready. It waits until they are in".to_string(),
+            Turning::Turns => "It turns".to_string(),
+            Turning::Still if lever.wait > 0 => {
+                format!("The pool behind it fills again: {} s", lever.wait.div_ceil(10))
+            }
+            Turning::Still => "Send somebody here, and the water comes".to_string(),
+        };
+        let mut name = format!("{} wheel", lever.name);
+        name[..1].make_ascii_uppercase();
+        let picture = server.load("sprites/scenery/wheel.png");
+        return Facts { name, about, busy: true, side: Some(side_of(owner)), picture, ..default() };
+    }
     Facts {
         name: building.kind.display_name().to_string(),
         about,

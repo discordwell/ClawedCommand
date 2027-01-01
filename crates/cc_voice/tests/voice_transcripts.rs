@@ -111,6 +111,7 @@ fn field() -> Field {
         seen: true,
         selected: false,
         busy: false,
+        builds: false,
         abilities: vec![],
     };
     for (i, kind) in CATGPT_ROSTER.iter().flat_map(|k| [*k, *k]).enumerate() {

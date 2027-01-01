@@ -24,6 +24,7 @@ use crate::pathfinding;
 use crate::resources::{CommandQueue, MapResource, SimClock};
 
 use super::contacts::Unproven;
+use super::levers::Lever;
 use super::state::{CampaignPhase, CampaignState};
 use super::thief::Flighty;
 use super::water::OnFoot;
@@ -383,6 +384,7 @@ pub fn hunt_system(
         (&Position, &Owner),
         (
             Or<(With<UnitType>, With<Building>)>,
+            Without<Lever>,
             Without<Dead>,
             Without<Downed>,
             Without<Backdrop>,
@@ -708,6 +710,7 @@ pub fn hero_falls_system(
 pub fn hero_gets_up_system(
     mut commands: Commands,
     map: Res<MapResource>,
+    campaign: Res<CampaignState>,
     mut fallen: Query<(Entity, &Position, &Owner, &mut Health, &mut Downed), Without<Dead>>,
     others: Query<
         (&Position, &Owner),
@@ -722,11 +725,18 @@ pub fn hero_gets_up_system(
             })
         };
         let mine = owner.player_id == 0;
+        // It is won: nobody says the last words lying there.
+        if mine && campaign.won_at.is_some() {
+            downed.help_needed = 1;
+        }
         // Nobody can stand by in the fire either.
         let burns = map.map.get(pos.world.to_grid()).is_some_and(|t| t.dynamic_flags & FLAG_LAVA != 0);
         if mine && (burns || !others.iter().any(|(_, o)| o.player_id == 0)) {
             health.current = FIXED_ZERO;
-        } else if !mine || near(true, HELP_RADIUS) && !near(false, DANGER_RADIUS) {
+        } else if !mine
+            || campaign.won_at.is_some()
+            || near(true, HELP_RADIUS) && !near(false, DANGER_RADIUS)
+        {
             downed.help_needed = downed.help_needed.saturating_sub(1);
             if downed.help_needed > 0 {
                 continue;
@@ -744,7 +754,7 @@ pub fn hero_gets_up_system(
 
 /// Where a click on rock or deep water sends somebody: the nearest tile one can
 /// stand on. Without it such a click does nothing at all.
-fn open_tile_near(map: &GameMap, at: GridPos, walker: FactionId) -> GridPos {
+pub(super) fn open_tile_near(map: &GameMap, at: GridPos, walker: FactionId) -> GridPos {
     if map.is_passable_for(at, walker) {
         return at;
     }

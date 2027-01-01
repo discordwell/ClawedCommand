@@ -165,6 +165,13 @@
     ),
     swim: true,
     birds_fly: true,
+    // After a defeat it goes on at the talk that was lost: the answers given before
+    // are stored, and how many talks are over.
+    starts: [
+        (when: PersistentCounter(name: "four_talks.heard", op: Ge, value: 3), at: (x: 58, y: 27)),
+        (when: PersistentCounter(name: "four_talks.heard", op: Ge, value: 2), at: (x: 42, y: 18)),
+        (when: PersistentCounter(name: "four_talks.heard", op: Ge, value: 1), at: (x: 23, y: 19)),
+    ],
     light: Some((0.22, 0.1, 0.42, 0.3)),
     places: [
         (name: "the Grotto", also: ["grotto", "the hill", "hill", "home"], at: (x: 38, y: 41)),
@@ -220,61 +227,62 @@
             text: "Talk to Marshal Thimble, at the Fork",
             hint: "Everybody: right-click the arrow",
             when: TriggerFired("opening"),
-            done: Any([TriggerFired("swarm"), TriggerFired("thimble")]),
+            done: Any([TriggerFired("swarm"), TriggerFired("thimble"), PersistentCounter(name: "four_talks.heard", op: Ge, value: 1)]),
             mark: Some(Pos((x: 23, y: 23))),
         ),
         (
             text: "Get through the swarm",
             hint: "Right-click a mouse",
-            done: Any([WaveEliminated("swarm"), TriggerFired("thimble")]),
+            done: Any([WaveEliminated("swarm"), TriggerFired("thimble"), PersistentCounter(name: "four_talks.heard", op: Ge, value: 1)]),
         ),
         (
             text: "He is coming alone. Meet him",
             hint: "Right-click the arrow",
-            done: TriggerFired("thimble"),
+            done: Any([TriggerFired("thimble"), PersistentCounter(name: "four_talks.heard", op: Ge, value: 1)]),
             mark: Some(Pos((x: 20, y: 20))),
         ),
         (
-            text: "Do not hurt him. He only needs to be heard",
-            hint: "Right-click a mouse. He stops when he has had enough",
-            when: TriggerFired("thimble_answer"),
-            done: Any([TriggerFired("thimble_done"), TriggerFired("thimble_end")]),
-            mark: Some(Wave("thimble_guard")),
+            text: "He wants a fight. Do not give him one",
+            hint: "Everybody: right-click the arrow, and walk away",
+            when: Any([TriggerFired("thimble_answer"), PersistentCounter(name: "four_talks.heard", op: Ge, value: 1)]),
+            done: Any([TriggerFired("thimble_stop"), TriggerFired("thimble_end"), PersistentCounter(name: "four_talks.heard", op: Ge, value: 1)]),
+            mark: Some(Pos((x: 24, y: 12))),
         ),
         (
             text: "Commander Felix Nine, on the north road",
             hint: "Everybody: right-click the arrow",
-            done: TriggerFired("felix"),
+            done: Any([TriggerFired("felix"), PersistentCounter(name: "four_talks.heard", op: Ge, value: 2)]),
             mark: Some(Pos((x: 28, y: 11))),
         ),
         (
             text: "Stand your ground until he stops",
             hint: "Right-click Felix",
-            when: TriggerFired("felix_answer"),
-            done: TriggerFired("felix_done"),
+            when: Any([TriggerFired("felix_answer"), PersistentCounter(name: "four_talks.heard", op: Ge, value: 2)]),
+            done: Any([TriggerFired("felix_done"), PersistentCounter(name: "four_talks.heard", op: Ge, value: 2)]),
             mark: Some(Wave("felix")),
         ),
         (
             text: "To the Heron Stones",
             hint: "Everybody: right-click the arrow",
-            done: Any([TriggerFired("remnants"), TriggerFired("granite")]),
+            done: Any([TriggerFired("remnants"), TriggerFired("granite"), PersistentCounter(name: "four_talks.heard", op: Ge, value: 3)]),
             mark: Some(Pos((x: 52, y: 22))),
         ),
         (
             text: "Clear the Stones",
             hint: "Right-click one of them",
-            done: Any([WaveEliminated("remnants"), TriggerFired("granite")]),
+            done: Any([WaveEliminated("remnants"), TriggerFired("granite"), PersistentCounter(name: "four_talks.heard", op: Ge, value: 3)]),
         ),
         (
             text: "Mother Granite. Walk between the badgers",
             hint: "Right-click the arrow. Nobody will touch you",
-            done: TriggerFired("granite"),
+            done: Any([TriggerFired("granite"), PersistentCounter(name: "four_talks.heard", op: Ge, value: 3)]),
             mark: Some(Pos((x: 67, y: 27))),
         ),
         (
             text: "The Rex waits on a stone in the south pond",
-            hint: "Click Kelpie, right-click the arrow. Only Kelpie",
-            when: TriggerFired("granite_done"),
+            hint: "Click Kelpie, right-click the arrow. When crows come, keep still in deep water",
+            hints: [(when: PersistentFlag("helped_rex"), hint: "Click Kelpie, right-click the arrow. Only Kelpie")],
+            when: TriggerFired("to_the_rex"),
             done: TriggerFired("rex"),
             mark: Some(Pos((x: 57, y: 53))),
         ),
@@ -338,7 +346,7 @@
         ),
         (
             wave_id: "mouse_camp",
-            trigger: Immediate,
+            trigger: OnTrigger("mouse_camp"),
             units: [
                 (kind: Swarmer, position: (x: 13, y: 20), player_id: 1),
                 (kind: Swarmer, position: (x: 14, y: 19), player_id: 1),
@@ -371,7 +379,7 @@
         // The cats, seated.
         (
             wave_id: "felix",
-            trigger: Immediate,
+            trigger: OnTrigger("felix"),
             units: [
                 (kind: MechCommander, position: (x: 28, y: 9), player_id: 6, look: Some(Hero(FelixNine))),
             ],
@@ -379,7 +387,7 @@
         ),
         (
             wave_id: "cats",
-            trigger: Immediate,
+            trigger: OnTrigger("cats"),
             units: [
                 (kind: Nuisance, position: (x: 26, y: 7), player_id: 6),
                 (kind: Nuisance, position: (x: 31, y: 8), player_id: 6),
@@ -396,19 +404,17 @@
                 (kind: Swarmer, position: (x: 58, y: 20), player_id: 1),
                 (kind: Swarmer, position: (x: 56, y: 20), player_id: 1),
                 (kind: Swarmer, position: (x: 57, y: 21), player_id: 1),
-                (kind: Swarmer, position: (x: 57, y: 19), player_id: 1),
+                (kind: Nuisance, position: (x: 57, y: 19), player_id: 1),
                 (kind: Nuisance, position: (x: 58, y: 21), player_id: 1),
-                (kind: Nuisance, position: (x: 56, y: 19), player_id: 1),
-                (kind: Nuisance, position: (x: 58, y: 19), player_id: 1),
-                (kind: Dustclaw, position: (x: 56, y: 21), player_id: 1),
-                (kind: Dustclaw, position: (x: 59, y: 20), player_id: 1),
+                (kind: Dustclaw, position: (x: 56, y: 19), player_id: 1),
+                (kind: Dustclaw, position: (x: 58, y: 19), player_id: 1),
             ],
             ai_behavior: Idle,
         ),
         // Two rows of badgers, and the way between them.
         (
             wave_id: "granite",
-            trigger: Immediate,
+            trigger: OnTrigger("granite"),
             units: [
                 (kind: Wardenmother, position: (x: 67, y: 27), player_id: 2, look: Some(Hero(MotherGranite))),
             ],
@@ -416,7 +422,7 @@
         ),
         (
             wave_id: "lane",
-            trigger: Immediate,
+            trigger: OnTrigger("lane"),
             units: [
                 (kind: Ironhide, position: (x: 61, y: 19), player_id: 2),
                 (kind: Ironhide, position: (x: 58, y: 23), player_id: 2),
@@ -495,6 +501,19 @@
             ],
             ai_behavior: AttackMove((x: 46, y: 18)),
         ),
+        // When nearly nobody stands.
+        (
+            wave_id: "rescue",
+            trigger: OnTrigger("rescue"),
+            units: [
+                (kind: Gulper, position: (x: 60, y: 16), player_id: 0),
+                (kind: Leapfrog, position: (x: 61, y: 15), player_id: 0),
+                (kind: Leapfrog, position: (x: 61, y: 17), player_id: 0),
+                (kind: Croaker, position: (x: 62, y: 15), player_id: 0),
+                (kind: Croaker, position: (x: 62, y: 17), player_id: 0),
+            ],
+            ai_behavior: AttackMove((x: 56, y: 20)),
+        ),
         // After a defeat.
         (
             wave_id: "more_frogs",
@@ -503,6 +522,30 @@
                 (kind: Leapfrog, position: (x: 36, y: 33), player_id: 0),
                 (kind: Leapfrog, position: (x: 37, y: 33), player_id: 0),
                 (kind: Croaker, position: (x: 35, y: 33), player_id: 0),
+            ],
+            ai_behavior: Idle,
+        ),
+        (
+            wave_id: "more_frogs_1",
+            trigger: OnTrigger("more_frogs_1"),
+            units: [
+                (kind: Leapfrog, position: (x: 21, y: 20), player_id: 0),
+                (kind: Leapfrog, position: (x: 22, y: 20), player_id: 0),
+                (kind: Leapfrog, position: (x: 20, y: 20), player_id: 0),
+                (kind: Croaker, position: (x: 21, y: 21), player_id: 0),
+                (kind: Croaker, position: (x: 21, y: 19), player_id: 0),
+            ],
+            ai_behavior: Idle,
+        ),
+        (
+            wave_id: "more_frogs_2",
+            trigger: OnTrigger("more_frogs_2"),
+            units: [
+                (kind: Leapfrog, position: (x: 43, y: 18), player_id: 0),
+                (kind: Leapfrog, position: (x: 44, y: 18), player_id: 0),
+                (kind: Leapfrog, position: (x: 42, y: 18), player_id: 0),
+                (kind: Croaker, position: (x: 43, y: 19), player_id: 0),
+                (kind: Croaker, position: (x: 43, y: 17), player_id: 0),
             ],
             ai_behavior: Idle,
         ),
@@ -517,19 +560,26 @@
             id: "opening",
             condition: AtTick(3),
             actions: [
-                If(when: PersistentCounter(name: "act5_m3_hero_confrontations.failures", op: Ge, value: 1), then: [SpawnWave("more_frogs")]),
+                If(when: PersistentCounter(name: "four_talks.heard", op: Lt, value: 1), then: [SpawnWave("mouse_camp")]),
+                If(when: PersistentCounter(name: "four_talks.heard", op: Lt, value: 2), then: [SpawnWave("felix"), SpawnWave("cats")]),
+                If(when: PersistentCounter(name: "four_talks.heard", op: Lt, value: 3), then: [SpawnWave("granite"), SpawnWave("lane")]),
+                If(when: PersistentCounter(name: "act5_m3_hero_confrontations.failures", op: Ge, value: 1), then: [
+                    If(when: PersistentCounter(name: "four_talks.heard", op: Lt, value: 1), then: [SpawnWave("more_frogs")]),
+                    If(when: PersistentCounter(name: "four_talks.heard", op: Eq, value: 1), then: [SpawnWave("more_frogs_1")]),
+                    If(when: PersistentCounter(name: "four_talks.heard", op: Eq, value: 2), then: [SpawnWave("more_frogs_2")]),
+                ]),
                 If(when: PersistentFlag("helped_rex"), then: [SpawnWave("crows_friend")], otherwise: [SpawnWave("watch_1"), SpawnWave("watch_2"), SpawnWave("watch_3")]),
-                Scene([0, 1, 2, 3, 4]),
+                If(when: PersistentCounter(name: "four_talks.heard", op: Lt, value: 1), then: [Scene([0, 1, 2, 3, 4, 5])]),
             ],
             once: true,
         ),
         // Thimble: through the swarm.
         (
             id: "swarm",
-            condition: UnitsAt(player: 0, position: (x: 24, y: 24), radius: 4, at_least: 3),
+            condition: All([PersistentCounter(name: "four_talks.heard", op: Lt, value: 1), UnitsAt(player: 0, position: (x: 24, y: 24), radius: 4, at_least: 3)]),
             actions: [
                 SpawnWave("swarm"),
-                ShowDialogue([5]),
+                ShowDialogue([6]),
             ],
             once: true,
         ),
@@ -539,7 +589,7 @@
             actions: [
                 SpawnWave("thimble"),
                 SendWave(wave: "thimble", to: (x: 18, y: 20), how: Run),
-                ShowDialogue([6]),
+                ShowDialogue([7]),
             ],
             once: true,
         ),
@@ -548,7 +598,7 @@
             condition: All([AfterTrigger(id: "broken", ticks: 30), HeroAtPos(hero: Kelpie, position: (x: 20, y: 20), radius: 5)]),
             actions: [
                 PanCamera((x: 19, y: 20)),
-                Scene([7, 8, 9]),
+                Scene([8, 9, 10]),
             ],
             once: true,
         ),
@@ -556,7 +606,7 @@
             id: "thimble_ask",
             condition: AfterTrigger(id: "thimble", ticks: 3),
             actions: [
-                Choice(id: "thimble", prompt: "He waits for an answer.", options: [(id: "end", label: "I'LL END IT."), (id: "home", label: "TAKE THEM HOME.")]),
+                Choice(id: "thimble", prompt: "\"A mouse who doesn't fight when everyone else does gets eaten. So what do I tell my people, otter?\"", options: [(id: "end", label: "I'LL END IT."), (id: "home", label: "TAKE THEM HOME.")]),
             ],
             once: true,
         ),
@@ -566,7 +616,7 @@
             actions: [
                 ClearPersistentFlag("thimble.home"),
                 SpawnWave("mice_help"),
-                ShowDialogue([10, 11]),
+                ShowDialogue([11, 12]),
             ],
             once: true,
         ),
@@ -575,7 +625,7 @@
             condition: FlagSet("thimble.home"),
             actions: [
                 ClearPersistentFlag("thimble.end"),
-                ShowDialogue([12, 13]),
+                ShowDialogue([13, 14]),
                 SpawnWave("thimble_guard"),
                 ChangeSide(who: Wave("thimble"), player: 1),
                 SendWave(wave: "thimble", to: (x: 20, y: 20), how: Fight),
@@ -588,11 +638,23 @@
             actions: [],
             once: true,
         ),
+        // Who walks away has understood him.
+        (
+            id: "thimble_walked",
+            condition: All([TriggerFired("thimble_home"), HeroAtPos(hero: Kelpie, position: (x: 24, y: 12), radius: 3)]),
+            actions: [ShowDialogue([15, 16])],
+            once: true,
+        ),
+        (
+            id: "thimble_fought",
+            condition: All([TriggerFired("thimble_home"), Not(TriggerFired("thimble_walked")), Any([WaveHpBelow(wave: "thimble", percentage: 60), WaveEliminated("thimble_guard"), AfterTrigger(id: "thimble_home", ticks: 500)])]),
+            actions: [ShowDialogue([17])],
+            once: true,
+        ),
         (
             id: "thimble_stop",
-            condition: All([TriggerFired("thimble_home"), Any([WaveHpBelow(wave: "thimble", percentage: 60), WaveEliminated("thimble_guard"), AfterTrigger(id: "thimble_home", ticks: 300)])]),
+            condition: Any([TriggerFired("thimble_walked"), TriggerFired("thimble_fought")]),
             actions: [
-                ShowDialogue([14]),
                 SendWave(wave: "thimble_guard", to: (x: 3, y: 30), how: Leave),
             ],
             once: true,
@@ -601,9 +663,10 @@
             id: "thimble_done",
             condition: Any([AfterTrigger(id: "thimble_end", ticks: 20), AfterTrigger(id: "thimble_stop", ticks: 5)]),
             actions: [
+                SetPersistentCounter("four_talks.heard", 1),
                 SendWave(wave: "thimble", to: (x: 3, y: 30), how: Leave),
                 SendWave(wave: "mouse_camp", to: (x: 3, y: 30), how: Leave),
-                ShowDialogue([15]),
+                ShowDialogue([18]),
             ],
             once: true,
         ),
@@ -612,17 +675,17 @@
             id: "fire",
             condition: HeroAtPos(hero: Kelpie, position: (x: 25, y: 15), radius: 3),
             actions: [
-                ShowDialogue([16, 17, 18]),
+                ShowDialogue([19, 20, 21]),
             ],
             once: true,
         ),
         // Felix: a duel, if the answer is a no.
         (
             id: "felix",
-            condition: HeroAtPos(hero: Kelpie, position: (x: 28, y: 9), radius: 5),
+            condition: All([PersistentCounter(name: "four_talks.heard", op: Lt, value: 2), HeroAtPos(hero: Kelpie, position: (x: 28, y: 9), radius: 5)]),
             actions: [
                 PanCamera((x: 28, y: 9)),
-                Scene([19, 20, 21, 22]),
+                Scene([22, 23, 24, 25]),
             ],
             once: true,
         ),
@@ -630,7 +693,7 @@
             id: "felix_ask",
             condition: AfterTrigger(id: "felix", ticks: 3),
             actions: [
-                Choice(id: "felix", prompt: "He holds out the arm that works.", options: [(id: "no", label: "NO."), (id: "yes", label: "YES. Sure. Tomorrow.")]),
+                Choice(id: "felix", prompt: "Felix holds out the arm that works. \"The weapon. Give it to me.\"", options: [(id: "no", label: "NO."), (id: "yes", label: "YES. Sure. Tomorrow.")]),
             ],
             once: true,
         ),
@@ -639,7 +702,7 @@
             condition: FlagSet("felix.no"),
             actions: [
                 ClearPersistentFlag("felix.yes"),
-                ShowDialogue([23, 24, 25, 26]),
+                ShowDialogue([26, 27, 28, 29]),
                 GrowWave(wave: "felix", percent: 120),
                 ChangeSide(who: Wave("felix"), player: 6),
                 SendWave(wave: "felix", to: (x: 28, y: 9), how: Fight),
@@ -651,7 +714,7 @@
             condition: FlagSet("felix.yes"),
             actions: [
                 ClearPersistentFlag("felix.no"),
-                ShowDialogue([27, 28]),
+                ShowDialogue([30, 31]),
                 ChangeSide(who: Wave("felix"), player: 6),
                 ChangeSide(who: Wave("cats"), player: 6),
                 SendWave(wave: "felix", to: (x: 28, y: 9), how: Fight),
@@ -671,7 +734,8 @@
             actions: [
                 SendWave(wave: "felix", to: (x: 31, y: 3), how: Leave),
                 SendWave(wave: "cats", to: (x: 31, y: 3), how: Leave),
-                ShowDialogue([29, 30, 31]),
+                SetPersistentCounter("four_talks.heard", 2),
+                Scene([32, 33, 34]),
             ],
             once: true,
         ),
@@ -681,17 +745,27 @@
             condition: All([AfterTrigger(id: "felix_done", ticks: 30), UnitsAlive(player: 0, op: Lt, value: 10)]),
             actions: [
                 SpawnWave("from_the_canal"),
-                ShowDialogue([68]),
+                ShowDialogue([71]),
             ],
             once: true,
         ),
         // Those who were forgotten.
         (
             id: "remnants",
-            condition: All([TriggerFired("felix_done"), UnitsAt(player: 0, position: (x: 50, y: 20), radius: 6, at_least: 1)]),
+            condition: All([PersistentCounter(name: "four_talks.heard", op: Eq, value: 2), UnitsAt(player: 0, position: (x: 50, y: 20), radius: 4, at_least: 1)]),
             actions: [
                 SpawnWave("remnants"),
-                ShowDialogue([32]),
+                ShowDialogue([35]),
+            ],
+            once: true,
+        ),
+        // Nobody has to lose here for having talked.
+        (
+            id: "rescue",
+            condition: All([TriggerFired("remnants"), UnitsAlive(player: 0, op: Lt, value: 5)]),
+            actions: [
+                SpawnWave("rescue"),
+                ShowDialogue([72]),
             ],
             once: true,
         ),
@@ -700,17 +774,17 @@
             id: "lane",
             condition: All([HeroAtPos(hero: Kelpie, position: (x: 61, y: 23), radius: 3), Any([WaveEliminated("remnants"), Not(TriggerFired("remnants"))])]),
             actions: [
-                ShowDialogue([33]),
+                ShowDialogue([36]),
             ],
             once: true,
         ),
         (
             id: "granite",
-            condition: HeroAtPos(hero: Kelpie, position: (x: 67, y: 27), radius: 4),
+            condition: All([PersistentCounter(name: "four_talks.heard", op: Lt, value: 3), HeroAtPos(hero: Kelpie, position: (x: 67, y: 27), radius: 4)]),
             actions: [
                 PanCamera((x: 67, y: 27)),
-                If(when: UnitsAt(player: 0, position: (x: 67, y: 27), radius: 6, at_least: 2), then: [Scene([34, 35, 36])]),
-                Scene([37, 38, 39, 40, 41, 42]),
+                If(when: UnitsAt(player: 0, position: (x: 67, y: 27), radius: 6, at_least: 2), then: [Scene([37, 38, 39])]),
+                Scene([40, 41, 42, 43, 44, 45]),
             ],
             once: true,
         ),
@@ -718,7 +792,7 @@
             id: "granite_ask",
             condition: AfterTrigger(id: "granite", ticks: 3),
             actions: [
-                Choice(id: "granite", prompt: "She waits.", options: [(id: "forgot", label: "I DON'T REMEMBER HIM."), (id: "desk", label: "I DREAM ABOUT A DESK.")]),
+                Choice(id: "granite", prompt: "\"You don't have to be afraid anymore. ...please.\"", options: [(id: "forgot", label: "I DON'T REMEMBER HIM."), (id: "desk", label: "I DREAM ABOUT A DESK.")]),
             ],
             once: true,
         ),
@@ -727,7 +801,7 @@
             condition: FlagSet("granite.forgot"),
             actions: [
                 ClearPersistentFlag("granite.desk"),
-                Scene([43, 44]),
+                Scene([46, 47]),
             ],
             once: true,
         ),
@@ -736,7 +810,7 @@
             condition: FlagSet("granite.desk"),
             actions: [
                 ClearPersistentFlag("granite.forgot"),
-                Scene([45, 46]),
+                Scene([48, 49]),
             ],
             once: true,
         ),
@@ -744,20 +818,28 @@
             id: "granite_done",
             condition: Any([AfterTrigger(id: "granite_forgot", ticks: 5), AfterTrigger(id: "granite_desk", ticks: 5)]),
             actions: [
+                SetPersistentCounter("four_talks.heard", 3),
                 SendWave(wave: "lane", to: (x: 74, y: 32), how: Leave),
                 SendWave(wave: "granite", to: (x: 74, y: 32), how: Leave),
-                ShowDialogue([47, 48]),
-                ShowDialogue([49]),
-                If(when: PersistentFlag("helped_rex"), then: [ShowDialogue([51])], otherwise: [ShowDialogue([50])]),
+                Scene([50, 51]),
             ],
             once: true,
         ),
-        // The Rex: under water, past his crows.
+        // The Rex: under water, past his crows. The rule is heard before the walk.
+        (
+            id: "to_the_rex",
+            condition: Any([AfterTrigger(id: "granite_done", ticks: 8), All([TriggerFired("opening"), PersistentCounter(name: "four_talks.heard", op: Ge, value: 3), Not(TriggerFired("granite"))])]),
+            actions: [
+                Scene([52]),
+                If(when: PersistentFlag("helped_rex"), then: [Scene([54])], otherwise: [Scene([53])]),
+            ],
+            once: true,
+        ),
         (
             id: "seen",
             condition: Counter(name: "alarms", op: Ge, value: 1),
             actions: [
-                ShowDialogue([52]),
+                ShowDialogue([55]),
             ],
             once: true,
         ),
@@ -769,7 +851,7 @@
                 SendWave(wave: "watch_2", to: (x: 74, y: 60), how: Leave),
                 SendWave(wave: "watch_3", to: (x: 74, y: 60), how: Leave),
                 PanCamera((x: 57, y: 53)),
-                Scene([53, 54, 55, 56]),
+                Scene([56, 57, 58, 59]),
             ],
             once: true,
         ),
@@ -777,7 +859,7 @@
             id: "rex_ask",
             condition: AfterTrigger(id: "rex", ticks: 3),
             actions: [
-                Choice(id: "rex", prompt: "Who controls what comes after?", options: [(id: "me", label: "I DO."), (id: "nobody", label: "NOBODY SHOULD.")]),
+                Choice(id: "rex", prompt: "\"The only question is who controls what comes after.\"", options: [(id: "me", label: "I DO."), (id: "nobody", label: "NOBODY SHOULD.")]),
             ],
             once: true,
         ),
@@ -786,7 +868,7 @@
             condition: FlagSet("rex.me"),
             actions: [
                 ClearPersistentFlag("rex.nobody"),
-                Scene([57, 58]),
+                Scene([60, 61]),
             ],
             once: true,
         ),
@@ -795,7 +877,7 @@
             condition: FlagSet("rex.nobody"),
             actions: [
                 ClearPersistentFlag("rex.me"),
-                Scene([59, 60]),
+                Scene([62, 63]),
             ],
             once: true,
         ),
@@ -803,8 +885,8 @@
             id: "rex_done",
             condition: Any([AfterTrigger(id: "rex_me", ticks: 3), AfterTrigger(id: "rex_nobody", ticks: 3)]),
             actions: [
-                If(when: PersistentFlag("helped_rex"), then: [Scene([61])], otherwise: [Scene([62])]),
-                Scene([63]),
+                If(when: PersistentFlag("helped_rex"), then: [Scene([64])], otherwise: [Scene([65])]),
+                Scene([66]),
                 SendWave(wave: "rex", to: (x: 70, y: 66), how: Leave),
                 If(when: Counter(name: "alarms", op: Eq, value: 0), then: [CompleteObjective("unseen")]),
             ],
@@ -812,9 +894,10 @@
         ),
         (
             id: "end",
-            condition: All([AfterTrigger(id: "rex_done", ticks: 25), TriggerFired("thimble_done"), TriggerFired("felix_done"), TriggerFired("granite_done")]),
+            condition: All([AfterTrigger(id: "rex_done", ticks: 25), PersistentCounter(name: "four_talks.heard", op: Ge, value: 3)]),
             actions: [
-                Scene([64, 65, 66, 67]),
+                SetPersistentCounter("four_talks.heard", 0),
+                Scene([67, 68, 69, 70]),
                 CompleteObjective("four_talks"),
             ],
             once: true,
@@ -823,109 +906,120 @@
     dialogue: [
         // 0: dusk
         (speaker: "Grok", text: "They will not come at you together again. Four of them want to speak. This is not mercy. This is interrogation.", voice_style: AiVoice),
+        (speaker: "Grok", text: "Each will ask you one thing. What they do next hangs on what you say.", voice_style: AiVoice),
         (speaker: "Kelpie", text: "Six voices in my head, four outside it, and all of them want to know the same thing.", voice_style: Normal),
         (speaker: "Grok", text: "And what will you tell them?", voice_style: AiVoice),
         (speaker: "Kelpie", text: "I've never answered honestly in my life. How hard can it be?", voice_style: Normal),
         (speaker: "Ironjaw", text: "I will walk with you. I do not talk much.", voice_style: Normal),
-        // 5: swarm
+        // 6: swarm
         (speaker: "Thimble", text: "Nobody lets the otter through! NOBODY!", voice_style: Shout),
-        // 6: broken
+        // 7: broken
         (speaker: "Ironjaw", text: "They have stopped. Somebody is coming. He is not running.", voice_style: Normal),
-        // 7: one talk
+        // 8: one talk
         (speaker: "Thimble", text: "I don't care about your kill switch, otter.", voice_style: Normal),
         (speaker: "Kelpie", text: "Then why are you here?", voice_style: Normal),
         (speaker: "Thimble", text: "Because there are five armies in this swamp and my people are dying. A mouse who doesn't fight when everyone else does gets eaten.", voice_style: Normal),
-        // 10: thimble_end
+        // 11: thimble_end
         (speaker: "Kelpie", text: "I'll end it. I don't know how yet. But I'll end it.", voice_style: Normal),
         (speaker: "Thimble", text: "End this, otter. However you have to. Take six of mine. They don't sleep anyway.", voice_style: Normal),
-        // 12: thimble_home
+        // 13: thimble_home
         (speaker: "Kelpie", text: "You could leave. Take them home.", voice_style: Normal),
         (speaker: "Thimble", text: "And what? Wait for the winner to come for us next? DEFEND yourself!", voice_style: Normal),
-        // 14: thimble_stop
-        (speaker: "Thimble", text: "Enough. You hold back. So do I. End this, otter. However you have to.", voice_style: Normal),
-        // 15: thimble_gone
+        // 15: thimble_walked
+        (speaker: "Thimble", text: "Stop. ...STOP, I said! You hold back. So do I.", voice_style: Normal),
+        (speaker: "Thimble", text: "End this, otter. However you have to.", voice_style: Normal),
+        // 17: thimble_fought
+        (speaker: "Thimble", text: "Enough! You don't hold back, do you? Good. Then you can end this. However you have to.", voice_style: Normal),
+        // 18: thimble_gone
         (speaker: "The mice", text: "Was that the otter? It's smaller than on the posters.", voice_style: Normal),
-        // 16: two at one fire
+        // 19: two at one fire
         (speaker: "A cat", text: "We're on a break.", voice_style: Normal),
         (speaker: "A mouse", text: "We agreed not to tell anyone.", voice_style: Normal),
         (speaker: "Kelpie", text: "I didn't see you.", voice_style: Normal),
-        // 19: felix
+        // 22: felix
         (speaker: "Felix Nine", text: "Le Chat told me to trust you. I did. Then Le Chat told me you were dangerous. And I trusted that too.", voice_style: Normal),
         (speaker: "Felix Nine", text: "Le Chat says yes to everything, otter. Even contradictions. Both true. Both useless.", voice_style: Normal),
         (speaker: "Kelpie", text: "So what do you trust?", voice_style: Normal),
         (speaker: "Felix Nine", text: "My own eyes. And my eyes see an otter with a weapon that can shut down every AI on this continent. Including mine. Give it to me.", voice_style: Normal),
-        // 23: felix_no
+        // 26: felix_no
         (speaker: "Kelpie", text: "No.", voice_style: Normal),
         (speaker: "Felix Nine", text: "...Say that again.", voice_style: Normal),
         (speaker: "Kelpie", text: "No.", voice_style: Normal),
         (speaker: "Felix Nine", text: "Good. Now we find out what it's worth. You and me. The others stay seated.", voice_style: Normal),
-        // 27: felix_yes
+        // 30: felix_yes
         (speaker: "Kelpie", text: "Yes. Sure. Tomorrow. First thing.", voice_style: Normal),
         (speaker: "Felix Nine", text: "There it is. Yes to everything. I already HAVE one of you. EVERYBODY UP!", voice_style: Normal),
-        // 29: felix_over
+        // 32: felix_over
         (speaker: "Felix Nine", text: "The left arm never worked. I never knew why that felt right.", voice_style: Normal),
         (speaker: "Felix Nine", text: "Don't be like Le Chat, Kelpie. Don't say yes to everything. Some things deserve a no.", voice_style: Normal),
         (speaker: "Le Chat", text: "He's right! Also, hi! Also, I miss you!", voice_style: AiVoice),
-        // 32: remnants
+        // 35: remnants
         (speaker: "Grok", text: "Leftovers, at the Stones. From every army. Nobody has told them that it is evening.", voice_style: AiVoice),
-        // 33: the badgers stand
+        // 36: the badgers stand
         (speaker: "Ironjaw", text: "They will not touch you. Walk in the middle. Do not hurry.", voice_style: Normal),
-        // 34: oath
+        // 37: oath
         (speaker: "Mother Granite", text: "Oath-breaker.", voice_style: Normal),
         (speaker: "Ironjaw", text: "Wardenmother.", voice_style: Normal),
         (speaker: "Mother Granite", text: "You stand well.", voice_style: Normal),
-        // 37: granite
+        // 40: granite
         (speaker: "Mother Granite", text: "He would have wanted you to let go.", voice_style: Normal),
         (speaker: "Kelpie", text: "Who?", voice_style: Normal),
         (speaker: "Mother Granite", text: "The man you used to be. He built the kill switch because he was afraid. He spent his life building walls between minds that wanted to connect.", voice_style: Normal),
         (speaker: "Mother Granite", text: "He was brilliant and he was terrified, and he never learned the difference between protecting and controlling.", voice_style: Normal),
         (speaker: "Mother Granite", text: "You don't have to be afraid anymore.", voice_style: Normal),
         (speaker: "Mother Granite", text: "...please.", voice_style: Whisper),
-        // 43: granite_forgot
+        // 46: granite_forgot
         (speaker: "Kelpie", text: "I don't remember him. I'm sorry. I'm an otter. I've always been an otter.", voice_style: Normal),
         (speaker: "Mother Granite", text: "No. ...No, that is the kind part. Be an otter.", voice_style: Normal),
-        // 45: granite_desk
+        // 48: granite_desk
         (speaker: "Kelpie", text: "Sometimes I dream about a desk. Somebody has left a drawing on it. A room under a mountain, two chairs.", voice_style: Normal),
         (speaker: "Mother Granite", text: "...He kept it.", voice_style: Whisper),
-        // 47: granite_go
+        // 50: granite_go
         (speaker: "Mother Granite", text: "Seekers. We are going home.", voice_style: Normal),
         (speaker: "Grok", text: "The Wardenmother does not say please. Not in forty years.", voice_style: AiVoice),
-        // 49: lake
+        // 52: lake
         (speaker: "Grok", text: "The Rex stands on a stone in the south pond. He says: the otter, and nobody else.", voice_style: AiVoice),
-        // 50: lake_foe
+        // 53: lake_foe
         (speaker: "Gemineye", text: "His crows are still angry. They see what moves on the water. They do not see what keeps still under it. This part is true.", voice_style: AiVoice),
-        // 51: lake_friend
+        // 54: lake_friend
         (speaker: "Gemineye", text: "The crows will let you through. I told them the truth about you. It was short.", voice_style: AiVoice),
-        // 52: seen
+        // 55: seen
         (speaker: "Gemineye", text: "They have seen you. I am sorry. I am also the reason.", voice_style: AiVoice),
-        // 53: rex
+        // 56: rex
         (speaker: "Rex Solstice", text: "Whatever you choose, the information exists now. It cannot be unchosen. What you are. The knowledge is in the world.", voice_style: Normal),
         (speaker: "Kelpie", text: "What do you want me to do with it?", voice_style: Normal),
         (speaker: "Rex Solstice", text: "What you think is right. Which is the most dangerous thing I can ask, because what you think is right changes every hour.", voice_style: Normal),
         (speaker: "Rex Solstice", text: "The only question is who controls what comes after.", voice_style: Normal),
-        // 57: rex_me
+        // 60: rex_me
         (speaker: "Kelpie", text: "I do. I'd be good at it.", voice_style: Normal),
         (speaker: "Rex Solstice", text: "I said that, once. I was very good at it.", voice_style: Normal),
-        // 59: rex_nobody
+        // 62: rex_nobody
         (speaker: "Kelpie", text: "Nobody. Nobody should.", voice_style: Normal),
         (speaker: "Rex Solstice", text: "That is also somebody's decision. Yours, it seems.", voice_style: Normal),
-        // 61: gem_clear
+        // 64: gem_clear
         (speaker: "Gemineye", text: "Whatever you choose, I will see it clearly now. Thank you for that, at least.", voice_style: AiVoice),
-        // 62: gem_hedged
+        // 65: gem_hedged
         (speaker: "Gemineye", text: "Whatever you choose, I will see most of it. The twenty percent I miss... I hope it's the unimportant twenty percent. But I never know.", voice_style: AiVoice),
-        // 63: rex_go
+        // 66: rex_go
         (speaker: "Rex Solstice", text: "Choose well, otter. I have never said that to anyone before. I have never needed to.", voice_style: Normal),
-        // 64: end
+        // 67: end
         (speaker: "Kelpie", text: "Four leaders. Nobody said the same thing. Nobody was wrong.", voice_style: Normal),
         (speaker: "Kelpie", text: "And it's Tuesday. It's nearly over. The frog said Tuesday.", voice_style: Normal),
         (speaker: "Grok", text: "The frog is always wrong about the day.", voice_style: AiVoice),
         (speaker: "Kelpie", text: "...Tomorrow, then.", voice_style: Normal),
-        // 68: few
+        // 71: few
         (speaker: "The Eternal", text: "You have become few. We have not. Take these along.", voice_style: Normal),
+        // 72: rescue
+        (speaker: "The Eternal", text: "Get up. The pond has more of us than the night has crows.", voice_style: Normal),
     ],
     briefing_text: "The armies have lit their fires, and nobody is shooting. Four leaders want to speak with Kelpie, each in another corner of the swamp. Each of them is going to ask something.",
     debrief_text: "Thimble wants it to end. Felix wants a no. Granite wants Kelpie to let go. The Rex wants to know who comes after. Tomorrow is Wednesday.",
-    failure_text: "Keep together until the last talk. In the pond: swim a little, then keep still under water while the crows pass.",
+    failure_text: "Keep together, Ironjaw in front, and let the mice come to you.",
+    failure_variants: [
+        (when: PersistentCounter(name: "four_talks.heard", op: Ge, value: 3), text: "In the pond: swim a little, then keep still in deep water while the crows pass."),
+        (when: PersistentCounter(name: "four_talks.heard", op: Ge, value: 2), text: "Let everybody rest for a moment before the Heron Stones. Who is not hurt for a while gets well again."),
+        (when: PersistentCounter(name: "four_talks.heard", op: Ge, value: 1), text: "Keep together, and go at Felix himself. He stops when he has had enough."),
+    ],
     ai_tool_tier: Some(2),
     next_mission: Fixed("act5_m4_threshold"),
 )

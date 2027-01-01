@@ -104,6 +104,8 @@ pub struct Did {
 /// Why something could not be done, or not in full.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Cannot {
+    /// Houses are not mended, they are built anew.
+    NoMason,
     /// The hero who is told lies there, or stays where the story has them.
     Down { who: String, stays: bool },
     /// Glitter is for magpies.
@@ -270,7 +272,11 @@ impl<'a> Hand<'a, '_> {
     fn members(&self, part: &Part) -> Vec<&'a Unit> {
         let mine = || self.field.mine.iter();
         let base: Vec<&Unit> = match part.head {
-            Head::Everyone => mine().collect(),
+            // The workers go on working, unless they are all there is.
+            Head::Everyone => {
+                let works = !self.field.deposits.is_empty() && mine().any(|u| !u.is_worker());
+                mine().filter(|u| !works || !u.is_worker()).collect()
+            }
             Head::Fighters => mine().filter(|u| !u.is_worker()).collect(),
             Head::Workers => mine().filter(|u| u.is_worker()).collect(),
             Head::Heroes => mine().filter(|u| u.hero.is_some()).collect(),
@@ -874,6 +880,7 @@ impl<'a> Hand<'a, '_> {
             }
             Act::Research(category) => return self.research(*category),
             Act::CancelTraining => return self.cancel_training(),
+            Act::Mend(_) => return Err(Cannot::NoMason),
             Act::Deselect => {
                 self.out.commands.push(GameCommand::Deselect);
                 return Ok(Did::new(Deed::Deselect, Named::default()));
@@ -1371,11 +1378,29 @@ impl<'a> Hand<'a, '_> {
         if goods == Goods::Glitter {
             return self.pick_up_glitter(who, near);
         }
+        // "Two cats fetch berries": two of those who can.
+        let plain = |w: &&Who| {
+            let head = |h: &Head| matches!(h, Head::Animal(_) | Head::Anybody | Head::Everyone | Head::Listeners);
+            w.except.is_empty() && w.parts.iter().all(|p| head(&p.head) && p.quals.is_empty())
+        };
+        let workers;
+        let who = match who.filter(plain) {
+            Some(w) => {
+                let as_workers = |p: &Part| Part { head: Head::Workers, ..p.clone() };
+                workers = Who { parts: w.parts.iter().map(as_workers).collect(), except: Vec::new() };
+                Some(&workers)
+            }
+            None => who,
+        };
         let asked = match who {
             Some(who) => self.crowd(Some(who), None)?,
             None => self.field.mine.iter().filter(|u| u.is_worker()).collect(),
         };
-        let workers: Vec<&Unit> = asked.iter().copied().filter(|u| u.is_worker()).collect();
+        let mut workers: Vec<&Unit> = asked.iter().copied().filter(|u| u.is_worker()).collect();
+        // Who builds a tower goes on building it.
+        if workers.iter().any(|u| !u.builds) {
+            workers.retain(|u| !u.builds);
+        }
         if workers.is_empty() {
             return Err(if who.is_some() && !asked.is_empty() {
                 Cannot::NotTheirJob { who: self.name(&asked).name }

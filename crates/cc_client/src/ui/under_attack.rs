@@ -99,8 +99,15 @@ pub fn tell_of_attacks(
             .iter()
             .filter_map(|(p, o, u)| Some((near(p, o)?, Who::Kind(u.kind).name().to_string())))
             .min_by(|a, b| a.0.total_cmp(&b.0));
-        if let Some((_, name)) = place.or(house).or(unit) {
-            kit::put(&mut text, &format!("{name} under attack!"));
+        // The place may be theirs: it is the player's people who are hit there.
+        let told = match (place, house, unit) {
+            (Some((_, place)), Some(_), _) => Some(format!("{place} under attack!")),
+            (Some((_, place)), None, Some((_, name))) => Some(format!("{name} under attack at {place}!")),
+            (None, Some((_, name)), _) | (None, None, Some((_, name))) => Some(format!("{name} under attack!")),
+            _ => None,
+        };
+        if let Some(told) = told {
+            kit::put(&mut text, &told);
         }
     }
 
