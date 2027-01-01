@@ -186,7 +186,19 @@
             done: Any([Not(BuildingAt((x: 14, y: 7))), TriggerFired("rises")]),
         ),
         (
-            text: "Along behind the hall, to the far side",
+            text: "Along behind the hall, not through his yard",
+            hint: "Right-click the arrow",
+            done: Any([UnitsAt(player: 0, position: (x: 38, y: 4), radius: 4, at_least: 3), Not(BuildingAt((x: 54, y: 26))), TriggerFired("rises")]),
+            mark: Some(Pos((x: 38, y: 4))),
+        ),
+        (
+            text: "On round the corner",
+            hint: "Right-click the arrow",
+            done: Any([UnitsAt(player: 0, position: (x: 53, y: 15), radius: 4, at_least: 3), Not(BuildingAt((x: 54, y: 26))), TriggerFired("rises")]),
+            mark: Some(Pos((x: 53, y: 15))),
+        ),
+        (
+            text: "The heap in the far east",
             hint: "Right-click the heap. Stop who carries parts",
             done: Any([Not(BuildingAt((x: 54, y: 26))), TriggerFired("rises")]),
         ),
