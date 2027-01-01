@@ -612,6 +612,16 @@ impl Reader<'_> {
         let cuts = cut(lexed);
         let several = cuts.len() > 1;
         for (link, spoken, words) in cuts {
+            // "Smash the tunnel, don't chase the mice", "over the bridge, stay
+            // together": how, and no order of its own.
+            let how = words.iter().find(|l| matches!(l.word, Word::Verb(_))).is_some_and(|l| {
+                let told_not_to = l.word == Word::Verb(Verb::Hold)
+                    && ["dont ", "do not ", "never "].iter().any(|n| l.text.starts_with(n));
+                told_not_to || matches!(l.word, Word::Verb(Verb::Regroup)) && l.text.ends_with(" together")
+            });
+            if how && link != Link::Then && !clauses.is_empty() {
+                continue;
+            }
             let (mut clause, said_verb) = match self.clause(words, verb) {
                 Ok(done) => done,
                 // "take the pond, you beautiful idiots": the order stands.
