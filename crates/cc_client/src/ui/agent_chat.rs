@@ -36,6 +36,8 @@ pub fn spawn_agent_chat(mut commands: Commands) {
                 ..default()
             },
             BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.8)),
+            // Nobody without a model sees this panel.
+            Visibility::Hidden,
         ))
         .with_children(|parent| {
             parent.spawn((
@@ -78,12 +80,20 @@ pub fn spawn_agent_chat(mut commands: Commands) {
 pub fn update_agent_chat(
     chat_log: Res<AgentChatLog>,
     agent_status: Option<Res<AgentStatus>>,
+    mut root: Query<&mut Visibility, With<AgentChatRoot>>,
     mut status_q: Query<
         (&mut Text, &mut TextColor),
         (With<AgentStatusText>, Without<AgentChatText>),
     >,
     mut text_q: Query<&mut Text, (With<AgentChatText>, Without<AgentStatusText>)>,
 ) {
+    let want = if chat_log.entries.is_empty() { Visibility::Hidden } else { Visibility::Inherited };
+    for mut visibility in &mut root {
+        if *visibility != want {
+            *visibility = want;
+        }
+    }
+
     // Update status text
     if let Ok((mut status_text, mut status_color)) = status_q.single_mut() {
         let (label, color) = match agent_status.as_deref() {

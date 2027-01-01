@@ -8,9 +8,9 @@ use std::collections::VecDeque;
 
 use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::{
-    AttackMoveTarget, AttackStats, AttackTarget, Building, ChasingTarget, Dead, Downed, Gathering, GroupPace,
-    Health, HeroIdentity, HoldPosition, MoveTarget, MovementSpeed, Owner, Path, PatrolWaypoints,
-    Position, StatModifiers, UnitType, WaveMember,
+    AttackMoveTarget, AttackStats, AttackTarget, Backdrop, Building, ChasingTarget, Dead, Downed, Gathering,
+    GroupPace, Health, HeroIdentity, HoldPosition, MoveTarget, MovementSpeed, Owner, Path,
+    PatrolWaypoints, Position, StatModifiers, StationaryTimer, UnitKind, UnitType, WaveMember,
 };
 use cc_core::coords::{GridPos, WorldPos};
 use cc_core::map::GameMap;
@@ -21,6 +21,7 @@ use cc_core::terrain::{FactionId, TerrainType};
 use crate::pathfinding;
 use crate::resources::{CommandQueue, MapResource, SimClock};
 
+use super::contacts::Unproven;
 use super::state::CampaignState;
 use super::wave_spawner::WaveTracker;
 
@@ -45,13 +46,18 @@ const SLOWEST_PACE: f32 = 0.11;
 const CHARGE_RADIUS: i32 = 4;
 /// So many are sent at one picked enemy that this many blows of each fell it.
 const BLOWS_TO_FELL: i32 = 2;
-/// How long a fallen hero needs help before she gets up, in ticks, how near a
-/// friend must stand and an enemy must not (tiles), and with how much of her
-/// health she is back.
+/// How long a fallen hero needs help, in ticks, how near a friend must stand
+/// and an enemy must not (tiles), and how much health is back after it.
 const HELP_TICKS: u32 = 40;
 const HELP_RADIUS: i32 = 4;
 const DANGER_RADIUS: i32 = 3;
 const BACK_UP_HEALTH: f32 = 0.5;
+/// A badger who is dug in lets enemies come this near (tiles) before it leaves
+/// its place, unless they hit somebody already. It takes this share of a blow.
+const HOLD_RADIUS: i32 = 3;
+const DUG_IN_SHARE: f32 = 0.7;
+/// How long an enemy who is to be caught and not killed lies there, in ticks.
+const STUNNED_TICKS: u32 = 150;
 /// The mission counter of alarms given.
 const ALARMS: &str = "alarms";
 
@@ -70,6 +76,37 @@ pub struct Lookout {
     pub sight: u32,
     /// How long it has had somebody in sight, in ticks.
     pub noticed: u32,
+}
+
+/// Has stood for five seconds and sits deep in the ground now. Badgers only.
+#[derive(Component)]
+pub struct DugIn;
+
+/// Who digs in: the badgers who fight.
+pub fn digs_in(kind: UnitKind) -> bool {
+    use UnitKind::*;
+    matches!(kind, Ironhide | Cragback | Warden | Sapjaw | Wardenmother | Embermaw | Gutripper)
+}
+
+/// Badgers who stand for five seconds dig in: a blow does them less harm.
+#[allow(clippy::type_complexity)]
+pub fn dig_in_system(
+    mut commands: Commands,
+    badgers: Query<
+        (Entity, &StationaryTimer, Has<DugIn>),
+        (Changed<StationaryTimer>, With<UnitType>, Without<Dead>, Without<Downed>),
+    >,
+) {
+    for (unit, timer, was) in badgers.iter() {
+        if timer.dug_in && !was {
+            commands.entity(unit).insert((
+                DugIn,
+                StatModifiers { damage_reduction: Fixed::from_num(DUG_IN_SHARE), ..default() },
+            ));
+        } else if was && !timer.dug_in {
+            commands.entity(unit).remove::<(DugIn, StatModifiers)>();
+        }
+    }
 }
 
 /// When a unit was last hurt, and the health it had then.
@@ -94,13 +131,13 @@ pub fn send(
     if fight {
         unit.insert(AttackMoveTarget { target: to });
     }
-    if let Some(waypoints) = pathfinding::find_path(map, from, to, FactionId::for_player(player)) {
+    if let Some(waypoints) = pathfinding::find_way(map, from, to, FactionId::for_player(player)) {
         unit.insert(MoveTarget { target: WorldPos::from_grid(waypoints[0]) });
         unit.insert(Path { waypoints: VecDeque::from(waypoints) });
     }
 }
 
-fn square(tiles: i32) -> Fixed {
+pub(super) fn square(tiles: i32) -> Fixed {
     Fixed::from_num(tiles * tiles)
 }
 
@@ -110,7 +147,15 @@ pub fn fight_back_system(
     mut commands: Commands,
     map: Res<MapResource>,
     idle: Query<
-        (Entity, &Position, &Owner, Has<AttackMoveTarget>, Has<PatrolWaypoints>, Has<MoveTarget>),
+        (
+            Entity,
+            &Position,
+            &Owner,
+            Has<AttackMoveTarget>,
+            Has<PatrolWaypoints>,
+            Has<MoveTarget>,
+            Has<DugIn>,
+        ),
         (
             With<UnitType>,
             Without<Dead>,
@@ -123,19 +168,31 @@ pub fn fight_back_system(
         ),
     >,
     others: Query<
-        (&Position, &Owner),
-        (With<UnitType>, Without<Dead>, Without<Lookout>, Without<Downed>),
+        (&Position, &Owner, Option<&Unproven>, Has<AttackTarget>),
+        (
+            With<UnitType>,
+            Without<Dead>,
+            Without<Lookout>,
+            Without<Downed>,
+            Without<Backdrop>,
+        ),
     >,
 ) {
-    for (unit, pos, owner, fighting, patrols, moving) in idle.iter() {
+    for (unit, pos, owner, fighting, patrols, moving, dug_in) in idle.iter() {
         if moving && !patrols {
             continue;
         }
         let nearest = others
             .iter()
-            .filter(|(_, o)| o.player_id != owner.player_id)
-            .map(|(p, _)| (pos.world.distance_squared(p.world), p.world.to_grid()))
-            .filter(|(d, _)| *d <= square(GUARD_RADIUS))
+            .filter(|(_, o, c, _)| {
+                o.player_id != owner.player_id && !c.is_some_and(|c| c.0.made_up)
+            })
+            .map(|(p, .., hits)| {
+                let guards = if dug_in && !hits { HOLD_RADIUS } else { GUARD_RADIUS };
+                (pos.world.distance_squared(p.world), p.world.to_grid(), guards)
+            })
+            .filter(|(d, _, guards)| *d <= square(*guards))
+            .map(|(d, at, _)| (d, at))
             .min_by_key(|(d, _)| *d);
         match nearest {
             Some((_, at)) => {
@@ -157,11 +214,16 @@ pub fn hunt_system(
     map: Res<MapResource>,
     hunters: Query<
         (Entity, &Position, &Owner),
-        (With<Hunting>, Without<Dead>, Without<AttackTarget>, Without<MoveTarget>),
+        (With<Hunting>, Without<Dead>, Without<Downed>, Without<AttackTarget>, Without<MoveTarget>),
     >,
     prey: Query<
         (&Position, &Owner),
-        (Or<(With<UnitType>, With<Building>)>, Without<Dead>, Without<Downed>),
+        (
+            Or<(With<UnitType>, With<Building>)>,
+            Without<Dead>,
+            Without<Downed>,
+            Without<Backdrop>,
+        ),
     >,
 ) {
     for (unit, pos, owner) in hunters.iter() {
@@ -210,9 +272,11 @@ pub fn wave_order_system(
                 let from = pos.world.to_grid();
                 let fight = order.how == Errand::Fight;
                 send(&mut commands, &map.map, unit, from, order.to, owner.player_id, fight);
-                if order.how == Errand::Leave {
-                    commands.entity(unit).insert(Leaving);
-                }
+                match order.how {
+                    Errand::Fight => commands.entity(unit).insert(Hunting),
+                    Errand::Leave => commands.entity(unit).insert(Leaving),
+                    Errand::Run => continue,
+                };
             }
         }
     }
@@ -377,41 +441,42 @@ pub fn break_step_system(
     }
 }
 
-/// A hero of the player's does not die of the last blow: she falls, and takes
-/// no more part. Runs before the cleanup, which would count her among the dead.
+/// A hero of the player's does not die of the last blow, but falls and takes no
+/// more part. In a mission with `captives` nobody dies of it. Runs before the
+/// cleanup, which would count a fallen one as dead.
 pub fn hero_falls_system(
     mut commands: Commands,
-    mut heroes: Query<
-        (Entity, &Owner, &mut Health, Has<Downed>),
-        (With<HeroIdentity>, Without<Dead>),
-    >,
-    friends: Query<
-        (Entity, &Owner, &Health),
-        (With<UnitType>, Without<HeroIdentity>, Without<Dead>),
+    campaign: Res<CampaignState>,
+    mut units: Query<
+        (Entity, &Owner, &mut Health, Has<Downed>, Has<HeroIdentity>),
+        (With<UnitType>, Without<Dead>),
     >,
 ) {
-    // Heroes who still stand can help too, but not one who falls just now.
-    let standing: Vec<(Entity, bool)> = heroes
+    if units.iter().all(|(_, _, h, ..)| h.current > FIXED_ZERO) {
+        return;
+    }
+    let captives = campaign.current_mission.as_ref().is_some_and(|m| m.captives);
+    // Who falls just now is no help.
+    let helped = units
         .iter()
-        .map(|(e, o, h, down)| (e, o.player_id == 0 && !down && h.current > FIXED_ZERO))
-        .collect();
-    for (hero, owner, mut health, down) in heroes.iter_mut() {
-        if owner.player_id != 0 || health.current > FIXED_ZERO {
+        .any(|(_, o, h, down, _)| o.player_id == 0 && !down && h.current > FIXED_ZERO);
+    for (unit, owner, mut health, down, hero) in units.iter_mut() {
+        if health.current > FIXED_ZERO {
             continue;
         }
-        let helped = friends.iter().any(|(_, o, h)| o.player_id == 0 && h.current > FIXED_ZERO)
-            || standing.iter().any(|(e, stands)| *stands && *e != hero);
-        if !helped {
-            continue; // Nobody is left to help her up.
+        let mine = owner.player_id == 0;
+        let falls = captives || mine && hero;
+        if !falls || mine && !helped {
+            continue; // Nobody is left to help.
         }
         health.current = FIXED_ONE;
         if down {
             continue; // A shot that was still in the air.
         }
         commands
-            .entity(hero)
+            .entity(unit)
             .insert((
-                Downed { help_needed: HELP_TICKS },
+                Downed { help_needed: if mine { HELP_TICKS } else { STUNNED_TICKS } },
                 StatModifiers {
                     invulnerable: true,
                     immobilized: true,
@@ -419,27 +484,29 @@ pub fn hero_falls_system(
                     ..Default::default()
                 },
             ))
-            .remove::<(AttackTarget, ChasingTarget, AttackMoveTarget, MoveTarget, Path)>();
+            .remove::<(AttackTarget, ChasingTarget, AttackMoveTarget, MoveTarget, Path, DugIn)>();
     }
 }
 
-/// A fallen hero gets up once a friend has stood by her for a while and no
-/// enemy did. When nobody is left who could, she is dead after all.
+/// A fallen hero gets up once a friend has stood by for a while and no enemy
+/// did. When nobody is left who could, the hero is dead after all. Enemies who
+/// were only knocked down come to by themselves.
 pub fn hero_gets_up_system(
     mut commands: Commands,
-    mut fallen: Query<(Entity, &Position, &mut Health, &mut Downed), Without<Dead>>,
+    mut fallen: Query<(Entity, &Position, &Owner, &mut Health, &mut Downed), Without<Dead>>,
     others: Query<(&Position, &Owner), (With<UnitType>, Without<Dead>, Without<Downed>)>,
 ) {
-    for (hero, pos, mut health, mut downed) in fallen.iter_mut() {
+    for (hero, pos, owner, mut health, mut downed) in fallen.iter_mut() {
         let near = |player: bool, tiles: i32| {
             others.iter().any(|(p, o)| {
                 (o.player_id == 0) == player
                     && pos.world.distance_squared(p.world) <= square(tiles)
             })
         };
-        if !others.iter().any(|(_, o)| o.player_id == 0) {
+        let mine = owner.player_id == 0;
+        if mine && !others.iter().any(|(_, o)| o.player_id == 0) {
             health.current = FIXED_ZERO;
-        } else if near(true, HELP_RADIUS) && !near(false, DANGER_RADIUS) {
+        } else if !mine || near(true, HELP_RADIUS) && !near(false, DANGER_RADIUS) {
             downed.help_needed = downed.help_needed.saturating_sub(1);
             if downed.help_needed > 0 {
                 continue;

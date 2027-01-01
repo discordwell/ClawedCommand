@@ -13,6 +13,8 @@
     "portrait_king_ringtail": "hero_king_ringtail.png",
     "portrait_the_eternal": "hero_the_eternal.png",
     "portrait_patches": "hero_patches.png",
+    // tools/draw_ironjaw.py
+    "portrait_ironjaw": "hero_ironjaw.png",
     "portrait_le_chat": "ai_le_chat.png",
     "portrait_claudeus": "ai_claudeus_maximus.png",
     "portrait_claudeus_maximus": "ai_claudeus_maximus.png",
@@ -33,7 +35,6 @@
     "portrait_okafor": "city_okafor.png",
     "portrait_bao": "city_bao.png",
     // No portrait of their own: the picture of their kind.
-    "portrait_ironjaw": "sprites/units/ironhide_idle.png",
     "portrait_jinx": "sprites/units/magpike_idle.png",
     "portrait_zip": "sprites/units/glitch_rat_idle.png",
     "portrait_the_ponderer": "sprites/units/ponderer_idle.png",

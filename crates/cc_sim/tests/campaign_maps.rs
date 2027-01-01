@@ -6,7 +6,7 @@ use std::collections::{HashSet, VecDeque};
 
 use cc_core::coords::GridPos;
 use cc_core::map::GameMap;
-use cc_core::mission::{MissionDefinition, ObjectiveCondition};
+use cc_core::mission::{EnemyWave, MissionDefinition, ObjectiveCondition, WaveAiBehavior};
 use cc_core::terrain::FactionId;
 use cc_sim::harness::mission_map;
 
@@ -50,7 +50,8 @@ fn goals_and_enemies_can_be_reached() {
                 }
             }
         }
-        for wave in &mission.enemy_waves {
+        let fighting = |w: &&EnemyWave| !matches!(w.ai_behavior, WaveAiBehavior::Backdrop);
+        for wave in mission.enemy_waves.iter().filter(fighting) {
             for unit in wave.units.iter().filter(|u| !open.contains(&u.position)) {
                 let at = unit.position;
                 let near = open

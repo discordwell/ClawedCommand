@@ -8,10 +8,14 @@
 //!
 //! In a mission with guide steps it does what the goal line says, by clicks: a
 //! right click on an enemy sends everybody at that one, a right click on the
-//! ground only walks there. It looks up every three seconds.
+//! ground only walks there. It looks up every three seconds. Told to "stand
+//! still" or to "let them come", it does.
 //!
 //! One line per mission; `--log` adds the triggers as they fire and one line
 //! per 30 seconds of play. `--pick=1` takes the second answer to questions.
+//! `--map=60` draws the map with everybody on it every 60 seconds.
+//! `--split`: where a hint speaks of a half, only every other one goes, and the
+//! rest stands until a hint calls for everybody.
 
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
@@ -29,7 +33,10 @@ use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::campaign::triggers::{ScriptEffectEvent, TriggerFiredEvent};
 use cc_sim::campaign::wave_spawner::mission_setup_system;
 use cc_sim::harness::{headless_sim_app, mission_map, step};
-use cc_sim::resources::CommandQueue;
+use cc_core::hero::HeroId;
+use cc_core::terrain::TerrainType;
+use cc_sim::campaign::contacts::{Proven, Unproven};
+use cc_sim::resources::{CommandQueue, MapResource};
 
 const CAMPAIGN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/campaign");
 const MAX_TICKS: u64 = 6_000;
@@ -67,6 +74,110 @@ fn apart(a: GridPos, b: GridPos) -> i32 {
     (a.x - b.x).abs().max((a.y - b.y).abs())
 }
 
+/// The map in letters, as the mission file draws it, with the units on it: mine
+/// as numbers of how many stand there, theirs as `x`, a tile shut now as `%`.
+fn draw(app: &mut App) -> String {
+    let (mine, foes) = (units(app, true), units(app, false));
+    let map = &app.world().resource::<MapResource>().map;
+    let mut out = String::new();
+    for y in 0..map.height as i32 {
+        out.push_str(&format!("{y:>3} "));
+        for x in 0..map.width as i32 {
+            let at = GridPos::new(x, y);
+            let here = mine.iter().filter(|u| u.at == at).count();
+            let tile = map.get(at).expect("inside");
+            out.push(match tile.terrain {
+                _ if here > 0 => char::from_digit(here.min(9) as u32, 10).unwrap_or('9'),
+                _ if foes.iter().any(|u| u.at == at) => 'x',
+                _ if tile.is_dynamically_blocked() => '%',
+                TerrainType::Grass => '.',
+                TerrainType::Dirt => ',',
+                TerrainType::Sand => ':',
+                TerrainType::Forest => 'T',
+                TerrainType::Water => '~',
+                TerrainType::Shallows => '-',
+                TerrainType::Rock => '#',
+                TerrainType::Ramp => '/',
+                TerrainType::Road => '=',
+                TerrainType::TechRuins => 'R',
+                _ => '_',
+            });
+        }
+        out.push('\n');
+    }
+    out
+}
+
+/// Who goes, when half were told to: heroes, and every other one of the rest.
+fn half(app: &mut App, mine: &[Unit]) -> Vec<EntityId> {
+    let mut heroes = app.world_mut().query_filtered::<Entity, With<HeroIdentity>>();
+    let heroes: Vec<EntityId> = heroes.iter(app.world()).map(EntityId::from_entity).collect();
+    let (mut party, rest): (Vec<_>, Vec<_>) =
+        mine.iter().map(|u| u.id).partition(|id| heroes.contains(id));
+    party.extend(rest.into_iter().step_by(2));
+    party
+}
+
+/// Where a hint speaks of listening: Kelpie goes to the nearest mark nobody
+/// knows about, just near enough to hear, and the others go where somebody
+/// really is, in as many parts as there are such places, at most three.
+fn listen(app: &mut App, mine: &[Unit]) {
+    let mut heroes = app.world_mut().query::<(Entity, &HeroIdentity)>();
+    let kelpie = heroes.iter(app.world()).find(|(_, h)| h.hero_id == HeroId::Kelpie);
+    let kelpie = kelpie.map(|(e, _)| EntityId::from_entity(e));
+    let here = mine.iter().find(|u| Some(u.id) == kelpie).map(|u| u.at);
+    let mut marks = app.world_mut().query_filtered::<
+        (Entity, &WaveMember, &Position, Option<&Unproven>, Has<Proven>),
+        Without<Dead>,
+    >();
+    let mut unknown: Vec<(GridPos, i32)> = Vec::new();
+    let mut known: Vec<(String, EntityId, GridPos)> = Vec::new();
+    for (e, wave, pos, unproven, proven) in marks.iter(app.world()) {
+        let at = pos.world.to_grid();
+        if let Some(Unproven(contact)) = unproven {
+            unknown.push((at, contact.heard));
+        } else if proven && !known.iter().any(|(w, ..)| *w == wave.wave_id) {
+            known.push((wave.wave_id.clone(), EntityId::from_entity(e), at));
+        }
+    }
+    let mut orders = Vec::new();
+    if let (Some(id), Some(here)) = (kelpie, here)
+        && let Some(&(mark, heard)) = unknown.iter().min_by_key(|(at, _)| apart(*at, here))
+    {
+        let map = &app.world().resource::<MapResource>().map;
+        let reach = heard - 1;
+        let ear = (-reach..=reach)
+            .flat_map(|y| (-reach..=reach).map(move |x| (x, y)))
+            .filter(|(x, y)| x * x + y * y <= reach * reach)
+            .map(|(x, y)| GridPos::new(mark.x + x, mark.y + y))
+            .filter(|at| map.is_passable(*at))
+            .min_by_key(|at| (at.x - here.x).pow(2) + (at.y - here.y).pow(2));
+        if let Some(target) = ear {
+            orders.push(GameCommand::Move { unit_ids: vec![id], target });
+        }
+    }
+    let rest: Vec<&Unit> = mine.iter().filter(|u| Some(u.id) != kelpie).collect();
+    known.sort_by(|a, b| a.0.cmp(&b.0));
+    let parts = known.len().min(3);
+    for (part, (_, foe, at)) in known.into_iter().take(3).enumerate() {
+        let group: Vec<&&Unit> = rest.iter().skip(part).step_by(parts).collect();
+        let near = group.iter().any(|u| apart(u.at, at) <= 7);
+        let unit_ids = group.iter().map(|u| u.id).collect();
+        orders.push(if near {
+            GameCommand::Attack { unit_ids, target: foe }
+        } else {
+            GameCommand::Move { unit_ids, target: at }
+        });
+    }
+    for command in orders {
+        app.world_mut().resource_mut::<CommandQueue>().push_sourced(
+            Some(0),
+            CommandSource::PlayerInput,
+            command,
+        );
+    }
+}
+
 /// Does what the goal line of a mission says. `None`: it says nothing now.
 fn follow_guide(app: &mut App, mine: &[Unit]) -> Option<GridPos> {
     let ids: Vec<EntityId> = mine.iter().map(|u| u.id).collect();
@@ -94,19 +205,35 @@ fn follow_guide(app: &mut App, mine: &[Unit]) -> Option<GridPos> {
     }
     let here = middle(mine);
     let runs = step.hint.contains("do not stop") || step.hint.contains("trees");
+    // Who was told to stand somewhere stands there and clicks no more.
+    let hint = step.hint.to_lowercase();
+    let there = match step.mark() {
+        Some(GuideMark::Pos(at)) if apart(at, here) <= 3 => Some(at),
+        _ => None,
+    };
+    if hint.contains("listen") {
+        listen(app, mine);
+        return Some(here);
+    }
+    if there.is_some() && (hint.contains("stand still") || hint.contains("let them come")) {
+        return there;
+    }
     let near = units(app, false).into_iter().filter(|f| mine.iter().any(|u| apart(u.at, f.at) <= 5));
     if let Some(foe) = near.min_by_key(|f| apart(f.at, here)).filter(|_| !runs) {
         order(app, click, GameCommand::Attack { unit_ids: ids, target: foe.id });
         return Some(foe.at);
     }
     let wave = match step.mark()? {
+        GuideMark::Pos(target) if there == Some(target) => return Some(target),
         GuideMark::Pos(target) => {
             let words = asks.iter().any(|c| matches!(c, TriggerCondition::OrderedInWords));
             if words {
                 let command = GameCommand::AttackMove { unit_ids: ids, target };
                 order(app, CommandSource::VoiceCommand, command);
             } else {
-                order(app, click, GameCommand::Move { unit_ids: ids, target });
+                // Who is there already is left alone.
+                let away = mine.iter().filter(|u| apart(u.at, target) > 4).map(|u| u.id).collect();
+                order(app, click, GameCommand::Move { unit_ids: away, target });
             }
             return Some(target);
         }
@@ -150,7 +277,7 @@ fn answer(app: &mut App, pick: usize, log: bool, tick: u64) {
     }
 }
 
-fn play(id: &str, log: bool, pick: usize) -> Result<String, String> {
+fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>) -> Result<String, String> {
     let text = std::fs::read_to_string(format!("{CAMPAIGN}/{id}.ron")).map_err(|e| e.to_string())?;
     let mission: MissionDefinition = ron::from_str(&text).map_err(|e| e.to_string())?;
     let goals = mission.objectives.clone();
@@ -166,6 +293,7 @@ fn play(id: &str, log: bool, pick: usize) -> Result<String, String> {
     let mut hero_low: f32 = f32::MAX;
     let mut idle_since = 0;
     let mut longest_idle = 0;
+    let mut party: Option<Vec<EntityId>> = None;
     let mut tick = 1;
     while tick < MAX_TICKS {
         step(&mut app);
@@ -206,8 +334,22 @@ fn play(id: &str, log: bool, pick: usize) -> Result<String, String> {
         if tick % 30 != 0 {
             continue;
         }
-        let mine = units(&mut app, true);
+        if seconds.is_some_and(|s| tick % (s * 10) == 0) {
+            println!("{}s\n{}", tick / 10, draw(&mut app));
+        }
+        let mut mine = units(&mut app, true);
         if guided {
+            let campaign = app.world().resource::<CampaignState>();
+            let hint = campaign.current_mission.as_ref().and_then(|m| m.guide.get(campaign.guide_step));
+            let hint = hint.map(|s| s.hint.to_lowercase()).unwrap_or_default();
+            if hint.contains("half") && split && party.is_none() {
+                party = Some(half(&mut app, &mine));
+            } else if hint.contains("everybody") {
+                party = None;
+            }
+            if let Some(party) = &party {
+                mine.retain(|u| party.contains(&u.id));
+            }
             match follow_guide(&mut app, &mine) {
                 Some(_) => {
                     longest_idle = longest_idle.max(tick - idle_since);
@@ -290,6 +432,8 @@ fn main() {
     let (flags, mut ids): (Vec<String>, Vec<String>) =
         std::env::args().skip(1).partition(|a| a.starts_with("--"));
     let log = flags.iter().any(|f| f == "--log");
+    let seconds = flags.iter().find_map(|f| f.strip_prefix("--map=")?.parse().ok());
+    let split = flags.iter().any(|f| f == "--split");
     let pick = flags.iter().find_map(|f| f.strip_prefix("--pick=")?.parse().ok()).unwrap_or(0);
     if ids.is_empty() {
         ids = std::fs::read_dir(CAMPAIGN)
@@ -305,7 +449,7 @@ fn main() {
         .into_iter()
         .map(|id| {
             std::thread::spawn(move || {
-                let line = play(&id, log, pick).unwrap_or_else(|e| format!("cannot play: {e}"));
+                let line = play(&id, log, pick, split, seconds).unwrap_or_else(|e| format!("cannot play: {e}"));
                 (id, line)
             })
         })

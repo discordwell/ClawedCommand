@@ -5,7 +5,7 @@ edition = "2024"
 
 [features]
 default = ["native"]
-native = ["dep:cc_agent", "dep:cc_voice", "dep:image"]
+native = ["dep:cc_agent", "cc_voice/voice", "dep:image"]
 wasm-agent = ["dep:cc_agent"]
 # The 3D rendering experiment in examples/.
 poc_3d = ["bevy/3d"]
@@ -15,7 +15,9 @@ unit_viewer = ["bevy/bevy_picking", "bevy/ui_picking", "bevy/experimental_bevy_u
 [dependencies]
 cc_core = { path = "../cc_core", features = ["bevy"] }
 cc_sim = { path = "../cc_sim" }
-cc_voice = { path = "../cc_voice", optional = true }
+# Orders in words. `native` adds the microphone and Whisper; a browser brings
+# its own speech recognition.
+cc_voice = { path = "../cc_voice", default-features = false }
 cc_agent = { path = "../cc_agent", optional = true }
 bevy = { workspace = true }
 ron = { workspace = true }
@@ -49,4 +51,4 @@ bevy = { workspace = true, features = [
 bevy = { workspace = true, features = ["bevy_winit", "webgl2", "web", "default_font"] }
 getrandom = { version = "0.2", features = ["js"] }
 wasm-bindgen = "0.2"
-web-sys = { version = "0.3", features = ["Location", "Storage", "Window"] }
+web-sys = { version = "0.3", features = ["Location", "MediaQueryList", "Storage", "Window"] }

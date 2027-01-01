@@ -55,6 +55,13 @@
             "##########################################################",
         ],
     ),
+    places: [
+        (name: "the bridge", also: ["bridge"], at: (x: 18, y: 20)),
+        (name: "the first tunnel", also: ["first tunnel", "north tunnel", "tunnel"], at: (x: 42, y: 15)),
+        (name: "the second tunnel", also: ["second tunnel", "south tunnel", "other tunnel"], at: (x: 42, y: 26)),
+        (name: "the canyon", also: ["canyon"], at: (x: 31, y: 38)),
+        (name: "their camp", also: ["camp", "clawed camp", "mouse camp"], at: (x: 43, y: 20)),
+    ],
     player_setup: (
         heroes: [
             (hero_id: Kelpie, position: (x: 6, y: 20), mission_critical: true),
@@ -446,35 +453,35 @@
     ],
     dialogue: [
         // 0: dawn
-        (speaker: "Felix Nine", text: "Chonks lead. Hissers behind them. Nuisances where it hurts.", voice_style: Normal, portrait: "portrait_felix_nine"),
-        (speaker: "Le Chat", text: "With the otter: 68% success probability! Without: 41%! I like the first number better. It is bigger.", voice_style: AiVoice, portrait: "portrait_le_chat"),
+        (speaker: "Felix Nine", text: "Chonks lead. Hissers behind them. Nuisances where it hurts.", voice_style: Normal),
+        (speaker: "Le Chat", text: "With the otter: 68% success probability! Without: 41%! I like the first number better. It is bigger.", voice_style: AiVoice),
         // 2: chonking
-        (speaker: "Le Chat", text: "They know we are coming! Lots of contact! LOTS!", voice_style: AiVoice, portrait: "portrait_le_chat"),
-        (speaker: "Kelpie", text: "Everybody at the first tunnel.", voice_style: Normal, portrait: "portrait_kelpie"),
+        (speaker: "Le Chat", text: "They know we are coming! Lots of contact! LOTS!", voice_style: AiVoice),
+        (speaker: "Kelpie", text: "Everybody at the first tunnel.", voice_style: Normal),
         // 4: the glitch
-        (speaker: "Le Chat", text: "Chonk is CHONKING! I love when they do that!", voice_style: AiVoice, portrait: "portrait_le_chat"),
-        (speaker: "Patches", text: "Kelpie. That Nuisance twitched. It moved like a mouse for a second.", voice_style: Normal, portrait: "portrait_patches"),
-        (speaker: "Le Chat", text: "I had a thought that wasn't mine. Something about acceptable loss ratios.", voice_style: AiVoice, portrait: "portrait_le_chat"),
+        (speaker: "Le Chat", text: "Chonk is CHONKING! I love when they do that!", voice_style: AiVoice),
+        (speaker: "Patches", text: "Kelpie. That Nuisance twitched. It moved like a mouse for a second.", voice_style: Normal),
+        (speaker: "Le Chat", text: "I had a thought that wasn't mine. Something about acceptable loss ratios.", voice_style: AiVoice),
         // 7: behind us
-        (speaker: "Le Chat", text: "BEHIND US! There was a THIRD tunnel! My models are BAD!", voice_style: Shout, portrait: "portrait_le_chat"),
-        (speaker: "Patches", text: "Fourteen in our back! We are sandwiched!", voice_style: Normal, portrait: "portrait_patches"),
-        (speaker: "Claudeus Maximus", text: "--flanking force Alpha, intercept in forty seconds, confidence 97%, this is a textbook pincer--", voice_style: AiVoice, portrait: "portrait_claudeus_maximus"),
-        (speaker: "Kelpie", text: "...I can hear every word of it.", voice_style: Normal, portrait: "portrait_kelpie"),
+        (speaker: "Le Chat", text: "BEHIND US! There was a THIRD tunnel! My models are BAD!", voice_style: Shout),
+        (speaker: "Patches", text: "Fourteen in our back! We are sandwiched!", voice_style: Normal),
+        (speaker: "Claudeus Maximus", text: "--flanking force Alpha, intercept in forty seconds, confidence 97%, this is a textbook pincer--", voice_style: AiVoice),
+        (speaker: "Kelpie", text: "...I can hear every word of it.", voice_style: Normal),
         // 11: later
-        (speaker: "Claudeus Maximus", text: "--topology revision accepted, confidence 94% on open ground--", voice_style: AiVoice, portrait: "portrait_claudeus_maximus"),
-        (speaker: "Le Chat", text: "...what did you just do?", voice_style: AiVoice, portrait: "portrait_le_chat"),
-        (speaker: "Kelpie", text: "Later. Hissers: the canyon. All of them.", voice_style: Normal, portrait: "portrait_kelpie"),
+        (speaker: "Claudeus Maximus", text: "--topology revision accepted, confidence 94% on open ground--", voice_style: AiVoice),
+        (speaker: "Le Chat", text: "...what did you just do?", voice_style: AiVoice),
+        (speaker: "Kelpie", text: "Later. Hissers: the canyon. All of them.", voice_style: Normal),
         // 14: the canyon
-        (speaker: "Claudeus Maximus", text: "--wait. There is no open ground at zero-seven-zero. There is a canyon. The data was--", voice_style: AiVoice, portrait: "portrait_claudeus_maximus"),
+        (speaker: "Claudeus Maximus", text: "--wait. There is no open ground at zero-seven-zero. There is a canyon. The data was--", voice_style: AiVoice),
         // 15: felix
-        (speaker: "Felix Nine", text: "Reinforcements. Finish it, otter.", voice_style: Normal, portrait: "portrait_felix_nine"),
+        (speaker: "Felix Nine", text: "Reinforcements. Finish it, otter.", voice_style: Normal),
         // 16: new orders
-        (speaker: "Felix Nine", text: "What happened to their flank?", voice_style: Normal, portrait: "portrait_felix_nine"),
-        (speaker: "Patches", text: "They... changed direction. In mid-charge. Like they had new orders.", voice_style: Normal, portrait: "portrait_patches"),
-        (speaker: "Le Chat", text: "You could have just warned everybody.", voice_style: AiVoice, portrait: "portrait_le_chat"),
-        (speaker: "Kelpie", text: "That wouldn't have been as effective.", voice_style: Normal, portrait: "portrait_kelpie"),
-        (speaker: "Le Chat", text: "No. But it would have been honest.", voice_style: AiVoice, portrait: "portrait_le_chat"),
-        (speaker: "Kelpie", text: "Good night, Le Chat.", voice_style: Normal, portrait: "portrait_kelpie"),
+        (speaker: "Felix Nine", text: "What happened to their flank?", voice_style: Normal),
+        (speaker: "Patches", text: "They... changed direction. In mid-charge. Like they had new orders.", voice_style: Normal),
+        (speaker: "Le Chat", text: "You could have just warned everybody.", voice_style: AiVoice),
+        (speaker: "Kelpie", text: "That wouldn't have been as effective.", voice_style: Normal),
+        (speaker: "Le Chat", text: "No. But it would have been honest.", voice_style: AiVoice),
+        (speaker: "Kelpie", text: "Good night, Le Chat.", voice_style: Normal),
     ],
     briefing_text: "We hit the Darkhollow at dawn. Two tunnels there pour out mice faster than we can count them. Smash both before Thimble's army is under our feet.",
     debrief_text: "The Darkhollow burns. catGPT wins. But Felix saw the flankers turn in mid-charge, as if they had new orders. Questions are coming.",

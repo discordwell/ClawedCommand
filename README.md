@@ -1,6 +1,6 @@
 # ClawedCommand
 
-An isometric 2D RTS where you command armies through both traditional point-and-click micro **and** natural language instructions to a fine-tuned LLM that writes Lua strategy scripts in real-time. Built in Rust with [Bevy 0.18](https://bevyengine.org/).
+A strategy game of cats and other animals in which you command your army with the mouse, or by telling it what to do. It runs in the browser and natively. Built in Rust with [Bevy 0.18](https://bevyengine.org/).
 
 ## The Premise
 
@@ -10,9 +10,11 @@ Light comedic tone. Mechanically serious.
 
 ## What Makes This Different
 
-**Hybrid control.** You can click-to-move like any RTS, *or* open Construct Mode and describe what you want in plain English. The AI generates a Lua combat script that runs during battle, and saying one of the script's `-- Intents:` phrases aloud runs it. Or play the whole game from your own Claude over MCP ([docs/PLAY_WITH_CLAUDE.md](docs/PLAY_WITH_CLAUDE.md)). Both input paths flow through the same deterministic command system — player commands always override AI suggestions.
+**Say it in plain words.** Click your army like in any strategy game, or press Enter and tell it: "hissers hold the bridge, everybody else attack", "protect Kelpie", "where are they?". The game understands ordinary sentences by itself, no language model involved, and Le Chat answers what it did or what it did not catch. [What sentences become](docs/design/words.md).
 
-**Voice commands.** Hold `` ` `` and yell "hissers attack", "fall back" or "set group two". On-device Whisper (Metal on macOS) turns speech into text in well under a tenth of a second, and the game tells you what it heard and what it did. See [VOICE.md](VOICE.md).
+**Or say it out loud.** In a browser with speech recognition the microphone does the same. The native build listens with Whisper on your own machine: hold `` ` `` and yell. See [VOICE.md](VOICE.md).
+
+**Let a model command.** Construct Mode turns a description into a Lua battle script with a model of your choice, and Claude can play over MCP ([PLAY_WITH_CLAUDE.md](docs/PLAY_WITH_CLAUDE.md)).
 
 **AI that learns.** 49 generations of automated arena matches evolved the combat scripts from 0% to 95% win rate. The best strategies (centroid focus fire, conditional kiting, terrain-aware retreat) are baked into starter scripts that ship with the game.
 
@@ -128,22 +130,20 @@ and says how each one ended.
 
 | Input | Action |
 |---|---|
-| Left-click | Select unit |
-| Shift+click | Add to selection |
-| Left-drag | Box select |
-| Right-click | Move; on an enemy, attack; on a deposit, gather |
+| Left click, drag | Select one, select many (double-click: all of a kind) |
+| Right click | Go there, attack, gather |
+| Enter | Tell them what to do |
 | G, then click | Attack-move |
-| H | Stop (halt) |
-| Shift+H | Hold position |
-| Shift+1 to 9 | Keep the selected units as a group (Ctrl works too, outside a browser) |
-| 1 to 9 | Call that group |
-| B | Build (a Pawdler selected) |
-| Q / W / E / R | Train units; Q / E / R use abilities |
-| Esc | Deselect all |
-| `` ` `` (hold) | Push-to-talk voice command |
-| Shift+`` ` `` | Toggle open mic |
-| Scroll wheel | Zoom |
-| WASD / edge scroll | Pan camera |
+| H, Shift+H | Stop, hold position |
+| Shift+1 to 9, then 1 to 9 | Keep a group, call it |
+| Q W E R | Train units (building selected), abilities (units selected) |
+| B | Build (worker selected) |
+| WASD, arrows, screen edge | Move the map |
+| Wheel, + and - | Zoom |
+| N | Mute |
+| Esc | Deselect, pause |
+
+On a phone or tablet: tap to select, hold to order, two fingers move and zoom the map.
 
 ### AI Arena (training)
 
@@ -168,22 +168,11 @@ what each tool does: [docs/PLAY_WITH_CLAUDE.md](docs/PLAY_WITH_CLAUDE.md).
 
 ## Test Suite
 
-592+ tests across all crates:
-
 ```bash
-cargo test --workspace
+cargo test --workspace                       # about 1,450 tests, a few minutes
+cargo run --example mission_walk --features cc_sim/harness   # plays every mission without a screen
+scripts/run_scenario.sh scenarios/*.ron      # plays the real game and takes pictures
 ```
-
-| Crate | Tests |
-|---|---|
-| cc_core | 108 |
-| cc_sim (unit) | 29 |
-| cc_sim (integration) | 199 |
-| cc_agent | 63 |
-| cc_agent (arena) | 44 |
-| cc_harness | 79 |
-| cc_client | 24 |
-| cc_voice | 23 |
 
 ## Training
 

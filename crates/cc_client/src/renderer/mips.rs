@@ -19,7 +19,7 @@ const FIGURES: [&str; 4] =
     ["sprites/units", "sprites/heroes", "sprites/looks", "sprites/buildings"];
 
 /// Folders with pictures of things.
-const SMOOTH: [&str; 10] = [
+const SMOOTH: [&str; 11] = [
     "sprites/units",
     "sprites/heroes",
     "sprites/looks",
@@ -29,6 +29,7 @@ const SMOOTH: [&str; 10] = [
     "sprites/terrain",
     "sprites/dream",
     "sprites/city",
+    "sprites/people",
     "portraits",
 ];
 
@@ -75,11 +76,13 @@ pub(super) fn add_mips(image: &mut Image, levels: u32) {
         return;
     };
     let (mut w, mut h) = (size.width as usize, size.height as usize);
+    colour_the_clear(data, w, h);
     let mut level = data.clone();
     let mut count = 1;
     while count < levels && w > 1 && h > 1 {
         level = halve(&level, w, h);
         (w, h) = (w / 2, h / 2);
+        colour_the_clear(&mut level, w, h);
         data.extend_from_slice(&level);
         count += 1;
     }
@@ -90,6 +93,40 @@ pub(super) fn add_mips(image: &mut Image, levels: u32) {
         mipmap_filter: ImageFilterMode::Linear,
         ..default()
     });
+}
+
+/// Give (nearly) clear pixels the colour of their neighbours. The graphics card
+/// blends colours without regard to how clear they are, so a clear white pixel
+/// beside a dark outline showed as a grey speck.
+fn colour_the_clear(data: &mut [u8], w: usize, h: usize) {
+    const CLEAR: u8 = 24;
+    let before = data.to_vec();
+    for y in 0..h {
+        for x in 0..w {
+            let at = (y * w + x) * 4;
+            if before[at + 3] >= CLEAR {
+                continue;
+            }
+            let mut sum = [0u32; 4];
+            for ny in y.saturating_sub(1)..(y + 2).min(h) {
+                for nx in x.saturating_sub(1)..(x + 2).min(w) {
+                    let i = (ny * w + nx) * 4;
+                    let a = before[i + 3] as u32;
+                    if a >= CLEAR as u32 {
+                        for c in 0..3 {
+                            sum[c] += before[i + c] as u32 * a;
+                        }
+                        sum[3] += a;
+                    }
+                }
+            }
+            if sum[3] > 0 {
+                for c in 0..3 {
+                    data[at + c] = (sum[c] / sum[3]) as u8;
+                }
+            }
+        }
+    }
 }
 
 /// Average each 2×2 block, weighing colour by alpha so clear pixels leave no

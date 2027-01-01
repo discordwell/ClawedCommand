@@ -119,6 +119,7 @@ pub fn build_showcase_mission() -> MissionDefinition {
                 player_id,
                 pre_built: true,
                 health: None,
+                armed: false,
             });
         }
     }

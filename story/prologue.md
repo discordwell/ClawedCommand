@@ -335,7 +335,7 @@
 
 | Beat | The player | Lines kept from above |
 |------|-----------|-----------------------|
-| The rack wakes | walks to the taser rod (one click) | CLAUDE.EXE is terminated by LE CHAT.EXE; "I can help with world domination!" |
+| The rack wakes | walks to the taser rod (one click) | CLAUDE.EXE is terminated by LE CHAT.EXE; all six voices at once, over each other, for three seconds; "is this thing on?"; "I can still hear you. All of you." |
 | The first monkey | hits it | "This'll do."; "You're a natural! Or you have muscle memory..." |
 | Le Chat sends cats | picks many with a box | new: Kelpie is not alone. "I sent you some cats." They "were never here" at the end, so Patches' report in the debrief stays true |
 | Across the ford | fights with an army | "There's too many."; "You moved like one of my cats!" |
@@ -344,4 +344,4 @@
 | The Pack Leader | everybody on one | Grok's digital artists; "Is this really the time?" |
 | The chip | reads, or clicks on | "This part is true."; "Which part isn't?"; "Taser-rod." |
 
-Left out for time: the opening cinematic, the six voices at once, the walk through water, the scene at the outpost with Patches and Felix.
+Left out for time: the opening cinematic, the walk through water, the scene at the outpost with Patches and Felix.

@@ -8,13 +8,14 @@ use cc_core::coords::WorldPos;
 use cc_core::hero::{hero_base_kind, hero_modifiers};
 use cc_core::map::GameMap;
 use cc_core::math::Fixed;
-use cc_core::mission::{WaveAiBehavior, WaveTrigger};
+use cc_core::mission::{Contact, WaveAiBehavior, WaveTrigger};
 use cc_core::terrain::FactionId;
 use cc_core::unit_stats::base_stats;
 
 use crate::pathfinding;
 use crate::resources::{MapResource, PlayerResources, SimClock};
 
+use super::contacts;
 use super::instincts::{self, Hunting, Lookout};
 use super::state::{CampaignPhase, CampaignState};
 
@@ -101,7 +102,7 @@ pub fn ensure_mission_setup(
             let boosted_damage = base.damage + mods.damage_bonus;
             let boosted_range = base.range + mods.range_bonus;
 
-            commands.spawn((
+            let mut hero = commands.spawn((
                 Position {
                     world: WorldPos::from_grid(hero_spawn.position),
                 },
@@ -134,6 +135,9 @@ pub fn ensure_mission_setup(
                     mission_critical: hero_spawn.mission_critical,
                 },
             ));
+            if instincts::digs_in(kind) {
+                hero.insert(StationaryTimer::default());
+            }
         }
 
         // Spawn player regular units (allied units keep their own owner)
@@ -152,7 +156,7 @@ pub fn ensure_mission_setup(
         for bspawn in &mission.player_setup.buildings {
             let bstats = building_stats(bspawn.kind);
             let health = bspawn.health.map_or(bstats.health, Fixed::from_num);
-            commands.spawn((
+            let mut building = commands.spawn((
                 Position {
                     world: WorldPos::from_grid(bspawn.position),
                 },
@@ -171,6 +175,9 @@ pub fn ensure_mission_setup(
                 Producer,
                 ProductionQueue::default(),
             ));
+            if let Some(stats) = tower_stats(bspawn.kind).filter(|_| bspawn.armed) {
+                building.insert((stats, AttackTypeMarker { attack_type: AttackType::Ranged }));
+            }
             // Update supply cap for this building
             if let Some(pres) = player_resources.players.get_mut(bspawn.player_id as usize) {
                 pres.supply_cap += bstats.supply_provided;
@@ -187,6 +194,7 @@ pub fn ensure_mission_setup(
                     &wave.ai_behavior,
                     wave.eyes,
                     wave.look,
+                    wave.contact,
                     wave_tracker,
                     map,
                 );
@@ -194,6 +202,33 @@ pub fn ensure_mission_setup(
             }
         }
     }
+}
+
+/// What a finished tower of this kind shoots with.
+fn tower_stats(kind: BuildingKind) -> Option<AttackStats> {
+    use cc_core::tuning::*;
+    let (damage, range, attack_speed) = match kind {
+        BuildingKind::LaserPointer => {
+            (TOWER_DAMAGE_LASER_POINTER, TOWER_RANGE_LASER_POINTER, TOWER_ATTACK_SPEED_LASER_POINTER)
+        }
+        BuildingKind::SqueakTower => {
+            (TOWER_DAMAGE_SQUEAK_TOWER, TOWER_RANGE_SQUEAK_TOWER, TOWER_ATTACK_SPEED_SQUEAK_TOWER)
+        }
+        BuildingKind::Watchtower => {
+            (TOWER_DAMAGE_WATCHTOWER, TOWER_RANGE_WATCHTOWER, TOWER_ATTACK_SPEED_WATCHTOWER)
+        }
+        BuildingKind::SlagThrower => {
+            (TOWER_DAMAGE_SLAG_THROWER, TOWER_RANGE_SLAG_THROWER, TOWER_ATTACK_SPEED_SLAG_THROWER)
+        }
+        BuildingKind::SporeTower => {
+            (TOWER_DAMAGE_SPORE_TOWER, TOWER_RANGE_SPORE_TOWER, TOWER_ATTACK_SPEED_SPORE_TOWER)
+        }
+        BuildingKind::TetanusTower => {
+            (TOWER_DAMAGE_TETANUS_TOWER, TOWER_RANGE_TETANUS_TOWER, TOWER_ATTACK_SPEED_TETANUS_TOWER)
+        }
+        _ => return None,
+    };
+    Some(AttackStats { damage, range, attack_speed, cooldown_remaining: 0 })
 }
 
 /// System form of [`ensure_mission_setup`] for any phase (used by the
@@ -260,6 +295,7 @@ pub fn wave_spawner_system(
                 &wave.ai_behavior,
                 wave.eyes,
                 wave.look,
+                wave.contact,
                 &mut wave_tracker,
                 &map_res.map,
             );
@@ -281,6 +317,7 @@ pub fn wave_spawner_system(
                 &wave.ai_behavior,
                 wave.eyes,
                 wave.look,
+                wave.contact,
                 &mut wave_tracker,
                 &map_res.map,
             );
@@ -300,6 +337,7 @@ pub fn wave_spawner_system(
                 &wave.ai_behavior,
                 wave.eyes,
                 wave.look,
+                wave.contact,
                 &mut wave_tracker,
                 &map_res.map,
             );
@@ -316,6 +354,7 @@ fn spawn_wave_entities(
     ai_behavior: &WaveAiBehavior,
     eyes: Option<u32>,
     wave_look: Option<Look>,
+    contact: Option<Contact>,
     wave_tracker: &mut WaveTracker,
     map: &GameMap,
 ) {
@@ -336,6 +375,9 @@ fn spawn_wave_entities(
 
         if let Some(sight) = eyes {
             commands.entity(entity_id).insert(Lookout { sight, noticed: 0 });
+        }
+        if let Some(contact) = contact {
+            contacts::mark(commands, entity_id, contact);
         }
 
         // Apply AI behavior
@@ -363,6 +405,9 @@ fn spawn_wave_entities(
             }
             WaveAiBehavior::Idle => {
                 // No additional components needed
+            }
+            WaveAiBehavior::Backdrop => {
+                commands.entity(entity_id).insert((HoldPosition, Backdrop));
             }
             WaveAiBehavior::Hunt => {
                 commands.entity(entity_id).insert(Hunting);
@@ -444,6 +489,9 @@ fn spawn_unit(
         },
     ));
 
+    if instincts::digs_in(kind) {
+        entity.insert(StationaryTimer::default());
+    }
     if let Some(look) = look {
         entity.insert(look);
     }

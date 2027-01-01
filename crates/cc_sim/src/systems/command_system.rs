@@ -178,7 +178,7 @@ pub fn process_commands(
 
                     let start = pos.world.to_grid();
                     if let Some(waypoints) =
-                        pathfinding::find_path(&map_res.map, start, target, faction)
+                        pathfinding::find_way(&map_res.map, start, target, faction)
                     {
                         // Grab first waypoint before moving vec into Path
                         let first_waypoint = waypoints[0];
@@ -299,7 +299,7 @@ pub fn process_commands(
 
                     let start = pos.world.to_grid();
                     if let Some(waypoints) =
-                        pathfinding::find_path(&map_res.map, start, target, faction)
+                        pathfinding::find_way(&map_res.map, start, target, faction)
                     {
                         let first_waypoint = waypoints[0];
                         let path_component = Path {

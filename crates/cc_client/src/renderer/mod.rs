@@ -138,7 +138,6 @@ impl Plugin for RenderPlugin {
                 Update,
                 (
                     voice_ping::update_voice_pings,
-                    #[cfg(feature = "native")]
                     voice_ping::spawn_voice_pings_from_events,
                 ),
             );

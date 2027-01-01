@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Draw the things a mission puts on its map: the dead server rack of the
-prologue, the taser rod beside it, the pillar on the Seekers' border.
+prologue, the taser rod beside it, the pillar on the Seekers' border, their
+listening posts and the crystals that light their tunnels.
 
     python3 tools/draw_scenery.py     # writes assets/sprites/scenery/*.png
 
@@ -84,9 +85,42 @@ def pillar():
     return s
 
 
+def mast():
+    """A Seekers listening post: a stone foot, an iron mast, a dish and lamps."""
+    s = ['<ellipse cx="128" cy="230" rx="62" ry="17" fill="#000" fill-opacity="0.25"/>',
+         poly([(84, 214), (92, 176), (128, 190), (128, 238)], "#7d8794"),
+         poly([(128, 190), (164, 176), (172, 214), (128, 238)], "#565f6d"),
+         poly([(92, 176), (128, 160), (164, 176), (128, 190)], "#a3adb9"),
+         line([(128, 176), (128, 60)], INK, 20), line([(128, 176), (128, 60)], "#8a7a56", 10),
+         line([(128, 128), (168, 168)], INK, 11), line([(128, 128), (168, 168)], "#6b5c3c", 5),
+         line([(128, 128), (90, 168)], INK, 11), line([(128, 128), (90, 168)], "#6b5c3c", 5)]
+    # The dish, turned to the sky, with a drop of light in its middle.
+    s.append(f'<ellipse cx="116" cy="70" rx="60" ry="34" transform="rotate(-28 116 70)" fill="#5d6873" stroke="{INK}" stroke-width="6"/>')
+    s.append('<ellipse cx="110" cy="64" rx="48" ry="25" transform="rotate(-28 110 64)" fill="#96a3ae"/>')
+    s.append('<ellipse cx="104" cy="58" rx="28" ry="13" transform="rotate(-28 104 58)" fill="#c4ced6"/>')
+    s.append(line([(110, 64), (84, 22)], INK, 11) + line([(110, 64), (84, 22)], "#c98a2b", 5))
+    s.append(f'<circle cx="82" cy="20" r="10" fill="#ff7a4a" stroke="{INK}" stroke-width="5"/>')
+    for y in (196, 210):
+        s.append(poly([(98, y), (112, y + 6), (112, y + 12), (98, y + 6)], "#49d2c4", 2.5))
+    return s
+
+
+def crystals():
+    """What gives the badgers light underground."""
+    s = ['<ellipse cx="128" cy="214" rx="78" ry="26" fill="#58e0d0" fill-opacity="0.16"/>',
+         '<ellipse cx="128" cy="214" rx="54" ry="17" fill="#58e0d0" fill-opacity="0.22"/>']
+    for x, h, w, lean in ((94, 74, 15, -16), (166, 62, 14, 18), (112, 118, 19, -5), (146, 96, 17, 8)):
+        top = (x + lean, 214 - h)
+        s.append(poly([(x - w, 208), (top[0] - w * 0.55, top[1] + 20), top, (x + 2, 218)], "#8ff5e6"))
+        s.append(poly([(x + 2, 218), top, (top[0] + w * 0.55, top[1] + 22), (x + w, 208)], "#2f9d95"))
+    s.append(poly([(66, 214), (92, 200), (124, 210), (168, 200), (194, 216), (160, 232), (96, 232)], "#4a4d58"))
+    return s
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    for name, parts in {"dead_rack": rack(), "taser_rod": rod(), "border_pillar": pillar()}.items():
+    for name, parts in {"dead_rack": rack(), "taser_rod": rod(), "border_pillar": pillar(),
+                        "sensor_mast": mast(), "crystals": crystals()}.items():
         svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">'
                + "".join(parts) + "</svg>")
         png = OUT / f"{name}.png"
