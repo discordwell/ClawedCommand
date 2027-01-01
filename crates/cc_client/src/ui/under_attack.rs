@@ -37,7 +37,14 @@ pub struct Alarm {
 
 /// What was lost or given up, and where. It is told before any attack.
 #[derive(Resource, Default)]
-pub struct Losses(pub Vec<(String, WorldPos)>);
+pub struct Losses(pub Vec<Loss>);
+
+pub struct Loss {
+    pub told: String,
+    pub at: WorldPos,
+    /// It is no loss at all: something came back.
+    pub good: bool,
+}
 
 /// How long a loss is told.
 const LOSS_SECS: f32 = 7.0;
@@ -76,9 +83,10 @@ pub fn tell_of_attacks(
     units: Query<(&Position, &Owner, &UnitType, Option<&HeroIdentity>, Option<&Look>), Without<Dead>>,
     mut camera: Single<(&mut Transform, &Projection), With<Camera2d>>,
     mut notice: Single<(&mut Visibility, Ref<Interaction>), With<Notice>>,
-    mut text: Single<&mut Text, With<NoticeText>>,
+    text: Single<(&mut Text, &mut TextColor), With<NoticeText>>,
     (mut alarm, mut losses): (Local<Alarm>, ResMut<Losses>),
 ) {
+    let (mut text, mut ink) = text.into_inner();
     let (ref mut eye, projection) = *camera;
     let Projection::Orthographic(lens) = projection else {
         return;
@@ -91,7 +99,8 @@ pub fn tell_of_attacks(
     alarm.left -= time.delta_secs();
     let hit = pings.iter().flat_map(|p| p.alarms()).find(|at| out_of_view(*at));
     if !scene && !(alarm.loss && alarm.left > LOSS_SECS / 2.0) && !losses.0.is_empty() {
-        let (told, at) = losses.0.remove(0);
+        let Loss { told, at, good } = losses.0.remove(0);
+        ink.0 = if good { kit::ACCENT } else { kit::RED };
         *alarm = Alarm { at: Some(at), left: LOSS_SECS, loss: true };
         kit::put(&mut text, &told);
     }
@@ -122,6 +131,7 @@ pub fn tell_of_attacks(
             _ => None,
         };
         if let Some(told) = told {
+            ink.0 = kit::RED;
             kit::put(&mut text, &told);
         }
     }

@@ -156,6 +156,7 @@ pub fn place_scenery(
             let at = WorldPos::from_grid(thing.at);
             // It stands on the lower third of its picture.
             let foot = Vec2::Y * thing.width * 0.36;
+            let z = if thing.flat { -0.55 } else { depth_z(at) };
             commands.spawn((
                 SceneryPicture(thing.until.clone()),
                 Sprite {
@@ -163,7 +164,7 @@ pub fn place_scenery(
                     custom_size: Some(Vec2::splat(thing.width)),
                     ..default()
                 },
-                Transform::from_translation((on_ground(&map.map, at) + foot).extend(depth_z(at))),
+                Transform::from_translation((on_ground(&map.map, at) + foot).extend(z)),
             ));
         }
         return;

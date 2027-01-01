@@ -144,7 +144,7 @@
             text: "Hold the gap while Zip clears the road",
             hint: "Press V, right-click the arrow, let them come",
             hints: [
-                (when: Not(TriggerFired("stop_1")), hint: "Zip walks by himself. Press V, right-click the arrow"),
+                (when: Not(TriggerFired("stop_1")), hint: "Zip walks by himself. V, right-click the arrow"),
             ],
             when: AfterTrigger(id: "opening", ticks: 3),
             done: TriggerFired("clear_1"),
