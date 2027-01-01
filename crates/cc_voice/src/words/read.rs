@@ -569,6 +569,12 @@ fn in_order(mut lexed: Vec<Lex>, names: &Names) -> Vec<Lex> {
     }
     let orders = |ls: &[Lex]| ls.iter().any(|l| matches!(l.word, Word::Verb(_)));
     let house = |l: &Lex| matches!(l.word, Word::House(_) | Word::Building(_));
+    // "Finish those towers" is work and no fight.
+    for i in 0..lexed.len() {
+        if lexed[i].text == "finish" && lexed[i + 1..].iter().take(3).any(house) {
+            lexed[i].word = Word::Verb(Verb::Build);
+        }
+    }
     // "Build a cat tree, no wait, a litter box!": the last word counts.
     if let Some(at) = lexed.iter().position(|l| l.text == "no wait")
         && at + 1 < lexed.len()
