@@ -34,6 +34,22 @@ pub fn find_way(
     })
 }
 
+/// The way to somebody, who may stand half in the rock or the water: then to
+/// the open tile beside them that is nearest.
+pub fn find_way_up_to(
+    map: &GameMap,
+    from: GridPos,
+    to: GridPos,
+    faction: FactionId,
+) -> Option<Vec<GridPos>> {
+    if map.get(to).is_some_and(|t| is_passable_for_faction(t.effective_terrain(), faction)) {
+        return find_way(map, from, to, faction);
+    }
+    let beside = map.neighbors_for_faction(to, faction);
+    let nearest = beside.into_iter().min_by_key(|t| (heuristic(from, *t), t.x, t.y))?;
+    find_path(map, from, nearest, faction)
+}
+
 fn search(
     map: &GameMap,
     from: GridPos,
@@ -48,6 +64,7 @@ fn search(
         return Some(vec![to]);
     }
 
+    let in_rock = !map.is_passable_for(from, faction);
     let mut open = BinaryHeap::new();
     let mut closed: HashSet<GridPos> = HashSet::new();
     let mut came_from: HashMap<GridPos, GridPos> = HashMap::new();
@@ -71,8 +88,9 @@ fn search(
         let current_g = g_score[&current.pos];
 
         for neighbor in map.neighbors_for_faction(current.pos, faction) {
-            // Elevation check: must be able to move between elevation levels
-            if !map.can_move_between(current.pos, neighbor) {
+            // Elevation check: must be able to move between elevation levels.
+            // Who stopped while cutting a corner of the rock may step off it.
+            if !map.can_move_between(current.pos, neighbor) && !(in_rock && current.pos == from) {
                 continue;
             }
 

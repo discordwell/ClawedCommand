@@ -7,12 +7,13 @@ use bevy::camera::visibility::VisibilitySystems;
 use bevy::prelude::*;
 use bevy::transform::TransformSystems;
 
+use crate::renderer::building_gen::building_width;
 use crate::renderer::selection::{Side, figure_top, fit_to_parent, side_of};
 use crate::renderer::tweens::TweenState;
 use crate::renderer::unit_art::{ArtMeasures, UnitArt};
 use crate::renderer::zoom_lod::ZoomTier;
 use crate::setup::{BuildingMesh, UnitMesh};
-use cc_core::components::{Dead, Health, Owner, Selected, UnderConstruction};
+use cc_core::components::{Building, BuildingKind, Dead, Health, Owner, Selected, UnderConstruction};
 
 /// The two sprites of a unit's or building's bar, as children of it.
 #[derive(Component)]
@@ -69,10 +70,13 @@ fn unit_bar(tween: &TweenState, top: f32) -> BarLayout {
     }
 }
 
-const BUILDING_BAR: BarLayout = BarLayout {
-    size: Vec2::new(56.0, 6.0),
-    rise: 48.0,
-};
+fn building_bar(kind: BuildingKind) -> BarLayout {
+    let width = building_width(kind);
+    BarLayout {
+        size: Vec2::new(width * 0.54, 6.0),
+        rise: width * 0.46,
+    }
+}
 
 fn health_ratio(health: &Health) -> f32 {
     if health.max > cc_core::math::FIXED_ZERO {
@@ -125,7 +129,7 @@ fn update_health_bars(
             Has<Selected>,
             Has<Dead>,
             Option<(&TweenState, &UnitArt)>,
-            Option<&UnderConstruction>,
+            (Option<&Building>, Option<&UnderConstruction>),
         ),
         (Without<HealthBarFrame>, Without<HealthBarFill>),
     >,
@@ -135,7 +139,7 @@ fn update_health_bars(
     >,
 ) {
     let few = owners.iter().filter(|(_, _, _, _, selected, ..)| *selected).count() <= FEW;
-    for (bar, health, parent, owner, selected, dead, unit, work) in owners.iter() {
+    for (bar, health, parent, owner, selected, dead, unit, (building, work)) in owners.iter() {
         let (ratio, color) = match work {
             Some(work) => (work.progress_f32().clamp(0.0, 1.0), WORK_COLOR),
             None => {
@@ -145,9 +149,11 @@ fn update_health_bars(
         };
         let person = unit.is_some_and(|(_, art)| art.who.is_person());
         let show = (ratio < 1.0 || selected && few) && !dead && !person && *tier == ZoomTier::Tactical;
-        let layout = unit.map_or(BUILDING_BAR, |(tween, art)| {
-            unit_bar(tween, figure_top(tween, &measures.get(&art.idle)))
-        });
+        let layout = match (unit, building) {
+            (Some((tween, art)), _) => unit_bar(tween, figure_top(tween, &measures.get(&art.idle))),
+            (None, Some(building)) => building_bar(building.kind),
+            (None, None) => continue,
+        };
         let fill = layout.size.x * ratio;
         // The fill's left edge stays on the frame's left edge.
         let left = (fill - layout.size.x) / 2.0;

@@ -15,6 +15,7 @@ use cc_core::unit_stats::base_stats;
 use crate::pathfinding;
 use crate::resources::{MapResource, PlayerResources, SimClock};
 
+use super::barriers::Bars;
 use super::contacts;
 use super::thief;
 use super::instincts::{self, Hunting, Lookout};
@@ -176,6 +177,9 @@ pub fn ensure_mission_setup(
                 Producer,
                 ProductionQueue::default(),
             ));
+            if bspawn.bars {
+                building.insert(Bars);
+            }
             if let Some(stats) = tower_stats(bspawn.kind).filter(|_| bspawn.armed) {
                 building.insert((stats, AttackTypeMarker { attack_type: AttackType::Ranged }));
             }
@@ -408,7 +412,8 @@ fn spawn_wave_entities(
                 // No additional components needed
             }
             WaveAiBehavior::Backdrop => {
-                commands.entity(entity_id).insert((HoldPosition, Backdrop));
+                let still = StatModifiers { invulnerable: true, cannot_attack: true, ..default() };
+                commands.entity(entity_id).insert((HoldPosition, Backdrop, still));
             }
             WaveAiBehavior::Flit(perches) => thief::perch(commands, entity_id, perches.clone()),
             WaveAiBehavior::Hunt => {

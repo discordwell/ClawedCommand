@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Draw the things a mission puts on its map: the dead server rack of the
 prologue, the taser rod beside it, the pillar on the Seekers' border, their
-listening posts and the crystals that light their tunnels, the stone trees of
-the Bonewoods with Jinx's perches and glitter.
+listening posts, the crystals that light their tunnels and the pillars that
+hold the roofs up, the signs on the doors of the Rat King's maze, the stone
+trees of the Bonewoods with Jinx's perches and glitter.
 
     python3 tools/draw_scenery.py     # writes assets/sprites/scenery/*.png
 
@@ -183,10 +184,41 @@ BOUGHS = {
 }
 
 
+def cracked_pillar():
+    """A timbered roof support that will not hold much longer."""
+    crack = "M118 84 L132 112 L116 136 L136 164 L122 196"
+    s = ['<ellipse cx="128" cy="230" rx="60" ry="17" fill="#000" fill-opacity="0.25"/>',
+         poly([(96, 216), (100, 62), (130, 74), (130, 234)], "#8b8377"),
+         poly([(130, 74), (162, 60), (166, 214), (130, 234)], "#645d54"),
+         poly([(78, 52), (128, 72), (182, 48), (182, 30), (128, 12), (78, 34)], "#a0764a"),
+         poly([(78, 34), (128, 54), (182, 30), (128, 12)], "#c4965f"),
+         f'<path d="{crack}" fill="none" stroke="{INK}" stroke-width="11" stroke-linejoin="round"/>',
+         f'<path d="{crack}" fill="none" stroke="#e8c25a" stroke-width="3.5" stroke-linejoin="round"/>']
+    for x, y, r in ((84, 226, 10), (104, 238, 7), (160, 232, 11), (178, 222, 6)):
+        s.append(poly([(x - r, y), (x - r * 0.3, y - r), (x + r * 0.8, y - r * 0.5), (x + r, y + r * 0.4), (x, y + r * 0.7)], "#8b8377", 4))
+    return s
+
+
+def sign(percent, paint):
+    """The Rat King writes on every door of his maze how sure he is."""
+    return ['<ellipse cx="128" cy="232" rx="52" ry="14" fill="#000" fill-opacity="0.25"/>',
+            line([(84, 228), (88, 120)], INK, 20), line([(84, 228), (88, 120)], "#8a6238", 10),
+            line([(172, 226), (168, 118)], INK, 20), line([(172, 226), (168, 118)], "#8a6238", 10),
+            poly([(30, 64), (222, 46), (228, 138), (36, 152)], "#a9793f", 7),
+            poly([(38, 71), (214, 54), (220, 131), (44, 144)], "#c99a58", 0),
+            line([(40, 98), (216, 82)], "#a9793f", 4), line([(42, 122), (218, 108)], "#a9793f", 4),
+            f'<text x="130" y="122" text-anchor="middle" transform="rotate(-5 130 100)" font-family="DejaVu Sans" '
+            f'font-weight="bold" font-size="66" fill="{paint}" stroke="{INK}" stroke-width="7" paint-order="stroke">{percent}%</text>',
+            f'<circle cx="46" cy="76" r="5" fill="#dfe6ec" stroke="{INK}" stroke-width="3"/>',
+            f'<circle cx="210" cy="62" r="5" fill="#dfe6ec" stroke="{INK}" stroke-width="3"/>']
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     for name, parts in {"dead_rack": rack(), "taser_rod": rod(), "border_pillar": pillar(),
                         "sensor_mast": mast(), "crystals": crystals(),
+                        "cracked_pillar": cracked_pillar(),
+                        "sign_97": sign(97, "#ffe7a0"), "sign_94": sign(94, "#ffb3d9"),
                         "perch": perch(), "glitter": glitter(),
                         **{name: bone_tree(b, lean) for lean, (name, b) in zip((0, 7, -6), BOUGHS.items())}}.items():
         svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">'

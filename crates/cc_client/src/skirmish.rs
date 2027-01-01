@@ -10,10 +10,12 @@ use cc_core::map_format::SpawnPoint;
 use cc_core::unit_stats::base_stats;
 use cc_sim::ai::fsm::{AiDifficulty, AiState, faction_map, faction_personality};
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
-use cc_sim::resources::{GameState, MapResource, PlayerResources, SpawnPositions};
+use cc_core::commands::{EntityId, GameCommand};
+use cc_sim::resources::{CommandQueue, GameState, MapResource, PlayerResources, SpawnPositions};
 
 use crate::LOCAL_PLAYER;
 use crate::mission_loader::{MissionRequest, PendingMissionRequest};
+use crate::ui::goals::{FreeGoal, FreeStep};
 
 /// The skirmish the player picked last; PLAY AGAIN starts it anew.
 #[derive(Resource, Debug, Clone, Copy)]
@@ -84,8 +86,12 @@ impl Plugin for SkirmishPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<SkirmishSetup>()
             .init_resource::<SkirmishMenuOpen>()
+            .init_resource::<FreeGoal>()
             .add_systems(Startup, (spawn_menu, spawn_end_screen))
-            .add_systems(Update, (update_menu, press_menu, update_end_screen, press_end_screen));
+            .add_systems(
+                Update,
+                (update_menu, press_menu, update_end_screen, press_end_screen, name_the_next_step),
+            );
     }
 }
 
@@ -107,7 +113,8 @@ fn first_fighter(faction: Faction) -> UnitKind {
 }
 
 /// Give the AI its side's buildings and temper, and every spawn point an HQ,
-/// four workers and two fighters. Pictures follow by themselves
+/// four workers and two fighters. The player's workers go for the nearest food
+/// at once. Pictures follow by themselves
 /// (`spawn_unit_visuals`, `spawn_building_visuals`).
 pub fn spawn_bases(
     In(spawn_points): In<Vec<SpawnPoint>>,
@@ -117,6 +124,8 @@ pub fn spawn_bases(
     mut ai: ResMut<AiState>,
     mut resources: ResMut<PlayerResources>,
     mut spawns: ResMut<SpawnPositions>,
+    mut queue: ResMut<CommandQueue>,
+    deposits: Query<(Entity, &Position, &ResourceDeposit)>,
 ) {
     ai.difficulty = setup.difficulty;
     ai.profile = faction_personality(setup.enemy);
@@ -143,13 +152,15 @@ pub fn spawn_bases(
 
         let fighter = first_fighter(faction);
         let mut supply = 0;
+        let mut workers = Vec::new();
+        // In front of the house, where it does not hide them nor they it.
         for (dx, dy, kind) in [
-            (1, 0, sides.worker),
-            (0, 1, sides.worker),
-            (-1, 0, sides.worker),
-            (0, -1, sides.worker),
-            (1, 1, fighter),
-            (-1, 1, fighter),
+            (2, 0, sides.worker),
+            (2, 1, sides.worker),
+            (1, 2, sides.worker),
+            (0, 2, sides.worker),
+            (3, 2, fighter),
+            (2, 3, fighter),
         ] {
             let at = GridPos::new(base.x + dx, base.y + dy);
             if !map.map.is_passable(at) {
@@ -157,7 +168,7 @@ pub fn spawn_bases(
             }
             supply += 1;
             let stats = base_stats(kind);
-            commands.spawn((
+            let unit = commands.spawn((
                 Position { world: WorldPos::from_grid(at) },
                 Velocity::zero(),
                 GridCell { pos: at },
@@ -173,12 +184,85 @@ pub fn spawn_bases(
                 },
                 AttackTypeMarker { attack_type: stats.attack_type },
             ));
+            if kind == sides.worker {
+                workers.push(EntityId::from_entity(unit.id()));
+            }
+        }
+        let home = WorldPos::from_grid(base);
+        let food = deposits
+            .iter()
+            .filter(|(.., d)| d.resource_type == ResourceType::Food)
+            .min_by_key(|(_, at, _)| at.world.distance_squared(home));
+        if let Some((food, ..)) = food.filter(|_| spawn.player == LOCAL_PLAYER) {
+            queue.push(GameCommand::GatherResource {
+                unit_ids: workers,
+                deposit: EntityId::from_entity(food),
+            });
         }
         if let Some(player) = resources.players.get_mut(spawn.player as usize) {
             player.supply_cap += hq.supply_provided;
             player.supply = supply;
         }
     }
+}
+
+/// So many fighters are worth a walk to the other side.
+const ARMY: usize = 8;
+
+/// Say what a newcomer would do next: a barracks, room, an army, the enemy.
+fn name_the_next_step(
+    game: Res<GameState>,
+    campaign: Res<CampaignState>,
+    setup: Res<SkirmishSetup>,
+    purses: Res<PlayerResources>,
+    spawns: Res<SpawnPositions>,
+    buildings: Query<(&Building, &Owner, Has<UnderConstruction>), Without<Dead>>,
+    units: Query<(&UnitType, &Owner), Without<Dead>>,
+    mut goal: ResMut<FreeGoal>,
+) {
+    let plays = *game == GameState::Playing && campaign.phase == CampaignPhase::Inactive;
+    let enemy = spawns.positions.iter().find(|(player, _)| *player != LOCAL_PLAYER);
+    let purse = purses.players.get(LOCAL_PLAYER as usize);
+    let (Some((_, nest)), Some(purse), true) = (enemy, purse, plays) else {
+        goal.set_if_neq(FreeGoal(None));
+        return;
+    };
+    // Some(true) when one stands, Some(false) while it rises.
+    let have = |kind: BuildingKind| {
+        let mine = buildings.iter().filter(|(b, o, _)| o.player_id == LOCAL_PLAYER && b.kind == kind);
+        mine.map(|(.., rises)| !rises).max()
+    };
+    let army = units
+        .iter()
+        .filter(|(u, o)| o.player_id == LOCAL_PLAYER && !u.kind.is_worker())
+        .count();
+    let price = |kind: BuildingKind| building_stats(kind).food_cost;
+    let step = |text: String, hint: &str| FreeStep { text, hint: hint.into(), mark: None };
+    let next = match have(BuildingKind::CatTree) {
+        _ if army >= ARMY => FreeStep {
+            text: format!("Break {}", faction_map(setup.enemy).hq.display_name()),
+            hint: "Press V for everybody, then G, and click there".into(),
+            mark: Some(WorldPos::from_grid(*nest)),
+        },
+        None if purse.food < price(BuildingKind::CatTree) => step(
+            format!("Food for a Cat Tree  {}/{}", purse.food, price(BuildingKind::CatTree)),
+            "Your workers fetch it. More workers: click The Box, press Q",
+        ),
+        None => step("Build a Cat Tree".into(), "Click a worker, press B, then T"),
+        Some(false) => {
+            step("More workers, more food".into(), "Click The Box, press Q")
+        }
+        Some(true)
+            if purse.supply >= purse.supply_cap && have(BuildingKind::LitterBox) != Some(false) =>
+        {
+            step("Make room for more".into(), "Click a worker, press B, then L")
+        }
+        Some(true) => step(
+            format!("Raise an army  {army}/{ARMY}"),
+            "Click the Cat Tree, press Q or W",
+        ),
+    };
+    goal.set_if_neq(FreeGoal(Some(next)));
 }
 
 // ---------------------------------------------------------------------------

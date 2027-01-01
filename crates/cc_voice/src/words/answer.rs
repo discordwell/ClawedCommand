@@ -198,7 +198,7 @@ const REGROUP: Lines = &[
 
 const SCOUT: Lines = &[
     (If::Any, "{Who} {go} {to} to have a look. Quiet paws."),
-    (If::Any, "{Who} will be my eyes, {to}. Mine are mostly made up."),
+    (If::Any, "{Who} will be my eyes {at}. Mine are mostly made up."),
     (If::Any, "Scouting! {Who} {go} {to}. Coming back is part of the job. I should have said that first."),
 ];
 

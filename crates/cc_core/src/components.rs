@@ -641,6 +641,14 @@ pub struct ChasingTarget {
     pub target: EntityId,
 }
 
+/// Saw an enemy there is no way to, behind a wall of rock. For so many ticks it
+/// looks no further than it can strike, and goes on with what it was doing.
+#[derive(Debug, Clone, Copy)]
+#[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]
+pub struct OutOfReach {
+    pub ticks: u32,
+}
+
 /// Visual style of a projectile, derived from the attacker's unit type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 #[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]

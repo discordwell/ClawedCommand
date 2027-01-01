@@ -190,6 +190,10 @@ pub fn carry_out(clauses: &[Clause], field: &Field, memory: &mut Memory, listeni
     let mut named: Vec<EntityId> = Vec::new();
     let mut before: Option<(Vec<EntityId>, Option<GridPos>)> = None;
     for clause in clauses {
+        // "They" of an order that failed are nobody, not whoever came before.
+        if is_them(clause.who.as_ref()) && out.results.last().is_some_and(Result::is_err) {
+            continue;
+        }
         let mut hand = Hand { field, memory, listening, named: &named, out: &mut out, fixed: None };
         let result = if clause.after && before.is_some() {
             let (ids, at) = before.clone().unwrap_or_default();
@@ -278,8 +282,9 @@ impl<'a> Hand<'a, '_> {
                 let kin: Vec<&Unit> =
                     mine().filter(|u| u.hero.is_none() && faction_of(u.kind) == Some(faction)).collect();
                 // "Cats, attack!" calls everyone, the otter too.
+                // But "Kelpie stay here, cats attack" has told Kelpie already.
                 if faction == Faction::CatGpt && !kin.is_empty() {
-                    mine().filter(|u| !u.is_worker()).collect()
+                    mine().filter(|u| !u.is_worker() && !self.named.contains(&u.id)).collect()
                 } else {
                     kin
                 }
@@ -296,9 +301,18 @@ impl<'a> Hand<'a, '_> {
                 };
                 if them.is_empty() { self.listeners() } else { them }
             }
-            // "The others": not those already told, or not those selected.
-            Head::Rest if self.named.is_empty() => mine().filter(|u| !u.selected && !u.is_worker()).collect(),
-            Head::Rest => mine().filter(|u| !self.named.contains(&u.id) && !u.is_worker()).collect(),
+            // "The rest": not those this sentence told already, or the one
+            // before it, or not those selected.
+            Head::Rest => {
+                let but = |told: &dyn Fn(&Unit) -> bool| -> Vec<&'a Unit> {
+                    mine().filter(|u| !told(u) && !u.is_worker()).collect()
+                };
+                if !self.named.is_empty() {
+                    return but(&|u| self.named.contains(&u.id));
+                }
+                let others = but(&|u| self.memory.who.contains(&u.id));
+                if self.memory.who.is_empty() || others.is_empty() { but(&|u| u.selected) } else { others }
+            }
             Head::Me => self.me().into_iter().collect(),
             Head::Listeners => self.listeners(),
             Head::Anybody if part.quals.contains(&Quality::Selected) => mine().collect(),
@@ -360,6 +374,7 @@ impl<'a> Hand<'a, '_> {
             Head::Animal(faction) => animal_word(faction).into(),
             Head::Group(n, _) => return format!("group {}", number_word(n)),
             Head::Me => "hero".into(),
+            Head::Rest => return "anyone else".into(),
             _ => "one".into(),
         };
         match part.quals.first().map(|q| quality_word(*q)) {
@@ -546,6 +561,11 @@ impl<'a> Hand<'a, '_> {
         if let Some(base) = self.field.my_base() {
             return Ok(Where { at: walk.nearest_to(base.at), name: "home".into(), wet: false });
         }
+        // A fish market by some pond is no home while there is a start.
+        let house = self.field.houses.iter().filter(|h| h.mine).min_by_key(|h| dist2(h.at, from));
+        if let (Some(house), None) = (house, self.field.start) {
+            return Ok(Where { at: walk.nearest_to(house.at), name: "home".into(), wet: false });
+        }
         match self.field.start {
             Some(start) if dist(start, from) > 5.0 => {
                 Ok(Where { at: walk.nearest_to(start), name: "where we started".into(), wet: false })
@@ -627,7 +647,7 @@ impl<'a> Hand<'a, '_> {
         let word = foe.word();
         // One that stands out, or just the nearest of many alike.
         let known = self.field.known_foes();
-        let alike = known.len() > 1 && known.iter().all(|u| u.max_hp == foe.max_hp);
+        let alike = known.iter().all(|u| u.max_hp == foe.max_hp);
         match target.prey {
             _ if foe.look == Some(Look::PackLeader) => format!("the {word}"),
             Prey::Leader if !foe.is_leader() && alike => format!("whichever {word} looks most in charge"),
@@ -678,7 +698,7 @@ impl<'a> Hand<'a, '_> {
 
     fn when(&mut self, clause: &Clause, when: &When) -> Result<Did, Cannot> {
         match when {
-            When::Hurt(whom) if matches!(clause.act, Act::Retreat | Act::Go(Some(Spot::Back)) | Act::Heal | Act::Hide) => {
+            When::Hurt(whom) if matches!(clause.act, Act::Retreat | Act::Go(Some(Spot::Back)) | Act::Heal | Act::Hide(_)) => {
                 let units = self.crowd(whom.as_ref().or(clause.who.as_ref()).filter(|w| !is_them(Some(w))), None)?;
                 let who = self.name(&units);
                 self.out.duties.push(Duty { who: who.ids.clone(), job: Job::PullBackHurt { away: Vec::new() } });
@@ -1021,17 +1041,26 @@ impl<'a> Hand<'a, '_> {
                 self.out.duties.push(Duty { who: ids, job: Job::Patrol { ends: [from, place.at], to: 1 } });
                 Ok(Did { place: Some(place), ..done(Deed::Patrol) })
             }
-            Act::Cross => {
-                let bridges: Vec<&Place> = self
-                    .field
-                    .places
-                    .iter()
-                    .filter(|p| matches!(p.kind, PlaceKind::Bridge | PlaceKind::Ford))
-                    .collect();
-                let bridge = bridges
-                    .into_iter()
-                    .min_by_key(|p| walk.steps_to(walk.nearest_to(p.center)).unwrap_or(u32::MAX))
-                    .ok_or(Cannot::NoBridge)?;
+            Act::Cross(spot) => {
+                let crosses = |p: &&Place| {
+                    matches!(p.kind, PlaceKind::Bridge | PlaceKind::Ford)
+                        || p.called.iter().any(|c| c.contains("bridge") || c.contains("ford"))
+                };
+                let said = match spot {
+                    Some(Spot::Named(i)) => self.field.places.get(*i),
+                    _ => None,
+                };
+                // "Cross the clearing" has no bridge: it is a way to go.
+                if let Some(place) = said.filter(|p| !crosses(p) && !p.kind.is_water()) {
+                    let there = self.stand_at(place, &walk, false);
+                    self.order(&ids, go(there.at));
+                    return Ok(Did { place: Some(there), ..done(Deed::Go) });
+                }
+                let nearest = || {
+                    let steps = |p: &&Place| walk.steps_to(walk.nearest_to(p.center)).unwrap_or(u32::MAX);
+                    self.field.places.iter().filter(crosses).min_by_key(steps)
+                };
+                let bridge = said.filter(crosses).or_else(nearest).ok_or(Cannot::NoBridge)?;
                 // The other bank lies as far behind the bridge as this one
                 // lies in front of it.
                 let deep = |t: GridPos| self.field.map.get(t).is_some_and(|t| t.terrain.is_water());
@@ -1052,7 +1081,12 @@ impl<'a> Hand<'a, '_> {
                 self.order(&ids, fight_to(at));
                 Ok(Did { place: Some(Where { at, name: bridge.name.clone(), wet: true }), ..done(Deed::Cross) })
             }
-            Act::Hide => {
+            Act::Hide(Some(spot)) => {
+                let place = self.spot(spot, from, &walk, false)?;
+                self.order(&ids, go(place.at));
+                Ok(Did { place: Some(place), ..done(Deed::Hide) })
+            }
+            Act::Hide(None) => {
                 let cover: Vec<&Place> = self
                     .field
                     .places

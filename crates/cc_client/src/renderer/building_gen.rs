@@ -225,11 +225,11 @@ pub const BUILDING_ART_SIZE: u32 = 256;
 /// How wide a building's picture is on the map.
 pub fn building_width(kind: BuildingKind) -> f32 {
     match building_role(kind) {
-        BuildingRole::Hq => 104.0,
-        BuildingRole::Barracks | BuildingRole::TechBuilding => 82.0,
-        BuildingRole::ResourceDepot | BuildingRole::Research => 72.0,
-        BuildingRole::SupplyDepot | BuildingRole::Garrison => 66.0,
-        BuildingRole::DefenseTower => 62.0,
+        BuildingRole::Hq => 176.0,
+        BuildingRole::Barracks | BuildingRole::TechBuilding => 140.0,
+        BuildingRole::ResourceDepot | BuildingRole::Research => 124.0,
+        BuildingRole::SupplyDepot | BuildingRole::Garrison => 112.0,
+        BuildingRole::DefenseTower => 100.0,
     }
 }
 

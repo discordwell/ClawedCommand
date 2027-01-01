@@ -89,16 +89,25 @@ pub fn on_ground(map: &GameMap, at: WorldPos) -> Vec2 {
 }
 
 /// The map point drawn at a Bevy position: the first ground met going down from
-/// the highest level.
+/// the highest level. Walls, rocks and house blocks count only when there is no
+/// other ground at that place: nobody can go there, and the floor right behind a
+/// wall must take clicks.
 pub fn pick(map: &GameMap, at: Vec2) -> WorldPos {
     const STEP: f32 = 2.0;
+    let mut solid = None;
     let mut height = level(MAX_ELEVATION);
     loop {
         let point = screen_to_world(ScreenPos { x: at.x, y: height - at.y });
-        if height <= 0.0 || height_at(map, point) >= height {
-            return point;
+        if height_at(map, point) >= height {
+            if !map.terrain_at(tile_at(point)).is_some_and(is_solid) {
+                return point;
+            }
+            solid = solid.or(Some(point));
         }
-        height -= STEP;
+        if height <= 0.0 {
+            return solid.unwrap_or(point);
+        }
+        height = (height - STEP).max(0.0);
     }
 }
 
@@ -137,5 +146,32 @@ mod tests {
             let clicked = pick(&map, on_ground(&map, at(x, y)));
             assert_eq!(tile_at(clicked), GridPos::new(x as i32, y as i32));
         }
+    }
+
+    #[test]
+    fn low_ground_right_behind_high_rock_takes_clicks() {
+        // Regression: most maps end in a rim of rock two levels high. Clicks on
+        // the last rows of ground before it went to the rock, where nobody can go.
+        let mut map = GameMap::new(10, 10);
+        for x in 0..10 {
+            for y in [7, 8] {
+                let rock = map.get_mut(GridPos::new(x, y)).unwrap();
+                rock.terrain = TerrainType::Rock;
+                rock.elevation = 2;
+            }
+        }
+        for y in [5, 6] {
+            let clicked = pick(&map, on_ground(&map, at(4.0, y as f32)));
+            assert_eq!(tile_at(clicked), GridPos::new(4, y));
+        }
+        let old = |at: Vec2| {
+            let mut height = level(MAX_ELEVATION);
+            loop {
+                let point = screen_to_world(ScreenPos { x: at.x, y: height - at.y });
+                if height <= 0.0 || height_at(&map, point) >= height { return point; }
+                height -= 2.0;
+            }
+        };
+        for y in [5, 6] { eprintln!("OLD {y} -> {:?}", tile_at(old(on_ground(&map, at(4.0, y as f32))))); }
     }
 }

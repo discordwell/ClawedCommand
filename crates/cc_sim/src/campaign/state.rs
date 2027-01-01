@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use cc_core::components::{Backdrop, Dead, HeroIdentity, Owner, Position, UnitType};
 use cc_core::coords::GridPos;
 use cc_core::hero::hero_data;
-use cc_core::mission::{Errand, MissionDefinition, ObjectiveCondition, TriggerAction};
+use cc_core::mission::{Errand, MissionDefinition, ObjectiveCondition, TriggerAction, Who};
 
 use crate::resources::SimClock;
 
@@ -176,6 +176,8 @@ pub struct CampaignState {
     pub won_at: Option<u64>,
     /// `SendWave` orders of this tick's triggers, not carried out yet.
     pub wave_orders: Vec<WaveOrder>,
+    /// `ChangeSide`s of this tick's triggers.
+    pub side_changes: Vec<(Who, u8)>,
     /// `CaveIn`s of this tick's triggers, by their corners.
     pub cave_ins: Vec<(GridPos, GridPos)>,
     /// What this tick's triggers told thieves, glitter and machines to do.
@@ -215,6 +217,7 @@ impl Default for CampaignState {
             guide_shown: false,
             won_at: None,
             wave_orders: Vec::new(),
+            side_changes: Vec::new(),
             cave_ins: Vec::new(),
             stage_orders: Vec::new(),
             objective_status: Vec::new(),
@@ -260,6 +263,7 @@ impl CampaignState {
         self.guide_shown = false;
         self.won_at = None;
         self.wave_orders.clear();
+        self.side_changes.clear();
         self.cave_ins.clear();
         self.stage_orders.clear();
         self.flags.clear();
@@ -469,7 +473,7 @@ pub fn mission_objective_system(
                 // This is a FAIL condition — if the hero is dead, mission fails
                 for (identity, _owner, is_dead, _pos) in heroes.iter() {
                     if identity.hero_id == *hero_id && is_dead {
-                        let reason = fallen(*hero_id);
+                        let reason = fallen(*hero_id, mission.captives);
                         fail_writer.write(MissionFailedEvent {
                             reason: reason.clone(),
                         });
@@ -497,7 +501,7 @@ pub fn mission_objective_system(
     // Check mission-critical heroes
     for (identity, _owner, is_dead, _pos) in heroes.iter() {
         if identity.mission_critical && is_dead {
-            let reason = fallen(identity.hero_id);
+            let reason = fallen(identity.hero_id, mission.captives);
             fail_writer.write(MissionFailedEvent {
                 reason: reason.clone(),
             });
@@ -518,8 +522,9 @@ pub fn mission_objective_system(
 }
 
 /// Why the mission was lost when a hero it needs has died.
-fn fallen(hero: cc_core::hero::HeroId) -> String {
-    format!("{} went down.", hero_data(hero).name)
+fn fallen(hero: cc_core::hero::HeroId, captives: bool) -> String {
+    let end = if captives { "was caught" } else { "went down" };
+    format!("{} {end}.", hero_data(hero).name)
 }
 
 #[cfg(test)]

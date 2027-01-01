@@ -37,6 +37,7 @@
     "portrait_okafor": "city_okafor.png",
     "portrait_bao": "city_bao.png",
     // No portrait of their own: the picture of their kind.
+    "portrait_guard": "sprites/units/ironhide_idle.png",
     "portrait_zip": "sprites/units/glitch_rat_idle.png",
     "portrait_the_ponderer": "sprites/units/ponderer_idle.png",
 }
