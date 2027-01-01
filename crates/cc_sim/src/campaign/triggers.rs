@@ -250,8 +250,12 @@ impl ActionSink<'_> {
                         self.mutator_state.active[*mutator_index] = *active;
                     }
                 }
-                TriggerAction::SetTerrain { .. } | TriggerAction::AreaDamage { .. } => {
-                    // TODO: implement terrain/damage actions (needs MapResource + Commands)
+                TriggerAction::AreaDamage { .. } => self.campaign.blasts.push(action.clone()),
+                TriggerAction::Channel { voice, ticks } => {
+                    self.campaign.channels.push((*voice, *ticks));
+                }
+                TriggerAction::SetTerrain { .. } => {
+                    // TODO: implement terrain actions (needs MapResource + Commands)
                 }
                 TriggerAction::If {
                     when,

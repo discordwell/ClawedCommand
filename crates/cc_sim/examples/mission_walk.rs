@@ -21,7 +21,7 @@
 //! `--map=60` draws the map with everybody on it every 60 seconds.
 //! In a mission with a base its workers fetch, build and train what the goal line
 //! asks for, as soon as there is scrap for it, and its fighters go where an enemy
-//! is near a house.
+//! is near a house. Told to "pull out" of a yard, they wait until five are in.
 //! `--split`: where a hint speaks of a half, only every other one goes, and the
 //! rest stands until a hint calls for everybody. Where a hint speaks of one bird
 //! or says to pick three, so many go and stay there.
@@ -347,8 +347,28 @@ fn run_the_base(app: &mut App, mine: Vec<Unit>, log: bool, tick: u64) -> Vec<Uni
             _ => {}
         }
     }
-    // Somebody is at the door.
-    let foes = units(app, false);
+    // Told to hold a yard and then to walk out of it, they walk out when five are in.
+    let yard = step.filter(|s| s.hint.contains("pull out")).and_then(|s| s.mark());
+    if let Some(GuideMark::Pos(yard)) = yard {
+        let inside = units(app, false).iter().filter(|f| apart(f.at, yard) <= 6).count();
+        let unit_ids = fighters.iter().map(|u| u.id).collect();
+        let command = match inside {
+            0..5 => GameCommand::AttackMove { unit_ids, target: yard },
+            _ => GameCommand::Move { unit_ids, target: base },
+        };
+        app.world_mut().resource_mut::<CommandQueue>().push_sourced(Some(0), CommandSource::PlayerInput, command);
+        return Vec::new();
+    }
+    // Somebody is at the door. Whom the goal line points at comes first.
+    let mut foes = units(app, false);
+    if let Some(GuideMark::Wave(wave)) = step.and_then(|s| s.mark()) {
+        let mut members = app.world_mut().query::<&WaveMember>();
+        let meant = |f: &Unit| {
+            members.get(app.world(), Entity::from_bits(f.id.0)).is_ok_and(|m| m.wave_id == wave)
+        };
+        let (meant, others): (Vec<Unit>, Vec<Unit>) = foes.into_iter().partition(meant);
+        foes = if meant.is_empty() { others } else { meant };
+    }
     let here = middle(&fighters);
     let visitor = foes
         .iter()
@@ -676,7 +696,9 @@ fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>, loo
             } else if hint.contains("everybody") {
                 party = None;
             }
-            if hint.starts_with("click kelpie") && !hint.contains("listen") {
+            // Whoever lies there needs everybody.
+            let down = app.world_mut().query_filtered::<(), With<Downed>>().iter(app.world()).next().is_some();
+            if !down && hint.starts_with("click kelpie") && !hint.contains("listen") {
                 let mut heroes = app.world_mut().query::<(Entity, &HeroIdentity)>();
                 let kelpie = heroes.iter(app.world()).find(|(_, h)| h.hero_id == HeroId::Kelpie);
                 let kelpie = kelpie.map(|(e, _)| EntityId::from_entity(e));
