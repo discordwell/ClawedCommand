@@ -143,10 +143,9 @@ pub fn handle_mouse_input(
         state.placement_preview.valid = valid;
 
         if mouse_button.just_pressed(MouseButton::Left) && valid {
-            // Find a selected unit to be the builder
-            let builder = units
-                .iter()
-                .find(|(_, _, owner, sel, _)| sel.is_some() && owner.player_id == LOCAL_PLAYER);
+            let builder = units.iter().find(|(_, _, owner, sel, unit)| {
+                sel.is_some() && owner.player_id == LOCAL_PLAYER && unit.kind.is_worker()
+            });
             if let Some((builder_entity, _, _, _, _)) = builder {
                 state.cmd_queue.push(GameCommand::Build {
                     builder: EntityId(builder_entity.to_bits()),

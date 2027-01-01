@@ -178,7 +178,7 @@ pub fn ensure_mission_setup(
                 ProductionQueue::default(),
             ));
             if bspawn.bars {
-                building.insert(Bars);
+                building.insert(Bars { door: bspawn.door.clone() });
             }
             if let Some(lever) = &bspawn.lever {
                 building.insert(Lever { name: lever.name.clone(), rest: lever.rest, wait: 0 });
