@@ -1198,7 +1198,9 @@ impl Reader<'_> {
             }
         }
         let spot = |this: &mut Self, rest: &mut Vec<Phrase>| -> Option<Spot> {
-            let place = rest.iter().position(|p| this.place_only(p).is_some());
+            // "Through the trees to the arrow" goes to the arrow.
+            let end = rest.iter().rposition(|p| p.prep == Some(Prep::To) && this.place_only(p).is_some());
+            let place = end.or_else(|| rest.iter().position(|p| this.place_only(p).is_some()));
             let at = place.or_else(|| {
                 rest.iter().position(|p| p.prep.is_some_and(|p| !matches!(p, Prep::With | Prep::From | Prep::For)))
             });
