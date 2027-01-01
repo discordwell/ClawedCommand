@@ -7,6 +7,7 @@ pub mod cinematic;
 pub mod command_line;
 pub mod debrief;
 pub mod dialogue;
+pub mod everybody;
 pub mod goals;
 pub mod kit;
 pub mod notifications;
@@ -66,6 +67,7 @@ impl Plugin for UiPlugin {
                     notifications::spawn_notifications,
                     dialogue::spawn_dialogue,
                     goals::spawn_goals,
+                    everybody::spawn_everybody,
                     briefing::spawn_briefing,
                     campaign_menu::spawn_campaign_menu,
                     debrief::spawn_debrief,
@@ -112,6 +114,7 @@ impl Plugin for UiPlugin {
                 kit::shade_buttons,
                 dialogue::tell_the_simulation.after(dialogue::dialogue_event_reader),
                 dialogue::draw_dialogue.after(dialogue::dialogue_event_reader),
+                everybody::place_everybody,
                 voices::hear_burst,
                 voices::babble,
                 goals::update_goals,
@@ -176,6 +179,7 @@ pub fn add_hud_input_systems(app: &mut App) {
         (
             unit_panel::click_unit_panel.after(crate::input::orders::update_order_card),
             dialogue::update_dialogue,
+            everybody::pick_everybody.run_if(any_with_component::<everybody::EverybodyButton>),
         )
             .in_set(pause_menu::GameHotkeys),
     );

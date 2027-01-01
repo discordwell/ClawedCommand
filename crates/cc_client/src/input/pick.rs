@@ -3,7 +3,7 @@
 
 use bevy::prelude::*;
 
-use cc_core::components::{Building, Dead, Owner, UnitType};
+use cc_core::components::{Backdrop, Building, Dead, Owner, UnitType};
 
 use crate::renderer::building_gen::building_width;
 use crate::renderer::selection::{Side, side_of};
@@ -38,7 +38,7 @@ pub fn find_hovered(
     camera_q: Single<(&Camera, &GlobalTransform), With<Camera2d>>,
     units: Query<
         (Entity, &Transform, &Owner, Option<&TweenState>, &InheritedVisibility),
-        (With<UnitType>, Without<Dead>),
+        (With<UnitType>, Without<Dead>, Without<Backdrop>),
     >,
     buildings: Query<(Entity, &Transform, &Owner, &Building), Without<Dead>>,
     mut hovered: ResMut<Hovered>,

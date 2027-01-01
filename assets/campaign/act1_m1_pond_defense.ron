@@ -49,11 +49,6 @@
             "############################################",
         ],
     ),
-    places: [
-        (name: "the North Pond", also: ["north pond", "first pond"], at: (x: 16, y: 8)),
-        (name: "the East Pond", also: ["east pond"], at: (x: 28, y: 19)),
-        (name: "Lily Pond", also: ["lily pond", "lily", "south pond"], at: (x: 16, y: 29)),
-    ],
     player_setup: (
         heroes: [
             (hero_id: Kelpie, position: (x: 8, y: 19), mission_critical: true),
@@ -283,6 +278,18 @@
             ],
             ai_behavior: AttackMove((x: 9, y: 19)),
         ),
+        // When few are left.
+        (
+            wave_id: "rescue",
+            trigger: OnTrigger("rescue"),
+            units: [
+                (kind: Nuisance, position: (x: 5, y: 18), player_id: 0),
+                (kind: Nuisance, position: (x: 5, y: 20), player_id: 0),
+                (kind: Hisser, position: (x: 5, y: 19), player_id: 0),
+                (kind: Hisser, position: (x: 6, y: 19), player_id: 0),
+            ],
+            ai_behavior: AttackMove((x: 12, y: 20)),
+        ),
     ],
     objectives: [
         (id: "hold_the_ponds", description: "Hold the ponds through three raids", primary: true, condition: Manual),
@@ -391,6 +398,15 @@
             once: true,
         ),
         (
+            id: "rescue",
+            condition: All([TriggerFired("raid2"), UnitsAlive(player: 0, op: Lt, value: 6)]),
+            actions: [
+                SpawnWave("rescue"),
+                ShowDialogue([14]),
+            ],
+            once: true,
+        ),
+        (
             id: "spare2",
             condition: AfterTrigger(id: "raid2_over", ticks: 10),
             actions: [
@@ -431,7 +447,7 @@
                 SpawnWave("push_lily"),
                 SpawnWave("marshal"),
                 PanCamera((x: 31, y: 33)),
-                Scene([14, 15, 16]),
+                Scene([15, 16, 17]),
             ],
             once: true,
         ),
@@ -440,7 +456,7 @@
             condition: WaveEliminated("marshal"),
             actions: [
                 SendWave(wave: "push_lily", to: (x: 40, y: 33), how: Leave),
-                ShowDialogue([17]),
+                ShowDialogue([18]),
             ],
             once: true,
         ),
@@ -450,7 +466,7 @@
             actions: [
                 If(when: All([BuildingAt((x: 14, y: 9)), BuildingAt((x: 25, y: 16)), BuildingAt((x: 13, y: 27))]), then: [CompleteObjective("all_three")]),
                 CompleteObjective("hold_the_ponds"),
-                ShowDialogue([18, 19, 20, 21]),
+                ShowDialogue([19, 20, 21, 22]),
             ],
             once: true,
         ),
@@ -484,13 +500,15 @@
         // 12: a hunch
         (speaker: "Patches", text: "Both ponds, right on time. I'm a spy. I know what a real hunch looks like.", voice_style: Normal),
         (speaker: "Le Chat", text: "I'm filing a positive performance review for everyone. Especially me.", voice_style: AiVoice),
-        // 14: the push
+        // 14: the last ones
+        (speaker: "Felix Nine", text: "I am sending the kitchen staff. That is everybody I have.", voice_style: Normal),
+        // 15: the push
         (speaker: "Le Chat", text: "Uh. Kelpie? All three ponds. At once. In formation. Mice don't DO formation unless--", voice_style: AiVoice),
         (speaker: "Patches", text: "Unless a Warren Marshal leads them. At Lily.", voice_style: Normal),
         (speaker: "Kelpie", text: "North is a feint. Get the Marshal.", voice_style: Normal),
-        // 17: scatter
+        // 18: scatter
         (speaker: "Le Chat", text: "The Marshal is down! They have no idea what to do! I know the feeling!", voice_style: AiVoice),
-        // 18: held
+        // 19: held
         (speaker: "Le Chat", text: "All of them are running! Felix is going to be SO pleased. Well. Felix does not do pleased.", voice_style: AiVoice),
         (speaker: "Felix Nine", text: "Ponds held. Casualties?", voice_style: Normal),
         (speaker: "Kelpie", text: "Patches got scratched.", voice_style: Normal),
