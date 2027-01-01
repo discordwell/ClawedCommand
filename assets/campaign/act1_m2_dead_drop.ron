@@ -97,6 +97,12 @@
             mark: Some(Wave("sentry")),
         ),
         (
+            text: "Mark the mouse tunnel",
+            hint: "Right-click the arrow once the patrol walks away",
+            done: Any([UnitsAt(player: 0, position: (x: 26, y: 26), radius: 1, at_least: 1), HeroAtPos(hero: Kelpie, position: (x: 36, y: 18), radius: 2)]),
+            mark: Some(Pos((x: 26, y: 26))),
+        ),
+        (
             text: "Cross the clearing",
             hint: "Two patrols. The trees on either side hide you",
             done: HeroAtPos(hero: Kelpie, position: (x: 36, y: 19), radius: 2),
@@ -285,10 +291,18 @@
             once: true,
         ),
         (
+            id: "marked",
+            condition: UnitsAt(player: 0, position: (x: 26, y: 26), radius: 1, at_least: 1),
+            actions: [
+                ShowDialogue([6]),
+            ],
+            once: true,
+        ),
+        (
             id: "ghosts",
             condition: HeroAtPos(hero: Kelpie, position: (x: 26, y: 21), radius: 3),
             actions: [
-                ShowDialogue([6, 7, 8, 9]),
+                ShowDialogue([7, 8, 9, 10]),
             ],
             once: true,
         ),
@@ -296,7 +310,7 @@
             id: "alarm",
             condition: Counter(name: "alarms", op: Ge, value: 1),
             actions: [
-                ShowDialogue([10]),
+                ShowDialogue([11]),
             ],
             once: true,
         ),
@@ -315,7 +329,7 @@
                 If(when: Counter(name: "alarms", op: Eq, value: 0), then: [CompleteObjective("no_alarm")]),
                 SpawnWave("post"),
                 PanCamera((x: 45, y: 11)),
-                Scene([11, 12, 13]),
+                Scene([12, 13, 14]),
             ],
             once: true,
         ),
@@ -323,7 +337,7 @@
             id: "seen",
             condition: AfterTrigger(id: "ridge", ticks: 5),
             actions: [
-                ShowDialogue([14]),
+                ShowDialogue([15]),
             ],
             once: true,
         ),
@@ -340,7 +354,7 @@
             condition: AfterTrigger(id: "seen", ticks: 90),
             actions: [
                 SpawnWave("chase_2"),
-                ShowDialogue([15]),
+                ShowDialogue([16]),
             ],
             once: true,
         ),
@@ -349,7 +363,7 @@
             condition: HeroAtPos(hero: Kelpie, position: (x: 8, y: 10), radius: 3),
             actions: [
                 CompleteObjective("get_home"),
-                ShowDialogue([16, 17, 18]),
+                ShowDialogue([17, 18, 19]),
             ],
             once: true,
         ),
@@ -364,22 +378,24 @@
         (speaker: "Patches", text: "You can hear their-- Later. Stay out of the ring. In the trees, hold still.", voice_style: Normal),
         // 5: one alone
         (speaker: "Patches", text: "One sentry, alone, in the only gap. We jump it together. It must not shout.", voice_style: Normal),
-        // 6: ghosts
+        // 6: the dead drop
+        (speaker: "Patches", text: "A tunnel. Fresh. My mark stays here: whatever comes out of it, we will know.", voice_style: Normal),
+        // 7: ghosts
         (speaker: "Claudeus Maximus", text: "--sixteen Swarmers in the clearing, which I am 94% confident in--", voice_style: AiVoice),
         (speaker: "Kelpie", text: "Four. It only says 94% when it makes things up.", voice_style: Normal),
         (speaker: "Patches", text: "You're going to be a problem, aren't you.", voice_style: Normal),
         (speaker: "Kelpie", text: "I prefer 'asset'.", voice_style: Normal),
-        // 10: they shout
+        // 11: they shout
         (speaker: "Patches", text: "They saw us! Take them down, quickly!", voice_style: Normal),
-        // 11: a staging army
+        // 12: a staging army
         (speaker: "Patches", text: "Forty... fifty Swarmers. Drills. That is not a camp.", voice_style: Normal),
         (speaker: "Kelpie", text: "That's an army.", voice_style: Normal),
         (speaker: "Le Chat", text: "Um. One of them is looking at you.", voice_style: AiVoice),
-        // 14: run
+        // 15: run
         (speaker: "Patches", text: "Go. GO!", voice_style: Shout),
-        // 15: like a movie
+        // 16: like a movie
         (speaker: "Le Chat", text: "This is like a movie! I love movies!", voice_style: AiVoice),
-        // 16: home
+        // 17: home
         (speaker: "Kelpie", text: "Hissers! Behind us!", voice_style: Normal),
         (speaker: "Patches", text: "That was too close.", voice_style: Normal),
         (speaker: "Kelpie", text: "That was exactly close enough.", voice_style: Normal),

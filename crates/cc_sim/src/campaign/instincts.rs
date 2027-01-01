@@ -340,7 +340,13 @@ pub fn spread_orders_system(
     targets: Query<(&Position, &Health)>,
 ) {
     let entity = |id: &EntityId| Entity::from_bits(id.0);
-    for order in std::mem::take(&mut queue.commands) {
+    for mut order in std::mem::take(&mut queue.commands) {
+        if let GameCommand::Move { target, .. } | GameCommand::AttackMove { target, .. } =
+            &mut order.command
+        {
+            let walker = FactionId::for_player(order.player_id.unwrap_or(0));
+            *target = open_tile_near(&map.map, *target, walker);
+        }
         let Some(ids) = order.command.unit_ids().cloned() else {
             queue.commands.push(order);
             continue;
@@ -517,6 +523,21 @@ pub fn hero_gets_up_system(
         }
         commands.entity(hero).remove::<(Downed, StatModifiers)>();
     }
+}
+
+/// Where a click on rock or deep water sends somebody: the nearest tile one can
+/// stand on. Without it such a click does nothing at all.
+fn open_tile_near(map: &GameMap, at: GridPos, walker: FactionId) -> GridPos {
+    if map.is_passable_for(at, walker) {
+        return at;
+    }
+    let reach = -5..=5;
+    reach
+        .clone()
+        .flat_map(|dy| reach.clone().map(move |dx| GridPos::new(at.x + dx, at.y + dy)))
+        .filter(|tile| map.is_passable_for(*tile, walker))
+        .min_by_key(|tile| (tile.x - at.x).pow(2) + (tile.y - at.y).pow(2))
+        .unwrap_or(at)
 }
 
 /// `n` tiles one can walk to from `middle`, nearest first. Where there are too

@@ -35,14 +35,17 @@ pub struct Detail {
     /// Seconds of play still to leave out: the first pictures of a map are slow
     /// everywhere.
     settling: f32,
+    long_gaps: u32,
 }
 
 /// Slower than this (milliseconds from picture to picture) is too slow.
 const TOO_SLOW: f32 = 26.0;
 /// How long it has to last, in seconds.
 const PATIENCE: f32 = 3.0;
-/// A gap this long (milliseconds) is a hidden page or a hitch, not a slow card.
+/// A gap this long (milliseconds) is a hidden page or a hitch, not a slow card...
 const INTERRUPTION: f32 = 1500.0;
+/// ...unless so many follow one another.
+const LONG_GAPS: u32 = 3;
 
 impl Detail {
     pub fn from_choice(choice: Option<&str>) -> Self {
@@ -51,7 +54,7 @@ impl Detail {
             Some("no" | "0") => (Level::Full, false),
             Some(_) => (Level::Plain, true),
         };
-        Self { level, watching, gaps: Vec::new(), settling: PATIENCE }
+        Self { level, watching, gaps: Vec::new(), settling: PATIENCE, long_gaps: 0 }
     }
 
     /// For the shaders: 1 for a plain drawing, 0 for a full one.
@@ -70,8 +73,10 @@ impl Detail {
     fn too_slow(&mut self, gap: f32) -> bool {
         if gap > INTERRUPTION {
             self.settle();
-            return false;
+            self.long_gaps += 1;
+            return self.long_gaps >= LONG_GAPS;
         }
+        self.long_gaps = 0;
         if self.settling > 0.0 {
             self.settling -= gap / 1000.0;
             return false;
@@ -118,6 +123,7 @@ pub fn watch_speed(
         info!("Pictures come too slowly: the map is drawn {level:?} from here on");
         detail.level = level;
         detail.settle();
+        detail.long_gaps = 0;
     }
 }
 
@@ -181,5 +187,12 @@ mod tests {
         }
         assert!(!detail.too_slow(60_000.0), "the page was hidden");
         assert!(!play(&mut detail, 16.7, 10.0));
+    }
+
+    #[test]
+    fn pictures_that_take_seconds_each_are_slowness() {
+        // Regression: every one of them passed for a hidden page, so a computer
+        // that draws without a graphics card kept the richest drawing.
+        assert!(play(&mut Detail::from_choice(None), 2000.0, 20.0));
     }
 }

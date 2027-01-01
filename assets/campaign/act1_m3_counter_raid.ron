@@ -188,7 +188,6 @@
                 (kind: Swarmer, position: (x: 43, y: 16), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 16), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 17), player_id: 1),
-                (kind: Swarmer, position: (x: 43, y: 17), player_id: 1),
             ],
             ai_behavior: Hunt,
         ),
@@ -199,7 +198,6 @@
                 (kind: Swarmer, position: (x: 43, y: 16), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 16), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 17), player_id: 1),
-                (kind: Swarmer, position: (x: 43, y: 17), player_id: 1),
             ],
             ai_behavior: Hunt,
         ),
@@ -210,7 +208,6 @@
                 (kind: Swarmer, position: (x: 43, y: 16), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 16), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 17), player_id: 1),
-                (kind: Swarmer, position: (x: 43, y: 17), player_id: 1),
             ],
             ai_behavior: Hunt,
         ),
@@ -221,7 +218,6 @@
                 (kind: Swarmer, position: (x: 43, y: 16), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 16), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 17), player_id: 1),
-                (kind: Swarmer, position: (x: 43, y: 17), player_id: 1),
             ],
             ai_behavior: Hunt,
         ),
@@ -232,7 +228,6 @@
                 (kind: Swarmer, position: (x: 43, y: 25), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 25), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 26), player_id: 1),
-                (kind: Swarmer, position: (x: 43, y: 26), player_id: 1),
             ],
             ai_behavior: Hunt,
         ),
@@ -243,7 +238,6 @@
                 (kind: Swarmer, position: (x: 43, y: 25), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 25), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 26), player_id: 1),
-                (kind: Swarmer, position: (x: 43, y: 26), player_id: 1),
             ],
             ai_behavior: Hunt,
         ),
@@ -254,7 +248,6 @@
                 (kind: Swarmer, position: (x: 43, y: 25), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 25), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 26), player_id: 1),
-                (kind: Swarmer, position: (x: 43, y: 26), player_id: 1),
             ],
             ai_behavior: Hunt,
         ),
@@ -265,7 +258,6 @@
                 (kind: Swarmer, position: (x: 43, y: 25), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 25), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 26), player_id: 1),
-                (kind: Swarmer, position: (x: 43, y: 26), player_id: 1),
             ],
             ai_behavior: Hunt,
         ),
@@ -326,7 +318,7 @@
         ),
         (
             id: "pour_1_1",
-            condition: All([AfterTrigger(id: "into_the_camp", ticks: 60), BuildingAt((x: 42, y: 15))]),
+            condition: All([AfterTrigger(id: "into_the_camp", ticks: 90), BuildingAt((x: 42, y: 15))]),
             actions: [
                 SpawnWave("tunnel_1_1"),
             ],
@@ -334,7 +326,7 @@
         ),
         (
             id: "pour_1_2",
-            condition: All([AfterTrigger(id: "into_the_camp", ticks: 190), BuildingAt((x: 42, y: 15))]),
+            condition: All([AfterTrigger(id: "into_the_camp", ticks: 270), BuildingAt((x: 42, y: 15))]),
             actions: [
                 SpawnWave("tunnel_1_2"),
             ],
@@ -342,7 +334,7 @@
         ),
         (
             id: "pour_1_3",
-            condition: All([AfterTrigger(id: "into_the_camp", ticks: 320), BuildingAt((x: 42, y: 15))]),
+            condition: All([AfterTrigger(id: "into_the_camp", ticks: 450), BuildingAt((x: 42, y: 15))]),
             actions: [
                 SpawnWave("tunnel_1_3"),
             ],
@@ -350,7 +342,7 @@
         ),
         (
             id: "pour_1_4",
-            condition: All([AfterTrigger(id: "into_the_camp", ticks: 450), BuildingAt((x: 42, y: 15))]),
+            condition: All([AfterTrigger(id: "into_the_camp", ticks: 630), BuildingAt((x: 42, y: 15))]),
             actions: [
                 SpawnWave("tunnel_1_4"),
             ],
@@ -358,7 +350,7 @@
         ),
         (
             id: "pour_2_1",
-            condition: All([AfterTrigger(id: "into_the_camp", ticks: 130), BuildingAt((x: 42, y: 26))]),
+            condition: All([AfterTrigger(id: "into_the_camp", ticks: 180), BuildingAt((x: 42, y: 26))]),
             actions: [
                 SpawnWave("tunnel_2_1"),
             ],
@@ -366,7 +358,7 @@
         ),
         (
             id: "pour_2_2",
-            condition: All([AfterTrigger(id: "into_the_camp", ticks: 260), BuildingAt((x: 42, y: 26))]),
+            condition: All([AfterTrigger(id: "into_the_camp", ticks: 360), BuildingAt((x: 42, y: 26))]),
             actions: [
                 SpawnWave("tunnel_2_2"),
             ],
@@ -374,7 +366,7 @@
         ),
         (
             id: "pour_2_3",
-            condition: All([AfterTrigger(id: "into_the_camp", ticks: 390), BuildingAt((x: 42, y: 26))]),
+            condition: All([AfterTrigger(id: "into_the_camp", ticks: 540), BuildingAt((x: 42, y: 26))]),
             actions: [
                 SpawnWave("tunnel_2_3"),
             ],
@@ -382,7 +374,7 @@
         ),
         (
             id: "pour_2_4",
-            condition: All([AfterTrigger(id: "into_the_camp", ticks: 520), BuildingAt((x: 42, y: 26))]),
+            condition: All([AfterTrigger(id: "into_the_camp", ticks: 720), BuildingAt((x: 42, y: 26))]),
             actions: [
                 SpawnWave("tunnel_2_4"),
             ],
@@ -409,7 +401,7 @@
         // The first time Kelpie does it on purpose. There is nothing else to pick, and that is the point.
         (
             id: "lie",
-            condition: AfterTrigger(id: "behind_us", ticks: 2),
+            condition: AfterTrigger(id: "behind_us", ticks: 8),
             actions: [
                 Choice(id: "m3", prompt: "Claudeus Maximus listens to anything that sounds like Claudeus Maximus.", options: [(id: "lie", label: "\"Revised topology. Open ground at zero-seven-zero.\"")]),
             ],
@@ -434,7 +426,7 @@
         ),
         (
             id: "felix",
-            condition: Any([WaveEliminated("flank"), AfterTrigger(id: "canyon", ticks: 300)]),
+            condition: Any([WaveEliminated("flank"), AfterTrigger(id: "canyon", ticks: 300), All([AfterTrigger(id: "into_the_camp", ticks: 150), UnitsAlive(player: 0, op: Lt, value: 8)])]),
             actions: [
                 SpawnWave("felix"),
                 ShowDialogue([15]),

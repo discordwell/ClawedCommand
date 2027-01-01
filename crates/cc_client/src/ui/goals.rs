@@ -19,7 +19,7 @@ use cc_core::mission::{GuideMark, MissionDefinition, ObjectiveCondition, Trigger
 use cc_core::mutator::is_dream_mission;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::campaign::wave_spawner::WaveTracker;
-use cc_sim::resources::{MapResource, SimClock};
+use cc_sim::resources::{MapResource, PlayerResources, SimClock};
 
 use super::kit;
 use super::unit_panel::PanelBody;
@@ -126,7 +126,12 @@ pub fn spawn_goals(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
                 ),
                 (
                     GoalHintRow,
-                    Node { column_gap: Val::Px(8.0), align_items: AlignItems::Center, ..default() },
+                    Node {
+                        column_gap: Val::Px(8.0),
+                        align_items: AlignItems::Center,
+                        max_width: Val::Percent(100.0),
+                        ..default()
+                    },
                     children![
                         (
                             HintMouse,
@@ -435,17 +440,21 @@ pub fn point_the_arrow(
     let most = Vec2::new(size.x - EDGE, floor - EDGE).max(least);
     let on_screen = at.cmpge(least).all() && at.cmple(most).all();
     let bob = (time.elapsed_secs() * 5.0).sin() * 5.0;
+    // Out of view: where the straight way there leaves the window.
+    let (center, half) = ((least + most) / 2.0, (most - least) / 2.0);
+    let way = at - center;
+    let share = (half / way.abs().max(Vec2::splat(0.01))).min_element();
+    let edge = center + way * share;
     goal.off_screen = !on_screen;
     if !on_screen {
-        goal.tip = Some(at.clamp(least, most));
+        goal.tip = Some(edge);
     }
     let (tip, rotation) = if on_screen {
         (at - Vec2::new(0.0, 40.0 * scale.0 - bob), Rot2::IDENTITY)
     } else {
-        let held = at.clamp(least, most);
-        let way = (at - held).normalize_or(Vec2::Y);
+        let way = way.normalize_or(Vec2::Y);
         // The picture points down.
-        (held + way * bob, Rot2::radians(way.y.atan2(way.x) - std::f32::consts::FRAC_PI_2))
+        (edge + way * bob, Rot2::radians(way.y.atan2(way.x) - std::f32::consts::FRAC_PI_2))
     };
     let corner = tip / scale.0 - Vec2::splat(22.0);
     node.left = Val::Px(corner.x);
@@ -457,6 +466,7 @@ pub fn point_the_arrow(
 pub fn hide_idle_resource_bar(
     campaign: Res<CampaignState>,
     explore: Option<Res<ExploreState>>,
+    purses: Res<PlayerResources>,
     mut bar: Query<&mut Visibility, With<super::resource_bar::ResourceBarRoot>>,
 ) {
     if explore.is_some_and(|e| e.is_scene) {
@@ -467,8 +477,10 @@ pub fn hide_idle_resource_bar(
             b.player_id == LOCAL_PLAYER && !building_stats(b.kind).can_produce.is_empty()
         })
     });
+    let purse = purses.players.get(LOCAL_PLAYER as usize);
+    let owns = purse.is_some_and(|p| p.food + p.gpu_cores + p.nfts + p.supply_cap > 0);
     for mut vis in bar.iter_mut() {
-        kit::show(&mut vis, shop);
+        kit::show(&mut vis, shop && owns);
     }
 }
 
