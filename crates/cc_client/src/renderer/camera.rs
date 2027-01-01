@@ -1,6 +1,8 @@
 use bevy::prelude::*;
 
 use cc_core::components::{Building, Owner, Producer, Selected};
+use cc_core::coords::{TILE_HALF_HEIGHT, TILE_HALF_WIDTH};
+use cc_sim::resources::MapResource;
 
 use crate::LOCAL_PLAYER;
 use crate::input::InputMode;
@@ -21,6 +23,7 @@ pub fn camera_system(
     mut camera: Single<(&mut Transform, &mut Projection), With<Camera2d>>,
     input_mode: Res<InputMode>,
     selected_producers: Query<&Owner, (With<Building>, With<Producer>, With<Selected>)>,
+    map: Option<Res<MapResource>>,
 ) {
     // Block camera pan/zoom during prompt overlay
     if *input_mode == InputMode::Prompt {
@@ -33,7 +36,8 @@ pub fn camera_system(
     let Projection::Orthographic(ref mut ortho) = **projection else {
         return;
     };
-    let dt = time.delta_secs();
+    // One slow picture is no reason to fly across the map.
+    let dt = time.delta_secs().min(0.1);
 
     // W doubles as the train-slot-1 hotkey while a local producer building is
     // selected (input/keyboard.rs), and S doubles as the ServerRack sub-key
@@ -108,6 +112,20 @@ pub fn camera_system(
             transform.translation.y += delta.y;
         }
     }
+
+    if let Some(map) = map {
+        let on_map = keep_on_map(transform.translation.truncate(), map.map.width, map.map.height);
+        transform.translation.x = on_map.x;
+        transform.translation.y = on_map.y;
+    }
+}
+
+/// The nearest point to `eye` that lies over the map.
+fn keep_on_map(eye: Vec2, width: u32, height: u32) -> Vec2 {
+    let (across, down) = (eye.x / TILE_HALF_WIDTH, -eye.y / TILE_HALF_HEIGHT);
+    let x = ((down + across) / 2.0).clamp(0.0, width as f32 - 1.0);
+    let y = ((down - across) / 2.0).clamp(0.0, height as f32 - 1.0);
+    Vec2::new((x - y) * TILE_HALF_WIDTH, -(x + y) * TILE_HALF_HEIGHT)
 }
 
 /// Unnormalized WASD/arrow pan direction. `suppress_w`/`suppress_s` drop the

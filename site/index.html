@@ -157,6 +157,17 @@ a { color: var(--accent); text-decoration: none; }
   pointer-events: none;
 }
 
+.hero-name {
+  font-family: var(--display);
+  font-weight: 900;
+  font-size: clamp(1.1rem, 3vw, 1.8rem);
+  letter-spacing: 0.18em;
+  color: var(--text);
+  margin-bottom: min(24px, 2vh);
+  position: relative;
+  z-index: 1;
+}
+
 .hero-typing {
   font-size: 0.9rem;
   color: var(--accent);
@@ -508,39 +519,26 @@ a { color: var(--accent); text-decoration: none; }
   line-height: 1.6;
 }
 
-.screenshot-frame {
-  border: 1px solid rgba(66, 165, 245, 0.15);
-  overflow: hidden;
-  position: relative;
-  max-width: 800px;
+#game { padding: 40px 24px 20px; }
+
+.shots {
+  max-width: 1200px;
   margin: 0 auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
 }
-.screenshot-frame::before {
-  content: '> battlefield_feed --live';
-  display: block;
-  background: rgba(26, 31, 46, 0.9);
-  font-size: 0.7rem;
-  color: var(--accent);
-  padding: 8px 16px;
-  border-bottom: 1px solid rgba(66, 165, 245, 0.15);
-  letter-spacing: 0.1em;
+.shots figure:first-child { grid-column: 1 / -1; }
+
+.screenshot-frame {
+  border: 1px solid rgba(66, 165, 245, 0.25);
+  background: rgba(26, 31, 46, 0.6);
 }
-.screenshot-frame img {
-  width: 100%;
-  height: auto;
-  image-rendering: auto;
-}
-.screenshot-placeholder {
-  height: 280px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-dim);
-  font-size: 0.85rem;
-  background: repeating-linear-gradient(
-    0deg, transparent, transparent 2px,
-    rgba(66,165,245,0.02) 2px, rgba(66,165,245,0.02) 4px
-  );
+.screenshot-frame img { display: block; width: 100%; height: auto; }
+.screenshot-frame figcaption {
+  padding: 10px 16px;
+  font-size: 0.95rem;
+  color: var(--text);
 }
 
 /* ==========================================
@@ -769,6 +767,7 @@ footer .end-tx {
   .lore-sprites { flex-direction: row; flex-wrap: wrap; justify-content: center; }
   .lore-sprites img { width: 72px; height: 72px; }
   .pitch-points { grid-template-columns: 1fr; gap: 32px; }
+  .shots { grid-template-columns: 1fr; }
 }
 
 @media (max-height: 800px) {
@@ -807,6 +806,7 @@ footer .end-tx {
 
 <!-- ===== HERO ===== -->
 <section id="hero">
+  <h1 class="hero-name">CLAWED COMMAND</h1>
   <div class="hero-typing" aria-label="Terminal">
     <span class="line" id="line1">&gt; SIGNAL DETECTED...</span>
     <span class="line" id="line2">&gt; DECRYPTING...</span>
@@ -822,9 +822,27 @@ footer .end-tx {
   <div class="hero-punchline glitch">It said yes.</div>
 
   <a href="play/" class="play-btn">PLAY</a>
-  <div class="play-note">In the browser. Free. Best with a mouse.</div>
+  <div class="play-note">A strategy game. In the browser. Free. Best with a mouse.</div>
 
   <div class="scroll-hint" aria-hidden="true">&#x25BE;</div>
+</section>
+
+<!-- ===== THE GAME ===== -->
+<section id="game">
+  <div class="shots reveal">
+    <figure class="screenshot-frame">
+      <img src="assets/screenshots/pond.jpg" alt="Cats and an otter hold a pond against mice" width="1280" height="720" loading="lazy">
+      <figcaption>Give orders with the mouse. Or in your own words.</figcaption>
+    </figure>
+    <figure class="screenshot-frame">
+      <img src="assets/screenshots/posts.jpg" alt="Badgers between five listening posts" width="1280" height="720" loading="lazy">
+      <figcaption>Every mission is another problem.</figcaption>
+    </figure>
+    <figure class="screenshot-frame">
+      <img src="assets/screenshots/base.jpg" alt="A base of cats beside a river" width="1280" height="720" loading="lazy">
+      <figcaption>Or build a base and fight any of five armies.</figcaption>
+    </figure>
+  </div>
 </section>
 
 <!-- ===== LORE ===== -->
@@ -969,12 +987,6 @@ footer .end-tx {
         <div class="pp-text">Elevation. Cover. Movement costs. The map is a weapon. Use it.</div>
       </div>
     </div>
-
-    <div class="screenshot-frame">
-      <div class="screenshot-placeholder" id="screenshot-slot">
-        &gt; AWAITING BATTLEFIELD TELEMETRY...
-      </div>
-    </div>
   </div>
 </section>
 
@@ -1059,15 +1071,6 @@ footer .end-tx {
   el.textContent = h;
 })();
 
-/* Screenshot swap */
-(function() {
-  var slot = document.getElementById('screenshot-slot');
-  if (!slot) return;
-  var img = new Image();
-  img.src = 'assets/screenshots/gameplay.png';
-  img.alt = 'Gameplay';
-  img.onload = function() { slot.replaceWith(img); };
-})();
 </script>
 
 </body>

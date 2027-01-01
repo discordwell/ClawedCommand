@@ -71,6 +71,11 @@ struct Ping {
 }
 
 impl MinimapPings {
+    /// Where the player's own are being hit, the latest first.
+    pub fn alarms(&self) -> impl Iterator<Item = WorldPos> + '_ {
+        self.0.iter().rev().filter(|p| p.colour == ALARM).map(|p| p.at)
+    }
+
     pub fn add(&mut self, at: WorldPos, colour: [u8; 3]) {
         self.0.push(Ping { at, colour, age: 0.0 });
     }

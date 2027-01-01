@@ -1,0 +1,120 @@
+//! Says what of the player's is hit out of view, over the small map. A click
+//! goes there.
+
+use bevy::prelude::*;
+
+use cc_core::components::{Building, Dead, Owner, Position, UnitType};
+use cc_core::coords::WorldPos;
+use cc_sim::campaign::state::CampaignState;
+use cc_sim::resources::MapResource;
+
+use super::kit;
+use crate::LOCAL_PLAYER;
+use crate::explore::ExploreState;
+use crate::renderer::ground::relief::on_ground;
+use crate::renderer::minimap::MinimapPings;
+use crate::who::Who;
+
+/// Stays so long after the last hit.
+const STAYS_SECS: f32 = 5.0;
+/// A named place answers for what is hit this near to it, in tiles.
+const PLACE_REACH: f32 = 6.0;
+
+#[derive(Component)]
+pub struct Notice;
+
+#[derive(Component)]
+pub struct NoticeText;
+
+/// Where it happens and how long it is still told.
+#[derive(Default)]
+pub struct Alarm {
+    at: Option<WorldPos>,
+    left: f32,
+}
+
+pub fn spawn_notice(mut commands: Commands) {
+    commands.spawn((
+        Notice,
+        Button,
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Px(12.0),
+            padding: UiRect::axes(Val::Px(12.0), Val::Px(7.0)),
+            border: UiRect::left(Val::Px(4.0)),
+            border_radius: BorderRadius::all(Val::Px(6.0)),
+            ..default()
+        },
+        BackgroundColor(kit::PANEL),
+        BorderColor::all(kit::RED),
+        Visibility::Hidden,
+        ZIndex(44),
+        children![(NoticeText, kit::label("", 15.0, kit::RED))],
+    ));
+}
+
+fn tiles_apart(a: WorldPos, b: WorldPos) -> f32 {
+    (a.x - b.x).to_num::<f32>().hypot((a.y - b.y).to_num::<f32>())
+}
+
+pub fn tell_of_attacks(
+    time: Res<Time<Real>>,
+    pings: Option<Res<MinimapPings>>,
+    campaign: Res<CampaignState>,
+    explore: Option<Res<ExploreState>>,
+    map: Res<MapResource>,
+    window: Single<&Window>,
+    narrow: Res<kit::Narrow>,
+    buildings: Query<(&Position, &Owner, &Building), Without<Dead>>,
+    units: Query<(&Position, &Owner, &UnitType), Without<Dead>>,
+    mut camera: Single<(&mut Transform, &Projection), With<Camera2d>>,
+    mut notice: Single<(&mut Node, &mut Visibility, Ref<Interaction>), With<Notice>>,
+    mut text: Single<&mut Text, With<NoticeText>>,
+    mut alarm: Local<Alarm>,
+) {
+    let (ref mut eye, projection) = *camera;
+    let Projection::Orthographic(lens) = projection else {
+        return;
+    };
+    let half = Vec2::new(window.width(), window.height()) * lens.scale * 0.45;
+    let here = eye.translation.truncate();
+    let out_of_view = |at: WorldPos| (on_ground(&map.map, at) - here).abs().cmpgt(half).any();
+    let scene = explore.is_some_and(|e| e.is_scene);
+
+    alarm.left -= time.delta_secs();
+    let hit = pings.iter().flat_map(|p| p.alarms()).find(|at| out_of_view(*at));
+    if let Some(at) = hit.filter(|_| !scene) {
+        *alarm = Alarm { at: Some(at), left: STAYS_SECS };
+        let places = campaign.current_mission.iter().flat_map(|m| &m.places);
+        let place = places
+            .map(|p| (tiles_apart(WorldPos::from_grid(p.at), at), p.name.clone()))
+            .filter(|(far, _)| *far < PLACE_REACH)
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        let near = |p: &Position, o: &Owner| {
+            (o.player_id == LOCAL_PLAYER).then(|| tiles_apart(p.world, at)).filter(|far| *far < 3.0)
+        };
+        let house = buildings
+            .iter()
+            .filter_map(|(p, o, b)| Some((near(p, o)?, b.kind.display_name().to_string())))
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        let unit = units
+            .iter()
+            .filter_map(|(p, o, u)| Some((near(p, o)?, Who::Kind(u.kind).name().to_string())))
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((_, name)) = place.or(house).or(unit) {
+            kit::put(&mut text, &format!("{name} under attack!"));
+        }
+    }
+
+    let (node, vis, touch) = &mut *notice;
+    let told = alarm.at.filter(|at| alarm.left > 0.0 && !scene && out_of_view(*at));
+    kit::show(vis, told.is_some());
+    let bottom = Val::Px(if narrow.0 { 240.0 } else { 192.0 });
+    if node.bottom != bottom {
+        node.bottom = bottom;
+    }
+    if let Some(at) = told.filter(|_| touch.is_changed() && **touch == Interaction::Pressed) {
+        eye.translation = on_ground(&map.map, at).extend(eye.translation.z);
+        alarm.left = 0.0;
+    }
+}

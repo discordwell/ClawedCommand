@@ -542,6 +542,12 @@ impl Reader<'_> {
                     };
                 }
             }
+            // "Hurry back and defend the pond" is one way, not home first.
+            let onward = matches!(clause.act, Act::Guard(_) | Act::Take(_) | Act::Go(Some(_)));
+            if onward && same_people && matches!(clauses.last(), Some(Clause { act: Act::Retreat, .. })) {
+                clauses.pop();
+                clause.after = false;
+            }
             clauses.push(clause);
         }
         Ok(clauses)
@@ -1217,7 +1223,15 @@ impl Reader<'_> {
                 });
                 if let Some(at) = foe {
                     let phrase = rest.remove(at);
-                    Act::Attack(self.target(&phrase).ok_or(Said::Lost { word: None })?)
+                    let target = self.target(&phrase).ok_or(Said::Lost { word: None })?;
+                    let crowd = matches!(target.prey, Prey::Any | Prey::Animal(_) | Prey::Kind(_));
+                    // "Attack the mice at the lily pond": there, not the
+                    // nearest mouse somewhere else.
+                    match spot(self, rest) {
+                        Some(Spot::Place { word: PlaceWord::Here, .. }) => Act::Attack(target),
+                        Some(place @ (Spot::Named(_) | Spot::Place { .. })) if crowd => Act::Take(place),
+                        _ => Act::Attack(target),
+                    }
                 } else if let Some(place) = spot(self, rest) {
                     match place {
                         Spot::Ahead => Act::Attack(ANY),
