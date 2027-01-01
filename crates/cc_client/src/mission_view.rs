@@ -5,6 +5,7 @@ use bevy::prelude::*;
 
 use cc_core::components::{Dead, HeroIdentity, MoveTarget, Owner, Position, Selected, UnitType};
 use cc_core::coords::{TILE_HALF_HEIGHT, TILE_HALF_WIDTH, WorldPos, depth_z};
+use cc_core::math::Fixed;
 use cc_core::mission::FocusTarget;
 use cc_sim::campaign::instincts::{ALARM_TICKS, Lookout};
 use cc_sim::campaign::state::{CampaignPhase, CampaignState, Talk};
@@ -69,7 +70,7 @@ const LEAST_SECS: f32 = 2.2;
 const GLIDE: f32 = 4.5;
 
 /// Kelpie is part of what is shown, in squared tiles.
-const HERO_THERE: f32 = 25.0;
+const HERO_THERE: Fixed = Fixed::const_from_int(25);
 
 #[derive(Default)]
 pub enum Glance {
