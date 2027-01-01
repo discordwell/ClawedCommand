@@ -137,7 +137,7 @@
     ],
     birds_fly: true,
     raises_for_me: Some(KingRingtail),
-    raises_at_most: 5,
+    raises_at_most: 8,
     guide: [
         (
             text: "Hold the gap while Zip clears the road",
@@ -601,6 +601,21 @@
             condition: AfterTrigger(id: "stand", ticks: 1050),
             actions: [
                 ShowDialogue([20]),
+            ],
+            once: true,
+        ),
+        (
+            id: "king_down",
+            condition: All([TriggerFired("stand"), HeroHpBelow(hero: KingRingtail, percentage: 2), Not(UnitsAt(player: 0, position: (x: 20, y: 70), radius: 14, at_least: 2))]),
+            actions: [
+            ],
+            once: true,
+        ),
+        (
+            id: "bridge_lost",
+            condition: All([AfterTrigger(id: "king_down", ticks: 50), Not(TriggerFired("held")), HeroHpBelow(hero: KingRingtail, percentage: 2), Not(UnitsAt(player: 0, position: (x: 20, y: 70), radius: 14, at_least: 2))]),
+            actions: [
+                EndMission(result: Failure, reason: "They are over the bridge"),
             ],
             once: true,
         ),
