@@ -91,7 +91,9 @@ impl Plugin for RenderPlugin {
             .add_systems(
                 Update,
                 (
-                    buildings::raise_construction.after(buildings::spawn_building_visuals),
+                    (buildings::collapse, buildings::raise_construction)
+                        .chain()
+                        .after(buildings::spawn_building_visuals),
                     buildings::update_building_damage_tint,
                 ),
             )

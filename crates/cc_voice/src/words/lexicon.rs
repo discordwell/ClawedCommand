@@ -205,7 +205,7 @@ const VERBS: Rows<Verb> = &[
         "conquer", "murder them", "sic em", "sic", "murder", "deal with", "attack move",
         "all out attack", "neutralize", "snipe", "crush", "whack", "go get", "fight back",
         "bring down", "clear", "clear out", "teach a lesson", "push into", "roast", "ruin their day",
-        "burn", "burn down", "torch", "toast", "fry", "grill", "zap", "tase", "blast", "bash", "thump", "clobber",
+        "shell", "bombard", "burn", "burn down", "torch", "toast", "fry", "grill", "zap", "tase", "blast", "bash", "thump", "clobber",
         "pummel", "squash", "squish", "scare off", "drive off", "drive away", "chase off", "chase away", "swat",
     ]),
     (Verb::Go, &[

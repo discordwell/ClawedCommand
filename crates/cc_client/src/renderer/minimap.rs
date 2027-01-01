@@ -375,7 +375,7 @@ pub fn update_minimap(
     changes: Res<GroundChanges>,
     mut images: ResMut<Assets<Image>>,
     units: Query<(&Position, &Owner, Has<Unproven>, Has<Proven>), (With<UnitType>, Without<Dead>)>,
-    buildings: Query<(&Position, &Owner), With<Building>>,
+    buildings: Query<(&Position, &Owner), (With<Building>, Without<Dead>)>,
     deposits: Query<&Position, With<ResourceDeposit>>,
     node: Query<&Visibility, With<MinimapNode>>,
 ) {
