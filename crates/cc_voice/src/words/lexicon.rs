@@ -284,7 +284,7 @@ const VERBS: Rows<Verb> = &[
     (Verb::Gather, &[
         "gather", "harvest", "mine", "collect", "farm", "fish", "get food", "get gpu", "forage", "work",
         "get to work", "go to work", "get resources", "make money", "get some food", "gather food", "bring food",
-        "get more food", "scrounge", "chop", "pick up", "clean up", "tidy up", "fetch", "remove", "steal",
+        "get more food", "get fish", "get the fish", "catch fish", "get chips", "dig", "dig up", "dig out", "scrounge", "chop", "pick up", "clean up", "tidy up", "fetch", "remove", "steal",
     ]),
     (Verb::Build, &["build", "construct", "set up", "erect", "make a building", "rebuild", "put up", "build up", "throw up", "put together", "slap together", "put down", "raise"]),
     (Verb::Train, &[
@@ -377,7 +377,7 @@ const QUALITIES: Rows<Quality> = &[
         "weakened", "badly hurt", "in pain", "sick",
     ]),
     (Quality::Healthy, &["healthy", "fresh", "unhurt", "at full health", "uninjured", "full health"]),
-    (Quality::Idle, &[
+    (Quality::Idle, &["who isnt fighting", "who is not fighting", "who arent fighting", "not fighting", "who does nothing", 
         "idle", "lazy", "bored", "unemployed", "doing nothing", "free", "standing around", "waiting", "not busy",
         "inactive", "sleeping", "asleep",
     ]),
