@@ -1,7 +1,7 @@
 use crate::coords::GridPos;
 use crate::math::Fixed;
 use crate::terrain::{
-    FLAG_TEMP_BLOCKED, FLAG_WATER_CONVERTED, FactionId, TerrainType, is_passable_for_faction,
+    FLAG_TEMP_BLOCKED, FLAG_WADED, FLAG_WATER_CONVERTED, FactionId, TerrainType, is_passable_for_faction,
 };
 
 /// Per-tile data.
@@ -9,7 +9,7 @@ use crate::terrain::{
 pub struct TileData {
     pub terrain: TerrainType,
     pub elevation: u8,     // 0-2 height levels
-    pub dynamic_flags: u8, // Bit 0 = temp blocked, Bit 1 = water converted
+    pub dynamic_flags: u8, // The FLAG_ constants of `terrain`
 }
 
 impl Default for TileData {
@@ -27,6 +27,8 @@ impl TileData {
     pub fn effective_terrain(&self) -> TerrainType {
         if self.dynamic_flags & FLAG_WATER_CONVERTED != 0 {
             TerrainType::Water
+        } else if self.dynamic_flags & FLAG_WADED != 0 && self.terrain != TerrainType::Water {
+            TerrainType::Shallows
         } else {
             self.terrain
         }

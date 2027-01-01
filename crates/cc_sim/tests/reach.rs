@@ -114,3 +114,38 @@ fn nobody_is_stuck_on_the_corner_of_a_rock() {
     let at = app.world().get::<Position>(gun).expect("the Cragback").world.to_grid();
     assert_eq!(at, GridPos::new(8, 4));
 }
+
+/// Somebody who was pushed to the edge of a tile could not be hit any more: who
+/// came for them stopped in the middle of it, just too far away.
+#[test]
+fn who_stands_at_the_edge_of_a_tile_is_hit_as_well() {
+    let mut app = field(
+        false,
+        "(kind: Gulper, position: (x: 9, y: 4), player_id: 0)",
+        "",
+        r#"(wave_id: "gun", trigger: Immediate, ai_behavior: Defend,
+            units: [(kind: Cragback, position: (x: 12, y: 4), player_id: 1)])"#,
+    );
+    let gun = app
+        .world_mut()
+        .query_filtered::<(Entity, &Owner), With<UnitType>>()
+        .iter(app.world())
+        .find(|(_, owner)| owner.player_id == 1)
+        .expect("the Cragback")
+        .0;
+    let edge = cc_core::math::Fixed::from_num(0.9);
+    let mut at = app.world_mut().get_mut::<Position>(gun).expect("a place");
+    at.world.x += edge;
+    at.world.y += edge;
+    let gulper = mine(&mut app).iter().find(|(_, at)| at.x == 9).expect("the Gulper").0;
+    app.world_mut().resource_mut::<CommandQueue>().push_for_player(
+        0,
+        GameCommand::Attack { unit_ids: vec![EntityId::from_entity(gulper)], target: EntityId::from_entity(gun) },
+    );
+    let health = |app: &App| app.world().get::<cc_core::components::Health>(gun).map(|h| h.current);
+    let before = health(&app);
+    for _ in 0..120 {
+        step(&mut app);
+    }
+    assert!(health(&app) < before, "the Cragback has not lost a hair");
+}

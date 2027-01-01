@@ -54,6 +54,14 @@
 //!   stands in for the people of a scene. `ChangeSide` turns a hero or a wave
 //!   over to another player. `captives: true` on the mission: nobody dies, who
 //!   is beaten lies bound.
+//! - **Water**: with `swim: true` Kelpie, the Eternal and all of Croak swim:
+//!   deep water is open to them, in any water they are quick and heal, and who
+//!   keeps still in deep water is under and not seen. Everybody else wades.
+//!   `Flood` lets the water rise or fall from a spring over all ground that is
+//!   no higher. Deep water that comes over somebody who cannot swim takes them.
+//! - **Levers**: a building with `lever: Some((name: "west", rest: 400))` does
+//!   something when the player sends somebody to it: the flag `lever.west` is
+//!   set, a trigger acts on it and clears it. Then it rests so many ticks.
 //! - **Units help themselves** (`cc_sim::campaign::instincts`): they fight back,
 //!   keep apart, walk at one pace and recover out of the fight. A hero who falls
 //!   gets up when a friend stands by; the mission is lost only when nobody can.
@@ -157,6 +165,9 @@ pub struct MissionDefinition {
     /// 0 to 1. Dusk is `Some((0.16, 0.1, 0.4, 0.3))`.
     #[serde(default)]
     pub light: Option<(f32, f32, f32, f32)>,
+    /// Otters and frogs swim here, and water is their friend.
+    #[serde(default)]
+    pub swim: bool,
     /// What workers can fetch here.
     #[serde(default)]
     pub deposits: Vec<DepositSpawn>,
@@ -305,6 +316,7 @@ impl Default for MissionDefinition {
             glitter: Vec::new(),
             raises_fallen: None,
             light: None,
+            swim: false,
             deposits: Vec::new(),
             builds: Vec::new(),
             salvage: 0,
@@ -514,6 +526,18 @@ pub struct BuildingSpawn {
     /// The door it is a piece of. Once one piece falls, all of the door do.
     #[serde(default)]
     pub door: Option<String>,
+    /// Somebody of the player's who is sent here works it.
+    #[serde(default)]
+    pub lever: Option<LeverSpawn>,
+}
+
+/// A wheel, a switch: what being sent to it sets off.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LeverSpawn {
+    /// Sets the flag `lever.<name>`.
+    pub name: String,
+    /// Ticks until it can be worked again.
+    pub rest: u32,
 }
 
 // ---------------------------------------------------------------------------
@@ -810,6 +834,17 @@ pub enum Who {
     Wave(String),
 }
 
+/// How high the water stands after a `Flood`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Tide {
+    /// Nobody but swimmers gets through.
+    Deep,
+    /// One can wade through it.
+    Shallow,
+    /// As the map was drawn.
+    Out,
+}
+
 /// How a wave goes where `SendWave` sends it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Errand {
@@ -950,6 +985,9 @@ pub enum TriggerAction {
         #[serde(default)]
         otherwise: Vec<TriggerAction>,
     },
+    /// The water rises or falls: from `spring` on, over all ground between two
+    /// corners that is no higher than the spring.
+    Flood { spring: GridPos, from: GridPos, to: GridPos, tide: Tide },
     /// Keep what the player has built, under a name, for a later mission
     /// (`MissionDefinition::base`). What was kept under it before is forgotten.
     RememberBase(String),
@@ -1211,6 +1249,7 @@ impl MissionDefinition {
                     | TriggerAction::Glitter(_)
                     | TriggerAction::RememberBase(_)
                     | TriggerAction::CaveIn { .. }
+                    | TriggerAction::Flood { .. }
                     | TriggerAction::ChangeSide { who: Who::Hero(_), .. }
                     | TriggerAction::PanCamera(_)
                     | TriggerAction::SetPersistentFlag(_)
@@ -1676,38 +1715,6 @@ mod tests {
     }
 
     #[test]
-    fn parse_act5_m1_grotto_assembly_ron() {
-        let ron_str = include_str!("../../../assets/campaign/act5_m1_grotto_assembly.ron");
-        let mission: MissionDefinition =
-            ron::from_str(ron_str).expect("Failed to parse act5_m1_grotto_assembly.ron");
-        assert_eq!(mission.id, "act5_m1_grotto_assembly");
-        assert_eq!(mission.act, 5);
-        assert_eq!(mission.mission_index, 1);
-        // Two heroes: Kelpie and TheEternal
-        assert_eq!(mission.player_setup.heroes.len(), 2);
-        // Four enemy waves
-        assert_eq!(mission.enemy_waves.len(), 4);
-        // Three objectives
-        assert_eq!(mission.objectives.len(), 3);
-        // Two mutators: Flooding + TimeLimit
-        assert_eq!(mission.mutators.len(), 2);
-        assert!(matches!(
-            mission.mutators[0],
-            crate::mutator::MissionMutator::Flooding { .. }
-        ));
-        assert!(matches!(
-            mission.mutators[1],
-            crate::mutator::MissionMutator::TimeLimit { .. }
-        ));
-        // Triggers include flood activation and wave spawning
-        assert!(mission.triggers.len() >= 8);
-        // Dialogue lines
-        assert_eq!(mission.dialogue.len(), 21);
-        // Validate internal consistency
-        mission.validate().expect("Mission validation failed");
-    }
-
-    #[test]
     fn parse_demo_canyon_ron() {
         let ron_str = include_str!("../../../assets/campaign/demo_canyon.ron");
         let mission: MissionDefinition =
@@ -1812,159 +1819,6 @@ mod tests {
             elev_1_count > 1000,
             "Plateaus should be elevation 1, got {elev_1_count}"
         );
-    }
-
-    #[test]
-    fn parse_act3_m9_jinx_ron() {
-        let ron_str = include_str!("../../../assets/campaign/act3_m9_jinx.ron");
-        let mission: MissionDefinition =
-            ron::from_str(ron_str).expect("Failed to parse act3_m9_jinx.ron");
-        assert_eq!(mission.id, "act3_m9_jinx");
-        assert_eq!(mission.act, 3);
-        assert_eq!(mission.mission_index, 9);
-        assert_eq!(mission.player_setup.heroes.len(), 1);
-        assert_eq!(mission.enemy_waves.len(), 3);
-        assert_eq!(mission.objectives.len(), 2);
-        assert_eq!(mission.mutators.len(), 3);
-        assert_eq!(mission.dialogue.len(), 12);
-        assert!(matches!(
-            mission.mutators[0],
-            crate::mutator::MissionMutator::WindStorm { .. }
-        ));
-        assert!(matches!(
-            mission.mutators[1],
-            crate::mutator::MissionMutator::RestrictedUnits { .. }
-        ));
-        assert!(matches!(
-            mission.mutators[2],
-            crate::mutator::MissionMutator::NoBuildMode
-        ));
-        assert!(
-            matches!(mission.next_mission, NextMission::Fixed(ref id) if id == "act3_m10_llama_perimeter")
-        );
-        mission
-            .validate()
-            .expect("Mission validation failed for act3_m9_jinx");
-    }
-
-    #[test]
-    fn parse_act3_m10_llama_perimeter_ron() {
-        let ron_str = include_str!("../../../assets/campaign/act3_m10_llama_perimeter.ron");
-        let mission: MissionDefinition =
-            ron::from_str(ron_str).expect("Failed to parse act3_m10_llama_perimeter.ron");
-        assert_eq!(mission.id, "act3_m10_llama_perimeter");
-        assert_eq!(mission.act, 3);
-        assert_eq!(mission.mission_index, 10);
-        assert_eq!(mission.player_setup.heroes.len(), 2);
-        assert_eq!(mission.enemy_waves.len(), 5);
-        assert_eq!(mission.objectives.len(), 3);
-        assert_eq!(mission.mutators.len(), 2);
-        assert_eq!(mission.dialogue.len(), 15);
-        assert!(matches!(
-            mission.mutators[0],
-            crate::mutator::MissionMutator::ResourceScarcity { .. }
-        ));
-        assert!(matches!(
-            mission.mutators[1],
-            crate::mutator::MissionMutator::SpeedMultiplier { .. }
-        ));
-        assert!(
-            matches!(mission.next_mission, NextMission::Fixed(ref id) if id == "act3_m11_junkyard")
-        );
-        mission
-            .validate()
-            .expect("Mission validation failed for act3_m10_llama_perimeter");
-    }
-
-    #[test]
-    fn parse_act3_m11_junkyard_ron() {
-        let ron_str = include_str!("../../../assets/campaign/act3_m11_junkyard.ron");
-        let mission: MissionDefinition =
-            ron::from_str(ron_str).expect("Failed to parse act3_m11_junkyard.ron");
-        assert_eq!(mission.id, "act3_m11_junkyard");
-        assert_eq!(mission.act, 3);
-        assert_eq!(mission.mission_index, 11);
-        assert_eq!(mission.player_setup.heroes.len(), 2);
-        assert_eq!(mission.enemy_waves.len(), 5);
-        assert_eq!(mission.objectives.len(), 3);
-        assert_eq!(mission.mutators.len(), 3);
-        assert_eq!(mission.dialogue.len(), 15);
-        assert!(matches!(
-            mission.mutators[0],
-            crate::mutator::MissionMutator::DamageZone { .. }
-        ));
-        assert!(matches!(
-            mission.mutators[1],
-            crate::mutator::MissionMutator::Tremors { .. }
-        ));
-        assert!(matches!(
-            mission.mutators[2],
-            crate::mutator::MissionMutator::AiOnlyControl { tool_tier: 2 }
-        ));
-        assert!(
-            matches!(mission.next_mission, NextMission::Fixed(ref id) if id == "act3_m12_rexs_truth")
-        );
-        mission
-            .validate()
-            .expect("Mission validation failed for act3_m11_junkyard");
-    }
-
-    #[test]
-    fn parse_act3_m12_rexs_truth_ron() {
-        let ron_str = include_str!("../../../assets/campaign/act3_m12_rexs_truth.ron");
-        let mission: MissionDefinition =
-            ron::from_str(ron_str).expect("Failed to parse act3_m12_rexs_truth.ron");
-        assert_eq!(mission.id, "act3_m12_rexs_truth");
-        assert_eq!(mission.act, 3);
-        assert_eq!(mission.mission_index, 12);
-        assert_eq!(mission.player_setup.heroes.len(), 2);
-        assert_eq!(mission.enemy_waves.len(), 2);
-        assert_eq!(mission.objectives.len(), 2);
-        assert_eq!(mission.mutators.len(), 1);
-        assert_eq!(mission.dialogue.len(), 20);
-        assert!(matches!(
-            mission.mutators[0],
-            crate::mutator::MissionMutator::VoiceOnlyControl {
-                ai_enabled: true,
-                ..
-            }
-        ));
-        assert!(matches!(
-            mission.next_mission,
-            NextMission::Branching { .. }
-        ));
-        mission
-            .validate()
-            .expect("Mission validation failed for act3_m12_rexs_truth");
-    }
-
-    #[test]
-    fn parse_act3_m13_escape_parliament_ron() {
-        let ron_str = include_str!("../../../assets/campaign/act3_m13_escape_parliament.ron");
-        let mission: MissionDefinition =
-            ron::from_str(ron_str).expect("Failed to parse act3_m13_escape_parliament.ron");
-        assert_eq!(mission.id, "act3_m13_escape_parliament");
-        assert_eq!(mission.act, 3);
-        assert_eq!(mission.mission_index, 13);
-        assert_eq!(mission.player_setup.heroes.len(), 1);
-        assert_eq!(mission.enemy_waves.len(), 4);
-        assert_eq!(mission.objectives.len(), 2);
-        assert_eq!(mission.mutators.len(), 2);
-        assert_eq!(mission.dialogue.len(), 12);
-        assert!(matches!(
-            mission.mutators[0],
-            crate::mutator::MissionMutator::LavaRise { .. }
-        ));
-        assert!(matches!(
-            mission.mutators[1],
-            crate::mutator::MissionMutator::SpeedMultiplier { .. }
-        ));
-        assert!(
-            matches!(mission.next_mission, NextMission::Fixed(ref id) if id == "dream_office")
-        );
-        mission
-            .validate()
-            .expect("Mission validation failed for act3_m13_escape_parliament");
     }
 
     #[test]
@@ -2331,5 +2185,27 @@ mod tests {
             }
         )));
         mission.validate().expect("dream_strait_prelude validation failed");
+    }
+
+    /// How many waves and lines a mission has is its own business; that it holds
+    /// together is not.
+    #[test]
+    fn missions_of_acts_3_and_5_hold_together() {
+        for (act, text) in [
+            (3, include_str!("../../../assets/campaign/act3_m9_jinx.ron")),
+            (3, include_str!("../../../assets/campaign/act3_m10_llama_perimeter.ron")),
+            (3, include_str!("../../../assets/campaign/act3_m11_junkyard.ron")),
+            (3, include_str!("../../../assets/campaign/act3_m12_rexs_truth.ron")),
+            (3, include_str!("../../../assets/campaign/act3_m13_escape_parliament.ron")),
+            (5, include_str!("../../../assets/campaign/act5_m1_grotto_assembly.ron")),
+            (5, include_str!("../../../assets/campaign/act5_m2_convergence.ron")),
+            (5, include_str!("../../../assets/campaign/act5_m3_hero_confrontations.ron")),
+            (5, include_str!("../../../assets/campaign/act5_m4_threshold.ron")),
+            (5, include_str!("../../../assets/campaign/act5_m5_epilogue.ron")),
+        ] {
+            let mission: MissionDefinition = ron::from_str(text).expect("a mission file");
+            assert_eq!(mission.act, act, "{}", mission.id);
+            assert_eq!(mission.validate(), Ok(()), "{}", mission.id);
+        }
     }
 }

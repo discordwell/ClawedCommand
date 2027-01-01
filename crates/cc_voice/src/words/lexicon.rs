@@ -203,6 +203,8 @@ const VERBS: Rows<Verb> = &[
         "conquer", "murder them", "sic em", "sic", "murder", "deal with", "attack move",
         "all out attack", "neutralize", "snipe", "crush", "whack", "go get", "fight back",
         "bring down", "clear", "clear out", "teach a lesson", "push into", "roast", "ruin their day",
+        "burn", "burn down", "torch", "toast", "fry", "grill", "zap", "tase", "blast", "bash", "thump", "clobber",
+        "pummel", "squash", "squish", "scare off", "drive off", "drive away", "chase off", "chase away", "swat",
     ]),
     (Verb::Go, &[
         "go", "goes", "move", "walk", "run", "march", "head", "advance", "proceed", "travel", "swim", "sneak",
@@ -221,7 +223,7 @@ const VERBS: Rows<Verb> = &[
         "head home", "head back", "move back", "get out", "get out of there", "get out of here", "run for it",
         "run for your lives", "bail", "bail out", "disengage", "retire", "abort mission", "fallback",
         "pullback", "save yourselves", "return", "return to base", "return home", "leave", "bring home",
-        "run back", "turn back", "step back", "stand back", "keep back", "stay back", "hold back", "skedaddle",
+        "run back", "hurry back", "rush back", "get yourselves back", "turn back", "step back", "stand back", "keep back", "stay back", "hold back", "skedaddle",
     ]),
     (Verb::Hold, &[
         "hold", "hold position", "hold the line", "hold your ground", "hold your position", "hold still",

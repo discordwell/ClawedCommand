@@ -292,6 +292,12 @@ impl FactionId {
     pub fn for_player(player_id: u8) -> Self {
         Self::from_u8(player_id).unwrap_or(Self::CatGPT)
     }
+
+    /// Whose ways are open to a unit: a swimmer's are Croak's, whoever it
+    /// belongs to.
+    pub fn of_walker(player_id: u8, swims: bool) -> Self {
+        if swims { Self::Croak } else { Self::for_player(player_id) }
+    }
 }
 
 /// Check if a terrain type is passable for a given faction.
@@ -336,6 +342,8 @@ pub const FLAG_TEMP_BLOCKED: u8 = 0b0000_0001;
 pub const FLAG_WATER_CONVERTED: u8 = 0b0000_0010;
 pub const FLAG_LAVA: u8 = 0b0000_0100;
 pub const FLAG_TOXIC: u8 = 0b0000_1000;
+/// Under water, but one can wade through it.
+pub const FLAG_WADED: u8 = 0b0001_0000;
 
 /// Elevation constants.
 pub const MAX_ELEVATION: u8 = 2;

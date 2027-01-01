@@ -121,6 +121,7 @@ pub fn build_showcase_mission() -> MissionDefinition {
                 health: None,
                 armed: false,
                 bars: false,
+                lever: None,
                 spare: false,
                 door: None,
             });

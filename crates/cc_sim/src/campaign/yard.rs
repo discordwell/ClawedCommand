@@ -142,6 +142,7 @@ fn remembered(persistent: &PersistentCampaignState, name: &str) -> Vec<BuildingS
                 armed: true,
                 bars: false,
                 spare: false,
+                lever: None,
                 door: None,
             })
         })
@@ -317,6 +318,7 @@ mod tests {
             armed: true,
             bars: false,
             spare,
+            lever: None,
             door: None,
         };
         let mut mission = MissionDefinition { base: Some("yards".into()), ..Default::default() };

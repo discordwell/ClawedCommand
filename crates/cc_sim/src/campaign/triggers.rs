@@ -265,6 +265,15 @@ impl ActionSink<'_> {
                     end_mission(self.campaign, *result, reason);
                     return;
                 }
+                TriggerAction::Flood { spring, from, to, tide } => {
+                    self.campaign.floods.push(super::water::Flood {
+                        spring: *spring,
+                        from: *from,
+                        to: *to,
+                        tide: *tide,
+                        reach: 0.0,
+                    });
+                }
                 // Everything else is presentation: the client runs it.
                 other => self.forward.push(other.clone()),
             }

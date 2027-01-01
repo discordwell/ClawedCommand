@@ -51,6 +51,7 @@ use cc_core::terrain::{FactionId, TerrainType};
 use cc_sim::campaign::barriers::Bars;
 use cc_sim::campaign::contacts::{Proven, Unproven};
 use cc_sim::campaign::instincts::DugIn;
+use cc_sim::campaign::levers::Lever;
 use cc_sim::campaign::mutator_state::{ControlRestrictions, FogState, MutatorState};
 use cc_sim::campaign::mutator_systems::mutator_init;
 use cc_sim::pathfinding;
@@ -367,7 +368,7 @@ fn run_the_base(app: &mut App, mine: Vec<Unit>, log: bool, tick: u64) -> Vec<Uni
 
 /// Does what the goal line of a mission says. `None`: it says nothing now.
 fn follow_guide(app: &mut App, mine: &[Unit], pick: usize) -> Option<GridPos> {
-    let ids: Vec<EntityId> = mine.iter().map(|u| u.id).collect();
+    let mut ids: Vec<EntityId> = mine.iter().map(|u| u.id).collect();
     let order = |app: &mut App, source, command| {
         app.world_mut().resource_mut::<CommandQueue>().push_sourced(Some(0), source, command);
     };
@@ -419,7 +420,48 @@ fn follow_guide(app: &mut App, mine: &[Unit], pick: usize) -> Option<GridPos> {
         return Some(here);
     }
     if there.is_some() && (hint.contains("stand still") || hint.contains("let them come")) {
+        // Who is still on land is called into the water.
+        if let Some(target) = there.filter(|_| hint.contains("deep water")) {
+            let away: Vec<EntityId> = mine.iter().filter(|u| apart(u.at, target) > 5).map(|u| u.id).collect();
+            if !away.is_empty() {
+                order(app, click, GameCommand::Move { unit_ids: away, target });
+            }
+        }
         return there;
+    }
+    // Somebody works each wheel that is ready while enough of them are before it.
+    if hint.contains("every wheel") {
+        let mut levers = app.world_mut().query::<(&Lever, &Position)>();
+        let ready: Vec<GridPos> = levers
+            .iter(app.world())
+            .filter(|(lever, _)| lever.wait == 0)
+            .map(|(_, p)| p.world.to_grid())
+            .collect();
+        let foes = units(app, false);
+        for at in ready {
+            let before = foes.iter().filter(|f| (3..=12).contains(&apart(f.at, at))).count();
+            let hand = mine.iter().min_by_key(|u| (apart(u.at, at), u.id.0)).map(|u| u.id);
+            if let Some(id) = hand.filter(|_| before >= 6) {
+                ids.retain(|i| *i != id);
+                order(app, click, GameCommand::Move { unit_ids: vec![id], target: at });
+            }
+        }
+    }
+    // One goes to the wheel, or Kelpie alone somewhere, and the others stay.
+    let sent = match step.mark() {
+        Some(GuideMark::Pos(at)) if hint.contains("right-click the wheel") => {
+            mine.iter().min_by_key(|u| (apart(u.at, at), u.id.0)).map(|u| (u.id, at))
+        }
+        Some(GuideMark::Pos(at)) if hint.contains("click kelpie, right-click") && !runs => {
+            let mut heroes = app.world_mut().query::<(Entity, &HeroIdentity)>();
+            let kelpie = heroes.iter(app.world()).find(|(_, h)| h.hero_id == HeroId::Kelpie);
+            kelpie.map(|(e, _)| (EntityId::from_entity(e), at))
+        }
+        _ => None,
+    };
+    if let Some((id, target)) = sent {
+        order(app, click, GameCommand::Move { unit_ids: vec![id], target });
+        return Some(target);
     }
     let near = units(app, false).into_iter().filter(|f| mine.iter().any(|u| apart(u.at, f.at) <= 5));
     // Told to take the Cragbacks for something, one leaves the others where they are.

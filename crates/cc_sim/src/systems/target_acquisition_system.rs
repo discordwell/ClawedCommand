@@ -3,7 +3,7 @@ use bevy::prelude::*;
 use cc_core::commands::EntityId;
 use cc_core::components::{
     AttackMoveTarget, AttackStats, AttackTarget, Building, ChasingTarget, Dead, HoldPosition,
-    MoveTarget, OutOfReach, Owner, Path, Position, StatModifiers, UnitType,
+    MoveTarget, OutOfReach, Owner, Path, Position, StatModifiers, UnderWater, UnitType,
 };
 use cc_core::math::Fixed;
 use cc_core::tuning::ATTACK_MOVE_SIGHT_RANGE;
@@ -28,11 +28,11 @@ pub fn target_acquisition_system(
             Option<&mut OutOfReach>,
             Option<&Path>,
         ),
-        (With<UnitType>, Without<Dead>),
+        (With<UnitType>, Without<Dead>, Without<UnderWater>),
     >,
     potential_targets: Query<
         (Entity, &Position, &Owner, Option<&StatModifiers>, Has<Bars>),
-        (Or<(With<UnitType>, With<Building>)>, Without<Dead>),
+        (Or<(With<UnitType>, With<Building>)>, Without<Dead>, Without<UnderWater>),
     >,
 ) {
     for (

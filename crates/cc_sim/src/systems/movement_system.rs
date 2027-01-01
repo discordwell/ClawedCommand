@@ -1,10 +1,14 @@
 use bevy::prelude::*;
 
 use crate::campaign::birds::{Flies, ON_THE_WING};
+use crate::campaign::water::SWIMMING_COST;
 use crate::resources::MapResource;
-use cc_core::components::{GroupPace, MoveTarget, MovementSpeed, Path, Position, StatModifiers, Velocity};
+use cc_core::components::{
+    GroupPace, MoveTarget, MovementSpeed, Path, Position, StatModifiers, Swims, Velocity,
+};
 use cc_core::coords::WorldPos;
 use cc_core::math::{FIXED_ONE, FIXED_ZERO, Fixed, approx_distance};
+use cc_core::terrain::TerrainType;
 
 /// Check if a unit should snap to its target (within one tick's movement).
 pub fn should_snap_to_target(pos: WorldPos, target: WorldPos, speed: Fixed) -> bool {
@@ -28,9 +32,12 @@ pub fn movement_system(
         Option<&StatModifiers>,
         Option<&GroupPace>,
         Has<Flies>,
+        Has<Swims>,
     )>,
 ) {
-    for (entity, mut pos, mut vel, speed, move_target, path, modifiers, pace, flies) in query.iter_mut() {
+    for (entity, mut pos, mut vel, speed, move_target, path, modifiers, pace, flies, swims) in
+        query.iter_mut()
+    {
         // Check immobilized
         if modifiers.is_some_and(|m| m.immobilized) {
             vel.dx = FIXED_ZERO;
@@ -48,7 +55,16 @@ pub fn movement_system(
         // Get terrain movement cost at current position
         let grid_pos = pos.world.to_grid();
         let ground = map_res.map.movement_cost(grid_pos).filter(|_| !flies);
-        let terrain_cost = ground.unwrap_or(FIXED_ONE);
+        let in_water = swims
+            && matches!(
+                map_res.map.terrain_at(grid_pos),
+                Some(TerrainType::Water | TerrainType::Shallows)
+            );
+        let terrain_cost = if in_water {
+            Fixed::from_num(SWIMMING_COST)
+        } else {
+            ground.unwrap_or(FIXED_ONE)
+        };
 
         // Apply speed_multiplier from StatModifiers
         let own_speed = match pace {

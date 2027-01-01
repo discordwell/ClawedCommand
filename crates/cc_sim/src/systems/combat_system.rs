@@ -9,7 +9,7 @@ use cc_core::commands::EntityId;
 use cc_core::components::{
     AttackMoveTarget, AttackStats, AttackTarget, AttackType, AttackTypeMarker, Building,
     ChasingTarget, Dead, DreamSiegeTimer, HoldPosition, MoveTarget, OutOfReach, Owner, Path,
-    Position, Projectile, ProjectileKind, ProjectileTarget, StatModifiers, StationaryTimer,
+    Position, Projectile, ProjectileKind, ProjectileTarget, StatModifiers, StationaryTimer, Swims,
     UnitKind, UnitType, Velocity,
 };
 use cc_core::coords::WorldPos;
@@ -38,7 +38,13 @@ pub fn combat_system(
             &AttackTypeMarker,
             Option<&AttackTarget>,
             Option<&Owner>,
-            (Option<&HoldPosition>, Option<&AttackMoveTarget>, Has<OutOfReach>, Has<Flies>),
+            (
+                Option<&HoldPosition>,
+                Option<&AttackMoveTarget>,
+                Has<OutOfReach>,
+                Has<Flies>,
+                Has<Swims>,
+            ),
             Option<&StatModifiers>,
             &UnitType,
             Option<&mut DreamSiegeTimer>,
@@ -62,7 +68,7 @@ pub fn combat_system(
         atk_type,
         attack_target,
         owner,
-        (hold, attack_move, walled_off, flies),
+        (hold, attack_move, walled_off, flies, swims),
         attacker_mods,
         unit_type,
         mut dream_siege_timer,
@@ -252,9 +258,7 @@ pub fn combat_system(
             }
         } else if hold.is_none() && !walled_off {
             // Out of range and not holding — chase
-            let faction = owner
-                .and_then(|o| FactionId::from_u8(o.player_id))
-                .unwrap_or(FactionId::CatGPT);
+            let faction = FactionId::of_walker(owner.map_or(0, |o| o.player_id), swims);
 
             let start = pos.world.to_grid();
             let target_grid = target_pos.world.to_grid();
@@ -265,7 +269,13 @@ pub fn combat_system(
             } else {
                 pathfinding::find_way_up_to(map, start, target_grid, faction)
             };
-            if let Some(waypoints) = way {
+            if start == target_grid {
+                // On the same tile already, but at the other end of it: right up to
+                // it. Its middle would not be near enough.
+                let mut unit = commands.entity(entity);
+                unit.remove::<Path>();
+                unit.insert((ChasingTarget { target: target.target }, MoveTarget { target: target_pos.world }));
+            } else if let Some(waypoints) = way {
                 let first_waypoint = waypoints[0];
                 commands.entity(entity).insert(ChasingTarget {
                     target: target.target,

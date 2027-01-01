@@ -22,6 +22,9 @@ pub struct Target {
 
 /// A few pixels of grace around a figure.
 const GRACE: f32 = 5.0;
+/// An enemy walks on while the hand aims at it: so much farther around it a
+/// click still means it, when nothing else is there.
+const ENEMY_GRACE: f32 = 1.8;
 
 /// Middle of a drawn figure above the ground it stands on.
 pub fn body_height(tween: &TweenState) -> f32 {
@@ -61,7 +64,12 @@ pub fn find_hovered(
             let middle = at.translation.truncate() + Vec2::Y * body_height(tween);
             let half = Vec2::new(0.6, 0.75) * tween.size + GRACE;
             let target = Target { entity, side: side_of(owner), is_unit: true };
-            offer(oval(point, middle, half), target);
+            let how_far = oval(point, middle, half);
+            offer(how_far, target);
+            if target.side == Side::Enemy && (1.0..ENEMY_GRACE).contains(&how_far) {
+                // Behind everything that is hit squarely.
+                offer(0.99 + how_far / 1000.0, target);
+            }
         }
         for (entity, at, owner, building) in buildings.iter() {
             let half = Vec2::new(0.5, 0.45) * building_width(building.kind);

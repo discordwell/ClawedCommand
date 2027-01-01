@@ -19,6 +19,7 @@ use super::barriers::Bars;
 use super::contacts;
 use super::thief;
 use super::instincts::{self, Hunting, Lookout};
+use super::levers::Lever;
 use super::state::{CampaignPhase, CampaignState};
 use super::yard;
 
@@ -186,6 +187,9 @@ pub fn ensure_mission_setup(
             ));
             if bspawn.bars {
                 building.insert(Bars { door: bspawn.door.clone() });
+            }
+            if let Some(lever) = &bspawn.lever {
+                building.insert(Lever { name: lever.name.clone(), rest: lever.rest, wait: 0 });
             }
             if let Some(stats) = tower_stats(bspawn.kind).filter(|_| bspawn.armed) {
                 building.insert((stats, AttackTypeMarker { attack_type: AttackType::Ranged }));

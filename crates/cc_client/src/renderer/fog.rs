@@ -12,6 +12,7 @@ use bevy::sprite_render::{AlphaMode2d, Material2d, Material2dPlugin};
 
 use cc_core::components::{Building, GridCell, Owner, Position, UnitType};
 use cc_core::coords::{GridPos, TILE_HALF_HEIGHT, TILE_HALF_WIDTH};
+use cc_core::mission::FocusTarget;
 use cc_sim::campaign::mutator_state::FogState;
 use cc_sim::resources::MapResource;
 
@@ -19,6 +20,7 @@ use super::ground::detail::Detail;
 use super::ground::relief::tile_at;
 use super::ground::{GroundNoise, MapVisual};
 use crate::LOCAL_PLAYER;
+use crate::explore::ExploreState;
 
 /// Above everything in the world, below the user interface.
 const FOG_Z: f32 = 100.0;
@@ -217,6 +219,7 @@ pub fn update_fog_visibility(
     mut fog: ResMut<FogOfWar>,
     fog_state: Option<Res<FogState>>,
     lookouts: Query<(&GridCell, &Owner, Has<Building>), Or<(With<UnitType>, With<Building>)>>,
+    explore: Option<Res<ExploreState>>,
 ) {
     if !fog.enabled || fog.visible.is_empty() {
         return;
@@ -231,6 +234,10 @@ pub fn update_fog_visibility(
             (cell.pos, sight - reduction as i32)
         })
         .collect();
+    // Where the camera is sent to look there is something to see.
+    if let Some(FocusTarget::Pos(place)) = explore.as_ref().and_then(|e| e.camera_target.as_ref()) {
+        from.push((*place, UNIT_SIGHT));
+    }
     from.sort_by_key(|(at, range)| (at.x, at.y, *range));
     from.dedup();
     if from == fog.lookouts {
