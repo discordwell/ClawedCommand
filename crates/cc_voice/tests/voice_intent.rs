@@ -1370,3 +1370,30 @@ fn a_repeated_verb_is_a_yell() {
         );
     }
 }
+
+/// Regression (a player in Triangulation): people listed before a verb went to
+/// the order before, where they were dropped without a word, and "the other
+/// hissers" were all hissers.
+#[test]
+fn a_split_army_goes_where_each_part_was_sent() {
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(32, 32));
+    for i in 0..4 {
+        spawn_owned_unit(&mut world, GridPos::new(10 + i, 10), 0, UnitKind::Hisser);
+    }
+    for i in 0..2 {
+        spawn_owned_unit(&mut world, GridPos::new(10 + i, 12), 0, UnitKind::Chonk);
+    }
+    let sent = |world: &mut World| -> Vec<usize> {
+        let orders = drain_commands(world);
+        orders.iter().filter_map(|o| o.unit_ids().map(Vec::len)).collect()
+    };
+    let type_in = |world: &mut World, text: &str| {
+        world.resource_mut::<Messages<VoiceCommandEvent>>().write(VoiceCommandEvent::typed(text));
+    };
+    type_in(&mut world, "two hissers go north, two hissers and the chonks go south");
+    tick(&mut world, &mut schedule);
+    assert_eq!(sent(&mut world), [2, 4]);
+    type_in(&mut world, "two hissers go north, the other hissers go south");
+    tick(&mut world, &mut schedule);
+    assert_eq!(sent(&mut world), [2, 2]);
+}
