@@ -247,7 +247,7 @@
         ),
         (
             text: "Take the gate where nobody waits",
-            hint: "Look where the red marks run",
+            hint: "Watch the red marks. Right-click the other gate",
             done: Any([UnitsAt(player: 0, position: (x: 11, y: 10), radius: 3, at_least: 2), UnitsAt(player: 0, position: (x: 11, y: 35), radius: 3, at_least: 2), TriggerFired("through3")]),
             mark: Some(Nowhere),
         ),
