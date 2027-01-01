@@ -12,7 +12,9 @@ use cc_core::mission::{DialogueLine, MissionOutcome, TriggerAction, TriggerCondi
 use crate::resources::{CommandQueue, QueuedCommand, SimClock};
 
 use super::mutator_state::MutatorState;
-use super::state::{CampaignPhase, CampaignState, MissionResult, WaveOrder, count_hostile_units};
+use super::state::{
+    CampaignPhase, CampaignState, MissionResult, Talk, WaveOrder, count_hostile_units,
+};
 use super::wave_spawner::WaveTracker;
 
 /// How dialogue lines are shown.
@@ -99,6 +101,7 @@ pub fn trigger_check_system(
     mut objective_writer: MessageWriter<ObjectiveCompleteEvent>,
     // Optional so sim-only worlds without a client runner still tick.
     mut script_writer: Option<ResMut<Messages<ScriptEffectEvent>>>,
+    mut talk: Option<ResMut<Talk>>,
 ) {
     if campaign.phase != CampaignPhase::InMission {
         return;
@@ -143,6 +146,12 @@ pub fn trigger_check_system(
             forward,
             ..
         } = sink;
+        // Hold from this tick on, not from when the screen has caught up.
+        let holds = dialogues.iter().any(|d| d.manner == Manner::Scene)
+            || forward.iter().any(|a| matches!(a, TriggerAction::Choice { .. }));
+        if let Some(talk) = talk.as_mut().filter(|_| holds) {
+            talk.holds = true;
+        }
         for event in dialogues {
             dialogue_writer.write(event);
         }

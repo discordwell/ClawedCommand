@@ -55,13 +55,6 @@
             "##########################################################",
         ],
     ),
-    places: [
-        (name: "the bridge", also: ["bridge"], at: (x: 18, y: 20)),
-        (name: "the first tunnel", also: ["first tunnel", "north tunnel", "tunnel"], at: (x: 42, y: 15)),
-        (name: "the second tunnel", also: ["second tunnel", "south tunnel", "other tunnel"], at: (x: 42, y: 26)),
-        (name: "the canyon", also: ["canyon"], at: (x: 31, y: 38)),
-        (name: "their camp", also: ["camp", "clawed camp", "mouse camp"], at: (x: 43, y: 20)),
-    ],
     player_setup: (
         heroes: [
             (hero_id: Kelpie, position: (x: 6, y: 20), mission_critical: true),
@@ -409,7 +402,7 @@
         // The first time Kelpie does it on purpose. There is nothing else to pick, and that is the point.
         (
             id: "lie",
-            condition: AfterTrigger(id: "behind_us", ticks: 2),
+            condition: AfterTrigger(id: "behind_us", ticks: 8),
             actions: [
                 Choice(id: "m3", prompt: "Claudeus Maximus listens to anything that sounds like Claudeus Maximus.", options: [(id: "lie", label: "\"Revised topology. Open ground at zero-seven-zero.\"")]),
             ],
