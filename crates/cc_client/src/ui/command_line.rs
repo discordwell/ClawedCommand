@@ -287,7 +287,8 @@ fn take_keys(
     // first: the card waits, and the Enter is no answer to it.
     let asked = explore.as_deref().filter(|_| !line.open);
     let may = may_open(&scene, &mode, pause.as_deref(), asked, scripting);
-    let paused = !may && may_open(&scene, &mode, None, asked, scripting);
+    // Nothing listens in the pause, whatever scene it is.
+    let paused = pause.as_deref().is_some_and(|p| p.0) && may_open(&VoiceScene::Rts, &mode, None, asked, scripting);
     // A scene may begin in the middle of a sentence. One goes on typing it, and
     // it is said when the scene is over.
     let scene_runs = curtain.is_some_and(|c| c.0);
@@ -1027,5 +1028,32 @@ mod tests {
         line.open_up();
         type_in(&mut line, "  ");
         assert_eq!(line.send(), None);
+    }
+
+    /// Regression: in the pause Enter did nothing, and what was typed then worked as keys.
+    #[test]
+    fn enter_in_the_pause_goes_on_and_opens_the_line() {
+        let mut app = App::new();
+        app.init_resource::<CommandLine>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<InputMode>()
+            .insert_resource(VoiceScene::Off)
+            .insert_resource(PauseMenuOpen(true))
+            .insert_resource(GameState::Paused)
+            .add_message::<KeyboardInput>()
+            .add_message::<VoiceCommandEvent>()
+            .add_systems(Update, take_keys);
+        app.world_mut().write_message(KeyboardInput {
+            key_code: KeyCode::Enter,
+            logical_key: Key::Enter,
+            state: ButtonState::Pressed,
+            text: None,
+            repeat: false,
+            window: Entity::PLACEHOLDER,
+        });
+        app.update();
+        assert!(app.world().resource::<CommandLine>().open);
+        assert!(!app.world().resource::<PauseMenuOpen>().0);
+        assert_eq!(*app.world().resource::<GameState>(), GameState::Playing);
     }
 }
