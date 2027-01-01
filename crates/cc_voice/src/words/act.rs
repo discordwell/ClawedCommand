@@ -104,6 +104,8 @@ pub struct Did {
 /// Why something could not be done, or not in full.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Cannot {
+    /// Houses are not mended, they are built anew.
+    NoMason,
     /// The hero who is told lies there, or stays where the story has them.
     Down { who: String, stays: bool },
     /// Glitter is for magpies.
@@ -270,7 +272,11 @@ impl<'a> Hand<'a, '_> {
     fn members(&self, part: &Part) -> Vec<&'a Unit> {
         let mine = || self.field.mine.iter();
         let base: Vec<&Unit> = match part.head {
-            Head::Everyone => mine().collect(),
+            // The workers go on working, unless they are all there is.
+            Head::Everyone => {
+                let works = !self.field.deposits.is_empty() && mine().any(|u| !u.is_worker());
+                mine().filter(|u| !works || !u.is_worker()).collect()
+            }
             Head::Fighters => mine().filter(|u| !u.is_worker()).collect(),
             Head::Workers => mine().filter(|u| u.is_worker()).collect(),
             Head::Heroes => mine().filter(|u| u.hero.is_some()).collect(),
@@ -874,6 +880,7 @@ impl<'a> Hand<'a, '_> {
             }
             Act::Research(category) => return self.research(*category),
             Act::CancelTraining => return self.cancel_training(),
+            Act::Mend(_) => return Err(Cannot::NoMason),
             Act::Deselect => {
                 self.out.commands.push(GameCommand::Deselect);
                 return Ok(Did::new(Deed::Deselect, Named::default()));

@@ -32,8 +32,16 @@ pub struct Answer {
 }
 
 impl Answer {
+    /// What feeds the raccoons is scrap.
+    pub fn in_words_of(mut self, side: cc_core::components::Faction) -> Self {
+        if side == cc_core::components::Faction::Llama {
+            self.text = self.text.replace(" food", " scrap").replace("Food", "Scrap");
+        }
+        self
+    }
+
     pub fn new(ok: bool, text: impl Into<String>) -> Self {
-        let text = text.into();
+        let text: String = text.into();
         // What stands in quotes behind one of these works as it is; before
         // them it may be the player's own odd word.
         let lead = ["Try \"", "Like \"", "start with \"", "I'd try \""];
@@ -815,6 +823,7 @@ fn refusal(cannot: &Cannot, field: &Field, wit: &mut Wit) -> String {
             .into(),
         Cannot::Down { who, stays: true } => format!("{who} stays. Nothing I say will change that."),
         Cannot::Down { who, .. } => format!("{who} is lying down. Somebody has to go and stand there first."),
+        Cannot::NoMason => "We don't mend houses. We build new ones and don't talk about the old ones.".into(),
         Cannot::OnlyMagpies => "Only a magpie can pick that up. Everybody else just sneezes glitter.".into(),
         Cannot::NotTheirJob { who } => format!("{} don't gather. It's beneath them. Literally. It's on the ground.", capital(who)),
         Cannot::NothingToGather { what } => format!("I don't see {what} on this map. I'd have eaten it."),

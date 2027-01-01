@@ -185,6 +185,8 @@ pub enum Act {
     Forget,
     Rally(Option<Spot>),
     Heal,
+    /// "Fix up the north heap": nobody mends houses here.
+    Mend(Option<Spot>),
 }
 
 /// What has to happen before a clause starts.
@@ -493,7 +495,11 @@ pub fn read_with(text: &str, field: &Field, names: &Names) -> Reading {
         if tokens[i] == "up" && ["pick", "help", "get", "lift"].contains(&&*tokens[i - 2]) {
             (tokens[i - 2], tokens[i]) = ("help".into(), "please".into());
         }
-        if tokens[i - 2] == "stand" && tokens[i - 1] == "by" && tokens[i] != "," && tokens[i] != "." {
+        let who = best_row(&tokens[i..], names).map(|(_, w)| w);
+        if tokens[i - 2] == "stand"
+            && tokens[i - 1] == "by"
+            && matches!(who, Some(Word::Hero(_) | Word::Kind(_) | Word::Pronoun(_) | Word::Animal(_)))
+        {
             (tokens[i - 2], tokens[i - 1]) = ("help".into(), "please".into());
         }
     }
@@ -1239,6 +1245,7 @@ impl Reader<'_> {
                 Word::Ahead(forward) => parts.ahead = Some(*forward),
                 Word::Verb(verb) => {
                     parts.verbs.push((*verb, parts.phrases.len()));
+                    parts.put |= ["put", "place"].contains(&&*lex.text);
                     prep = None;
                 }
                 Word::Unknown => {
@@ -1528,6 +1535,15 @@ impl Reader<'_> {
                 let phrase = rest.remove(at);
                 self.people(&phrase).map(Act::Follow).ok_or(Said::Lost { word: None })?
             }
+            // "Put another tower up north"
+            Verb::Send
+                if let Some(at) = rest.iter().position(|p| p.prep.is_none() && matches!(p.items[0].head, NounHead::House(_)))
+                    && parts.put =>
+            {
+                let phrase = rest.remove(at);
+                let NounHead::House(house) = phrase.items[0].head else { unreachable!() };
+                Act::Build { house, count: phrase.items[0].count.map_or(1, number), near: spot(self, rest) }
+            }
             Verb::Go | Verb::Come | Verb::Send => match spot(self, rest) {
                 Some(Spot::Back) => Act::Retreat,
                 Some(Spot::Foes(target)) => Act::Attack(target),
@@ -1813,6 +1829,12 @@ impl Reader<'_> {
                 if training { Act::CancelTraining } else { Act::Forget }
             }
             Verb::Rally => Act::Rally(spot(self, rest)),
+            // "Fix up the north heap": what fell has to be built anew.
+            Verb::Heal if rest.iter().any(|p| self.place_only(p).is_some()) => {
+                let near = spot(self, rest);
+                rest.clear();
+                Act::Mend(near)
+            }
             Verb::Heal => {
                 rest.clear();
                 Act::Heal
@@ -2099,6 +2121,8 @@ struct Parts {
     except: Vec<Part>,
     negated: bool,
     always: bool,
+    /// "Put a tower there" sends nobody: it builds one.
+    put: bool,
 }
 
 /// "the two hurt hissers and Kelpie", "to the east pond".

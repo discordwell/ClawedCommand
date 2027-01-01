@@ -371,6 +371,7 @@ pub fn hear_words(
                 (answer, if verb { Heard::Unparsed } else { Heard::Talk })
             }
         };
+        let answer = answer.in_words_of(field.faction);
         info!("Words: \"{}\" -> {}", event.text, answer.text);
         let result = if answer.ok { Ok(answer.text.clone()) } else { Err(answer.text.clone()) };
         outcomes.write(VoiceOutcome { text: event.text.clone(), result, heard });
@@ -411,7 +412,7 @@ pub fn keep_duties(
     for due in le_chat.duties.step(&field, clock.tick, &mut le_chat.memory) {
         hands.apply(&due.outcome, &field);
         if let Some(news) = &due.news {
-            let answer = answer::to_news(news, &mut le_chat.wit);
+            let answer = answer::to_news(news, &mut le_chat.wit).in_words_of(field.faction);
             le_chat.say(answer, None);
         }
     }
