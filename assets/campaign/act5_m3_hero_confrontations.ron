@@ -383,7 +383,6 @@
             units: [
                 (kind: Nuisance, position: (x: 26, y: 7), player_id: 6),
                 (kind: Nuisance, position: (x: 31, y: 8), player_id: 6),
-                (kind: Nuisance, position: (x: 26, y: 10), player_id: 6),
                 (kind: Hisser, position: (x: 30, y: 6), player_id: 6),
                 (kind: Chonk, position: (x: 31, y: 10), player_id: 6),
             ],
@@ -655,7 +654,7 @@
         ),
         (
             id: "felix_done",
-            condition: All([AfterTrigger(id: "felix_answer", ticks: 20), Any([WaveHpBelow(wave: "felix", percentage: 50), WaveEliminated("felix"), AfterTrigger(id: "felix_yes", ticks: 240), AfterTrigger(id: "felix_answer", ticks: 420)])]),
+            condition: All([AfterTrigger(id: "felix_answer", ticks: 20), Any([WaveHpBelow(wave: "felix", percentage: 50), WaveEliminated("felix"), AfterTrigger(id: "felix_yes", ticks: 170), AfterTrigger(id: "felix_answer", ticks: 420)])]),
             actions: [
                 SendWave(wave: "felix", to: (x: 31, y: 3), how: Leave),
                 SendWave(wave: "cats", to: (x: 31, y: 3), how: Leave),

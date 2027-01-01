@@ -90,7 +90,7 @@ pub fn pick_everybody(
     mut queue: ResMut<CommandQueue>,
     button: Query<&Interaction, (With<EverybodyButton>, Changed<Interaction>)>,
     shown: Query<&InheritedVisibility, With<EverybodyButton>>,
-    heroes: Query<(&HeroIdentity, &Owner, &Position), Without<Dead>>,
+    heroes: Query<(&HeroIdentity, &Owner, &Position), (Without<Dead>, Without<Backdrop>)>,
     units: Query<(Entity, &Owner, &Position, &UnitType), (Without<Dead>, Without<Gathering>, Without<BuildOrder>, Without<Backdrop>, Without<Load>)>,
     mut camera: Single<(&mut Transform, &Projection), With<Camera2d>>,
 ) {
