@@ -1397,3 +1397,34 @@ fn a_split_army_goes_where_each_part_was_sent() {
     tick(&mut world, &mut schedule);
     assert_eq!(sent(&mut world), [2, 2]);
 }
+
+/// Regression: "No Jinx here", with Jinx on the perch in front of them, and
+/// "pick up the glitter" only picked the magpies.
+#[test]
+fn a_hero_of_the_other_side_can_be_walked_up_to_and_glitter_is_for_magpies() {
+    use cc_core::hero::HeroId;
+    use cc_sim::campaign::thief::Glitter;
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(32, 32));
+    let crow = spawn_owned_unit(&mut world, GridPos::new(10, 10), 0, UnitKind::Rookclaw);
+    let magpie = spawn_owned_unit(&mut world, GridPos::new(11, 10), 0, UnitKind::Magpike);
+    let jinx = spawn_owned_unit(&mut world, GridPos::new(16, 10), 1, UnitKind::Magpike);
+    world.entity_mut(jinx).insert(Look::Hero(HeroId::Jinx));
+    world.spawn((Glitter { by: 1 }, Position { world: WorldPos::from_grid(GridPos::new(12, 14)) }));
+    let mut order = |text: &str| {
+        world.resource_mut::<Messages<VoiceCommandEvent>>().write(VoiceCommandEvent::typed(text));
+        tick(&mut world, &mut schedule);
+        drain_commands(&mut world)
+    };
+
+    let walk = order("go up to Jinx");
+    let [GameCommand::Move { unit_ids, target }] = &walk[..] else { panic!("{walk:?}") };
+    assert_eq!((unit_ids.len(), *target), (2, GridPos::new(16, 10)));
+
+    let chase = order("catch Jinx");
+    assert!(matches!(chase[..], [GameCommand::Attack { target, .. }] if target == id(jinx)), "{chase:?}");
+
+    let sweep = order("pick up the glitter");
+    let [GameCommand::Move { unit_ids, target }] = &sweep[..] else { panic!("{sweep:?}") };
+    assert_eq!((&unit_ids[..], *target), (&[id(magpie)][..], GridPos::new(12, 14)));
+    assert!(!unit_ids.contains(&id(crow)));
+}

@@ -17,6 +17,7 @@ use cc_core::mission::{GuideMark, ObjectiveCondition};
 use cc_core::status_effects::StatusEffects;
 use cc_sim::campaign::mutator_state::ControlRestrictions;
 use cc_sim::campaign::state::CampaignState;
+use cc_sim::campaign::thief::Glitter;
 use cc_sim::campaign::triggers::WORD_ORDERS;
 use cc_sim::resources::{
     CommandQueue, ControlGroups, GameState, MapResource, PlayerResources, SimClock, VoiceOverride,
@@ -126,6 +127,7 @@ pub struct Eyes<'w, 's> {
     busy: Query<'w, 's, (), Busy>,
     houses: Query<'w, 's, HouseRow, Without<Dead>>,
     deposits: Query<'w, 's, (Entity, &'static Position, &'static ResourceDeposit)>,
+    glitter: Query<'w, 's, (&'static Position, &'static Glitter)>,
     waves: Query<'w, 's, (&'static WaveMember, &'static Position), Without<Dead>>,
     map: Res<'w, MapResource>,
     groups: Res<'w, ControlGroups>,
@@ -192,6 +194,8 @@ impl Eyes<'_, '_> {
                 field.deposits.push(Deposit { id, what: deposit.resource_type, at: pos.world.to_grid() });
             }
         }
+        field.glitter =
+            self.glitter.iter().filter(|(_, g)| g.by != ME).map(|(at, _)| at.world.to_grid()).collect();
         field.groups = self.groups.groups.to_vec();
         field.start = start;
         let view = self.sight.as_ref().and_then(|s| s.view);

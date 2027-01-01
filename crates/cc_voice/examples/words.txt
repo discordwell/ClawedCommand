@@ -209,3 +209,11 @@ the attack
 hissers hold here and nuisances attack
 protect Kelpie
 retreat
+# act3_m9_jinx: A thief on a perch, and glitter that only a magpie can carry off
+one bird on each rock
+Kelpie, go up to Jinx
+talk to Jinx
+catch Jinx
+surround Jinx
+both magpies, pick up the glitter at the cliff
+Kelpie, clear the glitter

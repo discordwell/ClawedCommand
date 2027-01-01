@@ -1035,7 +1035,7 @@ pub enum TriggerAction {
     Channel { voice: Voice, ticks: u32 },
     /// A hero gets stronger and larger, as `GrowWave` makes a wave.
     GrowHero { hero: HeroId, percent: u32 },
-    /// Somebody of the player's runs to a place and takes no more part: a
+    /// Somebody of either side runs to a place and takes no more part: a
     /// `Backdrop` from now on.
     BowOut { who: Who, to: GridPos },
 }

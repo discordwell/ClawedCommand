@@ -165,6 +165,8 @@ pub enum PlaceWord {
 pub enum Goods {
     Any,
     Only(ResourceType),
+    /// Jinx's bombs: pink bags that only a magpie can carry off.
+    Glitter,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -199,7 +201,7 @@ const VERBS: Rows<Verb> = &[
         "hit", "shoot", "shoot at", "fire", "fire at", "open fire", "open fire on", "engage", "charge",
         "charge at", "charge into", "assault", "siege", "lay siege to", "ambush", "eat", "get rid of",
         "take out", "take down", "finish", "finish off", "wipe out", "beat", "beat up", "defeat",
-        "eliminate", "go after", "go for", "chase", "hunt", "hunt down", "strike", "raid", "focus",
+        "eliminate", "go after", "go for", "chase", "catch", "catch up with", "hunt", "hunt down", "strike", "raid", "focus",
         "focus on", "focus fire", "focus fire on", "concentrate on", "target", "gang up on", "jump on",
         "pounce", "pounce on", "rush", "slap", "punch", "bonk", "stab", "tear up", "maul", "invade",
         "conquer", "murder them", "sic em", "sic", "murder", "deal with", "attack move",
@@ -272,7 +274,7 @@ const VERBS: Rows<Verb> = &[
     (Verb::Gather, &[
         "gather", "harvest", "mine", "collect", "farm", "fish", "get food", "get gpu", "forage", "work",
         "get to work", "go to work", "get resources", "make money", "get some food", "gather food", "bring food",
-        "get more food", "scrounge", "chop",
+        "get more food", "scrounge", "chop", "pick up", "clean up", "tidy up", "fetch", "remove", "steal",
     ]),
     (Verb::Build, &["build", "construct", "set up", "erect", "make a building", "rebuild", "put up", "build up"]),
     (Verb::Train, &[
@@ -475,6 +477,7 @@ const GOODS: Rows<Goods> = &[
     (Goods::Only(ResourceType::Food), &["food", "fishes", "berries", "berry bush", "snacks", "dinner", "lunch", "meat", "salmon", "tuna"]),
     (Goods::Only(ResourceType::GpuCores), &["gpu", "gpus", "gpu cores", "chips", "cores", "gpu deposit", "graphics cards", "compute"]),
     (Goods::Only(ResourceType::Nft), &["nft", "nfts", "monkey mine"]),
+    (Goods::Glitter, &["glitter", "glitter bomb", "glitter bombs", "glitter bag", "glitter bags", "bags", "sacks", "pink bags"]),
     (Goods::Any, &["resources", "resource", "stuff", "money", "materials", "deposit", "gold", "minerals"]),
 ];
 

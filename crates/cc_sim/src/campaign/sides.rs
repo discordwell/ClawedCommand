@@ -61,7 +61,7 @@ pub fn bow_out_system(
                 Who::Hero(id) => hero.is_some_and(|h| h.hero_id == *id),
                 Who::Wave(id) => wave.is_some_and(|w| w.wave_id == *id),
             };
-            if !meant || owner.player_id != 0 {
+            if !meant {
                 continue;
             }
             if down {
@@ -69,7 +69,7 @@ pub fn bow_out_system(
             }
             send(&mut commands, &map.map, unit, pos.world.to_grid(), to, owner.player_id, false);
             let watches = StatModifiers { invulnerable: true, cannot_attack: true, ..default() };
-            commands.entity(unit).remove::<(Selected, DugIn)>().insert((Backdrop, watches));
+            commands.entity(unit).remove::<(Selected, DugIn, Hunting, AttackTarget, ChasingTarget)>().insert((Backdrop, watches));
         }
     }
 }

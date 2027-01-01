@@ -798,6 +798,7 @@ fn refusal(cannot: &Cannot, field: &Field, wit: &mut Wit) -> String {
         Cannot::NoWorkers => wit
             .choose(&["Nobody here works. They're fighters. Or cats.", "We'd need workers for that. We have attitude."], 0)
             .into(),
+        Cannot::OnlyMagpies => "Only a magpie can pick that up. Everybody else just sneezes glitter.".into(),
         Cannot::NotTheirJob { who } => format!("{} don't gather. It's beneath them. Literally. It's on the ground.", capital(who)),
         Cannot::NothingToGather { what } => format!("I don't see {what} on this map. I'd have eaten it."),
         Cannot::Lacks { what, lack } => {
