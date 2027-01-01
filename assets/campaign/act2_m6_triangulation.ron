@@ -145,11 +145,11 @@
             (kind: Cragback, position: (x: 27, y: 26), player_id: 0),
         ],
         buildings: [
-            (kind: CoreTap, position: (x: 18, y: 15), player_id: 0, pre_built: true, health: Some(2200)),
-            (kind: BurrowDepot, position: (x: 33, y: 13), player_id: 0, pre_built: true, health: Some(2200)),
-            (kind: DeepWarren, position: (x: 39, y: 26), player_id: 0, pre_built: true, health: Some(2200)),
-            (kind: ClawMarks, position: (x: 29, y: 36), player_id: 0, pre_built: true, health: Some(2200)),
-            (kind: WarHollow, position: (x: 16, y: 30), player_id: 0, pre_built: true, health: Some(2200)),
+            (kind: CoreTap, position: (x: 18, y: 15), player_id: 0, pre_built: true, health: Some(2600)),
+            (kind: BurrowDepot, position: (x: 33, y: 13), player_id: 0, pre_built: true, health: Some(2600)),
+            (kind: DeepWarren, position: (x: 39, y: 26), player_id: 0, pre_built: true, health: Some(2600)),
+            (kind: ClawMarks, position: (x: 29, y: 36), player_id: 0, pre_built: true, health: Some(2600)),
+            (kind: WarHollow, position: (x: 16, y: 30), player_id: 0, pre_built: true, health: Some(2600)),
         ],
         starting_food: 0,
         starting_gpu: 0,
@@ -502,7 +502,7 @@
         ),
         (
             id: "r2_go",
-            condition: AfterTrigger(id: "r2", ticks: 480),
+            condition: AfterTrigger(id: "r2", ticks: 560),
             actions: [
                 SendWave(wave: "r2_tap", to: (x: 18, y: 15), how: Fight),
                 SendWave(wave: "r2", to: (x: 33, y: 13), how: Fight),
@@ -531,7 +531,7 @@
         ),
         (
             id: "r3_go",
-            condition: AfterTrigger(id: "r3", ticks: 480),
+            condition: AfterTrigger(id: "r3", ticks: 580),
             actions: [
                 SendWave(wave: "r3_tap", to: (x: 18, y: 15), how: Fight),
                 SendWave(wave: "r3_food", to: (x: 33, y: 13), how: Fight),
