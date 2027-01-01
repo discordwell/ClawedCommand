@@ -4,9 +4,9 @@
 
 - [ ] Generate Kell Fisher portrait (`assets/portraits/portrait_kell_fisher.png`) — Human USMC officer, stern
 - [ ] Generate Rex Harmon portrait (`assets/portraits/portrait_rex_human.png`) — Rex Solstice's pre-singularity human form
-- [ ] Generate Claude of the Lake portrait (`assets/portraits/portrait_claude_lake.png`) — Ethereal, code-themed figure in water
+- [x] Generate Claude of the Lake portrait (`assets/portraits/portrait_claude_lake.png`) — Ethereal, code-themed figure in water
 - [ ] Generate Kell Fisher hero sprite (`assets/sprites/heroes/kell_fisher_idle.png`) — Isometric human in military uniform
-- [ ] Generate Claude of the Lake sprite (`assets/sprites/dream/claude_lake.png`) — Figure standing on island
+- [x] Generate Claude of the Lake sprite (`assets/sprites/people/claude_lake.png`) — Figure standing on island
 - [ ] Generate code sword sprite (`assets/sprites/dream/code_sword.png`) — Sword made of glowing code lines
 - [ ] Generate 5 modern military terrain tiles (128x128): concrete.png, linoleum.png, carpet_tile.png, metal_grate.png, drywall.png
 - [x] Post-dream "code sword IRL" mission (Lua scripting in-game) — implemented as "The Strait" DEFCON-style drone warfare interlude
