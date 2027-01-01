@@ -27,7 +27,9 @@ use crate::audio::{PlaySound, Sound};
 use crate::explore::ExploreState;
 use crate::input::InputMode;
 use crate::renderer::fog::FogOfWar;
+use crate::ui::kit::{Narrow, WideOnly};
 use crate::ui::pause_menu::{PauseMenuOpen, pause_menu_toggle};
+use crate::ui::unit_panel::UnitPanelRoot;
 use crate::ui::voice_hud::key_label;
 
 /// The line and what is in it.
@@ -79,7 +81,7 @@ impl Plugin for CommandLinePlugin {
                 Update,
                 (
                     (follow_view, press_buttons, think_of_ideas).chain().before(VoiceSet::Input),
-                    (hush, draw_bar, draw_ideas, play_sounds).after(VoiceSet::Report),
+                    (hush, (draw_bar, draw_ideas, fold, make_room).chain(), play_sounds).after(VoiceSet::Report),
                 ),
             );
     }
@@ -361,6 +363,57 @@ fn play_sounds(
 // The bar
 // ---------------------------------------------------------------------------
 
+/// Space below the bar, and between it and the unit panel.
+const BELOW: f32 = 6.0;
+const ABOVE: f32 = 6.0;
+/// Where the bar begins: beside the minimap, or at the edge of a phone, which
+/// shows none.
+const LEFT: f32 = 234.0;
+const LEFT_NARROW: f32 = 12.0;
+
+/// The unit panel moves up for the suggestions and for a long answer.
+fn make_room(
+    bar: Query<&ComputedNode, With<BarRoot>>,
+    mut panel: Query<&mut Node, With<UnitPanelRoot>>,
+) {
+    let Ok(bar) = bar.single() else { return };
+    let height = bar.size().y * bar.inverse_scale_factor();
+    let bottom = Val::Px((BELOW + height + ABOVE).round());
+    for mut node in &mut panel {
+        if node.bottom != bottom {
+            node.bottom = bottom;
+        }
+    }
+}
+
+/// On a phone the words stand above the buttons, over the whole width.
+fn fold(
+    narrow: Res<Narrow>,
+    line: Res<CommandLine>,
+    texts: Query<(&BarText, &Text)>,
+    mut root: Query<&mut Node, (With<BarRoot>, Without<WordsArea>)>,
+    mut words: Query<&mut Node, With<WordsArea>>,
+) {
+    let empty = !line.open && texts.iter().any(|(t, text)| *t == BarText::First && text.0.is_empty());
+    for mut node in &mut root {
+        let left = Val::Px(if narrow.0 { LEFT_NARROW } else { LEFT });
+        if node.left != left {
+            node.left = left;
+        }
+    }
+    for mut node in &mut words {
+        let (basis, display) = match narrow.0 {
+            true if empty => (Val::Percent(100.0), Display::None),
+            true => (Val::Percent(100.0), Display::Flex),
+            false => (Val::Px(0.0), Display::Flex),
+        };
+        if node.flex_basis != basis || node.display != display {
+            node.flex_basis = basis;
+            node.display = display;
+        }
+    }
+}
+
 #[derive(Component)]
 struct BarRoot;
 
@@ -419,10 +472,9 @@ fn spawn(mut commands: Commands) {
             BarRoot,
             Node {
                 position_type: PositionType::Absolute,
-                // Beside the minimap, below the unit panel.
-                left: Val::Px(230.0),
-                right: Val::Px(10.0),
-                bottom: Val::Px(6.0),
+                left: Val::Px(LEFT),
+                right: Val::Px(12.0),
+                bottom: Val::Px(BELOW),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(6.0),
                 display: Display::None,
@@ -443,8 +495,7 @@ fn spawn(mut commands: Commands) {
                     display: Display::None,
                     ..default()
                 },
-                // Solid: the unit panel lies behind it.
-                BackgroundColor(Color::srgb(0.04, 0.05, 0.08)),
+                BackgroundColor(BAR),
             ))
             .with_children(|row| {
                 for i in 0..IDEAS {
@@ -463,6 +514,7 @@ fn spawn(mut commands: Commands) {
                     padding: UiRect::all(Val::Px(3.0)),
                     column_gap: Val::Px(6.0),
                     align_items: AlignItems::Center,
+                    flex_wrap: FlexWrap::WrapReverse,
                     border_radius: BorderRadius::all(Val::Px(6.0)),
                     ..default()
                 },
@@ -471,11 +523,11 @@ fn spawn(mut commands: Commands) {
             .with_children(|bar| {
                 bar.spawn(button(BarButton::Tell)).with_children(|b| {
                     b.spawn((BarText::Tell, Text::new("Tell them"), font(15.0), TextColor(PALE)));
-                    b.spawn((Text::new("Enter"), font(11.0), TextColor(DIM)));
+                    b.spawn((WideOnly, Text::new("Enter"), font(11.0), TextColor(DIM)));
                 });
                 bar.spawn(button(BarButton::Talk)).with_children(|b| {
                     b.spawn((Text::new("Talk"), font(15.0), TextColor(PALE)));
-                    b.spawn((BarText::TalkKey, Text::new(""), font(11.0), TextColor(DIM)));
+                    b.spawn((WideOnly, BarText::TalkKey, Text::new(""), font(11.0), TextColor(DIM)));
                 });
                 bar.spawn((
                     WordsArea,
