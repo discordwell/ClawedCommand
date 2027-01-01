@@ -325,3 +325,7 @@ two litter boxes
 kelpie take half of them and check out those birds, the rest guard the core tap
 kelpie and half of them go to the core tap
 check out those birds
+# act2_m6_triangulation: Listening
+somebody fetch kelpie, quick
+kelpie run up and peek at the next birds
+badgers back to the middle, kelpie go listen in the east

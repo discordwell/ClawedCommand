@@ -4,6 +4,7 @@
 use bevy::prelude::*;
 
 use cc_core::components::{Backdrop, Building, Dead, MoveTarget, Owner, Selected, UnitType};
+use cc_sim::campaign::state::CampaignState;
 
 use crate::renderer::building_gen::building_width;
 use crate::renderer::selection::{Side, side_of};
@@ -50,8 +51,11 @@ pub fn find_hovered(
     buildings: Query<(Entity, &Transform, &Owner, &Building), Without<Dead>>,
     picked: Query<&Owner, (With<Selected>, With<UnitType>)>,
     fit: Option<Res<Fit>>,
+    campaign: Res<CampaignState>,
     mut hovered: ResMut<Hovered>,
 ) {
+    // In a skirmish and where the mission lets one build.
+    let base = campaign.current_mission.as_ref().is_none_or(|m| !m.builds.is_empty());
     // A finger is broad. While it has somebody to send it means an enemy before
     // one's own beside him, and the ground before one's own near by.
     let sends = fit.is_some_and(|f| f.fingers) && picked.iter().any(|o| o.player_id == LOCAL_PLAYER);
@@ -90,11 +94,68 @@ pub fn find_hovered(
         for (entity, at, owner, building) in buildings.iter() {
             let half = Vec2::new(0.5, 0.45) * building_width(building.kind);
             let target = Target { entity, side: side_of(owner), is_unit: false };
-            // A unit in front of a building wins, its middle is nearer; but not
-            // over the heart of a house of one's own, where its people stand about.
+            // A unit in front of a building wins, its middle is nearer. In a base
+            // not over the heart of a house of one's own, where its people stand
+            // about; where nobody builds it always does.
             let how_far = oval(point, at.translation.truncate(), half);
-            offer(if target.side == Side::Mine { how_far * 0.75 } else { how_far + 0.05 }, target);
+            let rank = match (target.side, base) {
+                (Side::Mine, true) => how_far * 0.75,
+                (Side::Mine, false) if how_far < 1.0 => 0.95,
+                _ => how_far + 0.05,
+            };
+            offer(rank, target);
         }
     }
     hovered.set_if_neq(Hovered(best.map(|(_, target)| target)));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::who::Who;
+    use bevy::camera::{CameraProjection, RenderTargetInfo};
+    use cc_core::components::{BuildingKind, UnitKind};
+    use cc_core::hero::HeroId;
+    use cc_core::mission::MissionDefinition;
+    use cc_sim::campaign::state::CampaignPhase;
+
+    /// Regression: at the last choice of the campaign Kelpie stands right before
+    /// the machine. A click on Kelpie picked the machine, and the way to the
+    /// wall or to the rock did nothing.
+    #[test]
+    fn who_stands_before_a_house_is_picked_where_nobody_builds() {
+        let missions = [
+            (include_str!("../../../../assets/campaign/act5_m4_threshold.ron"), true),
+            // Workers stand about there, and the house is wanted.
+            (include_str!("../../../../assets/campaign/act4_m14_junkyard_fort.ron"), false),
+        ];
+        for (text, unit_wins) in missions {
+            let mut app = App::new();
+            app.init_resource::<Hovered>().init_resource::<CampaignState>().add_systems(Update, find_hovered);
+            let mission: MissionDefinition = ron::from_str(text).expect("a mission");
+            let mut campaign = app.world_mut().resource_mut::<CampaignState>();
+            campaign.load_mission(mission);
+            campaign.phase = CampaignPhase::InMission;
+            let mut window = Window::default();
+            window.resolution.set(800.0, 600.0);
+            window.set_cursor_position(Some(Vec2::new(400.0, 300.0)));
+            app.world_mut().spawn(window);
+            let mut lens = OrthographicProjection::default_2d();
+            lens.update(800.0, 600.0);
+            let mut camera = Camera::default();
+            camera.computed.target_info =
+                Some(RenderTargetInfo { physical_size: UVec2::new(800, 600), scale_factor: 1.0 });
+            camera.computed.clip_from_view = lens.get_clip_from_view();
+            app.world_mut().spawn((Camera2d, camera, GlobalTransform::default()));
+            let mine = Owner { player_id: LOCAL_PLAYER };
+            app.world_mut().spawn((Building { kind: BuildingKind::SunkenServer }, mine, Transform::default()));
+            // The pointer is on the chest, a little off the middle.
+            let tween = TweenState::new(Who::Hero(HeroId::Kelpie));
+            let feet = Transform::from_xyz(8.0, 6.0 - body_height(&tween), 0.0);
+            app.world_mut().spawn((UnitType { kind: UnitKind::Chonk }, mine, feet, tween, InheritedVisibility::VISIBLE));
+            app.update();
+            let hovered = app.world().resource::<Hovered>().0.expect("somebody");
+            assert_eq!(hovered.is_unit, unit_wins);
+        }
+    }
 }

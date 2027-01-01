@@ -257,6 +257,7 @@ pub fn handle_mouse_input(
         }
     };
     let mut tapped = false;
+
     // A click on the arrow at the edge goes and looks there, as one on the small map does.
     if let Some(there) = far.filter(|_| !fingers && mouse_button.just_pressed(MouseButton::Left) && *state.input_mode == InputMode::Normal) {
         state.look_at.0 = Some(there);
@@ -594,6 +595,7 @@ mod tests {
             .init_resource::<GoalLine>()
             .init_resource::<crate::yard_view::LookAt>()
             .init_resource::<MinimapClickConsumed>()
+            .init_resource::<crate::yard_view::LookAt>()
             .init_resource::<CampaignState>()
             .insert_resource(MapResource { map: cc_core::map::GameMap::new(16, 16) })
             .add_systems(Update, handle_mouse_input);

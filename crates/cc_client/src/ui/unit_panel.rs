@@ -8,7 +8,7 @@ use bevy::prelude::*;
 
 use crate::LOCAL_PLAYER;
 use crate::input::InputMode;
-use crate::input::orders::{Desk, OrderCard, Ready};
+use crate::input::orders::{Desk, Does, OrderCard, Ready};
 use crate::renderer::building_gen::{
     BuildingRole, BuildingSprites, building_kind_index, building_role,
 };
@@ -434,10 +434,12 @@ pub fn update_unit_panel(
     // Sideways one button of each kind takes the place of the picture and the name.
     let several = facts.as_ref().is_some_and(|f| f.kinds.len() > 1);
     let squeezed = fit.low && several;
+    // While a house is chosen the houses need the room.
+    let choosing = fit.small() && card.0.iter().any(|o| matches!(o.does, Does::Place(_)));
     for (part, mut node) in nodes.p6().iter_mut() {
         match part {
-            Part::Frame => set_display(&mut node, show(facts.is_some() && !squeezed)),
-            Part::Facts => set_display(&mut node, show(facts.is_some())),
+            Part::Frame => set_display(&mut node, show(facts.is_some() && !squeezed && !choosing)),
+            Part::Facts => set_display(&mut node, show(facts.is_some() && !choosing)),
             Part::HealthBar if fit.low => {
                 let (wide, high) = if squeezed { (Val::Percent(100.0), 7.0) } else { (Val::Px(62.0), 10.0) };
                 if node.width != wide {

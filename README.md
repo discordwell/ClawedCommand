@@ -148,7 +148,7 @@ and says how each one ended; `skirmish_walk` does the same for every skirmish.
 | N | Mute |
 | Esc | Deselect, pause |
 
-On a phone or tablet: tap to select, hold to order, two fingers move and zoom the map.
+On a phone or tablet: a tap picks your own and sends them anywhere else, a finger drawn over the ground picks several, two fingers move and zoom the map, and "Tell them" opens the keyboard.
 
 ### AI Arena (training)
 
