@@ -205,7 +205,7 @@ const VERBS: Rows<Verb> = &[
         "bring down", "clear", "clear out", "teach a lesson", "push into", "roast", "ruin their day",
     ]),
     (Verb::Go, &[
-        "go", "move", "walk", "run", "march", "head", "advance", "proceed", "travel", "swim", "sneak",
+        "go", "goes", "move", "walk", "run", "march", "head", "advance", "proceed", "travel", "swim", "sneak",
         "get to", "go over", "move over", "head over", "relocate", "push", "push on", "push up",
         "press on", "sprint", "step", "fly", "go up", "go down", "move up", "move down", "crawl",
         "head out", "set off", "move out", "roll out", "get going", "get moving", "position yourselves",
@@ -382,7 +382,8 @@ const FOES: Rows<Foe> = &[
         "invaders", "raiders", "raider", "monkeys", "monkey", "ferals", "feral", "villains", "opponents",
         "attackers", "intruders", "bastards", "those guys", "enemy units", "enemy army", "enemy forces",
         "opponent", "suckers", "losers", "vermin", "apes", "pack", "opposition", "bad cats", "enemy cats", "invader",
-        "targets", "their army", "their units",
+        "targets", "their army", "their units", "sentry", "sentries", "lookout", "lookouts", "picket", "pickets",
+        "their guards", "minions", "goons", "thugs",
     ]),
     (Foe::Leader, &[
         "leader", "boss", "chief", "pack leader", "big boss", "their leader", "enemy leader", "commander",
