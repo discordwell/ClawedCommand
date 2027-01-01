@@ -209,7 +209,9 @@
         (
             text: "Shell the tower",
             hint: "Double-click a Cragback, right-click the tower",
-            done: Not(BuildingAt((x: 20, y: 42))),
+            // Without guns left, the hedge is the way.
+            done: Any([Not(BuildingAt((x: 20, y: 42))), Not(Has(kinds: [Cragback], at_least: 1))]),
+            mark: Some(Pos((x: 20, y: 42))),
         ),
         (
             text: "Break through the hedge",
@@ -225,7 +227,9 @@
         (
             text: "Shell the second tower",
             hint: "Double-click a Cragback, right-click the tower",
-            done: Not(BuildingAt((x: 26, y: 27))),
+            // Without guns left, the hedge is the way.
+            done: Any([Not(BuildingAt((x: 26, y: 27))), Not(Has(kinds: [Cragback], at_least: 1))]),
+            mark: Some(Pos((x: 26, y: 27))),
         ),
         (
             text: "Break through the hedge",
@@ -241,12 +245,16 @@
         (
             text: "Shell the left tower",
             hint: "Double-click a Cragback, right-click the tower",
-            done: Not(BuildingAt((x: 23, y: 12))),
+            // Without guns left, the hedge is the way.
+            done: Any([Not(BuildingAt((x: 23, y: 12))), Not(Has(kinds: [Cragback], at_least: 1))]),
+            mark: Some(Pos((x: 23, y: 12))),
         ),
         (
             text: "Shell the right tower",
             hint: "Double-click a Cragback, right-click the tower",
-            done: Not(BuildingAt((x: 31, y: 12))),
+            // Without guns left, the hedge is the way.
+            done: Any([Not(BuildingAt((x: 31, y: 12))), Not(Has(kinds: [Cragback], at_least: 1))]),
+            mark: Some(Pos((x: 31, y: 12))),
         ),
         (
             text: "Break through the hedge",

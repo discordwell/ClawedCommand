@@ -426,7 +426,8 @@ fn follow_guide(app: &mut App, mine: &[Unit], pick: usize) -> Option<GridPos> {
         use TriggerCondition::*;
         matches!(c, Working(_) | Built { .. } | Has { .. })
     };
-    if mine.is_empty() || asks.iter().any(|c| work(&c)) {
+    let breaks = asks.iter().any(|c| matches!(c, TriggerCondition::BuildingAt(_)));
+    if mine.is_empty() || !breaks && asks.iter().any(|c| work(&c)) {
         return Some(middle(mine));
     }
     if asks.iter().any(|c| matches!(c, TriggerCondition::Selected(_))) {

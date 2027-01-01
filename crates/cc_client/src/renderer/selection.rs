@@ -15,7 +15,7 @@ use crate::renderer::tweens::TweenState;
 use crate::renderer::unit_art::{ArtMeasure, ArtMeasures, UnitArt};
 use crate::renderer::zoom_lod::ZoomTier;
 use crate::setup::{BuildingMesh, UnitMesh};
-use cc_core::components::{Building, Dead, Owner, Selected, VoiceBuffed};
+use cc_core::components::{Backdrop, Building, Dead, Owner, Selected, VoiceBuffed};
 
 /// Whose something is, as far as the player is concerned.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,6 +39,9 @@ pub fn side_color(side: Side) -> Color {
         Side::Enemy => Color::srgb(1.0, 0.16, 0.24),
     }
 }
+
+/// Under people of the story whom one cannot fight.
+const BYSTANDER: Color = Color::srgb(0.86, 0.84, 0.74);
 
 /// What lies under or over a unit or building, as children of it.
 #[derive(Component)]
@@ -144,7 +147,7 @@ fn place_ground_marks(
             Option<Ref<Selected>>,
             Option<(&TweenState, &UnitArt)>,
             Option<&Building>,
-            (Has<Dead>, Has<VoiceBuffed>),
+            (Has<Dead>, Has<VoiceBuffed>, Has<Backdrop>),
         ),
         Without<Mark>,
     >,
@@ -153,7 +156,7 @@ fn place_ground_marks(
     // In the dreams and the city people walk about; nobody takes sides.
     let peaceful = explore.is_some_and(|e| e.is_scene);
     let far = *tier == ZoomTier::Strategic;
-    for (mut own, parent, owner, selected, unit, building, (dead, heard)) in owners.iter_mut() {
+    for (mut own, parent, owner, selected, unit, building, (dead, heard, only_seen)) in owners.iter_mut() {
         if selected.as_ref().is_some_and(|s| s.is_added()) {
             own.flash = FLASH_SECS;
         }
@@ -171,7 +174,12 @@ fn place_ground_marks(
                 *transform = fit_to_parent(parent, at);
             }
         };
-        let side = side_color(side_of(owner));
+        // Who is only there to be seen is nobody's enemy.
+        let side = if only_seen && side_of(owner) == Side::Enemy {
+            BYSTANDER
+        } else {
+            side_color(side_of(owner))
+        };
         // From the drawn figure back to the point on the ground.
         let (ground, width, squash) = match (unit, building) {
             (Some((tween, _)), _) => (-tween.offset, tween.size * 0.92 + 8.0, 0.5),
