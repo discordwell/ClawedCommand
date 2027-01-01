@@ -29,17 +29,18 @@ button and unit and where it is, as of the previous call. Tests drive the real p
 
 ## What it weighs
 
-Measured on 1 January 2027 with the real build, in Chrome, on a machine without a graphics card.
+Measured on 1 January 2027 with the real build, in Chrome, on a shared machine without a graphics card.
 
 | What | How much |
 |---|---|
 | `dist/` on the server | 50 MB with the packed copies, 37 MB without |
 | The program | 26 MB, 4.6 MB as brotli, 7.3 MB as gzip |
-| A first visit, until the title | 8.9 MB in 250 files, the program as brotli |
-| Computing until the title | 1.2 to 1.7 s |
-| The game's own work per picture | 7 to 11 ms (60 pictures a second leave 16.7) |
+| A first visit, until the title | 9 MB in 250 files, the program as brotli |
+| Computing until the title | 1 to 3 s |
+| The game's own work per picture, with drawing switched off | 4 to 12 ms, at a steady 60 pictures a second |
 
-The drawing itself comes on top of the last row and depends on the graphics card.
+At 60 pictures a second each has 16.7 ms. The drawing comes on top and depends on the graphics card; it
+was not measured.
 
 ## Put it online
 
