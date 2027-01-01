@@ -405,7 +405,7 @@
             wave_id: "spare",
             trigger: OnTrigger("spare"),
             units: [
-                (kind: Hootseer, position: (x: 28, y: 54), player_id: 0),
+                (kind: Rookclaw, position: (x: 28, y: 54), player_id: 0),
                 (kind: Rookclaw, position: (x: 34, y: 54), player_id: 0),
                 (kind: Sentinel, position: (x: 34, y: 55), player_id: 0),
             ],
@@ -933,7 +933,7 @@
         // The vision.
         (
             id: "server",
-            condition: All([TriggerFired("rises"), HeroAtPos(hero: Kelpie, position: (x: 31, y: 11), radius: 3)]),
+            condition: All([TriggerFired("rises"), HeroAtPos(hero: Kelpie, position: (x: 31, y: 11), radius: 5)]),
             actions: [
                 SpawnWave("rex"),
                 PanCamera((x: 31, y: 11)),
