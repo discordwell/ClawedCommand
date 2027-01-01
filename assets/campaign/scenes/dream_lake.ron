@@ -14,13 +14,13 @@
         "Cmdr. Kell Fisher": "portrait_kell_fisher",
         "Claude of the Lake": "portrait_claude_lake",
     },
-    // No Claude of the Lake portrait yet (TDL.md).
-    placeholder_portraits: ["portrait_claude_lake"],
+    hud_lines: [
+        (when: Always, text: "Walk to the island.", at: (x: 10, y: 8)),
+    ],
 
     npcs: [
-        // Placeholder figure until there is a sprite (TDL.md).
         (id: "claude", name: "Claude of the Lake", portrait: "portrait_claude_lake",
-         color: Some((0.78, 0.88, 1.0)), home: (x: 10, y: 8)),
+         sprite: Some("sprites/people/claude_lake.png"), sprite_scale: 0.5, home: (x: 10, y: 8)),
     ],
 
     rules: [

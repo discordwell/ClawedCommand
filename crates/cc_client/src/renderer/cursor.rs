@@ -23,8 +23,10 @@ fn set_cursor(
     mode: Res<InputMode>,
     buttons: Query<&Interaction, With<Button>>,
     selected: Query<(), (With<Selected>, With<UnitType>)>,
+    explore: Option<Res<crate::explore::ExploreState>>,
 ) {
-    let on_button = buttons.iter().any(|i| *i != Interaction::None);
+    let on_button = buttons.iter().any(|i| *i != Interaction::None)
+        || explore.is_some_and(|e| e.pointed.is_some());
     let icon = match (*mode, hovered.0.map(|t| t.side)) {
         _ if on_button => SystemCursorIcon::Pointer,
         (InputMode::AttackMove | InputMode::Move, _) => SystemCursorIcon::Crosshair,

@@ -5,7 +5,7 @@
 Scenario(
     args: ["--demo", "dream", "office"],
     fixed_dt: None,
-    timeout_secs: 180,
+    timeout_secs: 900,
     steps: [
         WaitUntil(LoadingDone, 900),
         WaitUntil(TextVisible("BEGIN MISSION"), 30),

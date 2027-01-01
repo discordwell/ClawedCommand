@@ -1,10 +1,10 @@
 // Dialogue portrait keys (the `portrait` field of a mission's DialogueLine) and the image in
 // assets/portraits/ each one shows. A key not listed here shows the speaker's initial on a
 // colored tile (crates/cc_client/src/ui/portraits.rs).
-//
-// No art yet, so it gets the tile: portrait_claude_lake.
+// Claude of the Lake and the people of the city are drawn by tools/draw_people.py.
 // Le Chat, Claudeus Maximus, Deepseek and Grok are drawn by tools/draw_ai_portraits.py.
 {
+    "portrait_claude_lake": "portrait_claude_lake.png",
     "portrait_kelpie": "hero_kelpie.png",
     "portrait_felix_nine": "hero_felix_nine.png",
     "portrait_thimble": "hero_thimble.png",

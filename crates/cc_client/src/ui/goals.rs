@@ -377,8 +377,10 @@ pub fn update_goals(
         .current_mission
         .as_ref()
         .filter(|m| campaign.phase == CampaignPhase::InMission && !is_dream_mission(&m.mutators))
-        .filter(|_| !explore.is_some_and(|e| e.is_scene));
-    if mission.is_none() && free.0.is_none() {
+        .filter(|_| !explore.as_ref().is_some_and(|e| e.is_scene));
+    // A scene one walks through names its own next step, like a skirmish.
+    let free = explore.as_ref().and_then(|e| e.goal.clone()).or_else(|| free.0.clone());
+    if mission.is_none() && free.is_none() {
         kit::show(&mut vis, false);
         *goal = GoalLine::default();
         return;
@@ -399,7 +401,7 @@ pub fn update_goals(
         .filter(|_| campaign.guide_shown);
     let fallen = field.fallen.iter().next();
     let mut count = None;
-    let (text, hint, mark) = if let Some(step) = free.0.clone().filter(|_| mission.is_none()) {
+    let (text, hint, mark) = if let Some(step) = free.filter(|_| mission.is_none()) {
         (step.text, step.hint, step.mark)
     } else if campaign.won_at.is_some() {
         ("Mission complete".to_string(), String::new(), None)
@@ -478,6 +480,7 @@ pub fn point_the_arrow(
     panel: Query<&ComputedNode, With<GoalPanel>>,
     unit_panel: Query<(&ComputedNode, &UiGlobalTransform), With<PanelBody>>,
     talk: Query<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility), With<super::dialogue::DialogueRoot>>,
+    explore: Option<Res<ExploreState>>,
     mut arrow: Query<(&mut Node, &mut UiTransform, &mut Visibility), With<GoalArrow>>,
 ) {
     let Ok((mut node, mut turn, mut vis)) = arrow.single_mut() else {
@@ -517,8 +520,10 @@ pub fn point_the_arrow(
     if !on_screen {
         goal.tip = Some(edge);
     }
+    // In a scene it points at a thing or a person, and not at the ground.
+    let above = if explore.is_some_and(|e| e.is_scene) { 68.0 } else { 40.0 };
     let (tip, rotation) = if on_screen {
-        (at - Vec2::new(0.0, 40.0 * scale.0 - bob), Rot2::IDENTITY)
+        (at - Vec2::new(0.0, above * scale.0 - bob), Rot2::IDENTITY)
     } else {
         let way = way.normalize_or(Vec2::Y);
         // The picture points down.
@@ -553,10 +558,12 @@ pub fn hide_idle_resource_bar(
     }
 }
 
-/// The mission's name over the map while it begins.
+/// The mission's name over the map while it begins. A scene one walks through
+/// begins with its own cards and talk.
 pub fn show_title(
     time: Res<Time>,
     campaign: Res<CampaignState>,
+    explore: Option<Res<ExploreState>>,
     goal: Res<GoalLine>,
     mut left: Local<f32>,
     mut told: Local<u64>,
@@ -565,7 +572,8 @@ pub fn show_title(
     let Ok((mut text, mut color, mut shadow, mut vis)) = title.single_mut() else {
         return;
     };
-    let playing = campaign.phase == CampaignPhase::InMission && !goal.text.is_empty();
+    let scene = explore.is_some_and(|e| e.is_scene);
+    let playing = campaign.phase == CampaignPhase::InMission && !goal.text.is_empty() && !scene;
     if playing && *told != campaign.mission_generation {
         *told = campaign.mission_generation;
         *left = TITLE_SECS;

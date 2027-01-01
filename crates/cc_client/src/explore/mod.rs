@@ -9,6 +9,7 @@
 //! triggers (`ScriptEffectEvent`), such as a `Choice`.
 
 mod npc;
+pub mod pointer;
 mod ui;
 
 use std::collections::{HashMap, VecDeque};
@@ -31,8 +32,13 @@ use cc_sim::campaign::triggers::{ScriptEffectEvent, end_mission};
 use crate::LOCAL_PLAYER;
 use crate::content;
 use crate::ui::dialogue::DialogueState;
+use crate::ui::goals::FreeStep;
 
 pub use npc::ExploreNpc;
+use pointer::{Pictures, Spot};
+
+/// Under the first goal of a scene, until the first click on the map.
+const FIRST_HINT: &str = "Click where to go. Click a thing or a person to use it.";
 
 /// Every loaded explore scene by mission id.
 #[derive(Resource, Default)]
@@ -86,22 +92,36 @@ impl SayBubble {
     }
 }
 
-/// The nearest walkable tile within `radius` of `target`, from where the hero is.
+/// Where to stand for something: the tile within `radius` of `target` that the
+/// hero gets to first. The nearest one as the crow flies can be behind a wall.
 pub fn stand_tile(map: &cc_core::map::GameMap, hero: GridPos, target: GridPos, radius: i32) -> GridPos {
-    let mut best: Option<(i32, GridPos)> = None;
-    for dy in -radius..=radius {
-        for dx in -radius..=radius {
-            let p = GridPos::new(target.x + dx, target.y + dy);
-            if !map.is_passable(p) {
-                continue;
-            }
-            let d = (p.x - hero.x).abs() + (p.y - hero.y).abs();
-            if best.is_none_or(|(bd, _)| d < bd) {
-                best = Some((d, p));
-            }
+    (-radius..=radius)
+        .flat_map(|dy| (-radius..=radius).map(move |dx| GridPos::new(target.x + dx, target.y + dy)))
+        .filter(|p| map.is_passable(*p))
+        .filter_map(|p| {
+            let steps = cc_sim::pathfinding::find_path_basic(map, hero, p)?.len();
+            Some((steps, (p.x - hero.x).abs() + (p.y - hero.y).abs(), p))
+        })
+        .min_by_key(|(steps, apart, _)| (*steps, *apart))
+        .map_or(target, |(.., p)| p)
+}
+
+/// Pictures one walks over or through.
+const OPEN: [&str; 5] = ["door", "sunbeam", "blanket", "smoke", "rug"];
+
+/// The map with the scene's furniture in the way, so that nobody walks through
+/// a desk while there is a way around it.
+fn furnished(map: &GameMap, scene: &ExploreScene) -> GameMap {
+    let things = scene.interactables.iter().map(|i| (i.pos, &i.sprite));
+    let decor = scene.decor.iter().map(|d| (d.pos, &d.sprite));
+    let mut floor = map.clone();
+    for (at, picture) in things.chain(decor) {
+        let solid = picture.as_ref().is_some_and(|p| !OPEN.iter().any(|open| p.contains(open)));
+        if let Some(tile) = floor.get_mut(at).filter(|_| solid) {
+            tile.terrain = cc_core::terrain::TerrainType::Rock;
         }
     }
-    best.map_or(target, |(_, p)| p)
+    floor
 }
 
 /// Add a line over someone's head. A line replaces what that speaker was
@@ -181,6 +201,8 @@ pub struct ExploreState {
     mission_key: usize,
     /// A real scene, not the bare RTS runner.
     pub is_scene: bool,
+    /// Where one walks without going through the furniture.
+    floor: Option<GameMap>,
     pub hero: Option<Entity>,
     hero_speed_set: bool,
     camera_zoom_set: bool,
@@ -199,9 +221,17 @@ pub struct ExploreState {
     pub choice_pick: Option<usize>,
     npc_arrivals: Vec<String>,
     last_step_target: Option<GridPos>,
-    /// The tile the player clicked. A click on a prop or a person walks up to
-    /// it and uses it; anywhere else it just walks.
-    pub clicked: Option<GridPos>,
+    /// Where the player clicked. A click on a prop or a person walks up to it
+    /// and uses it; anywhere else it just walks.
+    pub clicked: Option<Spot>,
+    /// Where the pointer is on the map; none over buttons.
+    pub pointer: Option<Spot>,
+    /// What a click there would use.
+    pub pointed: Option<Focus>,
+    /// The player has found out that a click walks.
+    walked: bool,
+    /// What to do next, for the goal line and its arrow.
+    pub goal: Option<FreeStep>,
     /// A tile the hero should walk to by the shortest way: a click or a
     /// `MoveHero` effect. Consumed by [`explore_hero_walk`].
     pub walk_to: Option<GridPos>,
@@ -209,6 +239,8 @@ pub struct ExploreState {
     /// even while something nearer holds the focus (the commander's `explore
     /// interact`, "talk to Rex" by voice). Cleared when pressed.
     pub interact_request: Option<String>,
+    /// Where the one of the request stood when the hero set out for it.
+    request_at: Option<GridPos>,
 }
 
 impl ExploreState {
@@ -244,8 +276,10 @@ impl Plugin for ExplorePlugin {
                     npc::npc_movement.run_if(cc_sim::systems::game_is_playing),
                     npc::npc_transforms,
                     ui::choice_input.run_if(cc_sim::systems::game_is_playing),
+                    ui::press_prompt.run_if(cc_sim::systems::game_is_playing),
                     ui::update_explore_ui,
                     ui::place_card_text,
+                    ui::place_hud,
                 )
                     .chain()
                     .after(crate::ui::dialogue::update_dialogue),
@@ -307,6 +341,7 @@ fn explore_lifecycle(
         Some(scene) => {
             state.runtime = Some(ExploreRuntime::from_arc(Arc::clone(scene)));
             state.is_scene = true;
+            state.floor = Some(furnished(&map.map, scene));
             ui::spawn_scene(&mut commands, scene, &map.map, &asset_server, &mut meshes, &mut materials);
         }
         None => state.runtime = Some(ExploreRuntime::bare()),
@@ -385,7 +420,18 @@ fn explore_hero_walk(
     };
     if let Some(to) = state.walk_to.take() {
         state.last_step_target = None;
-        if let Some(waypoints) = walk_path(&map.map, pos.world, to) {
+        let floor = state.floor.as_ref().unwrap_or(&map.map);
+        // Where nobody gets to, as near to it as one can walk.
+        let near = |map: &GameMap, most: i32| {
+            let apart = |p: &GridPos| ((p.x - to.x).pow(2) + (p.y - to.y).pow(2), p.x, p.y);
+            let near = cc_core::explore::reachable_tiles(map, nearest_tile(pos.world)).into_iter().min_by_key(apart)?;
+            (apart(&near).0 <= most).then(|| walk_path(map, pos.world, near))?
+        };
+        let way = walk_path(floor, pos.world, to)
+            .or_else(|| near(floor, 4))
+            .or_else(|| walk_path(&map.map, pos.world, to))
+            .or_else(|| near(&map.map, i32::MAX));
+        if let Some(waypoints) = way {
             commands.entity(hero).insert((
                 MoveTarget {
                     target: WorldPos::from_grid(waypoints[0]),
@@ -414,6 +460,9 @@ fn explore_hero_walk(
         let nearest = nearest_tile(pos.world);
         if map.map.is_passable(nearest) { nearest } else { pos.world.to_grid() }
     } else {
+        // Walking off by hand takes back a click on something.
+        state.interact_request = None;
+        state.walked = true;
         let Some(t) = wasd_target(&map.map, pos.world, dir) else {
             return;
         };
@@ -540,11 +589,13 @@ fn explore_tick(
     map: Res<cc_sim::resources::MapResource>,
     mut npc_q: Query<&mut ExploreNpc>,
     asset_server: Res<AssetServer>,
+    pictures: Pictures,
 ) {
     let forwarded: Vec<Vec<TriggerAction>> = script_events.read().map(|e| e.effects.clone()).collect();
     let Some(mut runtime) = state.runtime.take() else {
         return;
     };
+    let furniture = state.floor.take();
     // A click passes a card that has been up for a moment.
     let onward = mouse.just_pressed(MouseButton::Left)
         || keys.any_just_pressed([KeyCode::Space, KeyCode::Enter]);
@@ -596,15 +647,40 @@ fn explore_tick(
             (true, Some(h)) => runtime.focus(&*ctx.store, h, &npc_pos),
             _ => None,
         };
-        if let (Some(at), Some(h)) = (state.clicked.take(), hero_pos) {
-            // The thing itself, or its picture, which rises over the tiles behind it.
-            // The free floor beside a thing is only floor.
-            let thing = [(0, 0), (1, 1), (0, 1), (1, 0)].into_iter().find_map(|(dx, dy)| {
-                let tile = GridPos::new(at.x + dx, at.y + dy);
-                runtime.focus(&*ctx.store, tile, &npc_pos).filter(|f| f.pos == tile)
-            });
-            state.walk_to = Some(thing.as_ref().map_or(at, |f| stand_tile(&map.map, h, f.pos, 1)));
+        let floor = furniture.as_ref().unwrap_or(&map.map);
+        let beside = |hero: GridPos, at: GridPos| match stand_tile(floor, hero, at, 1) {
+            tile if tile == at => stand_tile(&map.map, hero, at, 1),
+            tile => tile,
+        };
+        // What a spot is meant for: whose picture is there, or who stands on
+        // that tile. The free floor beside a thing is only floor.
+        let on = |spot: Spot| {
+            let place = |id: &str| {
+                let thing = runtime.scene().interactables.iter().find(|i| i.id == id).map(|i| i.pos);
+                thing.or_else(|| npc_pos.get(id).copied())
+            };
+            let shown = spot.at.and_then(|at| pictures.at(at));
+            shown
+                .and_then(|id| runtime.focus_on(id, &*ctx.store, place(id)?, &npc_pos))
+                .or_else(|| runtime.focus(&*ctx.store, spot.tile, &npc_pos).filter(|f| f.pos == spot.tile))
+        };
+        state.pointed = state.pointer.take().filter(|_| can_interact).and_then(on);
+        if let (Some(spot), Some(h)) = (state.clicked.take(), hero_pos) {
+            let thing = on(spot);
+            let to = thing.as_ref().map_or(spot.tile, |f| beside(h, f.pos));
+            state.walked = true;
+            state.walk_to = Some(to);
+            state.request_at = thing.as_ref().map(|f| f.pos);
             state.interact_request = thing.map(|f| f.id);
+        }
+        // Whoever was clicked may have walked on meanwhile.
+        if let (Some(id), Some(h), Some((_, false))) = (&state.interact_request, hero_pos, hero_info)
+            && let (Some(at), Some(now)) = (state.request_at, npc_pos.get(id))
+            && at != *now
+            && state.walk_to.is_none()
+        {
+            let (to, now) = (beside(h, *now), *now);
+            (state.walk_to, state.request_at) = (Some(to), Some(now));
         }
         // A requested interact (a click, a word, the commander) presses on its
         // own target once the hero is in reach, even while something nearer
@@ -626,7 +702,15 @@ fn explore_tick(
         warn!("explore script: {err}");
     }
     let outputs = runtime.take_outputs();
-    state.runtime = Some(runtime);
+    let goal = runtime.goal(&*campaign).filter(|_| state.is_scene);
+    (state.runtime, state.floor) = (Some(runtime), furniture);
+    let free = state.player_can_move() && !dialogue.active;
+    // It makes room for what a script shows, but not for a moment's work.
+    state.goal = goal.filter(|_| free || state.busy.is_some()).map(|(text, at)| FreeStep {
+        text,
+        hint: if state.walked { String::new() } else { FIRST_HINT.to_string() },
+        mark: free.then(|| WorldPos::from_grid(at)),
+    });
 
     let mut said_this_tick = Vec::new();
     for out in outputs {
@@ -665,7 +749,7 @@ fn explore_tick(
             ExploreOutput::Busy { seconds, label } => state.busy = Some((label, seconds, seconds)),
             ExploreOutput::MoveNpc { npc, to } => {
                 if let Some(mut n) = npc_q.iter_mut().find(|n| n.id == npc) {
-                    n.walk_to(to, &map.map);
+                    n.walk_to(to, state.floor.as_ref().unwrap_or(&map.map), &map.map);
                 }
             }
             ExploreOutput::MoveHero { to } => {
@@ -937,6 +1021,41 @@ mod tests {
             assert!(map.is_passable(nearest_tile(at)), "hero over a wall at {at:?}");
         }
         assert_eq!(hero_at(&app, hero), WorldPos::from_grid(target));
+    }
+
+    /// Regression: the island in the lake has a top nobody can climb. A click on it, the one
+    /// place to go there, did nothing at all.
+    #[test]
+    fn a_click_out_of_reach_leads_as_near_as_one_can_walk() {
+        let mut map = GameMap::new(64, 64);
+        for (x, y) in (35..=40).flat_map(|x| (30..=34).map(move |y| (x, y))) {
+            map.get_mut(GridPos::new(x, y)).unwrap().elevation = 1;
+        }
+        let (mut app, hero) = walk_app(map, None, Some(GridPos::new(36, 32)));
+        for _ in 0..80 {
+            app.update();
+        }
+        assert_eq!(nearest_tile(hero_at(&app, hero)), GridPos::new(34, 32));
+    }
+
+    /// Regression: Rex walked out through Kell's desk, and Kell through everybody's.
+    #[test]
+    fn people_walk_around_the_furniture() {
+        let scene: ExploreScene = ron::from_str(
+            r#"(hero: KellFisher, decor: [
+                (pos: (x: 36, y: 32), sprite: Some("sprites/dream/desk_pc.png")),
+                (pos: (x: 38, y: 32), sprite: Some("sprites/dream/doorframe_u.png")),
+            ])"#,
+        )
+        .unwrap();
+        let map = GameMap::new(64, 64);
+        let (mut app, hero) = walk_app(map.clone(), None, Some(GridPos::new(40, 32)));
+        app.world_mut().resource_mut::<ExploreState>().floor = Some(furnished(&map, &scene));
+        for _ in 0..60 {
+            app.update();
+            assert_ne!(nearest_tile(hero_at(&app, hero)), GridPos::new(36, 32), "over the desk");
+        }
+        assert_eq!(nearest_tile(hero_at(&app, hero)), GridPos::new(40, 32));
     }
 
     #[test]

@@ -7,8 +7,8 @@ use bevy::prelude::*;
 use cc_core::building_stats::building_stats;
 use cc_core::commands::{CommandSource, EntityId};
 use cc_core::components::{
-    AbilitySlots, AttackMoveTarget, AttackTarget, BuildOrder, Building, ChasingTarget, CursorGridPos, Dead,
-    Faction, Gathering, Health, HeroIdentity, Look, MoveTarget, Owner, Path, Position, ProductionQueue,
+    AbilitySlots, AttackMoveTarget, AttackTarget, Backdrop, BuildOrder, Building, ChasingTarget, CursorGridPos, Dead,
+    Downed, Faction, Gathering, Health, HeroIdentity, Look, MoveTarget, Owner, Path, Position, ProductionQueue,
     ResourceDeposit, Selected, UnderConstruction, UnitType,
     WaveMember,
 };
@@ -102,6 +102,7 @@ type UnitRow = (
     Option<&'static AbilitySlots>,
     Option<&'static Look>,
     Has<Selected>,
+    (Has<Downed>, Has<Backdrop>),
 );
 type Busy = Or<(
     With<MoveTarget>,
@@ -146,7 +147,7 @@ impl Eyes<'_, '_> {
     pub fn field(&self, typing: bool, start: Option<GridPos>) -> Field {
         let sees = |at: GridPos| self.sight.as_ref().is_none_or(|s| s.sees(at));
         let mut field = Field::new(self.map.map.clone());
-        for (entity, kind, pos, owner, health, hero, slots, look, selected) in &self.units {
+        for (entity, kind, pos, owner, health, hero, slots, look, selected, (down, watches)) in &self.units {
             let at = pos.world.to_grid();
             let unit = Unit {
                 id: EntityId(entity.to_bits()),
@@ -175,7 +176,12 @@ impl Eyes<'_, '_> {
                         .collect()
                 }),
             };
-            if owner.player_id == ME { field.mine.push(unit) } else { field.foes.push(unit) }
+            match owner.player_id == ME {
+                _ if watches => field.others.push(unit),
+                true if down => field.down.push(unit),
+                true => field.mine.push(unit),
+                false => field.foes.push(unit),
+            }
         }
         for (entity, building, pos, owner, queue, unfinished, bars) in &self.houses {
             let at = pos.world.to_grid();
@@ -249,7 +255,9 @@ impl Eyes<'_, '_> {
             // "Down to the next hall": what the goal line calls the place is a
             // name for it, unless the mission has one.
             let step = mission.guide.get(campaign.guide_step);
-            if let (Some(at), Some(name)) = (field.goal, step.and_then(|s| named_in(&s.text))) {
+            let on_the_ground = |s: &&cc_core::mission::GuideStep| s.marks().iter().any(|m| matches!(m, GuideMark::Pos(_)));
+            let name = step.and_then(|s| named_in(&s.text, step.filter(on_the_ground).is_some()));
+            if let (Some(at), Some(name)) = (field.goal, name) {
                 let known = |n: &NamedSpot| {
                     n.name.to_lowercase().ends_with(&name) || n.also.iter().any(|a| *a == name)
                 };
@@ -418,10 +426,12 @@ pub fn mouse_overrules(queue: Res<CommandQueue>, mut le_chat: ResMut<LeChat>) {
     }
 }
 
-/// The place a goal line names: "the next hall" in "Down to the next hall".
-fn named_in(goal: &str) -> Option<String> {
+/// The place a goal line names: "the next hall" in "Down to the next hall",
+/// and "the ridge" in "Climb the ridge", if it is a spot `on_the_ground`.
+fn named_in(goal: &str, on_the_ground: bool) -> Option<String> {
     let goal = goal.trim_end_matches(['!', '.']).to_lowercase();
-    let (_, name) = goal.rsplit_once(" to the ").or_else(|| goal.rsplit_once(" into the "))?;
+    let way = goal.rsplit_once(" to the ").or_else(|| goal.rsplit_once(" into the "));
+    let (_, name) = way.or_else(|| goal.rsplit_once(" the ").filter(|_| on_the_ground))?;
     let plain = name.chars().all(|c| c.is_alphabetic() || c == ' ' || c == '-');
     (plain && name.split(' ').count() <= 3).then(|| name.to_string())
 }

@@ -13,6 +13,9 @@ use cc_core::tuning::{CARRY_AMOUNT, DROPOFF_PROXIMITY_SQ, GATHERER_STALE_TICKS, 
 use crate::pathfinding;
 use crate::resources::{MapResource, PlayerResources};
 
+/// So near to the middle of a drop-off, in tiles squared, a worker hands over.
+const DOOR_SQ: f32 = 2.6;
+
 /// Pawdler gather loop: MovingToDeposit → Harvesting → ReturningToBase → deposit → repeat.
 pub fn gathering_system(
     mut commands: Commands,
@@ -154,8 +157,9 @@ pub fn gathering_system(
             }
 
             GatherState::ReturningToBase => {
-                // Check if we've arrived at the drop-off
-                if move_target.is_none() {
+                // At the door is close enough: nobody walks up onto the roof.
+                let door = Fixed::from_num(DOOR_SQ);
+                if move_target.is_none() || is_near_dropoff(pos.world, owner.player_id, door, &drop_offs) {
                     // --- Proximity check (Bug 2 fix) ---
                     // Only deposit resources if actually near a friendly drop-off.
                     let near_dropoff = is_near_dropoff(

@@ -209,9 +209,6 @@ mod tests {
 
     const PORTRAIT_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/portraits");
 
-    /// Characters that have no portrait art yet (see portraits.ron).
-    const NO_ART: [&str; 1] = ["portrait_claude_lake"];
-
     /// Every portrait key the campaign missions and built-in cutscenes use.
     fn referenced_keys() -> Vec<String> {
         let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
@@ -243,7 +240,7 @@ mod tests {
     /// Regression: keys like `portrait_kelpie` loaded `portraits/portrait_kelpie.png`, which
     /// does not exist, so 16 of 18 speakers showed an empty grey box.
     #[test]
-    fn every_referenced_key_shows_existing_art_or_an_initial() {
+    fn every_referenced_key_shows_existing_art() {
         let keys = referenced_keys();
         // Most lines name no key: the speaker's name gives it.
         assert!(keys.len() >= 12, "found only {keys:?}");
@@ -253,10 +250,7 @@ mod tests {
                     file_exists(file),
                     "{key} maps to missing assets/portraits/{file}"
                 ),
-                Portrait::Initial { .. } => assert!(
-                    NO_ART.contains(&key.as_str()),
-                    "{key} has no portrait in portraits.ron"
-                ),
+                Portrait::Initial { .. } => panic!("{key} has no portrait in portraits.ron"),
             }
         }
     }
@@ -301,7 +295,7 @@ mod tests {
             Portrait::Initial { letters, .. } => letters,
             Portrait::File(f) => panic!("{key} has art {f}"),
         };
-        assert_eq!(letters_of("portrait_claude_lake"), "CL");
+        assert_eq!(letters_of("portrait_vera_lake"), "VL");
         assert_eq!(letters_of("portrait_somebody_human"), "S", "human is a variant tag");
     }
 

@@ -162,6 +162,9 @@ pub struct AiPersonalityProfile {
     pub name: String,
     /// Army size before transitioning to Attack phase.
     pub attack_threshold: u32,
+    /// No march before this tick, however large the army: a skirmish begins
+    /// quietly.
+    pub quiet_until: u64,
     /// Weighted unit preferences: (UnitKind, weight). Higher weight = more likely to train.
     pub unit_preferences: Vec<(UnitKind, u32)>,
     /// Target worker count before leaving EarlyGame.
@@ -186,6 +189,7 @@ impl AiPersonalityProfile {
         Self {
             name: "Balanced".into(),
             attack_threshold: 8,
+            quiet_until: 0,
             unit_preferences: vec![(UnitKind::Nuisance, 2), (UnitKind::Hisser, 2)],
             target_workers: 4,
             economy_priority: false,
@@ -202,6 +206,7 @@ impl AiPersonalityProfile {
         Self {
             name: "Aggressive".into(),
             attack_threshold: 6,
+            quiet_until: 0,
             unit_preferences: vec![(UnitKind::Nuisance, 3), (UnitKind::Hisser, 1)],
             target_workers: 3,
             economy_priority: false,
@@ -218,6 +223,7 @@ impl AiPersonalityProfile {
         Self {
             name: "Defensive".into(),
             attack_threshold: 12,
+            quiet_until: 0,
             unit_preferences: vec![(UnitKind::Chonk, 3), (UnitKind::Hisser, 2)],
             target_workers: 5,
             economy_priority: true,
@@ -242,6 +248,7 @@ pub fn faction_personality(faction: Faction) -> AiPersonalityProfile {
         Faction::CatGpt => AiPersonalityProfile {
             name: "Le Chat".into(),
             attack_threshold: 8,
+            quiet_until: 0,
             unit_preferences: vec![
                 (UnitKind::Nuisance, 3),
                 (UnitKind::Hisser, 2),
@@ -259,6 +266,7 @@ pub fn faction_personality(faction: Faction) -> AiPersonalityProfile {
         Faction::TheClawed => AiPersonalityProfile {
             name: "Claudeus Maximus".into(),
             attack_threshold: 10, // swarm identity: overwhelm with cheap units
+            quiet_until: 0,
             unit_preferences: vec![
                 (UnitKind::Swarmer, 6),
                 (UnitKind::Plaguetail, 3), // was Shrieker — viable T1 barracks ranged
@@ -275,7 +283,8 @@ pub fn faction_personality(faction: Faction) -> AiPersonalityProfile {
         },
         Faction::SeekersOfTheDeep => AiPersonalityProfile {
             name: "Deepseek".into(),
-            attack_threshold: 6, // a badger counts for more than a cat
+            attack_threshold: 8,
+            quiet_until: 0,
             unit_preferences: vec![
                 (UnitKind::Sapjaw, 3),   // 100f 0gpu, 1.5 DPS melee — best T1 fighter
                 (UnitKind::Dustclaw, 1), // 75f 0gpu, 1.2 DPS melee, fast
@@ -292,7 +301,8 @@ pub fn faction_personality(faction: Faction) -> AiPersonalityProfile {
         },
         Faction::TheMurder => AiPersonalityProfile {
             name: "Gemineye".into(),
-            attack_threshold: 8,
+            attack_threshold: 10, // a whole flock, or none
+            quiet_until: 0,
             unit_preferences: vec![
                 (UnitKind::Rookclaw, 4),
                 (UnitKind::Sentinel, 3),
@@ -300,7 +310,7 @@ pub fn faction_personality(faction: Faction) -> AiPersonalityProfile {
                 (UnitKind::Jaycaller, 1),
             ],
             target_workers: 4,
-            economy_priority: true, // was false
+            economy_priority: false,
             retreat_threshold: 40,
             eval_speed_mult: 1.0,
             chaos_factor: 8,
@@ -310,6 +320,7 @@ pub fn faction_personality(faction: Faction) -> AiPersonalityProfile {
         Faction::Llama => AiPersonalityProfile {
             name: "Llhama".into(),
             attack_threshold: 7,
+            quiet_until: 0,
             unit_preferences: vec![
                 (UnitKind::Bandit, 4),
                 (UnitKind::GreaseMonkey, 4), // kiting identity, range 5 + speed 0.13
@@ -325,7 +336,8 @@ pub fn faction_personality(faction: Faction) -> AiPersonalityProfile {
         },
         Faction::Croak => AiPersonalityProfile {
             name: "Grok".into(),
-            attack_threshold: 8, // same as CatGPT but no econ investment = faster army
+            attack_threshold: 8,
+            quiet_until: 0,
             unit_preferences: vec![
                 (UnitKind::Regeneron, 4),   // barracks melee — fast, cheap, solid DPS
                 (UnitKind::Croaker, 3),     // barracks ranged — range 6 outranges Hisser
@@ -335,7 +347,7 @@ pub fn faction_personality(faction: Faction) -> AiPersonalityProfile {
                 (UnitKind::Broodmother, 1), // tech support (available later)
             ],
             target_workers: 4,
-            economy_priority: true, // invest in TougherHide (+25% HP on 300 HP Gulper) + SporeTower
+            economy_priority: false, // with upgrades first they beat everybody
             retreat_threshold: 40,
             eval_speed_mult: 0.9,
             chaos_factor: 10,
@@ -345,6 +357,7 @@ pub fn faction_personality(faction: Faction) -> AiPersonalityProfile {
         Faction::Neutral => AiPersonalityProfile {
             name: "Neutral".into(),
             attack_threshold: 8,
+            quiet_until: 0,
             unit_preferences: vec![(UnitKind::Nuisance, 2), (UnitKind::Hisser, 2)],
             target_workers: 4,
             economy_priority: false,
@@ -1212,7 +1225,8 @@ fn run_ai_fsm(
             }
 
             let enemy_defenseless = uc.enemy_army_count == 0 && uc.army_count >= 2;
-            if uc.army_count >= attack_threshold || enemy_defenseless {
+            let may_march = tick >= ai_state.profile.quiet_until;
+            if may_march && (uc.army_count >= attack_threshold || enemy_defenseless) {
                 AiPhase::Attack
             } else {
                 AiPhase::MidGame

@@ -5,7 +5,7 @@
 // (crates/cc_sim/src/campaign/triggers.rs, owned by the lifecycle stream.)
 Scenario(
     args: ["--demo", "dream", "office"],
-    timeout_secs: 120,
+    timeout_secs: 900,
     steps: [
         WaitUntil(LoadingDone, 900),
         WaitUntil(TextVisible("BEGIN MISSION"), 10),

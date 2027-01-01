@@ -14,6 +14,12 @@
     walk_speed: 3.5,
     portrait: Some("portrait_lorraine"),
     clock: Some((start_hour: 10.0, start_day: 1, tint: true)),
+    hud_lines: [
+        (when: FlagSet("mug_down"), text: "Sit in the sun.", at: Some((x: 79, y: 15))),
+        (when: FlagSet("mug_out"), text: "Felix won't press send.", at: Some((x: 77, y: 3))),
+        (when: FlagSet("let_in"), text: "Go see Felix.", at: Some((x: 74, y: 5))),
+        (when: Always, text: "Go see Felix.", at: Some((x: 66, y: 14))),
+    ],
     speakers: {
         "Lorraine": "portrait_lorraine",
         "Felix": "portrait_felix_human",

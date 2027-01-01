@@ -24,7 +24,7 @@ use crate::pathfinding;
 use crate::resources::{CommandQueue, MapResource, SimClock};
 
 use super::contacts::Unproven;
-use super::state::CampaignState;
+use super::state::{CampaignPhase, CampaignState};
 use super::thief::Flighty;
 use super::water::OnFoot;
 use super::wave_spawner::WaveTracker;
@@ -35,6 +35,8 @@ const GUARD_RADIUS: i32 = 6;
 const LONGEST_DETOUR: usize = 16;
 /// So far away an enemy may stand whose shells are answered, in tiles.
 const SHELLED_RADIUS: i32 = 12;
+/// In a skirmish the army comes from this far when a house or a worker is hit.
+const ALARM_RADIUS: i32 = 14;
 /// Ticks without a scratch before the player's units start to recover, and
 /// how much of their health comes back a tick.
 const BREATHER_TICKS: u64 = 40;
@@ -46,6 +48,12 @@ const HIDDEN_RADIUS: i32 = 1;
 /// A group never goes slower than this (tiles a tick), so that one Chonk does
 /// not make a march of every walk.
 const SLOWEST_PACE: f32 = 0.11;
+/// A hero with less health than this goes into a fight behind the others, when
+/// there are so many of them: a little slower, and last into the charge.
+const FRAIL: f32 = 250.0;
+const COVER: usize = 4;
+const BEHIND: f32 = 0.85;
+const LAST_STEP: i32 = 2;
 /// So near to its target (tiles) a group breaks step and charges.
 const CHARGE_RADIUS: i32 = 4;
 /// So many are sent at one picked enemy that this many blows of each fell it.
@@ -185,9 +193,11 @@ pub(super) fn square(tiles: i32) -> Fixed {
 
 /// Units with nothing to do go for enemies near them. A lookout that has not
 /// noticed anybody is left alone: whether to jump it is the player's call.
+/// In a skirmish this is for the player's army only, the other one has an AI.
 pub fn fight_back_system(
     mut commands: Commands,
     map: Res<MapResource>,
+    campaign: Res<CampaignState>,
     idle: Query<
         (
             Entity,
@@ -226,9 +236,17 @@ pub fn fight_back_system(
             Without<UnderWater>,
         ),
     >,
+    belongings: Query<(&Owner, Option<&UnitType>), (Or<(With<Building>, With<UnitType>)>, Without<Dead>)>,
 ) {
+    let skirmish = campaign.phase == CampaignPhase::Inactive;
+    // A house or a worker of the player's.
+    let helpless = |target: EntityId| {
+        let belongs = Entity::try_from_bits(target.0).and_then(|e| belongings.get(e).ok());
+        belongs.is_some_and(|(o, unit)| o.player_id == 0 && unit.is_none_or(|u| u.kind.is_worker()))
+    };
     for (unit, pos, owner, fighting, patrols, moving, dug_in, swims, post) in idle.iter() {
-        if moving && !patrols {
+        let works = belongings.get(unit).is_ok_and(|(_, u)| u.is_some_and(|u| u.kind.is_worker()));
+        if moving && !patrols || skirmish && (owner.player_id != 0 || works) {
             continue;
         }
         let here = pos.world.to_grid();
@@ -243,7 +261,9 @@ pub fn fight_back_system(
                 let shelled = owner.player_id == 0
                     && !dug_in
                     && hits.is_some_and(|a| a.target == EntityId::from_entity(unit));
+                let alarm = skirmish && hits.is_some_and(|a| helpless(a.target));
                 let guards = match (dug_in && hits.is_none(), shelled) {
+                    _ if alarm => ALARM_RADIUS,
                     (true, _) => HOLD_RADIUS,
                     (_, true) => SHELLED_RADIUS,
                     _ => GUARD_RADIUS,
@@ -260,7 +280,8 @@ pub fn fight_back_system(
                 // Not through a hedge, and not all around the mountain.
                 let (from, faction) = (pos.world.to_grid(), FactionId::of_walker(owner.player_id, swims));
                 let way = pathfinding::find_path(&map.map, from, at, faction);
-                if way.is_some_and(|w| w.len() <= LONGEST_DETOUR) {
+                let longest = if skirmish { LONGEST_DETOUR * 3 / 2 } else { LONGEST_DETOUR };
+                if way.is_some_and(|w| w.len() <= longest) {
                     send_as(&mut commands, &map.map, unit, from, at, faction, true);
                     if let Some(stays) = stays {
                         commands.entity(unit).insert(Post(stays));
@@ -496,8 +517,10 @@ pub fn spread_orders_system(
     // end up at the next.
     targets: Query<(&Position, &Health), Without<Building>>,
     swimmers: Query<(), With<Swims>>,
+    heroes: Query<&Health, With<HeroIdentity>>,
 ) {
     let entity = |id: &EntityId| Entity::from_bits(id.0);
+    let frail = |id: &EntityId| heroes.get(entity(id)).is_ok_and(|h| h.max < Fixed::from_num(FRAIL));
     for mut order in std::mem::take(&mut queue.commands) {
         let all_swim = order
             .command
@@ -522,6 +545,8 @@ pub fn spread_orders_system(
             }
             _ => None,
         };
+        let to_a_fight = matches!(order.command, GameCommand::AttackMove { .. } | GameCommand::Attack { .. });
+        let covered = to_a_fight && ids.iter().filter(|id| !frail(id)).count() >= COVER;
         if !matches!(order.command, GameCommand::Select { .. }) {
             for id in &ids {
                 let Ok(mut unit) = commands.get_entity(entity(id)) else {
@@ -529,8 +554,9 @@ pub fn spread_orders_system(
                 };
                 unit.remove::<Post>();
                 match pace {
-                    Some(pace) => unit.insert(GroupPace(pace)),
-                    None => unit.remove::<GroupPace>(),
+                    Some(pace) if covered && frail(id) => unit.insert((GroupPace(pace * Fixed::from_num(BEHIND)), Behind)),
+                    Some(pace) => unit.insert(GroupPace(pace)).remove::<Behind>(),
+                    None => unit.remove::<(GroupPace, Behind)>(),
                 };
                 // Who swims stays with those who cannot, or they meet the enemy alone.
                 if pace.is_some() && !all_swim && swimmers.contains(entity(id)) {
@@ -597,21 +623,26 @@ pub fn spread_orders_system(
     }
 }
 
+/// Goes into the fight behind the others.
+#[derive(Component)]
+pub struct Behind;
+
 /// A group breaks up when it is near its target or its way is done.
 pub fn break_step_system(
     mut commands: Commands,
     marching: Query<
-        (Entity, &Position, Option<&AttackTarget>, Has<MoveTarget>),
+        (Entity, &Position, Option<&AttackTarget>, Has<MoveTarget>, Has<Behind>),
         With<GroupPace>,
     >,
     positions: Query<&Position>,
 ) {
-    for (unit, pos, target, moving) in marching.iter() {
+    for (unit, pos, target, moving, behind) in marching.iter() {
+        let charge = if behind { LAST_STEP } else { CHARGE_RADIUS };
         let there = target
             .and_then(|t| positions.get(Entity::from_bits(t.target.0)).ok())
-            .map(|p| pos.world.distance_squared(p.world) <= square(CHARGE_RADIUS));
+            .map(|p| pos.world.distance_squared(p.world) <= square(charge));
         if there.unwrap_or(!moving) {
-            commands.entity(unit).remove::<GroupPace>();
+            commands.entity(unit).remove::<(GroupPace, Behind)>();
         }
     }
 }

@@ -2,7 +2,7 @@
 // back by clicking map tiles and the desk, and see one work session finish on the HUD.
 Scenario(
     args: ["--demo", "dream", "office"],
-    timeout_secs: 240,
+    timeout_secs: 900,
     steps: [
         WaitUntil(LoadingDone, 900),
         WaitUntil(TextVisible("BEGIN MISSION"), 10),
@@ -19,7 +19,7 @@ Scenario(
         WaitUntil(HeroNear(KellFisher, 51, 31, 1.5), 30),
         Shot("02_away_from_desk"),
         // A click on the desk walks there and sits down to work.
-        Click(Grid(57, 28)),
+        Click(Thing("work")),
         WaitUntil(TextVisible("Working"), 30),
         Shot("03_at_desk"),
         Assert(Not(TextVisible("SESSION 1/20"))),

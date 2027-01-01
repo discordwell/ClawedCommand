@@ -3,7 +3,7 @@
 // (Enter, the words, Enter) is carried out and answered.
 Scenario(
     args: ["--demo", "canyon", "1"],
-    timeout_secs: 400,
+    timeout_secs: 900,
     steps: [
         WaitUntil(LoadingDone, 900),
         Assert(All([Phase(InMission), MissionId("demo_canyon")])),

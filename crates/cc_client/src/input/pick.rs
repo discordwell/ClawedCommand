@@ -24,8 +24,9 @@ pub struct Target {
 const GRACE: f32 = 5.0;
 /// An enemy that walks goes on while the hand aims at it: so much farther
 /// around it a click still means it, when nothing else is there. Beside one
-/// that stands, a click is a way past it.
-const ENEMY_GRACE: f32 = 1.6;
+/// that stands, a click is a way past it. One's own are only ever picked by a
+/// click, so they have that grace always.
+const NEAR_MISS: f32 = 1.6;
 
 /// Middle of a drawn figure above the ground it stands on.
 pub fn body_height(tween: &TweenState) -> f32 {
@@ -67,7 +68,8 @@ pub fn find_hovered(
             let target = Target { entity, side: side_of(owner), is_unit: true };
             let how_far = oval(point, middle, half);
             offer(how_far, target);
-            if walks && target.side == Side::Enemy && (1.0..ENEMY_GRACE).contains(&how_far) {
+            let meant = walks && target.side == Side::Enemy || target.side == Side::Mine;
+            if meant && (1.0..NEAR_MISS).contains(&how_far) {
                 // Behind everything that is hit squarely.
                 offer(0.99 + how_far / 1000.0, target);
             }

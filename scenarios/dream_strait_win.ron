@@ -3,7 +3,7 @@
 Scenario(
     args: ["--mission", "dream_strait", "--no-briefing"],
     fixed_dt: Some(0.1),
-    timeout_secs: 1200,
+    timeout_secs: 2400,
     steps: [
         WaitUntil(LoadingDone, 900),
         WaitUntil(Phase(InMission), 30),

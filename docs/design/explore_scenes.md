@@ -1,7 +1,8 @@
 # Explore scenes: RON reference for writers
 
 An explore scene is a mission the player walks instead of commands. They play
-one hero, walk with WASD or a left click, and press **F** at props and people.
+one hero, walk with WASD or a click, and use props and people with a click on
+them (or **F** beside them). The pointer names what a click would use.
 The Kell dream office and the lake are explore scenes, and so is "You Are a Cat"
 (`you_are_a_cat`, `_2`, `_3`, `_coda`). So is the test fixture `test_explore_choice`.
 
@@ -46,7 +47,12 @@ fails with a readable list when:
     portrait: "portrait_kell_fisher",  // briefing card portrait
     clock: (start_hour: 8.0, start_day: 1, tint: true),  // optional
     hud: "SESSION {counter:work_sessions}/20  |  Day {day}  |  {time}",
-    hud_lines: [(when: FlagSet("need_drink"), text: "Kell needs an energy drink.")],
+    hud_lines: [
+        (when: FlagSet("night"), text: "The lights are off."),
+        // With a place it is what to do next: on the goal line, with the arrow.
+        // The first one whose condition holds.
+        (when: FlagSet("need_drink"), text: "Kell needs an energy drink.", at: (x: 31, y: 29)),
+    ],
     speakers: {"Cmdr. Kell Fisher": "portrait_kell_fisher"},  // speaker -> portrait
     placeholder_portraits: ["portrait_claude_lake"],          // allowed to have no file yet
     interact_radius: 1,            // default F range in tiles
@@ -229,7 +235,7 @@ work in explore scenes.
 | `Wait(1.5)` | pause | yes |
 | `PlayCutscene("id")` | run a cutscene inside this script | its steps wait |
 | `Hide("id")` / `Show("id")` | hide or show a prop or NPC | no |
-| `MoveNpc(npc: "rex", to: (x: 23, y: 13), wait: true)` | walk an NPC around walls | with `wait` |
+| `MoveNpc(npc: "rex", to: (x: 23, y: 13), wait: true)` | walk an NPC around walls and furniture | with `wait` |
 | `MoveHero(to: (x: 5, y: 5), wait: true)` | walk the hero | with `wait` |
 | `CameraFocus(Npc("claude"))` | point the camera at `Hero`, `Npc("id")`, `Interactable("id")` or `Pos((x: 1, y: 2))`. It stays there until the next `CameraFocus(Hero)` | no |
 | `Fade(to: 1.0, seconds: 2.0)` | fade toward black (`to: 0.0` fades back in) | no; add a `Wait` |

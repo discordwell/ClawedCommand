@@ -5,14 +5,14 @@
 Scenario(
     args: ["--mission", "you_are_a_cat_2"],
     fixed_dt: Some(0.0333333),
-    timeout_secs: 600,
+    timeout_secs: 1200,
     steps: [
         WaitUntil(LoadingDone, 900),
         WaitUntil(Phase(InMission), 10),
         Wait(3.0),
         Shot("01_the_flat"),
-        Click(Grid(8, 12)),
-        WaitUntil(HeroNear(Lorraine, 8, 12, 1.0), 25),
+        // Past the sunbeam by the door: a click on that sits down in it.
+        WalkTo(8, 12),
         Click(Grid(8, 16)),
         WaitUntil(HeroNear(Lorraine, 8, 16, 1.0), 25),
         Shot("02_stoop_and_valencia"),

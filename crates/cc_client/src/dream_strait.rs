@@ -39,6 +39,8 @@ const WARNING_AMBER: Color = Color::srgb(1.0, 0.72, 0.15);
 const TANKER_BLUE: Color = Color::srgb(0.35, 0.6, 1.0);
 const SAT_CYAN: Color = Color::srgb(0.3, 0.9, 0.95);
 const DEFCON_BG: Color = Color::srgb(0.01, 0.012, 0.025);
+const BUTTON_IDLE: Color = Color::srgba(0.02, 0.10, 0.05, 0.9);
+const BUTTON_LIT: Color = Color::srgba(0.06, 0.28, 0.12, 0.95);
 
 /// Where the board's center sits in world space: far from the hidden
 /// isometric map, so nothing else in the world draws over it.
@@ -46,6 +48,12 @@ const BOARD_CENTER: Vec2 = Vec2::new(0.0, 20_000.0);
 
 fn to_screen(x: f32, y: f32) -> Vec2 {
     BOARD_CENTER + Vec2::new((x - 150.0) * TILE, (30.0 - y) * TILE)
+}
+
+/// The nearest point to `eye` from which the board is still in view.
+pub fn keep_on_board(eye: Vec2) -> Vec2 {
+    let most = Vec2::new(150.0, 75.0) * TILE;
+    eye.clamp(BOARD_CENTER - most, BOARD_CENTER + most)
 }
 
 fn from_screen(v: Vec2) -> (f32, f32) {
@@ -114,6 +122,28 @@ struct PreludeBeats {
 #[derive(Component)]
 struct StraitUi;
 
+/// What Rex has said so far. The talk stands in the same place and goes first.
+#[derive(Component)]
+struct StraitTips;
+
+/// A button that does what its key does.
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+struct StraitButton(KeyCode);
+
+/// The Strait's orders: key, its name, what it does, and whether the watch over
+/// the convoy alone has it.
+const ORDERS: [(KeyCode, &str, &str, bool); 9] = [
+    (KeyCode::KeyQ, "Q", "All drones", false),
+    (KeyCode::KeyP, "P", "Patrol", false),
+    (KeyCode::KeyB, "B", "Bomb", false),
+    (KeyCode::KeyG, "G", "Guard the base", true),
+    (KeyCode::KeyX, "X", "Airstrike", true),
+    (KeyCode::KeyO, "O", "Satellite", true),
+    (KeyCode::KeyM, "M", "Patriots: missiles only", true),
+    (KeyCode::KeyR, "R", "Rebuild a drone", true),
+    (KeyCode::Enter, "Enter", "Launch the convoy", true),
+];
+
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
 enum HudLine {
     Convoy,
@@ -156,7 +186,7 @@ pub fn register_strait_systems(app: &mut App) {
             Update,
             (
                 strait_lifecycle,
-                (strait_collect_fx, strait_draw, strait_hud, strait_prelude_dialogue)
+                (strait_collect_fx, strait_draw, strait_hud, strait_buttons, strait_prelude_dialogue)
                     .run_if(resource_exists::<StraitState>),
             )
                 .chain(),
@@ -184,6 +214,7 @@ fn add_strait_input(app: &mut App) {
             // Read this frame's input, never the previous frame's: the Enter
             // that closed the briefing must not reach the convoy.
             .after(bevy::input::InputSystems)
+            .after(bevy::ui::UiSystems::Focus)
             // Esc opens the pause menu first; no orders while it is open.
             .after(crate::ui::pause_menu::pause_menu_toggle)
             .run_if(cc_sim::systems::game_is_playing),
@@ -494,18 +525,18 @@ fn spawn_hud(world: &mut World, scenario: StraitScenario) {
             ));
         });
 
-    let legend = match scenario {
-        StraitScenario::Prelude => "\
-CLICK/DRAG select   Q all drones   RIGHT-CLICK move   P patrol (click both ends)   B bomb   ESC cancel   WASD pan   +/- zoom",
-        StraitScenario::Convoy => "\
-CLICK/DRAG select   Q all drones   RIGHT-CLICK move   P patrol (click both ends)   B bomb   G guard base   ESC cancel
-X airstrike   O satellite   M Patriot mode   R rebuild drone   ENTER launch/hold convoy   WASD pan   +/- zoom",
-    };
-    let key = match scenario {
-        StraitScenario::Prelude => "green  Lance Alpha (yours)    amber  other lances    red  AA",
-        StraitScenario::Convoy => {
-            "green  drones    blue  tankers    amber  missiles, shaheeds    red  shore threats    cyan  satellite"
+    let legend = "Click or drag: choose drones    Right-click: send them    WASD: look around    + -: zoom";
+    let key: &[(&str, Color)] = match scenario {
+        StraitScenario::Prelude => {
+            &[("Lance Alpha (yours)", TERM_GREEN), ("other lances", WARNING_AMBER), ("AA", HOSTILE_RED)]
         }
+        StraitScenario::Convoy => &[
+            ("drones", TERM_GREEN),
+            ("tankers", TANKER_BLUE),
+            ("missiles, suicide drones", WARNING_AMBER),
+            ("shore threats", HOSTILE_RED),
+            ("satellite", SAT_CYAN),
+        ],
     };
     world
         .spawn((
@@ -523,13 +554,93 @@ X airstrike   O satellite   M Patriot mode   R rebuild drone   ENTER launch/hold
             ZIndex(30),
         ))
         .with_children(|p| {
-            p.spawn((Text::new(legend), TextFont { font_size: 14.0, ..default() }, TextColor(TERM_GREEN_DIM)));
-            p.spawn((Text::new(key), TextFont { font_size: 13.0, ..default() }, TextColor(TERM_GREEN_DIM)));
+            p.spawn(Node {
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: Val::Px(6.0),
+                row_gap: Val::Px(5.0),
+                max_width: Val::Px(900.0),
+                ..default()
+            })
+            .with_children(|row| {
+                let convoy = scenario == StraitScenario::Convoy;
+                for (code, key, does, _) in ORDERS.iter().filter(|o| convoy || !o.3) {
+                    row.spawn((
+                        StraitButton(*code),
+                        Button,
+                        Node {
+                            padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)),
+                            border: UiRect::all(Val::Px(1.0)),
+                            ..default()
+                        },
+                        BorderColor::all(TERM_GREEN_DIM),
+                        BackgroundColor(BUTTON_IDLE),
+                    ))
+                    .with_child((
+                        Text::new(format!("[{key}] {does}")),
+                        TextFont { font_size: 14.0, ..default() },
+                        TextColor(TERM_GREEN),
+                    ));
+                }
+            });
+            p.spawn((Text::new(legend), TextFont { font_size: 13.0, ..default() }, TextColor(TERM_GREEN_DIM)));
+            p.spawn(Node { column_gap: Val::Px(24.0), ..default() }).with_children(|row| {
+                for (what, color) in key {
+                    row.spawn((Text::new(*what), TextFont { font_size: 13.0, ..default() }, TextColor(*color)));
+                }
+            });
             // What Rex has told Kell on the wakes so far, under the controls.
             if let Some(tips) = tips {
-                p.spawn((Text::new(tips), TextFont { font_size: 13.0, ..default() }, TextColor(WARNING_AMBER)));
+                p.spawn((StraitTips, Text::new(tips), TextFont { font_size: 13.0, ..default() }, TextColor(WARNING_AMBER)));
             }
         });
+}
+
+/// Whether an order can be given now.
+fn can_order(code: KeyCode, input: &StraitInput, state: &StraitState) -> bool {
+    match code {
+        KeyCode::KeyP | KeyCode::KeyB | KeyCode::KeyG => !input.selected.is_empty(),
+        KeyCode::KeyX => state.airstrike_charges > 0,
+        KeyCode::KeyR => state.drone_rebuild_charges > 0,
+        _ => true,
+    }
+}
+
+/// Light the order that waits for its click, and dim those that cannot be given.
+fn strait_buttons(
+    state: Res<StraitState>,
+    input: Res<StraitInput>,
+    mut buttons: Query<(&StraitButton, &Interaction, &mut BackgroundColor, &mut BorderColor, &Children)>,
+    mut labels: Query<(&mut Text, &mut TextColor)>,
+) {
+    let armed = match input.mode {
+        ClickMode::Select => None,
+        ClickMode::PatrolStart | ClickMode::PatrolEnd { .. } => Some(KeyCode::KeyP),
+        ClickMode::Bomb => Some(KeyCode::KeyB),
+        ClickMode::Airstrike => Some(KeyCode::KeyX),
+        ClickMode::Satellite => Some(KeyCode::KeyO),
+    };
+    for (StraitButton(code), interaction, mut back, mut edge, children) in buttons.iter_mut() {
+        let can = can_order(*code, &input, &state);
+        let color = match (armed == Some(*code), can) {
+            (true, _) => WARNING_AMBER,
+            (false, true) => TERM_GREEN,
+            (false, false) => TERM_GREEN_DIM.with_alpha(0.5),
+        };
+        back.0 = if can && *interaction != Interaction::None { BUTTON_LIT } else { BUTTON_IDLE };
+        edge.set_all(color);
+        let Some((mut text, mut ink)) = children.first().and_then(|c| labels.get_mut(*c).ok()) else {
+            continue;
+        };
+        ink.0 = color;
+        // Two of them turn something over, and say which way.
+        match (*code, state.convoy_hold, state.patriot_mode) {
+            (KeyCode::Enter, true, _) => crate::ui::kit::put(&mut text, "[Enter] Launch the convoy"),
+            (KeyCode::Enter, false, _) => crate::ui::kit::put(&mut text, "[Enter] Hold the convoy"),
+            (KeyCode::KeyM, _, PatriotMode::Auto) => crate::ui::kit::put(&mut text, "[M] Patriots: missiles only"),
+            (KeyCode::KeyM, _, PatriotMode::MissilesOnly) => crate::ui::kit::put(&mut text, "[M] Patriots: all targets"),
+            _ => {}
+        }
+    }
 }
 
 fn strait_hud(
@@ -538,8 +649,13 @@ fn strait_hud(
     input: Res<StraitInput>,
     drones: Query<(&StraitDrone, Has<AlliedDrone>)>,
     tankers: Query<&StraitTanker>,
+    talk: Option<Res<crate::ui::dialogue::DialogueState>>,
+    mut tips: Query<&mut Visibility, With<StraitTips>>,
     mut lines: Query<(&HudLine, &mut Text, &mut TextColor, Option<&mut BackgroundColor>)>,
 ) {
+    for mut vis in tips.iter_mut() {
+        crate::ui::kit::show(&mut vis, talk.as_ref().is_none_or(|t| !t.active));
+    }
     let at_sea = tankers.iter().filter(|t| !t.arrived && !t.destroyed).count();
     let (mine, allies) = drones.iter().filter(|(d, _)| d.alive).fold((0, 0), |(m, a), (_, allied)| {
         if allied { (m, a + 1) } else { (m + 1, a) }
@@ -651,6 +767,8 @@ fn strait_input(
     state: Res<StraitState>,
     drones: Query<(&StraitDrone, &StraitPos), Without<AlliedDrone>>,
     rts_mode: Option<ResMut<crate::input::InputMode>>,
+    buttons: Query<(&Interaction, &StraitButton), Changed<Interaction>>,
+    hud: Query<&Interaction>,
 ) {
     // The strait owns the mouse while it runs.
     consumed.0 = true;
@@ -672,8 +790,10 @@ fn strait_input(
     let convoy = state.scenario == StraitScenario::Convoy;
     let shift = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
 
-    // -- Keys --
-    if keys.just_pressed(KeyCode::KeyQ) {
+    // -- Keys, and the buttons that stand for them --
+    let clicked = buttons.iter().find(|(i, _)| **i == Interaction::Pressed).map(|(_, b)| b.0);
+    let pressed = |key: KeyCode| keys.just_pressed(key) || clicked == Some(key);
+    if pressed(KeyCode::KeyQ) {
         input.selected = alive.iter().map(|(id, _)| *id).collect();
     }
     if keys.just_pressed(KeyCode::Escape) {
@@ -683,7 +803,7 @@ fn strait_input(
         input.mode = ClickMode::Select;
     }
     let arm = |key: KeyCode, mode: ClickMode, needs_selection: bool, input: &mut StraitInput| {
-        if keys.just_pressed(key) && (!needs_selection || !input.selected.is_empty()) {
+        if pressed(key) && (!needs_selection || !input.selected.is_empty()) {
             input.mode = if input.mode == mode { ClickMode::Select } else { mode };
         }
     };
@@ -693,16 +813,16 @@ fn strait_input(
         arm(KeyCode::KeyX, ClickMode::Airstrike, false, &mut input);
         // O for orbit: V stays the global voice toggle.
         arm(KeyCode::KeyO, ClickMode::Satellite, false, &mut input);
-        if keys.just_pressed(KeyCode::KeyG) {
+        if pressed(KeyCode::KeyG) {
             orders.0.extend(group_guard(&input.selected));
         }
-        if keys.just_pressed(KeyCode::KeyM) {
+        if pressed(KeyCode::KeyM) {
             orders.0.push(StraitCommand::SetPatriotMode { missiles_only: state.patriot_mode == PatriotMode::Auto });
         }
-        if keys.just_pressed(KeyCode::KeyR) {
+        if pressed(KeyCode::KeyR) {
             orders.0.push(StraitCommand::RebuildDrone);
         }
-        if keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::NumpadEnter) {
+        if pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::NumpadEnter) {
             orders.0.push(if state.convoy_hold { StraitCommand::LaunchAllBoats } else { StraitCommand::HoldBoats });
         }
     }
@@ -718,8 +838,10 @@ fn strait_input(
     let (gx, gy) = from_screen(world);
     let (tx, ty) = (gx.round() as i32, gy.round() as i32);
     input.drag_now = world;
+    // A press on a button or on the talk is not one on the board.
+    let on_board = hud.iter().all(|i| *i == Interaction::None);
 
-    if mouse.just_pressed(MouseButton::Right) {
+    if on_board && mouse.just_pressed(MouseButton::Right) {
         if input.mode != ClickMode::Select {
             input.mode = ClickMode::Select;
         } else {
@@ -728,7 +850,7 @@ fn strait_input(
         return;
     }
 
-    if mouse.just_pressed(MouseButton::Left) {
+    if on_board && mouse.just_pressed(MouseButton::Left) {
         match input.mode {
             ClickMode::Select => input.drag_start = Some(world),
             ClickMode::PatrolStart => input.mode = ClickMode::PatrolEnd { from: (tx, ty) },
@@ -1294,5 +1416,66 @@ mod tests {
         let after = *app.world().get::<Transform>(cam).unwrap();
         assert_eq!(after.translation, framed.translation, "camera left the board");
         assert!(!app.world().resource::<MinimapClickConsumed>().0, "the click reaches the strait");
+    }
+
+    /// Regression: the view is kept over the map in every mission, and the
+    /// strait's board lies far from the map, so the mission was a black screen.
+    #[test]
+    fn the_view_stays_on_the_board() {
+        let mut app = app();
+        let cam = app.world_mut().spawn((Camera2d, Transform::default())).id();
+        app.world_mut().spawn(Window::default());
+        app.insert_resource(ButtonInput::<KeyCode>::default())
+            .add_message::<bevy::input::mouse::MouseWheel>()
+            .init_resource::<crate::input::InputMode>()
+            .insert_resource(cc_sim::resources::MapResource { map: cc_core::map::GameMap::new(300, 60) })
+            .add_systems(Update, crate::renderer::camera::camera_system.after(strait_lifecycle));
+
+        enter(&mut app, mission(include_str!("../../../assets/campaign/dream_strait.ron")));
+        for _ in 0..3 {
+            app.update();
+        }
+        let eye = app.world().get::<Transform>(cam).unwrap().translation.truncate();
+        assert!((eye - BOARD_CENTER).abs().cmple(Vec2::new(10.0, 120.0)).all(), "looking at {eye}");
+        // Panning as far as it goes does not lose it either.
+        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::ArrowRight);
+        for _ in 0..600 {
+            app.update();
+        }
+        let eye = app.world().get::<Transform>(cam).unwrap().translation.x;
+        assert!(eye > BOARD_CENTER.x && eye <= BOARD_CENTER.x + 150.0 * TILE, "looking at {eye}");
+    }
+
+    /// The mouse alone can give every order the keys give, and a press on a
+    /// button is not one on the board under it.
+    #[test]
+    fn the_buttons_give_the_orders() {
+        let mut app = app();
+        app.add_plugins(bevy::input::InputPlugin);
+        add_strait_input(&mut app);
+        app.world_mut().spawn(Camera2d);
+        app.world_mut().spawn(Window::default());
+        enter(&mut app, mission(include_str!("../../../assets/campaign/dream_strait.ron")));
+        app.update();
+        let press = |app: &mut App, code: KeyCode| {
+            let mut buttons = app.world_mut().query::<(&StraitButton, &mut Interaction)>();
+            let (_, mut it) = buttons.iter_mut(app.world_mut()).find(|(b, _)| b.0 == code).expect("a button");
+            *it = Interaction::Pressed;
+            app.update();
+            for (_, mut it) in buttons.iter_mut(app.world_mut()) {
+                *it = Interaction::None;
+            }
+            app.update();
+        };
+        press(&mut app, KeyCode::KeyB);
+        assert_eq!(app.world().resource::<StraitInput>().mode, ClickMode::Select, "nobody is chosen to bomb");
+        press(&mut app, KeyCode::KeyQ);
+        assert_eq!(app.world().resource::<StraitInput>().selected.len(), 20);
+        press(&mut app, KeyCode::KeyB);
+        assert_eq!(app.world().resource::<StraitInput>().mode, ClickMode::Bomb);
+        press(&mut app, KeyCode::KeyX);
+        assert_eq!(app.world().resource::<StraitInput>().mode, ClickMode::Airstrike);
+        press(&mut app, KeyCode::Enter);
+        assert!(!app.world().resource::<StraitState>().convoy_hold, "the convoy sails");
     }
 }
