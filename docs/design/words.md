@@ -289,7 +289,7 @@ Mine: Kelpie, Patches, nine hissers, two chonks, 13 nuisances and two mousers. T
 
 A thief on a perch, and glitter that only a magpie can carry off
 
-Mine: Kelpie, four rookclaws, two magpikes and one sentinel. Theirs in sight: one Jinx; out of sight: 0. Places: the Ribs, the grove, the cliff, the far perch, the south perch, the east perch, the north perch, the near rock, the far rock, the third rock, the south rock, the magpie, the river, the north-east ford, the north-east ford, the north-west ford, the south-east ford, the south-west ford, the south ford, the north woods, the north-east woods, the south-east woods, the west woods, the south-west woods, the north hill, the east hill, the south-east hill, the south hill, the south hill.
+Mine: Kelpie, four rookclaws, two magpikes and one sentinel. Theirs in sight: one Jinx; out of sight: 0. Places: the Ribs, the grove, the cliff, the far perch, the south perch, the east perch, the north perch, the near rock, the far rock, the third rock, the south rock, the river, the north-east ford, the north-east ford, the north-west ford, the south-east ford, the south-west ford, the south ford, the north woods, the north-east woods, the south-east woods, the west woods, the south-west woods, the north hill, the east hill, the south-east hill, the south hill, the south hill.
 
 | You type | It becomes | Le Chat says |
 |---|---|---|
@@ -298,7 +298,7 @@ Mine: Kelpie, four rookclaws, two magpikes and one sentinel. Theirs in sight: on
 | talk to Jinx | Kelpie, four rookclaws, two magpikes and one sentinel move to 12,38 | Everyone goes to Jinx instead. Flexible! I admire that in a leader. |
 | catch Jinx | Kelpie, four rookclaws, two magpikes and one sentinel attack the magpike at 12,38 | Everyone on Jinx and nobody else. I love it when we focus. |
 | surround Jinx | Kelpie, four rookclaws, two magpikes and one sentinel move to 8,35; *everyone still on the way* | Everyone goes around, north. They'll never look there. They might. They won't. |
-| both magpies, pick up the glitter at the cliff | Kelpie, four rookclaws, two magpikes and one sentinel attack-move to 12,38; one magpike move to 33,33; one magpike move to 33,29; *the magpikes pick up glitter* | Everyone takes the magpie and the magpikes fetch the glitter. |
+| both magpies, pick up the glitter at the cliff | one magpike move to 33,33; one magpike move to 33,29; *the magpikes pick up glitter* | The magpikes fetch the glitter. World domination runs on this. |
 | Kelpie, clear the glitter | nothing | Only a magpie can pick that up. Everybody else just sneezes glitter. |
 
 ## act3_m10_llama_perimeter

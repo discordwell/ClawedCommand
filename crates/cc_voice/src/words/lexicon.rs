@@ -339,6 +339,7 @@ const NICKNAMES: Rows<UnitKind> = &[
     (UnitKind::GlitchRat, &["glitch rat"]),
     (UnitKind::PatchPossum, &["patch possum", "possum"]),
     (UnitKind::GreaseMonkey, &["grease monkey"]),
+    (UnitKind::Magpike, &["magpie", "magpies"]),
     (UnitKind::DeadDropUnit, &["dead drop"]),
     (UnitKind::HeapTitan, &["heap titan"]),
     (UnitKind::DumpsterDiver, &["dumpster diver"]),
