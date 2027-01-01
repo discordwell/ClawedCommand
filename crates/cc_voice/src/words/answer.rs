@@ -18,7 +18,7 @@ use super::act::{
 };
 use super::duties::{Duties, describe};
 use super::field::{Field, Side, Unit, center, dist2};
-use super::read::{Prey, Reading, Said, Target};
+use super::read::{Prey, Reading, Said, Spot, Target};
 use super::suggest;
 use super::talk::{About, Question, Talk};
 use crate::intent::unit_word;
@@ -996,6 +996,12 @@ fn where_is(about: &About, field: &Field) -> String {
         && let Some(place) = super::act::find_spot(spot, field)
     {
         return sentences(&format!("{} is {} of us.", place.name, side_from_us(field, place.at)));
+    }
+    if !about.theirs
+        && let Some(Spot::House { house, .. }) = &about.spot
+    {
+        let name = super::act::house_name(*house, field.faction);
+        return format!("There's no {name} yet. Say \"build a {name}\" and there will be.");
     }
     let seen: Vec<&Unit> = field.seen_foes().collect();
     if !seen.is_empty() {

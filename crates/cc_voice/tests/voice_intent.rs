@@ -1585,6 +1585,14 @@ fn who_is_off_to_build_is_not_sent_for_food() {
     tick(&mut world, &mut schedule);
     let orders = drain_commands(&mut world);
     assert_eq!(orders[0].unit_ids(), Some(&vec![id(other)]), "{orders:?}");
+    // Nor for the next house: the first one was never built.
+    world.insert_resource(cc_sim::resources::PlayerResources::default());
+    world.resource_mut::<cc_sim::resources::PlayerResources>().players[0].food = 900;
+    world.resource_mut::<Messages<VoiceCommandEvent>>().write(VoiceCommandEvent::typed("build a litter box"));
+    tick(&mut world, &mut schedule);
+    let orders = drain_commands(&mut world);
+    let by = orders.iter().find_map(|c| if let GameCommand::Build { builder, .. } = c { Some(*builder) } else { None });
+    assert_eq!(by, Some(id(other)), "{orders:?}");
 }
 
 /// Regression: a house that had to wait for food was built where the camera was by then, at the enemy's door.

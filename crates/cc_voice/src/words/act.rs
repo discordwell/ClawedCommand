@@ -1622,7 +1622,8 @@ impl<'a> Hand<'a, '_> {
             let Some(site) = building_site(wish.at, &taken, &ponds, &walk) else {
                 return Err(Cannot::NoRoom);
             };
-            workers.sort_by_key(|u| (u.busy, dist2(u.at, site)));
+            // Who is off to build another house already stays at it.
+            workers.sort_by_key(|u| (u.builds, u.busy, dist2(u.at, site)));
             let Some(builder) = workers.iter().position(|_| true).map(|i| workers.remove(i)) else {
                 lack = Some(Lack::Workers);
                 break;
