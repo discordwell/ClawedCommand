@@ -598,7 +598,9 @@ mod tests {
             .init_resource::<crate::ui::dialogue::PortraitHandles>();
         crate::ui::add_hud_input_systems(&mut app);
         let world = app.world_mut();
-        world.resource_mut::<cc_sim::resources::PlayerResources>().players[0].food = 10_000;
+        let purse = &mut world.resource_mut::<cc_sim::resources::PlayerResources>().players[0];
+        purse.food = 10_000;
+        purse.supply_cap = 10;
         world.spawn((
             Building {
                 kind: BuildingKind::TheBox,
