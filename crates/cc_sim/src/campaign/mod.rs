@@ -40,6 +40,7 @@ impl Plugin for CampaignPlugin {
             .add_message::<contacts::ContactFaded>()
             .add_message::<thief::GlitterGone>()
             .add_message::<yard::Salvaged>()
+            .add_message::<yard::YardTurned>()
             .add_message::<polyglot::Blast>()
             .add_message::<state::TimeLimitWarningEvent>()
             .add_message::<state::MissionFailedEvent>()
@@ -48,7 +49,7 @@ impl Plugin for CampaignPlugin {
                 FixedUpdate,
                 (
                     wave_spawner::wave_tracking_system,
-                    yard::salvage_system,
+                    (yard::salvage_system, yard::refund_the_fallen_system, yard::yard_system).chain(),
                     triggers::trigger_check_system,
                     wave_spawner::wave_spawner_system,
                     triggers::guide_system,
@@ -151,6 +152,7 @@ impl Plugin for CampaignPlugin {
             .add_systems(
                 FixedUpdate,
                 (
+                    yard::carriers_take_no_orders_system.before(instincts::spread_orders_system),
                     levers::lever_orders_system.before(instincts::spread_orders_system),
                     thief::chase_orders_system.before(instincts::spread_orders_system),
                     water::swim_orders_system

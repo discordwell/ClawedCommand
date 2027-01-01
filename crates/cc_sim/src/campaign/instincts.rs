@@ -24,6 +24,7 @@ use crate::pathfinding;
 use crate::resources::{CommandQueue, MapResource, SimClock};
 
 use super::contacts::Unproven;
+use super::junk::Load;
 use super::levers::Lever;
 use super::state::{CampaignPhase, CampaignState};
 use super::thief::Flighty;
@@ -210,6 +211,7 @@ pub fn fight_back_system(
             Has<DugIn>,
             Has<Swims>,
             Option<&Post>,
+            Has<Load>,
         ),
         (
             With<UnitType>,
@@ -245,7 +247,11 @@ pub fn fight_back_system(
         let belongs = Entity::try_from_bits(target.0).and_then(|e| belongings.get(e).ok());
         belongs.is_some_and(|(o, unit)| o.player_id == 0 && unit.is_none_or(|u| u.kind.is_worker()))
     };
-    for (unit, pos, owner, fighting, patrols, moving, dug_in, swims, post) in idle.iter() {
+    for (unit, pos, owner, fighting, patrols, moving, dug_in, swims, post, carries) in idle.iter() {
+        // Zip has other things to do.
+        if carries && owner.player_id == 0 {
+            continue;
+        }
         let works = belongings.get(unit).is_ok_and(|(_, u)| u.is_some_and(|u| u.kind.is_worker()));
         if moving && !patrols || skirmish && (owner.player_id != 0 || works) {
             continue;
