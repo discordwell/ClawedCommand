@@ -133,6 +133,8 @@ pub enum Spot {
     Place { word: PlaceWord, side: Option<Side>, far: bool },
     /// One of the field's places by the mission's name for it.
     Named(usize),
+    /// Shared out among several of them: "two hissers to each pond".
+    Each { places: Vec<usize>, apiece: bool },
     House { house: House, theirs: bool },
     /// `true`: said as left, right, up or down.
     Side(Side, bool),
@@ -201,22 +203,27 @@ pub enum When {
 pub struct Names {
     rows: Vec<Row>,
     what: Vec<Name>,
+    /// Places with one word in common: the three ponds.
+    sets: Vec<Vec<usize>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Name {
     Place(usize),
+    /// All places of a set; `true`: each of them, "one on each rock".
+    Each(usize, bool),
     Ability(cc_core::abilities::AbilityId),
 }
 
 impl Names {
     pub fn of(field: &Field) -> Self {
-        let mut names = Names { rows: Vec::new(), what: Vec::new() };
+        let mut names = Names { rows: Vec::new(), what: Vec::new(), sets: Vec::new() };
         for (i, place) in field.places.iter().enumerate() {
             for called in &place.called {
                 names.add(split(called), Name::Place(i));
             }
         }
+        names.add_sets(field);
         for unit in &field.mine {
             for (_, id, _) in &unit.abilities {
                 if names.what.contains(&Name::Ability(*id)) {
@@ -236,6 +243,45 @@ impl Names {
             }
         }
         names
+    }
+
+    /// "The ponds", "each pond", "all three ponds" where the mission names the
+    /// North Pond, the East Pond and Lily Pond.
+    fn add_sets(&mut self, field: &Field) {
+        let mut sets: Vec<(String, Vec<usize>)> = Vec::new();
+        for (i, place) in field.places.iter().enumerate() {
+            let Some(kind) = place.called.first().and_then(|c| split(c).pop()) else { continue };
+            match sets.iter_mut().find(|(k, _)| *k == kind) {
+                Some((_, all)) => all.push(i),
+                None => sets.push((kind, vec![i])),
+            }
+        }
+        for (kind, places) in sets.into_iter().filter(|(k, p)| p.len() > 1 && k.len() > 2) {
+            let set = self.sets.len();
+            let many = if kind.ends_with("ch") || kind.ends_with('s') { format!("{kind}es") } else { format!("{kind}s") };
+            let n = super::act::number_word(places.len());
+            self.sets.push(places);
+            for each in ["each", "every", "every single"] {
+                self.add(split(&format!("{each} {kind}")), Name::Each(set, true));
+            }
+            let fewer = super::act::number_word(self.sets[set].len() - 1);
+            self.add(split(&format!("each of the {many}")), Name::Each(set, true));
+            self.add(split(&format!("each of the other {fewer} {many}")), Name::Each(set, true));
+            for all in [
+                String::new(),
+                "the".into(),
+                "all".into(),
+                "all the".into(),
+                "all of the".into(),
+                "both".into(),
+                "both the".into(),
+                "the other".into(),
+                format!("all {n}"),
+                format!("the {n}"),
+            ] {
+                self.add(split(&format!("{all} {many}")), Name::Each(set, false));
+            }
+        }
     }
 
     fn add(&mut self, phrase: Vec<String>, what: Name) {
@@ -812,6 +858,7 @@ impl Reader<'_> {
                         Word::Pronoun(p) => NounHead::Pronoun(*p),
                         Word::OfField(n) => match self.names.what[*n] {
                             Name::Place(p) => NounHead::Named(p),
+                            Name::Each(set, apiece) => NounHead::Each(set, apiece),
                             Name::Ability(a) => NounHead::Ability(a),
                         },
                         Word::One if touched || side.is_some() => NounHead::One,
@@ -957,6 +1004,7 @@ impl Reader<'_> {
             }
             NounHead::Place(word) => Spot::Place { word, side: phrase.side, far: phrase.far },
             NounHead::Named(i) => Spot::Named(i),
+            NounHead::Each(set, apiece) => Spot::Each { places: self.names.sets[set].clone(), apiece },
             NounHead::House(house) => Spot::House { house, theirs: phrase.theirs },
             NounHead::Side(side, screen) => Spot::Side(side, screen),
             NounHead::Goods(goods) => Spot::Goods(goods),
@@ -1406,6 +1454,12 @@ impl Reader<'_> {
                 }
             }
             Verb::Stop => Act::Stop,
+            // "Spread out over the ponds"
+            Verb::Spread if rest.iter().any(|p| matches!(p.items.first().map(|n| n.head), Some(NounHead::Each(..)))) => {
+                let at = rest.iter().position(|p| matches!(p.items[0].head, NounHead::Each(..))).unwrap_or(0);
+                let phrase = rest.remove(at);
+                self.place_only(&phrase).map(Act::Guard).ok_or(Said::Lost { word: None })?
+            }
             Verb::Spread => {
                 rest.clear();
                 Act::Spread
@@ -1871,6 +1925,7 @@ enum NounHead {
     Rest,
     Place(PlaceWord),
     Named(usize),
+    Each(usize, bool),
     House(House),
     Side(Side, bool),
     Goods(Goods),

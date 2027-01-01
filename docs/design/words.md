@@ -126,6 +126,10 @@ Mine: Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks. T
 | make me a sandwich | talk | No treats in the budget. I asked. Twice. |
 | world domination | talk | I can help with world domination! Let's start with this map. |
 | chonks attack | two chonks attack-move to 13,18 | Four of them, two of us. It's bold! It might get everyone killed, but it also might not. |
+| two hissers to each pond | two hissers move to 13,10; two hissers move to 24,19; two hissers move to 12,27 | Six hissers go to the North Pond, the East Pond and Lily Pond. I'd come along, but I'm a server rack. |
+| spread out over the three ponds | Kelpie, Patches, four nuisances, two hissers and two mousers attack-move to 14,11; five nuisances, two hissers and two chonks attack-move to 24,18; five hissers and four nuisances attack-move to 13,26; *ten of you still on the way*; *nine of you still on the way*; *five hissers and four nuisances still on the way* | Everyone guards the North Pond, the East Pond and Lily Pond. The fish have been informed. |
+| one chonk and two hissers to each pond | two hissers and one chonk move to 13,10; two hissers and one chonk move to 24,19; two hissers move to 12,27 | The chonks and six hissers, to the North Pond, the East Pond and Lily Pond! I have a good feeling about this. I always do. |
+| everybody guard the ponds | Kelpie, Patches, four nuisances, two hissers and two mousers attack-move to 14,11; five nuisances, two hissers and two chonks attack-move to 24,18; five hissers and four nuisances attack-move to 13,26; *ten of you still on the way*; *nine of you still on the way*; *five hissers and four nuisances still on the way* | Everyone goes to the North Pond, the East Pond and Lily Pond and stands there looking large. |
 
 ## act1_m2_dead_drop
 
@@ -281,4 +285,4 @@ Mine: Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks. T
 | protect Kelpie | five hissers and seven nuisances move to 9,20; *everyone but Kelpie protects Kelpie* | Everyone else sticks to Kelpie like fur to a sofa. |
 | retreat | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks move to 2,19 | Oh good. I was getting nervous. Everyone goes back. |
 
-198 sentences, 182 of them understood and done or answered.
+202 sentences, 186 of them understood and done or answered.

@@ -107,6 +107,10 @@ gather food
 make me a sandwich
 world domination
 chonks attack
+two hissers to each pond
+spread out over the three ponds
+one chonk and two hissers to each pond
+everybody guard the ponds
 # act1_m2_dead_drop: Sneaking through the trees with Patches and the mousers.
 follow the trail
 cross the clearing
