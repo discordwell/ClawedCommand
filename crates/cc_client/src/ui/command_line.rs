@@ -251,7 +251,8 @@ fn take_keys(
     if line.open && !may {
         line.close();
     }
-    let was_open = line.open;
+    // In one slow frame the line may open, take a whole sentence and close.
+    let mut mine = line.open;
     // Windows sends AltGr as Ctrl and Alt together; that is a letter.
     let alt = keys.any_pressed([KeyCode::AltLeft, KeyCode::AltRight]);
     let ctrl = !alt
@@ -266,6 +267,7 @@ fn take_keys(
             let slash = matches!(&event.logical_key, Key::Character(c) if c == "/") && !ctrl;
             if may && !event.repeat && (event.logical_key == Key::Enter || slash) {
                 line.open_up();
+                mine = true;
             }
             continue;
         }
@@ -275,7 +277,7 @@ fn take_keys(
             typed.write(VoiceCommandEvent::typed(text));
         }
     }
-    if was_open || line.open {
+    if mine {
         keys.reset_all();
     }
 }
