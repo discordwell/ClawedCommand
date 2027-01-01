@@ -429,6 +429,8 @@ fn follow_guide(app: &mut App, mine: &[Unit], pick: usize) -> Option<GridPos> {
     let campaign = app.world().resource::<CampaignState>();
     let mission = campaign.current_mission.clone()?;
     let step = mission.guide.get(campaign.guide_step).filter(|_| campaign.guide_shown)?;
+    let other = campaign.guide_hint.and_then(|i| step.hints.get(i));
+    let said = other.map_or(&step.hint, |h| &h.hint).clone();
     let mut asks = Vec::new();
     step.done.visit(&mut |c| asks.push(c));
     // That is for the workers.
@@ -444,7 +446,7 @@ fn follow_guide(app: &mut App, mine: &[Unit], pick: usize) -> Option<GridPos> {
         order(app, click, GameCommand::Select { unit_ids: ids.clone() });
     }
     let here = middle(mine);
-    let hint = step.hint.to_lowercase();
+    let hint = said.to_lowercase();
     let runs = hint.contains("do not stop") || hint.contains("trees");
     // Who was told to stand somewhere stands there and clicks no more.
     let there = match step.mark() {
@@ -465,19 +467,19 @@ fn follow_guide(app: &mut App, mine: &[Unit], pick: usize) -> Option<GridPos> {
         }
         return there;
     }
-    // Somebody works each wheel that is ready while enough of them are before it.
-    if hint.contains("every wheel") {
-        let mut levers = app.world_mut().query::<(&Lever, &Position)>();
-        let ready: Vec<GridPos> = levers
+    // One who is no hero stands at each wheel, and waits there for the moment.
+    if hint.contains("each wheel") {
+        let wheels: Vec<GridPos> = app
+            .world_mut()
+            .query::<(&Lever, &Position)>()
             .iter(app.world())
-            .filter(|(lever, _)| lever.wait == 0)
             .map(|(_, p)| p.world.to_grid())
             .collect();
-        let foes = units(app, false);
-        for at in ready {
-            let before = foes.iter().filter(|f| (3..=12).contains(&apart(f.at, at))).count();
-            let hand = mine.iter().min_by_key(|u| (apart(u.at, at), u.id.0)).map(|u| u.id);
-            if let Some(id) = hand.filter(|_| before >= 6) {
+        let mut heroes = app.world_mut().query_filtered::<Entity, With<HeroIdentity>>();
+        let heroes: Vec<EntityId> = heroes.iter(app.world()).map(EntityId::from_entity).collect();
+        for at in wheels {
+            let free = mine.iter().filter(|u| ids.contains(&u.id) && !heroes.contains(&u.id));
+            if let Some(id) = free.min_by_key(|u| (apart(u.at, at), u.id.0)).map(|u| u.id) {
                 ids.retain(|i| *i != id);
                 order(app, click, GameCommand::Move { unit_ids: vec![id], target: at });
             }
@@ -485,6 +487,10 @@ fn follow_guide(app: &mut App, mine: &[Unit], pick: usize) -> Option<GridPos> {
     }
     // One goes to the wheel, or Kelpie alone somewhere, and the others stay.
     let sent = match step.mark() {
+        Some(GuideMark::Pos(at)) if hint.contains("right-click the wheel") && step.text.contains("verybody") => {
+            order(app, click, GameCommand::Move { unit_ids: ids, target: at });
+            return Some(at);
+        }
         Some(GuideMark::Pos(at)) if hint.contains("right-click the wheel") => {
             mine.iter().min_by_key(|u| (apart(u.at, at), u.id.0)).map(|u| (u.id, at))
         }
@@ -652,9 +658,12 @@ fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>, loo
     app.world_mut().resource_mut::<CampaignState>().load_mission(mission);
     for flag in left {
         let mut campaign = app.world_mut().resource_mut::<CampaignState>();
-        match flag.strip_suffix(".failures") {
-            Some(_) => _ = campaign.persistent.counters.insert(flag.clone(), 1),
-            None => campaign.persistent.set_flag(flag.clone()),
+        if let Some((counter, n)) = flag.split_once(':') {
+            campaign.persistent.set_counter(counter, n.parse().unwrap_or(1));
+        } else if flag.ends_with(".failures") {
+            campaign.persistent.set_counter(flag, 1);
+        } else {
+            campaign.persistent.set_flag(flag.clone());
         }
     }
     app.world_mut().run_system_once(mission_setup_system).map_err(|e| e.to_string())?;

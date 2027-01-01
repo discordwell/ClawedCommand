@@ -46,7 +46,7 @@ pub struct Flood {
 #[derive(Component)]
 pub struct OnFoot;
 
-fn swims(kind: UnitKind, hero: Option<HeroId>) -> bool {
+pub fn swims(kind: UnitKind, hero: Option<HeroId>) -> bool {
     use UnitKind::*;
     match hero {
         Some(hero) => matches!(hero, HeroId::Kelpie | HeroId::TheEternal),

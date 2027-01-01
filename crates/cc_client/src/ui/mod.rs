@@ -144,7 +144,9 @@ impl Plugin for UiPlugin {
                     crate::water_view::draw_waterlines,
                     crate::water_view::sink_figures,
                     crate::water_view::draw_floods,
-                    crate::water_view::draw_levers,
+                    crate::lever_view::draw_wheels,
+                    crate::lever_view::size_wheel_stands,
+                    crate::lever_view::draw_stations,
                 ),
                 crate::mission_view::place_scenery,
                 (crate::mission_view::look_there, crate::mission_view::come_along)

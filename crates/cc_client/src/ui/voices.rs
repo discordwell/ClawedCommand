@@ -55,6 +55,8 @@ pub fn hear_burst(
     mut heard: ResMut<HeardLines>,
 ) {
     for event in events.read().filter(|e| e.manner == Manner::Burst) {
+        // Of many at once one hears the noise; one alone says who it is.
+        let alone = event.lines.len() == 1;
         for (i, line) in event.lines.iter().enumerate() {
             if !heard.seen.insert(line.text.clone()) && heard.skip {
                 continue;
@@ -63,7 +65,7 @@ pub fn hear_burst(
             let (talker, rate) = Talker::of(&line.speaker);
             commands.spawn((
                 Voice {
-                    line: line.text.clone(),
+                    line: if alone { format!("{}: {}", line.speaker, line.text) } else { line.text.clone() },
                     talker,
                     rate,
                     color: color_of(&line.speaker),

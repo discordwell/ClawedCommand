@@ -307,7 +307,7 @@ pub fn end_mission(campaign: &mut CampaignState, result: MissionOutcome, reason:
 }
 
 /// Whether a condition holds right now.
-fn holds(condition: &TriggerCondition, campaign: &CampaignState, facts: &Facts) -> bool {
+pub(super) fn holds(condition: &TriggerCondition, campaign: &CampaignState, facts: &Facts) -> bool {
     let tick = facts.clock.tick;
     match condition {
         TriggerCondition::AtTick(t) => tick == *t,
@@ -456,10 +456,15 @@ pub fn guide_system(facts: Facts, mut campaign: ResMut<CampaignState>) {
             campaign.guide_shown = true;
         }
         if !holds(&step.done, &campaign, &facts) {
+            let hint = step.hints.iter().position(|h| holds(&h.when, &campaign, &facts));
+            if campaign.guide_hint != hint {
+                campaign.guide_hint = hint;
+            }
             return;
         }
         campaign.guide_step += 1;
         campaign.guide_shown = false;
+        campaign.guide_hint = None;
     }
 }
 

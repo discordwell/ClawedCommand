@@ -133,11 +133,20 @@ def over(scene, parts, blur=0):
     scene.alpha_composite(layer.filter(ImageFilter.GaussianBlur(blur)) if blur else layer)
 
 
-def caption_band(scene):
-    """Dark at the foot, where the words stand."""
+# The dark strip for the words: two lines of 26 pixels.
+FOOT = 104
+
+
+def with_foot(scene):
+    """The picture moves up, and below it is a strip for the words, so that they
+    never lie over a face."""
+    out = Image.new("RGBA", (W, H), "#0d1116")
+    out.paste(scene, (0, -FOOT))
     a = np.zeros((H, W, 4), "uint8")
-    a[..., 3] = (np.clip((np.arange(H) - (H - 210)) / 210, 0, 1) ** 1.1 * 225).astype("uint8")[:, None]
-    scene.alpha_composite(Image.fromarray(a, "RGBA"))
+    a[..., :3] = (13, 17, 22)
+    a[..., 3] = (np.clip((np.arange(H) - (H - FOOT - 46)) / 46, 0, 1) * 255).astype("uint8")[:, None]
+    out.alpha_composite(Image.fromarray(a, "RGBA"))
+    return out
 
 
 def scenery(scene, name, x, y, width, flip=False):
@@ -232,10 +241,11 @@ def server_room():
 
 def perches():
     """The Parliament at night: a tree of perches and panels that show nothing."""
-    s = [sky((0, "#14122a"), (1, "#2b2346")), stars(70, 9, 420, "#cfc4ff")]
+    s = [sky((0, "#14122a"), (1, "#2b2346")), stars(70, 9, 420, "#cfc4ff"), '<g transform="translate(0 84)">']
     s.append('<path d="M600 720 Q630 420 560 240 Q520 150 420 110 M640 720 Q650 380 760 250 Q850 160 980 130 M625 420 Q760 360 900 380 M610 480 Q450 420 300 430" stroke="#0c0a18" stroke-width="34" fill="none" stroke-linecap="round"/>')
     for x, y in ((230, 520), (420, 570), (860, 570), (1060, 510)):
         s.append(f'<path d="M{x} {y} V720" stroke="#0c0a18" stroke-width="12"/><rect x="{x - 76}" y="{y - 66}" width="152" height="92" rx="8" fill="#0d0b18" stroke="#4b3f78" stroke-width="6"/><path d="M{x - 52} {y - 20} h104" stroke="#3a3160" stroke-width="4"/>')
+    s.append("</g>")
     return svg(s)
 
 
@@ -348,7 +358,7 @@ def blind_crows():
     p = perches()
     dim = ("#8f7fe0", 0.5)
     for name, x, y, h, flip in (("sentinel", 420, 130, 120, False), ("rookclaw", 960, 150, 130, True), ("hootseer", 300, 446, 130, False), ("rex_solstice", 745, 390, 210, True), ("magpike", 900, 394, 120, True)):
-        put(p, name, x, y, h, flip, dim, dark=0.8)
+        put(p, name, x, y + 84, h, flip, dim, dark=0.8)
     return p
 
 
@@ -368,7 +378,7 @@ def going_home():
                                 ("thimble", 180, 610, 130, True), ("gnawer", 290, 622, 105, True), ("quillback", 70, 604, 115, True),
                                 ("king_ringtail", 1080, 622, 160, False), ("zip", 965, 636, 110, False)):
         put(p, name, x, y, h, flip, warm)
-    for name, x, y, h in (("rookclaw", 560, 170, 90), ("rookclaw", 480, 120, 70), ("rex_solstice", 700, 190, 130)):
+    for name, x, y, h in (("rookclaw", 560, 262, 84), ("rookclaw", 480, 214, 66), ("rex_solstice", 700, 290, 124)):
         img = Image.new("RGBA", (W, H))
         put(img, name, x, y, h, True, warm)
         p.alpha_composite(img)
@@ -404,16 +414,16 @@ def crowd(p, light, who, sizes=1.0):
         put(p, name, x, y, round(h * sizes), flip, light)
 
 
-EVERYBODY = [("felix_nine", 90, 606, 200, False), ("ironjaw", 1180, 612, 200, True), ("king_ringtail", 1040, 600, 180, True), ("the_eternal", 250, 612, 176, False),
-             ("thimble", 380, 622, 128, False), ("zip", 935, 634, 120, True), ("patches", 500, 640, 140, False), ("flicker", 1110, 668, 128, True),
-             ("jinx", 200, 668, 128, False)]
+EVERYBODY = [("felix_nine", 92, 590, 196, False), ("mother_granite", 1190, 586, 204, True), ("ironjaw", 1060, 598, 176, True), ("king_ringtail", 930, 592, 166, True),
+             ("the_eternal", 246, 594, 170, False), ("thimble", 372, 604, 126, False), ("zip", 842, 636, 108, True), ("patches", 490, 634, 136, False),
+             ("flicker", 990, 662, 116, True), ("jinx", 190, 660, 122, False)]
 
 
 def river_evening():
     p = river("evening")
     over(p, [rack_svg(700, 600, 1.05)])
     crowd(p, ("#ffb486", 0.28), EVERYBODY)
-    scenery(p, "lily_pad", 850, 540, 120)
+    scenery(p, "lily_pad", 800, 500, 112)
     put(p, "kelpie", 610, 660, 175, light=("#ffb486", 0.2))
     return p
 
@@ -438,8 +448,8 @@ def river_fireflies():
     p = river("fireflies")
     over(p, [halo(700, 480, 330, "#ffe7a8", 1.0), rack_svg(700, 600, 1.15, VOICES + ("#ffd76a",))])
     crowd(p, ("#9fc0ff", 0.3), EVERYBODY)
-    put(p, "rex_solstice", 860, 470, 150, flip=True, light=("#9fc0ff", 0.3))
-    scenery(p, "lily_pad", 330, 530, 110)
+    put(p, "rex_solstice", 850, 440, 138, flip=True, light=("#9fc0ff", 0.3))
+    scenery(p, "lily_pad", 330, 500, 104)
     put(p, "kelpie", 590, 664, 175, light=("#ffe7b0", 0.15))
     fireflies(p)
     return p
@@ -455,7 +465,7 @@ def main():
         if sys.argv[1:] and draw.__name__ not in sys.argv[1:]:
             continue
         picture = draw()
-        caption_band(picture)
+        picture = with_foot(picture)
         path = OUT / f"{draw.__name__}.png"
         picture.convert("RGB").save(path)
         subprocess.run(["pngquant", "--force", "--strip", "--output", path, "160", path], check=True)

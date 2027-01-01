@@ -224,7 +224,7 @@ pub fn start_mission(world: &mut World, mission: MissionDefinition, entry: Missi
     reset_session_resources(world, mission.skirmish_ai_player);
     world.insert_resource(mission_player_resources(&mission));
 
-    let camera_focus = camera_focus_for(&mission);
+    let camera_focus = camera_focus_for(&mission, world.resource::<CampaignState>());
     let story_act_change =
         mission.category == MissionCategory::Story && previous_act != Some(mission.act);
     let act = mission.act;
@@ -533,26 +533,13 @@ struct CameraFocus {
     zoom: f32,
 }
 
-/// Cutscene override, else the first local hero, else the first local unit,
-/// else the map center.
-fn camera_focus_for(mission: &MissionDefinition) -> CameraFocus {
-    let setup = &mission.player_setup;
-    let grid = setup
-        .heroes
-        .iter()
-        .find(|h| h.player_id == crate::LOCAL_PLAYER)
-        .map(|h| h.position)
-        .or_else(|| {
-            setup
-                .units
-                .iter()
-                .find(|u| u.player_id == crate::LOCAL_PLAYER)
-                .map(|u| u.position)
-        })
-        .unwrap_or_else(|| {
-            let (w, h) = mission.map_size();
-            GridPos::new(w as i32 / 2, h as i32 / 2)
-        });
+/// Cutscene override, else where the player's first one stands, else the map
+/// center.
+fn camera_focus_for(mission: &MissionDefinition, campaign: &CampaignState) -> CameraFocus {
+    let grid = mission.start_for(campaign).unwrap_or_else(|| {
+        let (w, h) = mission.map_size();
+        GridPos::new(w as i32 / 2, h as i32 / 2)
+    });
     CameraFocus {
         grid,
         zoom: MISSION_CAMERA_ZOOM,
