@@ -141,6 +141,7 @@
         (picture: "stench", at: (x: 47, y: 27), width: 76.0),
         (picture: "stench", at: (x: 40, y: 40), width: 76.0),
         (picture: "stench", at: (x: 62, y: 34), width: 84.0),
+        (picture: "relay", at: (x: 5, y: 21), width: 104.0),
     ],
     player_setup: (
         heroes: [
@@ -188,7 +189,6 @@
             (kind: TetanusTower, position: (x: 27, y: 37), player_id: 1, pre_built: true, health: Some(110), armed: true),
             (kind: TetanusTower, position: (x: 12, y: 8), player_id: 1, pre_built: true, health: Some(110), armed: true),
             (kind: TetanusTower, position: (x: 12, y: 37), player_id: 1, pre_built: true, health: Some(110), armed: true),
-            (kind: DumpsterRelay, position: (x: 5, y: 21), player_id: 1, pre_built: true),
         ],
         starting_food: 0,
         starting_gpu: 0,
