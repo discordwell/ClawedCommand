@@ -808,6 +808,8 @@ enum EndText {
 #[derive(Component, Clone, Copy)]
 enum EndButton {
     Again,
+    /// The same once more, one level down.
+    Easier,
     Title,
 }
 
@@ -840,7 +842,7 @@ fn spawn_end_screen(mut commands: Commands) {
             })
             .with_children(|row| {
                 for (button, text) in
-                    [(EndButton::Again, "PLAY AGAIN"), (EndButton::Title, "MAIN MENU")]
+                    [(EndButton::Again, "PLAY AGAIN"), (EndButton::Easier, "TRY ON EASY"), (EndButton::Title, "MAIN MENU")]
                 {
                     row.spawn((
                         button,
@@ -868,6 +870,8 @@ fn update_end_screen(
     houses: Query<(&Building, &Owner)>,
     mut root: Single<&mut Visibility, With<EndRoot>>,
     mut texts: Query<(&EndText, &mut Text, &mut TextColor)>,
+    mut buttons: Query<(&EndButton, &mut Node, &Children)>,
+    mut labels: Query<&mut Text, Without<EndText>>,
 ) {
     // Missions end in their debrief; only a skirmish ends here.
     let winner = match *game {
@@ -882,6 +886,16 @@ fn update_end_screen(
     }
     let foe = ARMIES.iter().find(|o| o.faction == setup.enemy).map_or("The enemy", |o| o.name);
     let won = winner == LOCAL_PLAYER;
+    for (button, mut node, children) in &mut buttons {
+        let EndButton::Easier = button else { continue };
+        let offer = easier(setup.difficulty).filter(|_| !won);
+        node.display = if offer.is_some() { Display::Flex } else { Display::None };
+        for child in children.iter() {
+            if let (Some((level, _)), Ok(mut text)) = (offer, labels.get_mut(child)) {
+                text.0 = format!("TRY ON {level}");
+            }
+        }
+    }
     for (which, mut text, mut color) in &mut texts {
         match which {
             EndText::Title => {
@@ -901,14 +915,24 @@ fn update_end_screen(
     }
 }
 
+/// The level below.
+fn easier(level: AiDifficulty) -> Option<(&'static str, AiDifficulty)> {
+    let at = LEVELS.iter().position(|(_, l)| *l == level)?;
+    at.checked_sub(1).map(|i| LEVELS[i])
+}
+
 fn press_end_screen(
+    mut setup: ResMut<SkirmishSetup>,
     mut requests: ResMut<PendingMissionRequest>,
     pressed: Query<(&EndButton, &Interaction), Changed<Interaction>>,
 ) {
     for (button, interaction) in &pressed {
         if *interaction == Interaction::Pressed {
+            if let (EndButton::Easier, Some((_, level))) = (button, easier(setup.difficulty)) {
+                setup.difficulty = level;
+            }
             requests.set(match button {
-                EndButton::Again => MissionRequest::Skirmish,
+                EndButton::Again | EndButton::Easier => MissionRequest::Skirmish,
                 EndButton::Title => MissionRequest::QuitToTitle,
             });
         }

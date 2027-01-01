@@ -107,7 +107,7 @@
         (
             text: "Hold the East Pond",
             when: TriggerFired("raid2"),
-            done: WaveEliminated("raid2_east"),
+            done: Any([WaveEliminated("raid2_east"), TriggerFired("east_lost")]),
         ),
         (
             text: "Hold Lily Pond",
@@ -121,7 +121,7 @@
         ),
         (
             text: "Hold the East Pond",
-            done: WaveEliminated("push_east"),
+            done: Any([WaveEliminated("push_east"), TriggerFired("east_lost")]),
         ),
         (
             text: "Clear the North Pond",
@@ -476,6 +476,30 @@
             once: true,
         ),
         (
+            id: "north_lost",
+            condition: Not(BuildingAt((x: 14, y: 9))),
+            actions: [
+                ShowDialogue([23]),
+            ],
+            once: true,
+        ),
+        (
+            id: "east_lost",
+            condition: Not(BuildingAt((x: 25, y: 16))),
+            actions: [
+                ShowDialogue([24]),
+            ],
+            once: true,
+        ),
+        (
+            id: "lily_lost",
+            condition: Not(BuildingAt((x: 13, y: 27))),
+            actions: [
+                ShowDialogue([25]),
+            ],
+            once: true,
+        ),
+        (
             id: "lost",
             condition: Not(Any([BuildingAt((x: 14, y: 9)), BuildingAt((x: 25, y: 16)), BuildingAt((x: 13, y: 27))])),
             actions: [
@@ -518,6 +542,10 @@
         (speaker: "Felix Nine", text: "Ponds held. Casualties?", voice_style: Normal),
         (speaker: "Kelpie", text: "Patches got scratched.", voice_style: Normal),
         (speaker: "Felix Nine", text: "Patches always gets scratched. Good work, otter.", voice_style: Normal),
+        // 23: a pond is lost
+        (speaker: "Patches", text: "The North Pond is gone. Two left.", voice_style: Normal),
+        (speaker: "Patches", text: "They have the East Pond. Leave it, hold the others!", voice_style: Shout),
+        (speaker: "Le Chat", text: "Lily Pond is gone! The fish are fine. The fish were never on our side.", voice_style: AiVoice),
     ],
     briefing_text: "Three fish ponds feed the cats. The Clawed raid them: mice, in numbers. Hold the ponds, and Felix lets you stay.",
     debrief_text: "The ponds are safe. Fish return to the surface. Felix does a slightly less disapproving version of his normal face.",
