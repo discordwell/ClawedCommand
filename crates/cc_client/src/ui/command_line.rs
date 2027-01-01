@@ -256,7 +256,7 @@ fn take_keys(
     // A scene may begin in the middle of a sentence. One goes on typing it, and
     // it is said when the scene is over.
     let scene_runs = curtain.is_some_and(|c| c.0);
-    if line.open && (!may || scene_runs && line.text.is_empty()) {
+    if line.open && !may {
         line.close();
     }
     if !scene_runs {
@@ -278,7 +278,7 @@ fn take_keys(
     for event in events.read().filter(|e| e.state == ButtonState::Pressed) {
         if !line.open {
             let slash = matches!(&event.logical_key, Key::Character(c) if c == "/") && !ctrl;
-            if may && !scene_runs && !event.repeat && (event.logical_key == Key::Enter || slash) {
+            if may && !event.repeat && (event.logical_key == Key::Enter || slash) {
                 line.open_up();
                 mine = true;
             }
@@ -710,7 +710,8 @@ fn draw_bar(
             node.display = want;
         }
     };
-    let on = *scene == VoiceScene::Rts && !curtain.0;
+    // In a scene it shows only to who writes on it.
+    let on = *scene == VoiceScene::Rts && (!curtain.0 || line.open);
     for mut node in &mut roots {
         show(&mut node, on);
     }
