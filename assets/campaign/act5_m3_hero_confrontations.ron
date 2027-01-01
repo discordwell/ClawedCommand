@@ -445,10 +445,10 @@
             wave_id: "watch_1",
             trigger: OnTrigger("watch_1"),
             units: [
-                (kind: Rookclaw, position: (x: 49, y: 41), player_id: 3),
-                (kind: Sentinel, position: (x: 50, y: 41), player_id: 3),
+                (kind: Rookclaw, position: (x: 53, y: 46), player_id: 3),
+                (kind: Sentinel, position: (x: 54, y: 46), player_id: 3),
             ],
-            ai_behavior: Patrol([(x: 49, y: 41), (x: 51, y: 47)]),
+            ai_behavior: Patrol([(x: 53, y: 46), (x: 63, y: 46)]),
             eyes: Some(6),
         ),
         (
