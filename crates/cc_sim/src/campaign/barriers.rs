@@ -5,8 +5,7 @@ use bevy::prelude::*;
 use std::collections::{HashSet, VecDeque};
 
 use cc_core::components::{
-    AttackMoveTarget, Building, BuildingKind, ChasingTarget, Dead, Health, MoveTarget, Owner, Path,
-    Position, UnitType,
+    AttackMoveTarget, ChasingTarget, Dead, Health, MoveTarget, Owner, Path, Position, UnitType,
 };
 use cc_core::coords::{GridPos, WorldPos};
 use cc_core::math::FIXED_ZERO;
@@ -17,6 +16,10 @@ use crate::resources::MapResource;
 
 use super::state::CampaignState;
 
+/// A building that shuts its tile (`BuildingSpawn::bars`).
+#[derive(Component)]
+pub struct Bars;
+
 /// A hedge or a gate shuts its tile until it falls, and `CaveIn` shuts a
 /// tunnel for good. Whoever was on the way through looks for another way.
 #[allow(clippy::type_complexity)]
@@ -25,17 +28,13 @@ pub fn barrier_system(
     mut map: ResMut<MapResource>,
     mut campaign: ResMut<CampaignState>,
     mut standing: Local<HashSet<GridPos>>,
-    buildings: Query<(&Building, &Position), Without<Dead>>,
+    buildings: Query<&Position, (With<Bars>, Without<Dead>)>,
     mut units: Query<
         (Entity, &Position, &Owner, &mut Health, Option<&Path>, Has<AttackMoveTarget>),
         (With<UnitType>, Without<Dead>),
     >,
 ) {
-    let now: HashSet<GridPos> = buildings
-        .iter()
-        .filter(|(b, _)| matches!(b.kind, BuildingKind::ThornHedge | BuildingKind::BulwarkGate))
-        .map(|(_, pos)| pos.world.to_grid())
-        .collect();
+    let now: HashSet<GridPos> = buildings.iter().map(|pos| pos.world.to_grid()).collect();
     let blocked = |map: &MapResource, tile: &GridPos| {
         map.map.get(*tile).is_none_or(|t| t.is_dynamically_blocked())
     };

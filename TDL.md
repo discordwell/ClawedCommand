@@ -167,7 +167,7 @@ initial tiles for portraits. Generate the real art and drop it at the same paths
 - [ ] Act 5 M19: Convergence (Five-faction battle)
 - [ ] Act 5 M20: The Cloud (Wonder construction defense)
 - [ ] Act 5 M21: Endings (4 branching endings: A/B/C/D)
-- [ ] Missing hero units: Jinx (LLAMA), Ironjaw (Seekers), Zip (Murder) — needed for later act missions
+- [ ] Missing hero units: Jinx (LLAMA), Zip (Murder) — needed for later act missions
 
 ## From Unit Training Flow Code Review
 

@@ -120,6 +120,7 @@ pub fn build_showcase_mission() -> MissionDefinition {
                 pre_built: true,
                 health: None,
                 armed: false,
+                bars: false,
             });
         }
     }
