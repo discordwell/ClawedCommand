@@ -139,6 +139,42 @@ def signpost():
             path("M110 226 Q118 206 128 222 Q140 202 148 228 Z", "#5f8f4e", 4)]
 
 
+def wheel_stand():
+    """What a wheel sits on: a stone block with a pipe through it, and water that
+    only drips as long as nobody turns. The wheel itself is a picture of its own."""
+    return [*glow(128, 214, 122, 40, "#6ff5dc", 0.5),
+            path("M36 222 Q60 196 128 200 Q196 196 220 222 Q196 246 128 246 Q60 246 36 222 Z", "#2c6f7d", 5),
+            poly([(58, 214), (66, 92), (128, 112), (128, 236)], "#7f8d96", 6),
+            poly([(128, 236), (128, 112), (190, 92), (198, 214)], "#5a6771", 6),
+            poly([(66, 92), (128, 66), (190, 92), (128, 112)], "#a7b4bb", 6),
+            line([(62, 150), (128, 172), (194, 150)], "#4b565f", 5), line([(94, 103), (92, 160)], "#4b565f", 4), line([(162, 103), (164, 160)], "#4b565f", 4),
+            # the pipe, both mouths
+            line([(18, 186), (62, 190)], INK, 34), line([(18, 186), (62, 190)], "#8f6b3a", 23), line([(194, 190), (238, 186)], INK, 34), line([(194, 190), (238, 186)], "#8f6b3a", 23),
+            line([(20, 180), (60, 184)], "#c99a58", 6), line([(196, 184), (236, 180)], "#c99a58", 6),
+            path("M232 196 Q244 204 240 220 Q230 222 230 206 Z", "#7fe9ff", 3), path("M24 196 Q12 204 16 220 Q26 222 26 206 Z", "#7fe9ff", 3),
+            path("M58 214 Q66 196 84 210 Q96 200 104 224 Q80 234 58 214 Z", "#5f8f4e", 4)]
+
+
+def wheel():
+    """A hand wheel of bronze, as large as a frog, one spoke painted red so that
+    one sees it turn."""
+    s = [f'<circle cx="128" cy="128" r="104" fill="none" stroke="{INK}" stroke-width="40"/>']
+    for i in range(6):
+        a = math.radians(60 * i - 90)
+        x, y = 128 + 104 * math.cos(a), 128 + 104 * math.sin(a)
+        s += [line([(128, 128), (x, y)], INK, 30)]
+    for i in range(6):
+        a = math.radians(60 * i - 90)
+        x, y = 128 + 104 * math.cos(a), 128 + 104 * math.sin(a)
+        s.append(line([(128, 128), (x, y)], "#e2483a" if i == 0 else "#d9a441", 17))
+    s.append('<circle cx="128" cy="128" r="104" fill="none" stroke="#d9a441" stroke-width="26"/>')
+    s.append('<circle cx="128" cy="128" r="110" fill="none" stroke="#f6d27a" stroke-width="6" stroke-dasharray="150 540" stroke-dashoffset="-330"/>')
+    a = math.radians(-90)
+    s.append(line([(128 + 96 * math.cos(a) - 16, 128 + 104 * math.sin(a)), (128 + 96 * math.cos(a) + 16, 128 + 104 * math.sin(a))], "#e2483a", 24))
+    s += [f'<circle cx="128" cy="128" r="30" fill="#b67f2c" stroke="{INK}" stroke-width="8"/>', f'<circle cx="128" cy="128" r="11" fill="#f6d27a" stroke="{INK}" stroke-width="5"/>']
+    return s
+
+
 def campfire():
     """A ring of stones, three logs, and something in a pot for everybody."""
     s = [*glow(128, 190, 124, 62, "#ffb04a", 0.9)]
@@ -228,7 +264,7 @@ def seventh_door():
 SCENERY = {"lily_pad": lily_pad, "memory_light": memory_light, "glow_moss": glow_moss, "shells": shells,
            "roots": roots, "heron_stone": heron_stone, "reeds": reeds, "signpost": signpost,
            "campfire": campfire, "banner_cats": banner_cats, "banner_mice": banner_mice,
-           "banner_badgers": banner_badgers, "flat_stone": flat_stone,
+           "banner_badgers": banner_badgers, "flat_stone": flat_stone, "wheel_stand": wheel_stand, "wheel": wheel,
            "old_wall": old_wall, "loose_rock": loose_rock, "seventh_door": seventh_door}
 
 # Who, from which large picture, which square of it, and the light behind them.
