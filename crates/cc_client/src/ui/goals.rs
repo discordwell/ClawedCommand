@@ -477,6 +477,7 @@ pub fn point_the_arrow(
     camera: Single<(&Camera, &GlobalTransform), With<Camera2d>>,
     panel: Query<&ComputedNode, With<GoalPanel>>,
     unit_panel: Query<(&ComputedNode, &UiGlobalTransform), With<PanelBody>>,
+    talk: Query<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility), With<super::dialogue::DialogueRoot>>,
     mut arrow: Query<(&mut Node, &mut UiTransform, &mut Visibility), With<GoalArrow>>,
 ) {
     let Ok((mut node, mut turn, mut vis)) = arrow.single_mut() else {
@@ -494,7 +495,11 @@ pub fn point_the_arrow(
     };
     let size = Vec2::new(window.width(), window.height());
     let head = panel.iter().next().map_or(0.0, |p| p.size().y * p.inverse_scale_factor() + 16.0);
-    let least = Vec2::new(EDGE, EDGE + head * scale.0);
+    // And under what is being said.
+    let said = talk.iter().next().filter(|(.., seen)| seen.get()).map_or(0.0, |(node, at, _)| {
+        (at.translation.y + node.size().y / 2.0) / window.scale_factor()
+    });
+    let least = Vec2::new(EDGE, EDGE + said.max(head * scale.0));
     // Over the panel of the selected units: a click on that is no order.
     let floor = unit_panel.iter().next().filter(|(node, _)| node.size().y > 0.0).map_or(
         size.y - 90.0,
