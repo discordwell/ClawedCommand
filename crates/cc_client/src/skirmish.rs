@@ -545,7 +545,7 @@ fn name_the_next_step(
     buildings: Query<(&Building, &Owner, Has<UnderConstruction>), Without<Dead>>,
     plans: Query<(&BuildOrder, &Owner)>,
     units: Query<(&UnitType, &Owner), Without<Dead>>,
-    raid: Res<Raid>,
+    (raid, fallen): (Res<Raid>, Res<Fallen>),
     mut advice: ResMut<NextStep>,
     mut goal: ResMut<FreeGoal>,
 ) {
@@ -575,7 +575,10 @@ fn name_the_next_step(
         .iter()
         .filter(|(u, o)| o.player_id == LOCAL_PLAYER && !u.kind.is_worker())
         .count();
-    let enough = army_to_beat(setup.difficulty, &side);
+    let theirs = units.iter().filter(|(u, o)| o.player_id != LOCAL_PLAYER && !u.kind.is_worker()).count();
+    // After a battle that cost them their army, the rest of ours is enough.
+    let beaten = fallen.theirs >= 6 && army >= 5 && army >= 2 * theirs;
+    let enough = if beaten { army } else { army_to_beat(setup.difficulty, &side) };
     let full = purse.supply + room_for_one(&side) > purse.supply_cap && !room_comes;
     let price = |kind: BuildingKind| building_stats(kind).food_cost;
     let short = |kind: BuildingKind| purse.food < price(kind);
