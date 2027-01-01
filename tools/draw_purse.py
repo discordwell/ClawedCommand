@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Draw the small pictures of the bar that says what the player owns: food,
-GPUs, NFTs and room for units.
+GPUs, NFTs, room for units, and the raccoons' scrap.
 
     python3 tools/draw_purse.py     # writes assets/sprites/ui/*.png
 
@@ -37,9 +37,17 @@ PAW = "".join(
 SUPPLY = f"""{PAW}
 <path d="M32 29 Q50 36 47 50 Q42 60 32 53 Q22 60 17 50 Q14 36 32 29 Z" fill="#f4d9a8" {EDGE}/>"""
 
+# What the raccoons have instead of food: a nut and a bent pipe.
+SCRAP = f"""
+<path d="M12 54 L34 32 Q40 26 50 30" fill="none" stroke="{INK}" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M12 54 L34 32 Q40 26 50 30" fill="none" stroke="#c9703a" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M25 6 L40 14 L40 31 L25 39 L10 31 L10 14 Z" fill="#c3ccd6" {EDGE}/>
+<path d="M25 6 L40 14 L25 22 L10 14 Z" fill="#e6ecf2"/>
+<circle cx="25" cy="23" r="7" fill="#4b5668" stroke="{INK}" stroke-width="3.5"/>"""
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    for name, body in {"food": FOOD, "gpu": GPU, "nft": NFT, "supply": SUPPLY}.items():
+    for name, body in {"food": FOOD, "gpu": GPU, "nft": NFT, "supply": SUPPLY, "scrap": SCRAP}.items():
         svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">{body}</svg>'
         subprocess.run(["rsvg-convert", "-w", "64", "-h", "64", "-o", OUT / f"{name}.png"],
                        input=svg.encode(), check=True)
