@@ -656,8 +656,11 @@ fn pieces(line: &CommandLine, status: &VoiceStatus, le_chat: Option<&LeChat>, hi
 }
 
 /// What the bar says before anything was said.
-fn hint(status: &VoiceStatus, mission: VoiceOnlyMission, key: &str) -> String {
+fn hint(status: &VoiceStatus, mission: VoiceOnlyMission, key: &str, phone: bool) -> String {
     let talk = matches!(status.availability, Availability::Ready { .. });
+    if phone {
+        return if talk { "Hold Talk and say what to do, or tap Tell them." } else { "Tap Tell them for ideas." }.into();
+    }
     match (mission.active, talk) {
         (true, true) => format!("Words only here: press Enter and type, or hold {key} and talk."),
         (true, false) => "They listen to words here: press Enter and type.".into(),
@@ -675,6 +678,7 @@ fn draw_bar(
     mission: Res<VoiceOnlyMission>,
     config: Res<VoiceConfig>,
     notice: Option<Res<TalkNotice>>,
+    narrow: Res<Narrow>,
     time: Res<Time<Real>>,
     mut roots: Query<&mut Node, (With<BarRoot>, Without<BarButton>)>,
     mut buttons: Query<(&BarButton, &mut Node), Without<BarRoot>>,
@@ -710,7 +714,7 @@ fn draw_bar(
         .as_ref()
         .is_some_and(|l| time.elapsed() < since.1 + reading_time(&l.answer.text));
     let key = key_label(config.push_to_talk_key);
-    let first = if number == 0 || mission.active { hint(&status, *mission, &key) } else { String::new() };
+    let first = if number == 0 || mission.active { hint(&status, *mission, &key, narrow.0) } else { String::new() };
     let mut shown = pieces(&line, &status, fresh.then_some(&*le_chat), &first);
     if notice.as_ref().is_some_and(|n| n.is_changed()) {
         *noticed = time.elapsed();

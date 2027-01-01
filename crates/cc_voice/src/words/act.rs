@@ -300,9 +300,18 @@ impl<'a> Hand<'a, '_> {
                 };
                 if them.is_empty() { self.listeners() } else { them }
             }
-            // "The others": not those already told, or not those selected.
-            Head::Rest if self.named.is_empty() => mine().filter(|u| !u.selected && !u.is_worker()).collect(),
-            Head::Rest => mine().filter(|u| !self.named.contains(&u.id) && !u.is_worker()).collect(),
+            // "The rest": not those this sentence told already, or the one
+            // before it, or not those selected.
+            Head::Rest => {
+                let but = |told: &dyn Fn(&Unit) -> bool| -> Vec<&'a Unit> {
+                    mine().filter(|u| !told(u) && !u.is_worker()).collect()
+                };
+                if !self.named.is_empty() {
+                    return but(&|u| self.named.contains(&u.id));
+                }
+                let others = but(&|u| self.memory.who.contains(&u.id));
+                if self.memory.who.is_empty() || others.is_empty() { but(&|u| u.selected) } else { others }
+            }
             Head::Me => self.me().into_iter().collect(),
             Head::Listeners => self.listeners(),
             Head::Anybody if part.quals.contains(&Quality::Selected) => mine().collect(),
@@ -550,6 +559,11 @@ impl<'a> Hand<'a, '_> {
     fn home(&self, from: GridPos, walk: &Walk) -> Result<Where, Cannot> {
         if let Some(base) = self.field.my_base() {
             return Ok(Where { at: walk.nearest_to(base.at), name: "home".into(), wet: false });
+        }
+        // A fish market by some pond is no home while there is a start.
+        let house = self.field.houses.iter().filter(|h| h.mine).min_by_key(|h| dist2(h.at, from));
+        if let (Some(house), None) = (house, self.field.start) {
+            return Ok(Where { at: walk.nearest_to(house.at), name: "home".into(), wet: false });
         }
         match self.field.start {
             Some(start) if dist(start, from) > 5.0 => {
