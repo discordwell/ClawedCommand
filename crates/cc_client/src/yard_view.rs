@@ -344,7 +344,9 @@ pub fn look_at_the_site(
     goal: Res<GoalLine>,
     map: Res<MapResource>,
     mut look: ResMut<LookAt>,
-    mut camera: Single<&mut Transform, With<Camera2d>>,
+    window: Single<&Window>,
+    fit: Res<crate::ui::kit::Fit>,
+    mut camera: Single<(&mut Transform, &Projection), With<Camera2d>>,
     mut placing: Local<bool>,
 ) {
     let now = matches!(*mode, InputMode::BuildPlacement { .. });
@@ -353,6 +355,11 @@ pub fn look_at_the_site(
     }
     *placing = now;
     if let Some(at) = look.0.take() {
-        camera.translation = on_ground(&map.map, at).extend(camera.translation.z);
+        let (ref mut camera, projection) = *camera;
+        let off = match projection {
+            Projection::Orthographic(lens) => fit.free(&window).middle * lens.scale,
+            _ => Vec2::ZERO,
+        };
+        camera.translation = (on_ground(&map.map, at) - off).extend(camera.translation.z);
     }
 }
