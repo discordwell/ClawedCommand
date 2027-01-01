@@ -147,6 +147,26 @@ a { color: var(--accent); text-decoration: none; }
   position: relative;
   background: radial-gradient(ellipse at 50% 40%, rgba(66, 165, 245, 0.06) 0%, transparent 60%);
 }
+.hero-words { display: flex; flex-direction: column; align-items: center; }
+.hero-shot { position: relative; z-index: 1; margin-top: 40px; width: 100%; max-width: 1200px; }
+
+/* Beside each other on a laptop: the game is seen before anything is scrolled. */
+@media (min-width: 1000px) {
+  #hero {
+    display: grid;
+    grid-template-columns: minmax(340px, 5fr) 8fr;
+    align-content: center;
+    gap: 40px;
+    min-height: min(100vh, 900px);
+    max-width: 1500px;
+    margin: 0 auto;
+    padding: 40px 32px;
+  }
+  .hero-shot { margin-top: 0; }
+  .hero-words .hero-tagline { font-size: 1.1rem; }
+  .hero-words .hero-punchline { font-size: clamp(2rem, 3.6vw, 3.4rem); }
+  .hero-words .hero-sprite { width: min(210px, 26vh); height: min(210px, 26vh); }
+}
 
 /* Vignette */
 #hero::before {
@@ -250,7 +270,7 @@ a { color: var(--accent); text-decoration: none; }
    LORE
    ========================================== */
 #lore {
-  padding: 100px 24px;
+  padding: 56px 24px;
   position: relative;
   display: flex;
   justify-content: center;
@@ -322,7 +342,7 @@ a { color: var(--accent); text-decoration: none; }
    FACTIONS
    ========================================== */
 #factions {
-  padding: 80px 24px 100px;
+  padding: 48px 24px 56px;
 }
 
 .factions-header {
@@ -471,7 +491,7 @@ a { color: var(--accent); text-decoration: none; }
    PITCH (was "gameplay features")
    ========================================== */
 #pitch {
-  padding: 80px 24px 100px;
+  padding: 48px 24px 56px;
   text-align: center;
   position: relative;
   background: radial-gradient(ellipse at 50% 50%, rgba(26, 31, 46, 0.5) 0%, transparent 70%);
@@ -528,7 +548,6 @@ a { color: var(--accent); text-decoration: none; }
   grid-template-columns: 1fr 1fr;
   gap: 20px;
 }
-.shots figure:first-child { grid-column: 1 / -1; }
 
 .screenshot-frame {
   border: 1px solid rgba(66, 165, 245, 0.25);
@@ -545,7 +564,7 @@ a { color: var(--accent); text-decoration: none; }
    STORY
    ========================================== */
 #story {
-  padding: 80px 24px 100px;
+  padding: 48px 24px 56px;
 }
 
 .story-inner {
@@ -626,7 +645,7 @@ a { color: var(--accent); text-decoration: none; }
    DOWNLOAD
    ========================================== */
 #download {
-  padding: 80px 24px 100px;
+  padding: 48px 24px 56px;
   text-align: center;
   position: relative;
 }
@@ -806,6 +825,7 @@ footer .end-tx {
 
 <!-- ===== HERO ===== -->
 <section id="hero">
+  <div class="hero-words">
   <h1 class="hero-name">CLAWED COMMAND</h1>
   <div class="hero-typing" aria-label="Terminal">
     <span class="line" id="line1">&gt; SIGNAL DETECTED...</span>
@@ -823,6 +843,12 @@ footer .end-tx {
 
   <a href="play/" class="play-btn">PLAY</a>
   <div class="play-note">A strategy game. In the browser. Free. Best with a mouse.</div>
+  </div>
+
+  <figure class="screenshot-frame hero-shot">
+    <img src="assets/screenshots/pond.jpg" alt="Cats and an otter hold a pond against mice, and an order is being typed" width="1280" height="720">
+    <figcaption>Give orders with the mouse. Or in your own words.</figcaption>
+  </figure>
 
   <div class="scroll-hint" aria-hidden="true">&#x25BE;</div>
 </section>
@@ -831,15 +857,11 @@ footer .end-tx {
 <section id="game">
   <div class="shots reveal">
     <figure class="screenshot-frame">
-      <img src="assets/screenshots/pond.jpg" alt="Cats and an otter hold a pond against mice" width="1280" height="720" loading="lazy">
-      <figcaption>Give orders with the mouse. Or in your own words.</figcaption>
-    </figure>
-    <figure class="screenshot-frame">
       <img src="assets/screenshots/posts.jpg" alt="Badgers between five listening posts" width="1280" height="720" loading="lazy">
       <figcaption>Every mission is another problem.</figcaption>
     </figure>
     <figure class="screenshot-frame">
-      <img src="assets/screenshots/base.jpg" alt="A base of cats beside a river" width="1280" height="720" loading="lazy">
+      <img src="assets/screenshots/base.jpg" alt="A base of cats, with workers, hissers and a laser" width="1280" height="720" loading="lazy">
       <figcaption>Or build a base, as any of six armies.</figcaption>
     </figure>
   </div>
