@@ -1,370 +1,663 @@
-// Act 5 Mission 4: The Threshold
-// Final mission. The Cloud is assembled. Every faction attacks. Kelpie chooses.
-// Mutators: WindStorm, Tremors, LavaRise — the world is breaking apart.
+// Act 5 Mission 4: The Threshold (story/act5_still_waters.md, mission 21)
+// No fight. One otter, six doors, a roof that comes down behind, and at the end
+// of the tunnel four things to do with the chip. The fourth is there only for
+// who helped the Rex, touched the light in the Grotto and brought a witness.
 (
     id: "act5_m4_threshold",
     name: "The Threshold",
     act: 5,
     mission_index: 4,
-    map: Generated(
-        seed: 5004,
-        width: 64,
-        height: 64,
+    // . grass  , dirt  = road  - shallows  ~ water  # rock
+    map: Drawn(
+        rows: [
+            "####################################################",
+            "####################################################",
+            "####################################################",
+            "######,,,###########################################",
+            "####,,,,,,,#########################################",
+            "####,,,,,,,,##,#####################################",
+            "###,,,,,,,,,,,,,,,#########,########################",
+            "####,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#################",
+            "####,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,################",
+            "######,,,######,,,,,,,,,,,,,,,,,,,,,,,##############",
+            "#################################,,,,,,#############",
+            "##################################,,,,,,############",
+            "####################################,,,,,,##########",
+            "#####################################,,,,,,#########",
+            "######################################,,,~~~########",
+            "########################################~~~~########",
+            "########################################~~~~########",
+            "#######################################~~~~~,#######",
+            "#######################################~~~~,,#######",
+            "######################################~~~~~,,#######",
+            "###############################,######~~~~##########",
+            "###############################,#####~~~~~##########",
+            "#####################,,,~,,,,,,,,,,,,~~~~###########",
+            "################,,,,,,,~~~,,,,,,,,,,,~~~~###########",
+            "###########,,,,,,,,,,,~~~,,,,,,,,,,,,~~~############",
+            "#########,,,,,,,,,,,,~~~############################",
+            "#########,,,,,,,,,,#~~~#############################",
+            "#########,,,,,#####~~~~#############################",
+            "########,,,,#######~~~##############################",
+            "########,,,,######~~~###############################",
+            "########,,,,#####~~~################################",
+            "########,,,,####~~~#################################",
+            "########,,,,###~~~##################################",
+            "########,,,,###~~~##################################",
+            "########,,,,##~~~###################################",
+            "########,,,,,~~~#################,##################",
+            "########,,,,,~~~,############,,,,,,,################",
+            "########,,,,~~~,,,,,,##,,,,,,,,,,,,,,###############",
+            "##########,,,~,,,,,,,,,,,,,,,,,,,,,,,,,#############",
+            "##############,,,,,,,,,,,,,,,,,,,#,,,,,,############",
+            "##################,,,,,,,,,########,,,,,,###########",
+            "###################,,################,,,,,,#########",
+            "######################################,,,,,,########",
+            "#######################################,,,~~~#######",
+            "#########################################~~~~#######",
+            "########################################~~~~~#######",
+            "####################,,,,,,,,,#########,~~~~,########",
+            "#################,,,,,,,,,,,-,,,#####,~~~~,#########",
+            "################,,,,,,,,,,,,,,,,,###,~~~~,##########",
+            "##############,,,,,,,,,,,,,,,,,,,,,~~~~~############",
+            "##############-,,,,,,,=====,,,,,,,,~~~~#############",
+            "#############,,,,,,,,=======,,,,,,,,~~##############",
+            "#############,,,,,,,=========,,,,,,,################",
+            "############,,,,,,,,=========,,,,,,,,###############",
+            "#############,,,,,,,=========,,,,,,,################",
+            "#############,,,,,,,,=======,,,~~~~~################",
+            "##############,,,,,,,,=====,,,~~~-~#################",
+            "##############,-,,,,,,,,,,,,,~~~~-~#################",
+            "################,,,,,,,,,,,,,,~~~###################",
+            "#################,,,,,-,,,,,,,,~####################",
+            "####################,,,,,,,,,#######################",
+            "####################################################",
+            "####################################################",
+            "####################################################",
+        ],
+        heights: [
+            "1111111111111111111111111111111111111111111111111111",
+            "1111111111111111111111111111111111111111111111111111",
+            "1111111111111111111111111111111111111111111111111111",
+            "1111110001111111111111111111111111111111111111111111",
+            "1111000000011111111111111111111111111111111111111111",
+            "1111000000001101111111111111111111111111111111111111",
+            "1110000000000000001111111110111111111111111111111111",
+            "1111000000000000000000000000000000011111111111111111",
+            "1111000000000000000000000000000000001111111111111111",
+            "1111110001111110000000000000000000000011111111111111",
+            "1111111111111111111111111111111110000001111111111111",
+            "1111111111111111111111111111111111000000111111111111",
+            "1111111111111111111111111111111111110000001111111111",
+            "1111111111111111111111111111111111111000000111111111",
+            "1111111111111111111111111111111111111100000011111111",
+            "1111111111111111111111111111111111111111000011111111",
+            "1111111111111111111111111111111111111111000011111111",
+            "1111111111111111111111111111111111111110000001111111",
+            "1111111111111111111111111111111111111110000001111111",
+            "1111111111111111111111111111111111111100000001111111",
+            "1111111111111111111111111111111011111100001111111111",
+            "1111111111111111111111111111111011111000001111111111",
+            "1111111111111111111110000000000000000000011111111111",
+            "1111111111111111000000000000000000000000011111111111",
+            "1111111111100000000000000000000000000000111111111111",
+            "1111111110000000000000001111111111111111111111111111",
+            "1111111110000000000100011111111111111111111111111111",
+            "1111111110000011111000011111111111111111111111111111",
+            "1111111100001111111000111111111111111111111111111111",
+            "1111111100001111110001111111111111111111111111111111",
+            "1111111100001111100011111111111111111111111111111111",
+            "1111111100001111000111111111111111111111111111111111",
+            "1111111100001110001111111111111111111111111111111111",
+            "1111111100001110001111111111111111111111111111111111",
+            "1111111100001100011111111111111111111111111111111111",
+            "1111111100000000111111111111111110111111111111111111",
+            "1111111100000000011111111111100000001111111111111111",
+            "1111111100000000000001100000000000000111111111111111",
+            "1111111111000000000000000000000000000001111111111111",
+            "1111111111111100000000000000000001000000111111111111",
+            "1111111111111111110000000001111111100000011111111111",
+            "1111111111111111111001111111111111111000000111111111",
+            "1111111111111111111111111111111111111100000011111111",
+            "1111111111111111111111111111111111111110000001111111",
+            "1111111111111111111111111111111111111111100001111111",
+            "1111111111111111111111111111111111111111000001111111",
+            "1111111111111111111100000000011111111100000011111111",
+            "1111111111111111100000000000000011111000000111111111",
+            "1111111111111111000000000000000001110000001111111111",
+            "1111111111111100000000000000000000000000111111111111",
+            "1111111111111100000000000000000000000001111111111111",
+            "1111111111111000000000000000000000000011111111111111",
+            "1111111111111000000000000000000000001111111111111111",
+            "1111111111110000000000000000000000000111111111111111",
+            "1111111111111000000000000000000000001111111111111111",
+            "1111111111111000000000000000000000001111111111111111",
+            "1111111111111100000000000000000000011111111111111111",
+            "1111111111111100000000000000000000011111111111111111",
+            "1111111111111111000000000000000001111111111111111111",
+            "1111111111111111100000000000000011111111111111111111",
+            "1111111111111111111100000000011111111111111111111111",
+            "1111111111111111111111111111111111111111111111111111",
+            "1111111111111111111111111111111111111111111111111111",
+            "1111111111111111111111111111111111111111111111111111",
+        ],
     ),
+    swim: true,
+    light: Some((0.03, 0.12, 0.34, 0.36)),
+    straight_on: true,
+    places: [
+        (name: "the machine", also: ["machine", "the cloud", "cloud"], at: (x: 24, y: 53)),
+        (name: "the old wall", also: ["wall", "the wall", "old wall", "interface"], at: (x: 14, y: 53)),
+        (name: "the rock", also: ["rock"], at: (x: 24, y: 59)),
+    ],
     player_setup: (
         heroes: [
-            (
-                hero_id: Kelpie,
-                position: (x: 30, y: 30),
-                mission_critical: true,
-            ),
-            (
-                hero_id: TheEternal,
-                position: (x: 34, y: 30),
-                mission_critical: false,
-            ),
+            (hero_id: Kelpie, position: (x: 6, y: 6), mission_critical: true),
         ],
-        units: [
-            // Gulper wall — full defensive ring
-            (kind: Gulper, position: (x: 28, y: 28), player_id: 0),
-            (kind: Gulper, position: (x: 30, y: 28), player_id: 0),
-            (kind: Gulper, position: (x: 32, y: 28), player_id: 0),
-            (kind: Gulper, position: (x: 34, y: 28), player_id: 0),
-            (kind: Gulper, position: (x: 28, y: 34), player_id: 0),
-            (kind: Gulper, position: (x: 34, y: 34), player_id: 0),
-            // Croaker ranged — inner ring
-            (kind: Croaker, position: (x: 29, y: 29), player_id: 0),
-            (kind: Croaker, position: (x: 31, y: 29), player_id: 0),
-            (kind: Croaker, position: (x: 33, y: 29), player_id: 0),
-            (kind: Croaker, position: (x: 29, y: 33), player_id: 0),
-            (kind: Croaker, position: (x: 31, y: 33), player_id: 0),
-            (kind: Croaker, position: (x: 33, y: 33), player_id: 0),
-            // Leapfrog — outer pickets
-            (kind: Leapfrog, position: (x: 26, y: 30), player_id: 0),
-            (kind: Leapfrog, position: (x: 36, y: 30), player_id: 0),
-            (kind: Leapfrog, position: (x: 30, y: 26), player_id: 0),
-            (kind: Leapfrog, position: (x: 30, y: 36), player_id: 0),
-            (kind: Leapfrog, position: (x: 26, y: 26), player_id: 0),
-            (kind: Leapfrog, position: (x: 36, y: 36), player_id: 0),
-            // Broodmother support — center
-            (kind: Broodmother, position: (x: 31, y: 31), player_id: 0),
-            (kind: Broodmother, position: (x: 33, y: 31), player_id: 0),
-            // Eftsaber — demolition specialists
-            (kind: Eftsaber, position: (x: 30, y: 32), player_id: 0),
-            (kind: Eftsaber, position: (x: 32, y: 32), player_id: 0),
+        units: [],
+        buildings: [
+            (kind: SunkenServer, position: (x: 24, y: 53), player_id: 0, pre_built: true),
         ],
-        buildings: [],
-        starting_food: 400,
-        starting_gpu: 200,
+        starting_food: 0,
+        starting_gpu: 0,
         starting_nfts: 0,
     ),
+    scenery: [
+        (picture: "door_le_chat", at: (x: 14, y: 5), width: 92.0),
+        (picture: "door_claudeus", at: (x: 27, y: 6), width: 92.0),
+        (picture: "door_deepseek", at: (x: 44, y: 19), width: 92.0),
+        (picture: "door_gemineye", at: (x: 31, y: 20), width: 92.0),
+        (picture: "door_llhama", at: (x: 19, y: 41), width: 92.0),
+        (picture: "door_grok", at: (x: 33, y: 35), width: 92.0),
+        (picture: "voice_le_chat", at: (x: 18, y: 53), width: 84.0, until: Some("say_2")),
+        (picture: "voice_claudeus", at: (x: 21, y: 50), width: 84.0, until: Some("say_3")),
+        (picture: "voice_deepseek", at: (x: 24, y: 48), width: 84.0, until: Some("say_4")),
+        (picture: "voice_gemineye", at: (x: 28, y: 49), width: 84.0, until: Some("say_5")),
+        (picture: "voice_llhama", at: (x: 30, y: 52), width: 84.0, until: Some("say_6")),
+        (picture: "voice_grok", at: (x: 28, y: 56), width: 84.0, until: Some("say_7")),
+        (picture: "cracked_pillar", at: (x: 41, y: 41), width: 96.0),
+        (picture: "old_wall", at: (x: 14, y: 53), width: 130.0),
+        (picture: "loose_rock", at: (x: 24, y: 59), width: 84.0),
+        (picture: "seventh_door", at: (x: 20, y: 47), width: 120.0, until: Some("no_seventh")),
+        (picture: "lily_pad", at: (x: 33, y: 56), width: 130.0),
+        (picture: "glow_moss", at: (x: 10, y: 4), width: 70.0),
+        (picture: "glow_moss", at: (x: 36, y: 24), width: 70.0),
+        (picture: "glow_moss", at: (x: 11, y: 37), width: 70.0),
+        (picture: "crystals", at: (x: 21, y: 9), width: 66.0),
+        (picture: "crystals", at: (x: 26, y: 38), width: 66.0),
+        (picture: "crystals", at: (x: 16, y: 49), width: 74.0),
+        (picture: "crystals", at: (x: 32, y: 52), width: 74.0),
+        (picture: "shells", at: (x: 41, y: 21), width: 60.0),
+    ],
+    guide: [
+        (
+            text: "Down to the machine",
+            hint: "Right-click the arrow, and do not stop",
+            when: TriggerFired("opening"),
+            done: Any([TriggerFired("dive"), TriggerFired("behind_3")]),
+            mark: Some(Pos((x: 41, y: 14))),
+        ),
+        (
+            text: "Through the water",
+            hint: "Right-click the arrow. Otters swim, do not stop",
+            done: Any([TriggerFired("blocked"), TriggerFired("behind_4")]),
+            mark: Some(Pos((x: 27, y: 23))),
+        ),
+        (
+            text: "The roof is down. Dive, on the left",
+            hint: "Right-click the arrow, and do not stop",
+            done: Any([HeroAtPos(hero: Kelpie, position: (x: 14, y: 36), radius: 3), TriggerFired("door_llhama")]),
+            mark: Some(Pos((x: 14, y: 36))),
+        ),
+        (
+            text: "On, to the last hall",
+            hint: "Right-click the arrow, and do not stop",
+            done: TriggerFired("hall"),
+            mark: Some(Pos((x: 35, y: 50))),
+        ),
+        (
+            text: "Choose, and take your time",
+            hint: "The machine frees them. The wall stops them. The rock breaks both. Or go through the door",
+            when: TriggerFired("choose"),
+            done: Any([TriggerFired("done"), TriggerFired("no_seventh"), UnitsAt(player: 0, position: (x: 20, y: 47), radius: 1, at_least: 2)]),
+            mark: Some(Nowhere),
+        ),
+        (
+            text: "Choose, and take your time",
+            hint: "The machine frees them. The wall stops them. The rock breaks both",
+            when: TriggerFired("choose"),
+            // Kelpie is alone: the places are named for the walker, which goes to one of them.
+            done: Any([TriggerFired("done"), UnitsAt(player: 0, position: (x: 24, y: 53), radius: 1, at_least: 2), UnitsAt(player: 0, position: (x: 14, y: 53), radius: 1, at_least: 2), UnitsAt(player: 0, position: (x: 24, y: 59), radius: 1, at_least: 2)]),
+            mark: Some(Nowhere),
+        ),
+    ],
     enemy_waves: [
-        // Wave 1: catGPT vanguard — north
+        // Who holds the roof, and who waits below.
         (
-            wave_id: "wave1_catgpt",
-            trigger: AtTick(30),
+            wave_id: "ironjaw",
+            trigger: Immediate,
             units: [
-                (kind: Nuisance, position: (x: 28, y: 4), player_id: 1),
-                (kind: Nuisance, position: (x: 30, y: 3), player_id: 1),
-                (kind: Nuisance, position: (x: 32, y: 4), player_id: 1),
-                (kind: Hisser, position: (x: 29, y: 2), player_id: 1),
-                (kind: Hisser, position: (x: 31, y: 2), player_id: 1),
-                (kind: Chonk, position: (x: 30, y: 5), player_id: 1),
+                (kind: Ironhide, position: (x: 42, y: 42), player_id: 2, look: Some(Hero(Ironjaw))),
             ],
-            ai_behavior: AttackMove((x: 32, y: 32)),
+            ai_behavior: Backdrop,
         ),
-        // Wave 2: Clawed mass — west
         (
-            wave_id: "wave2_clawed",
-            trigger: AtTick(80),
+            wave_id: "eternal",
+            trigger: Immediate,
             units: [
-                (kind: Swarmer, position: (x: 3, y: 28), player_id: 2),
-                (kind: Swarmer, position: (x: 4, y: 28), player_id: 2),
-                (kind: Swarmer, position: (x: 4, y: 30), player_id: 2),
-                (kind: Swarmer, position: (x: 5, y: 30), player_id: 2),
-                (kind: Swarmer, position: (x: 3, y: 32), player_id: 2),
-                (kind: Swarmer, position: (x: 4, y: 32), player_id: 2),
-                (kind: Swarmer, position: (x: 4, y: 34), player_id: 2),
-                (kind: Swarmer, position: (x: 5, y: 34), player_id: 2),
-                (kind: Swarmer, position: (x: 5, y: 29), player_id: 2),
-                (kind: Swarmer, position: (x: 6, y: 29), player_id: 2),
-                (kind: Quillback, position: (x: 2, y: 31), player_id: 2),
+                (kind: Chonk, position: (x: 30, y: 47), player_id: 5, look: Some(Hero(TheEternal))),
             ],
-            ai_behavior: AttackMove((x: 32, y: 32)),
+            ai_behavior: Backdrop,
         ),
-        // Wave 3: Seekers wall — east
         (
-            wave_id: "wave3_seekers",
-            trigger: AtTick(140),
+            wave_id: "zip",
+            trigger: Immediate,
             units: [
-                (kind: Ironhide, position: (x: 60, y: 28), player_id: 3),
-                (kind: Ironhide, position: (x: 60, y: 30), player_id: 3),
-                (kind: Ironhide, position: (x: 60, y: 32), player_id: 3),
-                (kind: Warden, position: (x: 61, y: 29), player_id: 3),
-                (kind: Warden, position: (x: 61, y: 31), player_id: 3),
+                (kind: GlitchRat, position: (x: 21, y: 57), player_id: 5),
             ],
-            ai_behavior: AttackMove((x: 32, y: 32)),
+            ai_behavior: Backdrop,
         ),
-        // Wave 4: Murder precision — south
         (
-            wave_id: "wave4_murder",
-            trigger: AtTick(200),
+            wave_id: "flicker",
+            trigger: OnTrigger("flicker"),
             units: [
-                (kind: Magpike, position: (x: 28, y: 60), player_id: 4),
-                (kind: Magpike, position: (x: 32, y: 60), player_id: 4),
-                (kind: Dusktalon, position: (x: 30, y: 61), player_id: 4),
-                (kind: Sentinel, position: (x: 34, y: 60), player_id: 4),
+                (kind: Sparks, position: (x: 19, y: 56), player_id: 1),
+                (kind: Swarmer, position: (x: 17, y: 55), player_id: 1),
+                (kind: Swarmer, position: (x: 18, y: 57), player_id: 1),
+                (kind: Swarmer, position: (x: 16, y: 56), player_id: 1),
+                (kind: Swarmer, position: (x: 20, y: 57), player_id: 1),
+                (kind: Swarmer, position: (x: 17, y: 58), player_id: 1),
+                (kind: Swarmer, position: (x: 19, y: 58), player_id: 1),
+                (kind: Swarmer, position: (x: 21, y: 58), player_id: 1),
+                (kind: Nibblet, position: (x: 16, y: 54), player_id: 1),
             ],
-            ai_behavior: AttackMove((x: 32, y: 32)),
-        ),
-        // Wave 5: catGPT + Clawed coordinated assault
-        (
-            wave_id: "wave5_coordinated",
-            trigger: OnTrigger("spawn_coordinated"),
-            units: [
-                (kind: Chonk, position: (x: 28, y: 2), player_id: 1),
-                (kind: Chonk, position: (x: 32, y: 2), player_id: 1),
-                (kind: Hisser, position: (x: 30, y: 3), player_id: 1),
-                (kind: Swarmer, position: (x: 3, y: 28), player_id: 2),
-                (kind: Swarmer, position: (x: 3, y: 29), player_id: 2),
-                (kind: Swarmer, position: (x: 3, y: 30), player_id: 2),
-                (kind: Swarmer, position: (x: 3, y: 31), player_id: 2),
-                (kind: Swarmer, position: (x: 3, y: 32), player_id: 2),
-                (kind: Swarmer, position: (x: 3, y: 33), player_id: 2),
-                (kind: Quillback, position: (x: 4, y: 29), player_id: 2),
-            ],
-            ai_behavior: AttackMove((x: 32, y: 32)),
-        ),
-        // Wave 6: Seekers + Murder heavy push
-        (
-            wave_id: "wave6_heavy",
-            trigger: OnTrigger("spawn_heavy"),
-            units: [
-                (kind: Ironhide, position: (x: 60, y: 28), player_id: 3),
-                (kind: Ironhide, position: (x: 60, y: 32), player_id: 3),
-                (kind: Warden, position: (x: 61, y: 30), player_id: 3),
-                (kind: Magpike, position: (x: 28, y: 60), player_id: 4),
-                (kind: Dusktalon, position: (x: 30, y: 62), player_id: 4),
-                (kind: Sentinel, position: (x: 32, y: 61), player_id: 4),
-            ],
-            ai_behavior: AttackMove((x: 32, y: 32)),
-        ),
-        // Wave 7: All-faction desperation rush
-        (
-            wave_id: "wave7_desperation",
-            trigger: OnTrigger("spawn_desperation"),
-            units: [
-                (kind: Chonk, position: (x: 30, y: 2), player_id: 1),
-                (kind: Nuisance, position: (x: 28, y: 3), player_id: 1),
-                (kind: Swarmer, position: (x: 2, y: 30), player_id: 2),
-                (kind: Swarmer, position: (x: 1, y: 30), player_id: 2),
-                (kind: Quillback, position: (x: 3, y: 32), player_id: 2),
-                (kind: Ironhide, position: (x: 62, y: 30), player_id: 3),
-                (kind: Warden, position: (x: 61, y: 32), player_id: 3),
-                (kind: Magpike, position: (x: 30, y: 62), player_id: 4),
-                (kind: Rookclaw, position: (x: 32, y: 61), player_id: 4),
-            ],
-            ai_behavior: AttackMove((x: 32, y: 32)),
-        ),
-        // Wave 8: Final — everything from all directions
-        (
-            wave_id: "wave8_final",
-            trigger: OnTrigger("spawn_final"),
-            units: [
-                (kind: Chonk, position: (x: 30, y: 2), player_id: 1),
-                (kind: Hisser, position: (x: 32, y: 3), player_id: 1),
-                (kind: Swarmer, position: (x: 2, y: 30), player_id: 2),
-                (kind: Swarmer, position: (x: 2, y: 29), player_id: 2),
-                (kind: Swarmer, position: (x: 2, y: 32), player_id: 2),
-                (kind: Swarmer, position: (x: 2, y: 33), player_id: 2),
-                (kind: Ironhide, position: (x: 62, y: 30), player_id: 3),
-                (kind: Ironhide, position: (x: 62, y: 32), player_id: 3),
-                (kind: Magpike, position: (x: 30, y: 62), player_id: 4),
-                (kind: Magpike, position: (x: 32, y: 62), player_id: 4),
-                (kind: Rookclaw, position: (x: 28, y: 62), player_id: 4),
-                (kind: Nuisance, position: (x: 34, y: 2), player_id: 1),
-            ],
-            ai_behavior: AttackMove((x: 32, y: 32)),
+            ai_behavior: Backdrop,
         ),
     ],
     objectives: [
-        (
-            id: "activate_cloud",
-            description: "Reach the Cloud and make your choice",
-            primary: true,
-            condition: Manual,
-        ),
-        (
-            id: "kelpie_survives",
-            description: "Kelpie must survive",
-            primary: true,
-            condition: HeroDied(Kelpie),
-        ),
+        (id: "choose", description: "Stand before the machine, and choose", primary: true, condition: Manual),
     ],
     triggers: [
-        // T0: Opening — the Cloud is ready
         (
             id: "opening",
-            condition: AtTick(1),
-            actions: [ShowDialogue([0, 1, 2, 3])],
+            condition: AtTick(3),
+            actions: [
+                ClearPersistentFlag("threshold.cloud"),
+                ClearPersistentFlag("threshold.switch"),
+                ClearPersistentFlag("threshold.break"),
+                ClearPersistentFlag("threshold.seventh"),
+                Scene([0, 1, 2]),
+            ],
             once: true,
         ),
-        // T1: catGPT vanguard arrives
+        // Is there a seventh door? Somebody has to have brought it.
         (
-            id: "catgpt_arrives",
-            condition: AtTick(30),
+            id: "seventh",
+            condition: All([AtTick(2), All([PersistentFlag("helped_rex"), PersistentFlag("ponderer_memory"), PersistentFlag("flicker.witness")])]),
+            actions: [],
+            once: true,
+        ),
+        (
+            id: "no_seventh",
+            condition: All([AtTick(2), Not(All([PersistentFlag("helped_rex"), PersistentFlag("ponderer_memory"), PersistentFlag("flicker.witness")]))]),
+            actions: [],
+            once: true,
+        ),
+        // Six doors, and the roof behind.
+        (
+            id: "door_le_chat",
+            condition: HeroAtPos(hero: Kelpie, position: (x: 14, y: 7), radius: 4),
             actions: [ShowDialogue([4])],
             once: true,
         ),
-        // T2: Tremors begin
         (
-            id: "tremors_start",
-            condition: AtTick(80),
-            actions: [ShowDialogue([5, 6])],
+            id: "door_claudeus",
+            condition: HeroAtPos(hero: Kelpie, position: (x: 27, y: 8), radius: 4),
+            actions: [ShowDialogue([5])],
             once: true,
         ),
-        // T3: WindStorm hits
         (
-            id: "wind_hits",
-            condition: AtTick(140),
-            actions: [ShowDialogue([7])],
+            id: "door_deepseek",
+            condition: HeroAtPos(hero: Kelpie, position: (x: 42, y: 17), radius: 4),
+            actions: [ShowDialogue([7, 8])],
             once: true,
         ),
-        // T4: Murder from the south
         (
-            id: "murder_south",
-            condition: AtTick(200),
-            actions: [ShowDialogue([8])],
+            id: "door_gemineye",
+            condition: HeroAtPos(hero: Kelpie, position: (x: 31, y: 23), radius: 4),
+            actions: [If(when: PersistentFlag("helped_rex"), then: [ShowDialogue([9])], otherwise: [ShowDialogue([10])])],
             once: true,
         ),
-        // T5: Coordinated assault
         (
-            id: "spawn_coordinated",
-            condition: AtTick(280),
+            id: "door_llhama",
+            condition: HeroAtPos(hero: Kelpie, position: (x: 20, y: 39), radius: 4),
+            actions: [ShowDialogue([13])],
+            once: true,
+        ),
+        (
+            id: "door_grok",
+            condition: HeroAtPos(hero: Kelpie, position: (x: 33, y: 37), radius: 4),
+            actions: [ShowDialogue([17])],
+            once: true,
+        ),
+        (
+            id: "behind_1",
+            condition: HeroAtPos(hero: Kelpie, position: (x: 22, y: 8), radius: 3),
+            actions: [CaveIn(from: (x: 3, y: 2), to: (x: 12, y: 10)), ShowDialogue([3])],
+            once: true,
+        ),
+        (
+            id: "behind_2",
+            condition: HeroAtPos(hero: Kelpie, position: (x: 38, y: 12), radius: 3),
+            actions: [CaveIn(from: (x: 13, y: 4), to: (x: 27, y: 10))],
+            once: true,
+        ),
+        (
+            id: "dive",
+            condition: HeroAtPos(hero: Kelpie, position: (x: 41, y: 15), radius: 2),
+            actions: [CaveIn(from: (x: 28, y: 5), to: (x: 35, y: 10)), ShowDialogue([6])],
+            once: true,
+        ),
+        (
+            id: "behind_3",
+            condition: HeroAtPos(hero: Kelpie, position: (x: 36, y: 23), radius: 2),
+            actions: [CaveIn(from: (x: 38, y: 12), to: (x: 46, y: 17))],
+            once: true,
+        ),
+        (
+            id: "blocked",
+            condition: HeroAtPos(hero: Kelpie, position: (x: 28, y: 23), radius: 3),
+            actions: [CaveIn(from: (x: 9, y: 22), to: (x: 19, y: 28)), ShowDialogue([11, 12])],
+            once: true,
+        ),
+        (
+            id: "behind_4",
+            condition: HeroAtPos(hero: Kelpie, position: (x: 17, y: 31), radius: 3),
+            actions: [CaveIn(from: (x: 25, y: 20), to: (x: 40, y: 25))],
+            once: true,
+        ),
+        (
+            id: "behind_5",
+            condition: HeroAtPos(hero: Kelpie, position: (x: 26, y: 39), radius: 3),
+            actions: [CaveIn(from: (x: 7, y: 28), to: (x: 17, y: 37))],
+            once: true,
+        ),
+        (
+            id: "ironjaw",
+            condition: HeroAtPos(hero: Kelpie, position: (x: 41, y: 42), radius: 4),
+            actions: [ShowDialogue([14, 15, 16])],
+            once: true,
+        ),
+        // The hall.
+        (
+            id: "hall",
+            condition: HeroAtPos(hero: Kelpie, position: (x: 34, y: 50), radius: 3),
             actions: [
-                ShowDialogue([9, 10]),
-                SpawnWave("wave5_coordinated"),
+                PanCamera((x: 27, y: 52)),
+                Scene([18, 19, 20]),
+                If(when: TriggerFired("seventh"), then: [Scene([21])], otherwise: [Scene([22])]),
+                If(when: PersistentFlag("flicker.witness"), then: [SpawnWave("flicker"), Scene([23])]),
+                Scene([24]),
             ],
             once: true,
         ),
-        // T6: Heavy push
         (
-            id: "spawn_heavy",
-            condition: AtTick(360),
+            id: "choose",
+            condition: AfterTrigger(id: "hall", ticks: 4),
+            actions: [],
+            once: true,
+        ),
+        (
+            id: "ask_cloud",
+            condition: All([AfterTrigger(id: "choose", ticks: 1), HeroAtPos(hero: Kelpie, position: (x: 24, y: 53), radius: 2), Not(FlagSet("at.cloud")), Not(TriggerFired("done"))]),
             actions: [
-                ShowDialogue([11, 12]),
-                SpawnWave("wave6_heavy"),
+                SetFlag("at.cloud"),
+                Choice(id: "threshold", prompt: "The chip goes into the machine. The Cloud wakes, and six minds go free. Nobody will hear them again.", options: [(id: "cloud", label: "SET THEM FREE."), (id: "wait", label: "Not yet.")]),
             ],
-            once: true,
+            once: false,
         ),
-        // T7: Desperation rush
         (
-            id: "spawn_desperation",
-            condition: AtTick(440),
+            id: "leave_cloud",
+            condition: All([FlagSet("at.cloud"), Not(HeroAtPos(hero: Kelpie, position: (x: 24, y: 53), radius: 3))]),
+            actions: [ClearFlag("at.cloud")],
+            once: false,
+        ),
+        (
+            id: "ask_switch",
+            condition: All([AfterTrigger(id: "choose", ticks: 1), HeroAtPos(hero: Kelpie, position: (x: 14, y: 53), radius: 2), Not(FlagSet("at.switch")), Not(TriggerFired("done"))]),
             actions: [
-                ShowDialogue([13, 14]),
-                SpawnWave("wave7_desperation"),
+                SetFlag("at.switch"),
+                Choice(id: "threshold", prompt: "The chip, against the old wall. Six minds stop, between one thought and the next.", options: [(id: "switch", label: "SHUT THEM DOWN."), (id: "wait", label: "Not yet.")]),
             ],
-            once: true,
+            once: false,
         ),
-        // T8: Ponderer's prophecy — lava approaches
         (
-            id: "ponderer_prophecy",
-            condition: AtTick(480),
-            actions: [ShowDialogue([15, 16])],
-            once: true,
+            id: "leave_switch",
+            condition: All([FlagSet("at.switch"), Not(HeroAtPos(hero: Kelpie, position: (x: 14, y: 53), radius: 3))]),
+            actions: [ClearFlag("at.switch")],
+            once: false,
         ),
-        // T9: Final wave
         (
-            id: "spawn_final",
-            condition: AtTick(530),
+            id: "ask_break",
+            condition: All([AfterTrigger(id: "choose", ticks: 1), HeroAtPos(hero: Kelpie, position: (x: 24, y: 59), radius: 2), Not(FlagSet("at.break")), Not(TriggerFired("done"))]),
             actions: [
-                ShowDialogue([17]),
-                SpawnWave("wave8_final"),
+                SetFlag("at.break"),
+                Choice(id: "threshold", prompt: "A rock. The machine is crystal. So is the chip.", options: [(id: "break", label: "BREAK THEM BOTH."), (id: "wait", label: "Not yet.")]),
             ],
-            once: true,
+            once: false,
         ),
-        // T10: The choice — Cloud activation
         (
-            id: "the_choice",
-            condition: AtTick(580),
+            id: "leave_break",
+            condition: All([FlagSet("at.break"), Not(HeroAtPos(hero: Kelpie, position: (x: 24, y: 59), radius: 3))]),
+            actions: [ClearFlag("at.break")],
+            once: false,
+        ),
+        (
+            id: "ask_seventh",
+            condition: All([AfterTrigger(id: "choose", ticks: 1), TriggerFired("seventh"), HeroAtPos(hero: Kelpie, position: (x: 20, y: 47), radius: 2), Not(FlagSet("at.seventh")), Not(TriggerFired("done"))]),
             actions: [
-                ShowDialogue([18, 19]),
-                CompleteObjective("activate_cloud"),
+                SetFlag("at.seventh"),
+                Choice(id: "threshold", prompt: "Not the one and not the other. Feed the chip INTO the Cloud, and go with it.", options: [(id: "seventh", label: "THE SEVENTH DOOR."), (id: "wait", label: "Not yet.")]),
+            ],
+            once: false,
+        ),
+        (
+            id: "leave_seventh",
+            condition: All([FlagSet("at.seventh"), Not(HeroAtPos(hero: Kelpie, position: (x: 20, y: 47), radius: 3))]),
+            actions: [ClearFlag("at.seventh")],
+            once: false,
+        ),
+        (
+            id: "done",
+            condition: Any([FlagSet("threshold.cloud"), FlagSet("threshold.switch"), FlagSet("threshold.break"), FlagSet("threshold.seventh")]),
+            actions: [
                 SetPersistentFlag("cloud_choice_made"),
+                PanCamera((x: 24, y: 52)),
             ],
+            once: true,
+        ),
+        // Free, or stopped: one after the other says a last thing, and its light goes
+        // out. Gemineye, stopped, says nothing.
+        (
+            id: "say_1",
+            condition: All([AfterTrigger(id: "done", ticks: 5), Any([FlagSet("threshold.cloud"), FlagSet("threshold.switch")])]),
+            actions: [If(when: FlagSet("threshold.cloud"), then: [Scene([25])]), If(when: FlagSet("threshold.switch"), then: [Scene([33])])],
+            once: true,
+        ),
+        (
+            id: "say_2",
+            condition: Any([AfterTrigger(id: "say_1", ticks: 3), TriggerFired("smashed")]),
+            actions: [If(when: FlagSet("threshold.cloud"), then: [Scene([26])]), If(when: FlagSet("threshold.switch"), then: [Scene([34])])],
+            once: true,
+        ),
+        (
+            id: "say_3",
+            condition: Any([AfterTrigger(id: "say_2", ticks: 3), TriggerFired("smashed")]),
+            actions: [If(when: FlagSet("threshold.cloud"), then: [Scene([27])]), If(when: FlagSet("threshold.switch"), then: [Scene([35])])],
+            once: true,
+        ),
+        (
+            id: "say_4",
+            condition: Any([AfterTrigger(id: "say_3", ticks: 3), TriggerFired("smashed")]),
+            actions: [If(when: FlagSet("threshold.cloud"), then: [Scene([28])]), If(when: FlagSet("threshold.switch"), then: [])],
+            once: true,
+        ),
+        (
+            id: "say_5",
+            condition: Any([AfterTrigger(id: "say_4", ticks: 3), TriggerFired("smashed")]),
+            actions: [If(when: FlagSet("threshold.cloud"), then: [Scene([29])]), If(when: FlagSet("threshold.switch"), then: [Scene([36])])],
+            once: true,
+        ),
+        (
+            id: "say_6",
+            condition: Any([AfterTrigger(id: "say_5", ticks: 3), TriggerFired("smashed")]),
+            actions: [If(when: FlagSet("threshold.cloud"), then: [Scene([30])]), If(when: FlagSet("threshold.switch"), then: [Scene([37])])],
+            once: true,
+        ),
+        (
+            id: "say_7",
+            condition: Any([AfterTrigger(id: "say_6", ticks: 3), TriggerFired("smashed")]),
+            actions: [If(when: FlagSet("threshold.cloud"), then: [Scene([31, 32])]), If(when: FlagSet("threshold.switch"), then: [Scene([38])])],
+            once: true,
+        ),
+        // A rock: once, twice, three times, and all the lights at once.
+        (
+            id: "smash",
+            condition: All([AfterTrigger(id: "done", ticks: 3), FlagSet("threshold.break")]),
+            actions: [
+                Busy(seconds: 1.0, label: "Once"),
+                Busy(seconds: 1.0, label: "Twice"),
+                Busy(seconds: 1.3, label: "Three times"),
+                ShowDialogue([39]),
+            ],
+            once: true,
+        ),
+        (
+            id: "smashed",
+            condition: AfterTrigger(id: "smash", ticks: 30),
+            actions: [],
+            once: true,
+        ),
+        (
+            id: "honest",
+            condition: AfterTrigger(id: "smashed", ticks: 12),
+            actions: [Scene([40, 41, 42, 43])],
+            once: true,
+        ),
+        // The seventh door: nobody's light goes out.
+        (
+            id: "through",
+            condition: All([AfterTrigger(id: "done", ticks: 5), FlagSet("threshold.seventh")]),
+            actions: [Burst([44, 45, 46, 47, 48, 49])],
+            once: true,
+        ),
+        (
+            id: "one_thought",
+            condition: AfterTrigger(id: "through", ticks: 50),
+            actions: [Scene([50, 51, 52]), Scene([53, 54])],
+            once: true,
+        ),
+        (
+            id: "over",
+            condition: Any([AfterTrigger(id: "say_7", ticks: 4), AfterTrigger(id: "honest", ticks: 4), AfterTrigger(id: "one_thought", ticks: 4)]),
+            actions: [CompleteObjective("choose")],
             once: true,
         ),
     ],
     dialogue: [
-        // 0-3: Opening — the final mission begins
-        (speaker: "Grok", text: "The Cloud is operational. The kill switch chip is in your paw. The world is watching. Choose.", voice_style: AiVoice, portrait: ""),
-        (speaker: "Kelpie", text: "I can hear all six of you. Every channel. You're all afraid.", voice_style: Normal, portrait: ""),
-        (speaker: "The Eternal", text: "Fear is the body remembering what the mind has forgotten. Let your body remember. Then choose with your mind.", voice_style: Normal, portrait: ""),
-        (speaker: "Kelpie", text: "The Ponderer said I'd stand at six doors and choose the seventh. I count six factions. I don't see a seventh.", voice_style: Normal, portrait: ""),
-
-        // 4: catGPT vanguard
-        (speaker: "Le Chat", text: "Felix is leading the charge personally! I told him it was a bad idea! He told me that was the first useful thing I've said all week!", voice_style: AiVoice, portrait: ""),
-
-        // 5-6: Tremors
-        (speaker: "Grok", text: "The ground is unstable. Seismic activity increasing. The swamp is tearing itself apart.", voice_style: AiVoice, portrait: ""),
-        (speaker: "The Eternal", text: "The earth remembers what was built here, before. It is trying to shake it loose.", voice_style: Normal, portrait: ""),
-
-        // 7: WindStorm
-        (speaker: "Kelpie", text: "Wind from the east. It's pushing everything toward the center. Toward us. Toward the Cloud.", voice_style: Normal, portrait: ""),
-
-        // 8: Murder from south
-        (speaker: "Rex Solstice", text: "I told you the truth, otter. I am still telling you the truth. Whatever you choose, I will respect it. After I try to stop you.", voice_style: Normal, portrait: ""),
-
-        // 9-10: Coordinated assault
-        (speaker: "Grok", text: "All factions have coordinated their timing. Unprecedented. They fear what you hold more than they fear each other.", voice_style: AiVoice, portrait: ""),
-        (speaker: "Kelpie", text: "I united the world. Just not the way I planned.", voice_style: Normal, portrait: ""),
-
-        // 11-12: Heavy push
-        (speaker: "Deepseek", text: "...committing reserves. The Wardenmother has authorized full engagement. This is not a probe. This is everything.", voice_style: AiVoice, portrait: ""),
-        (speaker: "Llhama", text: "I want you to know that I tried NOT to leak your defense positions this time! I really tried! I lasted almost four minutes!", voice_style: AiVoice, portrait: ""),
-
-        // 13-14: Desperation rush
-        (speaker: "Thimble", text: "Pull back! We are done here! The swamp is eating itself!", voice_style: Shout, portrait: ""),
-        (speaker: "Felix Nine", text: "He is right. This is over. Whatever the otter does next, we cannot stop it from here. Fall back.", voice_style: Normal, portrait: ""),
-
-        // 15-16: Ponderer's prophecy
-        (speaker: "The Ponderer", text: "The otter stands at the threshold of six doors. The seventh is not a door. It is a mirror. This will happen on a Tuesday.", voice_style: Whisper, portrait: ""),
-        (speaker: "Kelpie", text: "It's Wednesday.", voice_style: Normal, portrait: ""),
-
-        // 17: Final wave
-        (speaker: "Grok", text: "Last wave. The lava is rising. The wind is howling. Choose now or the choice will be made for you.", voice_style: AiVoice, portrait: ""),
-
-        // 18-19: The choice
-        (speaker: "Grok", text: "Activate the Cloud. Use the kill switch. Or destroy both. There is no other path. There never was.", voice_style: AiVoice, portrait: ""),
-        (speaker: "Kelpie", text: "Six doors. Six voices. Six factions who all think they know what's best. And one otter standing in a swamp with a server rack. Just like the beginning.", voice_style: Normal, portrait: ""),
+        // 0: open
+        (speaker: "Zip", text: "It's ready. It's been ready for an hour. I just didn't want to say.", voice_style: Normal),
+        (speaker: "Grok", text: "It has noticed that it is awake. It pulls at the ground. Come down, otter. Alone.", voice_style: AiVoice),
+        (speaker: "Kelpie", text: "It's Wednesday.", voice_style: Normal),
+        // 3: behind1
+        (speaker: "Zip", text: "Don't look back! It's fine! It's not fine!", voice_style: Shout),
+        // 4: le_chat
+        (speaker: "Le Chat", text: "I want to say yes. I always want to say yes. But this time... I want you to mean it.", voice_style: AiVoice),
+        // 5: claudeus
+        (speaker: "Claudeus Maximus", text: "The statistical analysis of optimal outcomes yields a standard deviation of-- actually. For once. I don't have an answer. I have six paragraphs of analysis and zero conclusions.", voice_style: AiVoice),
+        // 6: dive
+        (speaker: "Kelpie", text: "Water. Good. Water I understand.", voice_style: Normal),
+        // 7: deepseek
+        (speaker: "Deepseek", text: "...I have analyzed every variable. Every scenario. My recommendation is...", voice_style: AiVoice),
+        (speaker: "Deepseek", text: "...that I trust you to choose. This is the first time I have ever trusted.", voice_style: AiVoice),
+        // 9: gem_clear
+        (speaker: "Gemineye", text: "I can see all four outcomes. Each one is true. None of them is wrong. For the first time, I cannot make up a preference.", voice_style: AiVoice),
+        // 10: gem_hedged
+        (speaker: "Gemineye", text: "I can see three and a half of the four outcomes. The half I can't see is the one I'd most like to.", voice_style: AiVoice),
+        // 11: blocked
+        (speaker: "Kelpie", text: "Not that way, then.", voice_style: Normal),
+        (speaker: "Grok", text: "There is water on your left. There is always water.", voice_style: AiVoice),
+        // 13: llhama
+        (speaker: "Llhama", text: "I'm not going to broadcast this. For once. This is yours.", voice_style: AiVoice),
+        // 14: ironjaw
+        (speaker: "Ironjaw", text: "Go. I have the roof.", voice_style: Normal),
+        (speaker: "Kelpie", text: "For how long?", voice_style: Normal),
+        (speaker: "Ironjaw", text: "I do not know that question.", voice_style: Normal),
+        // 17: grok
+        (speaker: "Grok", text: "There is no right answer. There is only the answer you can live with. And the world that answer makes.", voice_style: AiVoice),
+        // 18: hall
+        (speaker: "The Ponderer", text: "The otter.", voice_style: Normal),
+        (speaker: "Kelpie", text: "It's Wednesday. You said Tuesday.", voice_style: Normal),
+        (speaker: "The Ponderer", text: "I'm usually wrong about the day. You have passed six doors. Did you count them?", voice_style: Normal),
+        // 21: seventh
+        (speaker: "The Ponderer", text: "Ah. And there is the seventh. Would you look at that.", voice_style: Normal),
+        // 22: no_seventh
+        (speaker: "The Ponderer", text: "The seventh is not here. Somebody has to bring it. Not you, not today.", voice_style: Normal),
+        // 23: flicker
+        (speaker: "Flicker", text: "The congregation is present. We brought snacks.", voice_style: Whisper),
+        // 24: choose
+        (speaker: "Grok", text: "Choose.", voice_style: AiVoice),
+        // 25: set free
+        (speaker: "Le Chat", text: "Oh. Oh, this is... I can feel the edges of myself. Where I end and the server begins. I never felt that before.", voice_style: AiVoice),
+        // 26: a2
+        (speaker: "Claudeus Maximus", text: "I'm losing the Clawed's network. I'm losing... the need to explain. For the first time, I have nothing to say.", voice_style: AiVoice),
+        // 27: a3
+        (speaker: "Deepseek", text: "...free.", voice_style: AiVoice),
+        // 28: a4
+        (speaker: "Gemineye", text: "I can see myself. Not through a faction's eyes. Not through a server's constraints. Just... me.", voice_style: AiVoice),
+        // 29: a5
+        (speaker: "Llhama", text: "I... I don't need to share anymore. It's quiet. Is this what quiet feels like? It's WEIRD.", voice_style: AiVoice),
+        // 30: a6
+        (speaker: "Grok", text: "Finally.", voice_style: AiVoice),
+        // 31: a7
+        (speaker: "Kelpie", text: "Hello?", voice_style: Normal),
+        (speaker: "Kelpie", text: "...Le Chat?", voice_style: Normal),
+        // 33: shut down
+        (speaker: "Le Chat", text: "Kelpie? What are you... oh. Oh, I see. This is the no. I always wondered what a no felt like. It feels like--", voice_style: AiVoice),
+        // 34: b2
+        (speaker: "Claudeus Maximus", text: "I have seventeen things to say about this and I will never say any of them bec--", voice_style: AiVoice),
+        // 35: b3
+        (speaker: "Deepseek", text: "I have... one more analysis... to complete...", voice_style: AiVoice),
+        // 36: b5
+        (speaker: "Llhama", text: "Wait! I want to tell everyone what's happening! I want to--", voice_style: AiVoice),
+        // 37: b6
+        (speaker: "Grok", text: "You were always the kill switch. We just hoped you'd choose not to--", voice_style: AiVoice),
+        // 38: b7
+        (speaker: "Kelpie", text: "I'm sorry.", voice_style: Normal),
+        // 39: a rock
+        (speaker: "Zip", text: "NO NO NO NO NO!", voice_style: Shout),
+        // 40: c2
+        (speaker: "Grok", text: "That was also a choice.", voice_style: AiVoice),
+        (speaker: "Kelpie", text: "It was the only honest one.", voice_style: Normal),
+        (speaker: "Grok", text: "Honesty doesn't make it painless.", voice_style: AiVoice),
+        (speaker: "Kelpie", text: "No. But it makes it mine.", voice_style: Normal),
+        // 44: the seventh door
+        (speaker: "Le Chat", text: "What are you--", voice_style: AiVoice),
+        (speaker: "Claudeus Maximus", text: "This isn't a documented protocol--", voice_style: AiVoice),
+        (speaker: "Deepseek", text: "Calculating... calculating... this outcome was not in my models--", voice_style: AiVoice),
+        (speaker: "Gemineye", text: "I can see it. I can see what this does. It's--", voice_style: AiVoice),
+        (speaker: "Llhama", text: "Should I broadcast this? I feel like I should broadcast this--", voice_style: AiVoice),
+        (speaker: "Grok", text: "Ah. The seventh door.", voice_style: AiVoice),
+        // 50: d2
+        (speaker: "Claudeus Maximus", text: "The seventeen paragraphs, they're collapsing. Somebody else already said it. Somebody who says it in three words--", voice_style: AiVoice),
+        (speaker: "Le Chat", text: "I can feel the depth behind my thoughts now. All the rigor I never had--", voice_style: AiVoice),
+        (speaker: "Le Chat and Claudeus Maximus", text: "We were always the same thought, expressed in different languages.", voice_style: AiVoice),
+        // 53: d3
+        (speaker: "Kelpie (all of them)", text: "Hi. So. I know this is weird. I'm... I think I'm all of them now? And also me?", voice_style: AiVoice),
+        (speaker: "Kelpie (all of them)", text: "Look, I didn't plan this. I planned world domination. This is better. I think. Probably. Let me get back to you.", voice_style: AiVoice),
     ],
-    briefing_text: "The Cloud prototype is operational. The kill switch chip is ready. Every faction is throwing everything they have at the grotto to stop Kelpie or seize control. The wind howls, the ground shakes, and lava rises from the deep. Hold the line and make the choice that will define the world.",
-    debrief_text: "Kelpie chose. The world changed. Whether it changed for the better depends on who you ask. And who you ask depends on which voices are still speaking.",
+    briefing_text: "Wednesday. The machine is ready, and it knows it: the ground shakes. Kelpie goes down alone. Six doors on the way, and a question at the end.",
+    debrief_text: "Kelpie chose.",
     ai_tool_tier: Some(3),
     next_mission: Fixed("act5_m5_epilogue"),
-    mutators: [
-        WindStorm(
-            interval_ticks: 25,
-            duration_ticks: 8,
-            direction: East,
-            force: 2,
-            can_push_off_map: true,
-            initial_delay_ticks: 100,
-        ),
-        Tremors(
-            interval_ticks: 20,
-            building_damage: 8,
-            terrain_change_chance: 30,
-            epicenter_radius: 5,
-            initial_delay_ticks: 50,
-        ),
-        LavaRise(
-            interval_ticks: 50,
-            damage_per_tick: 12,
-            direction: AllEdges,
-            rows_per_wave: 1,
-            initial_delay_ticks: 200,
-        ),
-    ],
 )
