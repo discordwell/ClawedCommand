@@ -133,6 +133,8 @@
         ],
         buildings: [
             (kind: TheDumpster, position: (x: 31, y: 24), player_id: 0, pre_built: true),
+            (kind: TrashPile, position: (x: 28, y: 20), player_id: 0, pre_built: true),
+            (kind: TrashPile, position: (x: 38, y: 24), player_id: 0, pre_built: true),
             (kind: ScrapHeap, position: (x: 17, y: 13), player_id: 0, pre_built: true),
             (kind: ScrapHeap, position: (x: 47, y: 20), player_id: 0, pre_built: true),
             (kind: ScrapHeap, position: (x: 27, y: 38), player_id: 0, pre_built: true),

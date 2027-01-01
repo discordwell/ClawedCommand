@@ -8,7 +8,7 @@ use bevy::ui::{UiGlobalTransform, UiScale};
 
 use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::{
-    Backdrop, BuildOrder, Dead, Gathering, HeroIdentity, Owner, Position, UnitType,
+    Backdrop, BuildOrder, Dead, Downed, Gathering, HeroIdentity, Owner, Position, UnitType,
 };
 use cc_core::mutator::is_dream_mission;
 use cc_sim::campaign::junk::Load;
@@ -170,6 +170,8 @@ pub fn pick_everybody(
     shown: Query<&InheritedVisibility, With<EverybodyButton>>,
     heroes: Query<(&HeroIdentity, &Owner, &Position), (Without<Dead>, Without<Backdrop>)>,
     units: Query<(Entity, &Owner, &Position, &UnitType), (Without<Dead>, Without<Gathering>, Without<BuildOrder>, Without<Backdrop>, Without<Load>)>,
+    everyone: Query<(Entity, &Owner, &Position, &UnitType), Without<Dead>>,
+    fallen: Query<(), With<Downed>>,
     mut camera: Single<(&mut Transform, &Projection), With<Camera2d>>,
 ) {
     let clicked = button.iter().any(|i| *i == Interaction::Pressed);
@@ -181,6 +183,10 @@ pub fn pick_everybody(
     let base = campaign.current_mission.as_ref().is_some_and(|m| !m.builds.is_empty());
     if campaign.phase == CampaignPhase::Inactive || base {
         mine.retain(|(.., unit)| !unit.kind.is_worker());
+        // No fighter stands any more: then it is the workers who can help.
+        if base && !mine.iter().any(|(unit, ..)| !fallen.contains(*unit)) {
+            mine = everyone.iter().filter(|(_, o, _, u)| o.player_id == LOCAL_PLAYER && u.kind.is_worker()).collect();
+        }
     }
     if mine.is_empty() {
         return;

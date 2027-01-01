@@ -249,6 +249,7 @@ pub fn finger_words(hint: &str) -> String {
         ("Press V for everybody, then G, and", "Tap Everybody, then Attack-move, and"),
         ("Press V for all fighters", "Tap Everybody"),
         ("Press V", "Tap Everybody"),
+        ("press V", "tap Everybody"),
         ("Press Everybody", "Tap Everybody"),
         ("Press B, then R, then", "Tap Build, pick it, then"),
         ("Press B, then T, then", "Tap Build, pick it, then"),
