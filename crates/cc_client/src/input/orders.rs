@@ -9,11 +9,13 @@ use cc_core::abilities::{AbilityActivation, ability_def};
 use cc_core::building_stats::building_stats;
 use cc_core::commands::{AbilityTarget, EntityId, GameCommand};
 use cc_core::components::{
-    AbilitySlots, Building, BuildingKind, Owner, Producer, ProductionQueue, ResearchQueue,
-    Researcher, Selected, UnderConstruction, UnitKind, UnitType, UpgradeType,
+    AbilitySlots, BuildOrder, Building, BuildingKind, Dead, Faction, MoveTarget, Owner, Producer,
+    ProductionQueue, ResearchQueue, Researcher, Selected, UnderConstruction, UnitKind, UnitType,
+    UpgradeType,
 };
 use cc_core::unit_stats::base_stats;
 use cc_core::upgrade_stats::upgrade_stats;
+use cc_sim::ai::fsm::faction_map;
 use cc_sim::resources::{CommandQueue, PlayerResourceState, PlayerResources};
 
 use super::InputMode;
@@ -127,15 +129,30 @@ impl std::fmt::Display for Price {
 #[derive(Resource, Default, Debug, PartialEq)]
 pub struct OrderCard(pub Vec<Order>);
 
-const BUILD_KEYS: [(KeyCode, BuildingKind); 7] = [
-    (KeyCode::KeyT, BuildingKind::CatTree),
-    (KeyCode::KeyF, BuildingKind::FishMarket),
-    (KeyCode::KeyL, BuildingKind::LitterBox),
-    (KeyCode::KeyS, BuildingKind::ServerRack),
-    (KeyCode::KeyP, BuildingKind::ScratchingPost),
-    (KeyCode::KeyC, BuildingKind::CatFlap),
-    (KeyCode::KeyR, BuildingKind::LaserPointer),
-];
+/// What the workers of a side can build, the same key for the same purpose.
+fn build_keys(worker: UnitKind) -> [(KeyCode, BuildingKind); 7] {
+    let side = [
+        Faction::CatGpt,
+        Faction::TheClawed,
+        Faction::SeekersOfTheDeep,
+        Faction::TheMurder,
+        Faction::Llama,
+        Faction::Croak,
+    ]
+    .map(faction_map)
+    .into_iter()
+    .find(|side| side.worker == worker)
+    .unwrap_or_else(|| faction_map(Faction::CatGpt));
+    [
+        (KeyCode::KeyT, side.barracks),
+        (KeyCode::KeyF, side.resource_depot),
+        (KeyCode::KeyL, side.supply),
+        (KeyCode::KeyS, side.tech),
+        (KeyCode::KeyP, side.research),
+        (KeyCode::KeyC, side.garrison),
+        (KeyCode::KeyR, side.defense_tower),
+    ]
+}
 const TRAIN_KEYS: [KeyCode; 4] = [KeyCode::KeyQ, KeyCode::KeyW, KeyCode::KeyE, KeyCode::KeyR];
 /// W moves the camera while units are selected.
 const ABILITY_KEYS: [KeyCode; 3] = [KeyCode::KeyQ, KeyCode::KeyE, KeyCode::KeyR];
@@ -175,6 +192,7 @@ pub fn update_order_card(
     mode: Res<InputMode>,
     resources: Option<Res<PlayerResources>>,
     units: Query<(&UnitType, &Owner, Option<&AbilitySlots>), With<Selected>>,
+    everybody: Query<(&UnitType, &Owner), Without<Dead>>,
     buildings: Query<SelectedBuilding, (With<Selected>, Without<UnderConstruction>)>,
     mut card: ResMut<OrderCard>,
 ) {
@@ -183,8 +201,12 @@ pub fn update_order_card(
         .and_then(|r| r.players.get(LOCAL_PLAYER as usize));
     let mut orders = Vec::new();
     let mut mine = units.iter().filter(|(_, o, _)| o.player_id == LOCAL_PLAYER);
-    if *mode == InputMode::BuildMenu {
-        for (key, kind) in BUILD_KEYS {
+    let worker = everybody
+        .iter()
+        .find(|(u, o)| o.player_id == LOCAL_PLAYER && u.kind.is_worker())
+        .map(|(u, _)| u.kind);
+    if let (InputMode::BuildMenu, Some(worker)) = (*mode, worker) {
+        for (key, kind) in build_keys(worker) {
             let stats = building_stats(kind);
             let price = Price { food: stats.food_cost, gpu: stats.gpu_cost, supply: 0 };
             orders.push(Order::new(key, kind.display_name(), Does::Place(kind)).priced(price, purse));
@@ -199,7 +221,7 @@ pub fn update_order_card(
         orders.push(attack);
         orders.push(Order::new(KeyCode::KeyH, "Stop", Does::Stop));
         orders.push(Order::new(KeyCode::KeyH, "Hold", Does::Hold).with_shift());
-        let builds = first.kind == UnitKind::Pawdler || mine.any(|(u, _, _)| u.kind == UnitKind::Pawdler);
+        let builds = first.kind.is_worker() || mine.any(|(u, _, _)| u.kind.is_worker());
         if builds {
             orders.push(Order::new(KeyCode::KeyB, "Build", Does::OpenBuildMenu));
         }
@@ -231,6 +253,12 @@ pub fn update_order_card(
         .find(|(_, _, owner, ..)| owner.player_id == LOCAL_PLAYER)
     {
         building_orders(building, purse, &mut orders);
+        if worker.is_some() {
+            orders.push(Order::new(KeyCode::KeyB, "Build", Does::OpenBuildMenu));
+        }
+    } else if worker.is_some() {
+        // Nobody picked: the key finds a worker by itself.
+        orders.push(Order::new(KeyCode::KeyB, "Build", Does::OpenBuildMenu));
     }
     card.set_if_neq(OrderCard(orders));
 }
@@ -297,9 +325,33 @@ pub struct Desk<'w, 's> {
         (Entity, &'static UnitType, &'static Owner, Option<&'static AbilitySlots>),
         With<Selected>,
     >,
+    workers: Query<
+        'w,
+        's,
+        (Entity, &'static UnitType, &'static Owner, Has<MoveTarget>, Has<BuildOrder>),
+        Without<Dead>,
+    >,
 }
 
 impl Desk<'_, '_> {
+    /// Pick a worker when none is picked: one that stands, if there is one,
+    /// and none that already goes to build.
+    fn fetch_a_worker(&mut self) {
+        let mine = |owner: &Owner| owner.player_id == LOCAL_PLAYER;
+        if self.units.iter().any(|(_, u, o, _)| mine(o) && u.kind.is_worker()) {
+            return;
+        }
+        let free = self
+            .workers
+            .iter()
+            .filter(|(_, u, o, ..)| mine(o) && u.kind.is_worker())
+            .min_by_key(|(.., walks, builds)| (*builds, *walks));
+        if let Some((worker, ..)) = free {
+            self.queue.push(GameCommand::Deselect);
+            self.queue.push(GameCommand::Select { unit_ids: vec![EntityId::from_entity(worker)] });
+        }
+    }
+
     /// Carry out an order, from its key or its button alike.
     pub fn carry_out(&mut self, order: &Order) {
         if order.ready == Ready::No {
@@ -317,7 +369,10 @@ impl Desk<'_, '_> {
                     _ => InputMode::AttackMove,
                 }
             }
-            Does::OpenBuildMenu => *self.mode = InputMode::BuildMenu,
+            Does::OpenBuildMenu => {
+                self.fetch_a_worker();
+                *self.mode = InputMode::BuildMenu;
+            }
             Does::CloseBuildMenu => *self.mode = InputMode::Normal,
             Does::Place(kind) => *self.mode = InputMode::BuildPlacement { kind },
             Does::Ability(kind, slot) => {
