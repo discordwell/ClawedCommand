@@ -123,6 +123,11 @@ type HouseRow = (
     Has<Bars>,
 );
 
+/// What a skirmish would have a newcomer do next: the client writes it, for
+/// "what should I do now?".
+#[derive(Resource, Default, Debug, Clone, PartialEq)]
+pub struct NextStep(pub String);
+
 /// Everything a [`Field`] is made of.
 #[derive(SystemParam)]
 pub struct Eyes<'w, 's> {
@@ -139,6 +144,7 @@ pub struct Eyes<'w, 's> {
     purses: Option<Res<'w, PlayerResources>>,
     campaign: Option<Res<'w, CampaignState>>,
     restrictions: Option<Res<'w, ControlRestrictions>>,
+    next: Option<Res<'w, NextStep>>,
 }
 
 impl Eyes<'_, '_> {
@@ -266,6 +272,7 @@ impl Eyes<'_, '_> {
                 }
             }
         }
+        field.advice = self.next.as_ref().map(|n| n.0.clone()).filter(|n| !n.is_empty());
         field.places = find_places(&field.map, &named);
         field
     }

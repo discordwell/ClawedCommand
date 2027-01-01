@@ -867,6 +867,9 @@ fn to_question(question: &Question, field: &Field, duties: &Duties, wit: &mut Wi
             let goal = field.goals.first().map(|g| g.trim_end_matches('.').to_string());
             let idea = suggest::suggest(field, wit.turn as usize).into_iter().next();
             wit.turn += 1;
+            if let Some(advice) = &field.advice {
+                return format!("{advice}. That's the plan. It's mostly your plan.");
+            }
             match (goal, idea) {
                 (Some(goal), Some(idea)) => format!("The goal: {goal}. I'd start with \"{idea}\"."),
                 (Some(goal), None) => format!("The goal: {goal}. I believe in us."),

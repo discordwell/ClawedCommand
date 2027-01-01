@@ -432,6 +432,14 @@ fn look_up(tokens: &[String], names: &Names, loose: &mut bool) -> Vec<Lex> {
                     (1, if text.len() > 4 && text.ends_with("ly") { Word::Filler } else { Word::Unknown })
                 }),
         };
+        // "A cat tree" is a house and no cat.
+        let house = |t: &[String]| {
+            matches!(best_row(t, names), Some((n, Word::House(_) | Word::Building(_))) if n >= 2)
+        };
+        let (len, word) = match (text, len) {
+            ("a" | "an", 2) if house(&tokens[i + 1..]) => (1, Word::The),
+            _ => (len, word),
+        };
         out.push(Lex { word, text: tokens[i..i + len].join(" ") });
         i += len;
     }
@@ -453,6 +461,25 @@ pub fn read_with(text: &str, field: &Field, names: &Names) -> Reading {
     for i in 1..tokens.len() {
         if matches!((&*tokens[i - 1], &*tokens[i]), ("talk" | "speak" | "chat", "to" | "with")) {
             (tokens[i - 1], tokens[i]) = ("go".into(), "to".into());
+        }
+    }
+    // "No more nuisances": stop training them.
+    for i in 2..tokens.len() {
+        if tokens[i - 2] == "no"
+            && tokens[i - 1] == "more"
+            && matches!(best_row(&tokens[i..], names), Some((_, Word::Kind(_) | Word::Crowd(Crowd::Workers))))
+        {
+            (tokens[i - 2], tokens[i - 1]) = ("stop".into(), "training".into());
+        }
+    }
+    // "Only hissers from now on": train them.
+    for i in 0..tokens.len() {
+        if tokens[i] == "only"
+            && let Some((n, Word::Kind(_) | Word::Crowd(Crowd::Workers))) =
+                tokens.get(i + 1).and_then(|_| best_row(&tokens[i + 1..], names))
+            && tokens[i + 1 + n..].starts_with(&["from", "now", "on"].map(String::from))
+        {
+            tokens[i] = "train".into();
         }
     }
     // "Pick her up", "help Patches up" and "stand by Patches".
@@ -512,6 +539,41 @@ fn in_order(mut lexed: Vec<Lex>, names: &Names) -> Vec<Lex> {
         if matches!(lexed[i - 2].word, Word::Side(_, true)) && lexed[i - 1].word == Word::The && place(&lexed[i]) {
             lexed[i - 2].word = Word::Prep(Prep::To);
         }
+    }
+    let orders = |ls: &[Lex]| ls.iter().any(|l| matches!(l.word, Word::Verb(_)));
+    let house = |l: &Lex| matches!(l.word, Word::House(_) | Word::Building(_));
+    // "Build a cat tree, no wait, a litter box!": the last word counts.
+    if let Some(at) = lexed.iter().position(|l| l.text == "no wait")
+        && at + 1 < lexed.len()
+    {
+        let after = lexed.split_off(at + 1);
+        let verb = lexed.iter().position(|l| matches!(l.word, Word::Verb(_)));
+        match verb {
+            Some(verb) if !orders(&after) => lexed.truncate(verb + 1),
+            Some(verb) if !starts_people(&after[0].word) => lexed.truncate(verb),
+            _ => lexed.clear(),
+        }
+        lexed.extend(after.into_iter().skip_while(|l| matches!(l.word, Word::Comma | Word::Filler | Word::Stop)));
+    }
+    // "It's a trap! Fight back!": nobody has to know what a trap is.
+    while let Some(stop) = lexed.iter().position(|l| l.word == Word::Stop)
+        && orders(&lexed[stop..])
+        && lexed[..stop].iter().any(|l| l.word == Word::Unknown)
+        && !orders(&lexed[..stop])
+        && !lexed[..stop].iter().any(|l| starts_people(&l.word) && l.word != Word::The)
+    {
+        lexed.drain(..=stop);
+    }
+    // "Box, make more workers!": the house is called, not wanted.
+    if lexed.len() > 2 && house(&lexed[0]) && lexed[1].word == Word::Comma && orders(&lexed[2..]) {
+        lexed.drain(..2);
+    }
+    // "We need more room", "I want a cat tree".
+    if !orders(&lexed)
+        && lexed.iter().any(|l| l.text.split(' ').any(|t| ["need", "want", "more"].contains(&t)))
+        && let Some(at) = lexed.iter().position(house)
+    {
+        lexed.insert(at, Lex { word: Word::Verb(Verb::Build), text: "build".into() });
     }
     // "Chonks, come here, hissers too!" is "Hissers and chonks, come here!"
     let too = lexed.iter().rposition(|l| ["too", "as well", "also"].contains(&&*l.text));
@@ -611,6 +673,9 @@ impl Reader<'_> {
         let mut verb: Option<Verb> = None;
         let cuts = cut(lexed);
         let several = cuts.len() > 1;
+        let mut lost = None;
+        let whole = cuts.len();
+        let mut nth = 0;
         for (link, spoken, words) in cuts {
             // "Smash the tunnel, don't chase the mice", "over the bridge, stay
             // together": how, and no order of its own.
@@ -622,8 +687,19 @@ impl Reader<'_> {
             if how && link != Link::Then && !clauses.is_empty() {
                 continue;
             }
+            nth += 1;
             let (mut clause, said_verb) = match self.clause(words, verb) {
                 Ok(done) => done,
+                // "It's a trap! Fight back!"
+                Err(said) if clauses.is_empty()
+                    && nth < whole
+                    && lexed.iter().any(|l| l.word == Word::Stop)
+                    && !words.iter().any(|l| matches!(l.word, Word::Verb(_))) =>
+                {
+                    self.loose = true;
+                    lost = lost.or(Some(said));
+                    continue;
+                }
                 // "take the pond, you beautiful idiots": the order stands.
                 Err(Said::Lost { word }) if !clauses.is_empty() => {
                     self.loose = true;
@@ -681,9 +757,21 @@ impl Reader<'_> {
                 clauses.pop();
                 clause.after = false;
             }
+            // "CHARGE! Attack!"
+            if clauses.last().is_some_and(|c| c.who == clause.who && c.act == clause.act) {
+                continue;
+            }
             clauses.push(clause);
         }
-        Ok(clauses)
+        // "Hissers and nuisances nonstop": both of them.
+        let trains = |c: &Clause| matches!(c.act, Act::Train { count: 1, .. });
+        if clauses.iter().any(|c| trains(c) && c.always) {
+            clauses.iter_mut().filter(|c| trains(c)).for_each(|c| c.always = true);
+        }
+        match lost {
+            Some(said) if clauses.is_empty() => Err(said),
+            _ => Ok(clauses),
+        }
     }
 
     /// "if anyone is hurt, pull them back" and "attack when they come": the
