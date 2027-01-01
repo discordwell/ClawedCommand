@@ -240,9 +240,16 @@ fn field_of(name: &str) -> Field {
     }
     let waves = || mission.enemy_waves.iter();
     let mine = |u: &&UnitSpawn| u.player_id == 0;
-    for unit in mission.player_setup.units.iter().chain(waves().flat_map(|w| &w.units).filter(mine)) {
+    for unit in &mission.player_setup.units {
         let entity = spawn(&mut world, unit.kind, unit.position, unit.player_id);
         dress(&mut world, entity, unit.look);
+    }
+    for wave in waves() {
+        for unit in wave.units.iter().filter(mine) {
+            let entity = spawn(&mut world, unit.kind, unit.position, unit.player_id);
+            dress(&mut world, entity, unit.look);
+            world.entity_mut(entity).insert(WaveMember { wave_id: wave.wave_id.clone() });
+        }
     }
     for house in &mission.player_setup.buildings {
         let entity = self::house(&mut world, house.kind, house.position, house.player_id);

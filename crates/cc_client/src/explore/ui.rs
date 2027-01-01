@@ -615,10 +615,14 @@ pub fn choice_input(
     mut mouse: ResMut<ButtonInput<MouseButton>>,
     mut state: ResMut<ExploreState>,
     buttons: Query<(&Interaction, &ChoiceButton), Changed<Interaction>>,
+    time: Res<Time<Real>>,
+    mut up_for: Local<f32>,
 ) {
     let Some(choice) = state.choice.as_mut() else {
+        *up_for = 0.0;
         return;
     };
+    *up_for += time.delta_secs();
     let n = choice.options.len();
     let mut pick = None;
     for (i, key) in DIGITS.iter().enumerate().take(n) {
@@ -632,7 +636,10 @@ pub fn choice_input(
     if keys.just_pressed(KeyCode::ArrowUp) || keys.just_pressed(KeyCode::KeyW) {
         choice.selected = (choice.selected + n - 1) % n;
     }
-    if keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::NumpadEnter) {
+    // Enter also opens the line one types on: the Enter of somebody who was
+    // about to type is no answer to a question that has just come up.
+    let enter = keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::NumpadEnter);
+    if enter && *up_for > 0.8 {
         pick = Some(choice.selected);
     }
     for (interaction, button) in buttons.iter() {

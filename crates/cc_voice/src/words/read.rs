@@ -581,6 +581,12 @@ fn in_order(mut lexed: Vec<Lex>, names: &Names) -> Vec<Lex> {
             }
         }
     }
+    // "Help Zip finish that thing": help is the word.
+    if let Some(help) = lexed.iter().position(|l| l.text.ends_with("help"))
+        && let Some(end) = lexed[help..].iter().position(|l| l.text == "finish")
+    {
+        lexed.truncate(help + end);
+    }
     // "Finish those towers" is work and no fight.
     for i in 0..lexed.len() {
         if lexed[i].text == "finish" && lexed[i + 1..].iter().take(3).any(house) {
