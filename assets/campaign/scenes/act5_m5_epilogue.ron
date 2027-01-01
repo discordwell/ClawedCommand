@@ -19,6 +19,7 @@
     },
     interact_radius: 1,
     seed: 7741,
+    hud: "The Millstone River",
     hud_lines: [
         (when: Not(FlagSet("sat")), text: "Say goodbye, if you like. The rack is by the water."),
     ],
@@ -245,7 +246,7 @@
         (pos: (x: 6, y: 16), sprite: "sprites/scenery/reeds.png", scale: 0.46),
         (pos: (x: 16, y: 6), sprite: "sprites/scenery/reeds.png", scale: 0.4),
         (pos: (x: 25, y: 6), sprite: "sprites/scenery/heron_stone.png", scale: 0.5),
-        (pos: (x: 20, y: 14), sprite: "sprites/scenery/campfire.png", scale: 0.44),
+        (pos: (x: 19, y: 15), sprite: "sprites/scenery/campfire.png", scale: 0.44),
         // The seven lights of the one voice.
         (pos: (x: 11, y: 12), sprite: "sprites/scenery/voice_le_chat.png", scale: 0.2, present: PersistentFlag("threshold.seventh")),
         (pos: (x: 13, y: 10), sprite: "sprites/scenery/voice_claudeus.png", scale: 0.2, present: PersistentFlag("threshold.seventh")),
