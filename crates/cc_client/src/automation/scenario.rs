@@ -83,6 +83,9 @@ pub enum Step {
     /// the shortest path that is on screen, wait until the hero gets there or stops, and click
     /// again, until the hero stands within 1.5 tiles. Fails after 180 game seconds.
     WalkTo(i32, i32),
+    /// Play an explore scene as somebody who only follows the arrow of the goal line: click what
+    /// it points at, and click the talk away, until the condition holds (game seconds at most).
+    FollowGoal(Condition, f32),
     /// Hover the target, then press and release the right button.
     RightClick(Target),
     /// Hand the Strait to the hint-ladder policy that knows the first `level` hints (0 = the
@@ -113,6 +116,8 @@ pub enum Target {
     Screen(f32, f32),
     /// The local player's hero with this id.
     Hero(HeroId),
+    /// The picture of a thing or a person in an explore scene, by its id in the scene file.
+    Thing(String),
     /// The point on the minimap for this map tile (left click there pans the camera).
     Minimap(i32, i32),
 }

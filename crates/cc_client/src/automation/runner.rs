@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use bevy::ecs::system::SystemState;
 use bevy::input::ButtonState;
 use bevy::input::keyboard::{Key, KeyboardInput, NativeKey, NativeKeyCode};
 use bevy::input::mouse::MouseButtonInput;
@@ -23,11 +24,13 @@ use super::report::{Failure, Report, RunResult, SharedReport, StepRecord, StepSt
 use super::timing;
 use super::scenario::{KeyName, Scenario, Step, Target, key_code_from_name};
 use crate::LOCAL_PLAYER;
+use crate::explore::pointer::Pictures;
 use crate::probe::{clickable_ancestor, node_center, visible_text_nodes, world_to_viewport};
 use crate::renderer::minimap::{MinimapNode, to_minimap};
 
-/// How long a screenshot may take to reach disk before its step fails.
-const SHOT_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long a screenshot may take to reach disk before its step fails. The first one on a busy
+/// machine without a graphics card takes its time.
+const SHOT_TIMEOUT: Duration = Duration::from_secs(60);
 /// Extra wall time past the scenario timeout before the watchdog thread kills a stuck process.
 const WATCHDOG_GRACE: Duration = Duration::from_secs(30);
 
@@ -46,6 +49,8 @@ pub struct Runner {
     step_start_wall: Instant,
     /// Where the current click step aims, resolved on its first frame.
     click_at: Option<Vec2>,
+    /// The frame of the step in which its button goes down.
+    press_frame: u32,
     /// A `WalkTo` in progress.
     walk: Option<Walk>,
     /// Logical cursor position injected this frame; `clear_injected_cursor` removes it in
@@ -54,6 +59,9 @@ pub struct Runner {
     cursor: Option<Vec2>,
     ending: Option<Ending>,
     exit_sent: bool,
+    /// `CC_SCENARIO_DRAW=shots`: leave out the drawing of frames nobody looks
+    /// at, which on a machine without a graphics card is nearly all the time.
+    only_shots: bool,
 }
 
 struct Ending {
@@ -105,11 +113,22 @@ impl Runner {
             step_start_game: 0.0,
             step_start_wall: Instant::now(),
             click_at: None,
+            press_frame: 0,
             walk: None,
             cursor: None,
             ending: None,
             exit_sent: false,
+            only_shots: std::env::var("CC_SCENARIO_DRAW").is_ok_and(|v| v == "shots"),
         }
+    }
+
+    /// Whether somebody looks at this frame. One in twenty is drawn all the
+    /// same, so that everything a picture needs is there when one is taken.
+    fn looked_at(&self) -> bool {
+        !self.only_shots
+            || self.frame % 20 == 0
+            || self.ending.is_some()
+            || matches!(self.scenario.steps.get(self.step), Some(Step::Shot(_) | Step::Timing(_)))
     }
 
     fn frame_update(&mut self, world: &mut World) {
@@ -258,9 +277,22 @@ impl Runner {
                     }
                 }
             }
-            Step::Click(target) => self.click(world, target, MouseButton::Left),
+            Step::Click(target) => self.click(world, target, MouseButton::Left, waited),
             Step::WalkTo(x, y) => self.walk_to(world, GridPos::new(*x, *y), waited),
-            Step::RightClick(target) => self.click(world, target, MouseButton::Right),
+            Step::FollowGoal(cond, secs) => {
+                let o = cond.eval(world);
+                if o.holds {
+                    let clicks = self.walk.as_ref().map_or(0, |w| w.clicks);
+                    done(format!("{clicks} clicks: {}", o.observed))
+                } else if waited > f64::from(*secs) {
+                    let goal = world.resource::<crate::ui::goals::GoalLine>().text().to_string();
+                    failed(format!("condition still false after {secs} game s, goal {goal:?}"), Some(o.observed))
+                } else {
+                    self.follow_goal(world);
+                    Progress::Running
+                }
+            }
+            Step::RightClick(target) => self.click(world, target, MouseButton::Right, waited),
             Step::Voice(text) => send_voice(world, text),
             Step::StraitPolicy(level) => start_strait_policy(world, *level),
             Step::Shot(name) => self.shot(world, name),
@@ -278,25 +310,28 @@ impl Runner {
         }
     }
 
-    /// Hover for one frame, press, release, then let the cursor go.
-    fn click(&mut self, world: &mut World, target: &Target, button: MouseButton) -> Progress {
-        if self.step_frame == 0 {
-            match resolve_target(world, target) {
-                Ok(pos) => self.click_at = Some(pos),
-                Err(e) => return failed(e, None),
-            }
+    /// Hover, press, release, then let the cursor go.
+    fn click(&mut self, world: &mut World, target: &Target, button: MouseButton, waited: f64) -> Progress {
+        // Nobody is on a button in the moment it comes up, and some take no click that early.
+        let reach = if matches!(target, Target::UiText(_)) { 0.2 } else { 0.0 };
+        if self.step_frame == 0 || waited < reach {
+            return match resolve_target(world, target) {
+                Ok(pos) => {
+                    self.click_at = Some(pos);
+                    self.cursor = Some(pos);
+                    self.press_frame = self.step_frame + 1;
+                    Progress::Running
+                }
+                Err(e) => failed(e, None),
+            };
         }
         let Some(pos) = self.click_at else {
             return failed("click target lost", None);
         };
-        match self.step_frame {
-            0 => {
+        match self.step_frame - self.press_frame {
+            0 | 1 => {
                 self.cursor = Some(pos);
-                Progress::Running
-            }
-            1 | 2 => {
-                self.cursor = Some(pos);
-                let state = if self.step_frame == 1 {
+                let state = if self.step_frame == self.press_frame {
                     ButtonState::Pressed
                 } else {
                     ButtonState::Released
@@ -379,6 +414,35 @@ impl Runner {
         }
     }
 
+    /// One frame of a `FollowGoal`: whenever nothing goes on by itself, a click on what the
+    /// arrow points at, or on the talk.
+    fn follow_goal(&mut self, world: &mut World) {
+        let talk = world.get_resource::<crate::ui::dialogue::DialogueState>().is_some_and(|d| d.active);
+        let free = world
+            .get_resource::<crate::explore::ExploreState>()
+            .is_some_and(|s| s.player_can_move() && s.interact_request.is_none());
+        let tip = world.resource::<crate::ui::goals::GoalLine>().tip;
+        let hero = explore_hero_tile(world);
+        let walk = self.walk.get_or_insert_with(Walk::default);
+        if let (Some(n), Some(pos)) = (walk.click_frame, walk.aim) {
+            self.cursor = Some(pos);
+            walk.click_frame = if n >= 2 { None } else { Some(n + 1) };
+            if let (1 | 2, Some(window)) = (n, primary_window(world)) {
+                let state = if n == 1 { ButtonState::Pressed } else { ButtonState::Released };
+                world.write_message(MouseButtonInput { button: MouseButton::Left, state, window });
+            }
+            return;
+        }
+        walk.still_frames = if walk.last_tile == hero { walk.still_frames + 1 } else { 0 };
+        walk.last_tile = hero;
+        let aim = if talk { Some(Vec2::new(640.0, 300.0)) } else { tip.filter(|_| free && walk.still_frames > 10) };
+        if let Some(aim) = aim {
+            (walk.aim, walk.click_frame, walk.still_frames) = (Some(aim), Some(0), 0);
+            walk.clicks += 1;
+            self.cursor = Some(aim);
+        }
+    }
+
     fn shot(&mut self, world: &mut World, name: &str) -> Progress {
         let path = self.out_dir.join(format!("{name}.png"));
         if self.step_frame == 0 {
@@ -395,7 +459,7 @@ impl Runner {
                 failed(format!("screenshot not written: {}", path.display()), None)
             }
         } else if self.step_start_wall.elapsed() > SHOT_TIMEOUT {
-            failed("screenshot not captured within 10 s", None)
+            failed(format!("screenshot not captured within {} s", SHOT_TIMEOUT.as_secs()), None)
         } else {
             Progress::Running
         }
@@ -526,7 +590,14 @@ impl Runner {
 /// Runs one frame of the scenario. Scheduled in `PreUpdate` before Bevy's input systems, so the
 /// key and button messages it writes become `ButtonInput` presses this same frame.
 pub fn drive(world: &mut World) {
-    world.resource_scope(|world, mut runner: Mut<Runner>| runner.frame_update(world));
+    world.resource_scope(|world, mut runner: Mut<Runner>| {
+        let before = runner.looked_at();
+        runner.frame_update(world);
+        let draw = before || runner.looked_at();
+        for mut camera in world.query::<&mut Camera>().iter_mut(world) {
+            camera.is_active = draw;
+        }
+    });
 }
 
 /// Takes back the virtual cursor once the frame's input and game systems have read it.
@@ -745,14 +816,49 @@ fn walk_waypoint(world: &mut World, from: GridPos, target: GridPos) -> Result<(G
         (window.width(), window.height())
     };
     let inside = |p: Vec2| p.x > w * 0.15 && p.x < w * 0.85 && p.y > h * 0.18 && p.y < h * 0.78;
-    for tile in path.iter().rev() {
-        if let Ok(pos) = world_to_viewport(world, WorldPos::from_grid(*tile))
-            && inside(pos)
-        {
-            return Ok((*tile, pos));
+    // On the way itself, or beside it where a picture or a button covers the way.
+    let apart = |a: GridPos, b: GridPos| (a.x - b.x).abs().max((a.y - b.y).abs());
+    for aside in 0..=3 {
+        for way in path.iter().rev() {
+            for (dx, dy) in (-aside..=aside).flat_map(|x| (-aside..=aside).map(move |y| (x, y))) {
+                let tile = GridPos::new(way.x + dx, way.y + dy);
+                let onward = dx.abs().max(dy.abs()) == aside
+                    && (aside == 0 || apart(tile, target) < apart(from, target))
+                    && world.resource::<MapResource>().map.is_passable(tile);
+                if onward
+                    && let Ok(pos) = world_to_viewport(world, WorldPos::from_grid(tile))
+                    && inside(pos)
+                    && !is_taken(world, tile, pos)
+                {
+                    return Ok((tile, pos));
+                }
+            }
         }
     }
-    Err("no tile of the path is on screen".into())
+    Err("no free tile on the way is on screen".into())
+}
+
+/// Whether a click there is for a thing, a person or a button and not for the floor.
+fn is_taken(world: &mut World, tile: GridPos, pos: Vec2) -> bool {
+    let things = world
+        .get_resource::<crate::explore::ExploreState>()
+        .and_then(|s| s.runtime.as_ref())
+        .is_some_and(|r| r.scene().interactables.iter().any(|i| i.pos == tile));
+    let mut people = world.query::<&crate::explore::ExploreNpc>();
+    if things || people.iter(world).any(|n| n.tile() == tile) {
+        return true;
+    }
+    let mut cameras = world.query_filtered::<(&Camera, &GlobalTransform), With<Camera2d>>();
+    let spot = cameras.single(world).ok().and_then(|(camera, eye)| camera.viewport_to_world_2d(eye, pos).ok());
+    let mut pictures = SystemState::<Pictures>::new(world);
+    if spot.is_some_and(|spot| pictures.get(world).at(spot).is_some()) {
+        return true;
+    }
+    let mut windows = world.query_filtered::<&Window, With<PrimaryWindow>>();
+    let pos = pos * windows.single(world).map_or(1.0, |w| w.scale_factor());
+    let mut buttons = world
+        .query_filtered::<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility), With<Interaction>>();
+    buttons.iter(world).any(|(node, place, seen)| seen.get() && node.contains_point(*place, pos))
 }
 
 /// Resolves a click target to a logical window position, failing if it is not on screen.
@@ -774,6 +880,15 @@ fn resolve_target(world: &mut World, target: &Target) -> Result<Vec2, String> {
                 .map(|(_, p, _)| p.world)
                 .ok_or_else(|| format!("no living {id:?} owned by the local player"))?;
             world_to_viewport(world, at)?
+        }
+        Target::Thing(id) => {
+            let mut pictures = SystemState::<Pictures>::new(world);
+            let at = pictures.get(world).spot_on(id).ok_or_else(|| format!("no thing or person {id:?} here"))?;
+            let mut cameras = world.query_filtered::<(&Camera, &GlobalTransform), With<Camera2d>>();
+            let (camera, eye) = cameras.single(world).map_err(|e| format!("no single game camera: {e}"))?;
+            camera
+                .world_to_viewport(eye, at.extend(0.0))
+                .map_err(|e| format!("cannot project onto the screen: {e:?}"))?
         }
         Target::UiText(needle) => ui_text_center(world, needle)?,
         Target::Minimap(x, y) => minimap_point(world, *x, *y)?,

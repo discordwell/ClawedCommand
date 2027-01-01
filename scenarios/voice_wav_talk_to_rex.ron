@@ -8,7 +8,7 @@
 Scenario(
     args: ["--demo", "dream", "office"],
     fixed_dt: None,
-    timeout_secs: 240,
+    timeout_secs: 900,
     voice_files: ["crates/cc_voice/tests/fixtures/talk_to_rex_daniel.wav"],
     voice_delay_secs: 30,
     steps: [

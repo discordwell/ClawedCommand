@@ -1,0 +1,30 @@
+// The dream as somebody plays it who knows nothing and only clicks what the arrow of the goal line
+// points at: twenty sessions with every drink and workout, the pass-out, the lake and the sword,
+// up to the Prelude. Proves that nobody gets lost in the base.
+Scenario(
+    args: ["--mission", "dream_office"],
+    fixed_dt: Some(0.05),
+    timeout_secs: 2400,
+    steps: [
+        WaitUntil(LoadingDone, 900),
+        WaitUntil(TextVisible("BEGIN MISSION"), 10),
+        Click(UiText("BEGIN MISSION")),
+        WaitUntil(DialogueActive, 10),
+        PressUntil(Space, Not(DialogueActive), 30),
+        WaitUntil(TextVisible("Work at your desk."), 5),
+        Shot("01_first_goal"),
+        FollowGoal(Flag("need_drink"), 60),
+        WaitUntil(TextVisible("Kell needs an energy drink."), 5),
+        Shot("02_arrow_to_the_drink"),
+        FollowGoal(Not(Flag("need_drink")), 60),
+        FollowGoal(Flag("need_workout"), 120),
+        WaitUntil(TextVisible("Kell needs to move."), 5),
+        Shot("03_arrow_to_the_gym"),
+        FollowGoal(Not(Flag("need_workout")), 60),
+        FollowGoal(MissionId("dream_lake"), 900),
+        WaitUntil(TextVisible("Walk to the island."), 30),
+        Shot("04_lake"),
+        FollowGoal(PersistentFlag("code_sword_acquired"), 120),
+        WaitUntil(MissionId("dream_strait_prelude"), 30),
+    ],
+)
