@@ -8,14 +8,16 @@ use cc_core::building_stats::building_stats;
 use cc_core::commands::{CommandSource, EntityId};
 use cc_core::components::{
     AbilitySlots, AttackMoveTarget, AttackTarget, BuildOrder, Building, ChasingTarget, CursorGridPos, Dead,
-    Faction, Gathering, Health, HeroIdentity, MoveTarget, Owner, Path, Position, ProductionQueue,
+    Faction, Gathering, Health, HeroIdentity, Look, MoveTarget, Owner, Path, Position, ProductionQueue,
     ResourceDeposit, Selected, UnderConstruction, UnitType,
+    WaveMember,
 };
 use cc_core::coords::GridPos;
-use cc_core::mission::ObjectiveCondition;
+use cc_core::mission::{GuideMark, ObjectiveCondition};
 use cc_core::status_effects::StatusEffects;
 use cc_sim::campaign::mutator_state::ControlRestrictions;
 use cc_sim::campaign::state::CampaignState;
+use cc_sim::campaign::triggers::WORD_ORDERS;
 use cc_sim::resources::{
     CommandQueue, ControlGroups, GameState, MapResource, PlayerResources, SimClock, VoiceOverride,
 };
@@ -43,6 +45,8 @@ pub struct Sight {
     pub visible: Vec<bool>,
     /// The tile in the middle of the view.
     pub view: Option<GridPos>,
+    /// The mouse is over the map, not over a button.
+    pub pointing: bool,
 }
 
 impl Sight {
@@ -94,6 +98,7 @@ type UnitRow = (
     Option<&'static Health>,
     Option<&'static HeroIdentity>,
     Option<&'static AbilitySlots>,
+    Option<&'static Look>,
     Has<Selected>,
 );
 type Busy = Or<(
@@ -121,6 +126,7 @@ pub struct Eyes<'w, 's> {
     busy: Query<'w, 's, (), Busy>,
     houses: Query<'w, 's, HouseRow, Without<Dead>>,
     deposits: Query<'w, 's, (Entity, &'static Position, &'static ResourceDeposit)>,
+    waves: Query<'w, 's, (&'static WaveMember, &'static Position), Without<Dead>>,
     map: Res<'w, MapResource>,
     groups: Res<'w, ControlGroups>,
     cursor: Option<Res<'w, CursorGridPos>>,
@@ -136,12 +142,17 @@ impl Eyes<'_, '_> {
     pub fn field(&self, typing: bool, start: Option<GridPos>) -> Field {
         let sees = |at: GridPos| self.sight.as_ref().is_none_or(|s| s.sees(at));
         let mut field = Field::new(self.map.map.clone());
-        for (entity, kind, pos, owner, health, hero, slots, selected) in &self.units {
+        for (entity, kind, pos, owner, health, hero, slots, look, selected) in &self.units {
             let at = pos.world.to_grid();
             let unit = Unit {
                 id: EntityId(entity.to_bits()),
-                kind: kind.kind,
+                // The name the player sees is the one that counts.
+                kind: match look {
+                    Some(Look::As(kind)) => *kind,
+                    _ => kind.kind,
+                },
                 hero: hero.map(|h| h.hero_id),
+                look: look.copied(),
                 at,
                 hp: health.map_or(1.0, |h| h.current.to_num()),
                 max_hp: health.map_or(1.0, |h| h.max.to_num()),
@@ -184,7 +195,8 @@ impl Eyes<'_, '_> {
         field.groups = self.groups.groups.to_vec();
         field.start = start;
         let view = self.sight.as_ref().and_then(|s| s.view);
-        let cursor = self.cursor.as_ref().and_then(|c| c.pos);
+        let pointing = self.sight.as_ref().is_none_or(|s| s.pointing);
+        let cursor = self.cursor.as_ref().filter(|_| pointing).and_then(|c| c.pos);
         field.here = if typing { view.or(cursor) } else { cursor.or(view) };
         field.faction = self.my_faction(&field);
         // A world without an economy counts no costs.
@@ -211,6 +223,17 @@ impl Eyes<'_, '_> {
             // "Kelpie must survive" is a rule, not something to go and do.
             goals.sort_by_key(|o| (matches!(o.condition, ObjectiveCondition::HeroDied(_)), !o.primary));
             field.goals = goals.into_iter().map(|o| o.description.clone()).collect();
+            // A guided mission says what comes next.
+            if let Some(step) = mission.guide.get(campaign.guide_step) {
+                field.goals.insert(0, step.text.clone());
+                field.goal = step.mark().and_then(|mark| match mark {
+                    GuideMark::Pos(at) => Some(at),
+                    GuideMark::Wave(wave) => {
+                        self.waves.iter().find(|(w, _)| w.wave_id == wave).map(|(_, p)| p.world.to_grid())
+                    }
+                    GuideMark::Nowhere => None,
+                });
+            }
             named = mission
                 .places
                 .iter()
@@ -251,12 +274,10 @@ impl Hands<'_, '_> {
         }
         // Scripts leave these units alone for a while.
         self.spoken_for.set(&outcome.ordered);
-        for mark in &outcome.marks {
-            self.pings.write(VoicePingRequest {
-                target: mark.at,
-                elevation: field.map.elevation_at(mark.at),
-                hostile: mark.hostile,
-            });
+        // Commands with a place or a foe are marked by the renderer, as clicks
+        // are; the rest gets a ring around those who heard it.
+        for at in &outcome.rings {
+            self.pings.write(VoicePingRequest { target: *at, elevation: field.map.elevation_at(*at) });
         }
         let fired_up: Vec<Entity> =
             outcome.fired_up.iter().filter_map(|id| Entity::try_from_bits(id.0)).collect();
@@ -280,7 +301,7 @@ pub fn hear_words(
         }
         if eyes.restrictions.as_ref().is_some_and(|r| !r.voice_enabled) {
             let reason = "Nobody listens to words on this one. Mouse and keys only.";
-            le_chat.say(Answer { text: reason.into(), ok: false }, Some(&event.text));
+            le_chat.say(Answer::new(false, reason), Some(&event.text));
             outcomes.write(VoiceOutcome::refused(&event.text, reason));
             continue;
         }
@@ -295,6 +316,15 @@ pub fn hear_words(
             Said::Orders(clauses) => {
                 let outcome = carry_out(clauses, &field, &mut le_chat.memory, listening);
                 hands.apply(&outcome, &field);
+                // The mission counts orders in words by their commands
+                // (`word_order_system`). "Protect Kelpie" may have none yet.
+                if outcome.commands.is_empty() && outcome.results.iter().any(Result::is_ok) {
+                    hands.commands.queue(|world: &mut World| {
+                        if let Some(mut campaign) = world.get_resource_mut::<CampaignState>() {
+                            *campaign.counters.entry(WORD_ORDERS.into()).or_insert(0) += 1;
+                        }
+                    });
+                }
                 le_chat.duties.take_in(&outcome, clock.as_ref().map_or(0, |c| c.tick));
                 (answer::to_orders(&outcome, &reading, &field, &mut le_chat.wit), Heard::Order)
             }

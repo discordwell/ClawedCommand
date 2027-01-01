@@ -40,12 +40,19 @@ Add: -- Intents: comma, separated, voice, triggers
 Keep scripts concise and focused on one behavior."#;
 
 /// Toggle construct mode with Tab key.
-/// Blocked while prompt overlay is active.
+/// Blocked while prompt overlay is active, and in a browser without a model,
+/// where nothing in it would work.
 pub fn construct_mode_toggle(
     keys: Res<ButtonInput<KeyCode>>,
     mut state: ResMut<ConstructModeState>,
     input_mode: Res<crate::input::InputMode>,
+    model: Option<Res<cc_agent::llm_client::AgentStatus>>,
 ) {
+    use cc_agent::llm_client::AgentStatus;
+    let no_model = model.is_none_or(|m| matches!(*m, AgentStatus::Unconfigured));
+    if cfg!(target_arch = "wasm32") && no_model {
+        return;
+    }
     // Don't toggle construct mode while prompt overlay is open
     if *input_mode == crate::input::InputMode::Prompt {
         return;
@@ -183,7 +190,7 @@ pub fn spawn_construct_mode(mut commands: Commands) {
                     ));
                     parent.spawn((
                         ConstructChatLog,
-                        Text::new("Type requests in future versions.\nFor now, use voice commands or F5-F7 hotkeys."),
+                        Text::new("Press / to ask the model for a script."),
                         TextColor(Color::srgb(0.7, 0.7, 0.7)),
                         TextFont {
                             font_size: 11.0,

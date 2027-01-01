@@ -372,7 +372,7 @@ fn holds(condition: &TriggerCondition, campaign: &CampaignState, facts: &Facts) 
 }
 
 /// The mission counter of orders given in words, spoken or typed.
-const WORD_ORDERS: &str = "orders.words";
+pub const WORD_ORDERS: &str = "orders.words";
 
 /// System: count orders given in words before the command system takes them.
 pub fn word_order_system(queue: Res<CommandQueue>, mut campaign: ResMut<CampaignState>) {

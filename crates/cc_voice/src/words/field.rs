@@ -6,13 +6,14 @@ use std::collections::{HashSet, VecDeque};
 
 use cc_core::abilities::AbilityId;
 use cc_core::commands::EntityId;
-use cc_core::components::{BuildingKind, Faction, ResourceType, UnitKind, UpgradeType};
+use cc_core::components::{BuildingKind, Faction, Look, ResourceType, UnitKind, UpgradeType};
 use cc_core::coords::GridPos;
 use cc_core::hero::HeroId;
 use cc_core::map::GameMap;
 use cc_core::terrain::FactionId;
 
 use super::places::Place;
+use crate::intent::unit_word;
 
 /// The local player walks the ground by the rules of the first faction, as the
 /// path finder does for player 0.
@@ -39,8 +40,10 @@ pub struct Field {
     pub can_build: bool,
     /// Kinds this mission lets me train; `None` is all.
     pub trainable: Option<Vec<UnitKind>>,
-    /// Goals still open, as the mission words them.
+    /// Goals still open, as the mission words them, the next thing to do first.
     pub goals: Vec<String>,
+    /// Where the next thing to do is.
+    pub goal: Option<GridPos>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -56,6 +59,8 @@ pub struct Unit {
     pub id: EntityId,
     pub kind: UnitKind,
     pub hero: Option<HeroId>,
+    /// Dressed up by the mission: the ferals are monkeys.
+    pub look: Option<Look>,
     pub at: GridPos,
     pub hp: f32,
     pub max_hp: f32,
@@ -68,6 +73,32 @@ pub struct Unit {
 }
 
 impl Unit {
+    /// What the player would call it: "hisser", "monkey".
+    pub fn word(&self) -> &'static str {
+        match self.look {
+            Some(Look::FeralMonkey) => "monkey",
+            Some(Look::FeralBruiser) => "big monkey",
+            Some(Look::PackLeader) => "Pack Leader",
+            Some(Look::As(kind)) => unit_word(kind),
+            None => unit_word(self.kind),
+        }
+    }
+
+    /// One that gives the orders over there.
+    pub fn is_leader(&self) -> bool {
+        self.hero.is_some()
+            || self.look == Some(Look::PackLeader)
+            || matches!(
+                self.kind,
+                UnitKind::MechCommander
+                    | UnitKind::WarrenMarshal
+                    | UnitKind::CorvusRex
+                    | UnitKind::JunkyardKing
+                    | UnitKind::Wardenmother
+                    | UnitKind::MurkCommander
+            )
+    }
+
     pub fn health(&self) -> f32 {
         if self.max_hp > 0.0 { self.hp / self.max_hp } else { 1.0 }
     }
@@ -122,6 +153,7 @@ impl Field {
             can_build: true,
             trainable: None,
             goals: Vec::new(),
+            goal: None,
         }
     }
 

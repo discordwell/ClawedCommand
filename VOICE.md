@@ -1,12 +1,20 @@
-# Voice Commands
+# Orders in Words
 
-Hold a key, yell "hissers attack", and the hissers attack. Speech recognition runs on your
-machine (Whisper through whisper.cpp, on the GPU on macOS). The game shows what it heard and
-what it did with it.
+Type "hissers attack" or yell it, and the hissers attack. No language model is behind it: the
+words are looked up in tables, on the player's machine, natively and in the browser.
 
-## Setup
+- **Typing**: Enter (or `/`) opens the line at the bottom of the screen in every RTS mission.
+- **Talking, native**: hold a key; Whisper (whisper.cpp, on the GPU on macOS) writes down what it
+  hears, on this machine.
+- **Talking, browser**: hold the Talk button or the same key; the browser's own speech recognition
+  does the writing. Chrome sends the sound to Google for that, and the game says so once before
+  the first time.
 
-One command per checkout. It downloads the Whisper base.en model (148 MB) into
+All three write the same `VoiceCommandEvent`, and Le Chat answers every one of them.
+
+## Setup for talking to the native game
+
+Typing needs no setup. For speech, one command per checkout. It downloads the Whisper base.en model (148 MB) into
 `assets/voice/`, checks its sha256, and does nothing if the model is already there:
 
 ```bash
@@ -14,72 +22,90 @@ scripts/fetch_voice_model.sh            # base.en, the default
 scripts/fetch_voice_model.sh tiny.en    # 78 MB, a little less robust (see Measurements)
 ```
 
-Model files are gitignored. Without a model the game runs normally and the voice panel says
-`Voice off: no speech model. Run scripts/fetch_voice_model.sh`. If only tiny.en is present,
+Model files are gitignored. Without a model the game runs normally and has no Talk button; the log
+says why, and so does the voice panel in the dream and the Strait
+(`Voice off: no speech model. Run scripts/fetch_voice_model.sh`). If only tiny.en is present,
 the game uses it. No other native library is needed.
 
-## Talking to the game
+## The line
+
+One slim bar at the bottom of an RTS mission (`crates/cc_client/src/ui/command_line.rs`): the
+button `Tell them`, the button `Talk` where something can listen, and what Le Chat said last.
 
 | Key | What it does |
 |---|---|
-| `` ` `` (hold) | Push-to-talk: speak while holding, let go when done |
-| Shift + `` ` `` | Toggle open mic: speech is picked up without a key |
+| Enter or `/` | Open the line; Enter again sends, Esc closes |
+| Up, Down | What was said before |
+| Tab | Take a suggestion |
+| `` ` `` (hold) | Talk while holding, let go when done; the same as holding `Talk` |
+| Shift + `` ` `` | Open mic, native only: speech is picked up without a key |
 
-Backquote is bound to nothing else in the game (V is the Strait satellite scan, A pans the
-camera, Tab opens Construct Mode, 1-4 and F are taken), sits top-left under the hand that rests
-on WASD, and is the usual console and push-to-talk key. It does nothing while the `/` prompt
-has the keyboard.
+While the line is open every key goes to it and nowhere else, and the world runs at a third of its
+speed. Above it stand up to three sentences that would work right now; a click says them. An answer
+that suggests something has it as a button, too. A click on the bar never reaches the map.
 
-The voice panel sits above the minimap (in the Strait, under the status lines). Voice is
-off under the pause menu and in menus and briefings; the panel hides there.
+Each order leaves its mark on the map. Orders to attack give the units a golden +50% speed buff for
+15 s; another such order refreshes it, it never stacks.
+
+The prompt that a language model answers is in Construct Mode (Tab, then `/`), native only.
+
+In the dream and the Strait a voice panel says what is heard, as before:
 
 | Panel | Meaning |
 |---|---|
-| grey dot, ``Hold ` to talk`` | Ready, push-to-talk |
+| grey dot, ``Hold ` to talk`` | Ready |
 | green dot, `Listening...` | Recording |
 | amber dot, `Thinking...` | Whisper is working |
-| `heard: "hissers attack" -> Hissers: attack` | What it heard and the command it became (6 s) |
-| `heard: "blorps stop" -> didn't catch "blorps"` | Heard words, no command |
-| `heard: "Full bag." -> didn't catch that. Try "fall back"` | Nothing matched; the closest command the scene knows |
-| `heard: "talk to Dobbs" -> Pvt. Dobbs isn't here` | Understood, but the scene can't do it now, and why |
+| `heard: "talk to Dobbs" -> Pvt. Dobbs isn't here` | What it heard and what came of it (6 s) |
 | `didn't catch that` | Nothing usable was said |
 | red dot, `Voice off: <reason>. <fix>` | Voice cannot work this session, and how to fix it |
 
-Each command also drops a golden sonar ping where the units are headed. Attack, charge and
-siege give the commanded units a golden +50% speed buff for 15 s; another such command
-refreshes it, it never stacks.
-
 ## What you can say in a mission
 
-The grammar is `[who] verb [what] [direction]`. Words can come in any order; extra words
-("okay", "now", "please") are ignored.
+`docs/design/words.md` lists some two hundred sentences and what each one becomes on a real mission.
+In short: who, what and where, in any order, with as many orders in a sentence as you like.
 
-| Say | Does |
+| Part | For example |
 |---|---|
-| `attack`, `siege`, `charge [north]` | Attack-move toward the enemy (or the direction) |
-| `retreat`, `fall back`, `pull back`, `go back`, `withdraw` | Move to your HQ |
-| `move`, `go`, `scout`, `patrol` `[north/south/east/west]` | Move (directions are screen-relative) |
-| `flank [direction]` | Move to the side |
-| `hold`, `hold position`, `hold the line`, `defend`, `guard` | Hold position |
-| `stop`, `halt` | Stop |
-| `build a cat tree` (or barracks, tower, refinery, ...) | Nearest worker builds near the cursor |
-| `train a hisser` (`train` alone: a worker) | Queue at a building that makes it |
-| `zoomies`, `use loaf`, ... | Self-cast ability on the named units |
-| `workers gather` | All workers gather at the deposit nearest the cursor |
-| `research damage` / `health` / `speed` | Queue the faction's upgrade |
-| `select all hissers`, `deselect` | Selection |
-| `set group two` / `set group 2`, then `group two` | Assign, then recall a control group |
-| `group two attack`, `group 1 hissers fall back` | Order only that control group's units |
-| `abort` | Cancel production at the nearest building |
+| Who | `hissers`, `two of the hissers`, `Kelpie`, `the big one`, `the hurt ones`, `group two`, `everyone except Kelpie`, `half of you`, `the rest` |
+| Fight | `attack`, `kill the leader`, `focus the chonk`, `kill them all`, `take the ruins`, `flank left` |
+| Move | `go to the pond`, `come here`, `go north-east`, `cross the river`, `retreat`, `spread out`, `hide`, `scout ahead` |
+| Stay | `hold`, `guard the east pond`, `protect Kelpie`, `follow Kelpie`, `patrol` |
+| Work | `gather food`, `build a fish market near the pond`, `train three hissers`, `keep training hissers`, `research claws` |
+| One after the other | `take the pond, then hold it`, `hissers hold here and chonks attack` |
+| When | `if anyone is hurt, pull them back`, `attack when they come`, `in ten seconds, charge` |
+| Ask | `what should I do`, `where are they`, `how many are they`, `how is Kelpie`, `what is a chonk`, `help` |
 
-**Who**: unit names for every faction (`hissers`, `chonks`, `nibblets`, `bandits`... plurals and
-possessives work), `all`/`everyone`/`guys`/`troops`, `army` (non-workers), `workers`, `idle`,
-`selected`, `nearby` (10 tiles of the cursor), `group <n>`. With no "who", the command goes to
-all your units.
+**Nobody named** means the selected units when typed, and everyone when spoken. Workers go on
+working unless they are named ("everyone" names them).
 
-**Forgiveness**: number words and digits are the same ("group 1" = "group one"; after "group",
-"to" and "for" count as 2 and 4). Misheard unit names are matched by edit distance against the
-units you have and the catGPT roster ("hisers" -> hisser, "cat napper" -> catnapper, "chunks" -> chonk).
+**Places** come from the map: ponds, lakes and rivers, bridges and fords, ruins, woods, hills,
+roads, buildings, deposits, the enemy's camp. A mission names its own with `places` in its file:
+
+```ron
+places: [(name: "Lily Pond", also: ["lily pond", "lily"], at: (x: 16, y: 29))],
+```
+
+North is up on the screen, and "left" is left on the screen.
+
+**Standing orders** stay until the same units get another order, by word or by mouse. A rule with an
+"if" stays until `never mind`.
+
+**New words** are new rows: `words/lexicon.rs` (verbs, places, people, foes), `words/talk.rs`
+(questions and small talk), `words/answer.rs` (what Le Chat says). To see what a sentence becomes:
+
+```sh
+cargo run -p cc_voice --example words -- --on act1_m1_pond_defense "hissers, hold the lily pond"
+cargo run -p cc_voice --example words          # writes docs/design/words.md
+```
+
+## Speech is read with care
+
+Typed words say what they say, and a slip of the finger is forgiven ("atack the hiser"). A heard word
+may be a unit name gone wrong. So speech is acted on only when every word of it reads cleanly
+(`words/careful.rs`); otherwise the older, narrower grammar in `intent.rs` has the last word. It
+knows `[who] verb [what] [direction]`, guesses misheard unit names by edit distance ("hisers" ->
+hisser, "cat napper" -> catnapper, "chunks" -> chonk), and refuses the rest.
 
 **Safety rule**: in front of the verb, a word must name units or be a lead-in (`hey`, `okay`,
 `alright`, `please`, `uh`, `um`, `oh`, `no`, `quick`). Anything else is a unit name we failed to
@@ -88,8 +114,8 @@ pronouns and small words Whisper writes for a name ("hissers attack" comes back 
 attack.", "yowlers retreat" as "North, retreat.", "yowlers move east" as "Now let's move
 east."), a direction, a number with no "group" in front ("two attack"), `except`, and a
 determiner with no name after it ("yowlers attack" as "your attack"). "The hissers", "you guys"
-and "Nuisance is fall back" (Whisper's split of "nuisances") still work. Only the first unit name
-counts: "hissers and chonks attack" sends the hissers.
+and "Nuisance is fall back" (Whisper's split of "nuisances") still work. In that grammar only the first unit name
+counts.
 `let's` and `now` are not lead-ins: Whisper writes them for the "-lers" and first syllable of
 yowlers and pawdlers, so "let's attack" is refused; say "attack". A second, different verb means
 the first was a misheard name ("pawdlers gather" heard as "Hold. Let's gather."): the first verb
@@ -103,11 +129,10 @@ After the verb the same rule holds: `all`, `idle`, `nearby` or `selected` follow
 names nobody is a name we failed to hear ("attack with all chonks" heard as "Attack with all
 shots.", "select all hissers" as "Select all hisons."), so the command does nothing. `everyone`,
 `everybody`, `all units`, `all of them` and a bare `all` ("select all", "attack with everyone
-now") still mean every unit. `except` or `but` anywhere stops a unit command: there is no
-exclusion, and "everyone attack except the hissers" used to send only the hissers. A misheard
-name never widens a command; `tests/voice_transcripts.rs` holds every Whisper transcript the
-benches recorded to that, measuring breadth from every description form ("Select all units",
-"All units -> group 1", "Idle units: hold"). One known case widens on purpose and stays out of
+now") still mean every unit. "Everyone attack except the hissers" sends the others; with an exception
+nobody understands ("except the hisons") it sends no one. A misheard name never widens a command;
+`tests/voice_transcripts.rs` holds every Whisper transcript the benches recorded to that, for the
+narrow grammar alone and for all of the path. One known case widens on purpose and stays out of
 that corpus: a repeated verb with no name. "Charge, charge." charges with everyone, because that
 is how people yell, though once tiny.en wrote it for "chonks charge". A unit name you have none
 of, or an empty control group, does nothing either.
@@ -180,15 +205,21 @@ are.
 
 ```
 mic (cpal, 16 kHz mono)  ─┐
-WAV files (test input)   ─┴─► ring buffer ─► endpointer ─► Whisper ─► VoiceCommandEvent
-                                             (inference thread)            │
-                                                                           ▼
-                        VoiceScene::Rts  ─► RTS parser (intent.rs) ─► GameCommands
-                        Explore / Strait ─► scene grammar (grammar.rs) ─► VoiceIntent
-                        Off (menus)      ─► nothing
-                                  every consumer ─► VoiceOutcome ─► VoiceStatus ─► HUD
+WAV files (test input)   ─┴─► ring buffer ─► endpointer ─► Whisper ─┐
+browser: SpeechRecognition (site/play/speech.js, browser_ear.rs) ───┤
+the line: typed words (ui/command_line.rs) ─────────────────────────┤
+                                                                    ▼
+                                                           VoiceCommandEvent
+        VoiceScene::Rts  ─► words/ ─► GameCommands, marks, standing orders, Le Chat's answer
+        Explore / Strait ─► scene grammar (grammar.rs) ─► VoiceIntent
+        Off (menus)      ─► nothing
+                  every consumer ─► VoiceOutcome ─► VoiceStatus ─► HUD, sounds
 ```
 
+- **Words** (`crates/cc_voice/src/words/`): `read` turns a sentence into clauses with the tables of
+  `lexicon` and `talk`; `act` resolves them on a `Field`, a small picture of who is where, into the
+  commands a click would make; `duties` keeps standing orders going; `answer` says what came of it.
+  All of it is data and pure functions; `world` is the part that knows the running game.
 - **Endpointing** (`endpoint.rs`): an energy gate marks 32 ms chunks as speech when they are
   9 dB over the noise floor (the 10th percentile of the last 3 s). Push-to-talk sends the press
   plus 200 ms before and 250 ms after, trimmed to the speech. Open mic opens on speech and closes
@@ -248,10 +279,9 @@ The voice panel only shows in scenes that listen (RTS missions, and scenes with 
 
 ## Voice-only missions
 
-`act3_m12_rexs_truth` uses `VoiceOnlyControl` (mouse and keyboard off). With voice ready the
-panel says ``Voice-only mission: hold ` and give your orders.`` With voice unavailable the game
-turns mouse and keyboard back on and says
-`Voice-only mission, but voice is off: mouse and keyboard stay on.`
+`act3_m12_rexs_truth` uses `VoiceOnlyControl` (mouse and keyboard off). The line works there, and
+says so. With no ear at all (no model natively, no speech recognition in the browser) the game
+turns mouse and keyboard back on as well.
 
 ## Testing voice without a microphone
 
@@ -272,15 +302,16 @@ Tests in `crates/cc_voice`:
 - `tests/voice_e2e.rs` feeds three checked-in TTS clips through the real `VoicePlugin`
   threads (file feed, endpointer, Whisper, parser) and asserts the GameCommands. It skips with
   a message when no model is present.
-- `tests/voice_intent.rs` drives `voice_intent_system` with text, including regressions for
+- `tests/voice_intent.rs` drives `words::world::hear_words` with heard text, including regressions for
   plural names, misheard names, digit groups, retreat synonyms and buff stacking.
 - `tests/voice_transcripts.rs` parses every transcript in `bench/heard.tsv` (the text Whisper
   wrote in every bench run, with the command the speaker meant): none may become an order for
-  more units than were named, and each row marked `ok` must keep parsing to its command.
+  more units than were named, and each row marked `ok` must keep parsing to its command. It holds
+  the narrow grammar to that, and then the whole path the game uses.
 - `tests/voice_only_mission.rs` loads act3_m12 and checks the fallback.
 - Unit tests cover the tokenizer, endpointer, grammar matcher, WAV reader and config.
 
-Text injection for other harnesses: write `cc_voice::events::VoiceCommandEvent { text }`.
+Text injection for other harnesses: write `VoiceCommandEvent::heard(text)` or `::typed(text)`.
 
 Scenarios (see `scenarios/README.md`) can play WAVs with `voice_files: [...]` and
 `voice_delay_secs`, or inject text with a `Voice("...")` step. `voice_wav_talk_to_rex.ron` and

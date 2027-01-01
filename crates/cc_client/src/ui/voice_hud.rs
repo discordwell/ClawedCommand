@@ -68,8 +68,12 @@ fn route_voice_scene(
     }
 }
 
-fn block_voice_keys_while_typing(mode: Res<InputMode>, mut blocked: ResMut<VoiceKeysBlocked>) {
-    let typing = *mode == InputMode::Prompt;
+fn block_voice_keys_while_typing(
+    mode: Res<InputMode>,
+    line: Option<Res<super::command_line::CommandLine>>,
+    mut blocked: ResMut<VoiceKeysBlocked>,
+) {
+    let typing = *mode == InputMode::Prompt || line.is_some_and(|l| l.open);
     if blocked.0 != typing {
         blocked.0 = typing;
     }
@@ -257,11 +261,10 @@ fn update_voice_hud(
     mut dot: Query<&mut BackgroundColor, With<VoiceHudDot>>,
     mut lines: Query<(&VoiceHudLine, &mut Text, &mut TextColor, &mut Node)>,
 ) {
-    // Show the HUD where voice does something: RTS missions, and scenes
-    // that registered a grammar.
+    // Scenes that registered a grammar. In an RTS mission the command line
+    // says all this (`command_line`).
     let listening_scene = match *scene {
-        VoiceScene::Off => false,
-        VoiceScene::Rts => true,
+        VoiceScene::Off | VoiceScene::Rts => false,
         other => grammars.get(other).is_some(),
     };
     if let Ok((mut visibility, mut node)) = root.single_mut() {

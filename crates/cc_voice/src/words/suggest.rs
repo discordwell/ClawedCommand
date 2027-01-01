@@ -15,7 +15,8 @@ use crate::normalize::{closest_phrase, phrase_likeness};
 pub fn places(field: &Field) -> Vec<String> {
     let from = center(field.mine.iter().map(|u| u.at)).unwrap_or(field.middle());
     let mut near: Vec<_> = field.places.iter().collect();
-    near.sort_by_key(|p| dist2(p.center, from));
+    // What the mission has a name for matters more than some wood.
+    near.sort_by_key(|p| (p.called.is_empty(), dist2(p.center, from)));
     let mut names: Vec<String> = Vec::new();
     for place in near {
         if !names.contains(&place.name) {
@@ -43,6 +44,13 @@ fn ideas(field: &Field) -> Vec<Vec<String>> {
     let shooter = kinds.iter().copied().find(|k| base_stats(*k).range > cc_core::math::Fixed::from_num(1.5));
     let bruiser = kinds.iter().copied().filter(|k| Some(*k) != shooter).max_by_key(|k| base_stats(*k).health);
     let places = places(field);
+    // What the mission asks for, in its words: `Tell them: "take the ruins"`.
+    if let Some(goal) = field.goals.first() {
+        let goal = goal.split('"').nth(1).unwrap_or(goal).trim_end_matches('.').to_lowercase();
+        if goal.split(' ').count() < 9 {
+            out.push(vec![goal]);
+        }
+    }
     let hurt = fighters.iter().filter(|u| u.is_hurt()).count();
     let army = fighters.len() > 1;
 
@@ -57,7 +65,7 @@ fn ideas(field: &Field) -> Vec<Vec<String>> {
         fight.push(if army { "everyone attack!".into() } else { "attack the nearest one".into() });
         fight.push("kill the big one".into());
         if let Some(k) = shooter {
-            fight.push(format!("{} attack the {}", many(k), unit_word(seen[0].kind)));
+            fight.push(format!("{} attack the {}", many(k), seen[0].word()));
         }
         out.push(fight);
         out.push(vec!["fall back!".into(), "spread out".into()]);

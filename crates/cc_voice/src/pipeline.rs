@@ -8,16 +8,23 @@
 //!      the push-to-talk key is held; [`poll_pipeline`] turns its events into
 //!      [`VoiceStatus`] changes and [`VoiceCommandEvent`]s.
 
+#[cfg(feature = "voice")]
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use bevy::prelude::*;
 
-use crate::config::{VoiceAssetRoot, VoiceConfig, VoiceInput};
-use crate::events::{VoiceCommandEvent, VoiceOutcome};
+use crate::config::VoiceConfig;
+#[cfg(feature = "voice")]
+use crate::config::{VoiceAssetRoot, VoiceInput};
+#[cfg(feature = "voice")]
+use crate::events::VoiceCommandEvent;
+use crate::events::VoiceOutcome;
 use crate::grammar::VoiceScene;
-use crate::status::{Activity, Availability, Heard, MicMode, VoiceOff, VoiceStatus};
+#[cfg(feature = "voice")]
+use crate::status::Activity;
+use crate::status::{Availability, Heard, MicMode, VoiceOff, VoiceStatus};
 
 /// Shared between Bevy and the inference thread.
 #[derive(Debug, Default)]
@@ -62,9 +69,22 @@ pub struct VoicePipeline {
 #[derive(Resource, Default)]
 pub struct VoiceKeysBlocked(pub bool);
 
+/// Set by the client while its talk button is held; the same as holding the
+/// push-to-talk key.
+#[derive(Resource, Default)]
+pub struct TalkButton(pub bool);
+
+/// Without Whisper the client may have another ear (the browser's); until
+/// then voice is off.
+#[cfg(not(feature = "voice"))]
+pub fn start_voice_pipeline(mut status: ResMut<VoiceStatus>) {
+    status.availability = Availability::Unavailable(VoiceOff::NotBuilt);
+}
+
 /// Startup: find the model, open the audio source and start the inference
 /// thread. Every failure becomes [`Availability::Unavailable`] with a fix;
 /// none of them stops the game.
+#[cfg(feature = "voice")]
 pub fn start_voice_pipeline(
     mut commands: Commands,
     config: Res<VoiceConfig>,
@@ -136,16 +156,6 @@ fn start_inference(
         control,
         events: rx,
     });
-}
-
-#[cfg(not(feature = "voice"))]
-fn start_inference(
-    _commands: &mut Commands,
-    _config: &VoiceConfig,
-    _model: PathBuf,
-    status: &mut VoiceStatus,
-) {
-    status.availability = Availability::Unavailable(VoiceOff::NotBuilt);
 }
 
 /// The inference thread: load Whisper, then endpoint and transcribe until
@@ -248,6 +258,7 @@ pub fn voice_keys(
     config: Res<VoiceConfig>,
     pipeline: Option<Res<VoicePipeline>>,
     blocked: Option<Res<VoiceKeysBlocked>>,
+    button: Option<Res<TalkButton>>,
     scene: Res<VoiceScene>,
     mut status: ResMut<VoiceStatus>,
 ) {
@@ -272,7 +283,8 @@ pub fn voice_keys(
             .store(status.mode == MicMode::OpenMic, Ordering::Relaxed);
         log::info!("Voice: {:?}", status.mode);
     }
-    let held = !blocked && !shift && keyboard.pressed(key);
+    let button = *scene != VoiceScene::Off && button.is_some_and(|b| b.0);
+    let held = button || !blocked && !shift && keyboard.pressed(key);
     control.ptt_held.store(held, Ordering::Relaxed);
 }
 

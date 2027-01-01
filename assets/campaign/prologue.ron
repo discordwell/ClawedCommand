@@ -43,6 +43,11 @@
             "################################################",
         ],
     ),
+    places: [
+        (name: "the ruins", also: ["ruins", "old ruins", "monkey camp", "monkey nest"], at: (x: 32, y: 15)),
+        (name: "the bridge", also: ["bridge", "ford", "crossing"], at: (x: 22, y: 16)),
+        (name: "the west ruins", also: ["old wall", "our ruins"], at: (x: 14, y: 12)),
+    ],
     player_setup: (
         heroes: [
             (hero_id: Kelpie, position: (x: 8, y: 16), mission_critical: true),

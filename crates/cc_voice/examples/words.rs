@@ -354,6 +354,6 @@ fn look(world: &mut World, start: GridPos) -> Field {
     let mine: Vec<GridPos> =
         units.iter(world).filter(|(_, o)| o.player_id == 0).map(|(p, _)| p.world.to_grid()).collect();
     let visible = (0..w * h).map(|i| mine.iter().any(|m| dist(*m, GridPos::new(i % w, i / w)) <= 8.0)).collect();
-    world.insert_resource(Sight { width: w as u32, visible, view: Some(start) });
+    world.insert_resource(Sight { width: w as u32, visible, view: Some(start), pointing: false });
     world.run_system_once(move |eyes: Eyes| eyes.field(true, Some(start))).expect("the field can be read")
 }

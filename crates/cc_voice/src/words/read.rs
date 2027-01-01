@@ -16,7 +16,7 @@ use super::lexicon::{
 };
 use super::talk::{self, Question, Talk};
 use crate::intent::{BuildingKind as Role, UpgradeCategory};
-use crate::normalize::{edit_distance, stem_candidates};
+use crate::normalize::{edit_distance, phrase_likeness, stem_candidates};
 
 // ---------------------------------------------------------------------------
 // What a sentence can mean
@@ -415,7 +415,21 @@ pub fn read_with(text: &str, field: &Field, names: &Names) -> Reading {
         }
         other => other,
     };
+    // "Grab the taser rod" may say nothing to us, but it is what the mission
+    // asks for, and we know where that is.
+    if matches!(said, Said::Lost { .. } | Said::Called(_)) && is_goal(text, field) {
+        let goal = Spot::Place { word: PlaceWord::Goal, side: None, far: false };
+        let clause = Clause { who: None, act: Act::Take(goal), when: None, after: false, always: false };
+        return Reading { said: Said::Orders(vec![clause]), loose: true, skipped: Vec::new() };
+    }
     Reading { said, loose: reader.loose, skipped: reader.skipped }
+}
+
+/// Does the sentence say the next goal in the mission's own words?
+fn is_goal(text: &str, field: &Field) -> bool {
+    field.goal.is_some()
+        && (field.goals.first().is_some_and(|goal| phrase_likeness(text, goal) > 0.8)
+            || ["do it", "do that", "do the goal", "do the objective", "go on", "next"].contains(&text.to_lowercase().trim()))
 }
 
 /// Whom or what a question speaks of.
@@ -1037,8 +1051,11 @@ impl Reader<'_> {
         // said with "with".
         let verb_at = verb.map_or(usize::MAX, |(_, at)| at);
         let mut rest: Vec<Phrase> = Vec::new();
+        // "Everybody at the monkeys" has no verb; who comes first is told.
+        let several = parts.phrases.len() > 1;
         for (i, phrase) in std::mem::take(&mut parts.phrases).into_iter().enumerate() {
-            let early = i < verb_at && verb.is_some();
+            let first = i == 0 && several && phrase.prep.is_none();
+            let early = if verb.is_some() { i < verb_at } else { first };
             let as_people = (early && phrase.prep != Some(Prep::To) || phrase.prep == Some(Prep::With) || phrase.called)
                 .then(|| self.people(&phrase))
                 .flatten();
@@ -1126,6 +1143,14 @@ impl Reader<'_> {
             && !rest.is_empty()
         {
             return Some(verb);
+        }
+        // "At them!", "everybody at the monkeys"
+        let at_foe = |p: &Phrase| {
+            matches!(p.prep, Some(Prep::At | Prep::To))
+                && (p.theirs || matches!(p.items[0].head, NounHead::Foe(_) | NounHead::Pronoun(Pronoun::Them)))
+        };
+        if rest.iter().any(at_foe) {
+            return Some(Verb::Attack);
         }
         if rest.iter().any(|p| self.place_only(p).is_some()) || parts.ahead.is_some() {
             return Some(Verb::Go);

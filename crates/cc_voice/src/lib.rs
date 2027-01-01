@@ -63,6 +63,7 @@ impl Plugin for VoicePlugin {
             .init_resource::<words::world::LeChat>()
             .init_resource::<words::world::Sight>()
             .init_resource::<pipeline::VoiceKeysBlocked>()
+            .init_resource::<pipeline::TalkButton>()
             .init_resource::<scene::VoiceOnlyMission>();
 
         app.add_message::<events::VoiceCommandEvent>()

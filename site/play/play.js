@@ -2,6 +2,7 @@
 // and the browser's speech recognition.
 
 import { touchAsMouse } from './touch.js';
+import './speech.js';
 
 import('./sound.js').catch(() => {}); // Without it the game is only silent.
 

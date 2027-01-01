@@ -83,7 +83,6 @@ pub fn update_voice_pings(
 }
 
 /// Consume [`cc_voice::events::VoicePingRequest`] messages and spawn pings.
-#[cfg(feature = "native")]
 pub fn spawn_voice_pings_from_events(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
