@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use bevy::ui::{UiGlobalTransform, UiScale};
 
 use cc_core::commands::{EntityId, GameCommand};
-use cc_core::components::{BuildOrder, Dead, Gathering, Owner, Position, UnitType};
+use cc_core::components::{Backdrop, BuildOrder, Dead, Gathering, Owner, Position, UnitType};
 use cc_core::mutator::is_dream_mission;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::resources::{CommandQueue, MapResource};
@@ -87,7 +87,7 @@ pub fn pick_everybody(
     mut queue: ResMut<CommandQueue>,
     button: Query<&Interaction, (With<EverybodyButton>, Changed<Interaction>)>,
     shown: Query<&InheritedVisibility, With<EverybodyButton>>,
-    units: Query<(Entity, &Owner, &Position, &UnitType), (Without<Dead>, Without<Gathering>, Without<BuildOrder>)>,
+    units: Query<(Entity, &Owner, &Position, &UnitType), (Without<Dead>, Without<Gathering>, Without<BuildOrder>, Without<Backdrop>)>,
     mut camera: Single<(&mut Transform, &Projection), With<Camera2d>>,
 ) {
     let clicked = button.iter().any(|i| *i == Interaction::Pressed);

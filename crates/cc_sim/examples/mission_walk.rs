@@ -391,6 +391,8 @@ fn follow_guide(app: &mut App, mine: &[Unit], pick: usize) -> Option<GridPos> {
                     _ => None,
                 })
                 .collect();
+            // A step that names none: one of those the mission has names for.
+            let places = if places.is_empty() { mission.places.iter().map(|p| p.at).collect() } else { places };
             let target = *places.get(pick.min(places.len().max(1) - 1))?;
             // The door before it first, while it is shut.
             let map = &app.world().resource::<MapResource>().map;

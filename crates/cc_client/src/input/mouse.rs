@@ -3,7 +3,7 @@ use bevy::prelude::*;
 
 use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::{
-    Building, CursorGridPos, Owner, Position, Producer, ResourceDeposit, Selected,
+    Backdrop, Building, CursorGridPos, Owner, Position, Producer, ResourceDeposit, Selected,
     UnitType,
 };
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
@@ -45,13 +45,17 @@ pub fn handle_mouse_input(
     time: Res<Time>,
     window: Single<&Window>,
     camera_q: Single<(&Camera, &GlobalTransform), With<Camera2d>>,
-    units: Query<(
-        Entity,
-        (&Transform, Option<&TweenState>),
-        &Owner,
-        Option<&Selected>,
-        &UnitType,
-    )>,
+    units: Query<
+        (
+            Entity,
+            (&Transform, Option<&TweenState>),
+            &Owner,
+            Option<&Selected>,
+            &UnitType,
+        ),
+        // Who is only there to be seen takes no orders.
+        Without<Backdrop>,
+    >,
     buildings_q: Query<(Entity, &Position, &Owner), With<Building>>,
     selected_buildings_q: Query<
         (Entity, &Owner, Option<&Producer>),
