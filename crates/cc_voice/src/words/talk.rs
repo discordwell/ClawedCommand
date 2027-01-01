@@ -19,6 +19,8 @@ pub enum Question {
     HowAre(About),
     /// "What is a chonk".
     WhatIs(About),
+    /// "How do I beat the badgers".
+    HowToBeat(About),
     /// "How much food do we have".
     Stores,
     WhoAreYou,
@@ -46,6 +48,7 @@ pub enum Topic {
     WhereIs,
     HowAre,
     WhatIs,
+    HowToBeat,
     Stores,
     WhoAreYou,
     WhatDoing,
@@ -61,6 +64,7 @@ impl Topic {
             Topic::WhereIs => Question::WhereIs(about),
             Topic::HowAre => Question::HowAre(about),
             Topic::WhatIs => Question::WhatIs(about),
+            Topic::HowToBeat => Question::HowToBeat(about),
             Topic::Stores => Question::Stores,
             Topic::WhoAreYou => Question::WhoAreYou,
             Topic::WhatDoing => Question::WhatDoing,
@@ -70,6 +74,11 @@ impl Topic {
 
 /// How a question begins. The first row that fits wins.
 const QUESTIONS: &[(Topic, &[&str])] = &[
+    (Topic::HowToBeat, &[
+        "how do i beat", "how do we beat", "how to beat", "how can i beat", "how can we beat", "how do i win against",
+        "how do we win against", "how do i kill", "how do i fight", "how do we fight", "how do i stop", "what beats", "what is good against", "whats good against", "who is good against", "good against",
+        "what should i train against", "what should we train against", "what do i need against",
+    ]),
     (Topic::CanMake, &[
         "what can i build", "what can we build", "what can i train", "what can we train", "what can you build",
         "what can i make", "what units can", "what buildings", "which units can", "what can be built", "what is there to build",

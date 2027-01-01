@@ -523,6 +523,21 @@ pub fn read_with(text: &str, field: &Field, names: &Names) -> Reading {
             tokens[i] = "train".into();
         }
     }
+    // "Fetch fish", "two on the fish": here it is what they bring, and not what they do.
+    for i in 1..tokens.len() {
+        if tokens[i] == "fish" && ["fetch", "gather", "get", "catch", "bring", "grab", "collect", "some", "more", "the", "on"].contains(&&*tokens[i - 1]) {
+            tokens[i] = "fishes".into();
+        }
+    }
+    // "Get more food": who gets it fetches it. What it is, the next word says.
+    for i in 0..tokens.len() {
+        let between = |t: &&String| ["some", "more", "the", "us", "me", "any"].contains(&t.as_str());
+        let next = i + 1 + tokens[i + 1..].iter().take_while(between).count();
+        let goods = tokens.get(next).and_then(|_| best_row(&tokens[next..], names));
+        if ["get", "bring", "catch", "grab"].contains(&&*tokens[i]) && matches!(goods, Some((_, Word::Goods(_)))) {
+            tokens[i] = "fetch".into();
+        }
+    }
     // "Pick her up", "help Patches up" and "stand by Patches".
     for i in 2..tokens.len() {
         if tokens[i] == "up" && ["pick", "help", "get", "lift", "wake"].contains(&&*tokens[i - 2]) {
@@ -840,6 +855,9 @@ impl Reader<'_> {
             }
             return Ok(clauses);
         }
+        if let Some(clauses) = self.shifts(lexed) {
+            return Ok(clauses);
+        }
         if let Some((when, rest)) = self.condition(lexed) {
             let mut clauses = self.sentence(&rest)?;
             if let Some(first) = clauses.first_mut() {
@@ -966,6 +984,31 @@ impl Reader<'_> {
             Some(said) if clauses.is_empty() => Err(said),
             _ => Ok(clauses),
         }
+    }
+
+    /// "One worker on the chips, two on the berries": who fetches what.
+    fn shifts(&self, lexed: &[Lex]) -> Option<Vec<Clause>> {
+        let mut clauses = Vec::new();
+        let (mut count, mut others) = (None, false);
+        for l in lexed {
+            match l.word {
+                Word::Number(n) => count = Some(Count::Exactly(n)),
+                Word::One if count.is_none() => count = Some(Count::Exactly(1)),
+                Word::Half => count = Some(Count::Half),
+                Word::Rest => others = true,
+                Word::Goods(Goods::Glitter) => return None,
+                Word::Goods(goods) if count.is_some() || others => {
+                    let who = Who { parts: vec![Part { head: Head::Workers, quals: if others { vec![Quality::Other] } else { Vec::new() }, count: count.take() }], except: Vec::new() };
+                    clauses.push(Clause { who: Some(who), act: Act::Gather(goods, None), when: None, after: false, always: false });
+                    others = false;
+                }
+                Word::Verb(Verb::Go | Verb::Send | Verb::Gather | Verb::Have) => {}
+                Word::Kind(kind) if kind.is_worker() => {}
+                Word::Crowd(Crowd::Workers) | Word::Prep(_) | Word::The | Word::Filler | Word::Comma | Word::And | Word::Mine => {}
+                _ => return None,
+            }
+        }
+        (clauses.len() > 1 && count.is_none() && !others).then_some(clauses)
     }
 
     /// "if anyone is hurt, pull them back" and "attack when they come": the
@@ -1993,8 +2036,23 @@ impl Reader<'_> {
                 self.people(&phrase).map(Act::Protect).ok_or(Said::Lost { word: None })?
             }
             Verb::Gather => {
-                let goods = rest.iter().position(|p| matches!(p.items[0].head, NounHead::Goods(_)));
+                let goods = rest.iter().rposition(|p| matches!(p.items[0].head, NounHead::Goods(_)));
                 let goods = goods.map(|at| rest.remove(at).items[0].head);
+                // "Gather the army at the caves": soldiers gather, workers fetch.
+                let fighters = who.as_ref().is_some_and(|w| {
+                    w.parts.iter().all(|p| match p.head {
+                        Head::Everyone | Head::Fighters => true,
+                        Head::Kind(kind) => !kind.is_worker(),
+                        _ => false,
+                    })
+                });
+                if goods.is_none()
+                    && !parts.chips
+                    && fighters
+                    && let Some(there) = spot(self, rest)
+                {
+                    return Ok(Act::Regroup(Some(there)));
+                }
                 let goods = match goods {
                     Some(NounHead::Goods(g)) => g,
                     _ if parts.chips => Goods::Only(ResourceType::GpuCores),

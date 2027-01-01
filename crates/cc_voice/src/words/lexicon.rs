@@ -286,9 +286,8 @@ const VERBS: Rows<Verb> = &[
     (Verb::Cross, &["cross", "cross over", "get across", "go across", "swim across", "go over the bridge", "ford"]),
     (Verb::Hide, &["hide", "take cover", "get to cover", "lay low", "lie low", "find cover", "seek cover", "duck"]),
     (Verb::Gather, &[
-        "gather", "harvest", "mine", "collect", "farm", "fish", "get food", "get gpu", "forage", "work",
-        "get to work", "go to work", "get resources", "make money", "get some food", "gather food", "bring food",
-        "get more food", "get fish", "get the fish", "catch fish", "get chips", "dig", "dig up", "dig out", "scrounge", "chop", "pick up", "clean up", "tidy up", "fetch", "remove", "steal",
+        "gather", "harvest", "mine", "collect", "farm", "fish", "forage", "work", "get to work", "go to work",
+        "make money", "dig", "dig up", "dig out", "scrounge", "chop", "pick up", "clean up", "tidy up", "fetch", "remove", "steal",
     ]),
     (Verb::Build, &["build", "construct", "set up", "erect", "make a building", "rebuild", "put up", "build up", "throw up", "put together", "slap together", "put down", "raise"]),
     (Verb::Train, &[

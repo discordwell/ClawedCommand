@@ -672,6 +672,13 @@ impl<'a> Hand<'a, '_> {
     }
 
     fn deposit(&self, goods: Goods, from: GridPos) -> Result<&'a super::field::Deposit, Cannot> {
+        // Nothing named: food, or chips where there is food enough.
+        let rich = self.field.purse.food > 400 && self.field.purse.gpu < 100;
+        let needed = if rich { ResourceType::GpuCores } else { ResourceType::Food };
+        let goods = match goods {
+            Goods::Any if self.field.deposits.iter().any(|d| d.what == needed) => Goods::Only(needed),
+            goods => goods,
+        };
         let fits = |d: &&super::field::Deposit| match goods {
             Goods::Any => true,
             Goods::Only(what) => d.what == what,
@@ -1498,7 +1505,6 @@ impl<'a> Hand<'a, '_> {
             let walk = self.field.walk_from(from);
             from = self.spot(spot, from, &walk, false)?.at;
         }
-        // No kind named: whatever there is less of, food first.
         let deposit = self.deposit(goods, from)?;
         let who = self.name(&workers);
         let ids = who.ids.clone();

@@ -504,3 +504,17 @@ fn test_aura_no_effect_out_of_range() {
         "Ally far from Yowler should NOT have HarmonicBuff"
     );
 }
+
+/// Regression: cats that had sat down for a fight stayed there when the player
+/// sent them on.
+#[test]
+fn who_sits_gets_up_to_march() {
+    let (mut world, mut schedule) = make_sim();
+    let chonk = spawn_unit(&mut world, GridPos::new(5, 5), 0, UnitKind::Chonk);
+    issue_ability(&mut world, chonk, 1);
+    run_ticks(&mut world, &mut schedule, 2);
+    let march = GameCommand::Move { unit_ids: vec![EntityId(chonk.to_bits())], target: GridPos::new(9, 5) };
+    world.resource_mut::<CommandQueue>().push(march);
+    run_ticks(&mut world, &mut schedule, 120);
+    assert_eq!(world.get::<Position>(chonk).unwrap().world.to_grid(), GridPos::new(9, 5));
+}
