@@ -99,7 +99,7 @@ pub fn draw_wheels(
             }
             Part::Ring => {
                 let beat = (wave * 3.2).sin();
-                transform.translation = (at - Vec2::Y * 6.0).extend(-0.5);
+                transform.translation = (at - Vec2::Y * 34.0).extend(-0.5);
                 transform.scale = Vec3::splat(1.0 + 0.05 * beat);
             }
             Part::Back => transform.translation = (at + Vec2::Y * 78.0).extend(Z),
