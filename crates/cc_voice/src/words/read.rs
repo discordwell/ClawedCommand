@@ -606,6 +606,31 @@ fn in_order(mut lexed: Vec<Lex>, names: &Names) -> Vec<Lex> {
     {
         lexed.truncate(before);
     }
+    // "Straight to Kelpie, all of you!": who is told comes first elsewhere.
+    if let Some(comma) = lexed.iter().rposition(|l| l.word == Word::Comma)
+        && comma > 0
+        && comma + 1 < lexed.len()
+        && lexed[comma + 1..].iter().all(|l| matches!(l.word, Word::Crowd(Crowd::Everyone) | Word::Filler | Word::The))
+        && lexed[..comma].iter().any(|l| l.word == Word::Prep(Prep::To))
+        && !starts_people(&lexed[0].word)
+    {
+        let mut told: Vec<Lex> = lexed.drain(comma..).skip(1).collect();
+        told.append(&mut lexed);
+        lexed = told;
+    }
+    // "Fat ones first, then the spitters, over the bridge": all of them go there.
+    if !orders(&lexed)
+        && let Some(last) = lexed.iter().rposition(|l| matches!(l.word, Word::Comma))
+        && lexed[last + 1..].iter().any(place)
+        && !lexed[..last].iter().any(place)
+        && starts_people(&lexed[0].word)
+    {
+        for l in lexed[..last].iter_mut().filter(|l| matches!(l.word, Word::Comma | Word::Then)) {
+            l.word = Word::And;
+        }
+        lexed.remove(last);
+        lexed.retain(|l| l.text != "first");
+    }
     // "Finish those towers" is work and no fight.
     for i in 0..lexed.len() {
         if lexed[i].text == "finish" && lexed[i + 1..].iter().take(3).any(house) {
@@ -817,7 +842,7 @@ impl Reader<'_> {
             // "..., the rest follow": those who go, and not Kelpie.
             let me = words.iter().any(|l| matches!(l.word, Word::Pronoun(Pronoun::Me)));
             if let Act::Follow(leader) = &mut clause.act
-                && matches!(&leader.parts[..], [p] if p.head == Head::Me)
+                && matches!(&leader.parts[..], [p] if p.head == Head::Me || p.head == Head::Them)
                 && !me
                 && !clauses.is_empty()
             {
@@ -829,7 +854,10 @@ impl Reader<'_> {
                 clause.after = false;
             }
             // "Hurry back and defend the pond" is one way, not home first.
-            let onward = matches!(clause.act, Act::Guard(_) | Act::Take(_) | Act::Go(Some(_)));
+            let onward = matches!(
+                clause.act,
+                Act::Guard(_) | Act::Take(_) | Act::Go(Some(_)) | Act::Protect(_) | Act::Follow(_) | Act::Attack(_)
+            );
             if onward && same_people && matches!(clauses.last(), Some(Clause { act: Act::Retreat, .. })) {
                 clauses.pop();
                 clause.after = false;
@@ -1117,7 +1145,11 @@ impl Reader<'_> {
                             Name::Next(set) => NounHead::Next(set),
                             Name::Ability(a) => NounHead::Ability(a),
                         },
-                        Word::One if touched || side.is_some() => NounHead::One,
+                        Word::One if touched || side.is_some() => {
+                            // "The fat ones" are all of them.
+                            noun.all |= lexed[i].text == "ones" && noun.count.is_none();
+                            NounHead::One
+                        }
                         // "two go left", "the hurt retreat"
                         _ if touched => NounHead::None,
                         _ => return None,
@@ -1205,7 +1237,7 @@ impl Reader<'_> {
             let quals = noun.quals.clone();
             let count = match (noun.count, noun.head) {
                 (None, NounHead::Pronoun(Pronoun::Anyone)) => Some(Count::Exactly(1)),
-                (None, NounHead::One) => Some(Count::Exactly(1)),
+                (None, NounHead::One) if !noun.all => Some(Count::Exactly(1)),
                 (count, _) => count,
             };
             Some(Part { head, quals, count })
@@ -1798,7 +1830,8 @@ impl Reader<'_> {
                 let at = rest.iter().position(|p| self.people(p).is_some());
                 match at.map(|at| rest.remove(at)).and_then(|p| self.people(&p)) {
                     Some(leader) => Act::Follow(leader),
-                    None => Act::Follow(Who { parts: vec![Part::of(Head::Me)], except: Vec::new() }),
+                    // Whoever was told last, or else Kelpie.
+                    None => Act::Follow(Who::of(Head::Them)),
                 }
             }
             Verb::Stop => Act::Stop,

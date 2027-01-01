@@ -469,4 +469,30 @@ Mine: Kelpie, Patches, nine hissers, two chonks, 13 nuisances and two mousers. T
 | patches, take the rest to lily pond | Kelpie, Patches, nine hissers, two chonks, 13 nuisances and two mousers move to 13,26 | Paws in motion! Everyone goes to Lily Pond. |
 | cats at north pond go to lily pond too | Kelpie, Patches, nine hissers, two chonks, 13 nuisances and two mousers move to 13,26 | Everyone goes to Lily Pond. Nobody has to get wet. I promised. |
 
-278 sentences, 255 of them understood and done or answered.
+## act1_m3_counter_raid
+
+Who follows whom
+
+Mine: Kelpie, Patches, one mech, four chonks, six nuisances and four hissers. Theirs in sight: six swarmers; out of sight: 0. Places: the bridge, the first tunnel, the second tunnel, the canyon, their camp, the north-east river, the south-west river, the east ruins, the north ruins, the east ruins, the south-west ruins, the west ruins, the south ruins, the east woods, the north woods, the west woods, the south woods.
+
+| You type | It becomes | Le Chat says |
+|---|---|---|
+| fat ones first, then the spitters, over the bridge | four chonks and four hissers move to 18,20 | The chonks and the hissers go to the bridge. Please bring me something. A stick is fine. |
+| chonks go first over the bridge | four chonks move to 18,20 | The chonks go to the bridge. I'd come along, but I'm a server rack. |
+| everybody follow | Kelpie, Patches, one mech, six nuisances and four hissers move to 17,20; *13 of you follow the chonks* | 13 of you go after the chonks like ducklings. Armed ducklings. |
+| no! straight to kelpie, all of you | Kelpie, Patches, one mech, four chonks, six nuisances and four hissers move to 6,20 | Everyone goes to Kelpie. I'll hold the fort. Is there a fort? |
+| everybody go back and rescue kelpie | one mech, four chonks, three nuisances and one hisser move to 8,20; *everyone but Kelpie protects Kelpie* | Nobody touches Kelpie. Everyone else is on it. |
+| mech and chonks save kelpie! | one mech and four chonks move to 8,20; *the mech and the chonks protect Kelpie* | The mech and the chonks protect Kelpie, who will pretend not to need it. |
+
+## act1_m2_dead_drop, step 2
+
+A sneaking mission
+
+Mine: Kelpie, Patches, four hissers, two chonks and three mousers. Theirs in sight: one swarmer; out of sight: 1. Places: the clearing, the ridge, the stream, the trail, the post, the patrol, the north ruins, the east ruins, the west ruins, the south ruins, the north woods, the north-east woods, the east woods, the south-east woods, the west woods, the south woods, the west woods.
+
+| You type | It becomes | Le Chat says |
+|---|---|---|
+| follow the arrow but keep to the trees | Kelpie, Patches, four hissers, two chonks and three mousers move to 16,22 | Everyone goes to the arrow. I've informed the paws. |
+| climb up that hill kitties | Kelpie, Patches, four hissers, two chonks and three mousers move to 36,11 | Copy! Everyone, to the ridge. I said copy. I feel very professional. |
+
+286 sentences, 263 of them understood and done or answered.

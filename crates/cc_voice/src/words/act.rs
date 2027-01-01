@@ -969,6 +969,13 @@ impl<'a> Hand<'a, '_> {
                 return self.clause(&Clause { act, ..clause.clone() });
             }
             Act::Follow(leader) => {
+                // "Everybody follow!": those who were told last, if they are not
+                // everybody, and else Kelpie.
+                let told = &self.memory.who;
+                let some = self.field.mine.iter().filter(|u| told.contains(&u.id)).count();
+                let me = Who::of(Head::Me);
+                let nobody_leads = some == 0 || some * 2 > self.field.mine.len();
+                let leader = if is_them(Some(leader)) && self.named.is_empty() && nobody_leads { &me } else { leader };
                 let leaders = self.crowd(Some(leader), None)?;
                 let leader = self.name(&leaders);
                 let who: Vec<&Unit> =

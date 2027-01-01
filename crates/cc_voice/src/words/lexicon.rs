@@ -324,8 +324,8 @@ const CROWDS: Rows<Crowd> = &[
 /// More ways to name a kind than [`UNIT_NAMES`]; for typed words and clean
 /// speech, where nothing has to be guessed.
 const NICKNAMES: Rows<UnitKind> = &[
-    (UnitKind::Chonk, &["fat cat", "fatty", "chunky", "chunk", "chonker", "chonkers", "fatso", "big boy", "big boi"]),
-    (UnitKind::Hisser, &["spitter", "hissy", "hiss", "spit cat"]),
+    (UnitKind::Chonk, &["fat ones", "fat one", "fat cats", "fat cat", "fatties", "fluffy ones", "fluffies", "fat cat", "fatty", "chunky", "chunk", "chonker", "chonkers", "fatso", "big boy", "big boi"]),
+    (UnitKind::Hisser, &["spitter", "spitters", "hissy", "hiss", "spit cat"]),
     (UnitKind::Nuisance, &["nuisance cat", "annoying one", "annoying cat", "brat"]),
     (UnitKind::FlyingFox, &["flying fox", "bat", "fruit bat"]),
     (UnitKind::Yowler, &["singer", "screamer", "yowling cat"]),
