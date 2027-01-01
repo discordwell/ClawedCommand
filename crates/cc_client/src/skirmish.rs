@@ -6,25 +6,31 @@ use bevy::prelude::*;
 use cc_core::building_stats::building_stats;
 use cc_core::components::*;
 use cc_core::coords::{GridPos, WorldPos};
-use cc_core::map_format::SpawnPoint;
+use cc_core::map_format::{MapDefinition, MapSymmetry, ResourceKind, ResourcePlacement, SpawnPoint};
+use cc_core::mission::MissionMap;
 use cc_core::unit_stats::base_stats;
 use cc_sim::ai::fsm::{AiDifficulty, AiState, faction_map, faction_personality};
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
-use cc_sim::resources::{GameState, MapResource, PlayerResources, SpawnPositions};
+use cc_core::commands::{EntityId, GameCommand};
+use cc_sim::resources::{CommandQueue, GameState, MapResource, PlayerResources, SpawnPositions};
 
 use crate::LOCAL_PLAYER;
+use crate::content;
 use crate::mission_loader::{MissionRequest, PendingMissionRequest};
+use crate::ui::goals::{FreeGoal, FreeStep};
 
 /// The skirmish the player picked last; PLAY AGAIN starts it anew.
 #[derive(Resource, Debug, Clone, Copy)]
 pub struct SkirmishSetup {
     pub enemy: Faction,
     pub difficulty: AiDifficulty,
+    /// Which of the files in `assets/skirmish`, in the order of their names.
+    pub map: usize,
 }
 
 impl Default for SkirmishSetup {
     fn default() -> Self {
-        Self { enemy: Faction::TheClawed, difficulty: AiDifficulty::Easy }
+        Self { enemy: Faction::TheClawed, difficulty: AiDifficulty::Easy, map: 0 }
     }
 }
 
@@ -84,9 +90,56 @@ impl Plugin for SkirmishPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<SkirmishSetup>()
             .init_resource::<SkirmishMenuOpen>()
+            .init_resource::<FreeGoal>()
             .add_systems(Startup, (spawn_menu, spawn_end_screen))
-            .add_systems(Update, (update_menu, press_menu, update_end_screen, press_end_screen));
+            .add_systems(
+                Update,
+                (update_menu, press_menu, update_end_screen, press_end_screen, name_the_next_step, back_to_work),
+            );
     }
+}
+
+/// A file in `assets/skirmish`.
+#[derive(serde::Deserialize)]
+struct SkirmishMap {
+    name: String,
+    map: MissionMap,
+    /// Where each player's house stands, the human's first.
+    homes: Vec<GridPos>,
+    deposits: Vec<(ResourceKind, GridPos)>,
+}
+
+fn read_map(file: &str) -> Result<SkirmishMap, String> {
+    let text = content::read(&format!("skirmish/{file}.ron"))?;
+    ron::from_str(&text).map_err(|e| format!("{file}: {e}"))
+}
+
+/// The map of that number, ready for the loader.
+pub fn load_map(number: usize) -> Result<MapDefinition, String> {
+    let files = content::ron_names("skirmish");
+    let file = files.get(number).ok_or(format!("there is no map {number}"))?;
+    let SkirmishMap { name, map, homes, deposits } = read_map(file)?;
+    let MissionMap::Inline { width, height, tiles, elevation } = map else {
+        return Err(format!("{file}: a skirmish map is drawn"));
+    };
+    Ok(MapDefinition {
+        name,
+        width,
+        height,
+        tiles: tiles.iter().map(|t| *t as u8).zip(elevation).collect(),
+        spawn_points: (0..)
+            .zip(homes)
+            .map(|(player, at)| SpawnPoint { player, pos: (at.x, at.y) })
+            .collect(),
+        resources: deposits
+            .into_iter()
+            .map(|(kind, at)| ResourcePlacement { kind, pos: (at.x, at.y) })
+            .collect(),
+        neutral_camps: Vec::new(),
+        symmetry: MapSymmetry::Rotational180,
+        template: None,
+        map_size: None,
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -107,7 +160,8 @@ fn first_fighter(faction: Faction) -> UnitKind {
 }
 
 /// Give the AI its side's buildings and temper, and every spawn point an HQ,
-/// four workers and two fighters. Pictures follow by themselves
+/// four workers and two fighters. The player's workers go for the nearest food
+/// at once. Pictures follow by themselves
 /// (`spawn_unit_visuals`, `spawn_building_visuals`).
 pub fn spawn_bases(
     In(spawn_points): In<Vec<SpawnPoint>>,
@@ -117,6 +171,8 @@ pub fn spawn_bases(
     mut ai: ResMut<AiState>,
     mut resources: ResMut<PlayerResources>,
     mut spawns: ResMut<SpawnPositions>,
+    mut queue: ResMut<CommandQueue>,
+    deposits: Query<(Entity, &Position, &ResourceDeposit)>,
 ) {
     ai.difficulty = setup.difficulty;
     ai.profile = faction_personality(setup.enemy);
@@ -143,13 +199,15 @@ pub fn spawn_bases(
 
         let fighter = first_fighter(faction);
         let mut supply = 0;
+        let mut workers = Vec::new();
+        // In front of the house, where it does not hide them nor they it.
         for (dx, dy, kind) in [
-            (1, 0, sides.worker),
-            (0, 1, sides.worker),
-            (-1, 0, sides.worker),
-            (0, -1, sides.worker),
-            (1, 1, fighter),
-            (-1, 1, fighter),
+            (2, 0, sides.worker),
+            (2, 1, sides.worker),
+            (1, 2, sides.worker),
+            (0, 2, sides.worker),
+            (3, 2, fighter),
+            (2, 3, fighter),
         ] {
             let at = GridPos::new(base.x + dx, base.y + dy);
             if !map.map.is_passable(at) {
@@ -157,7 +215,7 @@ pub fn spawn_bases(
             }
             supply += 1;
             let stats = base_stats(kind);
-            commands.spawn((
+            let unit = commands.spawn((
                 Position { world: WorldPos::from_grid(at) },
                 Velocity::zero(),
                 GridCell { pos: at },
@@ -173,12 +231,140 @@ pub fn spawn_bases(
                 },
                 AttackTypeMarker { attack_type: stats.attack_type },
             ));
+            if kind == sides.worker {
+                workers.push(EntityId::from_entity(unit.id()));
+            }
+        }
+        let home = WorldPos::from_grid(base);
+        let food = deposits
+            .iter()
+            .filter(|(.., d)| d.resource_type == ResourceType::Food)
+            .min_by_key(|(_, at, _)| at.world.distance_squared(home));
+        if let Some((food, ..)) = food.filter(|_| spawn.player == LOCAL_PLAYER) {
+            queue.push(GameCommand::GatherResource {
+                unit_ids: workers,
+                deposit: EntityId::from_entity(food),
+            });
         }
         if let Some(player) = resources.players.get_mut(spawn.player as usize) {
             player.supply_cap += hq.supply_provided;
             player.supply = supply;
         }
     }
+}
+
+/// A worker of the player with nothing to do for a few seconds, as after it
+/// placed a house, goes for the nearest food.
+fn back_to_work(
+    time: Res<Time>,
+    game: Res<GameState>,
+    campaign: Res<CampaignState>,
+    idle: Query<
+        (Entity, &UnitType, &Owner, &Position),
+        (
+            Without<MoveTarget>,
+            Without<Gathering>,
+            Without<BuildOrder>,
+            Without<AttackTarget>,
+            Without<HoldPosition>,
+            Without<Dead>,
+        ),
+    >,
+    deposits: Query<(Entity, &Position, &ResourceDeposit)>,
+    mut queue: ResMut<CommandQueue>,
+    mut next_look: Local<f32>,
+    mut before: Local<Vec<Entity>>,
+) {
+    let plays = *game == GameState::Playing && campaign.phase == CampaignPhase::Inactive;
+    *next_look -= time.delta_secs();
+    if !plays || *next_look > 0.0 {
+        return;
+    }
+    *next_look = 2.0;
+    let mut now = Vec::new();
+    for (worker, unit, owner, at) in &idle {
+        if owner.player_id != LOCAL_PLAYER || !unit.kind.is_worker() {
+            continue;
+        }
+        now.push(worker);
+        let food = deposits
+            .iter()
+            .filter(|(.., d)| d.resource_type == ResourceType::Food && d.remaining > 0)
+            .min_by_key(|(_, pond, _)| pond.world.distance_squared(at.world));
+        if let Some((food, ..)) = food.filter(|_| before.contains(&worker)) {
+            queue.push(GameCommand::GatherResource {
+                unit_ids: vec![EntityId::from_entity(worker)],
+                deposit: EntityId::from_entity(food),
+            });
+        }
+    }
+    *before = now;
+}
+
+/// So many fighters are worth a walk to the other side.
+const ARMY: usize = 8;
+
+/// Say what a newcomer would do next: a barracks, room, an army, the enemy.
+fn name_the_next_step(
+    game: Res<GameState>,
+    campaign: Res<CampaignState>,
+    setup: Res<SkirmishSetup>,
+    purses: Res<PlayerResources>,
+    spawns: Res<SpawnPositions>,
+    buildings: Query<(&Building, &Owner, Has<UnderConstruction>), Without<Dead>>,
+    plans: Query<(&BuildOrder, &Owner)>,
+    units: Query<(&UnitType, &Owner), Without<Dead>>,
+    mut goal: ResMut<FreeGoal>,
+) {
+    let plays = *game == GameState::Playing && campaign.phase == CampaignPhase::Inactive;
+    let enemy = spawns.positions.iter().find(|(player, _)| *player != LOCAL_PLAYER);
+    let purse = purses.players.get(LOCAL_PLAYER as usize);
+    let (Some((_, nest)), Some(purse), true) = (enemy, purse, plays) else {
+        goal.set_if_neq(FreeGoal(None));
+        return;
+    };
+    // Some(true) when one stands, Some(false) while it rises or a worker walks there.
+    let have = |kind: BuildingKind| {
+        let mine = buildings.iter().filter(|(b, o, _)| o.player_id == LOCAL_PLAYER && b.kind == kind);
+        let planned = plans
+            .iter()
+            .any(|(plan, o)| o.player_id == LOCAL_PLAYER && plan.building_kind == kind);
+        mine.map(|(.., rises)| !rises).max().or(planned.then_some(false))
+    };
+    let room_comes = plans.iter().any(|(p, o)| {
+        o.player_id == LOCAL_PLAYER && p.building_kind == BuildingKind::LitterBox
+    }) || buildings.iter().any(|(b, o, rises)| {
+        o.player_id == LOCAL_PLAYER && b.kind == BuildingKind::LitterBox && rises
+    });
+    let army = units
+        .iter()
+        .filter(|(u, o)| o.player_id == LOCAL_PLAYER && !u.kind.is_worker())
+        .count();
+    let price = |kind: BuildingKind| building_stats(kind).food_cost;
+    let step = |text: String, hint: &str| FreeStep { text, hint: hint.into(), mark: None };
+    let next = match have(BuildingKind::CatTree) {
+        _ if army >= ARMY => FreeStep {
+            text: format!("Break {}", faction_map(setup.enemy).hq.display_name()),
+            hint: "Press V for everybody, then G, and click the arrow".into(),
+            mark: Some(WorldPos::from_grid(*nest)),
+        },
+        None if purse.food < price(BuildingKind::CatTree) => step(
+            format!("Food for a Cat Tree  {}/{}", purse.food, price(BuildingKind::CatTree)),
+            "Your workers fetch it. More workers: click The Box, press Q",
+        ),
+        None => step("Build a Cat Tree".into(), "Press B, then T, and click a free spot"),
+        Some(false) => {
+            step("More workers, more food".into(), "Click The Box, press Q")
+        }
+        Some(true) if purse.supply >= purse.supply_cap && !room_comes => {
+            step("Make room for more".into(), "Press B, then L, and click a free spot")
+        }
+        Some(true) => step(
+            format!("Raise an army  {army}/{ARMY}"),
+            "Click the Cat Tree, press Q or W",
+        ),
+    };
+    goal.set_if_neq(FreeGoal(Some(next)));
 }
 
 // ---------------------------------------------------------------------------
@@ -197,6 +383,7 @@ struct MenuRoot;
 enum MenuButton {
     Fight(usize),
     Level(usize),
+    Map(usize),
     Back,
 }
 
@@ -269,6 +456,14 @@ fn spawn_menu(mut commands: Commands, assets: Res<AssetServer>) {
                     row.spawn(small_button(MenuButton::Level(i))).with_child(label(name, 14.0, PALE));
                 }
             });
+            root.spawn(Node { column_gap: Val::Px(10.0), ..default() }).with_children(|row| {
+                for (i, file) in content::ron_names("skirmish").iter().enumerate() {
+                    if let Ok(map) = read_map(file) {
+                        row.spawn(small_button(MenuButton::Map(i)))
+                            .with_child(label(&map.name, 14.0, PALE));
+                    }
+                }
+            });
             root.spawn(small_button(MenuButton::Back)).with_child(label("BACK", 14.0, PALE));
         });
 }
@@ -305,8 +500,12 @@ fn update_menu(
     }
     for (button, interaction, mut color, mut border) in &mut buttons {
         color.0 = if *interaction == Interaction::None { PANEL } else { PANEL_HOVER };
-        if let MenuButton::Level(i) = button {
-            let chosen = LEVELS[*i].1 == setup.difficulty;
+        let chosen = match button {
+            MenuButton::Level(i) => Some(LEVELS[*i].1 == setup.difficulty),
+            MenuButton::Map(i) => Some(*i == setup.map),
+            MenuButton::Fight(_) | MenuButton::Back => None,
+        };
+        if let Some(chosen) = chosen {
             *border = BorderColor::all(if chosen { ACCENT } else { Color::NONE });
         }
     }
@@ -335,6 +534,7 @@ fn press_menu(
                 requests.set(MissionRequest::Skirmish);
             }
             MenuButton::Level(i) => setup.difficulty = LEVELS[*i].1,
+            MenuButton::Map(i) => setup.map = *i,
             MenuButton::Back => open.0 = false,
         }
     }

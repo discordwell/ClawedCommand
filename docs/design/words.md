@@ -2,126 +2,187 @@
 
 Written by `cargo run -p cc_voice --example words`; the sentences are in `crates/cc_voice/examples/words.txt`. No model is involved: the words are looked up in the tables of `crates/cc_voice/src/words/lexicon.rs`. Tiles are `x,y` on the mission's map.
 
-## act1_m1_pond_defense
+## prologue, step 5
 
-Four nuisances, two hissers, Kelpie and Patches hold three ponds.
+The moment the game first says "Tell them".
 
-Mine: Kelpie, Patches, four nuisances and two hissers. Theirs in sight: two nuisances; out of sight: 2. Places: the north-east pond, the south-east pond, the south-west pond, the ruins, the north-east woods, the north-east woods, the south-west woods, the south-west woods, the hill.
+Mine: Kelpie, six nuisances and eight hissers. Theirs in sight: one monkey; out of sight: 0. Places: the ruins, the bridge, the river, the north-east ford, the south-west ford, the south-west ruins, the north woods, the east woods, the north woods, the east woods, the west woods, the south woods, the west woods, the south woods.
 
 | You type | It becomes | Le Chat says |
 |---|---|---|
-| attack | Kelpie, Patches, four nuisances and two hissers attack-move to 11,23 | Eight of us, two of them. I like our number better. It's bigger. |
-| all attack! | Kelpie, Patches, four nuisances and two hissers attack-move to 11,23 | Everyone goes for the nearest nuisance. I'm filing a positive performance review already. |
-| kill them all | Kelpie, Patches, four nuisances and two hissers attack-move to 11,23; *everyone hunts everything* | Everything that moves and isn't us. Everyone: go. |
-| charge | Kelpie, Patches, four nuisances and two hissers attack-move to 11,23 | Everyone charges! Faster, too, because you yelled. |
-| hissers attack | two hissers attack-move to 11,23 | The hissers will discuss it with the nearest nuisance. In person. With teeth. |
-| nuisances attack the hisser | nothing | I don't see any hissers over there. I see two nuisances. |
-| attack the nearest one | Kelpie, Patches, four nuisances and two hissers attack the nuisance at 11,23 | The nearest nuisance. Yes. Everyone will have a word. |
-| kill the leader | Kelpie, Patches, four nuisances and two hissers attack the nuisance at 11,23 | Everyone: forget the rest, get whichever nuisance looks most in charge. That's almost a strategy. |
-| focus the big one | Kelpie, Patches, four nuisances and two hissers attack the nuisance at 11,23 | The nearest nuisance, they're all one size is about to have a very bad afternoon. |
-| Kelpie, attack | Kelpie attack-move to 11,23 | Kelpie against the nearest nuisance, alone. I'm sure it's fine. Sixty percent sure. |
-| everyone except Kelpie attack | Patches, four nuisances and two hissers attack-move to 11,23 | Still attacking! More, though. Everyone but Kelpie at the nearest nuisance. |
-| two nuisances go to the pond | two nuisances move to 12,26 | Two nuisances go to the south-east pond. I've informed the paws. |
-| go to the ruins | Kelpie, Patches, four nuisances and two hissers move to 25,24 | And now to the ruins! I love a tour. Everyone is walking. |
-| go to the north pond | Kelpie, Patches, four nuisances and two hissers move to 7,14 | Everyone goes to the north-east pond. The otter thinks this is a holiday. |
-| go to the middle | Kelpie, Patches, four nuisances and two hissers move to 24,24 | Walking is just slow winning. Everyone goes to the middle. |
-| go left | Kelpie, Patches, four nuisances and two hissers move to 2,38 | Yes. Everyone, left, now. Well, soon. Legs are short. |
-| go north-east | Kelpie, Patches, four nuisances and two hissers move to 5,12 | Everyone, north-east! I have a good feeling about this. I always do. |
-| come here | Kelpie, Patches, four nuisances and two hissers move to 5,24 | Everyone goes here. No questions. I asked them not to have any. |
-| hissers to the woods | two hissers move to 19,10 | The hissers go to the north-east woods. I'd come along, but I'm a server rack. |
-| Kelpie go to the pond | Kelpie move to 12,24 | Kelpie goes to the south-east pond, all alone. Very brave. Very quiet. |
-| send Patches to the ruins | Patches move to 25,24 | Patches goes to the ruins. Great choice! I'd have said yes to anything, but great choice. |
-| move the hissers back | two hissers move to 2,24 | Running away! Professionally. The hissers go back. |
-| retreat | Kelpie, Patches, four nuisances and two hissers move to 2,24 | Another retreat! We're getting really good at this one. Everyone goes back. |
-| fall back! | Kelpie, Patches, four nuisances and two hissers move to 2,24 | Everyone goes back. I call it advancing in reverse. |
-| run away | Kelpie, Patches, four nuisances and two hissers move to 2,24 | Oh good. I was getting nervous. Everyone goes back. |
-| pull the hurt ones back | one hisser move to 2,24 | One hisser goes back. Tails up, please. It looks better. |
-| hold | Kelpie, Patches, four nuisances and two hissers hold position | Holding. Everyone is furniture now. Angry furniture. |
-| hold position | Kelpie, Patches, four nuisances and two hissers hold position | Still holding. Everyone is so good at it. |
-| don't move | Kelpie, Patches, four nuisances and two hissers hold position | Everyone holds. Nobody moves. Someone sneezed, but nobody moved. |
-| stop | Kelpie, Patches, four nuisances and two hissers stop | Everyone stops. I've stopped too. In solidarity. |
-| guard the pond | Kelpie, Patches, four nuisances and two hissers attack-move to 12,23; *everyone still on the way* | Everyone guards the south-east pond. The fish have been informed. |
-| hold the pond with the hissers | two hissers attack-move to 12,23; *the hissers still on the way* | The hissers go to the south-east pond and stand there looking large. |
-| protect Kelpie | *everyone but Kelpie protects Kelpie* | Everyone else sticks to Kelpie like fur to a sofa. |
-| everyone protect Kelpie | *everyone but Kelpie protects Kelpie* | Everyone else protects Kelpie, who will pretend not to need it. |
-| follow Kelpie | *everyone but Kelpie follows Kelpie* | Wherever Kelpie is, everyone else will be. Even if it's embarrassing. |
-| follow me | *everyone but Kelpie follows Kelpie* | Everyone else goes after Kelpie like ducklings. Armed ducklings. |
-| spread out | Kelpie move to 6,24; Patches move to 7,27; one nuisance move to 5,21; one nuisance move to 9,21; one nuisance move to 3,26; one nuisance move to 4,29; one hisser move to 2,19; one hisser move to 11,26 | Elbow room for everyone. One bomb, one cat, that's the idea. |
-| regroup | Kelpie, Patches, four nuisances and two hissers move to 5,24 | Everyone huddles up. It's warmer, too. |
-| scout ahead | one nuisance move to 36,11 | One nuisance goes east to have a look. Quiet paws. |
-| send someone to scout the ruins | one hisser move to 25,24 | One hisser will be my eyes, to the ruins. Mine are mostly made up. |
-| flank left | Kelpie, Patches, four nuisances and two hissers move to 11,18; *everyone still on the way* | Everyone goes around, north-east. They'll never look there. They might. They won't. |
-| flank them from the right | Kelpie, Patches, four nuisances and two hissers move to 11,28; *everyone still on the way* | Sneaky! Everyone goes the long way round, south-west, then bites. |
-| hide in the forest | Kelpie, Patches, four nuisances and two hissers move to 19,10 | Everyone goes to the north-east woods and becomes a bush. |
-| patrol | Kelpie, Patches, four nuisances and two hissers attack-move to 5,32; *everyone on patrol* | Everyone walks up and down and looks important. |
-| hissers hold here and nuisances attack | two hissers hold position; four nuisances attack-move to 11,22 | The hissers hold and the nuisances attack the nearest nuisance. Felix would nod. Slightly. |
-| take the pond, then hold it | Kelpie, Patches, four nuisances and two hissers attack-move to 12,24; *everyone still on the way* | Everyone takes the south-east pond, then holds. |
-| go to the ruins and hold | Kelpie, Patches, four nuisances and two hissers move to 25,24; *everyone still on the way* | Everyone goes to the ruins, then holds. That's practically tactics. |
-| hissers left, nuisances right | two hissers move to 2,40; four nuisances move to 13,14 | The hissers go left and the nuisances go right. I love it when it's complicated. |
-| if anyone is hurt, pull them back | *the hurt go home* | Anyone hurt gets pulled back. They'll say they were fine. They always say that. |
-| attack when they come | *everyone waiting: when they come* | When they come, everyone attacks the nearest nuisance. I wrote it down. On a cat. |
-| when they get close, charge | *everyone waiting: when they come* | When they come, everyone attacks the nearest nuisance. I'll be watching. It's all I do. |
-| in ten seconds, attack | *everyone waiting: in 10 seconds* | Got it: in 10 seconds, everyone attacks the nearest nuisance. I'm mostly memory. |
-| hissers attack the big one while nuisances guard Kelpie | two hissers attack the nuisance at 11,23; *the nuisances protect Kelpie* | The hissers attack the nearest nuisance, they're all one size and the nuisances protect Kelpie. A plan with parts! I'm so proud. |
-| half of you go to the pond, the rest stay here | three nuisances and one hisser move to 12,22; Kelpie, Patches, one nuisance and one hisser hold position | One hisser and three nuisances go to the south-east pond and four of you hold. Look at us, coordinating. |
-| use zoomies | nuisance at 5,24 uses Zoomies; nuisance at 4,22 uses Zoomies; nuisance at 6,22 uses Zoomies; nuisance at 4,26 uses Zoomies; nuisance at 6,26 uses Zoomies | Kelpie and the nuisances: zoomies. I love when they do that! |
-| hairball them | nuisance at 5,24 uses Hairball on the nuisance at 11,23; nuisance at 4,22 uses Hairball on the nuisance at 11,23; nuisance at 6,22 uses Hairball on the nuisance at 11,23; nuisance at 4,26 uses Hairball on the nuisance at 11,23; nuisance at 6,26 uses Hairball on the nuisance at 11,23 | Hairball! Kelpie and the nuisances have been waiting for someone to ask. |
-| make group one hissers | two hissers are group 1 | The hissers: from now on, group one. Wear it with pride. |
-| select the hissers | deselect; select two hissers | The hissers. Right there. Shiny. |
-| group two | nothing | I looked for group two and found Kelpie, Patches, four nuisances and two hissers. |
-| never mind | Kelpie, Patches, four nuisances and two hissers stop | Forgotten! What was it? See, it works. |
-| what can you do | a question | Anything! Say who, what and where. Like "if anyone is hurt, pull them back", "hissers attack the nuisance" and "spread out". |
-| help | a question | Anything! Say who, what and where. Like "hurt ones pull back", "nuisances attack, hissers hold" and "fall back!". |
-| what should I do? | a question | The goal: Eliminate all Clawed raiders. I'd start with "if anyone is hurt, pull them back". |
-| how many do we have | a question | Eight: Kelpie, Patches, four nuisances and two hissers. I counted the tails. |
-| how many are they | a question | I see two nuisances. And I hear more. |
-| where are they | a question | I see two nuisances, south-east of us. Don't wave. |
+| take the ruins | Kelpie, six nuisances and eight hissers attack-move to 32,15 | Everyone goes to the ruins and argues with whoever sits there. |
+| Take the Ruins! | Kelpie, six nuisances and eight hissers attack-move to 32,15 | We want the ruins. Everyone goes there claws first. |
+| attack the ruins | Kelpie, six nuisances and eight hissers attack-move to 32,15 | The ruins: ours in a minute. Or two. I'm less good at minutes. Everyone is going. |
+| attack | Kelpie, six nuisances and eight hissers attack-move to 14,16 | 15 of us, one of them. I like our number better. It's bigger. |
+| attack the monkeys | Kelpie, six nuisances and eight hissers attack-move to 14,16 | Yes! Everyone at the nearest monkey. I'm going with claws. |
+| go to the old ruins | Kelpie, six nuisances and eight hissers move to 32,15 | Everyone goes to the ruins. I'd come along, but I'm a server rack. |
+| cross the bridge | Kelpie, six nuisances and eight hissers attack-move to 27,16 | Everyone goes over the bridge. Nobody look down. |
+| everybody at the monkeys | Kelpie, six nuisances and eight hissers attack-move to 14,16 | On it. Everyone attacks the nearest monkey. This is exciting! For me. Stressful for you. Sorry! |
+| kill the pack leader | Kelpie, six nuisances and eight hissers attack the swarmer at 14,16 | Whichever monkey looks most in charge is about to have a very bad afternoon. |
+| Kelpie stay here, cats attack | Kelpie hold position; six nuisances and eight hissers attack-move to 14,16 | Kelpie holds and everyone but Kelpie attacks the nearest monkey. Look at us, coordinating. |
+| hide in the woods | Kelpie, six nuisances and eight hissers move to 5,21 | Everyone goes to the west woods and becomes a bush. |
+| do it | Kelpie, six nuisances and eight hissers attack-move to 32,15 | Everyone goes to the arrow. Somebody put it there for us. How nice. |
+| where is the bridge? | a question | The bridge is south-east of us. |
+| what should I do? | a question | The goal: Tell them: "take the ruins". I'd start with "take the ruins". |
+
+## act1_m1_pond_defense
+
+Four nuisances, two hissers, two mousers, Kelpie and Patches hold three ponds.
+
+Mine: Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks. Theirs in sight: four swarmers; out of sight: 3. Places: the North Pond, the East Pond, Lily Pond, the ruins, the north woods, the north-east woods, the east woods, the west woods, the south woods, the west woods, the south woods.
+
+| You type | It becomes | Le Chat says |
+|---|---|---|
+| attack | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks attack-move to 13,18 | 28 of us, four of them. I like our number better. It's bigger. |
+| all attack! | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks attack-move to 13,18 | Everyone will discuss it with the nearest swarmer. In person. With teeth. |
+| kill them all | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks attack-move to 13,18; *everyone hunts everything* | Everything that moves and isn't us. Everyone: go. |
+| charge | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks attack-move to 13,18 | I support this. Everyone attacks the nearest swarmer. |
+| hissers attack | nine hissers attack-move to 13,18 | On it. The hissers attack the nearest swarmer. This is exciting! For me. Stressful for you. Sorry! |
+| nuisances attack the hisser | nothing | I don't see any hissers over there. I see four swarmers. |
+| attack the nearest one | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks attack the swarmer at 13,18 | The nearest swarmer is about to have a very bad afternoon. |
+| kill the leader | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks attack the swarmer at 13,18 | Whichever swarmer looks most in charge. Yes. Everyone will have a word. |
+| focus the big one | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks attack the swarmer at 13,18 | Everyone: forget the rest, get the nearest swarmer, they're all one size. That's almost a strategy. |
+| Kelpie, attack | Kelpie attack-move to 13,18 | Kelpie against the nearest swarmer, alone. I'm sure it's fine. Sixty percent sure. |
+| everyone except Kelpie attack | Patches, 13 nuisances, nine hissers, two mousers and two chonks attack-move to 13,18 | Still attacking! More, though. Everyone but Kelpie at the nearest swarmer. |
+| two nuisances go to the pond | two nuisances move to 13,26 | Two nuisances go to Lily Pond. I've informed the paws. |
+| go to the ruins | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks move to 36,18 | And now to the ruins! I love a tour. Everyone is walking. |
+| go to the north pond | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks move to 14,11 | Everyone goes to the North Pond. The otter thinks this is a holiday. |
+| go to the east pond | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks move to 24,19 | Walking is just slow winning. Everyone goes to the East Pond. |
+| hold lily pond | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks attack-move to 13,26; *everyone still on the way* | Everyone guards Lily Pond. The fish have been informed. |
+| half of you to the east pond, the rest to lily pond | seven nuisances, five hissers and two mousers move to 24,18; Kelpie, Patches, four hissers, two chonks and six nuisances move to 13,26 | 14 of you go to the East Pond and 14 of you go to Lily Pond. I love it when it's complicated. |
+| kelpie holds here, everyone else goes to the east pond, then hold it | Kelpie hold position; Patches, 13 nuisances, nine hissers, two mousers and two chonks move to 24,19; *everyone but Kelpie still on the way* | Kelpie holds, everyone but Kelpie goes to the East Pond, then holds. |
+| two hissers go to the north pond and hold it | two hissers move to 13,10; *two hissers still on the way* | Two hissers go to the North Pond, then hold. Look at us, coordinating. |
+| mousers scout the east pond | two mousers move to 24,18 | The mousers go to the East Pond to have a look. Quiet paws. |
+| go to the middle | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks move to 22,19 | Everyone goes to the middle. Great choice! I'd have said yes to anything, but great choice. |
+| go left | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks move to 2,32 | Everyone, left! I have a good feeling about this. I always do. |
+| go north-east | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks move to 6,7 | Everyone goes north-east. No questions. I asked them not to have any. |
+| come here | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks move to 8,19 | Everyone comes here. I'd come along, but I'm a server rack. |
+| hissers to the woods | nine hissers move to 5,27 | Yes. The hissers, to the west woods, now. Well, soon. Legs are short. |
+| Kelpie go to the pond | Kelpie move to 13,26 | Kelpie goes to Lily Pond, all alone. Very brave. Very quiet. |
+| send Patches to the ruins | Patches move to 36,18 | Patches goes to the ruins. Great choice! I'd have said yes to anything, but great choice. |
+| move the hissers back | nine hissers move to 2,19 | The hissers go back. Tails up, please. It looks better. |
+| retreat | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks move to 2,19 | Another retreat! We're getting really good at this one. Everyone goes back. |
+| fall back! | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks move to 2,19 | Everyone retreats. They'll think it's a trick. Is it a trick? |
+| run away | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks move to 2,19 | Everyone goes back. We weren't losing. We were finished. |
+| pull the hurt ones back | one hisser move to 2,19 | One hisser goes back. I call it advancing in reverse. |
+| hold | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks hold position | Holding. Everyone is furniture now. Angry furniture. |
+| hold position | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks hold position | Still holding. Everyone is so good at it. |
+| don't move | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks hold position | Everyone holds right here. If we fits, we sits. |
+| stop | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks stop | Everyone stops. Did we forget something? |
+| guard the pond | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks attack-move to 13,26; *everyone still on the way* | Everyone guards Lily Pond. Nobody gets past. Almost nobody. Nobody. |
+| hold the pond with the hissers | nine hissers attack-move to 13,26; *the hissers still on the way* | Lily Pond is now the safest place I know. The hissers go there and stay. |
+| protect Kelpie | five hissers and seven nuisances move to 9,20; *everyone but Kelpie protects Kelpie* | Everyone else protects Kelpie, who will pretend not to need it. |
+| everyone protect Kelpie | five hissers and seven nuisances move to 9,20; *everyone but Kelpie protects Kelpie* | Nobody touches Kelpie. Everyone else is on it. |
+| follow Kelpie | five hissers and seven nuisances move to 9,20; *everyone but Kelpie follows Kelpie* | Wherever Kelpie is, everyone else will be. Even if it's embarrassing. |
+| follow me | five hissers and seven nuisances move to 9,20; *everyone but Kelpie follows Kelpie* | Everyone else goes after Kelpie like ducklings. Armed ducklings. |
+| spread out | Kelpie move to 7,19; Patches move to 8,22; one nuisance move to 6,16; one nuisance move to 10,16; one nuisance move to 4,21; one nuisance move to 12,21; one hisser move to 2,18; one hisser move to 5,24; one mouser move to 14,17; one mouser move to 13,25; one hisser move to 3,14; one hisser move to 8,26; one hisser move to 9,13; one hisser move to 6,29; one chonk move to 5,10; one chonk move to 8,9; one nuisance move to 13,12; one nuisance move to 11,28; one nuisance move to 2,30; one nuisance move to 2,8; one nuisance move to 16,20; one nuisance move to 8,31; one nuisance move to 6,6; one hisser move to 17,25; one nuisance move to 16,14; one nuisance move to 13,9; one hisser move to 19,18; one hisser move to 17,11 | Everyone spreads out. It looks like more of us now. |
+| regroup | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks move to 8,19 | All in one pile. Everyone goes to Kelpie. |
+| scout ahead | one mouser move to 24,5 | Scouting! One mouser goes east. Coming back is part of the job. I should have said that first. |
+| send someone to scout the ruins | one mouser move to 36,18 | One mouser goes to the ruins to have a look. Quiet paws. |
+| flank left | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks move to 13,13; *everyone still on the way* | Sneaky! Everyone goes the long way round, north-east, then bites. |
+| flank them from the right | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks move to 13,23; *everyone still on the way* | Everyone goes around, south-west. They'll never look there. They might. They won't. |
+| hide in the forest | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks move to 6,27 | Everyone goes to the west woods and becomes a bush. |
+| patrol | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks attack-move to 6,27; *everyone on patrol* | Everyone walks up and down and looks important. |
+| hissers hold here and nuisances attack | nine hissers hold position; 13 nuisances attack-move to 13,18 | The hissers hold and the nuisances attack the nearest swarmer. |
+| take the pond, then hold it | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks attack-move to 13,26; *everyone still on the way* | Everyone takes Lily Pond, then holds. I got all of that. I think. Yes. |
+| go to the ruins and hold | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks move to 36,18; *everyone still on the way* | Everyone goes to the ruins, then holds. That's practically tactics. |
+| hissers left, nuisances right | nine hissers move to 2,33; 13 nuisances move to 14,10 | The hissers go left and the nuisances go right. I love it when it's complicated. |
+| if anyone is hurt, pull them back | *the hurt go home* | Whoever limps goes home. I never sleep, so I'll watch. |
+| attack when they come | *everyone waiting: when they come* | Got it: when they come, everyone attacks the nearest swarmer. I'm mostly memory. |
+| when they get close, charge | *everyone waiting: when they come* | When they come, everyone attacks the nearest swarmer. I'll be watching. It's all I do. |
+| in ten seconds, attack | *everyone waiting: in 10 seconds* | In 10 seconds, everyone attacks the nearest swarmer. I wrote it down. On a cat. |
+| hissers attack the big one while nuisances guard Kelpie | nine hissers attack the swarmer at 13,18; seven nuisances move to 7,18; *the nuisances protect Kelpie* | The hissers attack the nearest swarmer, they're all one size and the nuisances protect Kelpie. Look at us, coordinating. |
+| half of you go to the pond, the rest stay here | seven nuisances, five hissers and two mousers move to 13,10; Kelpie, Patches, six nuisances, four hissers and two chonks hold position | 14 of you go to the North Pond and 14 of you hold. A plan with parts! I'm so proud. |
+| use zoomies | nuisance at 8,19 uses Zoomies; nuisance at 7,17 uses Zoomies; nuisance at 9,17 uses Zoomies; nuisance at 7,21 uses Zoomies; nuisance at 9,21 uses Zoomies; nuisance at 5,18 uses Zoomies; nuisance at 5,19 uses Zoomies; nuisance at 5,20 uses Zoomies; nuisance at 5,18 uses Zoomies; nuisance at 5,19 uses Zoomies; nuisance at 5,20 uses Zoomies; nuisance at 5,17 uses Zoomies; nuisance at 5,18 uses Zoomies; nuisance at 5,20 uses Zoomies | Zoomies! Kelpie and the nuisances have been waiting for someone to ask. |
+| hairball them | nuisance at 8,19 uses Hairball on the swarmer at 13,18; nuisance at 7,17 uses Hairball on the swarmer at 13,18; nuisance at 9,17 uses Hairball on the swarmer at 13,18; nuisance at 7,21 uses Hairball on the swarmer at 13,18; nuisance at 9,21 uses Hairball on the swarmer at 13,18; nuisance at 5,18 uses Hairball on the swarmer at 13,18; nuisance at 5,19 uses Hairball on the swarmer at 13,18; nuisance at 5,20 uses Hairball on the swarmer at 13,18; nuisance at 5,18 uses Hairball on the swarmer at 13,18; nuisance at 5,19 uses Hairball on the swarmer at 13,18; nuisance at 5,20 uses Hairball on the swarmer at 13,18; nuisance at 5,17 uses Hairball on the swarmer at 13,18; nuisance at 5,18 uses Hairball on the swarmer at 13,18; nuisance at 5,20 uses Hairball on the swarmer at 13,18 | Kelpie and the nuisances: hairball. I love when they do that! |
+| make group one hissers | nine hissers are group 1 | The hissers: from now on, group one. Wear it with pride. |
+| select the hissers | deselect; select nine hissers | The hissers. Right there. Shiny. |
+| group two | nothing | No group two here. I checked twice. We have Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks. |
+| never mind | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks stop | Forgotten! What was it? See, it works. |
+| what can you do | a question | Anything! Say who, what and where. Like "go to the north pond", "if anyone is hurt, pull them back" and "everyone attack!". |
+| help | a question | Anything! Say who, what and where. Like "go to the north pond", "hurt ones pull back" and "kill the big one". |
+| what should I do? | a question | The goal: Go to the North Pond. I'd start with "go to the north pond". |
+| how many do we have | a question | 28: Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks. I counted the tails. |
+| how many are they | a question | I see four swarmers. And I hear more. |
+| where are they | a question | I see four swarmers, south-east of us. Don't wave. |
 | where is Kelpie? | a question | Kelpie is right in front of you. Wave! |
 | how is Kelpie doing? | a question | Kelpie is fine. Annoyingly fine. |
 | what is a hisser? | a question | A hisser: fights from afar. Keep something fat in front of it. |
 | who are you | a question | Le Chat. Half assistant, half rack, all yes. |
-| hello | talk | Present! So are the cats. Mostly. |
-| thanks | talk | Any time. Literally. I don't sleep. |
+| hello | talk | Hi! I'm on the good microphone today. What's the plan? |
+| thanks | talk | No, thank YOU. I needed that. |
 | good job | talk | The cats did some of it too. |
 | lol | talk | I have more. They're all about otters. |
-| can you please tell the hissers to attack the nearest enemy | two hissers attack the nuisance at 11,23 | I put the nearest nuisance on the list. It's a short list. The hissers are going. |
-| ok now everybody run to the pond please | Kelpie, Patches, four nuisances and two hissers move to 12,24 | Everyone goes to the south-east pond. The otter thinks this is a holiday. |
-| i want the nuisances to go to the forest | four nuisances move to 19,10 | And now to the north-east woods! I love a tour. The nuisances are walking. |
-| atack the hiser | Kelpie, Patches, four nuisances and two hissers attack-move to 11,23 | Everyone goes for the nearest nuisance. I'm filing a positive performance review already. |
-| nuisnces go to teh pond | four nuisances move to 7,14 | The nuisances go to the north-east pond. Nobody has to get wet. I promised. |
-| the zebras attack | nothing | "zebras"? I asked around. Nobody knew. Try "army attack". |
-| attack the zebras | nothing | "zebras" is a new one for me. Try "army attack". |
+| can you please tell the hissers to attack the nearest enemy | nine hissers attack the swarmer at 13,18 | The hissers: forget the rest, get the nearest swarmer. That's almost a strategy. |
+| ok now everybody run to the pond please | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks move to 13,26 | Everyone goes to Lily Pond. Nobody has to get wet. I promised. |
+| i want the nuisances to go to the forest | 13 nuisances move to 6,10 | And now to the north woods! I love a tour. The nuisances are walking. |
+| atack the hiser | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks attack-move to 13,18 | Everyone goes for the nearest swarmer. I'm filing a positive performance review already. |
+| nuisnces go to teh pond | 13 nuisances move to 13,10 | The nuisances go to the North Pond. The otter thinks this is a holiday. |
+| the zebras attack | nothing | I'd say yes to "zebras" if I knew what it was. Try "army attack". |
+| attack the zebras | nothing | "zebras"? I asked around. Nobody knew. Try "army attack". |
 | build a cat tree | nothing | Nobody here works. They're fighters. Or cats. |
-| train a hisser | nothing | Nowhere to train a hisser. What you see is what we have: Kelpie, Patches, four nuisances and two hissers. |
+| train a hisser | nothing | Nowhere to train a hisser. What you see is what we have: Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks. |
 | gather food | nothing | We'd need workers for that. We have attitude. |
-| make me a sandwich | talk | Everyone heard the word "treat". Nobody is listening to orders now. |
+| make me a sandwich | talk | No treats in the budget. I asked. Twice. |
 | world domination | talk | I can help with world domination! Let's start with this map. |
-| chonks attack | nothing | Chonks? Not today. There's Kelpie, Patches, four nuisances and two hissers, though! |
+| chonks attack | two chonks attack-move to 13,18 | Four of them, two of us. It's bold! It might get everyone killed, but it also might not. |
 
-## act1_m3_counter_raid
+## act1_m2_dead_drop
 
-Felix has sent chonks along; a river with a bridge lies ahead.
+Sneaking through the trees with Patches and the mousers.
 
-Mine: Kelpie, Patches, Felix, six nuisances, three hissers and two chonks. Theirs in sight: four nuisances and one hisser; out of sight: 5. Places: the river, the bridge, the north-east ruins, the south-west ruins, the north-east woods, the north woods, the north-west woods, the south-east woods, the south-east woods, the south woods, the south woods, the south-west woods, the north-east hill, the south hill, the south-west hill.
+Mine: Kelpie, Patches, three mousers, four hissers and two chonks. Theirs in sight: one swarmer; out of sight: 1. Places: the clearing, the ridge, the stream, the trail, the post, the north ruins, the east ruins, the west ruins, the south ruins, the north woods, the north-east woods, the east woods, the south-east woods, the west woods, the south woods, the west woods.
 
 | You type | It becomes | Le Chat says |
 |---|---|---|
-| chonks attack | two chonks attack-move to 11,32 | Five of them, two of us. It's bold! It might get everyone killed, but it also might not. |
-| chonks in front, hissers behind them | nothing | There's nobody here to tell. Just me. |
-| cross the river | Kelpie, Patches, Felix, six nuisances, three hissers and two chonks attack-move to 28,32 | Across the bridge! Everyone goes and pretends the water isn't there. |
-| go over the bridge | Kelpie, Patches, Felix, six nuisances, three hissers and two chonks attack-move to 28,32 | Everyone goes over the bridge. Nobody look down. |
-| hold the bridge | Kelpie, Patches, Felix, six nuisances, three hissers and two chonks attack-move to 21,32; *everyone still on the way* | Everyone guards the bridge. The fish have been informed. |
-| chonks hold the bridge, everyone else attack | two chonks attack-move to 21,32; Kelpie, Patches, Felix, six nuisances and three hissers attack-move to 11,32; *the chonks still on the way* | The chonks guard the bridge and twelve of you attack the nearest nuisance. Look at us, coordinating. |
-| send the chonks to the bridge and the hissers to the woods | two chonks move to 21,31; three hissers move to 5,26 | The chonks go to the bridge and the hissers go to the north woods. I love it when it's complicated. |
-| Felix, attack | Felix attack-move to 11,36 | Felix against the nearest hisser, alone. I'm sure it's fine. Sixty percent sure. |
-| protect Felix with the hissers | three hissers move to 5,48; *the hissers protect Felix* | Nobody touches Felix. The hissers are on it. |
-| use the chonks to block the bridge | two chonks attack-move to 21,32; *the chonks still on the way* | The chonks guard the bridge. Nobody gets past. Almost nobody. Nobody. |
-| chonks loaf | chonk at 4,31 uses LoafMode; chonk at 6,33 uses LoafMode | The chonks: loaf mode. I love when they do that! |
-| two chonks attack, the others hold | two chonks attack-move to 11,33; Kelpie, Patches, Felix, six nuisances and three hissers hold position | The chonks attack the nearest nuisance and twelve of you hold. A plan with parts! I'm so proud. |
-| three of the nuisances follow Patches | *three nuisances follow Patches* | Three nuisances follow Patches. Closely. Maybe too closely. |
-| attack their base | Kelpie, Patches, Felix, six nuisances, three hissers and two chonks attack-move to 11,36 | Everyone goes to their camp and argues with whoever sits there. |
+| follow the trail | Kelpie, Patches, three mousers, four hissers and two chonks move to 13,32 | Everyone goes to the trail. I've informed the paws. |
+| cross the clearing | Kelpie, Patches, three mousers, four hissers and two chonks move to 29,24 | Everyone goes to the clearing. Great choice! I'd have said yes to anything, but great choice. |
+| climb the ridge | Kelpie, Patches, three mousers, four hissers and two chonks move to 36,11 | And now to the ridge! I love a tour. Everyone is walking. |
+| hide | Kelpie, Patches, three mousers, four hissers and two chonks move to 8,14 | Everyone goes to the north woods and becomes a bush. |
+| run home | Kelpie, Patches, three mousers, four hissers and two chonks move to 8,10 | Walking is just slow winning. Everyone goes to the stream. |
+| kill the sentry | Kelpie, Patches, three mousers, four hissers and two chonks attack-move to 9,29 | Eleven of us, one of them. I like our number better. It's bigger. |
+
+## act1_m3_counter_raid
+
+An army against a camp: a bridge, two tunnels, a canyon.
+
+Mine: Kelpie, Patches, four chonks, six nuisances, four hissers and one mech. Theirs in sight: three swarmers; out of sight: 3. Places: the bridge, the first tunnel, the second tunnel, the canyon, their camp, the north-east river, the south-west river, the east ruins, the north ruins, the east ruins, the south-west ruins, the west ruins, the south ruins, the east woods, the north woods, the west woods, the south woods.
+
+| You type | It becomes | Le Chat says |
+|---|---|---|
+| take the bridge | Kelpie, Patches, four chonks, six nuisances, four hissers and one mech attack-move to 18,20 | We want the bridge. Everyone goes there claws first. |
+| smash the first tunnel | Kelpie, Patches, four chonks, six nuisances, four hissers and one mech attack the Mousehole | Everyone goes to the first tunnel and argues with whoever sits there. |
+| destroy the second tunnel | Kelpie, Patches, four chonks, six nuisances, four hissers and one mech attack the Mousehole | The second tunnel: ours in a minute. Or two. I'm less good at minutes. Everyone is going. |
+| clear the camp | Kelpie, Patches, four chonks, six nuisances, four hissers and one mech attack-move to 43,20 | Everyone takes their camp. It was practically ours already. |
+| chonks attack | four chonks attack-move to 14,19 | The chonks charge! Faster, too, because you yelled. |
+| chonks in front, hissers behind them | four chonks attack-move to 14,19; *the hissers follow the chonks* | The chonks go forward and the hissers follow the chonks. |
+| cross the river | Kelpie, Patches, four chonks, six nuisances, four hissers and one mech attack-move to 18,23 | Everyone goes over the bridge. Nobody look down. |
+| go over the bridge | Kelpie, Patches, four chonks, six nuisances, four hissers and one mech attack-move to 18,23 | Across the bridge! Everyone goes and pretends the water isn't there. |
+| hold the bridge | Kelpie, Patches, four chonks, six nuisances, four hissers and one mech attack-move to 16,20; *everyone still on the way* | The bridge is now the safest place I know. Everyone goes there and stays. |
+| chonks hold the bridge, everyone else attack | four chonks attack-move to 16,20; Kelpie, Patches, six nuisances, four hissers and one mech attack-move to 14,19; *the chonks still on the way* | The chonks guard the bridge and 13 of you attack the nearest swarmer. That's practically tactics. |
+| send the chonks to the bridge and the hissers to the woods | four chonks move to 18,20; four hissers move to 6,13 | The chonks go to the bridge and the hissers go to the north woods. I love it when it's complicated. |
+| protect Patches with the hissers | one hisser move to 6,20; *the hissers protect Patches* | The hissers stick to Patches like fur to a sofa. |
+| use the chonks to block the bridge | four chonks attack-move to 16,20; *the chonks still on the way* | The chonks go to the bridge and stand there looking large. |
+| chonks loaf | chonk at 10,19 uses LoafMode; chonk at 10,22 uses LoafMode; chonk at 4,18 uses LoafMode; chonk at 4,22 uses LoafMode | Loaf mode! The chonks have been waiting for someone to ask. |
+| two chonks attack, the others hold | two chonks attack-move to 14,19; Kelpie, Patches, six nuisances, four hissers, one mech and two chonks hold position | Two chonks attack the nearest swarmer and 15 of you hold. Felix would nod. Slightly. |
+| three of the nuisances follow Patches | three nuisances move to 7,21; *three nuisances follow Patches* | Three nuisances follow Patches. Closely. Maybe too closely. |
+| attack their base | Kelpie, Patches, four chonks, six nuisances, four hissers and one mech attack the Mousehole | Everyone goes to their base and argues with whoever sits there. |
 | where is the bridge | a question | The bridge is south-east of us. |
 | what is a chonk | a question | A chonk: big, slow and proud. Goes in front. |
+
+## act1_m4_envoy
+
+To the mountain, by the highway or through the hills.
+
+Mine: Kelpie, Patches, two chonks, five nuisances, eight hissers, one mouser and four ironhides. Theirs in sight: three swarmers; out of sight: 3. Places: the highway, the hills, the pass, the pillar, the stream, the north ruins, the north-east ruins, the east ruins, the west ruins, the south-west ruins, the south ruins, the north woods, the south-east woods, the south-east woods, the west woods, the south-west woods, the south woods.
+
+| You type | It becomes | Le Chat says |
+|---|---|---|
+| follow the highway | Kelpie, Patches, two chonks, five nuisances, eight hissers, one mouser and four ironhides move to 26,13 | Yes. Everyone, to the highway, now. Well, soon. Legs are short. |
+| go through the hills | Kelpie, Patches, two chonks, five nuisances, eight hissers, one mouser and four ironhides move to 27,30 | Everyone goes to the hills. I'd come along, but I'm a server rack. |
+| run to the pass | Kelpie, Patches, two chonks, five nuisances, eight hissers, one mouser and four ironhides move to 44,20 | And now to the pass! I love a tour. Everyone is walking. |
+| bring Kelpie to the pillar | Kelpie move to 60,20 | Kelpie goes to the pillar, all alone. Very brave. Very quiet. |
+| chonk goes first | nothing | I'd say yes to "first" if I knew what it was. Try "chonks go to the highway". |
 
 ## skirmish
 
@@ -149,7 +210,7 @@ Mine: four pawdlers, two nuisances, two hissers and two chonks. Theirs in sight:
 | train a mech commander | nothing | Nobody here trains a mech. I can get you pawdlers, nuisances and hissers. |
 | research claws | research SharperClaws | Sharper claws, being invented right now. Nobody touch the lab. |
 | upgrade armor | research ThickerFur | Science! Thicker fur. I'll take the credit. |
-| attack their base | two nuisances, two hissers and two chonks attack-move to 84,84 | Their base: ours in a minute. Or two. I'm less good at minutes. Everyone is going. |
+| attack their base | two nuisances, two hissers and two chonks attack the The Burrow | Their base: ours in a minute. Or two. I'm less good at minutes. Everyone is going. |
 | guard our base | two nuisances, two hissers and two chonks attack-move to 12,12; *everyone still on the way* | Home is now the safest place I know. Everyone goes there and stays. |
 | come home | two nuisances, two hissers and two chonks move to 12,12 | Everyone retreats. They'll think it's a trick. Is it a trick? |
 | go home | two nuisances, two hissers and two chonks move to 12,12 | Everyone goes home. We weren't losing. We were finished. |
@@ -175,7 +236,7 @@ Mine: four nibblets, two swarmers, two gnawers and two plaguetails. Theirs in si
 | train two swarmers | Nesting Box trains a Swarmer; Nesting Box trains a Swarmer | Training two swarmers. I'm very encouraging. |
 | gather food | four nibblets gather at 15,13 | The nibblets fetch food. World domination runs on this. |
 | nibblets gather food | four nibblets gather at 15,13 | Food! The nibblets are on it. Working animals. A rare sight. |
-| mice, attack the enemy base | four nibblets, two swarmers, two gnawers and two plaguetails attack-move to 84,84 | Everyone goes to their base and argues with whoever sits there. |
+| mice, attack the enemy base | four nibblets, two swarmers, two gnawers and two plaguetails attack the The Burrow | Everyone goes to their base and argues with whoever sits there. |
 | research speed | research QuickPaws | Science! Quick paws. I'll take the credit. |
 
 ## skirmish of crows
@@ -195,25 +256,25 @@ Mine: four scroungers, two sentinels, two rookclaws and two magpikes. Theirs in 
 
 The careful path: a word that may be a misheard name stops the order.
 
-Mine: Kelpie, Patches, four nuisances and two hissers. Theirs in sight: two nuisances; out of sight: 2. Places: the north-east pond, the south-east pond, the south-west pond, the ruins, the north-east woods, the north-east woods, the south-west woods, the south-west woods, the hill.
+Mine: Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks. Theirs in sight: four swarmers; out of sight: 3. Places: the North Pond, the East Pond, Lily Pond, the ruins, the north woods, the north-east woods, the east woods, the west woods, the south woods, the west woods, the south woods.
 
 | You say | It becomes | Le Chat says |
 |---|---|---|
-| hissers attack | two hissers attack-move to 11,23 | Attack! I like this one. The hissers are on the nearest nuisance. |
-| Hissers, attack! | two hissers attack-move to 11,23 | The hissers would like a word with the nearest nuisance. The word is "hiss". |
-| hisers attack | two hissers attack-move to 11,23 | Still attacking! More, though. The hissers at the nearest nuisance. |
+| hissers attack | nine hissers attack-move to 13,18 | Nine of us, four of them. I like our number better. It's bigger. |
+| Hissers, attack! | nine hissers attack-move to 13,18 | Yes! The hissers at the nearest swarmer. I'm going with claws. |
+| hisers attack | nine hissers attack-move to 13,18 | Still attacking! More, though. The hissers at the nearest swarmer. |
 | this is attack | nothing | That went over my head. I don't have a head. Try "all attack". |
 | now let's move east | nothing | The cats looked at me. I looked at the cats. Try "move east". |
 | hold, let's gather | nothing | Nobody here works. They're fighters. Or cats. |
 | toddlers attack | nothing | I know a lot of words. Not "toddlers". Try "hissers attack". |
-| hissers go to the pond | two hissers move to 12,24 | Walking is just slow winning. The hissers go to the south-east pond. |
-| Kelpie, go to the ruins | Kelpie move to 25,24 | And now to the ruins! I love a tour. Kelpie is walking. |
+| hissers go to the pond | nine hissers move to 13,26 | The hissers go to Lily Pond. No questions. I asked them not to have any. |
+| Kelpie, go to the ruins | Kelpie move to 36,18 | And now to the ruins! I love a tour. Kelpie is walking. |
 | two attack | nothing | Beautiful sentence. Lost on me. Try "all attack". |
-| everyone except the hissers attack | Kelpie, Patches and four nuisances attack-move to 11,23 | On it. Six of you attack the nearest nuisance. This is exciting! For me. Stressful for you. Sorry! |
+| everyone except the hissers attack | Kelpie, Patches, 13 nuisances, two mousers and two chonks attack-move to 13,18 | 19 of you go for the nearest swarmer. I'm filing a positive performance review already. |
 | select all hisons | nothing | "hisons" is a new one for me. Try "select all hissers". |
 | the attack | nothing | I like the sound of it. No idea what it means. Try "all attack". |
-| hissers hold here and nuisances attack | two hissers hold position; four nuisances attack-move to 11,22 | The hissers hold and the nuisances attack the nearest nuisance. A plan with parts! I'm so proud. |
-| protect Kelpie | *everyone but Kelpie protects Kelpie* | Everyone else sticks to Kelpie like fur to a sofa. |
-| retreat | Kelpie, Patches, four nuisances and two hissers move to 2,24 | Running away! Professionally. Everyone goes back. |
+| hissers hold here and nuisances attack | nine hissers hold position; 13 nuisances attack-move to 13,18 | The hissers hold and the nuisances attack the nearest swarmer. A plan with parts! I'm so proud. |
+| protect Kelpie | five hissers and seven nuisances move to 9,20; *everyone but Kelpie protects Kelpie* | Everyone else sticks to Kelpie like fur to a sofa. |
+| retreat | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks move to 2,19 | Oh good. I was getting nervous. Everyone goes back. |
 
-160 sentences, 142 of them understood and done or answered.
+194 sentences, 177 of them understood and done or answered.

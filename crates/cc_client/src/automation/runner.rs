@@ -16,7 +16,6 @@ use bevy::window::PrimaryWindow;
 
 use cc_core::components::{Dead, HeroIdentity, Owner, Position};
 use cc_core::coords::{GridPos, WorldPos};
-use cc_core::math::Fixed;
 use cc_sim::resources::MapResource;
 
 use super::EXIT_HUNG;
@@ -746,12 +745,8 @@ fn walk_waypoint(world: &mut World, from: GridPos, target: GridPos) -> Result<(G
         (window.width(), window.height())
     };
     let inside = |p: Vec2| p.x > w * 0.15 && p.x < w * 0.85 && p.y > h * 0.18 && p.y < h * 0.78;
-    let center = |t: GridPos| WorldPos {
-        x: Fixed::from_num(t.x as f32 + 0.5),
-        y: Fixed::from_num(t.y as f32 + 0.5),
-    };
     for tile in path.iter().rev() {
-        if let Ok(pos) = world_to_viewport(world, center(*tile))
+        if let Ok(pos) = world_to_viewport(world, WorldPos::from_grid(*tile))
             && inside(pos)
         {
             return Ok((*tile, pos));
@@ -765,11 +760,8 @@ fn resolve_target(world: &mut World, target: &Target) -> Result<Vec2, String> {
     let pos = match target {
         Target::Screen(x, y) => Vec2::new(*x, *y),
         Target::Grid(x, y) => {
-            let center = WorldPos {
-                x: Fixed::from_num(*x as f32 + 0.5),
-                y: Fixed::from_num(*y as f32 + 0.5),
-            };
-            world_to_viewport(world, center)?
+            // Tiles are drawn around their whole-numbered point.
+            world_to_viewport(world, WorldPos::from_grid(GridPos::new(*x, *y)))?
         }
         Target::Hero(id) => {
             let mut heroes = world

@@ -130,7 +130,7 @@ pub fn snapshot(world: &mut World) -> Value {
         Has<Selected>,
         (Has<AttackTarget>, Has<AttackMoveTarget>, Has<MoveTarget>, Has<HoldPosition>),
         (Has<Unproven>, Has<Proven>, Has<Downed>),
-    ), Without<Dead>>();
+    ), (Without<Dead>, Without<cc_core::components::Backdrop>)>();
     let found: Vec<_> = unit_q
         .iter(world)
         .map(|(e, pos, owner, kind, hp, hero, selected, order, (unproven, proven, down))| {

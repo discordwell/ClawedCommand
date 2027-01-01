@@ -31,6 +31,8 @@ go to the north pond
 go to the east pond
 hold lily pond
 half of you to the east pond, the rest to lily pond
+kelpie holds here, everyone else goes to the east pond, then hold it
+two hissers go to the north pond and hold it
 mousers scout the east pond
 go to the middle
 go left

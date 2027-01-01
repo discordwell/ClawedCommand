@@ -198,8 +198,10 @@ pub fn come_along(
         *hands_off = HANDS_OFF_SECS;
         *last = here;
     }
-    let playing = campaign.phase == CampaignPhase::InMission && campaign.current_mission.is_some();
-    if !playing || explore.is_scene || explore.camera_target.is_some() || *hands_off > 0.0 {
+    let mission = campaign.phase == CampaignPhase::InMission && campaign.current_mission.is_some();
+    // A skirmish has a mark once it is time to march.
+    let marches = campaign.phase == CampaignPhase::Inactive && goal.mark.is_some();
+    if !(mission || marches) || explore.is_scene || explore.camera_target.is_some() || *hands_off > 0.0 {
         return;
     }
     let mine = || army.iter().filter(|(_, owner, _)| owner.player_id == LOCAL_PLAYER);

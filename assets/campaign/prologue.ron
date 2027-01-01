@@ -20,8 +20,8 @@
             "###.TTTT............-~~~~~-TTTTT.....TTTTTTT.###",
             "##..................-~~~~~-.TTT......TTTTTTT.###",
             "##.................-~~~~~-...........TTTTTT..###",
-            "###..........RR....-~~~~~-.............TTT....##",
-            "##...........R.R...-~~~~~-....RR.RR..........###",
+            "###................-~~~~~-.............TTT....##",
+            "##.................-~~~~~-....RR.RR..........###",
             "##.....,,,,........-------....R...R...........##",
             "###..,,,,,,,.......-------.....R.R.R..........##",
             "###.,,,,,,,,,.....-------.......==============##",
@@ -46,7 +46,6 @@
     places: [
         (name: "the ruins", also: ["ruins", "old ruins", "monkey camp", "monkey nest"], at: (x: 32, y: 15)),
         (name: "the bridge", also: ["bridge", "ford", "crossing"], at: (x: 22, y: 16)),
-        (name: "the west ruins", also: ["old wall", "our ruins"], at: (x: 14, y: 12)),
     ],
     player_setup: (
         heroes: [
@@ -205,6 +204,17 @@
             ],
             ai_behavior: AttackMove((x: 32, y: 15)),
         ),
+        // When few are left.
+        (
+            wave_id: "rescue",
+            trigger: OnTrigger("rescue"),
+            units: [
+                (kind: Nuisance, position: (x: 26, y: 13), player_id: 0),
+                (kind: Nuisance, position: (x: 26, y: 15), player_id: 0),
+                (kind: Hisser, position: (x: 26, y: 17), player_id: 0),
+            ],
+            ai_behavior: AttackMove((x: 32, y: 15)),
+        ),
         // The Pack Leader, and those who follow him.
         (
             wave_id: "leader",
@@ -329,6 +339,16 @@
             ],
             once: true,
         ),
+        // Nobody has to start over because a few cats fell.
+        (
+            id: "rescue",
+            condition: All([AfterTrigger(id: "flank", ticks: 60), UnitsAlive(player: 0, op: Lt, value: 5)]),
+            actions: [
+                SpawnWave("rescue"),
+                ShowDialogue([22]),
+            ],
+            once: true,
+        ),
         (
             id: "two_more",
             condition: WaveEliminated("flank"),
@@ -344,7 +364,7 @@
                 SpawnWave("leader"),
                 SpawnWave("pack"),
                 PanCamera((x: 42, y: 15)),
-                Scene([22, 23]),
+                Scene([23, 24]),
             ],
             once: true,
         ),
@@ -352,7 +372,7 @@
             id: "digital_artists",
             condition: AfterTrigger(id: "leader", ticks: 90),
             actions: [
-                ShowDialogue([24, 25, 26]),
+                ShowDialogue([25, 26, 27]),
             ],
             once: true,
         ),
@@ -361,7 +381,7 @@
             condition: WaveEliminated("leader"),
             actions: [
                 SendWave(wave: "pack", to: (x: 45, y: 15), how: Leave),
-                ShowDialogue([27, 28, 29, 30, 31]),
+                ShowDialogue([28, 29, 30, 31, 32]),
             ],
             once: true,
         ),
@@ -398,14 +418,16 @@
         // 20: from the south
         (speaker: "Claudeus Maximus", text: "Seven hostiles, south-southeast, armed with improvised bludgeons. Confidence: high.", voice_style: AiVoice),
         (speaker: "Kelpie", text: "I don't know how I know that. But they're coming.", voice_style: Normal),
-        // 22: the big one
+        // 22: a few more
+        (speaker: "Le Chat", text: "That looks bad from here. I woke some more. They are not happy about it.", voice_style: AiVoice),
+        // 23: the big one
         (speaker: "Le Chat", text: "Uh oh. The big one. That's the Pack Leader. Two more cats are awake. They're coming.", voice_style: AiVoice),
         (speaker: "Deepseek", text: "...patience.", voice_style: Whisper),
-        // 24: digital artists
+        // 25: digital artists
         (speaker: "Grok", text: "The Monkeys were human once. Digital artists. They sold pictures of other monkeys for millions.", voice_style: AiVoice),
         (speaker: "Kelpie", text: "Is this really the time?", voice_style: Normal),
         (speaker: "Grok", text: "Every time is the time.", voice_style: AiVoice),
-        // 27: the chip
+        // 28: the chip
         (speaker: "Gemineye", text: "Keep that data chip. You'll need it. This part is true.", voice_style: AiVoice),
         (speaker: "Kelpie", text: "Which part isn't?", voice_style: Normal),
         (speaker: "Le Chat", text: "So. You talked to six AIs and beat up a bunch of Monkeys with a stick.", voice_style: AiVoice),

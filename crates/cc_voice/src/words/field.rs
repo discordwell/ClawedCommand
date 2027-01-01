@@ -181,9 +181,9 @@ impl Field {
         if seen.is_empty() { self.foes.iter().collect() } else { seen }
     }
 
+    /// My headquarters, where there is one.
     pub fn my_base(&self) -> Option<&House> {
-        let mine = || self.houses.iter().filter(|h| h.mine);
-        mine().find(|h| h.kind.is_hq()).or_else(|| mine().next())
+        self.houses.iter().find(|h| h.mine && h.kind.is_hq())
     }
 
     pub fn their_base(&self) -> Option<&House> {

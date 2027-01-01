@@ -19,7 +19,7 @@ use cc_core::mission::{GuideMark, MissionDefinition, ObjectiveCondition, Trigger
 use cc_core::mutator::is_dream_mission;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::campaign::wave_spawner::WaveTracker;
-use cc_sim::resources::{MapResource, SimClock};
+use cc_sim::resources::{MapResource, PlayerResources, SimClock};
 
 use super::kit;
 use super::unit_panel::PanelBody;
@@ -65,6 +65,9 @@ pub struct GoalPictures {
     right_button: Handle<Image>,
 }
 
+/// This near its tip a click is meant for the arrow.
+const ARROW_REACH: f32 = 52.0;
+
 /// What the goal line says right now.
 #[derive(Resource, Default)]
 pub struct GoalLine {
@@ -83,6 +86,17 @@ pub struct GoalLine {
     pub off_screen: bool,
 }
 
+/// A next step that no mission gives: the skirmish names its own.
+#[derive(Resource, Default, PartialEq)]
+pub struct FreeGoal(pub Option<FreeStep>);
+
+#[derive(Clone, PartialEq)]
+pub struct FreeStep {
+    pub text: String,
+    pub hint: String,
+    pub mark: Option<WorldPos>,
+}
+
 impl GoalLine {
     pub fn text(&self) -> &str {
         &self.text
@@ -90,6 +104,12 @@ impl GoalLine {
 
     pub fn hint(&self) -> &str {
         &self.hint
+    }
+
+    /// The far place, when the pointer is on the arrow that points out of view.
+    pub fn beyond(&self, pointer: Vec2) -> Option<WorldPos> {
+        let on_it = self.off_screen && self.tip?.distance(pointer) < ARROW_REACH;
+        self.mark.filter(|_| on_it)
     }
 }
 
@@ -126,7 +146,12 @@ pub fn spawn_goals(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
                 ),
                 (
                     GoalHintRow,
-                    Node { column_gap: Val::Px(8.0), align_items: AlignItems::Center, ..default() },
+                    Node {
+                        column_gap: Val::Px(8.0),
+                        align_items: AlignItems::Center,
+                        max_width: Val::Percent(100.0),
+                        ..default()
+                    },
                     children![
                         (
                             HintMouse,
@@ -301,6 +326,7 @@ pub fn update_goals(
     time: Res<Time>,
     campaign: Res<CampaignState>,
     explore: Option<Res<ExploreState>>,
+    free: Res<FreeGoal>,
     pictures: Res<GoalPictures>,
     field: Field,
     mut goal: ResMut<GoalLine>,
@@ -319,11 +345,11 @@ pub fn update_goals(
         .as_ref()
         .filter(|m| campaign.phase == CampaignPhase::InMission && !is_dream_mission(&m.mutators))
         .filter(|_| !explore.is_some_and(|e| e.is_scene));
-    let Some(mission) = mission else {
+    if mission.is_none() && free.0.is_none() {
         kit::show(&mut vis, false);
         *goal = GoalLine::default();
         return;
-    };
+    }
 
     if campaign.is_changed() {
         *fingers = kit::by_finger();
@@ -335,10 +361,14 @@ pub fn update_goals(
     }
     goal.step = Some(now);
 
-    let step = mission.guide.get(campaign.guide_step).filter(|_| campaign.guide_shown);
+    let step = mission
+        .and_then(|m| m.guide.get(campaign.guide_step))
+        .filter(|_| campaign.guide_shown);
     let fallen = field.fallen.iter().next();
     let mut count = None;
-    let (text, hint, mark) = if campaign.won_at.is_some() {
+    let (text, hint, mark) = if let Some(step) = free.0.clone().filter(|_| mission.is_none()) {
+        (step.text, step.hint, step.mark)
+    } else if campaign.won_at.is_some() {
         ("Mission complete".to_string(), String::new(), None)
     } else if goal.ticked > 0.0 {
         (goal.text.clone(), String::new(), None)
@@ -349,7 +379,7 @@ pub fn update_goals(
         count = field.count(&step.done, &campaign);
         let mark = step.mark().and_then(|m| field.place(&m));
         (step.text.clone(), step.hint.clone(), mark)
-    } else if mission.guide.is_empty() {
+    } else if let Some(mission) = mission.filter(|m| m.guide.is_empty()) {
         let (text, mark) = open_objective(mission, &campaign, &field).unwrap_or_default();
         (text, String::new(), mark)
     } else {
@@ -362,10 +392,10 @@ pub fn update_goals(
         goal.hint = hint.clone();
     }
 
-    let done = campaign.won_at.is_some() || goal.ticked > 0.0;
+    let done = mission.is_some() && (campaign.won_at.is_some() || goal.ticked > 0.0);
     border.set_all(if done { kit::ACCENT } else if fallen.is_some() { kit::RED } else { kit::GOLD });
     if let Ok((mut line, mut color)) = text_q.single_mut() {
-        let full = match (goal.ticked > 0.0, count) {
+        let full = match (done && goal.ticked > 0.0, count) {
             (true, _) => format!("Done: {text}"),
             (false, Some(count)) => format!("{text}  {count}"),
             (false, None) => text,
@@ -461,6 +491,7 @@ pub fn point_the_arrow(
 pub fn hide_idle_resource_bar(
     campaign: Res<CampaignState>,
     explore: Option<Res<ExploreState>>,
+    purses: Res<PlayerResources>,
     mut bar: Query<&mut Visibility, With<super::resource_bar::ResourceBarRoot>>,
 ) {
     if explore.is_some_and(|e| e.is_scene) {
@@ -471,8 +502,11 @@ pub fn hide_idle_resource_bar(
             b.player_id == LOCAL_PLAYER && !building_stats(b.kind).can_produce.is_empty()
         })
     });
+    let purse = purses.players.get(LOCAL_PLAYER as usize);
+    let owns = campaign.current_mission.is_none()
+        || purse.is_some_and(|p| p.food + p.gpu_cores + p.nfts > 0);
     for mut vis in bar.iter_mut() {
-        kit::show(&mut vis, shop);
+        kit::show(&mut vis, shop && owns);
     }
 }
 

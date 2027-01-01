@@ -1,5 +1,6 @@
-//! The web build has no disk. So it carries the missions (every `.ron` under
-//! `assets/campaign` and `assets/data`, as a table of path and text) and the
+//! The web build has no disk. So it carries the missions and maps (every `.ron`
+//! under `assets/campaign`, `assets/data` and `assets/skirmish`, as a table of
+//! path and text) and the
 //! list of pictures that exist, both for `src/content.rs`.
 
 use std::fmt::Write as _;
@@ -12,7 +13,7 @@ fn main() {
     let web = std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("wasm32");
     let mut files = Vec::new();
     if web {
-        for dir in ["campaign", "campaign/scenes", "data"] {
+        for dir in ["campaign", "campaign/scenes", "data", "skirmish"] {
             println!("cargo:rerun-if-changed={}", assets.join(dir).display());
             files.extend(ron_files(&assets, dir));
         }
