@@ -46,7 +46,7 @@ pub fn temper(faction: Faction, level: AiDifficulty) -> AiPersonalityProfile {
     let least = match level {
         AiDifficulty::Easy => 0,
         // A first raid that a first army can meet.
-        AiDifficulty::Medium => 9,
+        AiDifficulty::Medium => 7,
         AiDifficulty::Hard => 18,
     };
     // Mice are cheap: a dozen stand there before anybody has a barracks.
@@ -55,7 +55,7 @@ pub fn temper(faction: Faction, level: AiDifficulty) -> AiPersonalityProfile {
     // Time for a first army, whoever one plays against. Ten ticks a second.
     temper.quiet_until = match level {
         AiDifficulty::Easy => 1800,
-        AiDifficulty::Medium => 2400,
+        AiDifficulty::Medium => 2700,
         AiDifficulty::Hard => 1500,
     };
     temper
@@ -68,7 +68,7 @@ pub fn give_head_start(world: &mut World, player: u8, home: GridPos, side: &Fact
         AiDifficulty::Easy => return,
         AiDifficulty::Medium => Extra {
             houses: vec![side.barracks, side.supply],
-            fighters: 2,
+            fighters: 1,
             workers: 1,
             food: 0,
         },

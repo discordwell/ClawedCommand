@@ -520,5 +520,17 @@ Mine: Kelpie, Patches, eight hissers, two chonks, five nuisances, four ironhides
 |---|---|---|
 | onward to the pass my little warriors | Kelpie, Patches, eight hissers, two chonks, five nuisances, four ironhides and one mouser move to 44,20 | Yes. Everyone, to the pass, now. Well, soon. Legs are short. |
 | everybody to the pillar, protect kelpie | Kelpie, Patches, eight hissers, two chonks, five nuisances, four ironhides and one mouser move to 60,20; *everyone still on the way* | Everyone goes to the pillar, then protects Kelpie. That's practically tactics. |
+| hissers behind the chonks | eight hissers move to 25,20; *the hissers follow the chonks* | The hissers go after the chonks like ducklings. Armed ducklings. |
 
-294 sentences, 272 of them understood and done or answered.
+## skirmish
+
+Without a verb
+
+Mine: four pawdlers, two nuisances, two hissers and two chonks. Theirs in sight: nobody; out of sight: 10. Places: the east lake, the west lake, the bridge, the north ruins, the north ruins, the north-east ruins, the north-east ruins, the east ruins, the north-west ruins, the east ruins, the north-west ruins, the south-west ruins, the south ruins, the west ruins, the south ruins, the west ruins, the south-west ruins, the south-west ruins, the south ruins, the north woods, the east woods, the north-east woods, the east woods, the north-west woods, the south-east woods, the north-west woods, the south-west woods, the south-east woods, the south woods, the west woods.
+
+| You type | It becomes | Le Chat says |
+|---|---|---|
+| and a server rack | build a Server Rack at 12,16 | One pawdler builds a server rack. Hard hats on. There are no hard hats. |
+| two litter boxes | build a Litter Box at 12,16; build a Litter Box at 12,8 | Two litter boxes, coming up. I drew the plans. Sorry in advance. |
+
+297 sentences, 275 of them understood and done or answered.

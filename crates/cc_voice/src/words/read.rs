@@ -637,6 +637,14 @@ fn in_order(mut lexed: Vec<Lex>, names: &Names) -> Vec<Lex> {
         lexed.remove(last);
         lexed.retain(|l| l.text != "first");
     }
+    // "Hissers behind the chonks"
+    if !orders(&lexed)
+        && starts_people(&lexed[0].word)
+        && let Some(at) = lexed.iter().position(|l| l.word == Word::Prep(Prep::Behind))
+        && lexed[at + 1..].iter().any(|l| is_person(&l.word))
+    {
+        lexed.insert(at, Lex { word: Word::Verb(Verb::Go), text: "go".into() });
+    }
     // "My little warriors" are all of them.
     for i in (1..lexed.len()).rev() {
         let fond = matches!(lexed[i - 1].word, Word::Quality(Quality::Small | Quality::Big));
@@ -677,10 +685,16 @@ fn in_order(mut lexed: Vec<Lex>, names: &Names) -> Vec<Lex> {
         lexed.drain(..2);
     }
     // "We need more room", "I want a cat tree".
+    // And "and a server rack", "two litter boxes", which are no places to go.
+    let only_houses = lexed.iter().all(|l| {
+        house(l) || matches!(l.word, Word::And | Word::The | Word::Filler | Word::Number(_) | Word::Stop | Word::Comma)
+    });
     if !orders(&lexed)
-        && lexed.iter().any(|l| l.text.split(' ').any(|t| ["need", "want", "more", "another"].contains(&t)))
+        && (only_houses || lexed.iter().any(|l| l.text.split(' ').any(|t| ["need", "want", "more", "another"].contains(&t))))
         && let Some(at) = lexed.iter().position(house)
     {
+        let counted = |l: &Lex| matches!(l.word, Word::The | Word::Number(_));
+        let at = at - lexed[..at].iter().rev().take_while(|l| counted(l)).count();
         lexed.insert(at, Lex { word: Word::Verb(Verb::Build), text: "build".into() });
     }
     // "Chonks, come here, hissers too!" is "Hissers and chonks, come here!"
