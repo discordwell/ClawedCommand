@@ -3,6 +3,7 @@
 //! away.
 
 use bevy::prelude::*;
+use bevy::ui::{UiGlobalTransform, UiScale};
 
 use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::{Dead, Owner, Position, UnitType};
@@ -11,6 +12,7 @@ use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::resources::{CommandQueue, MapResource};
 
 use super::kit;
+use super::unit_panel::PanelBody;
 use crate::LOCAL_PLAYER;
 use crate::explore::ExploreState;
 use crate::input::InputMode;
@@ -47,6 +49,9 @@ pub fn place_everybody(
     campaign: Res<CampaignState>,
     explore: Option<Res<ExploreState>>,
     narrow: Res<kit::Narrow>,
+    window: Single<&Window>,
+    scale: Res<UiScale>,
+    unit_panel: Query<(&ComputedNode, &UiGlobalTransform), With<PanelBody>>,
     mut button: Query<(&mut Visibility, &mut Node), With<EverybodyButton>>,
 ) {
     let fights = match campaign.phase {
@@ -57,9 +62,16 @@ pub fn place_everybody(
         }
         _ => false,
     };
+    let over_small_map = 152.0;
+    let over_panel = unit_panel.iter().next().filter(|(node, _)| node.size().y > 0.0).map(
+        |(node, at)| {
+            let top = at.translation.y - node.size().y / 2.0;
+            (window.height() - top / window.scale_factor()) / scale.0 + 8.0
+        },
+    );
+    let bottom = Val::Px(if narrow.0 { over_panel.unwrap_or(60.0) } else { over_small_map });
     for (mut vis, mut node) in button.iter_mut() {
         kit::show(&mut vis, fights);
-        let bottom = Val::Px(if narrow.0 { 196.0 } else { 152.0 });
         if node.bottom != bottom {
             node.bottom = bottom;
         }
