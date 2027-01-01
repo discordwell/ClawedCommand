@@ -136,12 +136,16 @@
         (picture: "wreck_van", at: (x: 20, y: 30), width: 150.0, until: Some("clear_1")),
     ],
     birds_fly: true,
+    charges: [(wave: "zip", name: "Zip")],
     raises_for_me: Some(KingRingtail),
     raises_at_most: 8,
     guide: [
         (
             text: "Hold the gap while Zip clears the road",
             hint: "Press V, right-click the arrow, let them come",
+            hints: [
+                (when: Not(TriggerFired("stop_1")), hint: "Zip walks by himself. Press V, right-click the arrow"),
+            ],
             when: AfterTrigger(id: "opening", ticks: 3),
             done: TriggerFired("clear_1"),
             mark: Some(Pos((x: 20, y: 22))),
@@ -153,7 +157,7 @@
             mark: Some(Pos((x: 16, y: 47))),
         ),
         (
-            text: "Keep them off Zip",
+            text: "Keep them off Zip while he tapes",
             hint: "Press V, right-click whoever is nearest to Zip",
             done: TriggerFired("clear_2"),
             mark: Some(Pos((x: 16, y: 51))),
@@ -161,7 +165,26 @@
         (
             text: "Everybody to the bridge",
             hint: "Press V, right-click the arrow, do not stop",
-            done: TriggerFired("bridge"),
+            hints: [
+                (
+                    when: All([UnitsAt(player: 0, position: (x: 20, y: 70), radius: 7, at_least: 4), Not(HeroAtPos(hero: KingRingtail, position: (x: 20, y: 68), radius: 5))]),
+                    text: "Ringtail to the bridge",
+                    hint: "He is the slowest. Press V, right-click the arrow",
+                ),
+                (
+                    when: All([HeroAtPos(hero: KingRingtail, position: (x: 20, y: 68), radius: 5), UnitsAt(player: 1, position: (x: 20, y: 67), radius: 6, at_least: 1)]),
+                    text: "Clear the head of the bridge",
+                    hint: "Right-click them",
+                ),
+                (
+                    when: All([HeroAtPos(hero: KingRingtail, position: (x: 20, y: 68), radius: 5), Not(TriggerFired("across"))]),
+                    text: "Stand here till Zip is over the bridge",
+                    hint: "Zip walks by himself. Keep them off Zip",
+                    mark: Some(Wave("zip")),
+                ),
+            ],
+            done: All([UnitsAt(player: 0, position: (x: 20, y: 70), radius: 7, at_least: 6), TriggerFired("bridge")]),
+            over: Some(TriggerFired("bridge")),
             mark: Some(Pos((x: 20, y: 70))),
         ),
         (
@@ -681,7 +704,7 @@
     ],
     briefing_text: "South, to the swamp. Zip carries the prototype and cannot run. Three armies can. Between them is a road full of junk, one bridge, and a raccoon in a machine that should not work.",
     debrief_text: "Nobody crosses. Three armies look at one raccoon on a bridge and go home. On the other side begins the swamp.",
-    failure_text: "Fall back when the column moves, and stay near it. On the bridge keep Ringtail where they fall: he needs the parts.",
+    failure_text: "Zip walks by himself and stops twice. Stand between him and them, and go on when he does. On the bridge keep Ringtail where they fall: he needs the parts.",
     // Le Chat offers "You Are a Cat" here, once (story/canon_bible.md, Placement).
     next_mission: Branching(
         flag: "yaac_complete",

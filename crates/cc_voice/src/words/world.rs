@@ -249,12 +249,16 @@ impl Eyes<'_, '_> {
             goals.sort_by_key(|o| (matches!(o.condition, ObjectiveCondition::HeroDied(_)), !o.primary));
             field.goals = goals.into_iter().map(|o| o.description.clone()).collect();
             // A guided mission says what comes next.
-            if let Some(step) = mission.guide.get(campaign.guide_step) {
+            let step = mission.guide.get(campaign.guide_step).map(|s| s.as_shown(campaign.guide_hint));
+            if let Some(step) = step {
                 field.goals.insert(0, step.text.clone());
                 field.goal = step.marks().into_iter().find_map(|mark| match mark {
                     GuideMark::Pos(at) => Some(at),
                     GuideMark::Wave(wave) => {
                         self.waves.iter().find(|(w, ..)| w.wave_id == wave).map(|(_, p, ..)| p.world.to_grid())
+                    }
+                    GuideMark::House(kind) => {
+                        field.houses.iter().find(|h| h.mine && h.kind == kind).map(|h| h.at)
                     }
                     GuideMark::Nowhere => None,
                 });

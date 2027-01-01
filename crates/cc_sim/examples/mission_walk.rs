@@ -261,6 +261,8 @@ fn run_the_base(app: &mut App, mine: Vec<Unit>, log: bool, tick: u64) -> Vec<Uni
     let campaign = app.world().resource::<CampaignState>();
     let Some(mission) = campaign.current_mission.clone() else { return fighters };
     let step = mission.guide.get(campaign.guide_step).filter(|_| campaign.guide_shown);
+    let step = step.map(|s| s.as_shown(campaign.guide_hint));
+    let step = step.as_ref();
     let purse = app.world().resource::<PlayerResources>().players[0].clone();
     let mut asks = Vec::new();
     if let Some(step) = step {
@@ -299,7 +301,7 @@ fn run_the_base(app: &mut App, mine: Vec<Unit>, log: bool, tick: u64) -> Vec<Uni
                 }
                 break;
             }
-            TriggerCondition::Built { kind, near, .. } => {
+            TriggerCondition::Built { kind, near, radius, at_least, .. } => {
                 let price = building_stats(*kind);
                 let plans: Vec<(EntityId, GridPos)> = app
                     .world_mut()
@@ -307,7 +309,24 @@ fn run_the_base(app: &mut App, mine: Vec<Unit>, log: bool, tick: u64) -> Vec<Uni
                     .iter(app.world())
                     .map(|(e, plan)| (EntityId::from_entity(e), plan.position))
                     .collect();
-                if purse.food < price.food_cost || purse.gpu_cores < price.gpu_cost {
+                let there = |at: GridPos| near.is_none_or(|n| apart(n, at) <= *radius);
+                let rises = houses.iter().filter(|h| h.1 == *kind && there(h.2)).count()
+                    + plans.iter().filter(|p| there(p.1)).count();
+                if workers.is_empty() {
+                    // Nobody is left who could.
+                    let home = houses.iter().find_map(|h| {
+                        let worker = building_stats(h.1).can_produce.iter().find(|k| k.is_worker())?;
+                        Some((h.0, *worker))
+                    });
+                    if let Some((home, unit_kind)) = home {
+                        order(app, GameCommand::TrainUnit { building: EntityId::from_entity(home), unit_kind });
+                    }
+                    break;
+                }
+                if rises >= *at_least as usize
+                    || purse.food < price.food_cost
+                    || purse.gpu_cores < price.gpu_cost
+                {
                     break;
                 }
                 let mark = step.and_then(|s| s.mark()).and_then(|m| match m {
@@ -391,8 +410,14 @@ fn run_the_base(app: &mut App, mine: Vec<Unit>, log: bool, tick: u64) -> Vec<Uni
     fighters
 }
 
-/// Where the arrow of a step stands: at the first of its waves that lives.
+/// Where the arrow of a step stands: at the first of its waves that lives, at
+/// the house of that kind.
 fn arrow(app: &mut App, step: &GuideStep) -> Option<GuideMark> {
+    if let Some(GuideMark::House(kind)) = step.mark() {
+        let mut houses = app.world_mut().query_filtered::<(&Building, &Position, &Owner), Without<Dead>>();
+        let house = houses.iter(app.world()).find(|(b, _, o)| b.kind == kind && o.player_id == 0);
+        return house.map(|(_, at, _)| GuideMark::Pos(at.world.to_grid()));
+    }
     let mut members = app.world_mut().query_filtered::<&WaveMember, Without<Dead>>();
     let lives = |mark: &GuideMark| match mark {
         GuideMark::Wave(wave) => members.iter(app.world()).any(|m| m.wave_id == *wave),
@@ -429,6 +454,7 @@ fn follow_guide(app: &mut App, mine: &[Unit], pick: usize) -> Option<GridPos> {
     let campaign = app.world().resource::<CampaignState>();
     let mission = campaign.current_mission.clone()?;
     let step = mission.guide.get(campaign.guide_step).filter(|_| campaign.guide_shown)?;
+    let step = &step.as_shown(campaign.guide_hint);
     let other = campaign.guide_hint.and_then(|i| step.hints.get(i));
     let said = other.map_or(&step.hint, |h| &h.hint).clone();
     let mut asks = Vec::new();
@@ -561,6 +587,7 @@ fn follow_guide(app: &mut App, mine: &[Unit], pick: usize) -> Option<GridPos> {
             return Some(target);
         }
         GuideMark::Wave(wave) => wave,
+        GuideMark::House(_) => return None,
         // No arrow, but several places to choose from.
         GuideMark::Nowhere => {
             let places: Vec<GridPos> = asks
@@ -735,7 +762,7 @@ fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>, loo
         if guided {
             let campaign = app.world().resource::<CampaignState>();
             let hint = campaign.current_mission.as_ref().and_then(|m| m.guide.get(campaign.guide_step));
-            let hint = hint.map(|s| s.hint.to_lowercase()).unwrap_or_default();
+            let hint = hint.map(|s| s.as_shown(campaign.guide_hint).hint.to_lowercase()).unwrap_or_default();
             if hint.contains("half") && split && party.is_none() {
                 party = Some(half(&mut app, &mine));
             } else if hint.contains("everybody") {

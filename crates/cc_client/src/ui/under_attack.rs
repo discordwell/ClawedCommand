@@ -31,7 +31,16 @@ pub struct NoticeText;
 pub struct Alarm {
     at: Option<WorldPos>,
     left: f32,
+    /// Told also when it is in view: something is gone for good.
+    loss: bool,
 }
+
+/// What was lost or given up, and where. It is told before any attack.
+#[derive(Resource, Default)]
+pub struct Losses(pub Vec<(String, WorldPos)>);
+
+/// How long a loss is told.
+const LOSS_SECS: f32 = 7.0;
 
 pub fn spawn_notice(mut commands: Commands) {
     commands.spawn((
@@ -68,7 +77,7 @@ pub fn tell_of_attacks(
     mut camera: Single<(&mut Transform, &Projection), With<Camera2d>>,
     mut notice: Single<(&mut Visibility, Ref<Interaction>), With<Notice>>,
     mut text: Single<&mut Text, With<NoticeText>>,
-    mut alarm: Local<Alarm>,
+    (mut alarm, mut losses): (Local<Alarm>, ResMut<Losses>),
 ) {
     let (ref mut eye, projection) = *camera;
     let Projection::Orthographic(lens) = projection else {
@@ -81,8 +90,14 @@ pub fn tell_of_attacks(
 
     alarm.left -= time.delta_secs();
     let hit = pings.iter().flat_map(|p| p.alarms()).find(|at| out_of_view(*at));
-    if let Some(at) = hit.filter(|_| !scene) {
-        *alarm = Alarm { at: Some(at), left: STAYS_SECS };
+    if !scene && !(alarm.loss && alarm.left > LOSS_SECS / 2.0) && !losses.0.is_empty() {
+        let (told, at) = losses.0.remove(0);
+        *alarm = Alarm { at: Some(at), left: LOSS_SECS, loss: true };
+        kit::put(&mut text, &told);
+    }
+    let quiet = !(alarm.loss && alarm.left > 0.0);
+    if let Some(at) = hit.filter(|_| !scene && quiet) {
+        *alarm = Alarm { at: Some(at), left: STAYS_SECS, loss: false };
         let places = campaign.current_mission.iter().flat_map(|m| &m.places);
         let place = places
             .map(|p| (tiles_apart(WorldPos::from_grid(p.at), at), p.name.clone()))
@@ -112,7 +127,7 @@ pub fn tell_of_attacks(
     }
 
     let (vis, touch) = &mut *notice;
-    let told = alarm.at.filter(|at| alarm.left > 0.0 && !scene && out_of_view(*at));
+    let told = alarm.at.filter(|at| alarm.left > 0.0 && !scene && (alarm.loss || out_of_view(*at)));
     kit::show(vis, told.is_some());
     if let Some(at) = told.filter(|_| touch.is_changed() && **touch == Interaction::Pressed) {
         eye.translation = on_ground(&map.map, at).extend(eye.translation.z);
