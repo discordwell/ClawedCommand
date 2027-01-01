@@ -352,12 +352,12 @@ fn name_the_next_step(
             format!("Food for a Cat Tree  {}/{}", purse.food, price(BuildingKind::CatTree)),
             "Your workers fetch it. More workers: click The Box, press Q",
         ),
-        None => step("Build a Cat Tree".into(), "Click a worker, press B, then T"),
+        None => step("Build a Cat Tree".into(), "Press B, then T, and click a free spot"),
         Some(false) => {
             step("More workers, more food".into(), "Click The Box, press Q")
         }
         Some(true) if purse.supply >= purse.supply_cap && !room_comes => {
-            step("Make room for more".into(), "Click a worker, press B, then L")
+            step("Make room for more".into(), "Press B, then L, and click a free spot")
         }
         Some(true) => step(
             format!("Raise an army  {army}/{ARMY}"),
