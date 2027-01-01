@@ -600,7 +600,7 @@ fn answer(app: &mut App, pick: usize, log: bool, tick: u64) {
         if let TriggerAction::Choice { id, options, .. } = action {
             let option = &options[pick.min(options.len() - 1)];
             // Who walked up to something has made up their mind.
-            let option = if option.id == "wait" { &options[0] } else { option };
+            let option = options.iter().find(|o| option.id == "wait" && o.id != "wait").unwrap_or(option);
             if log {
                 println!("    {:>5.1}s {id}: {}", tick as f32 / 10.0, option.label);
             }
