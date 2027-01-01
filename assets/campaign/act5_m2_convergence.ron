@@ -769,6 +769,40 @@
             actions: [],
             once: true,
         ),
+        // Nobody has to look for the last one, in any of the three fights: after a
+        // while who is left goes home.
+        (
+            id: "first_enough",
+            condition: AfterTrigger(id: "now", ticks: 700),
+            actions: [
+                SendWave(wave: "cats", to: (x: 31, y: 3), how: Leave),
+                SendWave(wave: "mice", to: (x: 3, y: 30), how: Leave),
+            ],
+            once: true,
+        ),
+        (
+            id: "second_enough",
+            condition: AfterTrigger(id: "stones_now", ticks: 700),
+            actions: [
+                SendWave(wave: "cats_2", to: (x: 52, y: 4), how: Leave),
+                SendWave(wave: "badgers", to: (x: 74, y: 31), how: Leave),
+            ],
+            once: true,
+        ),
+        (
+            id: "enough",
+            condition: Any([AfterTrigger(id: "few", ticks: 450), AfterTrigger(id: "last_mice", ticks: 1800)]),
+            actions: [
+                SendWave(wave: "felix", to: (x: 31, y: 3), how: Leave),
+                SendWave(wave: "cats_3", to: (x: 31, y: 3), how: Leave),
+                SendWave(wave: "thimble", to: (x: 3, y: 30), how: Leave),
+                SendWave(wave: "mice_3", to: (x: 3, y: 30), how: Leave),
+                SendWave(wave: "badgers_3", to: (x: 74, y: 31), how: Leave),
+                SendWave(wave: "birds_foe", to: (x: 52, y: 4), how: Leave),
+                ShowDialogue([54, 55]),
+            ],
+            once: true,
+        ),
         (
             id: "held",
             condition: All([TriggerFired("last_mice"), AllEnemiesDead]),
@@ -872,6 +906,9 @@
         (speaker: "Kelpie", text: "I'd rather have the fight.", voice_style: Normal),
         // 53: when Kelpie did not call
         (speaker: "Grok", text: "They are done listening. Badgers and cats, on the east road. Both.", voice_style: AiVoice),
+        // 54: they go home
+        (speaker: "Deepseek", text: "...enough. The line is going back.", voice_style: AiVoice),
+        (speaker: "Grok", text: "They have counted who is left. It did not take long.", voice_style: AiVoice),
     ],
     briefing_text: "Everybody heard the machine wake. Cats, mice, badgers, crows: five armies, and all of them want the same otter. None of them has asked the others.",
     debrief_text: "The hill still stands. The armies have sat down where they were. Four leaders want a word.",
