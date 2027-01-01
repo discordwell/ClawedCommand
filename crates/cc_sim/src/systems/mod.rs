@@ -87,7 +87,7 @@ impl Plugin for SimSystemsPlugin {
                     research_system::research_system,
                     resource_system::gathering_system,
                     target_acquisition_system::target_acquisition_system,
-                    combat_system::combat_system,
+                    (combat_system::combat_system, target_acquisition_system::carry_on_system).chain(),
                     tower_combat_system::tower_combat_system,
                     projectile_system::projectile_system,
                     (movement_system::movement_system, elbow_room_system::elbow_room_system)

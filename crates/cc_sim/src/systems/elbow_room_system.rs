@@ -6,7 +6,7 @@ use bevy::prelude::*;
 
 use cc_core::components::{
     AttackTarget, Backdrop, BuildOrder, Building, Dead, Downed, Gathering, HoldPosition, MoveTarget,
-    Owner, Position, StatModifiers, Swims, UnderWater, UnitType,
+    Owner, Position, StatModifiers, Swims, UnderWater, UnitType, Velocity,
 };
 use cc_core::coords::WorldPos;
 use cc_core::math::{FIXED_ZERO, Fixed, approx_distance};
@@ -20,7 +20,7 @@ use crate::resources::MapResource;
 /// Two units want to be this far apart, in tiles. Less than a melee reaches.
 const ROOM: f32 = 0.8;
 /// Part of an overlap that goes away in a tick, and the longest step of that
-/// kind, in tiles: shorter than any walk, so nobody is kept from a place.
+/// kind, in tiles.
 const PUSH: f32 = 0.2;
 const LONGEST_STEP: f32 = 0.06;
 /// Less than this is not worth a step.
@@ -36,6 +36,8 @@ struct Body {
     firm: bool,
     /// The one it hits from where it stands.
     fights: Option<Entity>,
+    /// Where it walks to, and how far it got in this tick.
+    goes: Option<(WorldPos, Fixed)>,
     walker: FactionId,
     push: (Fixed, Fixed),
 }
@@ -50,7 +52,7 @@ pub fn elbow_room_system(
             &Owner,
             (Has<HoldPosition>, Has<DugIn>, Has<Lookout>),
             Option<&AttackTarget>,
-            Has<MoveTarget>,
+            (Option<&MoveTarget>, Option<&Velocity>),
             Option<&StatModifiers>,
             Has<Swims>,
         ),
@@ -71,11 +73,12 @@ pub fn elbow_room_system(
     let room = Fixed::from_num(ROOM);
     let mut bodies: Vec<Body> = units
         .iter()
-        .map(|(entity, at, owner, (holds, dug_in, looks_out), target, walks, mods, swims)| Body {
+        .map(|(entity, at, owner, (holds, dug_in, looks_out), target, (walks, pace), mods, swims)| Body {
             entity,
             at: at.world,
             firm: holds || dug_in || looks_out || mods.is_some_and(|m| m.immobilized),
-            fights: target.filter(|_| !walks).map(|t| Entity::from_bits(t.target.0)),
+            fights: target.filter(|_| walks.is_none()).map(|t| Entity::from_bits(t.target.0)),
+            goes: walks.map(|w| (w.target, pace.map_or(FIXED_ZERO, |v| approx_distance(v.dx, v.dy)))),
             walker: FactionId::of_walker(owner.player_id, swims),
             push: (FIXED_ZERO, FIXED_ZERO),
         })
@@ -125,6 +128,19 @@ pub fn elbow_room_system(
                 y -= ry * out / square;
             }
         }
+        let mut longest = longest;
+        if let Some((goal, step)) = body.goes {
+            // A crowd shoves whoever walks aside, never back, and by less than
+            // they walk: nobody is kept from a place, or circles around it.
+            longest = longest.min(step / 3);
+            let (wx, wy) = (goal.x - body.at.x, goal.y - body.at.y);
+            let on = x * wx + y * wy;
+            let square = wx * wx + wy * wy;
+            if on < FIXED_ZERO && square > least {
+                x -= wx * on / square;
+                y -= wy * on / square;
+            }
+        }
         let far = approx_distance(x, y);
         if far < least {
             continue;
@@ -146,7 +162,7 @@ pub fn elbow_room_system(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cc_core::components::UnitKind;
+    use cc_core::components::{MovementSpeed, Path, UnitKind};
     use cc_core::coords::GridPos;
     use cc_core::map::GameMap;
 
@@ -186,6 +202,37 @@ mod tests {
         schedule.run(&mut world);
         let after: Vec<_> = units.iter().map(|u| world.get::<Position>(*u).unwrap().world).collect();
         assert_eq!(before, after, "the crowd never comes to rest");
+    }
+
+    /// Regression: a king who wanted to leave was held for ever by the crowd
+    /// around him, and four heavy badgers circled around one waypoint.
+    #[test]
+    fn everybody_arrives_through_a_crowd_and_in_one() {
+        let (mut world, _, units) = crowd(4, GridPos::new(6, 10));
+        for (x, y) in [(9, 10), (9, 9), (9, 11), (10, 10)] {
+            for _ in 0..3 {
+                let at = Position { world: WorldPos::from_grid(GridPos::new(x, y)) };
+                world.spawn((at, Owner { player_id: 1 }, UnitType { kind: UnitKind::Chonk }));
+            }
+        }
+        for unit in &units {
+            world.entity_mut(*unit).insert((
+                Velocity::zero(),
+                MovementSpeed { speed: Fixed::from_num(0.05) },
+                MoveTarget { target: WorldPos::from_grid(GridPos::new(7, 10)) },
+                Path { waypoints: (7..=14).map(|x| GridPos::new(x, 10)).collect() },
+            ));
+        }
+        let mut schedule = Schedule::default();
+        schedule.add_systems((super::super::movement_system::movement_system, elbow_room_system).chain());
+        for _ in 0..260 {
+            schedule.run(&mut world);
+        }
+        for unit in &units {
+            assert!(world.get::<MoveTarget>(*unit).is_none(), "one of them never arrived");
+            let x = world.get::<Position>(*unit).unwrap().world.to_grid().x;
+            assert!((13..=15).contains(&x), "one of them stands at {x}");
+        }
     }
 
     #[test]

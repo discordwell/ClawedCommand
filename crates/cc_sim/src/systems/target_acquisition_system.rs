@@ -1,15 +1,60 @@
+use std::collections::VecDeque;
+
 use bevy::prelude::*;
 
 use cc_core::commands::EntityId;
 use cc_core::components::{
-    AttackMoveTarget, AttackStats, AttackTarget, Building, ChasingTarget, Dead, HoldPosition,
-    MoveTarget, OutOfReach, Owner, Path, Position, StatModifiers, UnderWater, UnitType,
+    AttackMoveTarget, AttackStats, AttackTarget, Building, ChasingTarget, Dead, Downed, HoldPosition,
+    MoveTarget, OutOfReach, Owner, Path, Position, StatModifiers, Swims, UnderWater, UnitType,
 };
+use cc_core::coords::WorldPos;
 use cc_core::math::Fixed;
+use cc_core::terrain::FactionId;
 use cc_core::tuning::ATTACK_MOVE_SIGHT_RANGE;
 
 use crate::campaign::barriers::Bars;
 use crate::campaign::instincts::Lookout;
+use crate::pathfinding;
+use crate::resources::MapResource;
+
+/// This near to where an attack was sent it has arrived, in tiles: a crowd has
+/// no room on one.
+const THERE: i32 = 4;
+
+/// An army that met somebody on its way goes on to where it was sent once the
+/// fight is over.
+#[allow(clippy::type_complexity)]
+pub fn carry_on_system(
+    mut commands: Commands,
+    map: Res<MapResource>,
+    stopped: Query<
+        (Entity, &Position, &Owner, &AttackMoveTarget, Has<Swims>),
+        (
+            With<UnitType>,
+            Without<Dead>,
+            Without<Downed>,
+            Without<AttackTarget>,
+            Without<MoveTarget>,
+            Without<Path>,
+            Without<HoldPosition>,
+            Without<OutOfReach>,
+        ),
+    >,
+) {
+    for (unit, at, owner, sent, swims) in stopped.iter() {
+        let here = at.world.to_grid();
+        if (here.x - sent.target.x).abs().max((here.y - sent.target.y).abs()) <= THERE {
+            continue;
+        }
+        let walker = FactionId::of_walker(owner.player_id, swims);
+        if let Some(way) = pathfinding::find_way(&map.map, here, sent.target, walker) {
+            commands.entity(unit).insert((
+                MoveTarget { target: WorldPos::from_grid(way[0]) },
+                Path { waypoints: VecDeque::from(way) },
+            ));
+        }
+    }
+}
 
 /// Auto-acquire enemy targets and clean up stale ones.
 pub fn target_acquisition_system(
