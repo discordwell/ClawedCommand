@@ -16,6 +16,7 @@ use crate::renderer::health_bars::fill_color;
 use crate::renderer::selection::{Side, side_color, side_of};
 use crate::renderer::unit_art::UnitArt;
 use crate::ui::dialogue::PortraitHandles;
+use crate::ui::kit::{self, Fit, KeyName, Letters};
 use crate::ui::portraits::{Portrait, portrait_image, resolve};
 use crate::who::Who;
 use cc_core::commands::{EntityId, GameCommand};
@@ -29,8 +30,23 @@ use cc_core::hero::hero_slug;
 #[derive(Component)]
 pub struct UnitPanelRoot;
 
-/// How far from the left it begins: right of the minimap.
-pub const LEFT: f32 = 222.0;
+/// The boxes of the panel that are smaller in a small window.
+#[derive(Component, Clone, Copy)]
+pub enum Part {
+    Root,
+    Body,
+    Frame,
+    Picture,
+    Facts,
+    HealthBar,
+    Orders,
+    Order,
+    Kind,
+}
+
+/// Room beside the panel in a low window: for the button that picks everybody
+/// on the left, for the buttons of the line of orders on the right.
+const BESIDE_LOW: (f32, f32) = (128.0, 188.0);
 
 /// The panel itself, there while something is selected.
 #[derive(Component)]
@@ -104,26 +120,18 @@ pub fn spawn_unit_panel(mut commands: Commands) {
     let root = commands
         .spawn((
             UnitPanelRoot,
-            Node {
-                position_type: PositionType::Absolute,
-                // Right of the minimap, above the line one types orders into.
-                left: Val::Px(LEFT),
-                right: Val::Px(12.0),
-                bottom: Val::Px(46.0),
-                justify_content: JustifyContent::Center,
-                ..default()
-            },
+            Part::Root,
+            // Above the line one types orders into.
+            Node { position_type: PositionType::Absolute, bottom: Val::Px(46.0), ..default() },
         ))
         .id();
     commands.entity(root).with_children(|root| {
         root.spawn((
             PanelBody,
+            Part::Body,
             Node {
                 display: Display::None,
-                padding: UiRect::all(Val::Px(8.0)),
-                column_gap: Val::Px(12.0),
                 row_gap: Val::Px(8.0),
-                flex_wrap: FlexWrap::Wrap,
                 align_items: AlignItems::Center,
                 border_radius: BorderRadius::all(Val::Px(10.0)),
                 ..default()
@@ -136,10 +144,8 @@ pub fn spawn_unit_panel(mut commands: Commands) {
             panel
                 .spawn((
                     PictureFrame,
-                    super::kit::WideOnly,
+                    Part::Frame,
                     Node {
-                        width: Val::Px(84.0),
-                        height: Val::Px(84.0),
                         flex_shrink: 0.0,
                         border: UiRect::all(Val::Px(3.0)),
                         border_radius: BorderRadius::all(Val::Px(8.0)),
@@ -154,25 +160,23 @@ pub fn spawn_unit_panel(mut commands: Commands) {
                 .with_children(|frame| {
                     frame.spawn((
                         Picture,
+                        Part::Picture,
                         ImageNode::default(),
-                        Node { width: Val::Px(78.0), height: Val::Px(78.0), ..default() },
+                        Node::default(),
                     ));
                 });
             panel
-                .spawn(Node {
-                    width: Val::Px(262.0),
-                    flex_shrink: 0.0,
-                    flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(5.0),
-                    ..default()
-                })
+                .spawn((
+                    Part::Facts,
+                    Node { flex_shrink: 0.0, flex_direction: FlexDirection::Column, ..default() },
+                ))
                 .with_children(spawn_facts);
             panel
                 .spawn((
                     OrderRows,
+                    Part::Orders,
                     Node {
                         flex_wrap: FlexWrap::Wrap,
-                        max_width: Val::Px(490.0),
                         column_gap: Val::Px(6.0),
                         row_gap: Val::Px(6.0),
                         ..default()
@@ -188,7 +192,7 @@ pub fn spawn_unit_panel(mut commands: Commands) {
 }
 
 fn spawn_facts(facts: &mut ChildSpawnerCommands) {
-    facts.spawn((PanelText::Name, text("", 19.0, INK)));
+    facts.spawn((PanelText::Name, Letters(19.0, 15.0), text("", 19.0, INK)));
     facts
         .spawn((
             HealthRow,
@@ -196,9 +200,8 @@ fn spawn_facts(facts: &mut ChildSpawnerCommands) {
         ))
         .with_children(|row| {
             row.spawn((
+                Part::HealthBar,
                 Node {
-                    width: Val::Px(150.0),
-                    height: Val::Px(12.0),
                     border: UiRect::all(Val::Px(2.0)),
                     border_radius: BorderRadius::all(Val::Px(4.0)),
                     ..default()
@@ -218,7 +221,7 @@ fn spawn_facts(facts: &mut ChildSpawnerCommands) {
                     BackgroundColor(Color::WHITE),
                 ));
             });
-            row.spawn((PanelText::Health, text("", 14.0, INK)));
+            row.spawn((PanelText::Health, Letters(14.0, 12.0), text("", 14.0, INK)));
         });
     facts
         .spawn((KindRow, Node { display: Display::None, column_gap: Val::Px(5.0), ..default() }))
@@ -227,9 +230,9 @@ fn spawn_facts(facts: &mut ChildSpawnerCommands) {
                 row.spawn((
                     KindButton(i),
                     Button,
+                    Part::Kind,
                     Node {
                         width: Val::Px(39.0),
-                        height: Val::Px(44.0),
                         align_items: AlignItems::FlexEnd,
                         justify_content: JustifyContent::FlexEnd,
                         border_radius: BorderRadius::all(Val::Px(6.0)),
@@ -254,17 +257,16 @@ fn spawn_facts(facts: &mut ChildSpawnerCommands) {
                 });
             }
         });
-    facts.spawn((PanelText::About, text("", 14.0, DIM)));
+    facts.spawn((PanelText::About, Letters(14.0, 12.0), Node::default(), text("", 14.0, DIM)));
 }
 
 fn spawn_order_button(card: &mut ChildSpawnerCommands, i: usize) {
     card.spawn((
         OrderButton(i),
         Button,
+        Part::Order,
         Node {
             display: Display::None,
-            min_width: Val::Px(116.0),
-            height: Val::Px(40.0),
             padding: UiRect::axes(Val::Px(8.0), Val::Px(3.0)),
             column_gap: Val::Px(8.0),
             align_items: AlignItems::Center,
@@ -274,14 +276,64 @@ fn spawn_order_button(card: &mut ChildSpawnerCommands, i: usize) {
         BackgroundColor(BUTTON),
     ))
     .with_children(|button| {
-        button.spawn((OrderKey(i), text("", 13.0, KEY)));
+        button.spawn((OrderKey(i), KeyName, text("", 13.0, KEY)));
         button
             .spawn(Node { flex_direction: FlexDirection::Column, ..default() })
             .with_children(|lines| {
-                lines.spawn((OrderLabel(i), text("", 15.0, INK)));
+                lines.spawn((OrderLabel(i), Letters(15.0, 14.0), text("", 15.0, INK)));
                 lines.spawn((OrderNote(i), text("", 11.0, DIM)));
             });
     });
+}
+
+/// The panel in its window: two or three rows, or on a phone one low row of a
+/// small picture, the name over the health, and the orders.
+pub fn fold_unit_panel(fit: Res<Fit>, mut parts: Query<(&Part, &mut Node)>, mut first: Local<bool>) {
+    if !fit.is_changed() && *first {
+        return;
+    }
+    *first = true;
+    let (px, low, small) = (Val::Px, fit.low, fit.small());
+    for (part, mut node) in &mut parts {
+        match part {
+            Part::Root => {
+                // Right of the small map, which a phone has elsewhere.
+                let (left, right) = if low { BESIDE_LOW } else { (if small { 12.0 } else { 222.0 }, 12.0) };
+                (node.left, node.right) = (px(left), px(right));
+                // In a small window the orders keep their places whoever is named before them.
+                node.justify_content = if small { JustifyContent::FlexStart } else { JustifyContent::Center };
+            }
+            Part::Body => {
+                node.padding = UiRect::all(px(if small { 4.0 } else { 8.0 }));
+                node.column_gap = px(if small { 8.0 } else { 12.0 });
+                node.flex_wrap = if low { FlexWrap::NoWrap } else { FlexWrap::Wrap };
+            }
+            Part::Frame => {
+                let size = px(if small { 46.0 } else { 84.0 });
+                (node.width, node.height) = (size, size);
+            }
+            Part::Picture => {
+                let size = px(if small { 40.0 } else { 78.0 });
+                (node.width, node.height) = (size, size);
+            }
+            Part::Facts => {
+                node.width = if low { Val::Auto } else { px(if small { 320.0 } else { 262.0 }) };
+                node.min_width = px(if low { 122.0 } else { 0.0 });
+                node.row_gap = px(if small { 3.0 } else { 5.0 });
+            }
+            Part::HealthBar => {
+                let (width, height) = if low { (62.0, 10.0) } else { (150.0, 12.0) };
+                (node.width, node.height) = (px(width), px(height));
+            }
+            Part::Orders => node.max_width = if low { Val::Auto } else { px(490.0) },
+            Part::Order => {
+                node.height = px(fit.button(40.0));
+                node.min_width = px(if small { 58.0 } else { 116.0 });
+                node.justify_content = if small { JustifyContent::Center } else { JustifyContent::FlexStart };
+            }
+            Part::Kind => node.height = px(fit.button(44.0)),
+        }
+    }
 }
 
 /// What the left side of the panel says.
@@ -289,6 +341,8 @@ fn spawn_order_button(card: &mut ChildSpawnerCommands, i: usize) {
 struct Facts {
     name: String,
     about: String,
+    /// What it says changes while one looks: a house rises, somebody is trained.
+    busy: bool,
     health: Option<(f32, f32)>,
     side: Option<Side>,
     picture: Handle<Image>,
@@ -317,6 +371,7 @@ type SelectedBuilding<'a> = (
 pub struct ShownKinds(Vec<Vec<Entity>>);
 
 pub fn update_unit_panel(
+    (fit, card): (Res<Fit>, Res<OrderCard>),
     units: Query<SelectedUnit, With<Selected>>,
     buildings: Query<SelectedBuilding, With<Selected>>,
     building_sprites: Option<Res<BuildingSprites>>,
@@ -329,6 +384,8 @@ pub fn update_unit_panel(
         Query<&mut Node, With<KindRow>>,
         Query<(&mut Node, &mut BackgroundColor), With<HealthFill>>,
         Query<(&KindButton, &mut Node)>,
+        Query<(&PanelText, &mut Node)>,
+        Query<(&Part, &mut Node)>,
     )>,
     mut images: ParamSet<(
         Query<&mut ImageNode, With<Picture>>,
@@ -356,19 +413,36 @@ pub fn update_unit_panel(
     }
 
     let show = |on: bool| if on { Display::Flex } else { Display::None };
+    // With nobody picked there may still be something to do, as to build. Keys
+    // need no button for it.
+    let offers = fit.fingers && !card.0.is_empty();
     for mut node in nodes.p0().iter_mut() {
-        set_display(&mut node, show(facts.is_some()));
+        set_display(&mut node, show(facts.is_some() || offers));
+    }
+    for (part, mut node) in nodes.p6().iter_mut() {
+        if matches!(part, Part::Frame | Part::Facts) {
+            set_display(&mut node, show(facts.is_some()));
+        }
     }
     let Some(facts) = facts else {
         shown.0.clear();
         return;
     };
     let mixed = facts.kinds.iter().map(|(_, _, who)| who.len()).sum::<usize>() > 1;
+    // One row has room for the health of all of them, or for what goes on.
+    let (health, kinds, about) = match *fit {
+        f if f.low => (!facts.busy, false, facts.busy),
+        f if f.narrow => (!mixed, mixed, facts.busy),
+        _ => (!mixed, mixed, true),
+    };
     for mut node in nodes.p1().iter_mut() {
-        set_display(&mut node, show(facts.health.is_some()));
+        set_display(&mut node, show(health && facts.health.is_some()));
     }
     for mut node in nodes.p2().iter_mut() {
-        set_display(&mut node, show(mixed));
+        set_display(&mut node, show(kinds));
+    }
+    for (_, mut node) in nodes.p5().iter_mut().filter(|(text, _)| **text == PanelText::About) {
+        set_display(&mut node, show(about));
     }
     let side = facts.side.unwrap_or(Side::Mine);
     if let Some((now, max)) = facts.health {
@@ -399,6 +473,8 @@ pub fn update_unit_panel(
     for (which, mut text) in texts.p0().iter_mut() {
         let want = match which {
             PanelText::Name => facts.name.clone(),
+            // How to keep a group is a matter of keys.
+            PanelText::About if mixed && fit.fingers => String::new(),
             PanelText::About => facts.about.clone(),
             PanelText::Health => facts
                 .health
@@ -438,6 +514,7 @@ fn unit_facts((entity, art, owner, health, attack, reach): SelectedUnit) -> Fact
     Facts {
         name: art.who.name().to_string(),
         about,
+        busy: false,
         health: Some((health.current.to_num(), health.max.to_num())),
         side: Some(side_of(owner)),
         picture: art.idle.clone(),
@@ -459,10 +536,14 @@ fn group_facts(units: Vec<SelectedUnit>) -> Facts {
         [(who, _, all)] => format!("{} {}", all.len(), plural(who.name())),
         _ => format!("{} units", units.len()),
     };
+    let health = units.iter().fold((0.0, 0.0), |(now, max), unit| {
+        (now + unit.3.current.to_num::<f32>(), max + unit.3.max.to_num::<f32>())
+    });
     Facts {
         name,
         about: "Keep them: Shift+1. Call them: 1".into(),
-        health: None,
+        busy: false,
+        health: Some(health),
         side: units.first().map(|u| side_of(u.2)),
         picture: kinds[0].1.clone(),
         kinds,
@@ -504,6 +585,7 @@ fn building_facts(
     Facts {
         name: building.kind.display_name().to_string(),
         about,
+        busy: work.is_some() || queue.is_some_and(|q| !q.queue.is_empty()),
         health: Some((health.current.to_num(), health.max.to_num())),
         side: Some(side_of(owner)),
         picture: sprites
@@ -516,7 +598,7 @@ fn building_facts(
 /// Labels, prices and colours of the order buttons.
 pub fn update_order_buttons(
     card: Res<OrderCard>,
-    narrow: Res<super::kit::Narrow>,
+    fit: Res<Fit>,
     mut rows: Query<&mut Node, (With<OrderRows>, Without<OrderButton>, Without<OrderNote>)>,
     mut buttons: Query<(&OrderButton, &Interaction, &mut Node, &mut BackgroundColor)>,
     mut texts: ParamSet<(
@@ -540,13 +622,14 @@ pub fn update_order_buttons(
     }
     // A few fit beside each other. Left to the layout, the last one falls into a
     // second row wherever the scale of the window does not come out even.
-    let wrap = if card.0.len() <= 3 && !narrow.0 { FlexWrap::NoWrap } else { FlexWrap::Wrap };
+    let few = if fit.low { 4 } else { 3 };
+    let wrap = if card.0.len() <= few && !fit.narrow { FlexWrap::NoWrap } else { FlexWrap::Wrap };
     if let Ok(mut rows) = rows.single_mut()
         && rows.flex_wrap != wrap
     {
         rows.flex_wrap = wrap;
     }
-    if !card.is_changed() {
+    if !card.is_changed() && !fit.is_changed() {
         return;
     }
     for (i, mut text) in texts.p0().iter_mut() {
@@ -562,7 +645,8 @@ pub fn update_order_buttons(
     }
     for (i, mut text, mut node) in texts.p2().iter_mut() {
         if let Some(order) = card.0.get(i.0) {
-            set_text(&mut text, order.note.clone());
+            let note = if fit.fingers { kit::finger_words(&order.note) } else { order.note.clone() };
+            set_text(&mut text, note);
             let want = if order.note.is_empty() { Display::None } else { Display::Flex };
             set_display(&mut node, want);
         }

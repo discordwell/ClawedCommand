@@ -525,7 +525,11 @@ fn spawn_hud(world: &mut World, scenario: StraitScenario) {
             ));
         });
 
-    let legend = "Click or drag: choose drones    Right-click: send them    WASD: look around    + -: zoom";
+    let legend = if crate::ui::kit::by_finger() {
+        "Tap or drag: choose drones    Hold: send them    Two fingers: look around"
+    } else {
+        "Click or drag: choose drones    Right-click: send them    WASD: look around    + -: zoom"
+    };
     let key: &[(&str, Color)] = match scenario {
         StraitScenario::Prelude => {
             &[("Lance Alpha (yours)", TERM_GREEN), ("other lances", WARNING_AMBER), ("AA", HOSTILE_RED)]
@@ -576,7 +580,7 @@ fn spawn_hud(world: &mut World, scenario: StraitScenario) {
                         BackgroundColor(BUTTON_IDLE),
                     ))
                     .with_child((
-                        Text::new(format!("[{key}] {does}")),
+                        Text::new(with_key(key, does)),
                         TextFont { font_size: 14.0, ..default() },
                         TextColor(TERM_GREEN),
                     ));
@@ -634,13 +638,18 @@ fn strait_buttons(
         ink.0 = color;
         // Two of them turn something over, and say which way.
         match (*code, state.convoy_hold, state.patriot_mode) {
-            (KeyCode::Enter, true, _) => crate::ui::kit::put(&mut text, "[Enter] Launch the convoy"),
-            (KeyCode::Enter, false, _) => crate::ui::kit::put(&mut text, "[Enter] Hold the convoy"),
-            (KeyCode::KeyM, _, PatriotMode::Auto) => crate::ui::kit::put(&mut text, "[M] Patriots: missiles only"),
-            (KeyCode::KeyM, _, PatriotMode::MissilesOnly) => crate::ui::kit::put(&mut text, "[M] Patriots: all targets"),
+            (KeyCode::Enter, true, _) => crate::ui::kit::put(&mut text, &with_key("Enter", "Launch the convoy")),
+            (KeyCode::Enter, false, _) => crate::ui::kit::put(&mut text, &with_key("Enter", "Hold the convoy")),
+            (KeyCode::KeyM, _, PatriotMode::Auto) => crate::ui::kit::put(&mut text, &with_key("M", "Patriots: missiles only")),
+            (KeyCode::KeyM, _, PatriotMode::MissilesOnly) => crate::ui::kit::put(&mut text, &with_key("M", "Patriots: all targets")),
             _ => {}
         }
     }
+}
+
+/// What a button does, with its key for who has one.
+fn with_key(key: &str, does: &str) -> String {
+    if crate::ui::kit::by_finger() { does.to_string() } else { format!("[{key}] {does}") }
 }
 
 fn strait_hud(

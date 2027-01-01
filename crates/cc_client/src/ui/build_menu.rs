@@ -31,11 +31,13 @@ pub fn spawn_placement_hint(mut commands: Commands) {
 
 pub fn update_placement_hint(
     input_mode: Res<InputMode>,
+    fit: Res<super::kit::Fit>,
     mut hint: Query<(&mut Text, &mut Visibility), With<PlacementHint>>,
 ) {
     for (mut text, mut visibility) in hint.iter_mut() {
         if let InputMode::BuildPlacement { kind } = *input_mode {
-            text.0 = format!("Click where the {} goes. Right-click: never mind", kind.display_name());
+            let way = if fit.fingers { ("Tap", "Hold") } else { ("Click", "Right-click") };
+            text.0 = format!("{} where the {} goes. {}: never mind", way.0, kind.display_name(), way.1);
             *visibility = Visibility::Inherited;
         } else {
             visibility.set_if_neq(Visibility::Hidden);

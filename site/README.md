@@ -22,6 +22,8 @@ python3 -m http.server -d dist  # then open http://localhost:8000/play/
 
 `/play/?mission=act1_m1_pond_defense` opens a mission directly, `&no-briefing` straight into play.
 
+`node --test site/test/*.mjs` tests the page's own scripts.
+
 Page scripts can ask the game what is on the screen: `cc.cc_state()` returns JSON with every text,
 button and unit and where it is, as of the previous call. Tests drive the real page with it.
 

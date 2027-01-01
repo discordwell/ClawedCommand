@@ -53,7 +53,8 @@ impl Plugin for UiPlugin {
             .init_resource::<dialogue::HeardLines>()
             .init_resource::<goals::GoalLine>()
             .init_resource::<letterbox::InScene>()
-            .init_resource::<kit::Narrow>()
+            .init_resource::<kit::Fit>()
+            .init_resource::<goals::Head>()
             .init_resource::<cc_sim::campaign::state::Talk>()
             .init_resource::<campaign_menu::AvailableMissions>()
             .init_resource::<pause_menu::PauseMenuOpen>()
@@ -114,11 +115,11 @@ impl Plugin for UiPlugin {
         app.add_systems(
             Update,
             (
-                kit::fit_window,
-                kit::shade_buttons,
+                (kit::fit_window, kit::fit_new, unit_panel::fold_unit_panel, goals::place_goal).chain(),
+                (kit::shade_buttons, kit::scroll),
                 dialogue::tell_the_simulation.after(dialogue::dialogue_event_reader),
                 dialogue::draw_dialogue.after(dialogue::dialogue_event_reader),
-                (letterbox::draw_letterbox, everybody::place_everybody).chain(),
+                (letterbox::draw_letterbox, everybody::show_everybody, everybody::place_corner).chain(),
                 voices::hear_burst,
                 voices::babble,
                 goals::update_goals,

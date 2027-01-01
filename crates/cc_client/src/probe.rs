@@ -107,15 +107,47 @@ pub fn node_center(world: &World, node: Entity) -> Option<Vec2> {
     Some(transform.translation * computed.inverse_scale_factor() * scale)
 }
 
+/// Its size in the same measure.
+pub fn node_size(world: &World, node: Entity) -> Option<Vec2> {
+    let computed = world.get::<ComputedNode>(node)?;
+    let scale = world.get_resource::<UiScale>().map_or(1.0, |s| s.0);
+    Some(computed.size() * computed.inverse_scale_factor() * scale)
+}
+
+/// The boxes that cover the map: left, top, width and height of each.
+fn panels(world: &mut World) -> Vec<Value> {
+    let mut boxes =
+        world.query::<(Entity, &InheritedVisibility, Option<&BackgroundColor>, Has<ImageNode>, Has<Node>)>();
+    let covering: Vec<Entity> = boxes
+        .iter(world)
+        .filter(|(_, seen, back, image, node)| {
+            seen.get() && *node && (*image || back.is_some_and(|b| b.0.alpha() > 0.1))
+        })
+        .map(|(entity, ..)| entity)
+        .collect();
+    covering
+        .into_iter()
+        .filter_map(|node| {
+            let (at, size) = (node_center(world, node)?, node_size(world, node)?);
+            let corner = at - size / 2.0;
+            (size.min_element() > 0.0)
+                .then(|| json!([corner.x.round(), corner.y.round(), size.x.round(), size.y.round()]))
+        })
+        .collect()
+}
+
 /// Everything a tool needs to play the game, as JSON.
 pub fn snapshot(world: &mut World) -> Value {
+    let panels = panels(world);
     let texts: Vec<Value> = visible_text_nodes(world)
         .into_iter()
         .filter_map(|t| {
             let button = clickable_ancestor(world, t.entity);
-            let at = node_center(world, button.unwrap_or(t.entity))?;
+            let shown = button.unwrap_or(t.entity);
+            let (at, size) = (node_center(world, shown)?, node_size(world, shown)?);
             Some(json!({
                 "text": t.text, "x": at.x.round(), "y": at.y.round(), "button": button.is_some(),
+                "w": size.x.round(), "h": size.y.round(),
             }))
         })
         .collect();
@@ -233,6 +265,7 @@ pub fn snapshot(world: &mut World) -> Value {
         "resources": resources,
         "dialogue": dialogue,
         "texts": texts,
+        "panels": panels,
         "units": units,
         "map": world.get_resource::<MapResource>().map(|m| [m.map.width, m.map.height]),
         "buildings": buildings,

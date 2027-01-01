@@ -40,6 +40,27 @@ const EDGE: f32 = 46.0;
 #[derive(Component)]
 pub struct GoalPanel;
 
+/// The strip across the window that holds it.
+#[derive(Component)]
+pub struct GoalStrip;
+
+/// The room at the top between what stands in the corners. The goal and the
+/// talk under it share it.
+#[derive(Resource)]
+pub struct Head {
+    /// Free of the corners, left and right.
+    pub sides: (f32, f32),
+    pub widest: f32,
+    /// Where the next thing below the goal begins.
+    pub below: f32,
+}
+
+impl Default for Head {
+    fn default() -> Self {
+        Self { sides: (12.0, 12.0), widest: 560.0, below: 0.0 }
+    }
+}
+
 #[derive(Component)]
 pub struct GoalText;
 
@@ -125,14 +146,12 @@ pub fn spawn_goals(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
     };
     let arrow = images.add(arrow_picture());
     commands
-        .spawn(kit::strip(45))
+        .spawn((GoalStrip, kit::strip(45)))
         .with_child((
             GoalPanel,
             Node {
                 margin: UiRect::top(Val::Px(10.0)),
                 width: Val::Percent(100.0),
-                max_width: Val::Px(560.0),
-                padding: UiRect::axes(Val::Px(16.0), Val::Px(9.0)),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 row_gap: Val::Px(4.0),
@@ -146,6 +165,7 @@ pub fn spawn_goals(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
             children![
                 (
                     GoalText,
+                    kit::Letters(20.0, 16.0),
                     kit::label("", 20.0, kit::INK),
                     TextLayout::new_with_justify(Justify::Center),
                 ),
@@ -168,7 +188,7 @@ pub fn spawn_goals(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
                                 ..default()
                             },
                         ),
-                        (GoalHint, kit::label("", 15.0, kit::GOLD)),
+                        (GoalHint, kit::Letters(15.0, 13.0), kit::label("", 15.0, kit::GOLD)),
                     ],
                 ),
             ],
@@ -188,6 +208,7 @@ pub fn spawn_goals(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
     ));
     commands.spawn((
         MissionTitle,
+        kit::Letters(34.0, 26.0),
         kit::label("", 34.0, kit::INK),
         TextLayout::new_with_justify(Justify::Center),
         TextShadow::default(),
@@ -346,11 +367,50 @@ fn open_objective(
     Some((text, mark))
 }
 
-/// The same hint on a phone, where a long press is the right click.
-fn finger_hint(hint: &str) -> String {
-    hint.replace("Right-click", "Hold a finger on")
-        .replace("right-click", "hold a finger on")
-        .replace("Click", "Tap")
+/// Keep the goal free of what a small window has in its upper corners: what the
+/// player owns or the small map on the left, the menu button on the right.
+pub fn place_goal(
+    fit: Res<kit::Fit>,
+    window: Single<&Window>,
+    scale: Res<UiScale>,
+    purse: Query<(&ComputedNode, &InheritedVisibility), With<super::resource_bar::ResourceBarRoot>>,
+    mut head: ResMut<Head>,
+    mut strip: Query<&mut Node, (With<GoalStrip>, Without<GoalPanel>)>,
+    mut panel: Query<(&mut Node, &ComputedNode), With<GoalPanel>>,
+) {
+    let Ok((mut node, laid_out)) = panel.single_mut() else {
+        return;
+    };
+    let size = |node: &ComputedNode| node.size() * node.inverse_scale_factor();
+    let owned = purse.iter().next().filter(|(_, seen)| seen.get()).map_or(Vec2::ZERO, |(n, _)| size(n));
+    let menu = if fit.fingers { kit::FINGER + 16.0 } else { 12.0 };
+    let (sides, widest, top, gap) = if fit.low {
+        let map = crate::renderer::minimap::drawn_size(*fit).x + 2.0 * crate::renderer::minimap::PADDING;
+        let left = owned.x.max(map) + 16.0;
+        let widest = 400.0;
+        // In the middle of the window if that leaves enough, else beside the corner.
+        let right = left.min(window.width() / scale.0 - left - widest).max(menu);
+        ((left, right), widest, 6.0, 6.0)
+    } else if fit.narrow {
+        ((12.0, menu), 560.0, if owned.y > 0.0 { owned.y + 14.0 } else { 6.0 }, 6.0)
+    } else {
+        ((12.0, 12.0), 560.0, 10.0, 8.0)
+    };
+    *head = Head { sides, widest, below: top + size(laid_out).y + gap };
+    let margin = UiRect::top(Val::Px(top));
+    if node.margin != margin || node.max_width != Val::Px(widest) {
+        node.margin = margin;
+        node.max_width = Val::Px(widest);
+        let small = fit.small();
+        node.padding = if small { UiRect::axes(Val::Px(10.0), Val::Px(5.0)) } else { UiRect::axes(Val::Px(16.0), Val::Px(9.0)) };
+        node.row_gap = Val::Px(if small { 1.0 } else { 4.0 });
+    }
+    let (left, right) = (Val::Px(sides.0), Val::Px(sides.1));
+    for mut strip in &mut strip {
+        if (strip.padding.left, strip.padding.right) != (left, right) {
+            (strip.padding.left, strip.padding.right) = (left, right);
+        }
+    }
 }
 
 /// Say what to do now.
@@ -358,7 +418,7 @@ pub fn update_goals(
     time: Res<Time>,
     campaign: Res<CampaignState>,
     explore: Option<Res<ExploreState>>,
-    (free, scene): (Res<FreeGoal>, Res<super::letterbox::InScene>),
+    (free, scene, fit): (Res<FreeGoal>, Res<super::letterbox::InScene>, Res<kit::Fit>),
     unproven: Query<(), With<Unproven>>,
     pictures: Res<GoalPictures>,
     field: Field,
@@ -368,7 +428,6 @@ pub fn update_goals(
     mut hint_q: Query<&mut Text, (With<GoalHint>, Without<GoalText>)>,
     mut hint_row: Query<&mut Node, (With<GoalHintRow>, Without<HintMouse>)>,
     mut mouse: Query<(&mut ImageNode, &mut Node), With<HintMouse>>,
-    mut fingers: Local<bool>,
 ) {
     let Ok((mut vis, mut border)) = panel.single_mut() else {
         return;
@@ -386,9 +445,6 @@ pub fn update_goals(
         return;
     }
 
-    if campaign.is_changed() {
-        *fingers = kit::by_finger();
-    }
     goal.ticked -= time.delta_secs();
     let now = (campaign.mission_generation, campaign.guide_step);
     if goal.step.is_some_and(|before| before.0 == now.0 && before.1 < now.1) {
@@ -444,7 +500,7 @@ pub fn update_goals(
         color.0 = if done { kit::ACCENT } else { kit::INK };
     }
     if let Ok(mut line) = hint_q.single_mut() {
-        kit::put(&mut line, &if *fingers { finger_hint(&hint) } else { hint.clone() });
+        kit::put(&mut line, &if fit.fingers { kit::finger_words(&hint) } else { hint.clone() });
     }
     if let Ok(mut row) = hint_row.single_mut() {
         let display = if hint.is_empty() { Display::None } else { Display::Flex };
@@ -456,7 +512,7 @@ pub fn update_goals(
         let click = hint.to_lowercase();
         let right = click.starts_with("right-click");
         let shown =
-            !*fingers && (right || click.starts_with("click") || click.starts_with("drag"));
+            !fit.fingers && (right || click.starts_with("click") || click.starts_with("drag"));
         let display = if shown { Display::Flex } else { Display::None };
         if node.display != display {
             node.display = display;
@@ -474,7 +530,7 @@ pub fn point_the_arrow(
     time: Res<Time<Real>>,
     mut goal: ResMut<GoalLine>,
     map: Res<MapResource>,
-    scale: Res<UiScale>,
+    (scale, fit): (Res<UiScale>, Res<kit::Fit>),
     window: Single<&Window>,
     camera: Single<(&Camera, &GlobalTransform), With<Camera2d>>,
     panel: Query<&ComputedNode, With<GoalPanel>>,
@@ -505,7 +561,7 @@ pub fn point_the_arrow(
     let least = Vec2::new(EDGE, EDGE + said.max(head * scale.0));
     // Over the panel of the selected units: a click on that is no order.
     let floor = unit_panel.iter().next().filter(|(node, _)| node.size().y > 0.0).map_or(
-        size.y - 90.0,
+        size.y - if fit.low { 60.0 } else { 90.0 },
         |(node, at)| (at.translation.y - node.size().y / 2.0) / window.scale_factor(),
     );
     let most = Vec2::new(size.x - EDGE, floor - EDGE).max(least);

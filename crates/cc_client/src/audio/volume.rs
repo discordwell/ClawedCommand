@@ -246,6 +246,7 @@ fn show(
         }
     }
     for mut label in &mut labels {
-        label.0 = if volume.muted { "UNMUTE  N" } else { "MUTE  N" }.to_string();
+        let does = if volume.muted { "UNMUTE" } else { "MUTE" };
+        label.0 = if crate::ui::kit::by_finger() { does.to_string() } else { format!("{does}  N") };
     }
 }

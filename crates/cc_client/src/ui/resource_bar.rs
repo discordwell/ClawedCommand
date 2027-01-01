@@ -57,11 +57,6 @@ pub fn spawn_resource_bar(mut commands: Commands, server: Option<Res<AssetServer
             ResourceBarRoot,
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Px(10.0),
-                left: Val::Px(10.0),
-                padding: UiRect::axes(Val::Px(12.0), Val::Px(7.0)),
-                column_gap: Val::Px(14.0),
-                row_gap: Val::Px(5.0),
                 border_radius: BorderRadius::all(Val::Px(8.0)),
                 ..default()
             },
@@ -85,7 +80,7 @@ pub fn spawn_resource_bar(mut commands: Commands, server: Option<Res<AssetServer
                         }
                     }
                     let ink = if counter == Counter::Time { kit::FAINT } else { kit::INK };
-                    item.spawn((counter, kit::label("", 15.0, ink)));
+                    item.spawn((counter, kit::Letters(15.0, 13.0), kit::label("", 15.0, ink)));
                 });
             }
         });
@@ -111,22 +106,19 @@ pub fn picture_the_food(
 pub fn update_resource_bar(
     purses: Res<PlayerResources>,
     clock: Option<Res<SimClock>>,
-    narrow: Option<Res<kit::Narrow>>,
+    fit: Option<Res<kit::Fit>>,
     mut bar: Query<&mut Node, With<ResourceBarRoot>>,
     mut counters: Query<(&Counter, &mut Text, &mut TextColor)>,
 ) {
     let Some(purse) = purses.players.get(LOCAL_PLAYER as usize) else {
         return;
     };
-    // A phone has the goal and the talk across its top: a column below them.
-    let (way, top) = if narrow.is_some_and(|n| n.0) {
-        (FlexDirection::Column, Val::Px(178.0))
-    } else {
-        (FlexDirection::Row, Val::Px(10.0))
-    };
-    for mut node in bar.iter_mut().filter(|n| n.flex_direction != way || n.top != top) {
-        node.flex_direction = way;
-        node.top = top;
+    let small = fit.is_some_and(|f| f.small());
+    let (corner, gap, padding) = if small { (8.0, 9.0, (8.0, 5.0)) } else { (10.0, 14.0, (12.0, 7.0)) };
+    for mut node in bar.iter_mut().filter(|n| n.top != Val::Px(corner)) {
+        (node.top, node.left) = (Val::Px(corner), Val::Px(corner));
+        node.column_gap = Val::Px(gap);
+        node.padding = UiRect::axes(Val::Px(padding.0), Val::Px(padding.1));
     }
     let tick = clock.map_or(0, |c| c.tick);
     for (counter, mut text, mut color) in counters.iter_mut() {

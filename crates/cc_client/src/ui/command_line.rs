@@ -7,6 +7,9 @@
 //! [`cc_voice::words`] as a [`VoiceCommandEvent`]; what Le Chat answers
 //! stands in the bar for a while, with the sentences he suggests as buttons.
 //! The world slows down while somebody is typing or talking.
+//!
+//! On a phone only a field of the page brings up the keyboard. The page shows
+//! its own then (`site/play/typing.js`) and the line here follows it.
 
 use std::time::Duration;
 
@@ -27,9 +30,11 @@ use crate::audio::{PlaySound, Sound};
 use crate::explore::ExploreState;
 use crate::input::InputMode;
 use crate::renderer::fog::FogOfWar;
-use crate::ui::kit::{Narrow, WideOnly};
+use crate::ui::kit::{Fit, KeyName};
+#[cfg(target_arch = "wasm32")]
+use crate::ui::kit::Scrolls;
 use crate::ui::pause_menu::{PauseMenuOpen, pause_menu_toggle};
-use crate::ui::unit_panel::UnitPanelRoot;
+use crate::ui::unit_panel::{PanelBody, UnitPanelRoot};
 use crate::ui::voice_hud::key_label;
 
 /// The line and what is in it.
@@ -47,6 +52,26 @@ pub struct CommandLine {
     turn: usize,
     /// Set for the frame after opening, to ask for ideas.
     fresh: bool,
+    /// Typed into the page's field, which shows the words and the ideas itself.
+    by_page: bool,
+    /// Whether it may open now.
+    may: bool,
+}
+
+/// What the page's field for typing says.
+pub enum Field {
+    Open,
+    /// All that stands in it.
+    Text(String),
+    Send(String),
+    Close,
+}
+
+fn field_news() -> Vec<Field> {
+    #[cfg(target_arch = "wasm32")]
+    return crate::web::field_news();
+    #[cfg(not(target_arch = "wasm32"))]
+    Vec::new()
 }
 
 /// Letters that fit an order. Nobody has said a longer one yet.
@@ -84,6 +109,8 @@ impl Plugin for CommandLinePlugin {
                     (hush, (draw_bar, draw_ideas, fold, make_room).chain(), play_sounds).after(VoiceSet::Report),
                 ),
             );
+        #[cfg(target_arch = "wasm32")]
+        app.add_systems(Last, tell_the_page);
     }
 }
 
@@ -112,8 +139,14 @@ impl CommandLine {
         self.back = None;
     }
 
+    /// Open, and drawn here and not by the page.
+    fn shown(&self) -> bool {
+        self.open && !self.by_page
+    }
+
     fn close(&mut self) {
         self.open = false;
+        self.by_page = false;
         self.text.clear();
         self.caret = 0;
         self.ideas.clear();
@@ -261,6 +294,31 @@ fn take_keys(
             typed.write(VoiceCommandEvent::typed(text));
         }
     }
+    line.may = may && !scene_runs;
+    let mut say = |text: String| {
+        if scene_runs {
+            after_scene.push(text);
+        } else {
+            typed.write(VoiceCommandEvent::typed(text));
+        }
+    };
+    for news in field_news() {
+        match news {
+            Field::Open if line.may => {
+                line.open_up();
+                line.by_page = true;
+            }
+            Field::Text(text) if line.open => line.set(text),
+            Field::Send(text) if line.open => {
+                line.set(text);
+                if let Some(text) = line.send() {
+                    say(text);
+                }
+            }
+            Field::Close => line.close(),
+            _ => {}
+        }
+    }
     // In one slow frame the line may open, take a whole sentence and close.
     let mut mine = line.open;
     // Windows sends AltGr as Ctrl and Alt together; that is a letter.
@@ -284,11 +342,7 @@ fn take_keys(
         if line.key(event, ctrl)
             && let Some(text) = line.send()
         {
-            if scene_runs {
-                after_scene.push(text);
-            } else {
-                typed.write(VoiceCommandEvent::typed(text));
-            }
+            say(text);
         }
     }
     if mine {
@@ -375,6 +429,37 @@ fn play_sounds(
     }
 }
 
+/// Tell the page how the line stands, and where a touch is for a button: there
+/// it makes no right click of a long press, and "Tell them" it takes itself.
+#[cfg(target_arch = "wasm32")]
+fn tell_the_page(
+    line: Res<CommandLine>,
+    fit: Res<Fit>,
+    window: Single<&Window>,
+    buttons: Query<
+        (&ComputedNode, &bevy::ui::UiGlobalTransform, &InheritedVisibility, Option<&BarButton>, Has<Scrolls>),
+        Or<(With<Interaction>, With<Scrolls>)>,
+    >,
+) {
+    use crate::web::{Place, show_line, show_places};
+    show_line(line.open, &line.ideas);
+    if !fit.fingers {
+        return;
+    }
+    let per_pixel = 1.0 / window.scale_factor();
+    show_places(buttons.iter().filter(|(node, _, seen, ..)| seen.get() && node.size().x > 0.0).map(
+        |(node, at, _, button, scrolls)| {
+            let place = match button {
+                _ if scrolls => Place::Scroll,
+                Some(BarButton::Tell | BarButton::Words) if line.may => Place::Field,
+                Some(BarButton::Talk) => Place::Held,
+                _ => Place::Button,
+            };
+            (Rect::from_center_size(at.translation * per_pixel, node.size() * per_pixel), place)
+        },
+    ));
+}
+
 // ---------------------------------------------------------------------------
 // The bar
 // ---------------------------------------------------------------------------
@@ -382,19 +467,38 @@ fn play_sounds(
 /// Space below the bar, and between it and the unit panel.
 const BELOW: f32 = 6.0;
 const ABOVE: f32 = 6.0;
-/// Where the bar begins: beside the minimap, or at the edge of a phone, which
-/// shows none.
+/// Where the bar begins: beside the minimap, or at the edge of a small window,
+/// which has the map elsewhere.
 const LEFT: f32 = 234.0;
-const LEFT_NARROW: f32 = 12.0;
+const LEFT_SMALL: f32 = 12.0;
+const LEFT_LOW: f32 = 8.0;
+/// How much of its width a low window keeps free beside the words, in percent.
+const FREE_LOW: f32 = 34.0;
 
-/// The unit panel moves up for the suggestions and for a long answer.
+/// The unit panel moves up for the suggestions and for a long answer. In a low
+/// window it stands in the row of the buttons, and the words move up for it.
 fn make_room(
+    fit: Res<Fit>,
     bar: Query<&ComputedNode, With<BarRoot>>,
-    mut panel: Query<&mut Node, With<UnitPanelRoot>>,
+    body: Query<&ComputedNode, With<PanelBody>>,
+    mut panel: Query<&mut Node, (With<UnitPanelRoot>, Without<WordsArea>)>,
+    mut words: Query<&mut Node, With<WordsArea>>,
 ) {
     let Ok(bar) = bar.single() else { return };
-    let height = bar.size().y * bar.inverse_scale_factor();
-    let bottom = Val::Px((BELOW + height + ABOVE).round());
+    let height = |node: &ComputedNode| node.size().y * node.inverse_scale_factor();
+    let (bottom, lift) = if fit.low {
+        let over = body.iter().next().map_or(0.0, height) - fit.button(28.0);
+        (BELOW, over.max(0.0))
+    } else {
+        (BELOW + height(bar) + ABOVE, 0.0)
+    };
+    let lift = Val::Px(lift.round());
+    for mut node in &mut words {
+        if node.margin.bottom != lift {
+            node.margin.bottom = lift;
+        }
+    }
+    let bottom = Val::Px(bottom.round());
     for mut node in &mut panel {
         if node.bottom != bottom {
             node.bottom = bottom;
@@ -402,36 +506,62 @@ fn make_room(
     }
 }
 
-/// On a phone the words stand above the buttons, over the whole width.
+/// On a phone the words stand above the buttons, over the whole width, and only
+/// while there are any. Held sideways it has the buttons at the right end of the
+/// row of the units.
 fn fold(
-    narrow: Res<Narrow>,
+    fit: Res<Fit>,
     line: Res<CommandLine>,
     texts: Query<(&BarText, &Text)>,
-    mut root: Query<&mut Node, (With<BarRoot>, Without<WordsArea>)>,
-    mut words: Query<&mut Node, With<WordsArea>>,
+    mut root: Query<&mut Node, (With<BarRoot>, Without<WordsArea>, Without<BarRow>)>,
+    mut row: Query<(&mut Node, &mut BackgroundColor), (With<BarRow>, Without<WordsArea>)>,
+    mut words: Query<(&mut Node, &mut BackgroundColor), (With<WordsArea>, Without<BarRow>)>,
 ) {
-    let empty = !line.open && texts.iter().any(|(t, text)| *t == BarText::First && text.0.is_empty());
-    for mut node in &mut root {
-        let left = Val::Px(if narrow.0 { LEFT_NARROW } else { LEFT });
-        if node.left != left {
-            node.left = left;
-        }
-    }
-    for mut node in &mut words {
-        let (basis, display) = match narrow.0 {
-            true if empty => (Val::Percent(100.0), Display::None),
-            true => (Val::Percent(100.0), Display::Flex),
-            false => (Val::Px(0.0), Display::Flex),
+    let empty = !line.shown() && texts.iter().any(|(t, text)| *t == BarText::First && text.0.is_empty());
+    for (mut node, mut back) in &mut words {
+        // With its margin it always takes a whole row.
+        let basis = match *fit {
+            f if f.low => Val::Percent(100.0 - FREE_LOW),
+            f if f.narrow => Val::Percent(100.0),
+            _ => Val::Px(0.0),
         };
+        let display = if fit.small() && empty { Display::None } else { Display::Flex };
         if node.flex_basis != basis || node.display != display {
             node.flex_basis = basis;
             node.display = display;
         }
+        if fit.is_changed() {
+            // On its own plate, as the row has none.
+            node.margin.right = if fit.low { Val::Percent(FREE_LOW) } else { Val::Px(0.0) };
+            node.border_radius = BorderRadius::all(Val::Px(6.0));
+            back.0 = if fit.low { BAR } else { Color::NONE };
+        }
+    }
+    if !fit.is_changed() {
+        return;
+    }
+    for mut node in &mut root {
+        let (left, right) = match *fit {
+            f if f.low => (LEFT_LOW, LEFT_LOW),
+            f if f.narrow => (LEFT_SMALL, 12.0),
+            _ => (LEFT, 12.0),
+        };
+        (node.left, node.right) = (Val::Px(left), Val::Px(right));
+    }
+    for (mut node, mut back) in &mut row {
+        node.justify_content = if fit.low { JustifyContent::FlexEnd } else { JustifyContent::FlexStart };
+        node.row_gap = Val::Px(if fit.low { 6.0 } else { 0.0 });
+        node.padding = UiRect::all(Val::Px(if fit.low { 4.0 } else { 3.0 }));
+        back.0 = if fit.low { Color::NONE } else { BAR };
     }
 }
 
 #[derive(Component)]
 struct BarRoot;
+
+/// The buttons and the words.
+#[derive(Component)]
+struct BarRow;
 
 #[derive(Component)]
 struct IdeaRow;
@@ -441,7 +571,7 @@ struct IdeaRow;
 struct WordsArea;
 
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
-enum BarButton {
+pub enum BarButton {
     Tell,
     Talk,
     Words,
@@ -524,6 +654,7 @@ fn spawn(mut commands: Commands) {
                 }
             });
             root.spawn((
+                BarRow,
                 Node {
                     width: Val::Percent(100.0),
                     min_height: Val::Px(34.0),
@@ -539,11 +670,11 @@ fn spawn(mut commands: Commands) {
             .with_children(|bar| {
                 bar.spawn(button(BarButton::Tell)).with_children(|b| {
                     b.spawn((BarText::Tell, Text::new("Tell them"), font(15.0), TextColor(PALE)));
-                    b.spawn((WideOnly, Text::new("Enter"), font(11.0), TextColor(DIM)));
+                    b.spawn((KeyName, Text::new("Enter"), font(11.0), TextColor(DIM)));
                 });
                 bar.spawn(button(BarButton::Talk)).with_children(|b| {
                     b.spawn((Text::new("Talk"), font(15.0), TextColor(PALE)));
-                    b.spawn((WideOnly, BarText::TalkKey, Text::new(""), font(11.0), TextColor(DIM)));
+                    b.spawn((KeyName, BarText::TalkKey, Text::new(""), font(11.0), TextColor(DIM)));
                 });
                 bar.spawn((
                     WordsArea,
@@ -629,6 +760,9 @@ fn press_buttons(
 
 /// The line's own ideas while it is open; else those of the last answer.
 fn shown_ideas(line: &CommandLine, le_chat: &LeChat) -> Vec<String> {
+    if line.by_page {
+        return Vec::new();
+    }
     if line.open {
         return line.ideas.clone();
     }
@@ -645,6 +779,9 @@ type Pieces = [(String, Color); 3];
 
 fn pieces(line: &CommandLine, status: &VoiceStatus, le_chat: Option<&LeChat>, hint: &str) -> Pieces {
     let none = || (String::new(), PALE);
+    if line.by_page {
+        return [none(), none(), none()];
+    }
     if line.open {
         if line.text.is_empty() {
             return [("| ".into(), LE_CHAT), ("Who, what and where. Esc closes.".into(), DIM), none()];
@@ -670,9 +807,13 @@ fn pieces(line: &CommandLine, status: &VoiceStatus, le_chat: Option<&LeChat>, hi
 }
 
 /// What the bar says before anything was said.
-fn hint(status: &VoiceStatus, mission: VoiceOnlyMission, key: &str, phone: bool) -> String {
+fn hint(status: &VoiceStatus, mission: VoiceOnlyMission, key: &str, fit: Fit) -> String {
     let talk = matches!(status.availability, Availability::Ready { .. });
-    if phone {
+    if fit.low && !mission.active {
+        // The map needs the room more.
+        return String::new();
+    }
+    if fit.small() || fit.fingers {
         return if talk { "Hold Talk and say what to do, or tap Tell them." } else { "Tap Tell them for ideas." }.into();
     }
     match (mission.active, talk) {
@@ -692,7 +833,7 @@ fn draw_bar(
     mission: Res<VoiceOnlyMission>,
     config: Res<VoiceConfig>,
     notice: Option<Res<TalkNotice>>,
-    narrow: Res<Narrow>,
+    fit: Res<Fit>,
     curtain: Res<super::letterbox::InScene>,
     time: Res<Time<Real>>,
     mut roots: Query<&mut Node, (With<BarRoot>, Without<BarButton>)>,
@@ -729,7 +870,7 @@ fn draw_bar(
         .as_ref()
         .is_some_and(|l| time.elapsed() < since.1 + reading_time(&l.answer.text));
     let key = key_label(config.push_to_talk_key);
-    let first = if number == 0 || mission.active { hint(&status, *mission, &key, narrow.0) } else { String::new() };
+    let first = if number == 0 || mission.active { hint(&status, *mission, &key, *fit) } else { String::new() };
     let mut shown = pieces(&line, &status, fresh.then_some(&*le_chat), &first);
     if notice.as_ref().is_some_and(|n| n.is_changed()) {
         *noticed = time.elapsed();
@@ -742,7 +883,7 @@ fn draw_bar(
     let ideas = if line.open || fresh { shown_ideas(&line, &le_chat) } else { Vec::new() };
     for (kind, text, span, mut color) in &mut texts {
         let (want, tint) = match kind {
-            BarText::Tell => (if line.open { "Send" } else { "Tell them" }.to_string(), PALE),
+            BarText::Tell => (if line.shown() { "Send" } else { "Tell them" }.to_string(), PALE),
             BarText::TalkKey => (key.clone(), DIM),
             BarText::First => a.clone(),
             BarText::Second => b.clone(),
