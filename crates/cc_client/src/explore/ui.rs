@@ -367,6 +367,12 @@ pub fn spawn_overlays(commands: &mut Commands) {
         .with_children(|p| {
             p.spawn((
                 BusyLabel,
+                Node {
+                    padding: UiRect::axes(Val::Px(10.0), Val::Px(3.0)),
+                    border_radius: BorderRadius::all(Val::Px(6.0)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.02, 0.02, 0.05, 0.82)),
                 Text::new(""),
                 TextColor(Color::srgb(0.95, 0.92, 0.8)),
                 TextFont {
