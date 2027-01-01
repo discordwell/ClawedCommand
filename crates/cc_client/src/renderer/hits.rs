@@ -235,10 +235,10 @@ fn damage_numbers(
         };
         let mine = side_of(owner) == Side::Mine;
         let shown = if mine {
-            matches!(art.who, Who::Hero(_))
+            matches!(art.who, Who::Hero(_) | Who::Mech)
         } else {
             let hero = leaders.iter().any(|(o, a, t)| {
-                side_of(o) == Side::Mine && matches!(a.who, Who::Hero(_)) && fought(t)
+                side_of(o) == Side::Mine && matches!(a.who, Who::Hero(_) | Who::Mech) && fought(t)
             });
             hero || (selected.iter().count() <= FEW && selected.iter().any(|(_, t)| fought(t)))
         };
@@ -334,7 +334,7 @@ fn jolt(mut hits: MessageReader<UnitHit>, units: Query<(&UnitArt, &Owner)>, mut 
             continue;
         };
         let force = match art.who {
-            Who::Hero(_) if side_of(owner) == Side::Mine => hit.share * 4.0,
+            Who::Hero(_) | Who::Mech if side_of(owner) == Side::Mine => hit.share * 4.0,
             Who::Feral(Feral::PackLeader) | Who::Hero(_) => hit.share * 3.0,
             _ if hit.damage >= 20.0 => 0.35,
             _ => 0.0,
