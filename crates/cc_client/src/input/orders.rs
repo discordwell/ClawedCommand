@@ -352,10 +352,12 @@ pub struct Desk<'w, 's> {
 
 impl Desk<'_, '_> {
     /// Pick a worker when none is picked: one that stands, if there is one,
-    /// and none that already goes to build.
+    /// and none that already goes to build. Who was picked for the last house
+    /// is still picked and on the way to it: then another one is fetched.
     fn fetch_a_worker(&mut self) {
         let mine = |owner: &Owner| owner.player_id == LOCAL_PLAYER;
-        if self.units.iter().any(|(_, u, o, _)| mine(o) && u.kind.is_worker()) {
+        let builds = |worker: Entity| self.workers.get(worker).is_ok_and(|(.., builds)| builds);
+        if self.units.iter().any(|(e, u, o, _)| mine(o) && u.kind.is_worker() && !builds(e)) {
             return;
         }
         let free = self

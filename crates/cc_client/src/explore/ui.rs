@@ -611,6 +611,17 @@ pub fn choice_input(
     }
 }
 
+/// The text of a card stands across it, or at its foot.
+pub fn place_card_text(state: Res<ExploreState>, mut card: Query<&mut Node, With<CardNode>>) {
+    let low = state.card.as_ref().is_some_and(|c| c.low);
+    let side = if low { AlignItems::FlexEnd } else { AlignItems::Center };
+    for mut node in card.iter_mut() {
+        if node.align_items != side {
+            node.align_items = side;
+        }
+    }
+}
+
 fn style_color(style: PromptStyle) -> Color {
     match style {
         PromptStyle::Normal => Color::WHITE,

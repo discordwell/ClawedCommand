@@ -405,7 +405,7 @@
             actions: [
                 SpawnWave("line_1"),
                 SpawnWave("guns_1"),
-                PanCamera((x: 7, y: 13)),
+                PanCamera((x: 4, y: 13)),
                 Scene([2, 3, 4, 5]),
             ],
             once: true,

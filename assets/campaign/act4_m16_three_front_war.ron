@@ -434,7 +434,7 @@
             condition: AfterTrigger(id: "opening", ticks: 350),
             actions: [
                 SpawnWave("north_1"),
-                PanCamera((x: 25, y: 7)),
+                PanCamera((x: 26, y: 4)),
                 Scene([2, 3, 4, 5, 6, 7, 8]),
             ],
             once: true,
@@ -730,8 +730,16 @@
             once: true,
         ),
         (
+            id: "zip_out",
+            condition: All([TriggerFired("done"), WaveAt(wave: "zip", position: (x: 30, y: 45), radius: 3)]),
+            actions: [
+                BowOut(who: Wave("zip"), to: (x: 30, y: 46)),
+            ],
+            once: true,
+        ),
+        (
             id: "won",
-            condition: All([TriggerFired("done"), WaveAt(wave: "zip", position: (x: 30, y: 45), radius: 3), HeroAtPos(hero: Kelpie, position: (x: 30, y: 45), radius: 4)]),
+            condition: All([TriggerFired("zip_out"), HeroAtPos(hero: Kelpie, position: (x: 30, y: 45), radius: 4)]),
             actions: [
                 CompleteObjective("prototype"),
                 If(when: Not(UnitsAt(player: 0, position: (x: 27, y: 35), radius: 6, at_least: 1)), then: [AreaDamage(center: (x: 27, y: 35), radius: 5, damage: 600), ShowDialogue([28, 29, 30])], otherwise: [ShowDialogue([31])]),

@@ -23,7 +23,7 @@ pub struct Flies;
 /// How much faster than on foot.
 pub const ON_THE_WING: f32 = 1.35;
 
-fn has_wings(kind: UnitKind, hero: Option<HeroId>) -> bool {
+pub fn has_wings(kind: UnitKind, hero: Option<HeroId>) -> bool {
     use UnitKind::*;
     match hero {
         Some(hero) => matches!(hero, HeroId::RexSolstice | HeroId::Jinx),

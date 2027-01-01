@@ -123,6 +123,7 @@
         ],
     ),
     swim: true,
+    light: Some((0.02, 0.2, 0.3, 0.34)),
     places: [
         (name: "the machine", also: ["machine", "the cloud", "cloud", "middle", "home"], at: (x: 30, y: 29)),
         (name: "the Moss Hall", also: ["moss hall", "moss", "the mice"], at: (x: 22, y: 27)),
@@ -237,7 +238,7 @@
         (
             text: "Beat who is left",
             hint: "Right-click them. They are slow in the water",
-            done: All([WaveEliminated("cats"), WaveEliminated("badgers")]),
+            done: All([WaveEliminated("badgers"), WaveEliminated("cats")]),
             mark: Some(Wave("badgers")),
         ),
         (
@@ -522,7 +523,7 @@
             id: "mice_now",
             condition: UnitsAt(player: 1, position: (x: 14, y: 27), radius: 5, at_least: 8),
             actions: [
-                ShowDialogue([16]),
+                Burst([16]),
             ],
             once: true,
         ),
@@ -624,13 +625,13 @@
             id: "cats_now",
             condition: UnitsAt(player: 6, position: (x: 30, y: 13), radius: 5, at_least: 8),
             actions: [
-                ShowDialogue([28]),
+                Burst([28]),
             ],
             once: true,
         ),
         (
             id: "badgers_come",
-            condition: AfterTrigger(id: "cats_come", ticks: 130),
+            condition: AfterTrigger(id: "cats_come", ticks: 190),
             actions: [
                 SendWave(wave: "badgers", to: (x: 30, y: 26), how: Fight),
             ],
@@ -640,7 +641,7 @@
             id: "badgers_now",
             condition: UnitsAt(player: 2, position: (x: 46, y: 27), radius: 5, at_least: 6),
             actions: [
-                ShowDialogue([29]),
+                Burst([29]),
             ],
             once: true,
         ),

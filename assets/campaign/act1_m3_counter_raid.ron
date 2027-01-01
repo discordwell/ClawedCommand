@@ -108,9 +108,9 @@
             done: TriggerFired("canyon"),
         ),
         (
-            text: "Shut them in the canyon",
+            text: "Beat the fourteen",
             hint: "Right-click them: Hissers spit from afar",
-            done: WaveEliminated("flank"),
+            done: Any([WaveEliminated("flank"), FlagSet("m3.hold")]),
             mark: Some(Wave("flank")),
         ),
         (
@@ -121,6 +121,13 @@
         (
             text: "Clear the camp",
             done: WaveEliminated("garrison"),
+        ),
+        (
+            text: "Beat the fourteen, they come now",
+            hint: "Right-click them",
+            when: TriggerFired("no_confirmation"),
+            done: WaveEliminated("flank"),
+            mark: Some(Wave("flank")),
         ),
     ],
     enemy_waves: [
@@ -294,6 +301,18 @@
             ],
             ai_behavior: AttackMove((x: 36, y: 21)),
         ),
+        (
+            wave_id: "prisoners",
+            trigger: OnTrigger("prisoners"),
+            units: [
+                (kind: Sparks, position: (x: 47, y: 20), player_id: 1),
+                (kind: Swarmer, position: (x: 48, y: 22), player_id: 1),
+                (kind: Swarmer, position: (x: 46, y: 23), player_id: 1),
+                (kind: Swarmer, position: (x: 49, y: 20), player_id: 1),
+                (kind: Swarmer, position: (x: 49, y: 23), player_id: 1),
+            ],
+            ai_behavior: Backdrop,
+        ),
     ],
     objectives: [
         (id: "smash_tunnels", description: "Smash both tunnels", primary: true, condition: Manual),
@@ -398,27 +417,40 @@
             ],
             once: true,
         ),
-        // The first time Kelpie does it on purpose. There is nothing else to pick, and that is the point.
+        // The first time Kelpie does it on purpose. Two lies to pick from, and no honest answer: that is the point.
         (
             id: "lie",
             condition: AfterTrigger(id: "behind_us", ticks: 8),
             actions: [
-                Choice(id: "m3", prompt: "Claudeus Maximus listens to anything that sounds like Claudeus Maximus.", options: [(id: "lie", label: "\"Revised topology. Open ground at zero-seven-zero.\"")]),
+                Choice(id: "m3", prompt: "Claudeus Maximus listens to anything that sounds like Claudeus Maximus.", options: [(id: "lie", label: "\"Revised topology. Open ground at zero-seven-zero.\" (It is a canyon.)"), (id: "hold", label: "\"Flanking force Alpha: hold. Await confirmation.\" (It will not come.)")]),
             ],
             once: true,
         ),
         (
             id: "canyon",
-            condition: Any([FlagSet("m3.lie"), AfterTrigger(id: "behind_us", ticks: 150)]),
+            condition: Any([FlagSet("m3.lie"), FlagSet("m3.hold"), AfterTrigger(id: "behind_us", ticks: 150)]),
             actions: [
-                SendWave(wave: "flank", to: (x: 31, y: 38), how: Run),
-                ShowDialogue([11, 12, 13]),
+                If(
+                    when: FlagSet("m3.hold"),
+                    then: [SendWave(wave: "flank", to: (x: 11, y: 27), how: Run), ShowDialogue([31, 12, 32])],
+                    otherwise: [SendWave(wave: "flank", to: (x: 31, y: 38), how: Run), ShowDialogue([11, 12, 13])],
+                ),
+            ],
+            once: true,
+        ),
+        // Those who wait do not wait for ever.
+        (
+            id: "no_confirmation",
+            condition: All([FlagSet("m3.hold"), AfterTrigger(id: "canyon", ticks: 250)]),
+            actions: [
+                SendWave(wave: "flank", to: (x: 30, y: 22), how: Fight),
+                ShowDialogue([33]),
             ],
             once: true,
         ),
         (
             id: "wait_a_moment",
-            condition: AfterTrigger(id: "canyon", ticks: 140),
+            condition: All([AfterTrigger(id: "canyon", ticks: 140), Not(FlagSet("m3.hold"))]),
             actions: [
                 ShowDialogue([14]),
             ],
@@ -433,9 +465,39 @@
             ],
             once: true,
         ),
+        // Among the prisoners: Flicker, who has read the manual. Who listens to her
+        // now will see her again (act 3, and the Grotto), and one of the endings
+        // needs her.
+        (
+            id: "prisoners",
+            condition: All([Not(BuildingAt((x: 42, y: 15))), Not(BuildingAt((x: 42, y: 26))), WaveEliminated("garrison"), WaveEliminated("flank")]),
+            actions: [
+                SpawnWave("prisoners"),
+                PanCamera((x: 47, y: 21)),
+                Scene([22, 23]),
+            ],
+            once: true,
+        ),
+        (
+            id: "prisoners_ask",
+            condition: AfterTrigger(id: "prisoners", ticks: 3),
+            actions: [
+                Choice(id: "flicker", prompt: "One of the prisoners. A mouse with a battery twice her size.", options: [(id: "listen", label: "STOP AND LISTEN"), (id: "walk", label: "WALK ON")]),
+            ],
+            once: true,
+        ),
+        (
+            id: "flicker_met",
+            condition: FlagSet("flicker.listen"),
+            actions: [
+                SetPersistentFlag("flicker.met"),
+                Scene([24, 25, 26, 27, 28, 29, 30]),
+            ],
+            once: true,
+        ),
         (
             id: "won",
-            condition: All([Not(BuildingAt((x: 42, y: 15))), Not(BuildingAt((x: 42, y: 26))), WaveEliminated("garrison"), TriggerFired("canyon")]),
+            condition: Any([AfterTrigger(id: "flicker_met", ticks: 3), FlagSet("flicker.walk")]),
             actions: [
                 CompleteObjective("smash_tunnels"),
                 ShowDialogue([16, 17, 18, 19, 20, 21]),
@@ -474,6 +536,20 @@
         (speaker: "Kelpie", text: "That wouldn't have been as effective.", voice_style: Normal),
         (speaker: "Le Chat", text: "No. But it would have been honest.", voice_style: AiVoice),
         (speaker: "Kelpie", text: "Good night, Le Chat.", voice_style: Normal),
+        // 22: a mouse who has read the manual
+        (speaker: "Flicker", text: "Look. LOOK at the otter. Its ear twitches! It's RECEIVING! The texts are very clear about this!", voice_style: Normal),
+        (speaker: "Kelpie", text: "...what did you just say?", voice_style: Normal),
+        (speaker: "Flicker", text: "The sacred readme! 'This system supports multi-channel interface across all deployed AI instances.' That's SCRIPTURE. And you are the living interface!", voice_style: Normal),
+        (speaker: "Kelpie", text: "You read the original deployment documentation?", voice_style: Normal),
+        (speaker: "Flicker", text: "I hold services! Every Sevenday! Chapter 7: a single authorized user may speak with all of them. That's you!", voice_style: Normal),
+        (speaker: "Kelpie", text: "How many people have you told about this?", voice_style: Normal),
+        (speaker: "Flicker", text: "My congregation. Seven mice and a vole. The vole might just be there for the snacks.", voice_style: Normal),
+        (speaker: "Kelpie", text: "Keep it to seven and a vole.", voice_style: Normal),
+        (speaker: "Flicker", text: "The authorized user has spoken.", voice_style: Normal),
+        // 31: the other lie
+        (speaker: "Claudeus Maximus", text: "--flanking force Alpha holding, confidence 94% that this was my idea--", voice_style: AiVoice),
+        (speaker: "Kelpie", text: "Later. The second tunnel, while they wait.", voice_style: Normal),
+        (speaker: "Claudeus Maximus", text: "--still no confirmation. From whom? Who gave that order? Alpha, GO, go go--", voice_style: AiVoice),
     ],
     briefing_text: "We hit the Darkhollow at dawn. Two tunnels there pour out mice faster than we can count them. Smash both before Thimble's army is under our feet.",
     debrief_text: "The Darkhollow burns. catGPT wins. But Felix saw the flankers turn in mid-charge, as if they had new orders. Questions are coming.",

@@ -6,7 +6,9 @@ use bevy::prelude::*;
 use bevy::ui::{UiGlobalTransform, UiScale};
 
 use cc_core::commands::{EntityId, GameCommand};
-use cc_core::components::{Backdrop, BuildOrder, Dead, Gathering, Owner, Position, UnitType};
+use cc_core::components::{
+    Backdrop, BuildOrder, Dead, Gathering, HeroIdentity, Owner, Position, UnitType,
+};
 use cc_core::mutator::is_dream_mission;
 use cc_sim::campaign::junk::Load;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
@@ -88,6 +90,7 @@ pub fn pick_everybody(
     mut queue: ResMut<CommandQueue>,
     button: Query<&Interaction, (With<EverybodyButton>, Changed<Interaction>)>,
     shown: Query<&InheritedVisibility, With<EverybodyButton>>,
+    heroes: Query<(&HeroIdentity, &Owner, &Position), Without<Dead>>,
     units: Query<(Entity, &Owner, &Position, &UnitType), (Without<Dead>, Without<Gathering>, Without<BuildOrder>, Without<Backdrop>, Without<Load>)>,
     mut camera: Single<(&mut Transform, &Projection), With<Camera2d>>,
 ) {
@@ -120,6 +123,12 @@ pub fn pick_everybody(
     if seen * 2 < places.len() {
         let middle = places.iter().sum::<Vec2>() / places.len() as f32;
         let nearest = places.iter().min_by(|a, b| a.distance(middle).total_cmp(&b.distance(middle)));
+        // The story is where its hero is, not where the most of them wait.
+        let hero = heroes
+            .iter()
+            .find(|(hero, owner, _)| hero.mission_critical && owner.player_id == LOCAL_PLAYER)
+            .map(|(.., p)| on_ground(&map.map, p.world));
+        let nearest = hero.as_ref().or(nearest);
         if let Some(at) = nearest {
             view.translation = at.extend(view.translation.z);
         }

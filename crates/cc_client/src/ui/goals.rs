@@ -287,9 +287,20 @@ impl Field<'_, '_> {
             TriggerCondition::Working(n) if *n > 1 => {
                 Some(format!("{}/{n}", self.base.working().min(*n)))
             }
-            TriggerCondition::All(cs) | TriggerCondition::Any(cs) => {
-                cs.iter().find_map(|c| self.count(c, campaign))
+            // Several waves are one number: how many of all of them are left.
+            TriggerCondition::All(cs)
+                if cs.iter().all(|c| matches!(c, TriggerCondition::WaveEliminated(_))) =>
+            {
+                let waves = cs.iter().filter_map(|c| match c {
+                    TriggerCondition::WaveEliminated(id) => self.waves.waves.get(id),
+                    _ => None,
+                });
+                let left: u32 = waves.map(|(_, alive)| *alive).sum();
+                (left > 0).then(|| format!("{left} left"))
             }
+            TriggerCondition::All(cs) => cs.iter().find_map(|c| self.count(c, campaign)),
+            // The first way is the one the step speaks of.
+            TriggerCondition::Any(cs) => self.count(cs.first()?, campaign),
             _ => None,
         }
     }

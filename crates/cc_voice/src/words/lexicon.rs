@@ -250,6 +250,7 @@ const VERBS: Rows<Verb> = &[
         "make some room", "split",
     ]),
     (Verb::Regroup, &[
+        "form a line", "form ranks", "fall in",
         "regroup", "group up", "form up", "assemble", "get together", "stick together", "bunch up", "huddle",
         "line up", "stay together", "gather up", "gather together", "meet", "meet up", "converge", "unite",
         "gather here", "muster", "close ranks", "get in formation", "formation",
@@ -525,7 +526,7 @@ const LITTLE: &[(Word, &[&str])] = &[
 
 /// Said around an order without changing it.
 const FILLERS: &[&str] = &[
-    "please", "pls", "plz", "now", "right now", "okay", "ok", "k", "alright", "all right", "hey", "uh", "um", "er",
+    "first", "at first", "first of all", "please", "pls", "plz", "now", "right now", "okay", "ok", "k", "alright", "all right", "hey", "uh", "um", "er",
     "so", "well", "oh", "hmm", "lets", "let us", "just", "quickly", "quick", "immediately", "asap", "again", "everyones",
     "can you", "could you", "would you", "will you", "can we", "could we", "i want", "i want you to", "i want to",
     "i need", "i need you to", "we need to", "we need", "we should", "you should", "you must", "you have to", "we have to",

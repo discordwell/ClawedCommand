@@ -495,8 +495,16 @@
             once: true,
         ),
         (
+            id: "across",
+            condition: WaveAt(wave: "zip", position: (x: 20, y: 80), radius: 3),
+            actions: [
+                BowOut(who: Wave("zip"), to: (x: 20, y: 82)),
+            ],
+            once: true,
+        ),
+        (
             id: "bridge",
-            condition: All([WaveAt(wave: "zip", position: (x: 20, y: 80), radius: 3), HeroAtPos(hero: KingRingtail, position: (x: 20, y: 68), radius: 5), Not(UnitsAt(player: 1, position: (x: 20, y: 67), radius: 5, at_least: 1))]),
+            condition: All([TriggerFired("across"), HeroAtPos(hero: KingRingtail, position: (x: 20, y: 68), radius: 5), Not(UnitsAt(player: 1, position: (x: 20, y: 67), radius: 5, at_least: 1))]),
             actions: [
                 PanCamera((x: 20, y: 69)),
                 Scene([11, 12, 13, 14, 15, 16]),
@@ -511,9 +519,8 @@
                 BowOut(who: Hero(Jinx), to: (x: 22, y: 79)),
                 BowOut(who: Wave("crew"), to: (x: 20, y: 84)),
                 BowOut(who: Wave("carts"), to: (x: 20, y: 86)),
-                BowOut(who: Wave("zip"), to: (x: 20, y: 81)),
-                GrowHero(hero: KingRingtail, percent: 100),
-                If(when: PersistentCounter(name: "act4_m17_long_retreat.failures", op: Ge, value: 1), then: [GrowHero(hero: KingRingtail, percent: 60)]),
+                GrowHero(hero: KingRingtail, percent: 125),
+                If(when: PersistentCounter(name: "act4_m17_long_retreat.failures", op: Ge, value: 1), then: [GrowHero(hero: KingRingtail, percent: 90)]),
                 ShowDialogue([17]),
             ],
             once: true,
