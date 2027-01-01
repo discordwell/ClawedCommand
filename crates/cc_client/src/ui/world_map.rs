@@ -353,7 +353,7 @@ pub fn update_world_map(
             Some(server) => ImageNode {
                 image: server.load(format!("portraits/{}.png", host(column.accent_act))),
                 // Who is still to come is only a shape.
-                color: if open { Color::WHITE } else { Color::srgb(0.09, 0.11, 0.15) },
+                color: if open { Color::WHITE } else { Color::srgb(0.22, 0.26, 0.34) },
                 ..default()
             },
             None => ImageNode::default(),
@@ -364,20 +364,20 @@ pub fn update_world_map(
                 Node {
                     width: Val::Px(553.0),
                     max_width: Val::Percent(100.0),
-                    min_height: Val::Px(150.0),
+                    min_height: Val::Px(172.0),
                     column_gap: Val::Px(14.0),
                     padding: UiRect::all(Val::Px(12.0)),
                     border: UiRect::left(Val::Px(3.0)),
                     border_radius: BorderRadius::all(Val::Px(8.0)),
                     ..default()
                 },
-                BackgroundColor(kit::PANEL.with_alpha(if open { 1.0 } else { 0.6 })),
+                BackgroundColor(if open { kit::BUTTON } else { kit::BUTTON.with_alpha(0.4) }),
                 BorderColor::all(if open { accent } else { LOCKED.idle }),
             ))
             .with_child((
                 kit::WideOnly,
                 face,
-                Node { width: Val::Px(112.0), height: Val::Px(112.0), flex_shrink: 0.0, ..default() },
+                Node { width: Val::Px(136.0), height: Val::Px(136.0), flex_shrink: 0.0, ..default() },
             ))
             .with_children(|card| {
                 card.spawn(Node {
