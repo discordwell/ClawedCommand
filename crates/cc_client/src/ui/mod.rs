@@ -83,6 +83,7 @@ impl Plugin for UiPlugin {
                 Update,
                 (
                     resource_bar::update_resource_bar,
+                    resource_bar::picture_the_food,
                     build_menu::update_placement_hint,
                     unit_panel::update_unit_panel,
                     unit_panel::update_order_buttons,
@@ -136,6 +137,7 @@ impl Plugin for UiPlugin {
                     crate::stage_view::draw_loads,
                     crate::stage_view::light_the_stage,
                 ),
+                (crate::yard_view::draw_voices, crate::yard_view::show_blasts),
                 (
                     crate::water_view::draw_waterlines,
                     crate::water_view::sink_figures,

@@ -8,7 +8,7 @@
 (
     hero: Kelpie,
     walk_speed: 3.8,
-    camera_zoom: 0.72,
+    camera_zoom: 0.85,
     portrait: "portrait_kelpie",
     speakers: {
         "Kelpie": "portrait_kelpie",
@@ -20,6 +20,7 @@
     },
     interact_radius: 1,
     seed: 12,
+    hud: "The Rex's chamber",
     hud_lines: [
         (when: Not(FlagSet("told")), text: "Look around. Talk to the Rex when you are ready."),
         (when: All([FlagSet("told"), Not(FlagSet("asked"))]), text: "Go to the machine. The Rex waits there."),
@@ -152,8 +153,8 @@
             Dialogue([
                 (speaker: "Gemineye", text: "Behind the southern column. Since the otter arrived. Codename: PATCHES."),
             ]),
-            MoveNpc(npc: "guard", to: (x: 17, y: 11), wait: false),
-            MoveNpc(npc: "guard_2", to: (x: 18, y: 10), wait: true),
+            MoveNpc(npc: "guard", to: (x: 16, y: 11), wait: false),
+            MoveNpc(npc: "guard_2", to: (x: 17, y: 10), wait: true),
             Dialogue([
                 (speaker: "Kelpie", text: "Patches--"),
                 (speaker: "Patches", text: "It's all right. I didn't tell him. I want you to know that I didn't tell him."),
@@ -314,7 +315,7 @@
             ]),
          ]),
         (id: "patches", name: "Patches", portrait: "portrait_patches", sprite: "sprites/heroes/patches_idle.png", sprite_scale: 0.46,
-         home: (x: 19, y: 12), speed: 2.4, hidden: true),
+         home: (x: 18, y: 12), speed: 2.4, hidden: true),
         (id: "guard", name: "", sprite: "sprites/units/sentinel_idle.png", sprite_scale: 0.46, home: (x: 2, y: 7), speed: 4.5),
         (id: "guard_2", name: "", sprite: "sprites/units/sentinel_idle.png", sprite_scale: 0.46, home: (x: 2, y: 13), speed: 4.5),
     ],

@@ -438,11 +438,18 @@ pub fn process_commands(
 
                     let bstats = building_stats(building_kind);
 
-                    // Validate resources
+                    // Validate resources. Who was on the way to build something else
+                    // gives that up, and what it cost comes back.
+                    let before = build_orders.get(builder_entity).map(|(o, _)| building_stats(o.building_kind));
+                    let (food_back, gpu_back) = before.map_or((0, 0), |b| (b.food_cost, b.gpu_cost));
                     if let Some(pres) = player_resources.players.get_mut(player_id as usize) {
-                        if pres.food < bstats.food_cost || pres.gpu_cores < bstats.gpu_cost {
+                        if pres.food + food_back < bstats.food_cost
+                            || pres.gpu_cores + gpu_back < bstats.gpu_cost
+                        {
                             continue; // Insufficient resources
                         }
+                        pres.food += food_back;
+                        pres.gpu_cores += gpu_back;
                         // Deduct resources immediately (standard RTS convention)
                         pres.food -= bstats.food_cost;
                         pres.gpu_cores -= bstats.gpu_cost;

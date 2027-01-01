@@ -6,6 +6,7 @@ who had none of their own: the Ponderer, Zip and Flicker.
 
 Needs rsvg-convert, pngquant and Pillow. Same hand as tools/draw_scenery.py.
 """
+import io
 import math
 import pathlib
 import subprocess
@@ -138,8 +139,97 @@ def signpost():
             path("M110 226 Q118 206 128 222 Q140 202 148 228 Z", "#5f8f4e", 4)]
 
 
+def campfire():
+    """A ring of stones, three logs, and something in a pot for everybody."""
+    s = [*glow(128, 190, 124, 62, "#ffb04a", 0.9)]
+    for x, y, r in ((76, 204, 15), (98, 220, 16), (128, 226, 17), (158, 220, 16), (180, 204, 15), (92, 190, 12), (164, 190, 12)):
+        s.append(poly([(x - r, y), (x - r * 0.4, y - r * 0.8), (x + r * 0.7, y - r * 0.6), (x + r, y + r * 0.3), (x, y + r * 0.7)], "#8d8f93", 4))
+    for a, b in (((88, 208), (164, 184)), ((92, 184), (168, 210)), ((126, 176), (132, 216))):
+        s.append(line([a, b], INK, 19) + line([a, b], "#7a4d2a", 11))
+    s.append(path("M92 196 Q84 150 112 126 Q112 148 124 140 Q118 96 146 66 Q142 104 160 120 Q176 142 164 196 Q128 214 92 196 Z", "#f2702c", 6))
+    s.append(path("M106 196 Q102 164 122 148 Q126 166 134 158 Q132 132 146 116 Q146 142 154 156 Q160 176 150 196 Q128 206 106 196 Z", "#ffc53d", 0))
+    s.append(path("M118 198 Q116 180 130 168 Q142 180 140 198 Q128 202 118 198 Z", "#fff3c4", 0))
+    return s
+
+
+def banner(cloth, dark, mark):
+    """A pole, a cloth, and whose it is."""
+    return ['<ellipse cx="96" cy="236" rx="34" ry="10" fill="#000" fill-opacity="0.25"/>',
+            line([(96, 234), (96, 22)], INK, 17), line([(96, 234), (96, 22)], "#8a6238", 8),
+            f'<circle cx="96" cy="18" r="10" fill="#e8c04a" stroke="{INK}" stroke-width="5"/>',
+            path("M104 36 Q150 20 214 42 L196 78 L214 118 Q156 100 104 122 Z", cloth, 6),
+            path("M104 104 Q156 84 208 104 L214 118 Q156 100 104 122 Z", dark, 0), *mark]
+
+
+def banner_cats():
+    return banner("#e8913a", "#b96a22", [path("M130 62 L134 46 L146 58 L160 58 L172 46 L176 62 Q176 88 153 90 Q130 88 130 62 Z", "#fff3dc", 4),
+                                         '<circle cx="145" cy="70" r="4" fill="#14171f"/><circle cx="161" cy="70" r="4" fill="#14171f"/>'])
+
+
+def banner_mice():
+    return banner("#c9574f", "#96372f", [f'<circle cx="136" cy="56" r="13" fill="#f3d9d3" stroke="{INK}" stroke-width="4"/><circle cx="172" cy="56" r="13" fill="#f3d9d3" stroke="{INK}" stroke-width="4"/>',
+                                         path("M134 70 Q154 50 174 70 Q168 94 154 98 Q140 94 134 70 Z", "#fff3dc", 4),
+                                         '<circle cx="147" cy="74" r="3.5" fill="#14171f"/><circle cx="161" cy="74" r="3.5" fill="#14171f"/>'])
+
+
+def banner_badgers():
+    return banner("#4f6f8f", "#34506b", [path("M130 52 L178 52 L172 92 L154 102 L136 92 Z", "#eef2f4", 4),
+                                         path("M140 54 L148 54 L150 92 L142 88 Z", "#14171f", 0), path("M168 54 L160 54 L158 92 L166 88 Z", "#14171f", 0)])
+
+
+def flat_stone():
+    """A stone just under the water. It looks as if one stood on the pond."""
+    return [*glow(128, 190, 122, 50, "#8fd8e6", 0.5),
+            path("M36 190 Q50 164 104 160 Q176 154 214 178 Q230 198 196 212 Q134 228 72 214 Q34 206 36 190 Z", "#66777c", 6),
+            path("M52 186 Q72 170 112 168 Q172 164 200 180 Q190 192 128 194 Q72 196 52 186 Z", "#93a5a6", 0),
+            line([(92, 180), (112, 188), (104, 206)], "#4c5b60", 4), line([(160, 174), (168, 190)], "#4c5b60", 4),
+            path("M58 200 Q74 192 84 204 Q72 212 58 200 Z", "#5f8f4e", 3)]
+
+
+def old_wall():
+    """A piece of wall from before, with the socket the chip was made for."""
+    s = ['<ellipse cx="128" cy="236" rx="96" ry="16" fill="#000" fill-opacity="0.3"/>',
+         poly([(28, 222), (34, 62), (70, 40), (112, 52), (150, 30), (206, 50), (228, 88), (226, 226), (128, 244)], "#5c6673", 7),
+         poly([(50, 212), (54, 78), (200, 74), (204, 214), (128, 228)], "#2a323d", 5)]
+    for x, y, w, color in ((66, 92, 52, "#3f8f86"), (66, 108, 34, "#3f8f86"), (66, 184, 40, "#8a4a3c"), (152, 92, 36, "#3f8f86"), (160, 108, 28, "#3f8f86"), (150, 196, 42, "#3f8f86")):
+        s.append(f'<rect x="{x}" y="{y}" width="{w}" height="7" rx="3" fill="{color}"/>')
+    s += [*glow(128, 150, 64, 60, "#ff6a5a", 0.8),
+          f'<rect x="98" y="120" width="60" height="58" rx="9" fill="#11161d" stroke="#ff8a78" stroke-width="6"/>',
+          f'<rect x="112" y="134" width="32" height="30" rx="4" fill="#4b1d1a" stroke="#ff8a78" stroke-width="3"/>',
+          *[line([(x, 120), (x, 104)], "#ff8a78", 4) for x in (108, 122, 136, 150)],
+          *[line([(x, 178), (x, 192)], "#ff8a78", 4) for x in (108, 122, 136, 150)],
+          path("M28 222 Q42 176 36 120 Q56 150 50 196 Z", "#5f8f4e", 4), path("M150 30 Q176 52 206 50 L214 70 Q176 74 150 54 Z", "#5f8f4e", 4)]
+    return s
+
+
+def loose_rock():
+    """A rock that fits a paw. Nothing else about it."""
+    return ['<ellipse cx="128" cy="214" rx="78" ry="20" fill="#000" fill-opacity="0.3"/>',
+            poly([(52, 196), (64, 140), (104, 104), (160, 108), (202, 150), (206, 196), (160, 220), (88, 218)], "#8b8f98", 7),
+            poly([(64, 140), (104, 104), (160, 108), (150, 140), (98, 152)], "#b9bdc6", 0),
+            poly([(150, 140), (202, 150), (206, 196), (160, 220)], "#62666f", 0),
+            line([(98, 152), (88, 218)], "#62666f", 5), line([(98, 152), (150, 140), (160, 220)], "#4d5159", 4)]
+
+
+def seventh_door():
+    """A crack in the air with daylight behind it, and seven lamps."""
+    lamps = ("#59c6ff", "#63f08a", "#f4e6c0", "#b27bff", "#ffae45", "#ff5fb0")
+    s = [*glow(128, 132, 126, 122, "#fff2c2", 1.0),
+         path("M128 14 Q176 60 170 128 Q174 196 130 240 Q84 198 88 128 Q82 62 128 14 Z", "#ffe9a6", 7),
+         path("M128 34 Q160 74 156 128 Q160 186 130 222 Q98 186 102 128 Q98 74 128 34 Z", "#fffdf2", 0),
+         path("M128 74 Q138 100 134 128 Q140 160 130 190 Q120 160 124 128 Q118 100 128 74 Z", "#ffd76a", 0)]
+    for i, color in enumerate(lamps):
+        a = math.radians(-150 + i * 60)
+        x, y = 128 + 84 * math.cos(a), 128 + 96 * math.sin(a)
+        s.append(f'<circle cx="{x:.0f}" cy="{y:.0f}" r="18" fill="{color}" fill-opacity="0.3"/><circle cx="{x:.0f}" cy="{y:.0f}" r="9" fill="{color}" stroke="{INK}" stroke-width="4"/>')
+    return s
+
+
 SCENERY = {"lily_pad": lily_pad, "memory_light": memory_light, "glow_moss": glow_moss, "shells": shells,
-           "roots": roots, "heron_stone": heron_stone, "reeds": reeds, "signpost": signpost}
+           "roots": roots, "heron_stone": heron_stone, "reeds": reeds, "signpost": signpost,
+           "campfire": campfire, "banner_cats": banner_cats, "banner_mice": banner_mice,
+           "banner_badgers": banner_badgers, "flat_stone": flat_stone,
+           "old_wall": old_wall, "loose_rock": loose_rock, "seventh_door": seventh_door}
 
 # Who, from which large picture, which square of it, and the light behind them.
 FACES = {"the_ponderer": ("ponderer_raw.png", (190, 170, 810, 790), "#1f6f6a"),
@@ -147,21 +237,59 @@ FACES = {"the_ponderer": ("ponderer_raw.png", (190, 170, 810, 790), "#1f6f6a"),
          "flicker": ("sparks_raw.png", (150, 100, 750, 700), "#3b4f9a")}
 
 
+# Whose voice is behind which door, and the light that falls out of it.
+DOORS = {"le_chat": "#59c6ff", "claudeus": "#63f08a", "deepseek": "#f4e6c0", "gemineye": "#b27bff", "llhama": "#ffae45", "grok": "#ff5fb0"}
+
+
+def picture_of(parts, size=256, box=256):
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {box} {box}" width="{size}" height="{size}">{"".join(parts)}</svg>'
+    png = subprocess.run(["rsvg-convert", "/dev/stdin"], input=svg.encode(), check=True, capture_output=True).stdout
+    return Image.open(io.BytesIO(png)).convert("RGBA")
+
+
+def door(name, light):
+    """A stone arch, and somebody's face in the light of it."""
+    arch = "M70 214 L70 112 Q72 52 128 48 Q184 52 186 112 L186 214 Q128 230 70 214 Z"
+    out = picture_of([*glow(128, 200, 126, 58, light, 1.0),
+                      path("M42 222 L46 108 Q52 26 128 22 Q204 26 210 108 L214 222 Q128 246 42 222 Z", "#6f7884", 7),
+                      *[line([(128 + 62 * math.cos(a), 112 - 64 * math.sin(a)), (128 + 84 * math.cos(a), 112 - 88 * math.sin(a))], "#4b535e", 5)
+                        for a in (math.radians(d) for d in (8, 40, 72, 108, 140, 172))],
+                      *[line([(x, y), (x + w, y)], "#4b535e", 5) for x, y, w in ((46, 150, 22), (44, 186, 24), (188, 150, 22), (188, 186, 24))]])
+    mask = picture_of([f'<path d="{arch}" fill="#fff"/>']).split()[3]
+    someone = Image.open(ROOT / f"assets/portraits/ai_{'claudeus_maximus' if name == 'claudeus' else name}.png").convert("RGBA")
+    someone = someone.crop((56, 20, 456, 500)).resize((150, 180), Image.LANCZOS)
+    inside = Image.new("RGBA", (256, 256), "#0b0e14")
+    inside.alpha_composite(someone, (53, 44))
+    out.paste(inside, (0, 0), mask)
+    out.alpha_composite(picture_of([f'<path d="{arch}" fill="none" stroke="{INK}" stroke-width="8"/><path d="{arch}" fill="none" stroke="{light}" stroke-width="3"/>',
+                                    path("M40 224 Q60 206 84 222 Q130 236 172 222 Q196 206 216 224 Q196 246 128 246 Q60 246 40 224 Z", "#4a4d58")]))
+    return out
+
+
+def voice(name, light):
+    """Somebody who is only a voice: a face in a light that floats."""
+    someone = Image.open(ROOT / f"assets/portraits/ai_{'claudeus_maximus' if name == 'claudeus' else name}.png").convert("RGBA")
+    someone = someone.crop((66, 50, 446, 430)).resize((120, 120), Image.LANCZOS)
+    out = picture_of([*glow(128, 228, 60, 18, light, 1.2), *glow(128, 104, 112, 104, light, 1.3)])
+    mask = picture_of(['<circle cx="60" cy="60" r="58" fill="#fff"/>'], 120, 120).split()[3]
+    out.paste(someone, (68, 44), mask)
+    out.alpha_composite(picture_of([f'<circle cx="128" cy="104" r="58" fill="none" stroke="{INK}" stroke-width="9"/><circle cx="128" cy="104" r="58" fill="none" stroke="{light}" stroke-width="4"/>']))
+    return out
+
+
 def face(raw, box, light):
     size = 512
-    back = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" width="{size}" height="{size}">' \
-           f'<rect width="{size}" height="{size}" fill="#141b26"/>{"".join(glow(256, 250, 300, 300, light, 1.4))}</svg>'
-    png = subprocess.run(["rsvg-convert", "/dev/stdin"], input=back.encode(), check=True, capture_output=True).stdout
-    import io
-    picture = Image.open(io.BytesIO(png)).convert("RGBA")
-    picture.alpha_composite(Image.open(RAW / raw).convert("RGBA").crop(box).resize((size, size), Image.LANCZOS))
-    return picture
+    out = picture_of([f'<rect width="{size}" height="{size}" fill="#141b26"/>', *glow(256, 250, 300, 300, light, 1.4)], size, size)
+    out.alpha_composite(Image.open(RAW / raw).convert("RGBA").crop(box).resize((size, size), Image.LANCZOS))
+    return out
 
 
 def main():
+    for name, light in DOORS.items():
+        door(name, light).save(OUT / f"door_{name}.png")
+        voice(name, light).save(OUT / f"voice_{name}.png")
     for name, draw in SCENERY.items():
-        svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">{"".join(draw())}</svg>'
-        subprocess.run(["rsvg-convert", "-o", OUT / f"{name}.png", "/dev/stdin"], input=svg.encode(), check=True)
+        picture_of(draw()).save(OUT / f"{name}.png")
     # The Ponderer sits on the leaf.
     leaf = Image.open(OUT / "lily_pad.png").convert("RGBA").resize((512, 512), Image.LANCZOS)
     sitting = Image.open(RAW / "ponderer_raw.png").convert("RGBA").resize((470, 470), Image.LANCZOS)

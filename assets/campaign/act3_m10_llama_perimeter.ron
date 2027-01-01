@@ -582,6 +582,7 @@
             id: "at_the_relay",
             condition: All([TriggerFired("clear3"), HeroAtPos(hero: Kelpie, position: (x: 7, y: 22), radius: 4)]),
             actions: [
+                If(when: PersistentFlag("flicker.met"), then: [Scene([49])]),
                 Scene([36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48]),
                 CompleteObjective("relay"),
             ],
@@ -655,6 +656,8 @@
         (speaker: "Llhama", text: "King Ringtail wants you to know that this was the boring part! He's very excited to meet you!", voice_style: AiVoice),
         (speaker: "Llhama", text: "I probably shouldn't have told you that.", voice_style: AiVoice),
         (speaker: "Jinx", text: "I want to keep it. Can we keep it?", voice_style: Normal),
+        // 49: for who listened to her in act 1
+        (speaker: "Kelpie", text: "I know that voice. The mouse with the battery.", voice_style: Normal),
     ],
     briefing_text: "The chip Jinx stole was a copy. The original lies in King Ringtail's junkyard, behind three walls of stacked washing machines. The Rex lends you his birds. One problem: Llhama repeats everything it hears, to everybody, at the top of its voice.",
     debrief_text: "Far below the ground Marshal Thimble listens to three scouts at once. \"The otter again,\" he says. \"It goes from one people to the next. It is collecting something.\" He puts on his thimble. \"Then we go where the otter goes.\"",

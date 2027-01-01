@@ -68,7 +68,7 @@ pub fn hero_data(hero: HeroId) -> HeroData {
         HeroId::Kelpie => HeroData {
             base_kind: UnitKind::Nuisance,
             modifiers: HeroStatModifiers {
-                health_bonus: Fixed::from_bits(40 << 16),  // +40 HP
+                health_bonus: Fixed::from_bits(90 << 16),  // +90 HP
                 speed_multiplier: Fixed::from_bits(78643), // 1.2x speed
                 damage_bonus: Fixed::from_bits(4 << 16),   // +4 damage
                 range_bonus: Fixed::ZERO,
@@ -389,7 +389,7 @@ mod tests {
 
     #[test]
     fn all_heroes_constant_has_correct_count() {
-        assert_eq!(ALL_HEROES.len(), 12);
+        assert_eq!(ALL_HEROES.len(), 13);
     }
 
     #[test]

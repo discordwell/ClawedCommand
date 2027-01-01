@@ -43,6 +43,15 @@
 //! - **Junk**: `GrowWave` makes what lives of a wave stronger and larger.
 //!   `Load` puts a picture on its back. With `raises_fallen: Some("<wave>")`
 //!   who falls near that wave gets up again on its side.
+//! - **A base**: a worker of any side builds (`builds` says what, and with it
+//!   which buttons the build menu shows) and fetches from the `deposits`; one
+//!   who has worked once goes back to it by itself. `salvage: 25`: who falls of
+//!   the enemies is scrap worth a quarter of its price. `sturdy: 250` makes
+//!   houses stand longer, and Grease Monkeys mend those near them. Ask with `Built`, `Has`
+//!   and `Working`. `RememberBase("yards")` at the end of one mission and
+//!   `base: Some("yards")` in the next: the same houses stand there again.
+//!   `raises_for_me: Some(KingRingtail)`: enemies who fall near him get up as
+//!   the player's.
 //! - **Sides**: a `Backdrop` hurts nobody and nobody hurts it, so it also
 //!   stands in for the people of a scene. `ChangeSide` turns a hero or a wave
 //!   over to another player. `captives: true` on the mission: nobody dies, who
@@ -67,7 +76,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::components::{BuildingKind, Look, UnitKind};
+use crate::components::{BuildingKind, Look, ResourceType, UnitKind};
 use crate::coords::GridPos;
 use crate::hero::HeroId;
 use crate::mutator::MissionMutator;
@@ -161,6 +170,56 @@ pub struct MissionDefinition {
     /// Otters and frogs swim here, and water is their friend.
     #[serde(default)]
     pub swim: bool,
+    /// Won, it goes straight on to the next mission, without the screen between.
+    #[serde(default)]
+    pub straight_on: bool,
+    /// What workers can fetch here.
+    #[serde(default)]
+    pub deposits: Vec<DepositSpawn>,
+    /// What workers can build here. Empty: all their side knows.
+    #[serde(default)]
+    pub builds: Vec<BuildingKind>,
+    /// So many percent of the price of every enemy who falls are the player's.
+    #[serde(default)]
+    pub salvage: u32,
+    /// What the player's houses stand here, in percent of what they stand in a
+    /// skirmish. 0: as there.
+    #[serde(default)]
+    pub sturdy: u32,
+    /// The base that `RememberBase` kept under this name stands here too.
+    /// `player_setup.buildings` are there in any case; of two on the same spot
+    /// only one stands.
+    #[serde(default)]
+    pub base: Option<String>,
+    /// Who falls of the enemies near this hero of the player's gets up again
+    /// on the player's side.
+    #[serde(default)]
+    pub raises_for_me: Option<HeroId>,
+    /// How many of the fallen stand at a time (0: three). Who falls beyond that
+    /// is bolted onto that hero of the player's, and mends him.
+    #[serde(default)]
+    pub raises_at_most: u32,
+}
+
+/// Something to fetch.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DepositSpawn {
+    pub at: GridPos,
+    pub amount: u32,
+    #[serde(default = "food")]
+    pub kind: ResourceType,
+    /// `assets/sprites/scenery/<picture>.png`. Empty: a fish pond or GPUs.
+    #[serde(default)]
+    pub picture: String,
+}
+
+fn food() -> ResourceType {
+    ResourceType::Food
+}
+
+/// The name a building of a remembered base has among the campaign's flags.
+pub fn base_flag(base: &str, kind: BuildingKind, at: GridPos) -> String {
+    format!("base:{base}:{kind:?}:{}:{}", at.x, at.y)
 }
 
 /// A picture on the map.
@@ -217,6 +276,7 @@ impl GuideStep {
                 TriggerCondition::HeroAtPos { position, .. }
                 | TriggerCondition::UnitsAt { position, .. } => Some(GuideMark::Pos(*position)),
                 TriggerCondition::WaveEliminated(wave) => Some(GuideMark::Wave(wave.clone())),
+                TriggerCondition::Built { near, .. } => near.map(GuideMark::Pos),
                 TriggerCondition::Not(c) => match c.as_ref() {
                     TriggerCondition::BuildingAt(pos) => Some(GuideMark::Pos(*pos)),
                     _ => None,
@@ -270,6 +330,14 @@ impl Default for MissionDefinition {
             raises_fallen: None,
             light: None,
             swim: false,
+            straight_on: false,
+            deposits: Vec::new(),
+            builds: Vec::new(),
+            salvage: 0,
+            sturdy: 0,
+            base: None,
+            raises_for_me: None,
+            raises_at_most: 0,
         }
     }
 }
@@ -434,6 +502,10 @@ pub struct HeroSpawn {
     /// Which player owns this hero (default 0 for backward compat).
     #[serde(default)]
     pub player_id: u8,
+    /// What the hero fights as, where that is not as always: Ringtail on foot,
+    /// or in his mech (`Some(JunkyardKing)`).
+    #[serde(default)]
+    pub rides: Option<UnitKind>,
 }
 
 /// Where/how to spawn a regular unit.
@@ -464,6 +536,9 @@ pub struct BuildingSpawn {
     /// It stands in a way and shuts the tile until it falls: a hedge, a gate.
     #[serde(default)]
     pub bars: bool,
+    /// Only stands for who brings no base along (`MissionDefinition::base`).
+    #[serde(default)]
+    pub spare: bool,
     /// The door it is a piece of. Once one piece falls, all of the door do.
     #[serde(default)]
     pub door: Option<String>,
@@ -691,6 +766,24 @@ pub enum TriggerCondition {
     /// Somebody of this wave has less than this share of their health, in
     /// percent, or nobody of it is left.
     WaveHpBelow { wave: String, percentage: u32 },
+    /// So many buildings of a kind are the player's, near a place (within
+    /// `radius`) or anywhere. `begun`: those that rise and those a worker is on
+    /// the way to build count too, so that nobody is told to build twice.
+    Built {
+        kind: BuildingKind,
+        #[serde(default)]
+        near: Option<GridPos>,
+        #[serde(default)]
+        radius: i32,
+        at_least: u32,
+        #[serde(default)]
+        begun: bool,
+    },
+    /// So many units of these kinds are the player's. Who is being trained
+    /// counts too.
+    Has { kinds: Vec<UnitKind>, at_least: u32 },
+    /// So many of the player's fetch something.
+    Working(u32),
 }
 
 /// Comparison operator for counter conditions.
@@ -826,7 +919,7 @@ pub enum TriggerAction {
         positions: Vec<GridPos>,
         terrain: TerrainType,
     },
-    /// Deal damage to all units in an area.
+    /// Blow something up: damage to everybody in an area, and to houses.
     AreaDamage {
         center: GridPos,
         radius: u32,
@@ -894,6 +987,9 @@ pub enum TriggerAction {
         seconds: f32,
         #[serde(default)]
         image: Option<String>,
+        /// The text stands at the foot of the picture, not across it.
+        #[serde(default)]
+        low: bool,
     },
     /// End the mission now.
     EndMission {
@@ -911,6 +1007,27 @@ pub enum TriggerAction {
     /// The water rises or falls: from `spring` on, over all ground between two
     /// corners that is no higher than the spring.
     Flood { spring: GridPos, from: GridPos, to: GridPos, tide: Tide },
+    /// Keep what the player has built, under a name, for a later mission
+    /// (`MissionDefinition::base`). What was kept under it before is forgotten.
+    RememberBase(String),
+    /// Kelpie lets one of the voices through, for so many ticks.
+    Channel { voice: Voice, ticks: u32 },
+    /// A hero gets stronger and larger, as `GrowWave` makes a wave.
+    GrowHero { hero: HeroId, percent: u32 },
+    /// Somebody of the player's runs to a place and takes no more part: a
+    /// `Backdrop` from now on.
+    BowOut { who: Who, to: GridPos },
+}
+
+/// Whom Kelpie can let through (`TriggerAction::Channel`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Voice {
+    /// The player's people are quicker and strike harder.
+    LeChat,
+    /// Blows do the player's people a third less harm.
+    Deepseek,
+    /// The enemies chase ghosts, at half their pace.
+    Gemineye,
 }
 
 impl TriggerAction {
@@ -1127,6 +1244,7 @@ impl MissionDefinition {
                     | TriggerAction::GrowWave { wave: wave_id, .. }
                     | TriggerAction::Load { wave: wave_id, .. }
                     | TriggerAction::SendWave { wave: wave_id, .. }
+                    | TriggerAction::BowOut { who: Who::Wave(wave_id), .. }
                     | TriggerAction::ChangeSide { who: Who::Wave(wave_id), .. } => {
                         if !wave_ids.contains(&wave_id.as_str()) {
                             errors.push(format!(
@@ -1167,6 +1285,10 @@ impl MissionDefinition {
                     }
                     TriggerAction::SetFlag(_)
                     | TriggerAction::Glitter(_)
+                    | TriggerAction::RememberBase(_)
+                    | TriggerAction::Channel { .. }
+                    | TriggerAction::GrowHero { .. }
+                    | TriggerAction::BowOut { who: Who::Hero(_), .. }
                     | TriggerAction::CaveIn { .. }
                     | TriggerAction::Flood { .. }
                     | TriggerAction::ChangeSide { who: Who::Hero(_), .. }
@@ -1293,6 +1415,7 @@ mod tests {
                     position: GridPos::new(0, 0),
                     mission_critical: true,
                     player_id: 0,
+                    rides: None,
                 }],
                 units: vec![],
                 buildings: vec![],
@@ -1757,6 +1880,7 @@ mod tests {
             position: GridPos::new(10, 20),
             mission_critical: false,
             player_id: 1,
+            rides: None,
         };
         let ron_str = ron::to_string(&spawn).unwrap();
         let parsed: HeroSpawn = ron::from_str(&ron_str).unwrap();
@@ -1931,15 +2055,20 @@ mod tests {
     }
 
     #[test]
-    fn act2_missions_parse_and_stand_on_open_ground() {
+    fn missions_of_acts_2_and_3_parse_and_stand_on_open_ground() {
         for ron_str in [
             include_str!("../../../assets/campaign/act2_m5_false_front.ron"),
             include_str!("../../../assets/campaign/act2_m6_triangulation.ron"),
             include_str!("../../../assets/campaign/act2_m7_rexs_whisper.ron"),
             include_str!("../../../assets/campaign/act2_m8_oath_breaker.ron"),
             include_str!("../../../assets/campaign/act2_rat_kings_maze.ron"),
+            include_str!("../../../assets/campaign/act3_m9_jinx.ron"),
+            include_str!("../../../assets/campaign/act3_m10_llama_perimeter.ron"),
+            include_str!("../../../assets/campaign/act3_m11_junkyard.ron"),
+            include_str!("../../../assets/campaign/act3_m12_rexs_truth.ron"),
+            include_str!("../../../assets/campaign/act3_m13_escape_parliament.ron"),
         ] {
-            let mission: MissionDefinition = ron::from_str(ron_str).expect("act 2 mission RON");
+            let mission: MissionDefinition = ron::from_str(ron_str).expect("mission RON");
             mission.validate().unwrap_or_else(|e| panic!("{}: {e:#?}", mission.id));
             assert_all_positions_passable(&mission);
         }

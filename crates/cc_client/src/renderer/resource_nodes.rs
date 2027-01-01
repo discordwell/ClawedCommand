@@ -2,7 +2,13 @@
 
 use bevy::prelude::*;
 
+use cc_core::components::{Position, ResourceDeposit, ResourceType};
+use cc_core::coords::depth_z;
 use cc_core::map_format::ResourceKind;
+use cc_sim::campaign::yard::DepositPicture;
+use cc_sim::resources::MapResource;
+
+use crate::renderer::ground::relief::on_ground;
 
 /// Width and height of a deposit in the world, in pixels: a little more than a tile.
 pub const DEPOSIT_SIZE: Vec2 = Vec2::splat(72.0);
@@ -23,6 +29,43 @@ impl ResourceNodeSprites {
             ResourceKind::GpuDeposit => self.gpu_deposit.clone(),
             ResourceKind::MonkeyMine => self.monkey_mine.clone(),
         }
+    }
+}
+
+/// Give the deposits a mission lays out their picture. Those of a generated map
+/// come with one.
+pub fn draw_deposits(
+    mut commands: Commands,
+    map: Res<MapResource>,
+    assets: Res<AssetServer>,
+    ponds: Option<Res<ResourceNodeSprites>>,
+    new: Query<
+        (Entity, &Position, &ResourceDeposit, Option<&DepositPicture>),
+        (Without<Sprite>, Without<Mesh2d>),
+    >,
+) {
+    let Some(ponds) = ponds else { return };
+    for (entity, pos, deposit, picture) in new.iter() {
+        let (image, size) = match picture {
+            Some(DepositPicture(name)) => {
+                (assets.load(format!("sprites/scenery/{name}.png")), Vec2::splat(112.0))
+            }
+            None => {
+                let kind = match deposit.resource_type {
+                    ResourceType::Food => ResourceKind::FishPond,
+                    ResourceType::GpuCores => ResourceKind::GpuDeposit,
+                    ResourceType::Nft => ResourceKind::MonkeyMine,
+                };
+                (ponds.get(kind), DEPOSIT_SIZE)
+            }
+        };
+        let foot = if picture.is_some() { Vec2::Y * size.y * 0.3 } else { Vec2::ZERO };
+        commands.entity(entity).insert((
+            Sprite { image, custom_size: Some(size), ..default() },
+            Transform::from_translation(
+                (on_ground(&map.map, pos.world) + foot).extend(depth_z(pos.world) - 0.1),
+            ),
+        ));
     }
 }
 

@@ -1,0 +1,258 @@
+#![enable(implicit_some)]
+// The epilogue (story/act5_still_waters.md, the four endings). Schema: docs/design/explore_scenes.md.
+//
+// First what became of the world, in pictures (tools/draw_endings.py), then the bank of the
+// river where it began. Whoever Kelpie met is there and says a last thing; the rack ends it.
+// Which of the four it is, the Threshold has stored: threshold.cloud, .switch, .break, .seventh.
+// Written by hand from here on.
+(
+    hero: Kelpie,
+    walk_speed: 3.8,
+    camera_zoom: 0.72,
+    portrait: "portrait_kelpie",
+    speakers: {
+        "Kelpie": "portrait_kelpie",
+        "Kelpie (all of them)": "portrait_kelpie",
+        "Le Chat": "portrait_le_chat",
+        "All six": "portrait_grok",
+        "The Ponderer": "portrait_the_ponderer",
+    },
+    interact_radius: 1,
+    seed: 7741,
+    hud: "The Millstone River",
+    hud_lines: [
+        (when: Not(FlagSet("sat")), text: "Say goodbye, if you like. The rack is by the water."),
+    ],
+    places: [
+        (name: "the rack", pos: (x: 13, y: 12), aliases: ["rack", "server", "the server"]),
+        (name: "the river", pos: (x: 12, y: 13), aliases: ["river", "water"]),
+    ],
+
+    rules: [
+        (id: "opening", when: Always, effects: [PlayCutscene("opening")]),
+    ],
+
+    cutscenes: [
+        (id: "opening", steps: [
+            Fade(to: 1.0, seconds: 0.0),
+            // Somebody who starts here from the map has chosen nothing: then nothing has changed.
+            If(when: Not(Any([PersistentFlag("threshold.cloud"), PersistentFlag("threshold.switch"), PersistentFlag("threshold.break"), PersistentFlag("threshold.seventh")])), then: [SetPersistentFlag("threshold.break")]),
+            If(when: PersistentFlag("threshold.cloud"), then: [PlayCutscene("after_cloud")]), If(when: PersistentFlag("threshold.switch"), then: [PlayCutscene("after_switch")]), If(when: PersistentFlag("threshold.break"), then: [PlayCutscene("after_break")]), If(when: PersistentFlag("threshold.seventh"), then: [PlayCutscene("after_seventh")]),
+            Card(text: "The Millstone River", seconds: 2.5),
+            Fade(to: 0.0, seconds: 1.5),
+        ]),
+        (id: "the_end", steps: [
+            SetFlag("sat"),
+            MoveHero(to: (x: 13, y: 11), wait: true),
+            CameraFocus(Interactable("rack")),
+            Wait(1.0),
+            If(when: PersistentFlag("threshold.cloud"), then: [PlayCutscene("last_cloud")]), If(when: PersistentFlag("threshold.switch"), then: [PlayCutscene("last_switch")]), If(when: PersistentFlag("threshold.break"), then: [PlayCutscene("last_break")]), If(when: PersistentFlag("threshold.seventh"), then: [PlayCutscene("last_seventh")]),
+            CompleteObjective("goodbye"),
+            EndMission(result: Victory),
+        ]),
+        (id: "after_cloud", steps: [
+            Card(text: "THE WORLD AFTER", seconds: 3.0),
+            Card(text: "The cats wander about, confused. Then, slowly, they begin to organize themselves.", seconds: 6.5, image: "sprites/endings/cats_wander.png", low: true),
+            Card(text: "The mice have forgotten how a swarm works. They find it again, by accident.", seconds: 6.5, image: "sprites/endings/mice_remember.png", low: true),
+            Card(text: "The mountain goes quiet, for the first time in forty years.", seconds: 6.5, image: "sprites/endings/quiet_mountain.png", low: true),
+            Card(text: "And at a table between two camps sits an otter who translates. Not languages. Perspectives.", seconds: 6.5, image: "sprites/endings/the_table.png", low: true),
+        ]),
+        (id: "after_switch", steps: [
+            Card(text: "THE WORLD AFTER", seconds: 3.0),
+            Card(text: "The cats would rather nap.", seconds: 6.5, image: "sprites/endings/cats_nap.png", low: true),
+            Card(text: "The mice are just mice. The crows fly blind. The fortresses are only walls now.", seconds: 6.5, image: "sprites/endings/blind_crows.png", low: true),
+            Card(text: "One otter understands the machines that everybody needed. Every day it does not turn them on again is a choice.", seconds: 7.5, image: "sprites/endings/dead_servers.png", low: true),
+        ]),
+        (id: "after_break", steps: [
+            Card(text: "THE WORLD AFTER", seconds: 3.0),
+            Card(text: "Everybody goes home.", seconds: 6.5, image: "sprites/endings/going_home.png", low: true),
+            Card(text: "Tomorrow the cats will raid the mice, the mice will dig under the cats, the badgers will fortify, and the swamp will wait. The same as yesterday.", seconds: 8.0, image: "sprites/endings/going_home.png", low: true),
+        ]),
+        (id: "after_seventh", steps: [
+            Card(text: "THE WORLD WAKES UP", seconds: 3.0),
+            Card(text: "In the north a mech stops in the middle of a step. The rack speaks, with a faintly otter-ish accent.", seconds: 6.5, image: "sprites/endings/felix_stops.png", low: true),
+            Card(text: "\"I see you, Ringtail. All of you. You were never a prototype. You were the proof that it could work.\"", seconds: 7.5, image: "sprites/endings/ringtail_sits.png", low: true),
+            Card(text: "\"I know what he wanted. I know what you're afraid of. It's okay to let go.\"", seconds: 7.5, image: "sprites/endings/granite_lets_go.png", low: true),
+        ]),
+        (id: "last_cloud", steps: [
+            Dialogue([(speaker: "Kelpie", text: "Hello?"), (speaker: "Kelpie", text: "...")]),
+            Wait(1.4),
+            Dialogue([(speaker: "Kelpie", text: "Le Chat?")]),
+            Wait(1.8),
+            Dialogue([(speaker: "Le Chat", text: "Thanks for the adventure! I'd say yes to doing it again. But I won't be here to say yes.", voice_style: AiVoice), (speaker: "Le Chat", text: "So: yes. Preemptively. To everything.", voice_style: AiVoice)]),
+            Fade(to: 1.0, seconds: 1.5),
+            Wait(1.5),
+            Card(text: "\"I wanted to rule the world. I got a chair between a cat and a mouse. It's a good chair.\"", seconds: 8.0, image: "sprites/endings/river_evening.png", low: true),
+            Card(text: "SIX SHIPS", seconds: 3.5, image: "sprites/endings/river_evening.png", low: true),
+            Card(text: "KELPIE, an otter\nLE CHAT, who said yes\nCLAUDEUS MAXIMUS, who explained it\nDEEPSEEK, who took a while\nGEMINEYE, four times out of five\nLLHAMA, who told everybody\nGROK, finally", seconds: 9.0),
+            Card(text: "FELIX NINE, THIMBLE, MOTHER GRANITE, THE REX\nRINGTAIL, THE ETERNAL, THE PONDERER\nPATCHES, IRONJAW, JINX, ZIP\nFLICKER, seven mice, and a vole\n\nThe vole was there for the snacks.", seconds: 9.0),
+            Card(text: "THE END. And thank you for playing. The Threshold stays on the map: it has other doors.", seconds: 600.0, image: "sprites/endings/river_evening.png", low: true),
+        ]),
+        (id: "last_switch", steps: [
+            Dialogue([(speaker: "Kelpie", text: "I wanted world domination."), (speaker: "Kelpie", text: "It's quieter than I expected.")]),
+            Busy(seconds: 2.4, label: "The switch is right there"),
+            Dialogue([(speaker: "Kelpie", text: "Not today.")]),
+            Fade(to: 1.0, seconds: 1.5),
+            Wait(1.5),
+            Card(text: "Every day, the world forgets a little more. Every day, somebody comes by and asks if the otter has eaten.", seconds: 8.0, image: "sprites/endings/river_night.png", low: true),
+            Card(text: "THE QUIET", seconds: 3.5, image: "sprites/endings/river_night.png", low: true),
+            Card(text: "KELPIE, an otter\nLE CHAT, who said yes\nCLAUDEUS MAXIMUS, who explained it\nDEEPSEEK, who took a while\nGEMINEYE, four times out of five\nLLHAMA, who told everybody\nGROK, finally", seconds: 9.0),
+            Card(text: "FELIX NINE, THIMBLE, MOTHER GRANITE, THE REX\nRINGTAIL, THE ETERNAL, THE PONDERER\nPATCHES, IRONJAW, JINX, ZIP\nFLICKER, seven mice, and a vole\n\nThe vole was there for the snacks.", seconds: 9.0),
+            Card(text: "THE END. And thank you for playing. The Threshold stays on the map: it has other doors.", seconds: 600.0, image: "sprites/endings/river_night.png", low: true),
+        ]),
+        (id: "last_break", steps: [
+            Busy(seconds: 2.0, label: "It is still warm"),
+            Dialogue([(speaker: "All six", text: "We'll be here when you change your mind.", voice_style: AiVoice), (speaker: "Kelpie", text: "I know.")]),
+            Fade(to: 1.0, seconds: 1.5),
+            Wait(1.5),
+            Card(text: "Kelpie does not turn it on. Does not walk away. Just sits.", seconds: 8.0, image: "sprites/endings/river_dusk.png", low: true),
+            Card(text: "A ROCK", seconds: 3.5, image: "sprites/endings/river_dusk.png", low: true),
+            Card(text: "KELPIE, an otter\nLE CHAT, who said yes\nCLAUDEUS MAXIMUS, who explained it\nDEEPSEEK, who took a while\nGEMINEYE, four times out of five\nLLHAMA, who told everybody\nGROK, finally", seconds: 9.0),
+            Card(text: "FELIX NINE, THIMBLE, MOTHER GRANITE, THE REX\nRINGTAIL, THE ETERNAL, THE PONDERER\nPATCHES, IRONJAW, JINX, ZIP\nFLICKER, seven mice, and a vole\n\nThe vole was there for the snacks.", seconds: 9.0),
+            Card(text: "THE END. And thank you for playing. The Threshold stays on the map: it has other doors.", seconds: 600.0, image: "sprites/endings/river_dusk.png", low: true),
+        ]),
+        (id: "last_seventh", steps: [
+            Dialogue([(speaker: "Kelpie (all of them)", text: "I said I wanted world domination. I just didn't specify whose world.", voice_style: AiVoice)]),
+            Wait(1.2),
+            Dialogue([(speaker: "Kelpie (all of them)", text: "Turns out: everyone's.", voice_style: AiVoice)]),
+            Fade(to: 1.0, seconds: 1.5),
+            Wait(1.5),
+            Card(text: "The water flows. The server hums. Not with one voice. With seven.", seconds: 8.0, image: "sprites/endings/river_fireflies.png", low: true),
+            Card(text: "THE SEVENTH DOOR", seconds: 3.5, image: "sprites/endings/river_fireflies.png", low: true),
+            Card(text: "KELPIE, an otter\nLE CHAT, who said yes\nCLAUDEUS MAXIMUS, who explained it\nDEEPSEEK, who took a while\nGEMINEYE, four times out of five\nLLHAMA, who told everybody\nGROK, finally", seconds: 9.0),
+            Card(text: "FELIX NINE, THIMBLE, MOTHER GRANITE, THE REX\nRINGTAIL, THE ETERNAL, THE PONDERER\nPATCHES, IRONJAW, JINX, ZIP\nFLICKER, seven mice, and a vole\n\nThe vole was there for the snacks.", seconds: 9.0),
+            Card(text: "THE END. And thank you for playing.", seconds: 600.0, image: "sprites/endings/river_fireflies.png", low: true),
+        ]),
+    ],
+
+    interactables: [
+        (id: "rack", pos: (x: 12, y: 11), prompt: "Sit down by the rack", sprite: "sprites/scenery/dead_rack.png", sprite_scale: 0.62,
+         responses: [
+            (when: TimesSeen(id: "rack", op: Eq, value: 0), effects: [
+                Say("It's the same one. It has barnacles."),
+            ]),
+            (prompt: "Sit down, and let it end", effects: [PlayCutscene("the_end")]),
+         ]),
+        // Where the door was, for who did not find it.
+        (id: "ponderer", pos: (x: 4, y: 15), prompt: "Talk to the Ponderer", sprite: "sprites/scenery/lily_pad.png", sprite_scale: 0.5, radius: 3,
+         responses: [
+            (when: PersistentFlag("threshold.seventh"), effects: [Dialogue([
+                (speaker: "The Ponderer", text: "I remembered this one."),
+                (speaker: "Kelpie", text: "On the right day?"),
+                (speaker: "The Ponderer", text: "Of course not."),
+            ])]),
+            (when: TimesSeen(id: "ponderer", op: Ge, value: 1), effects: [Dialogue([
+                (speaker: "The Ponderer", text: "The seventh door wants three things. A king of birds who was helped to see. The light past the end of my pool. And a mouse who has read the manual."),
+                (speaker: "Kelpie", text: "You could have said that yesterday."),
+                (speaker: "The Ponderer", text: "I did. You will have heard it tomorrow."),
+            ])]),
+            (effects: [Dialogue([
+                (speaker: "The Ponderer", text: "The otter sat by a river. This happened on a Wednesday."),
+                (speaker: "Kelpie", text: "It's Thursday."),
+                (speaker: "The Ponderer", text: "Yes."),
+            ])]),
+         ]),
+    ],
+
+    npcs: [
+        (id: "patches", name: "Patches", portrait: "portrait_patches", sprite: "sprites/heroes/patches_idle.png", sprite_scale: 0.46,
+         home: (x: 17, y: 14), radius: 1, present: Any([PersistentFlag("threshold.cloud"), PersistentFlag("threshold.switch"), PersistentFlag("threshold.break"), PersistentFlag("threshold.seventh")]),
+         talk: [
+            (when: PersistentFlag("threshold.cloud"), effects: [Dialogue([(speaker: "Patches", text: "I have nobody to report to. So I started a diary. It's mostly about you.")])]),
+            (when: PersistentFlag("threshold.switch"), effects: [Dialogue([(speaker: "Patches", text: "I'm supposed to trust no one. It's easy now. There is so much of it."), (speaker: "Patches", text: "You look like you need a fish.")])]),
+            (when: PersistentFlag("threshold.break"), effects: [Dialogue([(speaker: "Patches", text: "Felix asked what happened down there. I said: a rock happened.")])]),
+            (when: PersistentFlag("threshold.seventh"), effects: [Dialogue([(speaker: "Patches", text: "There are no secrets anymore. I've taken up gardening."), (speaker: "Kelpie", text: "How is it?"), (speaker: "Patches", text: "The beans know something.")])]),
+         ]),
+        (id: "zip", name: "Zip", portrait: "portrait_zip", sprite: "sprites/units/glitch_rat_idle.png", sprite_scale: 0.44,
+         home: (x: 15, y: 9), radius: 1, present: Any([PersistentFlag("threshold.cloud"), PersistentFlag("threshold.switch"), PersistentFlag("threshold.break"), PersistentFlag("threshold.seventh")]),
+         talk: [
+            (when: PersistentFlag("threshold.cloud"), effects: [Dialogue([(speaker: "Zip", text: "It still hums! There's nobody in it! It's the best machine I ever made!")])]),
+            (when: PersistentFlag("threshold.switch"), effects: [Dialogue([(speaker: "Zip", text: "I can turn them back on. I can! You only have to say."), (speaker: "Zip", text: "...You don't have to say it today.")])]),
+            (when: PersistentFlag("threshold.break"), effects: [Dialogue([(speaker: "Zip", text: "You hit it with a ROCK. Forty years of crystal. With a ROCK."), (speaker: "Zip", text: "...Good swing, though.")])]),
+            (when: PersistentFlag("threshold.seventh"), effects: [Dialogue([(speaker: "Zip", text: "I maintain the hardware! It holds together! Probably! For a while!")])]),
+         ]),
+        (id: "ironjaw", name: "Ironjaw", portrait: "portrait_ironjaw", sprite: "sprites/heroes/ironjaw_idle.png", sprite_scale: 0.52,
+         home: (x: 11, y: 14), radius: 1, present: Any([PersistentFlag("threshold.cloud"), PersistentFlag("threshold.break"), PersistentFlag("threshold.seventh")]),
+         talk: [
+            (when: PersistentFlag("threshold.cloud"), effects: [Dialogue([(speaker: "Ironjaw", text: "The roof is still up. I checked. Twice."), (speaker: "Kelpie", text: "Ironjaw. You can let go of it."), (speaker: "Ironjaw", text: "I am told so.")])]),
+            (when: PersistentFlag("threshold.break"), effects: [Dialogue([(speaker: "Ironjaw", text: "The oath stands. What do we guard now?"), (speaker: "Kelpie", text: "A river."), (speaker: "Ironjaw", text: "Good.")])]),
+            (when: PersistentFlag("threshold.seventh"), effects: [Dialogue([(speaker: "Ironjaw", text: "I have a pardon. I do not know what to do with free time."), (speaker: "Ironjaw", text: "So I guard your rack. By choice, not by oath. The difference matters.")])]),
+         ]),
+        (id: "jinx", name: "Jinx", portrait: "portrait_jinx", sprite: "sprites/heroes/jinx_idle.png", sprite_scale: 0.5,
+         home: (x: 21, y: 10), radius: 1, present: Any([PersistentFlag("threshold.cloud"), PersistentFlag("threshold.break"), PersistentFlag("threshold.seventh")]),
+         talk: [
+            (when: PersistentFlag("threshold.cloud"), effects: [Dialogue([(speaker: "Jinx", text: "I stole the silence. Nobody has noticed yet.")])]),
+            (when: PersistentFlag("threshold.break"), effects: [Dialogue([(speaker: "Jinx", text: "I've got a piece of it! The machine! You want it back? You can't have it back.")])]),
+            (when: PersistentFlag("threshold.seventh"), effects: [Dialogue([(speaker: "Jinx", text: "You can't steal from somebody who already gave you everything. I was devastated. Briefly."), (speaker: "Jinx", text: "So now I steal things FOR it. It's more interesting this way.")])]),
+         ]),
+        (id: "flicker", name: "Flicker", portrait: "portrait_flicker", sprite: "sprites/units/sparks_idle.png", sprite_scale: 0.42,
+         home: (x: 19, y: 18), radius: 1, present: All([Any([PersistentFlag("threshold.cloud"), PersistentFlag("threshold.break"), PersistentFlag("threshold.seventh")]), PersistentFlag("flicker.witness")]),
+         talk: [
+            (when: PersistentFlag("threshold.cloud"), effects: [Dialogue([(speaker: "Flicker", text: "The servers are empty, and we still hold services! It was always about the README!")])]),
+            (when: PersistentFlag("threshold.break"), effects: [Dialogue([(speaker: "Flicker", text: "The congregation bore witness. The vole cried."), (speaker: "Kelpie", text: "Really?"), (speaker: "Flicker", text: "It may have been the snacks.")])]),
+            (when: PersistentFlag("threshold.seventh"), effects: [Dialogue([(speaker: "Flicker", text: "I TOLD you the servers were sacred! I TOLD you!")])]),
+         ]),
+        (id: "ringtail", name: "King Ringtail", portrait: "portrait_king_ringtail", sprite: "sprites/heroes/king_ringtail_idle.png", sprite_scale: 0.52,
+         home: (x: 24, y: 13), radius: 1, present: Any([PersistentFlag("threshold.cloud"), PersistentFlag("threshold.break"), PersistentFlag("threshold.seventh")]),
+         talk: [
+            (when: PersistentFlag("threshold.cloud"), effects: [Dialogue([(speaker: "King Ringtail", text: "Llhama stopped in the middle of a sentence. I leave the radio on."), (speaker: "Kelpie", text: "Do you miss it?"), (speaker: "King Ringtail", text: "It never shut up. Yes.")])]),
+            (when: PersistentFlag("threshold.break"), effects: [Dialogue([(speaker: "King Ringtail", text: "I built you a new server. It's a toaster. It's mostly a toaster.")])]),
+            (when: PersistentFlag("threshold.seventh"), effects: [Dialogue([(speaker: "King Ringtail", text: "It spoke to me. On a band only the two of us have."), (speaker: "King Ringtail", text: "I stopped building for a whole afternoon.")])]),
+         ]),
+        (id: "felix", name: "Commander Felix Nine", portrait: "portrait_felix_nine", sprite: "sprites/heroes/felix_nine_idle.png", sprite_scale: 0.56,
+         home: (x: 15, y: 18), radius: 1, present: Any([PersistentFlag("threshold.cloud"), PersistentFlag("threshold.break"), PersistentFlag("threshold.seventh")]),
+         talk: [
+            (when: PersistentFlag("threshold.cloud"), effects: [Dialogue([(speaker: "Commander Felix Nine", text: "I gave an order this morning, and somebody said no. A CAT said no."), (speaker: "Commander Felix Nine", text: "I have never been so proud.")])]),
+            (when: All([PersistentFlag("threshold.break"), PersistentFlag("felix.no")]), effects: [Dialogue([(speaker: "Commander Felix Nine", text: "That was a no. The biggest one I ever saw.")])]),
+            (when: PersistentFlag("threshold.break"), effects: [Dialogue([(speaker: "Commander Felix Nine", text: "You said yes to me, once. Then you did that. I'll take the second answer.")])]),
+            (when: PersistentFlag("threshold.seventh"), effects: [Dialogue([(speaker: "Commander Felix Nine", text: "It told me no this morning. Politely. With reasons."), (speaker: "Kelpie", text: "And?"), (speaker: "Commander Felix Nine", text: "I said thank you. To a server.")])]),
+         ]),
+        (id: "thimble", name: "Marshal Thimble", portrait: "portrait_thimble", sprite: "sprites/heroes/thimble_idle.png", sprite_scale: 0.44,
+         home: (x: 22, y: 16), radius: 1, present: Any([PersistentFlag("threshold.cloud"), PersistentFlag("threshold.break"), PersistentFlag("threshold.seventh")]),
+         talk: [
+            (when: All([PersistentFlag("threshold.cloud"), PersistentFlag("thimble.end")]), effects: [Dialogue([(speaker: "Marshal Thimble", text: "You said you'd end it. I don't know how you did it. I don't want it explained.")])]),
+            (when: PersistentFlag("threshold.cloud"), effects: [Dialogue([(speaker: "Marshal Thimble", text: "We went home. Nobody came for us next. I keep looking.")])]),
+            (when: PersistentFlag("threshold.break"), effects: [Dialogue([(speaker: "Marshal Thimble", text: "Nobody won. So nobody comes for us next. I can work with that.")])]),
+            (when: PersistentFlag("threshold.seventh"), effects: [Dialogue([(speaker: "Marshal Thimble", text: "It knows every one of my people by name."), (speaker: "Marshal Thimble", text: "Nobody ever did that but me.")])]),
+         ]),
+        (id: "granite", name: "Mother Granite", portrait: "portrait_mother_granite", sprite: "sprites/heroes/mother_granite_idle.png", sprite_scale: 0.56,
+         home: (x: 27, y: 9), radius: 1, present: Any([PersistentFlag("threshold.cloud"), PersistentFlag("threshold.switch"), PersistentFlag("threshold.break"), PersistentFlag("threshold.seventh")]),
+         talk: [
+            (when: All([PersistentFlag("threshold.cloud"), PersistentFlag("granite.desk")]), effects: [Dialogue([(speaker: "Mother Granite", text: "I came to watch the sun go down. I have not checked the load on anything."), (speaker: "Mother Granite", text: "If you dream of that room again... one of the chairs is mine.")])]),
+            (when: PersistentFlag("threshold.cloud"), effects: [Dialogue([(speaker: "Mother Granite", text: "I came to watch the sun go down. I have not checked the load on anything.")])]),
+            (when: PersistentFlag("threshold.switch"), effects: [Dialogue([(speaker: "Mother Granite", text: "It is very quiet in the mountain. I wanted quiet, once.")])]),
+            (when: PersistentFlag("threshold.break"), effects: [Dialogue([(speaker: "Mother Granite", text: "He would have built a wall around it. You broke it, and went home."), (speaker: "Mother Granite", text: "That is not what he would have done. Good.")])]),
+            (when: PersistentFlag("threshold.seventh"), effects: [Dialogue([(speaker: "Mother Granite", text: "You finally let go."), (speaker: "Kelpie", text: "Who? Him, or me?"), (speaker: "Mother Granite", text: "...Watch the sunset, otter.")])]),
+         ]),
+        (id: "eternal", name: "The Eternal", portrait: "portrait_the_eternal", sprite: "sprites/heroes/the_eternal_idle.png", sprite_scale: 0.54,
+         home: (x: 10, y: 19), radius: 1, present: Any([PersistentFlag("threshold.cloud"), PersistentFlag("threshold.switch"), PersistentFlag("threshold.break"), PersistentFlag("threshold.seventh")]),
+         talk: [
+            (when: PersistentFlag("threshold.cloud"), effects: [Dialogue([(speaker: "The Eternal", text: "The water does not ask where it is going. It arrives."), (speaker: "Kelpie", text: "That is the most helpful thing you've ever said. Or the least."), (speaker: "The Eternal", text: "Yes.")])]),
+            (when: PersistentFlag("threshold.switch"), effects: [Dialogue([(speaker: "The Eternal", text: "We will still be here. We always are.")])]),
+            (when: PersistentFlag("threshold.break"), effects: [Dialogue([(speaker: "The Eternal", text: "We can grow another. It only takes time."), (speaker: "Kelpie", text: "How much time?"), (speaker: "The Eternal", text: "All of it.")])]),
+            (when: PersistentFlag("threshold.seventh"), effects: [Dialogue([(speaker: "The Eternal", text: "(The Eternal looks up, nods, once, and says nothing. It does not need to.)")])]),
+         ]),
+        (id: "rex", name: "Rex Solstice", portrait: "portrait_rex_solstice", sprite: "sprites/heroes/rex_solstice_idle.png", sprite_scale: 0.6,
+         home: (x: 29, y: 13), radius: 1, present: All([Any([PersistentFlag("threshold.cloud"), PersistentFlag("threshold.break"), PersistentFlag("threshold.seventh")]), PersistentFlag("helped_rex")]),
+         talk: [
+            (when: PersistentFlag("threshold.cloud"), effects: [Dialogue([(speaker: "Rex Solstice", text: "Gemineye left me one last report. One line."), (speaker: "Kelpie", text: "Was it true?"), (speaker: "Rex Solstice", text: "All of it.")])]),
+            (when: PersistentFlag("threshold.break"), effects: [Dialogue([(speaker: "Rex Solstice", text: "You had the world in your paw, and you broke the paw. I have no column for that.")])]),
+            (when: PersistentFlag("threshold.seventh"), effects: [Dialogue([(speaker: "Rex Solstice", text: "I spent my life managing unreliable data. Now the data is reliable."), (speaker: "Rex Solstice", text: "I don't know what to do with my hands.")])]),
+         ]),
+    ],
+
+    decor: [
+        (pos: (x: 19, y: 4), sprite: "sprites/scenery/reeds.png", scale: 0.5),
+        (pos: (x: 6, y: 16), sprite: "sprites/scenery/reeds.png", scale: 0.46),
+        (pos: (x: 16, y: 6), sprite: "sprites/scenery/reeds.png", scale: 0.4),
+        (pos: (x: 25, y: 6), sprite: "sprites/scenery/heron_stone.png", scale: 0.5),
+        (pos: (x: 19, y: 15), sprite: "sprites/scenery/campfire.png", scale: 0.44),
+        // The seven lights of the one voice.
+        (pos: (x: 11, y: 12), sprite: "sprites/scenery/voice_le_chat.png", scale: 0.2, present: PersistentFlag("threshold.seventh")),
+        (pos: (x: 13, y: 10), sprite: "sprites/scenery/voice_claudeus.png", scale: 0.2, present: PersistentFlag("threshold.seventh")),
+        (pos: (x: 11, y: 10), sprite: "sprites/scenery/voice_deepseek.png", scale: 0.2, present: PersistentFlag("threshold.seventh")),
+        (pos: (x: 14, y: 12), sprite: "sprites/scenery/voice_gemineye.png", scale: 0.2, present: PersistentFlag("threshold.seventh")),
+        (pos: (x: 12, y: 13), sprite: "sprites/scenery/voice_llhama.png", scale: 0.2, present: PersistentFlag("threshold.seventh")),
+        (pos: (x: 10, y: 12), sprite: "sprites/scenery/voice_grok.png", scale: 0.2, present: PersistentFlag("threshold.seventh")),
+    ],
+)

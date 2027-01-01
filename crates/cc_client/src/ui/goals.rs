@@ -15,10 +15,11 @@ use cc_core::building_stats::building_stats;
 use cc_core::components::{Backdrop, Dead, Downed, HeroIdentity, Owner, Position, UnitType, WaveMember};
 use cc_core::coords::WorldPos;
 use cc_core::hero::hero_data;
-use cc_core::mission::{GuideMark, MissionDefinition, ObjectiveCondition, TriggerCondition};
+use cc_core::mission::{CmpOp, GuideMark, MissionDefinition, ObjectiveCondition, TriggerCondition};
 use cc_core::mutator::is_dream_mission;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::campaign::wave_spawner::WaveTracker;
+use cc_sim::campaign::yard::Base;
 use cc_sim::resources::{MapResource, PlayerResources, SimClock};
 
 use super::kit;
@@ -216,6 +217,7 @@ pub struct Field<'w, 's> {
         (With<UnitType>, Without<Dead>, Without<Backdrop>),
     >,
     fallen: Query<'w, 's, (&'static HeroIdentity, &'static Position), (With<Downed>, Without<Dead>)>,
+    base: Base<'w, 's>,
 }
 
 impl Field<'_, '_> {
@@ -270,9 +272,35 @@ impl Field<'_, '_> {
                 });
                 Some(format!("{}/{at_least}", there.count().min(*at_least as usize)))
             }
-            TriggerCondition::All(cs) | TriggerCondition::Any(cs) => {
-                cs.iter().find_map(|c| self.count(c, campaign))
+            TriggerCondition::Built { kind, near, radius, at_least, begun } if *at_least > 1 => {
+                let n = self.base.built(*kind, *near, *radius, *begun);
+                Some(format!("{}/{at_least}", n.min(*at_least)))
             }
+            TriggerCondition::Has { kinds, at_least } if *at_least > 1 => {
+                Some(format!("{}/{at_least}", self.base.has(kinds).min(*at_least)))
+            }
+            TriggerCondition::Counter { name, op: CmpOp::Ge, value } if *value > 1 => {
+                let now = campaign.counters.get(name).copied().unwrap_or(0).min(*value);
+                // What is counted up to a hundred is a share of the whole.
+                Some(if *value == 100 { format!("{now}%") } else { format!("{now}/{value}") })
+            }
+            TriggerCondition::Working(n) if *n > 1 => {
+                Some(format!("{}/{n}", self.base.working().min(*n)))
+            }
+            // Several waves are one number: how many of all of them are left.
+            TriggerCondition::All(cs)
+                if cs.iter().all(|c| matches!(c, TriggerCondition::WaveEliminated(_))) =>
+            {
+                let waves = cs.iter().filter_map(|c| match c {
+                    TriggerCondition::WaveEliminated(id) => self.waves.waves.get(id),
+                    _ => None,
+                });
+                let left: u32 = waves.map(|(_, alive)| *alive).sum();
+                (left > 0).then(|| format!("{left} left"))
+            }
+            TriggerCondition::All(cs) => cs.iter().find_map(|c| self.count(c, campaign)),
+            // The first way is the one the step speaks of.
+            TriggerCondition::Any(cs) => self.count(cs.first()?, campaign),
             _ => None,
         }
     }

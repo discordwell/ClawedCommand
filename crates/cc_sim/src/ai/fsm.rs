@@ -1302,7 +1302,8 @@ fn run_ai_fsm(
             let base_threatened = is_base_threatened(ai_player, units, buildings);
             if base_threatened {
                 AiPhase::Defend
-            } else if uc.army_count < 4 && uc.enemy_army_count > 0 {
+            } else if uc.army_count < 4 {
+                // Gather again, against bare towers too: one by one they only fall.
                 AiPhase::MidGame
             } else {
                 AiPhase::Attack

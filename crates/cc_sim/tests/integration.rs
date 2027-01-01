@@ -2676,6 +2676,22 @@ fn test_stop_builder_refunds_resources() {
     assert!(world.get::<BuildOrder>(builder).is_none());
 }
 
+/// Regression: a worker on the way to build who was told to build something else
+/// kept the price of the first house, which then never rose.
+#[test]
+fn a_second_build_order_gives_the_first_ones_price_back() {
+    let (mut world, mut schedule) = make_sim(GameMap::new(32, 32));
+    let builder = spawn_combat_unit(&mut world, GridPos::new(5, 5), 0, UnitKind::Pawdler);
+    // Enough for one Cat Tree (150), not for two.
+    world.resource_mut::<PlayerResources>().players[0].food = 200;
+    for x in [15, 20] {
+        issue_build(&mut world, builder, BuildingKind::CatTree, GridPos::new(x, 5));
+        run_ticks(&mut world, &mut schedule, 1);
+        assert_eq!(world.resource::<PlayerResources>().players[0].food, 50);
+        assert_eq!(world.get::<BuildOrder>(builder).unwrap().position, GridPos::new(x, 5));
+    }
+}
+
 #[test]
 fn test_end_to_end_gather_build_train_rally() {
     let (mut world, mut schedule) = make_sim(GameMap::new(32, 32));

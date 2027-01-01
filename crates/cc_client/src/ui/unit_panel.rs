@@ -454,7 +454,7 @@ fn group_facts(units: Vec<SelectedUnit>) -> Facts {
     };
     Facts {
         name,
-        about: "Shift+1 keeps the group, 1 calls it".into(),
+        about: "Keep them: Shift+1. Call them: 1".into(),
         health: None,
         side: units.first().map(|u| side_of(u.2)),
         picture: kinds[0].1.clone(),
