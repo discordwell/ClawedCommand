@@ -54,7 +54,7 @@ pub fn temper(faction: Faction, level: AiDifficulty) -> AiPersonalityProfile {
     // Time for a first army, whoever one plays against. Ten ticks a second.
     temper.quiet_until = match level {
         AiDifficulty::Easy | AiDifficulty::Medium => 1800,
-        AiDifficulty::Hard => 1200,
+        AiDifficulty::Hard => 1500,
     };
     temper
 }
@@ -72,7 +72,7 @@ pub fn give_head_start(world: &mut World, player: u8, home: GridPos, side: &Fact
         },
         AiDifficulty::Hard => Extra {
             houses: vec![side.barracks, side.supply, side.defense_tower],
-            fighters: 4,
+            fighters: 3,
             workers: 2,
             food: 150,
         },
