@@ -161,6 +161,9 @@ pub struct MissionDefinition {
     /// Otters and frogs swim here, and water is their friend.
     #[serde(default)]
     pub swim: bool,
+    /// Won, it goes straight on to the next mission, without the screen between.
+    #[serde(default)]
+    pub straight_on: bool,
 }
 
 /// A picture on the map.
@@ -270,6 +273,7 @@ impl Default for MissionDefinition {
             raises_fallen: None,
             light: None,
             swim: false,
+            straight_on: false,
         }
     }
 }
@@ -894,6 +898,9 @@ pub enum TriggerAction {
         seconds: f32,
         #[serde(default)]
         image: Option<String>,
+        /// The text stands at the foot of the picture, not across it.
+        #[serde(default)]
+        low: bool,
     },
     /// End the mission now.
     EndMission {

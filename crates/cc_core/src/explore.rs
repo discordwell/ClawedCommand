@@ -590,6 +590,7 @@ pub enum ExploreOutput {
         seconds: f32,
         /// Picture behind the text, a path under `assets/`.
         image: Option<String>,
+        low: bool,
     },
     EndMission {
         result: MissionOutcome,
@@ -1089,6 +1090,13 @@ impl ExploreRuntime {
         }
     }
 
+    /// Somebody has seen enough of a card: the script waits no longer than this.
+    pub fn hurry(&mut self, seconds: f32) {
+        if let Some(Wait::Time { left, busy: false }) = self.running.as_mut().and_then(|r| r.wait.as_mut()) {
+            *left = left.min(seconds);
+        }
+    }
+
     fn set_wait(&mut self, wait: Wait) {
         if let Some(r) = self.running.as_mut() {
             r.wait = Some(wait);
@@ -1267,11 +1275,12 @@ impl ExploreRuntime {
                 to: *to,
                 seconds: *seconds,
             }),
-            TriggerAction::Card { text, seconds, image } => {
+            TriggerAction::Card { text, seconds, image, low } => {
                 self.outputs.push(ExploreOutput::Card {
                     text: text.clone(),
                     seconds: *seconds,
                     image: image.clone(),
+                    low: *low,
                 });
                 self.set_wait(Wait::Time {
                     left: *seconds,

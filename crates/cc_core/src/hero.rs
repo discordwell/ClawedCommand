@@ -389,7 +389,7 @@ mod tests {
 
     #[test]
     fn all_heroes_constant_has_correct_count() {
-        assert_eq!(ALL_HEROES.len(), 12);
+        assert_eq!(ALL_HEROES.len(), 13);
     }
 
     #[test]

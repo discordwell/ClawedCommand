@@ -129,10 +129,11 @@ pub fn spawn_debrief(mut commands: Commands) {
         ));
 }
 
-/// True if the current mission ends without a debrief screen (dream chain).
+/// True if the current mission ends without a debrief screen (dream chain, and
+/// one that goes straight on).
 pub fn skips_debrief(campaign: &CampaignState) -> bool {
     campaign.current_mission.as_ref().is_some_and(|m| {
-        m.mutators.iter().any(|mu| {
+        m.straight_on || m.mutators.iter().any(|mu| {
             matches!(
                 mu,
                 MissionMutator::DreamSequence {
@@ -151,6 +152,8 @@ pub fn auto_advance_request(campaign: &CampaignState) -> MissionRequest {
     match (campaign.last_mission_result, campaign.route_after_end()) {
         (_, Some(next)) => MissionRequest::start_id(next),
         (Some(MissionResult::Failure), None) => MissionRequest::Restart,
+        // The last mission of the story goes straight on to the title.
+        _ if campaign.current_mission.as_ref().is_some_and(|m| m.straight_on) => MissionRequest::QuitToTitle,
         _ => MissionRequest::QuitToWorldMap,
     }
 }
