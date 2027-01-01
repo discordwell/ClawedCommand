@@ -165,8 +165,8 @@ fn smoke_and_dust(
     mut n: Local<u32>,
     images: Option<Res<MarkImages>>,
     buildings: Query<
-        (&Health, &Transform, &Building, Has<UnderConstruction>),
-        (With<BuildingMesh>, Without<Dead>),
+        (&Health, &Transform, &Building, Has<UnderConstruction>, Has<Dead>),
+        With<BuildingMesh>,
     >,
 ) {
     *clock += time.delta_secs();
@@ -174,10 +174,10 @@ fn smoke_and_dust(
         return;
     };
     *clock = 0.0;
-    for (health, at, building, rising) in buildings.iter() {
+    for (health, at, building, rising, falls) in buildings.iter() {
         *n = n.wrapping_add(1);
         let width = building_width(building.kind);
-        if rising {
+        if rising || falls {
             let side = scatter(*n) - 0.5;
             let place = Vec3::new(side * width * 0.9, -width * 0.24, 0.1);
             commands.spawn((

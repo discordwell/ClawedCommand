@@ -21,7 +21,10 @@ pub(super) fn register(app: &mut App) {
         .add_systems(Startup, |mut commands: Commands| {
             commands.spawn(SpatialListener::new(2.0));
         })
-        .add_systems(PostUpdate, (play, give_up, music).in_set(Hear::Play));
+        .add_systems(PostUpdate, play.in_set(Hear::Play))
+        // Not beside the engine, which begins in `PostUpdate` what was asked for: a sound
+        // that was taken away while it was being started took the whole game down.
+        .add_systems(Last, (give_up, music));
     if let Some(file) = std::env::var_os("CC_SOUND_LOG")
         .and_then(|path| std::fs::File::create(path).ok())
     {

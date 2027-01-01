@@ -129,6 +129,10 @@
         (picture: "stench", at: (x: 17, y: 40), width: 70.0),
         (picture: "stench", at: (x: 20, y: 49), width: 72.0),
         (picture: "stench", at: (x: 59, y: 22), width: 82.0),
+        (picture: "servers", at: (x: 28, y: 10), width: 112.0),
+        (picture: "servers", at: (x: 34, y: 10), width: 112.0),
+        (picture: "servers", at: (x: 28, y: 13), width: 112.0),
+        (picture: "servers", at: (x: 34, y: 13), width: 112.0),
     ],
     player_setup: (
         heroes: [
@@ -162,8 +166,6 @@
             (kind: TetanusTower, position: (x: 57, y: 26), player_id: 1, pre_built: true, health: Some(110), armed: true),
             (kind: TetanusTower, position: (x: 16, y: 9), player_id: 1, pre_built: true, health: Some(110), armed: true),
             (kind: TetanusTower, position: (x: 52, y: 46), player_id: 1, pre_built: true, health: Some(110), armed: true),
-            (kind: JunkServer, position: (x: 28, y: 9), player_id: 1, pre_built: true),
-            (kind: JunkServer, position: (x: 34, y: 9), player_id: 1, pre_built: true),
         ],
         starting_food: 0,
         starting_gpu: 0,
@@ -186,7 +188,19 @@
             done: Any([Not(BuildingAt((x: 14, y: 7))), TriggerFired("rises")]),
         ),
         (
-            text: "Along behind the hall, to the far side",
+            text: "Along behind the hall, not through his yard",
+            hint: "Right-click the arrow",
+            done: Any([UnitsAt(player: 0, position: (x: 38, y: 4), radius: 4, at_least: 3), Not(BuildingAt((x: 54, y: 26))), TriggerFired("rises")]),
+            mark: Some(Pos((x: 38, y: 4))),
+        ),
+        (
+            text: "On round the corner",
+            hint: "Right-click the arrow",
+            done: Any([UnitsAt(player: 0, position: (x: 53, y: 15), radius: 4, at_least: 3), Not(BuildingAt((x: 54, y: 26))), TriggerFired("rises")]),
+            mark: Some(Pos((x: 53, y: 15))),
+        ),
+        (
+            text: "The heap in the far east",
             hint: "Right-click the heap. Stop who carries parts",
             done: Any([Not(BuildingAt((x: 54, y: 26))), TriggerFired("rises")]),
         ),
@@ -405,7 +419,7 @@
             wave_id: "spare",
             trigger: OnTrigger("spare"),
             units: [
-                (kind: Hootseer, position: (x: 28, y: 54), player_id: 0),
+                (kind: Rookclaw, position: (x: 28, y: 54), player_id: 0),
                 (kind: Rookclaw, position: (x: 34, y: 54), player_id: 0),
                 (kind: Sentinel, position: (x: 34, y: 55), player_id: 0),
             ],
@@ -933,7 +947,7 @@
         // The vision.
         (
             id: "server",
-            condition: All([TriggerFired("rises"), HeroAtPos(hero: Kelpie, position: (x: 31, y: 11), radius: 3)]),
+            condition: All([TriggerFired("rises"), HeroAtPos(hero: Kelpie, position: (x: 31, y: 11), radius: 5)]),
             actions: [
                 SpawnWave("rex"),
                 PanCamera((x: 31, y: 11)),

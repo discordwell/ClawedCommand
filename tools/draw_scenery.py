@@ -286,6 +286,36 @@ def part(name):
     return s + bar((170, 52), (190, 126), 28, "#6f9d57") + bar((190, 126), (164, 190), 24, "#8fbf72") + bar((164, 200), (214, 206), 20, "#dfe6ec")
 
 
+def servers():
+    """Two cabinets somebody looks after: clean, cool, every lamp lit."""
+    s = ['<ellipse cx="128" cy="214" rx="96" ry="28" fill="#53e0d0" fill-opacity="0.2"/>']
+    for x, y in ((166, 176), (92, 212)):
+        s += box(x, y, 46, 118, "#3b4659", "#27303f", "#5a6a83")
+        for i in range(6):
+            top = y - 108 + i * 17
+            s.append(poly([(x - 41, top - 18), (x - 6, top), (x - 6, top + 10), (x - 41, top - 8)], "#161c27", 2.5))
+            for k, lamp in enumerate(("#53e07a", "#53e0d0", "#53e07a" if i % 3 else "#ffd23a")):
+                s.append(f'<circle cx="{x - 35 + k * 9}" cy="{top - 10 + k * 4.6}" r="2.8" fill="{lamp}"/>')
+        s.append(line([(x + 10, y - 92), (x + 36, y - 105)], "#53e0d0", 4) + line([(x + 10, y - 78), (x + 36, y - 91)], "#3b4659", 4))
+    s.append(line([(120, 222), (150, 234), (186, 220), (214, 196)], INK, 9) + line([(120, 222), (150, 234), (186, 220), (214, 196)], "#53e0d0", 4))
+    return s
+
+
+def relay():
+    """LLAMA's border radio: a washing machine with a mast of kitchen forks."""
+    s = ['<ellipse cx="128" cy="222" rx="70" ry="20" fill="#000" fill-opacity="0.25"/>',
+         line([(128, 150), (128, 26)], INK, 15), line([(128, 150), (128, 26)], "#8b95a3", 7)]
+    for y, w in ((98, 44), (72, 34), (48, 24)):
+        s += [line([(128 - w, y + 8), (128 + w, y - 8)], INK, 11) + line([(128 - w, y + 8), (128 + w, y - 8)], "#d9b25a", 5)]
+    s += washer(128, 218, "#dfe3e6", "#a8afb6", "#f2f4f5", door="#e0662b", rust=True)
+    s += box(190, 222, 20, 26, "#5a2f2f", "#3c1f1f", "#7d4545", 4)
+    s.append(f'<circle cx="180" cy="202" r="6" fill="#ffd23a" stroke="{INK}" stroke-width="3"/>')
+    for r in (16, 28):
+        s.append(f'<path d="M{132 + r} {24 - r} a{r * 1.4} {r * 1.4} 0 0 1 0 {r * 2}" fill="none" stroke="#ffd23a" stroke-width="5" stroke-linecap="round"/>')
+    s.append(f'<circle cx="128" cy="24" r="8" fill="#ff5a3c" stroke="{INK}" stroke-width="4"/>')
+    return s
+
+
 BOUGHS = {
     "bone_tree": ([(118, 150), (70, 108), (44, 62)], [(74, 112), (40, 104)], [(126, 120), (176, 84), (190, 36)], [(176, 84), (216, 74)],
                   [(120, 92), (88, 48)]),
@@ -332,7 +362,7 @@ def main():
                         "cracked_pillar": cracked_pillar(),
                         "sign_97": sign(97, "#ffe7a0"), "sign_94": sign(94, "#ffb3d9"),
                         "perch": perch(), "glitter": glitter(), "washers": washers(), "washers_2": washers(True),
-                        "wreck": wreck(), "tires": tires(), "stench": stench(),
+                        "wreck": wreck(), "tires": tires(), "stench": stench(), "servers": servers(), "relay": relay(),
                         **{f"part_{n}": part(n) for n in ("arm", "drill", "engine", "horn", "legs")},
                         **{name: bone_tree(b, lean) for lean, (name, b) in zip((0, 7, -6), BOUGHS.items())}}.items():
         svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">'

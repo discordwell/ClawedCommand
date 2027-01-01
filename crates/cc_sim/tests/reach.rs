@@ -6,12 +6,13 @@ use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 
 use cc_core::commands::{EntityId, GameCommand};
-use cc_core::components::{Building, Owner, Position, UnitType};
+use cc_core::components::{Building, Owner, Position, UnitKind, UnitType};
 use cc_core::coords::GridPos;
+use cc_core::map::GameMap;
 use cc_core::mission::MissionDefinition;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::campaign::wave_spawner::mission_setup_system;
-use cc_sim::harness::{headless_sim_app, mission_map, step};
+use cc_sim::harness::{headless_sim_app, mission_map, spawn_combat_unit, step};
 use cc_sim::resources::CommandQueue;
 
 /// A field 24 wide, with a wall of rock right across at 12 if `wall`.
@@ -169,4 +170,25 @@ fn an_onlooker_helps_nobody_up() {
         step(&mut app);
     }
     assert_eq!(mine(&mut app).len(), 1, "Kelpie lies there for ever");
+}
+
+/// Regression: an army sent on the attack stopped for good where it had met
+/// somebody on its way.
+#[test]
+fn an_attack_goes_on_after_a_fight_on_the_way() {
+    let mut app = headless_sim_app(GameMap::new(40, 12), 1);
+    let world = app.world_mut();
+    let army: Vec<Entity> =
+        (0..4).map(|i| spawn_combat_unit(world, GridPos::new(3, 4 + i), 0, UnitKind::Nuisance)).collect();
+    spawn_combat_unit(world, GridPos::new(14, 6), 1, UnitKind::Swarmer);
+    world.resource_mut::<CommandQueue>().push(GameCommand::AttackMove {
+        unit_ids: army.iter().map(|e| EntityId::from_entity(*e)).collect(),
+        target: GridPos::new(34, 6),
+    });
+    for _ in 0..600 {
+        step(&mut app);
+    }
+    let living = army.iter().filter_map(|e| app.world().get::<Position>(*e));
+    let places: Vec<i32> = living.map(|p| p.world.to_grid().x).collect();
+    assert!(!places.is_empty() && places.iter().all(|x| *x >= 29), "they stand at {places:?}");
 }

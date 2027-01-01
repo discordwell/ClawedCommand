@@ -6,6 +6,7 @@ pub mod cleanup_system;
 pub mod combat_system;
 pub mod command_system;
 pub mod damage;
+pub mod elbow_room_system;
 pub mod grid_sync_system;
 pub mod movement_system;
 pub mod patrol_system;
@@ -86,10 +87,11 @@ impl Plugin for SimSystemsPlugin {
                     research_system::research_system,
                     resource_system::gathering_system,
                     target_acquisition_system::target_acquisition_system,
-                    combat_system::combat_system,
+                    (combat_system::combat_system, target_acquisition_system::carry_on_system).chain(),
                     tower_combat_system::tower_combat_system,
                     projectile_system::projectile_system,
-                    movement_system::movement_system,
+                    (movement_system::movement_system, elbow_room_system::elbow_room_system)
+                        .chain(),
                     patrol_system::patrol_system,
                     stationary_timer_system::stationary_timer_system,
                     builder_system::builder_system,

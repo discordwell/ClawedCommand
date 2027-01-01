@@ -18,6 +18,8 @@
 //! only a quick hand wins shows here.
 //! `--look=25` looks up every 2.5 seconds, to see one of these runs again.
 //! `--flag=helped_rex` sets what an earlier mission has left behind, and
+//! `--clumsy` misses every third enemy it clicks: then everybody walks there
+//! and strikes nobody on the way, as a hand with a mouse does to an army.
 //! `--again` plays like after a defeat, with the help that brings.
 //! `--map=60` draws the map with everybody on it every 60 seconds.
 //! In a mission with a base its workers fetch, build and train what the goal line
@@ -434,7 +436,8 @@ fn follow_guide(app: &mut App, mine: &[Unit], pick: usize) -> Option<GridPos> {
         use TriggerCondition::*;
         matches!(c, Working(_) | Built { .. } | Has { .. })
     };
-    if mine.is_empty() || asks.iter().any(|c| work(&c)) {
+    let breaks = asks.iter().any(|c| matches!(c, TriggerCondition::BuildingAt(_)));
+    if mine.is_empty() || !breaks && asks.iter().any(|c| work(&c)) {
         return Some(middle(mine));
     }
     if asks.iter().any(|c| matches!(c, TriggerCondition::Selected(_))) {
@@ -598,6 +601,20 @@ fn follow_guide(app: &mut App, mine: &[Unit], pick: usize) -> Option<GridPos> {
     Some(at)
 }
 
+/// The clicks of this look hit the ground beside the enemy.
+fn miss(app: &mut App) {
+    let mut orders = std::mem::take(&mut app.world_mut().resource_mut::<CommandQueue>().commands);
+    for order in &mut orders {
+        if let GameCommand::Attack { unit_ids, target } = &order.command
+            && let Some(at) = Entity::try_from_bits(target.0).and_then(|e| app.world().get::<Position>(e))
+        {
+            let target = at.world.to_grid();
+            order.command = GameCommand::Move { unit_ids: unit_ids.clone(), target };
+        }
+    }
+    app.world_mut().resource_mut::<CommandQueue>().commands = orders;
+}
+
 /// Answers a question of the mission's, as a click on the button does.
 fn answer(app: &mut App, pick: usize, log: bool, tick: u64) {
     let asked: Vec<TriggerAction> = app
@@ -620,7 +637,7 @@ fn answer(app: &mut App, pick: usize, log: bool, tick: u64) {
     }
 }
 
-fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>, look_up: u64, left: &[String]) -> Result<String, String> {
+fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>, look_up: u64, left: &[String], clumsy: bool) -> Result<String, String> {
     let text = std::fs::read_to_string(format!("{CAMPAIGN}/{id}.ron")).map_err(|e| e.to_string())?;
     let mission: MissionDefinition = ron::from_str(&text).map_err(|e| e.to_string())?;
     let goals = mission.objectives.clone();
@@ -753,7 +770,11 @@ fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>, loo
             if base {
                 mine = run_the_base(&mut app, mine, log, tick);
             }
-            match follow_guide(&mut app, &mine, pick) {
+            let did = follow_guide(&mut app, &mine, pick);
+            if clumsy && (tick / look_up).is_multiple_of(3) {
+                miss(&mut app);
+            }
+            match did {
                 Some(_) => {
                     longest_idle = longest_idle.max(tick - idle_since);
                     idle_since = tick;
@@ -841,6 +862,7 @@ fn main() {
     let log = flags.iter().any(|f| f == "--log");
     let seconds = flags.iter().find_map(|f| f.strip_prefix("--map=")?.parse().ok());
     let split = flags.iter().any(|f| f == "--split");
+    let clumsy = flags.iter().any(|f| f == "--clumsy");
     let again = flags.iter().any(|f| f == "--again");
     let left: Vec<String> = flags.iter().filter_map(|f| Some(f.strip_prefix("--flag=")?.to_string())).collect();
     let pick = flags.iter().find_map(|f| f.strip_prefix("--pick=")?.parse().ok()).unwrap_or(0);
@@ -867,7 +889,7 @@ fn main() {
                 left.push(format!("{id}.failures"));
             }
             std::thread::spawn(move || {
-                let line = play(&id, log, pick, split, seconds, look_up, &left);
+                let line = play(&id, log, pick, split, seconds, look_up, &left, clumsy);
                 (id, line.unwrap_or_else(|e| format!("cannot play: {e}")))
             })
         })

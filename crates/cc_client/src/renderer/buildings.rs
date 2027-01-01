@@ -6,7 +6,7 @@ use crate::renderer::building_gen::{BuildingSprites, building_kind_index, buildi
 use crate::renderer::unit_art::ArtMeasures;
 use crate::renderer::units::ground_point;
 use crate::setup::BuildingMesh;
-use cc_core::components::{Building, Health, Position, UnderConstruction};
+use cc_core::components::{Building, Dead, Health, Position, UnderConstruction};
 use cc_core::coords::WorldPos;
 use cc_sim::resources::MapResource;
 
@@ -93,18 +93,46 @@ pub fn render_placement_preview(
 /// How much of the picture is out of the ground when work begins.
 const FIRST_COURSE: f32 = 0.12;
 
+/// Seconds since a building was destroyed.
+#[derive(Component, Default)]
+pub struct Collapse(f32);
+
+const COLLAPSE_SECS: f32 = 1.1;
+
+/// A destroyed building sinks into its own dust and is gone.
+pub fn collapse(
+    mut commands: Commands,
+    time: Res<Time>,
+    destroyed: Query<Entity, (With<Dead>, With<BuildingMesh>, Without<Collapse>)>,
+    mut falling: Query<(Entity, &mut Collapse)>,
+) {
+    for building in &destroyed {
+        commands.entity(building).insert(Collapse::default());
+    }
+    for (building, mut collapse) in &mut falling {
+        collapse.0 += time.delta_secs();
+        if collapse.0 >= COLLAPSE_SECS {
+            commands.entity(building).despawn();
+        }
+    }
+}
+
 /// A building rises out of the ground as it is built: its top comes first, and the ground
-/// line stays where it is. [`crate::renderer::hits`] adds the dust.
+/// line stays where it is. One that is destroyed goes down the same way. [`crate::renderer::hits`] adds the dust.
 pub fn raise_construction(
     images: Res<Assets<Image>>,
     measures: Res<ArtMeasures>,
     mut buildings: Query<
-        (Option<&UnderConstruction>, &mut Sprite, &mut Anchor),
+        (Option<&UnderConstruction>, Option<&Collapse>, &mut Sprite, &mut Anchor),
         With<BuildingMesh>,
     >,
 ) {
-    for (work, mut sprite, mut anchor) in buildings.iter_mut() {
-        let Some(work) = work else {
+    for (work, collapse, mut sprite, mut anchor) in buildings.iter_mut() {
+        let risen = |w: &UnderConstruction| {
+            FIRST_COURSE + (1.0 - FIRST_COURSE) * w.progress_f32().clamp(0.0, 1.0)
+        };
+        let gone = |c: &Collapse| 1.0 - (c.0 / COLLAPSE_SECS).clamp(0.0, 0.98).powi(2);
+        let Some(out) = collapse.map(gone).or(work.map(risen)) else {
             if sprite.rect.is_some() {
                 sprite.rect = None;
                 *anchor = Anchor::default();
@@ -115,7 +143,6 @@ pub fn raise_construction(
             continue;
         };
         let art = measures.get(&sprite.image);
-        let out = FIRST_COURSE + (1.0 - FIRST_COURSE) * work.progress_f32().clamp(0.0, 1.0);
         let (cut, up) = sunk(size.y, art.feet.y, art.height, out);
         sprite.rect = Some(Rect::new(0.0, 0.0, size.x, cut));
         *anchor = Anchor(Vec2::new(0.0, up));
@@ -148,6 +175,25 @@ pub fn update_building_damage_tint(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Regression: only units were taken off the map when they died, and the
+    /// towers of a mission stood there for ever, red on the small map.
+    #[test]
+    fn a_destroyed_building_leaves_the_map() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                std::time::Duration::from_millis(100),
+            ))
+            .add_systems(Update, collapse);
+        let tower = app.world_mut().spawn((BuildingMesh, Dead)).id();
+        let house = app.world_mut().spawn(BuildingMesh).id();
+        for _ in 0..15 {
+            app.update();
+        }
+        assert!(app.world().get_entity(tower).is_err(), "the tower still stands");
+        assert!(app.world().get_entity(house).is_ok());
+    }
 
     /// The last row shown lies where the last row of the finished building will.
     #[test]
