@@ -41,7 +41,7 @@ Mine: Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks. T
 | nuisances attack the hisser | nothing | I don't see any hissers over there. I see four swarmers. |
 | attack the nearest one | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks attack the swarmer at 13,18 | The nearest swarmer is about to have a very bad afternoon. |
 | kill the leader | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks attack the swarmer at 13,18 | Whichever swarmer looks most in charge. Yes. Everyone will have a word. |
-| focus the big one | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks attack the swarmer at 13,18 | Everyone: forget the rest, get the nearest swarmer, they're all one size. That's almost a strategy. |
+| focus the big one | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks attack the swarmer at 13,18 | Everyone: forget the rest, get the nearest swarmer. That's almost a strategy. |
 | Kelpie, attack | Kelpie attack-move to 13,18 | Kelpie against the nearest swarmer, alone. I'm sure it's fine. Sixty percent sure. |
 | everyone except Kelpie attack | Patches, 13 nuisances, nine hissers, two mousers and two chonks attack-move to 13,18 | Still attacking! More, though. Everyone but Kelpie at the nearest swarmer. |
 | two nuisances go to the pond | two nuisances move to 13,26 | Two nuisances go to Lily Pond. I've informed the paws. |
@@ -91,7 +91,7 @@ Mine: Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks. T
 | attack when they come | *everyone waiting: when they come* | Got it: when they come, everyone attacks the nearest swarmer. I'm mostly memory. |
 | when they get close, charge | *everyone waiting: when they come* | When they come, everyone attacks the nearest swarmer. I'll be watching. It's all I do. |
 | in ten seconds, attack | *everyone waiting: in 10 seconds* | In 10 seconds, everyone attacks the nearest swarmer. I wrote it down. On a cat. |
-| hissers attack the big one while nuisances guard Kelpie | nine hissers attack the swarmer at 13,18; seven nuisances move to 7,18; *the nuisances protect Kelpie* | The hissers attack the nearest swarmer, they're all one size and the nuisances protect Kelpie. Look at us, coordinating. |
+| hissers attack the big one while nuisances guard Kelpie | nine hissers attack the swarmer at 13,18; seven nuisances move to 7,18; *the nuisances protect Kelpie* | The hissers attack the nearest swarmer and the nuisances protect Kelpie. Look at us, coordinating. |
 | half of you go to the pond, the rest stay here | seven nuisances, five hissers and two mousers move to 13,10; Kelpie, Patches, six nuisances, four hissers and two chonks hold position | 14 of you go to the North Pond and 14 of you hold. A plan with parts! I'm so proud. |
 | use zoomies | nuisance at 8,19 uses Zoomies; nuisance at 7,17 uses Zoomies; nuisance at 9,17 uses Zoomies; nuisance at 7,21 uses Zoomies; nuisance at 9,21 uses Zoomies; nuisance at 5,18 uses Zoomies; nuisance at 5,19 uses Zoomies; nuisance at 5,20 uses Zoomies; nuisance at 5,18 uses Zoomies; nuisance at 5,19 uses Zoomies; nuisance at 5,20 uses Zoomies; nuisance at 5,17 uses Zoomies; nuisance at 5,18 uses Zoomies; nuisance at 5,20 uses Zoomies | Zoomies! Kelpie and the nuisances have been waiting for someone to ask. |
 | hairball them | nuisance at 8,19 uses Hairball on the swarmer at 13,18; nuisance at 7,17 uses Hairball on the swarmer at 13,18; nuisance at 9,17 uses Hairball on the swarmer at 13,18; nuisance at 7,21 uses Hairball on the swarmer at 13,18; nuisance at 9,21 uses Hairball on the swarmer at 13,18; nuisance at 5,18 uses Hairball on the swarmer at 13,18; nuisance at 5,19 uses Hairball on the swarmer at 13,18; nuisance at 5,20 uses Hairball on the swarmer at 13,18; nuisance at 5,18 uses Hairball on the swarmer at 13,18; nuisance at 5,19 uses Hairball on the swarmer at 13,18; nuisance at 5,20 uses Hairball on the swarmer at 13,18; nuisance at 5,17 uses Hairball on the swarmer at 13,18; nuisance at 5,18 uses Hairball on the swarmer at 13,18; nuisance at 5,20 uses Hairball on the swarmer at 13,18 | Kelpie and the nuisances: hairball. I love when they do that! |
@@ -182,7 +182,7 @@ Mine: Kelpie, Patches, two chonks, five nuisances, eight hissers, one mouser and
 | go through the hills | Kelpie, Patches, two chonks, five nuisances, eight hissers, one mouser and four ironhides move to 27,30 | Everyone goes to the hills. I'd come along, but I'm a server rack. |
 | run to the pass | Kelpie, Patches, two chonks, five nuisances, eight hissers, one mouser and four ironhides move to 44,20 | And now to the pass! I love a tour. Everyone is walking. |
 | bring Kelpie to the pillar | Kelpie move to 60,20 | Kelpie goes to the pillar, all alone. Very brave. Very quiet. |
-| chonk goes first | nothing | I'd say yes to "first" if I knew what it was. Try "chonks go to the highway". |
+| chonk goes first | two chonks attack-move to 12,20 | The chonks go forward. No questions. I asked them not to have any. |
 
 ## skirmish
 
@@ -195,11 +195,11 @@ Mine: four pawdlers, two nuisances, two hissers and two chonks. Theirs in sight:
 | gather food | four pawdlers gather at 15,13 | The pawdlers fetch food. World domination runs on this. |
 | workers gather gpu | four pawdlers gather at 9,14 | GPU cores! The pawdlers are on it. Working animals. A rare sight. |
 | everyone gather food | four pawdlers gather at 15,13 | The pawdlers fetch food. World domination runs on this. |
-| build a cat tree | build a Cat Tree at 10,12 | Building a cat tree. One pawdler already lost the manual. |
-| build a fish market near the pond | build a Fish Market at 13,14 | A fish market, coming up. I drew the plans. Sorry in advance. |
-| build two litter boxes | build a Litter Box at 10,12; build a Litter Box at 12,10 | Two pawdlers build two litter boxes. Hard hats on. There are no hard hats. |
-| build a barracks and a tower | build a Cat Tree at 10,12; build a Laser Pointer at 12,10 | One pawdler builds a cat tree and one pawdler builds a laser pointer. That's practically tactics. |
-| build a rookery | build a Cat Tree at 10,12 | Building a cat tree. One pawdler already lost the manual. |
+| build a cat tree | build a Cat Tree at 12,16 | Building a cat tree. One pawdler already lost the manual. |
+| build a fish market near the pond | build a Fish Market at 14,16 | A fish market, coming up. I drew the plans. Sorry in advance. |
+| build two litter boxes | build a Litter Box at 12,16; build a Litter Box at 12,8 | Two pawdlers build two litter boxes. Hard hats on. There are no hard hats. |
+| build a barracks and a tower | build a Cat Tree at 12,16; build a Laser Pointer at 12,8 | One pawdler builds a cat tree and one pawdler builds a laser pointer. That's practically tactics. |
+| build a rookery | build a Cat Tree at 12,16 | Building a cat tree. One pawdler already lost the manual. |
 | train a hisser | Cat Tree trains a Hisser | A hisser! The more, the furrier. |
 | train three hissers | Cat Tree trains a Hisser; Cat Tree trains a Hisser; Cat Tree trains a Hisser | Training three hissers. I'm very encouraging. |
 | make two chonks | Cat Tree trains a Chonk; Cat Tree trains a Chonk | Two chonks, coming up! Everyone gets a hat. There is no hat. |
@@ -214,7 +214,7 @@ Mine: four pawdlers, two nuisances, two hissers and two chonks. Theirs in sight:
 | guard our base | two nuisances, two hissers and two chonks attack-move to 12,12; *everyone still on the way* | Home is now the safest place I know. Everyone goes there and stays. |
 | come home | two nuisances, two hissers and two chonks move to 12,12 | Everyone retreats. They'll think it's a trick. Is it a trick? |
 | go home | two nuisances, two hissers and two chonks move to 12,12 | Everyone goes home. We weren't losing. We were finished. |
-| idle workers build a tower | build a Laser Pointer at 10,12 | A laser pointer, coming up. I drew the plans. Sorry in advance. |
+| idle workers build a tower | build a Laser Pointer at 12,16 | A laser pointer, coming up. I drew the plans. Sorry in advance. |
 | rally at the middle | rally point at 48,48 | New arrivals report to the middle. I made a sign. |
 | everyone attack | four pawdlers, two nuisances, two hissers and two chonks attack-move to 84,86 | Nobody in sight. My sensors say south. My sensors say a lot of things. Going! |
 | how much food do we have | a question | 600 food, 120 GPU, 12 of 20 beds taken. Rich! Relatively. |
@@ -231,8 +231,8 @@ Mine: four nibblets, two swarmers, two gnawers and two plaguetails. Theirs in si
 |---|---|---|
 | attack | two swarmers, two gnawers and two plaguetails attack-move to 84,86 | Something rustles, south. Everyone goes to rustle back. |
 | swarmers attack | two swarmers attack-move to 84,86 | Nobody in sight. My sensors say south. My sensors say a lot of things. Going! |
-| build a barracks | build a Nesting Box at 10,12 | A nesting box, coming up. I drew the plans. Sorry in advance. |
-| build a fish market | build a Seed Vault at 10,12 | One nibblet builds a seed vault. Hard hats on. There are no hard hats. |
+| build a barracks | build a Nesting Box at 12,16 | A nesting box, coming up. I drew the plans. Sorry in advance. |
+| build a fish market | build a Seed Vault at 12,16 | One nibblet builds a seed vault. Hard hats on. There are no hard hats. |
 | train two swarmers | Nesting Box trains a Swarmer; Nesting Box trains a Swarmer | Training two swarmers. I'm very encouraging. |
 | gather food | four nibblets gather at 15,13 | The nibblets fetch food. World domination runs on this. |
 | nibblets gather food | four nibblets gather at 15,13 | Food! The nibblets are on it. Working animals. A rare sight. |
@@ -250,7 +250,7 @@ Mine: four scroungers, two sentinels, two rookclaws and two magpikes. Theirs in 
 | rookclaws attack | two rookclaws attack-move to 84,86 | I can't see anyone. I can hear someone, south. The rookclaws go and ask. |
 | sentinels scout north | two sentinels move to 3,8 | The sentinels go north to have a look. Quiet paws. |
 | train a scout | Rookery trains a Sentinel | A sentinel! The more, the furrier. |
-| build a tower | build a Watchtower at 10,12 | Building a watchtower. One scrounger already lost the manual. |
+| build a tower | build a Watchtower at 12,16 | Building a watchtower. One scrounger already lost the manual. |
 
 ## act1_m1_pond_defense, heard by a microphone
 
@@ -277,4 +277,4 @@ Mine: Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks. T
 | protect Kelpie | five hissers and seven nuisances move to 9,20; *everyone but Kelpie protects Kelpie* | Everyone else sticks to Kelpie like fur to a sofa. |
 | retreat | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks move to 2,19 | Oh good. I was getting nervous. Everyone goes back. |
 
-194 sentences, 177 of them understood and done or answered.
+194 sentences, 178 of them understood and done or answered.
