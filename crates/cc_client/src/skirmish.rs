@@ -90,7 +90,7 @@ impl Plugin for SkirmishPlugin {
             .add_systems(Startup, (spawn_menu, spawn_end_screen))
             .add_systems(
                 Update,
-                (update_menu, press_menu, update_end_screen, press_end_screen, name_the_next_step),
+                (update_menu, press_menu, update_end_screen, press_end_screen, name_the_next_step, back_to_work),
             );
     }
 }
@@ -206,6 +206,54 @@ pub fn spawn_bases(
     }
 }
 
+/// A worker of the player with nothing to do for a few seconds, as after it
+/// placed a house, goes for the nearest food.
+fn back_to_work(
+    time: Res<Time>,
+    game: Res<GameState>,
+    campaign: Res<CampaignState>,
+    idle: Query<
+        (Entity, &UnitType, &Owner, &Position),
+        (
+            Without<MoveTarget>,
+            Without<Gathering>,
+            Without<BuildOrder>,
+            Without<AttackTarget>,
+            Without<HoldPosition>,
+            Without<Dead>,
+        ),
+    >,
+    deposits: Query<(Entity, &Position, &ResourceDeposit)>,
+    mut queue: ResMut<CommandQueue>,
+    mut next_look: Local<f32>,
+    mut before: Local<Vec<Entity>>,
+) {
+    let plays = *game == GameState::Playing && campaign.phase == CampaignPhase::Inactive;
+    *next_look -= time.delta_secs();
+    if !plays || *next_look > 0.0 {
+        return;
+    }
+    *next_look = 2.0;
+    let mut now = Vec::new();
+    for (worker, unit, owner, at) in &idle {
+        if owner.player_id != LOCAL_PLAYER || !unit.kind.is_worker() {
+            continue;
+        }
+        now.push(worker);
+        let food = deposits
+            .iter()
+            .filter(|(.., d)| d.resource_type == ResourceType::Food && d.remaining > 0)
+            .min_by_key(|(_, pond, _)| pond.world.distance_squared(at.world));
+        if let Some((food, ..)) = food.filter(|_| before.contains(&worker)) {
+            queue.push(GameCommand::GatherResource {
+                unit_ids: vec![EntityId::from_entity(worker)],
+                deposit: EntityId::from_entity(food),
+            });
+        }
+    }
+    *before = now;
+}
+
 /// So many fighters are worth a walk to the other side.
 const ARMY: usize = 8;
 
@@ -250,7 +298,7 @@ fn name_the_next_step(
     let next = match have(BuildingKind::CatTree) {
         _ if army >= ARMY => FreeStep {
             text: format!("Break {}", faction_map(setup.enemy).hq.display_name()),
-            hint: "Press V for everybody, then G, and click there".into(),
+            hint: "Press V for everybody, then G, and click the arrow".into(),
             mark: Some(WorldPos::from_grid(*nest)),
         },
         None if purse.food < price(BuildingKind::CatTree) => step(

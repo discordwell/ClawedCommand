@@ -12,6 +12,7 @@ use bevy::prelude::*;
 use cc_core::components::{Owner, Position, Selected, UnitType};
 use cc_core::coords::{GridPos, WorldPos, world_to_screen};
 use cc_core::map::GameMap;
+use cc_core::map_format::MapDefinition;
 use cc_core::map_gen::{self, MapGenParams};
 use cc_core::mission::{MissionCategory, MissionDefinition, MissionMap};
 use cc_sim::ai::MultiAiState;
@@ -296,12 +297,40 @@ fn select_everybody(
     }
 }
 
+/// The map lays ponds so close to a base that its house hides them: move those
+/// out to where they are seen.
+fn clear_the_houses(def: &mut MapDefinition, map: &GameMap) {
+    const APART: i32 = 3;
+    for i in 0..def.resources.len() {
+        let (x, y) = def.resources[i].pos;
+        let near = def.spawn_points.iter().map(|sp| sp.pos).find(|(bx, by)| {
+            (x - bx).abs().max((y - by).abs()) < APART
+        });
+        let Some((bx, by)) = near else {
+            continue;
+        };
+        // The same side of the house, and where the camera sees it: in front.
+        let (dx, dy) = ((x - bx).signum(), (y - by).signum());
+        let ring = (-APART..=APART).flat_map(|a| (-APART..=APART).map(move |b| (a, b)));
+        let free = ring
+            .filter(|(a, b)| a.abs().max(b.abs()) == APART)
+            .filter(|(a, b)| {
+                let at = (bx + a, by + b);
+                map.is_passable(GridPos::new(at.0, at.1)) && def.resources.iter().all(|r| r.pos != at)
+            })
+            .max_by_key(|(a, b)| 2 * (a * dx + b * dy) + a + b);
+        if let Some((a, b)) = free {
+            def.resources[i].pos = (bx + a, by + b);
+        }
+    }
+}
+
 /// Tear down whatever is running and start the classic skirmish: the seed-42
 /// large map, a base per player, and the built-in AI as the picked enemy.
 pub fn start_skirmish(world: &mut World) {
     info!("Starting skirmish");
     teardown_world(world);
-    let def = map_gen::generate_map(&MapGenParams {
+    let mut def = map_gen::generate_map(&MapGenParams {
         map_size: cc_core::map_gen::MapSize::Large,
         num_players: 2,
         seed: 42,
@@ -326,6 +355,7 @@ pub fn start_skirmish(world: &mut World) {
         .find(|sp| sp.player == crate::LOCAL_PLAYER)
         .map(|sp| GridPos::new(sp.pos.0, sp.pos.1));
     let spawn_points = def.spawn_points.clone();
+    clear_the_houses(&mut def, &world.resource::<MapResource>().map);
     if let Err(e) = world.run_system_once_with(crate::setup::spawn_deposits, def) {
         warn!("Resource deposits failed: {e}");
     }
@@ -348,7 +378,7 @@ pub fn start_skirmish(world: &mut World) {
 /// definition (resource deposits, spawn points).
 pub fn build_mission_map(
     map: &MissionMap,
-) -> (GameMap, Option<cc_core::map_format::MapDefinition>) {
+) -> (GameMap, Option<MapDefinition>) {
     match map {
         MissionMap::Inline {
             width,

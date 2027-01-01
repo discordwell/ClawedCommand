@@ -1,11 +1,11 @@
 //! The button that picks all of the player's units, wherever they are (V), and
 //! brings them into view. Who was left behind or lost from sight is one click
-//! away. Workers that fetch something stay at it.
+//! away. Workers stay at their work.
 
 use bevy::prelude::*;
 
 use cc_core::commands::{EntityId, GameCommand};
-use cc_core::components::{Dead, Gathering, Owner, Position, UnitType};
+use cc_core::components::{BuildOrder, Dead, Gathering, Owner, Position, UnitType};
 use cc_core::mutator::is_dream_mission;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::resources::{CommandQueue, MapResource};
@@ -68,13 +68,14 @@ pub fn place_everybody(
 
 pub fn pick_everybody(
     keys: Res<ButtonInput<KeyCode>>,
+    campaign: Res<CampaignState>,
     mode: Res<InputMode>,
     window: Single<&Window>,
     map: Res<MapResource>,
     mut queue: ResMut<CommandQueue>,
     button: Query<&Interaction, (With<EverybodyButton>, Changed<Interaction>)>,
     shown: Query<&InheritedVisibility, With<EverybodyButton>>,
-    units: Query<(Entity, &Owner, &Position), (With<UnitType>, Without<Dead>, Without<Gathering>)>,
+    units: Query<(Entity, &Owner, &Position, &UnitType), (Without<Dead>, Without<Gathering>, Without<BuildOrder>)>,
     mut camera: Single<(&mut Transform, &Projection), With<Camera2d>>,
 ) {
     let clicked = button.iter().any(|i| *i == Interaction::Pressed);
@@ -82,7 +83,10 @@ pub fn pick_everybody(
     if !(clicked || key && shown.iter().any(|v| v.get())) {
         return;
     }
-    let mine: Vec<_> = units.iter().filter(|(_, o, _)| o.player_id == LOCAL_PLAYER).collect();
+    let mut mine: Vec<_> = units.iter().filter(|(_, o, ..)| o.player_id == LOCAL_PLAYER).collect();
+    if campaign.phase == CampaignPhase::Inactive {
+        mine.retain(|(.., unit)| !unit.kind.is_worker());
+    }
     if mine.is_empty() {
         return;
     }
@@ -90,7 +94,7 @@ pub fn pick_everybody(
     let unit_ids = mine.iter().map(|(e, ..)| EntityId::from_entity(*e)).collect();
     queue.push(GameCommand::Select { unit_ids });
 
-    let places: Vec<Vec2> = mine.iter().map(|(.., p)| on_ground(&map.map, p.world)).collect();
+    let places: Vec<Vec2> = mine.iter().map(|(_, _, p, _)| on_ground(&map.map, p.world)).collect();
     let (ref mut view, projection) = *camera;
     let Projection::Orthographic(lens) = projection else {
         return;
