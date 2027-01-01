@@ -149,3 +149,24 @@ fn who_stands_at_the_edge_of_a_tile_is_hit_as_well() {
     }
     assert!(health(&app) < before, "the Cragback has not lost a hair");
 }
+
+/// Regression: a hero who fell while only an onlooker of the player's was left
+/// neither got up nor died, and the mission had no end.
+#[test]
+fn an_onlooker_helps_nobody_up() {
+    let mut app = field(
+        false,
+        "",
+        "",
+        r#"(wave_id: "watches", trigger: Immediate, ai_behavior: Backdrop,
+            units: [(kind: Chonk, position: (x: 20, y: 7), player_id: 0)]),
+        (wave_id: "strong", trigger: Immediate, ai_behavior: Hunt,
+            units: [(kind: Ironhide, position: (x: 5, y: 3), player_id: 1),
+                    (kind: Ironhide, position: (x: 5, y: 5), player_id: 1),
+                    (kind: Ironhide, position: (x: 6, y: 4), player_id: 1)])"#,
+    );
+    for _ in 0..600 {
+        step(&mut app);
+    }
+    assert_eq!(mine(&mut app).len(), 1, "Kelpie lies there for ever");
+}

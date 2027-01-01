@@ -605,15 +605,8 @@
             once: true,
         ),
         (
-            id: "king_down",
-            condition: All([TriggerFired("stand"), HeroHpBelow(hero: KingRingtail, percentage: 2), Not(UnitsAt(player: 0, position: (x: 20, y: 70), radius: 14, at_least: 2))]),
-            actions: [
-            ],
-            once: true,
-        ),
-        (
             id: "bridge_lost",
-            condition: All([AfterTrigger(id: "king_down", ticks: 50), Not(TriggerFired("held")), HeroHpBelow(hero: KingRingtail, percentage: 2), Not(UnitsAt(player: 0, position: (x: 20, y: 70), radius: 14, at_least: 2))]),
+            condition: All([AfterTrigger(id: "stand", ticks: 20), Not(TriggerFired("held")), UnitsAlive(player: 0, op: Lt, value: 1)]),
             actions: [
                 EndMission(result: Failure, reason: "They are over the bridge"),
             ],
