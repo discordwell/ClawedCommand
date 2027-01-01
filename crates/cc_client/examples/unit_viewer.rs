@@ -520,11 +520,14 @@ fn setup_viewer(
         Sprite::from_image(art.idle.clone()),
         bevy::sprite::Anchor::default(),
         Transform::from_xyz(0.0, 0.0, 10.0),
-        AnimState::default(),
-        PrevAnimState::default(),
-        AnimIndices::default(),
-        AnimTimer::default(),
-        (TweenState::new(who), art),
+        (
+            AnimState::default(),
+            PrevAnimState::default(),
+            AnimIndices::default(),
+            AnimTimer::default(),
+            TweenState::new(who),
+            art.clone(),
+        ),
     ));
 
     // Spawn the viewer building entity (visible when mode == Building)
@@ -547,10 +550,10 @@ fn setup_viewer(
         CompareUnit,
         CompareAnimSync,
         Sprite {
-            image: unit_sprites.sprites[0].clone(),
+            image: art.idle,
             ..default()
         },
-        Transform::from_xyz(COMPARE_OFFSET_X, 0.0, 10.0).with_scale(Vec3::splat(scale)),
+        Transform::from_xyz(COMPARE_OFFSET_X, 0.0, 10.0),
         Visibility::Hidden,
     ));
 
@@ -1248,7 +1251,7 @@ fn swap_display(
         return;
     };
 
-    let Ok((mut bld_sprite, mut bld_transform, mut bld_vis, mut bld_timer)) =
+    let Ok((mut bld_sprite, mut bld_transform, mut bld_vis, _bld_timer)) =
         building_query.single_mut()
     else {
         return;
