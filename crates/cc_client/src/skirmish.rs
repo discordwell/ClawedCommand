@@ -827,7 +827,7 @@ fn spawn_end_screen(mut commands: Commands) {
                 row_gap: Val::Px(14.0),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.6)),
+            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.78)),
             bevy::ui::FocusPolicy::Block,
             Visibility::Hidden,
             ZIndex(130),
