@@ -205,7 +205,7 @@ const VERBS: Rows<Verb> = &[
         "focus on", "focus fire", "focus fire on", "concentrate on", "target", "gang up on", "jump on",
         "pounce", "pounce on", "rush", "slap", "punch", "bonk", "stab", "tear up", "maul", "invade",
         "conquer", "murder them", "sic em", "sic", "murder", "deal with", "attack move",
-        "all out attack", "neutralize", "snipe", "crush", "whack", "go get", "fight back",
+        "all out attack", "neutralize", "snipe", "crush", "break", "break down", "break up", "break through", "break open", "tear down", "knock down", "kick down", "pull down", "demolish", "wreck", "whack", "go get", "fight back",
         "bring down", "clear", "clear out", "teach a lesson", "push into", "roast", "ruin their day",
         "shell", "bombard", "burn", "burn down", "torch", "toast", "fry", "grill", "zap", "tase", "blast", "bash", "thump", "clobber",
         "pummel", "squash", "squish", "scare off", "drive off", "drive away", "chase off", "chase away", "swat",
@@ -526,6 +526,9 @@ const LITTLE: &[(Word, &[&str])] = &[
     (Word::Half, &["half", "half of", "half the", "half of the", "50 percent of"]),
     (Word::Few, &["few", "a few", "some", "some of", "several", "a couple", "a couple of", "couple", "couple of", "a bunch of", "a bunch", "bunch of"]),
     (Word::Rest, &["everyone else", "everybody else", "anyone else", "rest", "the rest", "others", "the others", "remaining", "other", "the other", "rest of", "the rest of", "other half", "the other half", "remainder"]),
+    (Word::Building(BuildingKind::ThornHedge), &[
+        "barricade", "barricades", "barrier", "barriers", "hedge", "hedges", "roadblock", "blockade",
+    ]),
     (Word::One, &["ones", "one", "guy", "dude", "fellow", "critter"]),
 ];
 

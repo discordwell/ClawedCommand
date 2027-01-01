@@ -217,3 +217,8 @@ catch Jinx
 surround Jinx
 both magpies, pick up the glitter at the cliff
 Kelpie, clear the glitter
+# act3_m10_llama_perimeter: Barricades of trash in the gates
+everybody smash the barricade at the south gate
+attack the barricade
+birds to the north gate
+break down the barrier

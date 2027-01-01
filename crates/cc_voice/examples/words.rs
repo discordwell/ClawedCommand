@@ -245,7 +245,10 @@ fn field_of(name: &str) -> Field {
         dress(&mut world, entity, unit.look);
     }
     for house in &mission.player_setup.buildings {
-        self::house(&mut world, house.kind, house.position, house.player_id);
+        let entity = self::house(&mut world, house.kind, house.position, house.player_id);
+        if house.bars {
+            world.entity_mut(entity).insert(cc_sim::campaign::barriers::Bars { door: house.door.clone() });
+        }
     }
     let theirs = |w: &&EnemyWave| w.units.iter().any(|u| u.player_id != 0);
     let first = waves()
@@ -355,14 +358,15 @@ fn spawn(world: &mut World, kind: UnitKind, at: GridPos, player_id: u8) -> Entit
         .id()
 }
 
-fn house(world: &mut World, kind: BuildingKind, at: GridPos, player_id: u8) {
-    world.spawn((
+fn house(world: &mut World, kind: BuildingKind, at: GridPos, player_id: u8) -> Entity {
+    let house = (
         Building { kind },
         Position { world: WorldPos::from_grid(at) },
         Owner { player_id },
         Producer,
         ProductionQueue::default(),
-    ));
+    );
+    world.spawn(house).id()
 }
 
 /// The field through the eyes of the game: my units see eight tiles.

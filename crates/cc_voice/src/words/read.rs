@@ -1303,6 +1303,8 @@ impl Reader<'_> {
                     // nearest mouse somewhere else.
                     match spot(self, rest) {
                         Some(Spot::Place { word: PlaceWord::Here, .. }) => Act::Attack(target),
+                        // "Smash the barricade at the south gate"
+                        Some(place @ Spot::Named(_)) if matches!(target.prey, Prey::House(_)) => Act::Take(place),
                         Some(place @ (Spot::Named(_) | Spot::Place { .. })) if crowd => Act::Take(place),
                         _ => Act::Attack(target),
                     }
