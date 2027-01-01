@@ -220,7 +220,7 @@ const VERBS: Rows<Verb> = &[
         "pummel", "squash", "squish", "scare off", "drive off", "drive away", "chase off", "chase away", "swat",
     ]),
     (Verb::Go, &[
-        "go", "goes", "move", "walk", "run", "march", "head", "advance", "proceed", "travel", "swim", "sneak",
+        "go", "goes", "move", "walk", "run", "run up", "walk up", "sneak up", "march", "head", "advance", "proceed", "travel", "swim", "sneak",
         "get to", "go over", "move over", "head over", "relocate", "push", "push on", "push up",
         "press on", "sprint", "step", "fly", "go up", "go down", "move up", "move down", "crawl",
         "head out", "set off", "move out", "roll out", "get going", "get moving", "position yourselves",
@@ -270,7 +270,7 @@ const VERBS: Rows<Verb> = &[
         "gather here", "muster", "close ranks", "get in formation", "formation",
     ]),
     (Verb::Scout, &[
-        "scout", "scout ahead", "explore", "look around", "have a look", "take a look", "check out", "check",
+        "peek", "peek at", "have a peek", "take a peek", "listen", "listen in", "listen to", "scout", "scout ahead", "explore", "look around", "have a look", "take a look", "check out", "check",
         "investigate", "search", "recon", "find out", "spy", "spy on", "look at", "look for", "find", "find the enemy",
         "find them", "see whats there", "inspect", "patrol ahead", "sniff around", "scout around", "scout out",
     ]),
