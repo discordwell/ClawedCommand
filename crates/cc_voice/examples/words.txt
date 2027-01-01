@@ -281,3 +281,9 @@ fighters stay by the north heap
 these five sneak around and jump the big guns from behind
 titan and bandit, sneak round and pick up kelpie
 scroungers, now build three towers up at north heap
+# act4_m17_long_retreat: Zip walks by himself, and can be named
+guard the prototype
+stay close to zip and watch his back
+everybody run south with zip!
+run for it! everyone back to the hollow
+everybody to the bridge, move it

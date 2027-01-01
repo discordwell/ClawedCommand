@@ -3,7 +3,7 @@
 
 use bevy::prelude::*;
 
-use cc_core::components::{Dead, MoveTarget, Owner, Position, Selected, UnitType};
+use cc_core::components::{Dead, HeroIdentity, MoveTarget, Owner, Position, Selected, UnitType};
 use cc_core::coords::{TILE_HALF_HEIGHT, TILE_HALF_WIDTH, WorldPos, depth_z};
 use cc_core::mission::FocusTarget;
 use cc_sim::campaign::instincts::{ALARM_TICKS, Lookout};
@@ -68,6 +68,9 @@ const LEAST_SECS: f32 = 2.2;
 /// How quickly the camera glides: the share of the way it covers in a second.
 const GLIDE: f32 = 4.5;
 
+/// Kelpie is part of what is shown, in squared tiles.
+const HERO_THERE: f32 = 25.0;
+
 #[derive(Default)]
 pub enum Glance {
     #[default]
@@ -78,13 +81,15 @@ pub enum Glance {
 }
 
 /// `PanCamera` in a mission: the camera glides to a place, stays while the
-/// scene there is spoken, and glides back to where the player was looking.
+/// scene there is spoken, and glides back to where the player was looking. Where
+/// Kelpie stands it stays: the story goes on there.
 pub fn look_there(
     time: Res<Time<Real>>,
     talk: Res<Talk>,
     map: Res<MapResource>,
     mut explore: ResMut<ExploreState>,
     mut glance: Local<Glance>,
+    heroes: Query<(&HeroIdentity, &Owner, &Position), Without<Dead>>,
     mut camera: Single<&mut Transform, With<Camera2d>>,
 ) {
     if explore.is_scene || explore.runtime.is_none() {
@@ -105,7 +110,11 @@ pub fn look_there(
         (Glance::There { home, secs }, Some(FocusTarget::Pos(place))) => {
             *secs += time.delta_secs();
             if *secs > LEAST_SECS && !talk.holds {
-                let home = *home;
+                let there = WorldPos::from_grid(*place);
+                let hero_there = heroes.iter().any(|(hero, owner, at)| {
+                    hero.mission_critical && owner.player_id == LOCAL_PLAYER && at.world.distance_squared(there) < HERO_THERE
+                });
+                let home = if hero_there { here } else { *home };
                 explore.camera_target = None;
                 *glance = Glance::Back { home };
                 home

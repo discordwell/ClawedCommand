@@ -598,12 +598,12 @@ fn building_facts(
     if let Some(lever) = lever {
         let about = match lever.turning {
             Turning::Hindered => "Enemies are in the way".to_string(),
-            Turning::Ready => "Ready. It waits until they are in".to_string(),
+            Turning::Ready => "It waits until they are in".to_string(),
             Turning::Turns => "It turns".to_string(),
             Turning::Still if lever.wait > 0 => {
-                format!("The pool behind it fills again: {} s", lever.wait.div_ceil(10))
+                format!("Its pool fills again: {} s", lever.wait.div_ceil(10))
             }
-            Turning::Still => "Send somebody here, and the water comes".to_string(),
+            Turning::Still => "Turn it, and the water comes".to_string(),
         };
         let mut name = format!("{} wheel", lever.name);
         name[..1].make_ascii_uppercase();

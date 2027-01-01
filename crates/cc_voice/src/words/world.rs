@@ -16,6 +16,7 @@ use cc_core::coords::GridPos;
 use cc_core::mission::{GuideMark, ObjectiveCondition};
 use cc_core::status_effects::StatusEffects;
 use cc_sim::campaign::barriers::Bars;
+use cc_sim::campaign::junk::Load;
 use cc_sim::campaign::mutator_state::ControlRestrictions;
 use cc_sim::campaign::state::CampaignState;
 use cc_sim::campaign::thief::Glitter;
@@ -102,7 +103,7 @@ type UnitRow = (
     Option<&'static AbilitySlots>,
     Option<&'static Look>,
     Has<Selected>,
-    (Has<Downed>, Has<Backdrop>),
+    (Has<Downed>, Has<Backdrop>, Has<Load>),
 );
 type Busy = Or<(
     With<MoveTarget>,
@@ -154,7 +155,7 @@ impl Eyes<'_, '_> {
     pub fn field(&self, typing: bool, start: Option<GridPos>) -> Field {
         let sees = |at: GridPos| self.sight.as_ref().is_none_or(|s| s.sees(at));
         let mut field = Field::new(self.map.map.clone());
-        for (entity, kind, pos, owner, health, hero, slots, look, selected, (down, watches)) in &self.units {
+        for (entity, kind, pos, owner, health, hero, slots, look, selected, (down, watches, carries)) in &self.units {
             let at = pos.world.to_grid();
             let unit = Unit {
                 id: EntityId(entity.to_bits()),
@@ -186,6 +187,8 @@ impl Eyes<'_, '_> {
             };
             match owner.player_id == ME {
                 _ if watches => field.others.push(unit),
+                // Zip with the prototype walks as the story says.
+                true if carries => field.others.push(unit),
                 true if down => field.down.push(unit),
                 true => field.mine.push(unit),
                 false => field.foes.push(unit),
@@ -269,7 +272,9 @@ impl Eyes<'_, '_> {
                 let met = named.iter().any(|n: &NamedSpot| n.also.contains(id));
                 if plain && !met && (owner.player_id == ME || watches) {
                     let name = id[..1].to_uppercase() + &id[1..];
-                    named.push(NamedSpot { name, also: vec![id.clone()], at: at.world.to_grid() });
+                    let mut also = vec![id.clone()];
+                    also.extend(WITH.iter().filter(|(who, _)| who == id).map(|(_, what)| (*what).to_string()));
+                    named.push(NamedSpot { name, also, at: at.world.to_grid() });
                 }
             }
             // "Down to the next hall": what the goal line calls the place is a
@@ -447,6 +452,9 @@ pub fn mouse_overrules(queue: Res<CommandQueue>, mut le_chat: ResMut<LeChat>) {
         le_chat.duties.release(&ids);
     }
 }
+
+/// What is always where that one is.
+const WITH: &[(&str, &str)] = &[("zip", "prototype"), ("zip", "bench")];
 
 /// The place a goal line names: "the next hall" in "Down to the next hall",
 /// and "the ridge" in "Climb the ridge", if it is a spot `on_the_ground`.

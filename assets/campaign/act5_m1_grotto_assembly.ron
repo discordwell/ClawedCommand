@@ -157,7 +157,7 @@
         buildings: [
             (kind: SunkenServer, position: (x: 30, y: 26), player_id: 0, pre_built: true, health: Some(3600)),
             (kind: TidalGate, position: (x: 22, y: 20), player_id: 0, pre_built: true, health: Some(3000), lever: Some((name: "moss", rest: 420, work: 14, when: UnitsAt(player: 1, position: (x: 13, y: 27), radius: 6, at_least: 7)))),
-            (kind: TidalGate, position: (x: 37, y: 19), player_id: 0, pre_built: true, health: Some(3000), lever: Some((name: "shell", rest: 420, work: 14, when: UnitsAt(player: 6, position: (x: 30, y: 12), radius: 6, at_least: 6)))),
+            (kind: TidalGate, position: (x: 37, y: 19), player_id: 0, pre_built: true, health: Some(3000), lever: Some((name: "shell", rest: 420, work: 14, when: UnitsAt(player: 6, position: (x: 30, y: 12), radius: 6, at_least: 5)))),
             (kind: TidalGate, position: (x: 38, y: 32), player_id: 0, pre_built: true, health: Some(3000), lever: Some((name: "root", rest: 420, work: 14, when: UnitsAt(player: 2, position: (x: 47, y: 27), radius: 6, at_least: 4)))),
         ],
         starting_food: 0,
@@ -245,7 +245,7 @@
         ),
         (
             text: "Back to the machine",
-            hint: "Right-click the arrow",
+            hint: "Click Kelpie, right-click the arrow",
             done: TriggerFired("three"),
             mark: Some(Pos((x: 30, y: 29))),
         ),
@@ -298,12 +298,10 @@
                 (kind: Nuisance, position: (x: 29, y: 5), player_id: 6),
                 (kind: Nuisance, position: (x: 30, y: 6), player_id: 6),
                 (kind: Nuisance, position: (x: 30, y: 4), player_id: 6),
-                (kind: Nuisance, position: (x: 31, y: 6), player_id: 6),
+                (kind: Hisser, position: (x: 31, y: 6), player_id: 6),
                 (kind: Hisser, position: (x: 29, y: 4), player_id: 6),
                 (kind: Hisser, position: (x: 31, y: 4), player_id: 6),
-                (kind: Hisser, position: (x: 29, y: 6), player_id: 6),
-                (kind: Chonk, position: (x: 32, y: 5), player_id: 6),
-                (kind: Chonk, position: (x: 28, y: 5), player_id: 6),
+                (kind: Chonk, position: (x: 29, y: 6), player_id: 6),
             ],
             ai_behavior: Idle,
         ),
@@ -315,9 +313,8 @@
                 (kind: Ironhide, position: (x: 55, y: 27), player_id: 2),
                 (kind: Ironhide, position: (x: 53, y: 27), player_id: 2),
                 (kind: Ironhide, position: (x: 54, y: 28), player_id: 2),
-                (kind: Ironhide, position: (x: 54, y: 26), player_id: 2),
+                (kind: Warden, position: (x: 54, y: 26), player_id: 2),
                 (kind: Warden, position: (x: 55, y: 28), player_id: 2),
-                (kind: Warden, position: (x: 53, y: 26), player_id: 2),
             ],
             ai_behavior: Idle,
         ),
@@ -417,6 +414,27 @@
                 (kind: Warden, position: (x: 54, y: 26), player_id: 2),
             ],
             ai_behavior: Raid((x: 30, y: 26)),
+        ),
+        // One after the other they come up to look.
+        (
+            wave_id: "first_frogs",
+            trigger: OnTrigger("first_frogs"),
+            units: [
+                (kind: Leapfrog, position: (x: 30, y: 33), player_id: 0),
+                (kind: Leapfrog, position: (x: 31, y: 33), player_id: 0),
+                (kind: Croaker, position: (x: 29, y: 33), player_id: 0),
+            ],
+            ai_behavior: Idle,
+        ),
+        (
+            wave_id: "next_frogs",
+            trigger: OnTrigger("next_frogs"),
+            units: [
+                (kind: Leapfrog, position: (x: 31, y: 34), player_id: 0),
+                (kind: Leapfrog, position: (x: 32, y: 34), player_id: 0),
+                (kind: Croaker, position: (x: 30, y: 34), player_id: 0),
+            ],
+            ai_behavior: Idle,
         ),
         // The pool sends more.
         (
@@ -597,7 +615,7 @@
         (
             id: "mice_over",
             condition: WaveEliminated("mice"),
-            actions: [],
+            actions: [SpawnWave("first_frogs")],
             once: true,
         ),
         // Cats and badgers, one after the other.
@@ -630,7 +648,7 @@
         (
             id: "cats_over",
             condition: WaveEliminated("cats"),
-            actions: [ShowDialogue([27])],
+            actions: [SpawnWave("next_frogs"), ShowDialogue([27])],
             once: true,
         ),
         (
