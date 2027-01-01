@@ -34,6 +34,8 @@ pub enum Job {
     /// Ends every [`Job::KeepTraining`]; never kept.
     StopTraining,
     Patrol { ends: [GridPos; 2], to: usize },
+    /// Magpies go from one bag of glitter to the next.
+    PickUp { lot: Vec<GridPos> },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -311,6 +313,14 @@ fn step_one(kept: &mut Kept, field: &Field, tick: u64, memory: &mut Memory) -> (
             outcome.rings.clear();
             (true, (!outcome.commands.is_empty()).then_some(Due { outcome, news: None }))
         }
+        Job::PickUp { lot } => {
+            lot.retain(|g| field.glitter.contains(g));
+            if lot.is_empty() {
+                return (false, None);
+            }
+            let idle: Vec<&Unit> = units.iter().copied().filter(|u| !u.busy).collect();
+            (true, quiet(to_the_next_bag(&idle, lot, field)))
+        }
         Job::StopTraining => (false, None),
         Job::Patrol { ends, to } => {
             let Some(at) = center(units.iter().map(|u| u.at)) else { return (false, None) };
@@ -347,6 +357,18 @@ fn opens(gate: &Gate, units: &[&Unit], field: &Field, waited: u64) -> bool {
     }
 }
 
+/// Each magpie to the bag next to it, no two to the same while there are more.
+pub fn to_the_next_bag(magpies: &[&Unit], lot: &[GridPos], field: &Field) -> Vec<GameCommand> {
+    let mut left = lot.to_vec();
+    let mut moves = Vec::new();
+    for magpie in magpies {
+        let Some(next) = (0..left.len()).min_by_key(|i| dist2(left[*i], magpie.at)) else { break };
+        let target = field.walk_from(magpie.at).nearest_to(left.swap_remove(next));
+        moves.push(GameCommand::Move { unit_ids: vec![magpie.id], target });
+    }
+    moves
+}
+
 /// Call back those who have fallen behind, without telling them twice.
 fn keep_beside(units: &[&Unit], at: GridPos, field: &Field, aim: &mut Option<GridPos>) -> Vec<GameCommand> {
     let moved_on = aim.is_none_or(|a| dist(a, at) > 2.0);
@@ -376,6 +398,7 @@ pub fn describe(duty: &Duty, field: &Field) -> String {
         Job::Follow { leader } => format!("{} follow{s} {}", who.name, name(leader).name),
         Job::PullBackHurt { .. } => "the hurt go home".into(),
         Job::KeepTraining(k) => format!("more {}", super::act::plural(unit_word(*k))),
+        Job::PickUp { .. } => format!("{} pick{s} up glitter", who.name),
         Job::StopTraining => String::new(),
         Job::Patrol { .. } => format!("{} on patrol", who.name),
     }

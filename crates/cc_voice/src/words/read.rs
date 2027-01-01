@@ -437,7 +437,13 @@ pub fn read(text: &str, field: &Field) -> Reading {
 }
 
 pub fn read_with(text: &str, field: &Field, names: &Names) -> Reading {
-    let tokens = tokens(text);
+    let mut tokens = tokens(text);
+    // Who wants to talk to somebody has to walk there.
+    for i in 1..tokens.len() {
+        if matches!((&*tokens[i - 1], &*tokens[i]), ("talk" | "speak" | "chat", "to" | "with")) {
+            (tokens[i - 1], tokens[i]) = ("go".into(), "to".into());
+        }
+    }
     let mut loose = false;
     let words: Vec<String> = tokens.iter().filter(|t| *t != "," && *t != ".").cloned().collect();
     if let Some(talk) = talk::whole(&words).filter(|_| !is_goal(text, field)) {
@@ -1275,6 +1281,13 @@ impl Reader<'_> {
         };
 
         Ok(match verb {
+            // "Clear the glitter", "send the magpies to the glitter"
+            Verb::Attack | Verb::Take | Verb::Go | Verb::Send | Verb::Have
+                if let Some(at) = rest.iter().position(|p| p.items[0].head == NounHead::Goods(Goods::Glitter)) =>
+            {
+                rest.remove(at);
+                Act::Gather(Goods::Glitter, spot(self, rest))
+            }
             Verb::Attack => {
                 // "Hissers, attack the chonk": theirs, even if only I have one.
                 let named = who.is_some();
@@ -1316,9 +1329,9 @@ impl Reader<'_> {
             // "Hissers behind the chonks"
             Verb::Go | Verb::Send
                 if who.is_some()
-                    && rest.iter().any(|p| p.prep == Some(Prep::Behind) && p.items.iter().all(|n| n.head.is_people()) && !p.theirs) =>
+                    && rest.iter().any(|p| beside(p)) =>
             {
-                let at = rest.iter().position(|p| p.prep == Some(Prep::Behind)).unwrap_or(0);
+                let at = rest.iter().position(|p| beside(p)).unwrap_or(0);
                 let phrase = rest.remove(at);
                 self.people(&phrase).map(Act::Follow).ok_or(Said::Lost { word: None })?
             }
@@ -1472,6 +1485,14 @@ impl Reader<'_> {
                     Act::Scout(None)
                 }
             },
+            // "Surround Jinx": not an order to Jinx.
+            Verb::Flank
+                if let Some([Part { head: Head::Hero(h), .. }]) = who.as_ref().map(|w| &w.parts[..])
+                    && !self.field.mine.iter().any(|u| u.goes_by(*h)) =>
+            {
+                *who = None;
+                Act::Flank(None)
+            }
             Verb::Flank => match spot(self, rest) {
                 Some(Spot::Side(side, _)) => Act::Flank(Some(side)),
                 Some(_) => Act::Flank(None),
@@ -1621,7 +1642,7 @@ impl Reader<'_> {
                 has(&|u| crate::intent::unit_name_matches(k, u.kind) && u.hero.is_none())
                     || !self.field.mine.iter().any(|u| u.kind == k)
             }
-            NounHead::Hero(h) => has(&|u| u.hero == Some(h)),
+            NounHead::Hero(h) => has(&|u| u.goes_by(h)) && !self.field.mine.iter().any(|u| u.goes_by(h)),
             NounHead::Animal(a) => {
                 a != Faction::CatGpt || !self.field.mine.iter().any(|u| super::field_faction(u.kind) == Some(a))
             }
@@ -1931,6 +1952,13 @@ enum NounHead {
     Goods(Goods),
     Upgrade(UpgradeCategory),
     Ability(cc_core::abilities::AbilityId),
+}
+
+/// "Behind the chonks", "beside them": with them, wherever they go.
+fn beside(phrase: &Phrase) -> bool {
+    let people = phrase.items.iter().all(|n| n.head.is_people()) && !phrase.theirs;
+    let them = phrase.items.iter().all(|n| n.head == NounHead::Pronoun(Pronoun::Them));
+    people && (phrase.prep == Some(Prep::Behind) || phrase.prep == Some(Prep::Near) && them)
 }
 
 impl NounHead {

@@ -26,6 +26,8 @@ pub struct Field {
     pub foes: Vec<Unit>,
     pub houses: Vec<House>,
     pub deposits: Vec<Deposit>,
+    /// Where a thief's glitter lies.
+    pub glitter: Vec<GridPos>,
     /// The mission's own named places first, then what the ground shows.
     pub places: Vec<Place>,
     /// Where the player looks or points: "come here".
@@ -104,6 +106,16 @@ impl Unit {
         if self.max_hp > 0.0 { self.hp / self.max_hp } else { 1.0 }
     }
 
+    /// Is that hero, or plays the part.
+    pub fn goes_by(&self, hero: HeroId) -> bool {
+        self.hero == Some(hero) || self.look == Some(Look::Hero(hero))
+    }
+
+    /// Glitter does not daze a magpie.
+    pub fn is_magpie(&self) -> bool {
+        matches!(self.kind, UnitKind::Magpike | UnitKind::Magpyre) || self.hero == Some(HeroId::Jinx)
+    }
+
     pub fn is_hurt(&self) -> bool {
         self.health() < HURT_BELOW
     }
@@ -144,6 +156,7 @@ impl Field {
             foes: Vec::new(),
             houses: Vec::new(),
             deposits: Vec::new(),
+            glitter: Vec::new(),
             places: Vec::new(),
             here: None,
             start: None,

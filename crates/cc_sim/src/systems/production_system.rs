@@ -42,6 +42,7 @@ pub fn production_system(
     )>,
     _player_resources: ResMut<PlayerResources>,
     deposits: Query<(Entity, &Position, &ResourceDeposit), Without<Building>>,
+    standing: Query<&Position, (With<UnitType>, Without<Building>)>,
 ) {
     for (entity, building, owner, pos, under_construction, prod_queue, rally, mut health) in
         buildings.iter_mut()
@@ -291,10 +292,32 @@ pub fn production_system(
                             commands.entity(new_entity).insert((path, move_target));
                         }
                     }
+                } else {
+                    let world = out_of_the_door(spawn_world, &standing);
+                    commands.entity(new_entity).insert(Position { world });
                 }
             }
         }
     }
+}
+
+/// A step out of the house, to the side of its front where the fewest stand.
+/// The crowd does the rest (`elbow_room_system`); one after the other out of
+/// the very middle they would stand in a file.
+fn out_of_the_door(
+    house: WorldPos,
+    standing: &Query<&Position, (With<UnitType>, Without<Building>)>,
+) -> WorldPos {
+    const FRONT: [(f32, f32); 5] = [(0.7, 0.7), (1.0, 0.3), (0.3, 1.0), (1.0, -0.2), (-0.2, 1.0)];
+    let step = |(x, y): (f32, f32), tiles: f32| {
+        WorldPos::new(house.x + Fixed::from_num(x * tiles), house.y + Fixed::from_num(y * tiles))
+    };
+    let crowd = |way: (f32, f32)| {
+        let spots = [step(way, 2.0), step(way, 2.8)];
+        let near = Fixed::from_num(0.5);
+        standing.iter().filter(|p| spots.iter().any(|s| p.world.distance_squared(*s) < near)).count()
+    };
+    FRONT.into_iter().min_by_key(|way| crowd(*way)).map_or(house, |way| step(way, 0.6))
 }
 
 /// Spawn a unit the way a finished production queue does: base stats with the
@@ -665,6 +688,27 @@ mod tests {
             .iter(world)
             .find_map(|(entity, unit_type)| (unit_type.kind == kind).then_some(entity))
             .expect("produced unit should exist")
+    }
+
+    /// Regression: trained one after the other, ten chonks stood in a file that
+    /// looked like a tower of chonks.
+    #[test]
+    fn who_is_trained_stands_around_the_door_and_not_in_a_file() {
+        let mut world = world_with_map(GameMap::new(24, 24));
+        spawn_producer(&mut world, BuildingKind::CatTree, GridPos::new(10, 10), 0, UnitKind::Chonk, None);
+        let mut schedule = Schedule::default();
+        schedule.add_systems((production_system, super::super::elbow_room_system::elbow_room_system).chain());
+        for _ in 0..10 {
+            let mut queues = world.query::<&mut ProductionQueue>();
+            queues.single_mut(&mut world).unwrap().queue = VecDeque::from([(UnitKind::Chonk, 60)]);
+            (0..60).for_each(|_| schedule.run(&mut world));
+        }
+        let mut units = world.query_filtered::<&Position, With<UnitType>>();
+        // Left and right on the screen.
+        let across: Vec<f32> = units.iter(&world).map(|p| (p.world.x - p.world.y).to_num()).collect();
+        assert_eq!(across.len(), 10);
+        let wide = across.iter().cloned().fold(f32::MIN, f32::max) - across.iter().cloned().fold(f32::MAX, f32::min);
+        assert!(wide > 2.5, "they stand in a file {wide} tiles wide");
     }
 
     #[test]

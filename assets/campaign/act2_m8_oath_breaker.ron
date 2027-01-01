@@ -450,7 +450,7 @@
                 (kind: Ironhide, position: (x: 26, y: 83), player_id: 1),
                 (kind: Ironhide, position: (x: 27, y: 83), player_id: 1),
             ],
-            ai_behavior: Idle,
+            ai_behavior: Backdrop,
         ),
         // Who has seen everything.
         (
@@ -634,9 +634,14 @@
             id: "exit",
             condition: HeroAtPos(hero: Kelpie, position: (x: 26, y: 92), radius: 2),
             actions: [
-                SendWave(wave: "gamma", to: (x: 29, y: 85), how: Run),
-                SendWave(wave: "delta", to: (x: 24, y: 88), how: Run),
-                SendWave(wave: "beta", to: (x: 25, y: 82), how: Run),
+                // "The otter is free to go. You are not."
+                BowOut(who: Hero(Ironjaw), to: (x: 26, y: 90)),
+                BowOut(who: Wave("loyal"), to: (x: 25, y: 91)),
+                BowOut(who: Wave("third_loyal"), to: (x: 27, y: 91)),
+                BowOut(who: Wave("gamma"), to: (x: 30, y: 87)),
+                BowOut(who: Wave("delta"), to: (x: 22, y: 87)),
+                BowOut(who: Wave("alpha"), to: (x: 24, y: 85)),
+                BowOut(who: Wave("beta"), to: (x: 28, y: 85)),
                 SpawnWave("last"),
                 SpawnWave("patches"),
                 PanCamera((x: 26, y: 90)),
@@ -648,7 +653,7 @@
             id: "hold",
             condition: AfterTrigger(id: "exit", ticks: 2),
             actions: [
-                SendWave(wave: "last", to: (x: 26, y: 91), how: Fight),
+                SendWave(wave: "last", to: (x: 26, y: 87), how: Run),
             ],
             once: true,
         ),

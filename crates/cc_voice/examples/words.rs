@@ -14,7 +14,7 @@ use bevy::prelude::*;
 use cc_core::commands::GameCommand;
 use cc_core::components::{
     AbilitySlots, Building, BuildingKind, Dead, Health, Look, Owner, Position, Producer, ProductionQueue,
-    ResourceDeposit, ResourceType, UnitKind, UnitType,
+    ResourceDeposit, ResourceType, UnitKind, UnitType, WaveMember,
 };
 use cc_core::coords::{GridPos, WorldPos};
 use cc_core::map::GameMap;
@@ -235,6 +235,9 @@ fn field_of(name: &str) -> Field {
         }
     };
     // Friends who come later are here already.
+    for at in &mission.glitter {
+        world.spawn((cc_sim::campaign::thief::Glitter { by: 1 }, Position { world: WorldPos::from_grid(*at) }));
+    }
     let waves = || mission.enemy_waves.iter();
     let mine = |u: &&UnitSpawn| u.player_id == 0;
     for unit in mission.player_setup.units.iter().chain(waves().flat_map(|w| &w.units).filter(mine)) {
@@ -266,6 +269,7 @@ fn field_of(name: &str) -> Field {
             };
             let entity = spawn(&mut world, unit.kind, at, unit.player_id);
             dress(&mut world, entity, unit.look.or(wave.look));
+            world.entity_mut(entity).insert(WaveMember { wave_id: wave.wave_id.clone() });
         }
     }
     // One of ours has been hurt.

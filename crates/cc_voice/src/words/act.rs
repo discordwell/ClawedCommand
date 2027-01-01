@@ -102,6 +102,8 @@ pub struct Did {
 /// Why something could not be done, or not in full.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Cannot {
+    /// Glitter is for magpies.
+    OnlyMagpies,
     /// Nobody of mine is what was asked for.
     Nobody { asked: String },
     NobodyThere,
@@ -446,6 +448,9 @@ impl<'a> Hand<'a, '_> {
                 Ok(there(deposit.at, &format!("the {}", goods_word(deposit.what))))
             }
             Spot::People(who) => {
+                if let Some(hero) = self.theirs(who) {
+                    return self.spot(&Spot::Foes(hero), from, walk, guarding);
+                }
                 let people = self.crowd(Some(who), None)?;
                 let at = center(people.iter().map(|u| u.at)).unwrap_or(from);
                 Ok(there(at, &self.name(&people).name))
@@ -594,17 +599,27 @@ impl<'a> Hand<'a, '_> {
         let fits = |d: &&super::field::Deposit| match goods {
             Goods::Any => true,
             Goods::Only(what) => d.what == what,
+            Goods::Glitter => false,
         };
         self.field.deposits.iter().filter(fits).min_by_key(|d| dist2(d.at, from)).ok_or_else(|| {
             let what = match goods {
                 Goods::Any => "anything to gather".into(),
                 Goods::Only(what) => goods_word(what).to_string(),
+                Goods::Glitter => "any glitter".into(),
             };
             Cannot::NothingToGather { what }
         })
     }
 
     // --- whom --------------------------------------------------------------
+
+    /// "Jinx", who is not with me yet: the one over there who goes by that name.
+    fn theirs(&self, who: &Who) -> Option<Target> {
+        let [Part { head: Head::Hero(hero), .. }] = who.parts[..] else { return None };
+        let there = |units: &[Unit]| units.iter().any(|u| u.goes_by(hero));
+        (!there(&self.field.mine) && there(&self.field.foes))
+            .then(|| Target { prey: Prey::Hero(hero), quals: Vec::new(), side: None, all: false })
+    }
 
     /// The one foe an order means: the nearest that fits.
     fn foe(&self, target: &Target, from: GridPos) -> Result<&'a Unit, Cannot> {
@@ -616,7 +631,7 @@ impl<'a> Hand<'a, '_> {
             Prey::Any | Prey::Leader | Prey::House(_) => true,
             Prey::Workers => u.is_worker(),
             Prey::Kind(kind) => unit_name_matches(kind, u.kind) && u.hero.is_none(),
-            Prey::Hero(hero) => u.hero == Some(hero),
+            Prey::Hero(hero) => u.goes_by(hero),
             Prey::Animal(faction) => faction_of(u.kind) == Some(faction),
         };
         let mut foes: Vec<&Unit> = known.iter().filter(fits).copied().collect();
@@ -666,6 +681,9 @@ impl<'a> Hand<'a, '_> {
 
     fn foe_name(&self, target: &Target, foe: &Unit) -> String {
         if let Some(hero) = foe.hero {
+            return hero_name(hero).to_string();
+        }
+        if let Some(Look::Hero(hero)) = foe.look {
             return hero_name(hero).to_string();
         }
         let word = foe.word();
@@ -750,7 +768,7 @@ impl<'a> Hand<'a, '_> {
                         self.field.foes.iter().filter(|u| u.kind == kind).map(|u| u.id).collect()
                     }
                     [Part { head: Head::Hero(hero), .. }] => {
-                        self.field.foes.iter().filter(|u| u.hero == Some(hero)).map(|u| u.id).collect()
+                        self.field.foes.iter().filter(|u| u.goes_by(hero)).map(|u| u.id).collect()
                     }
                     _ => Vec::new(),
                 };
@@ -817,6 +835,11 @@ impl<'a> Hand<'a, '_> {
                 self.out.ordered.extend(&who.ids);
                 self.out.duties.push(Duty { who: who.ids.clone(), job: Job::Protect { ward: ward_name.ids } });
                 return Ok(Did { whom: Some(ward_name.name), ..Did::new(Deed::Protect, who.but_them()) });
+            }
+            // After one who is not with us is a chase.
+            Act::Follow(leader) if self.theirs(leader).is_some() => {
+                let act = self.theirs(leader).map_or(Act::Hold, Act::Attack);
+                return self.clause(&Clause { act, ..clause.clone() });
             }
             Act::Follow(leader) => {
                 let leaders = self.crowd(Some(leader), None)?;
@@ -1249,6 +1272,9 @@ impl<'a> Hand<'a, '_> {
     }
 
     fn gather(&mut self, who: Option<&Who>, goods: Goods, near: Option<&Spot>) -> Result<Did, Cannot> {
+        if goods == Goods::Glitter {
+            return self.pick_up_glitter(who, near);
+        }
         let asked = match who {
             Some(who) => self.crowd(Some(who), None)?,
             None => self.field.mine.iter().filter(|u| u.is_worker()).collect(),
@@ -1272,6 +1298,35 @@ impl<'a> Hand<'a, '_> {
         let ids = who.ids.clone();
         self.order(&ids, GameCommand::GatherResource { unit_ids: ids.clone(), deposit: deposit.id });
         Ok(Did { whom: Some(goods_word(deposit.what).into()), ..Did::new(Deed::Gather, who) })
+    }
+
+    /// The bags that lie together, one after the other: magpies only, the
+    /// others would be dazed.
+    fn pick_up_glitter(&mut self, who: Option<&Who>, near: Option<&Spot>) -> Result<Did, Cannot> {
+        /// Tiles between bags of one lot.
+        const LOT: i32 = 10;
+        let asked = match who {
+            Some(who) => self.crowd(Some(who), None)?,
+            None => self.field.mine.iter().collect(),
+        };
+        let magpies: Vec<&Unit> = asked.iter().copied().filter(|u| u.is_magpie()).collect();
+        if magpies.is_empty() {
+            return Err(Cannot::OnlyMagpies);
+        }
+        let mut from = middle_unit(&magpies);
+        if let Some(spot) = near {
+            let walk = self.field.walk_from(from);
+            from = self.spot(spot, from, &walk, false)?.at;
+        }
+        let first = self.field.glitter.iter().copied().min_by_key(|g| dist2(*g, from));
+        let first = first.ok_or(Cannot::NothingToGather { what: "any glitter".into() })?;
+        let lot: Vec<GridPos> = self.field.glitter.iter().copied().filter(|g| dist2(*g, first) <= LOT * LOT).collect();
+        let who = self.name(&magpies);
+        self.out.rings.push(first);
+        self.out.ordered.extend(&who.ids);
+        self.out.commands.extend(super::duties::to_the_next_bag(&magpies, &lot, self.field));
+        self.out.duties.push(Duty { who: who.ids.clone(), job: Job::PickUp { lot } });
+        Ok(Did { whom: Some("the glitter".into()), ..Did::new(Deed::Gather, who) })
     }
 
     /// What is left after the orders before this one.
