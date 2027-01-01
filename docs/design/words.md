@@ -141,6 +141,7 @@ Mine: Kelpie, Patches, three mousers, four hissers and two chonks. Theirs in sig
 | hide | Kelpie, Patches, three mousers, four hissers and two chonks move to 8,14 | Everyone goes to the north woods and becomes a bush. |
 | run home | Kelpie, Patches, three mousers, four hissers and two chonks move to 8,10 | Walking is just slow winning. Everyone goes to the stream. |
 | kill the sentry | Kelpie, Patches, three mousers, four hissers and two chonks attack-move to 10,30 | Eleven of us, one of them. I like our number better. It's bigger. |
+| sneak through the trees to the arrow | Kelpie, Patches, three mousers, four hissers and two chonks move to 10,34 | Everyone goes to the arrow. I'd come along, but I'm a server rack. |
 
 ## act1_m3_counter_raid
 
@@ -169,6 +170,9 @@ Mine: Kelpie, Patches, four chonks, six nuisances, four hissers and one mech. Th
 | attack their base | Kelpie, Patches, four chonks, six nuisances, four hissers and one mech attack the Mousehole | Everyone goes to their base and argues with whoever sits there. |
 | where is the bridge | a question | The bridge is south-east of us. |
 | what is a chonk | a question | A chonk: big, slow and proud. Goes in front. |
+| chonks go first and take the bridge, everyone else follow them | four chonks attack-move to 14,19; one nuisance move to 5,20; *the chonks still on the way*; *13 of you follow the chonks* | The chonks go forward, then take the bridge and 13 of you follow the chonks. I got all of that. I think. Yes. |
+| two nuisances and the hissers hold the bridge, four nuisances and Kelpie attack | two nuisances and four hissers attack-move to 16,20; Kelpie and four nuisances attack-move to 14,19; *two nuisances and the hissers still on the way* | Two nuisances and the hissers guard the bridge and Kelpie and four nuisances attack the nearest swarmer. A plan with parts! I'm so proud. |
+| two hissers stay here, the other hissers go to the bridge | two hissers hold position; two hissers move to 18,20 | Two hissers hold and two hissers go to the bridge. Look at us, coordinating. |
 
 ## act1_m4_envoy
 
@@ -277,4 +281,4 @@ Mine: Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks. T
 | protect Kelpie | five hissers and seven nuisances move to 9,20; *everyone but Kelpie protects Kelpie* | Everyone else sticks to Kelpie like fur to a sofa. |
 | retreat | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks move to 2,19 | Oh good. I was getting nervous. Everyone goes back. |
 
-194 sentences, 178 of them understood and done or answered.
+198 sentences, 182 of them understood and done or answered.

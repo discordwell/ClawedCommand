@@ -127,6 +127,8 @@ pub enum Quality {
     Flying,
     Near,
     Far,
+    /// "The other hissers": not those who were told something already.
+    Other,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
