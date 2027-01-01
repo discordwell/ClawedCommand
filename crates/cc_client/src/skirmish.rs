@@ -10,7 +10,7 @@ use cc_core::map_format::{MapDefinition, MapSymmetry, ResourceKind, ResourcePlac
 use cc_core::mission::MissionMap;
 use cc_core::unit_stats::base_stats;
 use cc_sim::ai::fsm::{AiDifficulty, AiState, faction_map};
-use cc_sim::ai::head_start::{army_to_beat, temper};
+use cc_sim::ai::head_start::{army_to_beat, room_for_one, temper};
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_core::commands::{EntityId, GameCommand};
 use cc_sim::resources::{CommandQueue, GameState, MapResource, PlayerResources, SpawnPositions};
@@ -23,6 +23,7 @@ use crate::ui::goals::{FreeGoal, FreeStep};
 /// The skirmish the player picked last; PLAY AGAIN starts it anew.
 #[derive(Resource, Debug, Clone, Copy)]
 pub struct SkirmishSetup {
+    pub mine: Faction,
     pub enemy: Faction,
     pub difficulty: AiDifficulty,
     /// Which of the files in `assets/skirmish`, in the order of their names.
@@ -31,7 +32,12 @@ pub struct SkirmishSetup {
 
 impl Default for SkirmishSetup {
     fn default() -> Self {
-        Self { enemy: Faction::TheClawed, difficulty: AiDifficulty::Easy, map: 0 }
+        Self {
+            mine: Faction::CatGpt,
+            enemy: Faction::TheClawed,
+            difficulty: AiDifficulty::Easy,
+            map: 0,
+        }
     }
 }
 
@@ -39,39 +45,45 @@ impl Default for SkirmishSetup {
 #[derive(Resource, Default)]
 pub struct SkirmishMenuOpen(pub bool);
 
-struct Opponent {
+struct Army {
     faction: Faction,
     portrait: &'static str,
     name: &'static str,
     line: &'static str,
 }
 
-const OPPONENTS: [Opponent; 5] = [
-    Opponent {
+const ARMIES: [Army; 6] = [
+    Army {
+        faction: Faction::CatGpt,
+        portrait: "hero_felix_nine",
+        name: "CATGPT",
+        line: "Cats. They said yes.",
+    },
+    Army {
         faction: Faction::TheClawed,
         portrait: "hero_thimble",
         name: "THE CLAWED",
         line: "Mice. So many mice.",
     },
-    Opponent {
+    Army {
         faction: Faction::SeekersOfTheDeep,
         portrait: "hero_mother_granite",
         name: "THE SEEKERS",
         line: "Badgers. Slow, then sudden.",
     },
-    Opponent {
+    Army {
         faction: Faction::TheMurder,
         portrait: "hero_rex_solstice",
         name: "THE MURDER",
         line: "Crows. They saw this coming.",
     },
-    Opponent {
+    Army {
         faction: Faction::Llama,
         portrait: "hero_king_ringtail",
         name: "LLAMA",
         line: "Raccoons. Hide your bins.",
     },
-    Opponent {
+    Army {
         faction: Faction::Croak,
         portrait: "hero_the_eternal",
         name: "CROAK",
@@ -180,7 +192,7 @@ pub fn spawn_bases(
     ai.fmap = faction_map(setup.enemy);
 
     for spawn in spawn_points {
-        let faction = if spawn.player == LOCAL_PLAYER { Faction::CatGpt } else { setup.enemy };
+        let faction = if spawn.player == LOCAL_PLAYER { setup.mine } else { setup.enemy };
         let sides = faction_map(faction);
         let base = GridPos::new(spawn.pos.0, spawn.pos.1);
         let owner = Owner { player_id: spawn.player };
@@ -321,6 +333,7 @@ fn name_the_next_step(
         goal.set_if_neq(FreeGoal(None));
         return;
     };
+    let side = faction_map(setup.mine);
     // Some(true) when one stands, Some(false) while it rises or a worker walks there.
     let have = |kind: BuildingKind| {
         let mine = buildings.iter().filter(|(b, o, _)| o.player_id == LOCAL_PLAYER && b.kind == kind);
@@ -330,41 +343,43 @@ fn name_the_next_step(
         mine.map(|(.., rises)| !rises).max().or(planned.then_some(false))
     };
     let room_comes = plans.iter().any(|(p, o)| {
-        o.player_id == LOCAL_PLAYER && p.building_kind == BuildingKind::LitterBox
+        o.player_id == LOCAL_PLAYER && p.building_kind == side.supply
     }) || buildings.iter().any(|(b, o, rises)| {
-        o.player_id == LOCAL_PLAYER && b.kind == BuildingKind::LitterBox && rises
+        o.player_id == LOCAL_PLAYER && b.kind == side.supply && rises
     });
     let army = units
         .iter()
         .filter(|(u, o)| o.player_id == LOCAL_PLAYER && !u.kind.is_worker())
         .count();
-    let enough = army_to_beat(setup.difficulty);
-    let full = purse.supply >= purse.supply_cap && !room_comes;
+    let enough = army_to_beat(setup.difficulty, &side);
+    let full = purse.supply + room_for_one(&side) > purse.supply_cap && !room_comes;
     let price = |kind: BuildingKind| building_stats(kind).food_cost;
     let short = |kind: BuildingKind| purse.food < price(kind);
-    let step = |text: String, hint: &str| FreeStep { text, hint: hint.into(), mark: None };
+    let step = |text: String, hint: String| FreeStep { text, hint, mark: None };
     let wait_for = |kind: BuildingKind| {
         let text = format!("Food for a {}  {}/{}", kind.display_name(), purse.food, price(kind));
-        step(text, "Your workers fetch it")
+        step(text, "Your workers fetch it".into())
     };
-    let next = match have(BuildingKind::CatTree) {
+    let (home, barracks, room) =
+        (side.hq.display_name(), side.barracks.display_name(), side.supply.display_name());
+    let next = match have(side.barracks) {
         _ if army >= enough => FreeStep {
             text: format!("Break {}", faction_map(setup.enemy).hq.display_name()),
             hint: "Press V for everybody, then G, and click the arrow".into(),
             mark: Some(WorldPos::from_grid(*nest)),
         },
-        None if short(BuildingKind::CatTree) => wait_for(BuildingKind::CatTree),
-        None => step("Build a Cat Tree".into(), "Press B, then T, and click a free spot"),
+        None if short(side.barracks) => wait_for(side.barracks),
+        None => step(format!("Build a {barracks}"), "Press B, then T, and click a free spot".into()),
         Some(false) => {
-            step("More workers, more food".into(), "Click The Box, press Q")
+            step("More workers, more food".into(), format!("Click {home}, press Q"))
         }
-        Some(true) if full && short(BuildingKind::LitterBox) => wait_for(BuildingKind::LitterBox),
+        Some(true) if full && short(side.supply) => wait_for(side.supply),
         Some(true) if full => {
-            step("Make room for more".into(), "Press B, then L, and click a free spot")
+            step(format!("Make room: a {room}"), "Press B, then L, and click a free spot".into())
         }
         Some(true) => step(
             format!("Raise an army  {army}/{enough}"),
-            "Click the Cat Tree, press Q or W",
+            format!("Click the {barracks}, press Q or W"),
         ),
     };
     goal.set_if_neq(FreeGoal(Some(next)));
@@ -384,6 +399,8 @@ struct MenuRoot;
 
 #[derive(Component, Clone, Copy)]
 enum MenuButton {
+    /// Play as this army.
+    Be(usize),
     Fight(usize),
     Level(usize),
     Map(usize),
@@ -415,6 +432,37 @@ fn spawn_menu(mut commands: Commands, assets: Res<AssetServer>) {
             ZIndex(160),
         ))
         .with_children(|root| {
+            root.spawn(Node {
+                column_gap: Val::Px(8.0),
+                align_items: AlignItems::Center,
+                flex_wrap: FlexWrap::Wrap,
+                justify_content: JustifyContent::Center,
+                ..default()
+            })
+            .with_children(|row| {
+                row.spawn((
+                    label("YOU", 16.0, PALE),
+                    Node { margin: UiRect::right(Val::Px(8.0)), ..default() },
+                ));
+                for (i, army) in ARMIES.iter().enumerate() {
+                    row.spawn((
+                        MenuButton::Be(i),
+                        Button,
+                        Node {
+                            padding: UiRect::all(Val::Px(4.0)),
+                            border: UiRect::bottom(Val::Px(3.0)),
+                            border_radius: BorderRadius::all(Val::Px(6.0)),
+                            ..default()
+                        },
+                        BackgroundColor(PANEL),
+                        BorderColor::all(Color::NONE),
+                    ))
+                    .with_child((
+                        ImageNode::new(assets.load(format!("portraits/{}.png", army.portrait))),
+                        Node { width: Val::Px(54.0), height: Val::Px(54.0), ..default() },
+                    ));
+                }
+            });
             root.spawn(label("WHO DO YOU FIGHT?", 28.0, PALE));
             root.spawn(Node {
                 flex_wrap: FlexWrap::Wrap,
@@ -424,7 +472,7 @@ fn spawn_menu(mut commands: Commands, assets: Res<AssetServer>) {
                 ..default()
             })
             .with_children(|row| {
-                for (i, foe) in OPPONENTS.iter().enumerate() {
+                for (i, foe) in ARMIES.iter().enumerate() {
                     row.spawn((
                         MenuButton::Fight(i),
                         Button,
@@ -491,7 +539,13 @@ fn update_menu(
     campaign: Res<CampaignState>,
     setup: Res<SkirmishSetup>,
     mut root: Single<&mut Visibility, With<MenuRoot>>,
-    mut buttons: Query<(&MenuButton, &Interaction, &mut BackgroundColor, &mut BorderColor)>,
+    mut buttons: Query<(
+        &MenuButton,
+        &Interaction,
+        &mut BackgroundColor,
+        &mut BorderColor,
+        &mut Node,
+    )>,
 ) {
     if open.0 && campaign.phase != CampaignPhase::MainMenu {
         open.0 = false;
@@ -501,9 +555,17 @@ fn update_menu(
     if !open.0 {
         return;
     }
-    for (button, interaction, mut color, mut border) in &mut buttons {
+    for (button, interaction, mut color, mut border, mut node) in &mut buttons {
+        // Nobody fights their own kind.
+        if let MenuButton::Fight(i) = button {
+            let display = if ARMIES[*i].faction == setup.mine { Display::None } else { Display::Flex };
+            if node.display != display {
+                node.display = display;
+            }
+        }
         color.0 = if *interaction == Interaction::None { PANEL } else { PANEL_HOVER };
         let chosen = match button {
+            MenuButton::Be(i) => Some(ARMIES[*i].faction == setup.mine),
             MenuButton::Level(i) => Some(LEVELS[*i].1 == setup.difficulty),
             MenuButton::Map(i) => Some(*i == setup.map),
             MenuButton::Fight(_) | MenuButton::Back => None,
@@ -532,8 +594,9 @@ fn press_menu(
             continue;
         }
         match button {
+            MenuButton::Be(i) => setup.mine = ARMIES[*i].faction,
             MenuButton::Fight(i) => {
-                setup.enemy = OPPONENTS[*i].faction;
+                setup.enemy = ARMIES[*i].faction;
                 requests.set(MissionRequest::Skirmish);
             }
             MenuButton::Level(i) => setup.difficulty = LEVELS[*i].1,
@@ -627,7 +690,7 @@ fn update_end_screen(
     if !root.set_if_neq(Visibility::Inherited) {
         return;
     }
-    let foe = OPPONENTS.iter().find(|o| o.faction == setup.enemy).map_or("The enemy", |o| o.name);
+    let foe = ARMIES.iter().find(|o| o.faction == setup.enemy).map_or("The enemy", |o| o.name);
     let won = winner == LOCAL_PLAYER;
     for (which, mut text, mut color) in &mut texts {
         match which {

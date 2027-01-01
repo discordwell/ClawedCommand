@@ -4,8 +4,9 @@
 //!
 //!     cargo run --example skirmish_walk --features harness             # every map, enemy and level
 //!     cargo run --example skirmish_walk --features harness -- ford easy
+//!     cargo run --example skirmish_walk --features harness -- as=murder easy
 //!
-//! One line per match: who won and when, when the enemy first came to the
+//! `--log` adds a line every half minute. One line per match: who won and when, when the enemy first came to the
 //! player's house, and how many units each side lost.
 
 use bevy::prelude::*;
@@ -18,8 +19,8 @@ use cc_core::map_format::ResourceKind;
 use cc_core::mission::MissionMap;
 use cc_core::unit_stats::base_stats;
 use cc_sim::ai::MultiAiState;
-use cc_sim::ai::fsm::{AiDifficulty, AiState, faction_map};
-use cc_sim::ai::head_start::{army_to_beat, give_head_start, temper};
+use cc_sim::ai::fsm::{AiDifficulty, AiState, FactionMap, faction_map};
+use cc_sim::ai::head_start::{army_to_beat, give_head_start, room_for_one, temper};
 use cc_sim::harness::{headless_sim_app, mission_map, spawn_combat_unit, step};
 use cc_sim::resources::{CommandQueue, GameState, PlayerResources, SpawnPositions};
 
@@ -41,10 +42,11 @@ struct Walk {
     marching: bool,
     /// The goal line asks for so many.
     army: usize,
+    side: FactionMap,
 }
 
 impl Walk {
-    fn new(map: &Map, enemy: Faction, difficulty: AiDifficulty) -> Self {
+    fn new(map: &Map, mine: Faction, enemy: Faction, difficulty: AiDifficulty) -> Self {
         let mut app = headless_sim_app(mission_map(&map.map), 42);
         let world = app.world_mut();
         world.insert_resource(PlayerResources::default());
@@ -69,7 +71,7 @@ impl Walk {
         }
         let mut positions = Vec::new();
         for (player, home) in (0u8..).zip(&map.homes) {
-            let side = faction_map(if player == 0 { Faction::CatGpt } else { enemy });
+            let side = faction_map(if player == 0 { mine } else { enemy });
             let house = building_stats(side.hq);
             positions.push((player, *home));
             world.spawn((
@@ -98,7 +100,7 @@ impl Walk {
         }
         world.insert_resource(SpawnPositions { positions });
         give_head_start(world, 1, map.homes[1], &faction_map(enemy), difficulty);
-        Self { app, built: 0, marching: false, army: army_to_beat(difficulty) }
+        Self { app, built: 0, marching: false, army: army_to_beat(difficulty, &faction_map(mine)), side: faction_map(mine) }
     }
 
     fn push(&mut self, command: GameCommand) {
@@ -171,7 +173,7 @@ impl Walk {
     /// What the goal line says now.
     fn look(&mut self, home: GridPos, nest: GridPos, ponds: &[(Entity, GridPos)]) {
         let purse = &self.app.world().resource::<PlayerResources>().players[0];
-        let (food, full) = (purse.food, purse.supply >= purse.supply_cap);
+        let (food, full) = (purse.food, purse.supply + room_for_one(&self.side) > purse.supply_cap);
         for (worker, at, busy) in self.units(0, true) {
             let near = ponds.iter().min_by_key(|(_, p)| (p.x - at.x).abs().max((p.y - at.y).abs()));
             if let Some((pond, _)) = near.filter(|_| !busy) {
@@ -182,24 +184,26 @@ impl Walk {
             }
         }
         let army = self.units(0, false);
-        let (tree, tree_comes) = self.houses(BuildingKind::CatTree);
-        let (_, room_comes) = self.houses(BuildingKind::LitterBox);
-        let (house, _) = self.houses(BuildingKind::TheBox);
+        let (barracks, supply, hq, pawdler) =
+            (self.side.barracks, self.side.supply, self.side.hq, self.side.worker);
+        let (tree, tree_comes) = self.houses(barracks);
+        let (_, room_comes) = self.houses(supply);
+        let (house, _) = self.houses(hq);
         let workers = self.units(0, true).len();
         match (tree, house) {
-            (None, _) if !tree_comes => self.build(BuildingKind::CatTree, home, food),
-            _ if full && !room_comes => self.build(BuildingKind::LitterBox, home, food),
+            (None, _) if !tree_comes => self.build(barracks, home, food),
+            _ if full && !room_comes => self.build(supply, home, food),
             (_, Some((house, 0))) if workers < 7 && !full && food >= 50 => {
                 self.push(GameCommand::TrainUnit {
                     building: EntityId::from_entity(house),
-                    unit_kind: UnitKind::Pawdler,
+                    unit_kind: pawdler,
                 });
             }
             (Some((tree, waiting)), _) if waiting < 2 && !full => {
                 let kind = if self.app.world().resource::<cc_sim::resources::SimClock>().tick / LOOK % 2 == 0 {
-                    UnitKind::Nuisance
+                    building_stats(barracks).can_produce[0]
                 } else {
-                    UnitKind::Hisser
+                    building_stats(barracks).can_produce[1]
                 };
                 if food >= base_stats(kind).food_cost {
                     self.push(GameCommand::TrainUnit { building: EntityId::from_entity(tree), unit_kind: kind });
@@ -242,12 +246,19 @@ fn main() {
         ("normal", AiDifficulty::Medium),
         ("hard", AiDifficulty::Hard),
     ];
+    // `as=murder` plays the crows.
+    let mine = wanted
+        .iter()
+        .find_map(|w| w.strip_prefix("as="))
+        .and_then(|w| foes.iter().find(|(name, _)| *name == w))
+        .map_or(Faction::CatGpt, |(_, f)| *f);
+    let log = wanted.iter().any(|w| w == "--log");
     for file in files.into_iter().filter(|f| picked(f, &files)) {
         let text = std::fs::read_to_string(format!("{MAPS}/{file}.ron")).expect("map file");
         let map: Map = ron::from_str(&text).expect("map");
         for (foe, faction) in foes.iter().filter(|(f, _)| picked(f, &foes.map(|f| f.0))) {
             for (level, difficulty) in levels.iter().filter(|(l, _)| picked(l, &levels.map(|l| l.0))) {
-                let mut walk = Walk::new(&map, *faction, *difficulty);
+                let mut walk = Walk::new(&map, mine, *faction, *difficulty);
                 let (home, nest) = (map.homes[0], map.homes[1]);
                 let (mut came, mut marched, mut strongest) = (None, None, 0);
                 let (mut lost, mut killed, mut before) = (0, 0, [0usize; 2]);
@@ -272,6 +283,15 @@ fn main() {
                         if came.is_none() && theirs.iter().any(|(_, at, _)| near(at)) {
                             came = Some(tick);
                         }
+                    }
+                    if log && tick % 300 == 0 {
+                        let (army, workers) = (walk.units(0, false).len(), walk.units(0, true).len());
+                        let barracks = walk.houses(faction_map(mine).barracks);
+                        let purse = &walk.app.world().resource::<PlayerResources>().players[0];
+                        println!(
+                            "    {} food {} gpu {} supply {}/{} workers {workers} army {army} barracks {barracks:?}",
+                            time(tick), purse.food, purse.gpu_cores, purse.supply, purse.supply_cap
+                        );
                     }
                     if tick % LOOK == 0 {
                         let world = walk.app.world_mut();
