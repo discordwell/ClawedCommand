@@ -339,4 +339,33 @@ Mine: Kelpie, The Eternal, one King Ringtail, one Ironjaw, one Rex Solstice, twe
 |---|---|---|
 | Kelpie, make some noise at the heron stones | Kelpie attack-move to 57,20 | Kelpie goes to the arrow. Somebody put it there for us. How nice. |
 
-220 sentences, 203 of them understood and done or answered.
+## act1_m3_counter_raid
+
+Shouted by somebody who had never seen the game
+
+Mine: Kelpie, Patches, four chonks, six nuisances, four hissers and one mech. Theirs in sight: three swarmers; out of sight: 3. Places: the bridge, the first tunnel, the second tunnel, the canyon, their camp, the north-east river, the south-west river, the east ruins, the north ruins, the east ruins, the south-west ruins, the west ruins, the south ruins, the east woods, the north woods, the west woods, the south woods.
+
+| You type | It becomes | Le Chat says |
+|---|---|---|
+| chonks lead the way over the bridge, hissers right behind them, the rest follow | four chonks move to 18,20; one nuisance move to 5,20; *the hissers follow the chonks*; *nine of you follow the hissers* | The chonks go to the bridge, the hissers follow the chonks and nine of you follow the hissers. |
+| RUN! everybody run home!! | Kelpie, Patches, four chonks, six nuisances, four hissers and one mech move to 2,18 | Everyone goes back. I marked it on the map with a fish. |
+| chonks, come help patches, hissers too! | three chonks and one hisser move to 6,20; *the chonks and the hissers protect Patches* | The hissers and the chonks protect Patches, who will pretend not to need it. |
+| don't just stand there, bite them! | four chonks and four hissers attack-move to 14,19 | Eight of us, three of them. I like our number better. It's bigger. |
+| chonk sit on them! | four chonks attack-move to 14,19 | The chonks charge! Faster, too, because you yelled. |
+| everybody pile on the marshal, ignore the small fry | nothing | I don't see any marshals over there. I see three swarmers. |
+
+## act1_m2_dead_drop, step 6
+
+A mission of trails and ridges
+
+Mine: Kelpie, Patches, three mousers, four hissers and two chonks. Theirs in sight: one swarmer; out of sight: 1. Places: the clearing, the ridge, the stream, the trail, the post, the north ruins, the east ruins, the west ruins, the south ruins, the north woods, the north-east woods, the east woods, the south-east woods, the west woods, the south woods, the west woods.
+
+| You type | It becomes | Le Chat says |
+|---|---|---|
+| up the ridge, softly | Kelpie, Patches, three mousers, four hissers and two chonks move to 36,11 | Everyone goes to the ridge. I've informed the paws. |
+| sneak along the path, keep away from the yellow | Kelpie, Patches, three mousers, four hissers and two chonks move to 13,32 | Copy! Everyone, to the trail. I said copy. I feel very professional. (I skipped "yellow".) |
+| patches get back here!! everyone into the bushes | Kelpie, Patches, three mousers, four hissers and two chonks move to 8,14 | New plan! Everyone goes to the north woods. I liked the old one too. But: Already here! Fastest order I ever carried out. |
+| kelpie go pick her up | Kelpie, Patches, three mousers, four hissers and two chonks hold position | Not one step. Everyone holds. Cats trained their whole lives for this. |
+| stand by Patches | four hissers and two chonks move to 5,34; *everyone but Patches protects Patches* | Everyone else sticks to Patches like fur to a sofa. |
+
+231 sentences, 213 of them understood and done or answered.

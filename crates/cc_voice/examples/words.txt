@@ -238,6 +238,9 @@ chonks, come help patches, hissers too!
 don't just stand there, bite them!
 chonk sit on them!
 everybody pile on the marshal, ignore the small fry
+everybody over the bridge, stay close together
+all of you smash the first tunnel, don't chase the mice
+kelpie and everybody else, catch up!
 # act1_m2_dead_drop, step 6: A mission of trails and ridges
 up the ridge, softly
 sneak along the path, keep away from the yellow
