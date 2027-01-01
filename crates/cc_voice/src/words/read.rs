@@ -1200,7 +1200,12 @@ impl Reader<'_> {
         let spot = |this: &mut Self, rest: &mut Vec<Phrase>| -> Option<Spot> {
             // "Through the trees to the arrow" goes to the arrow.
             let end = rest.iter().rposition(|p| p.prep == Some(Prep::To) && this.place_only(p).is_some());
-            let place = end.or_else(|| rest.iter().position(|p| this.place_only(p).is_some()));
+            // "Everybody in the middle attacks at the east post": where they are
+            // comes first, where they go comes last.
+            let at = |p: &Phrase| matches!(p.prep, Some(Prep::At));
+            let last = rest.iter().rposition(|p| at(p) && this.place_only(p).is_some());
+            let place =
+                end.or(last).or_else(|| rest.iter().position(|p| this.place_only(p).is_some()));
             let at = place.or_else(|| {
                 rest.iter().position(|p| p.prep.is_some_and(|p| !matches!(p, Prep::With | Prep::From | Prep::For)))
             });
