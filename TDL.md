@@ -252,5 +252,5 @@ initial tiles for portraits. Generate the real art and drop it at the same paths
 - [ ] Browser speech was tested with a fake recogniser only: try Chrome, Edge and Safari with a microphone
 - [ ] Frame rate on a real laptop: this was built on a machine without a graphics card (processor time per picture is in `site/README.md`)
 - [ ] Most units hop instead of walking: the 69 sheets above
-- [ ] Abilities without an effect have no button yet (`cc_client/src/tricks.rs` has a line for each that works): Hairball, Fruit Drop, Misinformation, Tagged, Dead Drop, Shadow Network, Booby Trap, Tunnel Network, Override, Le Chat Uplink, Swarm Tremor Sense, Whisker Weave, Rally the Swarm, Sonic Barrage (needs a target), Evasive Ascent, Alarm Call, Panoptic Gaze, Existential Dread, Spawn Pool, Feign Death
+- [ ] Abilities without an effect have no button yet (`cc_client/src/tricks.rs` has a line for each that works): Hairball, Fruit Drop, Misinformation, Tagged, Dead Drop, Shadow Network, Booby Trap, Tunnel Network, Override, Le Chat Uplink, Swarm Tremor Sense, Whisker Weave, Rally the Swarm, Panoptic Gaze, Sonic Barrage (needs a target)
 - [ ] An army that marches far arrives in a file, the quick ones first: let those of one order keep together
