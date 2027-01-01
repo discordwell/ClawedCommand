@@ -137,7 +137,7 @@ pub struct Eyes<'w, 's> {
     houses: Query<'w, 's, HouseRow, Without<Dead>>,
     deposits: Query<'w, 's, (Entity, &'static Position, &'static ResourceDeposit)>,
     glitter: Query<'w, 's, (&'static Position, &'static Glitter)>,
-    waves: Query<'w, 's, (&'static WaveMember, &'static Position), Without<Dead>>,
+    waves: Query<'w, 's, (&'static WaveMember, &'static Position, &'static Owner, Has<Backdrop>), Without<Dead>>,
     map: Res<'w, MapResource>,
     groups: Res<'w, ControlGroups>,
     cursor: Option<Res<'w, CursorGridPos>>,
@@ -250,7 +250,7 @@ impl Eyes<'_, '_> {
                 field.goal = step.marks().into_iter().find_map(|mark| match mark {
                     GuideMark::Pos(at) => Some(at),
                     GuideMark::Wave(wave) => {
-                        self.waves.iter().find(|(w, _)| w.wave_id == wave).map(|(_, p)| p.world.to_grid())
+                        self.waves.iter().find(|(w, ..)| w.wave_id == wave).map(|(_, p, ..)| p.world.to_grid())
                     }
                     GuideMark::Nowhere => None,
                 });
@@ -260,6 +260,18 @@ impl Eyes<'_, '_> {
                 .iter()
                 .map(|p| NamedSpot { name: p.name.clone(), also: p.also.clone(), at: p.at })
                 .collect();
+            // "Go to Zip": friends the mission calls by a name of their own.
+            for (wave, at, owner, watches) in &self.waves {
+                let id = &wave.wave_id;
+                // Somebody who speaks, and no "first" or "rescue".
+                let speaks = |l: &cc_core::mission::DialogueLine| l.speaker.to_lowercase().split(' ').any(|w| w == id);
+                let plain = !super::read::known(id) && mission.dialogue.iter().any(speaks);
+                let met = named.iter().any(|n: &NamedSpot| n.also.contains(id));
+                if plain && !met && (owner.player_id == ME || watches) {
+                    let name = id[..1].to_uppercase() + &id[1..];
+                    named.push(NamedSpot { name, also: vec![id.clone()], at: at.world.to_grid() });
+                }
+            }
             // "Down to the next hall": what the goal line calls the place is a
             // name for it, unless the mission has one.
             let step = mission.guide.get(campaign.guide_step);
@@ -439,7 +451,8 @@ pub fn mouse_overrules(queue: Res<CommandQueue>, mut le_chat: ResMut<LeChat>) {
 /// The place a goal line names: "the next hall" in "Down to the next hall",
 /// and "the ridge" in "Climb the ridge", if it is a spot `on_the_ground`.
 fn named_in(goal: &str, on_the_ground: bool) -> Option<String> {
-    let goal = goal.trim_end_matches(['!', '.']).to_lowercase();
+    // "Kelpie to Zip: it goes twice as fast"
+    let goal = goal.split([':', ',']).next()?.trim_end_matches(['!', '.']).to_lowercase();
     let way = goal.rsplit_once(" to the ").or_else(|| goal.rsplit_once(" into the "));
     // "Look at the red marks" too, but not "Kill the big one": that is somebody.
     let own = |(_, name): &(&str, &str)| on_the_ground || !name.split(' ').next_back().is_some_and(super::read::known);
