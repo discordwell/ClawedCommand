@@ -157,10 +157,11 @@ pub fn handle_mouse_input(
                 && !buildings_q.iter().any(|(_, pos, _)| pos.world.to_grid() == at)
                 && !deposits.iter().any(|(_, pos)| pos.world.to_grid() == at)
         };
-        // A far place may be taken already: as near to it as there is room.
-        let room = (-3..=3)
-            .flat_map(|y| (-3..=3).map(move |x| (x, y)))
-            .filter(|(x, y)| (*x, *y) == (0, 0) || far.is_some())
+        // Where something stands already it goes as near to that as there is room:
+        // the arrow of "another tower" points at the first one.
+        let reach = if far.is_some() { 3 } else { 2 };
+        let room = (-reach..=reach)
+            .flat_map(|y| (-reach..=reach).map(move |x| (x, y)))
             .map(|(x, y)| (x * x + y * y, GridPos::new(cursor_grid.x + x, cursor_grid.y + y)))
             .filter(|(_, at)| free(*at))
             .min_by_key(|(away, at)| (*away, at.y, at.x));
