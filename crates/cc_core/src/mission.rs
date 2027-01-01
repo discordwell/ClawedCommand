@@ -287,6 +287,9 @@ pub struct Scenery {
     /// The trigger that takes it away.
     #[serde(default)]
     pub until: Option<String>,
+    /// It lies on the ground, and everybody walks over it.
+    #[serde(default)]
+    pub flat: bool,
 }
 
 /// One order to the player: shown on the goal line until `done` holds, then

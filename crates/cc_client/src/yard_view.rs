@@ -193,6 +193,14 @@ pub fn draw_lost_yards(
     }
 }
 
+/// A named place answers for what falls this near to it, in tiles.
+const PLACE_REACH: i32 = 7;
+
+/// "The North Heap", in the middle of a sentence.
+fn within(name: &str) -> String {
+    name.strip_prefix("The ").map_or(name.to_string(), |rest| format!("the {rest}"))
+}
+
 /// Houses of the player's that fell, yards that changed hands, and houses that
 /// nobody builds any more are told over the small map.
 #[allow(clippy::type_complexity)]
@@ -215,6 +223,7 @@ pub fn tell_of_losses(
     }
     let yards = || campaign.current_mission.iter().flat_map(|m| &m.yards);
     let gone: Vec<&YardTurned> = turned.read().collect();
+    let mut ruins: Vec<(&str, Option<String>, WorldPos)> = Vec::new();
     for yard in &gone {
         let told = if yard.lost { format!("{} is lost!", yard.name) } else { format!("{} is ours again", yard.name) };
         let at = WorldPos::from_grid(yard.at);
@@ -232,8 +241,23 @@ pub fn tell_of_losses(
         if owner.player_id != LOCAL_PLAYER || yard.is_some_and(|y| gone.iter().any(|g| g.lost && g.name == y.name)) {
             continue;
         }
-        let place = yard.map_or(String::new(), |y| format!(" at {}", y.name));
-        losses.0.push((format!("{} destroyed{place}", house.kind.display_name()), pos.world));
+        let named = campaign.current_mission.iter().flat_map(|m| &m.places);
+        let far = |p: &GridPos| (p.x - at.x).abs().max((p.y - at.y).abs());
+        let place = yard.map(|y| y.name.clone()).or_else(|| {
+            named.filter(|p| far(&p.at) <= PLACE_REACH).min_by_key(|p| far(&p.at)).map(|p| p.name.clone())
+        });
+        ruins.push((house.kind.display_name(), place, pos.world));
+    }
+    // A yard that blows up is one thing and not five.
+    while let Some((house, place, at)) = ruins.pop() {
+        let others = ruins.len();
+        ruins.retain(|(_, p, _)| *p != place || place.is_none());
+        let what = match others - ruins.len() {
+            0 => house.to_string(),
+            n => format!("{} houses", n + 1),
+        };
+        let place = place.filter(|p| !p.to_lowercase().ends_with(&house.to_lowercase())).map_or(String::new(), |p| format!(" at {}", within(&p)));
+        losses.0.push((format!("{what} destroyed{place}"), at));
     }
     let now: Vec<_> = plans
         .iter()

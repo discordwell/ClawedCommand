@@ -219,12 +219,58 @@ def prototype(stage):
     return s
 
 
+def crater():
+    """What a Cragback leaves: a hole with a rim, and what flew out of it."""
+    s = ['<g transform="translate(0 62)"><ellipse cx="128" cy="150" rx="112" ry="56" fill="#2b2018" fill-opacity="0.35"/>',
+         '<ellipse cx="128" cy="146" rx="92" ry="45" fill="#8a6b48" fill-opacity="0.9"/>',
+         '<ellipse cx="128" cy="150" rx="80" ry="37" fill="#4a3626"/>',
+         '<ellipse cx="132" cy="156" rx="62" ry="26" fill="#2a1e16"/>',
+         '<ellipse cx="136" cy="161" rx="40" ry="14" fill="#17110d"/>']
+    r = random.Random(5)
+    for i in range(16):
+        a = i * 0.39 + r.uniform(-.1, .1)
+        import math
+        x, y, k = 128 + 98 * math.cos(a), 148 + 49 * math.sin(a), r.uniform(5, 11)
+        s.append(poly([(x - k, y), (x - k * .2, y - k), (x + k, y - k * .3), (x + k * .5, y + k * .6)], r.choice(["#8d8f94", "#7d5a3a", "#6b5236"]), 3))
+    for x, y in ((100, 158), (150, 168), (126, 150)):
+        s.append(f'<circle cx="{x}" cy="{y}" r="4" fill="#ff8a3a"/><circle cx="{x}" cy="{y}" r="9" fill="#ff6a1a" fill-opacity="0.25"/>')
+    return s + ["</g>"]
+
+
+def burnt(seed, top, half):
+    """A mountain of junk the day after: black, with embers in it and smoke over it."""
+    s = mountain(seed, top, half)
+    coal = {c: shade(c, 0.34) for c in PAINTS + [shade(c, .66) for c in PAINTS] + [shade(c, 1.28) for c in PAINTS] + [shade(c, 1.2) for c in PAINTS]}
+    s = [p for p in s]
+    for i, part in enumerate(s):
+        for bright, dark in coal.items():
+            part = part.replace(bright, dark)
+        s[i] = part.replace("#454a53", "#2a2c31").replace("#d8743a", "#3a2a22")
+    r = random.Random(seed)
+    for _ in range(15):
+        y = r.uniform(FOOT - top + 70, FOOT - 14)
+        wide = half * 0.75 * (y - (FOOT - top)) / top
+        x = 128 + r.uniform(-wide, wide)
+        s.append(f'<circle cx="{x:.0f}" cy="{y:.0f}" r="11" fill="#ff6a1a" fill-opacity="0.28"/><path d="M{x - 5:.0f} {y:.0f} l4 -6 l3 4 l4 -3 l-3 8 z" fill="#ffb347"/>')
+    for x, y, k in ((118, FOOT - top + 20, 20), (140, FOOT - top - 2, 26), (122, FOOT - top - 26, 30)):
+        s.append(f'<circle cx="{x}" cy="{max(y, 24)}" r="{k}" fill="#3b3735" fill-opacity="0.42"/>')
+    return s
+
+
+def fallen_crane():
+    """The crane, since somebody leaned on it."""
+    s = crane()
+    return ['<ellipse cx="132" cy="206" rx="104" ry="28" fill="#2b2018" fill-opacity="0.33"/>'] + [f'<g transform="translate(-44 6) scale(0.86) rotate(58 128 196)">'] + s[2:] + ["</g>"] + []
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     pictures = {
         "wreck_car": car(), "wreck_van": van(), "wreck_servers": servers(),
         "junk_mountain": mountain(3, 176), "junk_mountain_2": mountain(11, 168, 108), "junk_mountain_3": mountain(21, 130, 112),
         "junk_crane": crane(), "junk_dish": dish(),
+        "crater": crater(), "burnt_mountain": burnt(3, 176, 104), "burnt_mountain_2": burnt(21, 130, 112),
+        "junk_crane_down": fallen_crane(),
         "sign_north": sign("NORTH"), "sign_east": sign("EAST"), "sign_pit": sign("PIT"),
         "prototype_1": prototype(0), "prototype_2": prototype(1), "prototype_3": prototype(2),
     }
