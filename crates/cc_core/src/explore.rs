@@ -481,6 +481,9 @@ pub fn is_rts_only_condition(c: &TriggerCondition) -> bool {
             | TriggerCondition::OrderedInWords
             | TriggerCondition::BuildingAt(_)
             | TriggerCondition::BuildingHpBelow { .. }
+            | TriggerCondition::Built { .. }
+            | TriggerCondition::Has { .. }
+            | TriggerCondition::Working(_)
     )
 }
 
@@ -545,7 +548,10 @@ impl Eval<'_> {
             | TriggerCondition::Selected(_)
             | TriggerCondition::OrderedInWords
             | TriggerCondition::BuildingAt(_)
-            | TriggerCondition::BuildingHpBelow { .. } => false,
+            | TriggerCondition::BuildingHpBelow { .. }
+            | TriggerCondition::Built { .. }
+            | TriggerCondition::Has { .. }
+            | TriggerCondition::Working(_) => false,
         }
     }
 }
@@ -1221,8 +1227,10 @@ impl ExploreRuntime {
                     None => self.errors.push(format!("unknown cutscene '{id}'")),
                 }
             }
-            TriggerAction::CaveIn { .. } | TriggerAction::ChangeSide { .. } => {
-                self.errors.push("CaveIn and ChangeSide work in mission triggers only".into());
+            TriggerAction::CaveIn { .. }
+            | TriggerAction::ChangeSide { .. }
+            | TriggerAction::RememberBase(_) => {
+                self.errors.push("CaveIn, ChangeSide and RememberBase work in mission triggers only".into());
             }
             TriggerAction::SendWave { .. } => {
                 self.errors.push("SendWave works in mission triggers only".into());

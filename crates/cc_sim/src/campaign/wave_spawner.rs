@@ -19,6 +19,7 @@ use super::barriers::Bars;
 use super::contacts;
 use super::instincts::{self, Hunting, Lookout};
 use super::state::{CampaignPhase, CampaignState};
+use super::yard;
 
 /// Tracks per-wave entity counts for WaveEliminated condition.
 #[derive(Resource, Default)]
@@ -94,7 +95,7 @@ pub fn ensure_mission_setup(
 
         // Spawn player heroes
         for hero_spawn in &mission.player_setup.heroes {
-            let kind = hero_base_kind(hero_spawn.hero_id);
+            let kind = hero_spawn.rides.unwrap_or(hero_base_kind(hero_spawn.hero_id));
             let base = base_stats(kind);
             let mods = hero_modifiers(hero_spawn.hero_id);
 
@@ -153,8 +154,14 @@ pub fn ensure_mission_setup(
             );
         }
 
+        yard::spawn_deposits(commands, &mission);
+
         // Spawn player buildings (from mission setup)
-        for bspawn in &mission.player_setup.buildings {
+        let houses = yard::houses(&mission, &campaign.persistent);
+        for (player, purse) in player_resources.players.iter_mut().enumerate() {
+            purse.supply_cap += yard::room(&houses, player as u8);
+        }
+        for bspawn in &houses {
             let bstats = building_stats(bspawn.kind);
             let health = bspawn.health.map_or(bstats.health, Fixed::from_num);
             let mut building = commands.spawn((
@@ -181,10 +188,6 @@ pub fn ensure_mission_setup(
             }
             if let Some(stats) = tower_stats(bspawn.kind).filter(|_| bspawn.armed) {
                 building.insert((stats, AttackTypeMarker { attack_type: AttackType::Ranged }));
-            }
-            // Update supply cap for this building
-            if let Some(pres) = player_resources.players.get_mut(bspawn.player_id as usize) {
-                pres.supply_cap += bstats.supply_provided;
             }
         }
 

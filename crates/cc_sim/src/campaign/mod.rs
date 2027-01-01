@@ -8,6 +8,7 @@ pub mod sides;
 pub mod state;
 pub mod triggers;
 pub mod wave_spawner;
+pub mod yard;
 
 use bevy::prelude::*;
 
@@ -29,6 +30,7 @@ impl Plugin for CampaignPlugin {
             .add_message::<triggers::ObjectiveCompleteEvent>()
             .add_message::<triggers::ScriptEffectEvent>()
             .add_message::<contacts::ContactFaded>()
+            .add_message::<yard::Salvaged>()
             .add_message::<state::TimeLimitWarningEvent>()
             .add_message::<state::MissionFailedEvent>()
             .add_message::<state::MissionVictoryEvent>()
@@ -36,6 +38,7 @@ impl Plugin for CampaignPlugin {
                 FixedUpdate,
                 (
                     wave_spawner::wave_tracking_system,
+                    yard::salvage_system,
                     triggers::trigger_check_system,
                     wave_spawner::wave_spawner_system,
                     triggers::guide_system,
@@ -52,6 +55,10 @@ impl Plugin for CampaignPlugin {
             .add_systems(
                 FixedUpdate,
                 (
+                    yard::remember_base_system,
+                    yard::back_to_work_system,
+                    yard::sturdy_system,
+                    yard::mend_system,
                     sides::change_side_system,
                     barriers::barrier_system,
                     contacts::contact_system,

@@ -9,7 +9,12 @@ use cc_core::components::{
     AttackTarget, Building, Dead, Health, Owner, Selected, UnderConstruction,
 };
 
+use cc_sim::campaign::yard::Salvaged;
+use cc_sim::resources::MapResource;
+
+use crate::audio::{PlaySound, Sound};
 use crate::renderer::building_gen::building_width;
+use crate::renderer::ground::relief::on_ground;
 use crate::renderer::mark_images::MarkImages;
 use crate::renderer::selection::{Side, side_of};
 use crate::renderer::tweens::TweenState;
@@ -46,6 +51,7 @@ impl Plugin for HitsPlugin {
                     (strike_effects, damage_numbers, jolt)
                         .after(notice_hits)
                         .run_if(zoom_lod::is_tactical),
+                    salvage_numbers.run_if(resource_exists::<MapResource>),
                     drift_numbers,
                     smoke_and_dust.run_if(zoom_lod::is_tactical),
                 ),
@@ -201,6 +207,8 @@ struct Number {
 }
 
 const NUMBER_SECS: f32 = 0.8;
+/// Numbers that stand on no unit lie over them all.
+const NUMBER_Z: f32 = 101.5;
 /// While a number is younger than this, further damage goes into it.
 const ADD_UP_SECS: f32 = 0.55;
 /// Numbers are for following one fight. In a crowd they are noise.
@@ -264,6 +272,29 @@ fn damage_numbers(
                 at.translation + Vec3::new(tween.size * 0.55, tween.size * 1.1, 0.6),
             )
             .with_scale(Vec3::splat(0.6)),
+        ));
+    }
+}
+
+/// What a fallen enemy brought in.
+fn salvage_numbers(
+    mut commands: Commands,
+    mut salvaged: MessageReader<Salvaged>,
+    map: Res<MapResource>,
+    mut sounds: MessageWriter<PlaySound>,
+) {
+    for (i, scrap) in salvaged.read().enumerate() {
+        if i == 0 {
+            sounds.write(PlaySound::new(Sound::Delivered));
+        }
+        let at = on_ground(&map.map, scrap.at) + Vec2::Y * 46.0;
+        commands.spawn((
+            Number { of: Entity::PLACEHOLDER, age: -0.7, damage: 0.0 },
+            Text2d::new(format!("+{} scrap", scrap.amount)),
+            TextFont { font_size: 30.0, ..default() },
+            TextColor(Color::srgb(1.0, 0.72, 0.25)),
+            bevy::sprite::Text2dShadow { offset: Vec2::new(2.5, -2.5), color: Color::BLACK },
+            Transform::from_translation(at.extend(NUMBER_Z)).with_scale(Vec3::splat(0.6)),
         ));
     }
 }

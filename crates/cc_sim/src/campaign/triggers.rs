@@ -16,6 +16,7 @@ use super::state::{
     CampaignPhase, CampaignState, MissionResult, Talk, WaveOrder, count_hostile_units,
 };
 use super::wave_spawner::WaveTracker;
+use super::yard::Base;
 
 /// How dialogue lines are shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,6 +72,7 @@ pub struct Facts<'w, 's> {
     >,
     buildings: Query<'w, 's, (&'static Position, &'static Health), (With<Building>, Without<Dead>)>,
     waves: Res<'w, WaveTracker>,
+    base: Base<'w, 's>,
 }
 
 impl Facts<'_, '_> {
@@ -228,6 +230,9 @@ impl ActionSink<'_> {
                     self.campaign.side_changes.push((who.clone(), *player));
                 }
                 TriggerAction::CaveIn { from, to } => self.campaign.cave_ins.push((*from, *to)),
+                TriggerAction::RememberBase(name) => {
+                    self.campaign.base_to_remember = Some(name.clone());
+                }
                 TriggerAction::CompleteObjective(obj_id) => {
                     self.objectives.push(obj_id.clone());
                 }
@@ -380,6 +385,11 @@ fn holds(condition: &TriggerCondition, campaign: &CampaignState, facts: &Facts) 
             let there = facts.buildings.iter().find(|(pos, _)| pos.world.to_grid() == *at);
             there.is_none_or(|(_, health)| below(health, *percentage))
         }
+        TriggerCondition::Built { kind, near, radius, at_least, begun } => {
+            facts.base.built(*kind, *near, *radius, *begun) >= *at_least
+        }
+        TriggerCondition::Has { kinds, at_least } => facts.base.has(kinds) >= *at_least,
+        TriggerCondition::Working(at_least) => facts.base.working() >= *at_least,
     }
 }
 

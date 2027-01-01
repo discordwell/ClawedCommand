@@ -32,6 +32,13 @@
 //!   it stands on until it falls. `armed: true` makes a tower shoot. `CaveIn`
 //!   shuts a tunnel for good. Badgers who stand for five seconds are dug in and
 //!   take a third less.
+//! - **A base**: a worker of any side builds (`builds` says what, and with it
+//!   which buttons the build menu shows) and fetches from the `deposits`; one
+//!   who has worked once goes back to it by itself. `salvage: 25`: who falls of
+//!   the enemies is scrap worth a quarter of its price. `sturdy: 250` makes
+//!   houses stand longer, and Grease Monkeys mend those near them. Ask with `Built`, `Has`
+//!   and `Working`. `RememberBase("yards")` at the end of one mission and
+//!   `base: Some("yards")` in the next: the same houses stand there again.
 //! - **Sides**: a `Backdrop` hurts nobody and nobody hurts it, so it also
 //!   stands in for the people of a scene. `ChangeSide` turns a hero or a wave
 //!   over to another player. `captives: true` on the mission: nobody dies, who
@@ -48,7 +55,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::components::{BuildingKind, Look, UnitKind};
+use crate::components::{BuildingKind, Look, ResourceType, UnitKind};
 use crate::coords::GridPos;
 use crate::hero::HeroId;
 use crate::mutator::MissionMutator;
@@ -125,6 +132,45 @@ pub struct MissionDefinition {
     /// a while. Lost when nobody of the player's stands.
     #[serde(default)]
     pub captives: bool,
+    /// What workers can fetch here.
+    #[serde(default)]
+    pub deposits: Vec<DepositSpawn>,
+    /// What workers can build here. Empty: all their side knows.
+    #[serde(default)]
+    pub builds: Vec<BuildingKind>,
+    /// So many percent of the price of every enemy who falls are the player's.
+    #[serde(default)]
+    pub salvage: u32,
+    /// What the player's houses stand here, in percent of what they stand in a
+    /// skirmish. 0: as there.
+    #[serde(default)]
+    pub sturdy: u32,
+    /// The base that `RememberBase` kept under this name stands here too.
+    /// `player_setup.buildings` are there in any case; of two on the same spot
+    /// only one stands.
+    #[serde(default)]
+    pub base: Option<String>,
+}
+
+/// Something to fetch.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DepositSpawn {
+    pub at: GridPos,
+    pub amount: u32,
+    #[serde(default = "food")]
+    pub kind: ResourceType,
+    /// `assets/sprites/scenery/<picture>.png`. Empty: a fish pond or GPUs.
+    #[serde(default)]
+    pub picture: String,
+}
+
+fn food() -> ResourceType {
+    ResourceType::Food
+}
+
+/// The name a building of a remembered base has among the campaign's flags.
+pub fn base_flag(base: &str, kind: BuildingKind, at: GridPos) -> String {
+    format!("base:{base}:{kind:?}:{}:{}", at.x, at.y)
 }
 
 /// A picture on the map.
@@ -181,6 +227,7 @@ impl GuideStep {
                 TriggerCondition::HeroAtPos { position, .. }
                 | TriggerCondition::UnitsAt { position, .. } => Some(GuideMark::Pos(*position)),
                 TriggerCondition::WaveEliminated(wave) => Some(GuideMark::Wave(wave.clone())),
+                TriggerCondition::Built { near, .. } => near.map(GuideMark::Pos),
                 TriggerCondition::Not(c) => match c.as_ref() {
                     TriggerCondition::BuildingAt(pos) => Some(GuideMark::Pos(*pos)),
                     _ => None,
@@ -229,6 +276,11 @@ impl Default for MissionDefinition {
             scenery: Vec::new(),
             guide: Vec::new(),
             captives: false,
+            deposits: Vec::new(),
+            builds: Vec::new(),
+            salvage: 0,
+            sturdy: 0,
+            base: None,
         }
     }
 }
@@ -393,6 +445,10 @@ pub struct HeroSpawn {
     /// Which player owns this hero (default 0 for backward compat).
     #[serde(default)]
     pub player_id: u8,
+    /// What the hero fights as, where that is not as always: Ringtail on foot,
+    /// or in his mech (`Some(JunkyardKing)`).
+    #[serde(default)]
+    pub rides: Option<UnitKind>,
 }
 
 /// Where/how to spawn a regular unit.
@@ -423,6 +479,9 @@ pub struct BuildingSpawn {
     /// It stands in a way and shuts the tile until it falls: a hedge, a gate.
     #[serde(default)]
     pub bars: bool,
+    /// Only stands for who brings no base along (`MissionDefinition::base`).
+    #[serde(default)]
+    pub spare: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -627,6 +686,24 @@ pub enum TriggerCondition {
     /// The building on this tile has less than this share of its health, in
     /// percent, or has fallen.
     BuildingHpBelow { at: GridPos, percentage: u32 },
+    /// So many buildings of a kind are the player's, near a place (within
+    /// `radius`) or anywhere. `begun`: those that rise and those a worker is on
+    /// the way to build count too, so that nobody is told to build twice.
+    Built {
+        kind: BuildingKind,
+        #[serde(default)]
+        near: Option<GridPos>,
+        #[serde(default)]
+        radius: i32,
+        at_least: u32,
+        #[serde(default)]
+        begun: bool,
+    },
+    /// So many units of these kinds are the player's. Who is being trained
+    /// counts too.
+    Has { kinds: Vec<UnitKind>, at_least: u32 },
+    /// So many of the player's fetch something.
+    Working(u32),
 }
 
 /// Comparison operator for counter conditions.
@@ -722,6 +799,9 @@ pub enum TriggerAction {
     /// The roof comes down between two corners: nobody gets through there any
     /// more, and enemies who stood there are buried.
     CaveIn { from: GridPos, to: GridPos },
+    /// Keep what the player has built, under a name, for a later mission
+    /// (`MissionDefinition::base`). What was kept under it before is forgotten.
+    RememberBase(String),
     /// Spawn an enemy wave by wave_id.
     SpawnWave(String),
     /// Set a narrative flag.
@@ -1072,6 +1152,7 @@ impl MissionDefinition {
                         ));
                     }
                     TriggerAction::SetFlag(_)
+                    | TriggerAction::RememberBase(_)
                     | TriggerAction::CaveIn { .. }
                     | TriggerAction::ChangeSide { who: Who::Hero(_), .. }
                     | TriggerAction::PanCamera(_)
@@ -1197,6 +1278,7 @@ mod tests {
                     position: GridPos::new(0, 0),
                     mission_critical: true,
                     player_id: 0,
+                    rides: None,
                 }],
                 units: vec![],
                 buildings: vec![],
@@ -1846,6 +1928,7 @@ mod tests {
             position: GridPos::new(10, 20),
             mission_critical: false,
             player_id: 1,
+            rides: None,
         };
         let ron_str = ron::to_string(&spawn).unwrap();
         let parsed: HeroSpawn = ron::from_str(&ron_str).unwrap();

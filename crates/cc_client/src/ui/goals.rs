@@ -19,6 +19,7 @@ use cc_core::mission::{GuideMark, MissionDefinition, ObjectiveCondition, Trigger
 use cc_core::mutator::is_dream_mission;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::campaign::wave_spawner::WaveTracker;
+use cc_sim::campaign::yard::Base;
 use cc_sim::resources::{MapResource, PlayerResources, SimClock};
 
 use super::kit;
@@ -216,6 +217,7 @@ pub struct Field<'w, 's> {
         (With<UnitType>, Without<Dead>, Without<Backdrop>),
     >,
     fallen: Query<'w, 's, (&'static HeroIdentity, &'static Position), (With<Downed>, Without<Dead>)>,
+    base: Base<'w, 's>,
 }
 
 impl Field<'_, '_> {
@@ -269,6 +271,16 @@ impl Field<'_, '_> {
                         && (at.y - position.y).abs() <= *radius
                 });
                 Some(format!("{}/{at_least}", there.count().min(*at_least as usize)))
+            }
+            TriggerCondition::Built { kind, near, radius, at_least, begun } if *at_least > 1 => {
+                let n = self.base.built(*kind, *near, *radius, *begun);
+                Some(format!("{}/{at_least}", n.min(*at_least)))
+            }
+            TriggerCondition::Has { kinds, at_least } if *at_least > 1 => {
+                Some(format!("{}/{at_least}", self.base.has(kinds).min(*at_least)))
+            }
+            TriggerCondition::Working(n) if *n > 1 => {
+                Some(format!("{}/{n}", self.base.working().min(*n)))
             }
             TriggerCondition::All(cs) | TriggerCondition::Any(cs) => {
                 cs.iter().find_map(|c| self.count(c, campaign))

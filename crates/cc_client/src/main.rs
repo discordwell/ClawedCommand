@@ -268,6 +268,7 @@ fn setup_canyon(app: &mut App, scenario: u8) {
             position: GridPos::new(12, 12),
             mission_critical: false,
             player_id: 0,
+            rides: None,
         });
         // King Ringtail (LLAMA hero) — near P1's base
         mission.player_setup.heroes.push(HeroSpawn {
@@ -275,6 +276,7 @@ fn setup_canyon(app: &mut App, scenario: u8) {
             position: GridPos::new(68, 36),
             mission_critical: false,
             player_id: 1,
+            rides: None,
         });
     }
 
