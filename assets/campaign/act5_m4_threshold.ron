@@ -657,7 +657,7 @@
         (speaker: "Kelpie (all of them)", text: "Hi. So. I know this is weird. I'm... I think I'm all of them now? And also me?", voice_style: AiVoice),
         (speaker: "Kelpie (all of them)", text: "Look, I didn't plan this. I planned world domination. This is better. I think. Probably. Let me get back to you.", voice_style: AiVoice),
     ],
-    briefing_text: "Wednesday. The machine is ready, and it knows it: the ground shakes. Kelpie goes down alone. Six doors on the way, and a question at the end.",
+    briefing_text: "The machine is ready, and it knows it: the ground shakes. Kelpie goes down alone. Six doors on the way, and a question at the end.",
     debrief_text: "Kelpie chose.",
     ai_tool_tier: Some(3),
     next_mission: Fixed("act5_m5_epilogue"),
