@@ -249,8 +249,8 @@ initial tiles for portraits. Generate the real art and drop it at the same paths
 ## From the January polish (2027-01-01)
 
 - [ ] Listen to the sounds (`tools/` makes them; only spectrograms were looked at) and set their levels by ear
-- [ ] A phone shows no keyboard for typed orders; the suggestion buttons and Talk work there. An `<input>` over the canvas would do it
 - [ ] Browser speech was tested with a fake recogniser only: try Chrome, Edge and Safari with a microphone
 - [ ] Frame rate on a real laptop: this was built on a machine without a graphics card (processor time per picture is in `site/README.md`)
-- [ ] Skirmish as another animal than the cats: houses, workers and the typed orders already follow the worker's side (`input/orders.rs`, `build_keys`), the picker does not ask yet
 - [ ] Most units hop instead of walking: the 69 sheets above
+- [ ] Abilities without an effect have no button yet (`cc_client/src/tricks.rs` has a line for each that works): Hairball, Fruit Drop, Misinformation, Tagged, Dead Drop, Shadow Network, Booby Trap, Tunnel Network, Override, Le Chat Uplink, Swarm Tremor Sense, Whisker Weave, Rally the Swarm, Panoptic Gaze, Sonic Barrage (needs a target)
+- [ ] An army that marches far arrives in a file, the quick ones first: let those of one order keep together

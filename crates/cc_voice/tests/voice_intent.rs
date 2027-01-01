@@ -1544,3 +1544,25 @@ fn who_carries_something_for_the_story_goes_its_own_way() {
     let orders = drain_commands(&mut world);
     assert_eq!(orders[0].unit_ids(), Some(&vec![id(bandit)]), "{orders:?}");
 }
+
+/// Regression: "everybody attack the badger base" marched the player's raccoons into their own.
+#[test]
+fn the_base_of_an_enemy_by_its_animal_is_not_mine() {
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(48, 48));
+    spawn_owned_unit(&mut world, GridPos::new(10, 10), 0, UnitKind::Bandit);
+    spawn_building(&mut world, GridPos::new(5, 5), 0, BuildingKind::TheDumpster);
+    spawn_building(&mut world, GridPos::new(40, 40), 1, BuildingKind::TheSett);
+    let mut aims = |text: &str| {
+        world.resource_mut::<Messages<VoiceCommandEvent>>().write(VoiceCommandEvent::typed(text));
+        tick(&mut world, &mut schedule);
+        drain_commands(&mut world)
+    };
+    for text in ["everybody attack the badger base together", "attack the badgers base"] {
+        let orders = aims(text);
+        // And they fight their way in: aimed at the house itself, they ran past
+        // everybody who defended it and fell in a file.
+        assert!(matches!(orders[0], GameCommand::AttackMove { target, .. } if target.x > 30), "{text}: {orders:?}");
+    }
+    let orders = aims("raccoons back to the raccoon base");
+    assert!(matches!(orders[0], GameCommand::Move { target, .. } if target.x < 15), "{orders:?}");
+}

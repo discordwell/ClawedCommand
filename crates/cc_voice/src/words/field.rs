@@ -162,6 +162,8 @@ pub struct House {
 pub struct Deposit {
     pub id: EntityId,
     pub what: ResourceType,
+    /// Food from a bush, and not from a pond.
+    pub berries: bool,
     pub at: GridPos,
 }
 

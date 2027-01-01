@@ -18,8 +18,11 @@ use super::duties::{Duty, Gate, Job, Quarry};
 use super::field::{Field, Purse, Side, Unit, Walk, center, dist, dist2};
 use super::lexicon::{FACTIONS, Goods, PlaceWord, Quality, Stand, buildings_of};
 use super::places::{Place, PlaceKind};
-use super::read::{Act, Clause, Count, Head, House, Part, Prey, Spot, Target, When, Who, words_of_name};
+use super::read::{Act, Clause, Count, Head, House, Part, Prey, Spot, Target, UpTo, When, Who, words_of_name};
 use crate::intent::{UpgradeCategory, resolve_upgrade, unit_name_matches, unit_word};
+
+/// How far off a scout stands from what it looks at, in tiles.
+const EYES: f32 = 7.0;
 
 /// What the last orders were about, for "them" and "it".
 #[derive(Debug, Clone, Default)]
@@ -672,12 +675,20 @@ impl<'a> Hand<'a, '_> {
         let fits = |d: &&super::field::Deposit| match goods {
             Goods::Any => true,
             Goods::Only(what) => d.what == what,
+            // Where there are none, any food will do.
+            Goods::Berries | Goods::Fish => {
+                let wanted = |d: &super::field::Deposit| d.berries == (goods == Goods::Berries);
+                let food = |d: &super::field::Deposit| d.what == ResourceType::Food;
+                food(d) && (wanted(d) || !self.field.deposits.iter().any(|d| food(d) && wanted(d)))
+            }
             Goods::Glitter => false,
         };
         self.field.deposits.iter().filter(fits).min_by_key(|d| dist2(d.at, from)).ok_or_else(|| {
             let what = match goods {
                 Goods::Any => "anything to gather".into(),
                 Goods::Only(what) => goods_word(what).to_string(),
+                Goods::Berries => "berries".into(),
+                Goods::Fish => "fish".into(),
                 Goods::Glitter => "any glitter".into(),
             };
             Cannot::NothingToGather { what }
@@ -844,9 +855,15 @@ impl<'a> Hand<'a, '_> {
             done if kept => done.map(|d| Did { short: None, ..d }),
             Ok(did) => Ok(Did { rest_later: true, ..did }),
             Err(_) => {
-                let deed = if matches!(clause.act, Act::Build { .. }) { Deed::Build } else { Deed::Train };
+                let deed = match clause.act {
+                    Act::Build { .. } => Deed::Build,
+                    Act::Research(_) => Deed::Research,
+                    _ => Deed::Train,
+                };
                 let bare = what.trim_start_matches("a ").trim_start_matches("an ");
-                let whom = if asked > 1 { format!("{} {}", number_word(asked), plural(bare)) } else { article(bare) };
+                let whom = if deed == Deed::Research {
+                    what.clone()
+                } else if asked > 1 { format!("{} {}", number_word(asked), plural(bare)) } else { article(bare) };
                 Ok(Did { whom: Some(whom), until: Some(until), ..Did::new(deed, Named::default()) })
             }
         }
@@ -901,15 +918,25 @@ impl<'a> Hand<'a, '_> {
         let who = clause.who.as_ref();
         match &clause.act {
             Act::Gather(goods, near) => return self.gather(who, *goods, near.as_ref()),
+            // "Put three workers on the berries"
+            Act::Go(Some(Spot::Goods(goods)))
+                if *goods != Goods::Glitter
+                    && self.crowd(who, None).is_ok_and(|all| all.iter().all(|u| u.is_worker())) =>
+            {
+                return self.gather(who, *goods, None);
+            }
             Act::Build { house, count, near } => {
                 let done = self.build(*house, *count, near.as_ref());
                 return self.or_when_we_can(clause, done);
             }
-            Act::Train { kind, scout, count } => {
-                let done = self.train(*kind, *scout, *count, clause.always);
+            Act::Train { kind, scout, count, up_to } => {
+                let done = self.train(*kind, *scout, *count, clause.always, *up_to);
                 return self.or_when_we_can(clause, done);
             }
-            Act::Research(category) => return self.research(*category),
+            Act::Research(category) => {
+                let done = self.research(*category);
+                return self.or_when_we_can(clause, done);
+            }
             Act::CancelTraining => return self.cancel_training(),
             Act::Mend(_) => return Err(Cannot::NoMason),
             Act::Deselect => {
@@ -1174,6 +1201,8 @@ impl<'a> Hand<'a, '_> {
                 let theirs = self.field.houses.iter().filter(|h| !h.mine).filter(near);
                 let house = theirs.min_by_key(|h| dist2(h.at, place.at));
                 match house {
+                    // Aimed at the main house alone, they would run past all who defend it.
+                    Some(house) if house.kind.is_hq() => self.order(&ids, fight_to(walk.nearest_to(house.at))),
                     Some(house) => self.order(&ids, GameCommand::Attack { unit_ids: ids.clone(), target: house.id }),
                     None => self.order(&ids, fight_to(place.at)),
                 }
@@ -1250,7 +1279,18 @@ impl<'a> Hand<'a, '_> {
                         Where { at: walk.nearest_to(at), name: side.word().into(), wet: false }
                     }
                 };
-                self.order(&ids, go(place.at));
+                // Eyes stop where they see it, and not among them.
+                let ahead = |u: &&Unit| dist(u.at, place.at) < 6.0;
+                let away = dist(from, place.at);
+                let theirs = self.field.houses.iter().any(|h| !h.mine && dist(h.at, place.at) < 6.0);
+                let short = if (theirs || self.field.foes.iter().any(|u| ahead(&u))) && away > EYES {
+                    let t = (away - EYES) / away;
+                    let on = |a: i32, b: i32| a + ((b - a) as f32 * t) as i32;
+                    walk.nearest_to(GridPos::new(on(from.x, place.at.x), on(from.y, place.at.y)))
+                } else {
+                    place.at
+                };
+                self.order(&ids, go(short));
                 Ok(Did { place: Some(place), ..done(Deed::Scout) })
             }
             Act::Flank(side) => {
@@ -1463,7 +1503,12 @@ impl<'a> Hand<'a, '_> {
         let who = self.name(&workers);
         let ids = who.ids.clone();
         self.order(&ids, GameCommand::GatherResource { unit_ids: ids.clone(), deposit: deposit.id });
-        Ok(Did { whom: Some(goods_word(deposit.what).into()), ..Did::new(Deed::Gather, who) })
+        let what = match (goods, deposit.berries) {
+            (Goods::Berries, true) => "berries",
+            (Goods::Fish, false) => "fish",
+            _ => goods_word(deposit.what),
+        };
+        Ok(Did { whom: Some(what.into()), ..Did::new(Deed::Gather, who) })
     }
 
     /// The bags that lie together, one after the other: magpies only, the
@@ -1590,7 +1635,14 @@ impl<'a> Hand<'a, '_> {
         })
     }
 
-    fn train(&mut self, kind: Option<UnitKind>, scout: bool, count: usize, always: bool) -> Result<Did, Cannot> {
+    fn train(
+        &mut self,
+        kind: Option<UnitKind>,
+        scout: bool,
+        count: usize,
+        always: bool,
+        up_to: Option<UpTo>,
+    ) -> Result<Did, Cannot> {
         let field = self.field;
         let makers = || field.houses.iter().filter(|h| h.mine && h.ready);
         let allowed = |k: UnitKind| field.trainable.as_ref().is_none_or(|t| t.contains(&k));
@@ -1672,8 +1724,9 @@ impl<'a> Hand<'a, '_> {
             made += 1;
         }
         if always {
-            self.out.duties.push(Duty { who: Vec::new(), job: Job::KeepTraining(kind) });
-            return Ok(Did { whom: Some(plural(word)), ..Did::new(Deed::KeepTraining, Named::default()) });
+            self.out.duties.push(Duty { who: Vec::new(), job: Job::KeepTraining { kind, up_to } });
+            let until = up_to.map(|u| format!("until we have {}", number_word(u.count)));
+            return Ok(Did { whom: Some(plural(word)), until, ..Did::new(Deed::KeepTraining, Named::default()) });
         }
         if made == 0 {
             return Err(Cannot::Lacks { what: article(word), lack: lack.unwrap_or(Lack::Workers) });

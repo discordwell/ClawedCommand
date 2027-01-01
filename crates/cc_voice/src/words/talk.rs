@@ -1,5 +1,7 @@
 //! What people say that is no order: questions, and plain talk.
 
+use cc_core::components::UnitKind;
+
 use super::lexicon::split;
 use super::read::{Spot, Target, Who};
 
@@ -31,6 +33,8 @@ pub struct About {
     pub who: Option<Who>,
     pub target: Option<Target>,
     pub spot: Option<Spot>,
+    /// Every kind that is named, for "a hisser or a chonk?".
+    pub kinds: Vec<UnitKind>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,7 +104,7 @@ const QUESTIONS: &[(Topic, &[&str])] = &[
     ]),
     (Topic::WhatDoing, &["what are you doing", "what are they doing", "what are you up to", "what is everyone doing", "what are my orders", "current orders", "what orders do"]),
     (Topic::WhoAreYou, &["who are you", "what are you", "whats your name", "what is your name", "are you an ai", "are you real", "are you alive", "are you human", "are you a robot", "are you le chat", "are you a bot", "are you chatgpt", "are you claude", "is this ai", "is anyone there", "is anybody there"]),
-    (Topic::WhatIs, &["what is", "whats", "what are", "who is", "whos", "what does", "tell me about", "what do", "explain", "describe"]),
+    (Topic::WhatIs, &["what is", "whats", "what are", "who is", "whos", "what does", "tell me about", "what do", "explain", "describe", "difference between", "whats better", "which is better", "compare"]),
 ];
 
 /// The word that asks for help when it is the whole sentence.

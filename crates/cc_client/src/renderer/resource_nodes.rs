@@ -32,6 +32,15 @@ impl ResourceNodeSprites {
     }
 }
 
+/// A pond without fish is a shadow of itself.
+pub fn fade_empty_deposits(mut deposits: Query<(&ResourceDeposit, &mut Sprite), Changed<ResourceDeposit>>) {
+    for (deposit, mut sprite) in &mut deposits {
+        if deposit.remaining == 0 {
+            sprite.color = Color::srgba(0.45, 0.45, 0.5, 0.45);
+        }
+    }
+}
+
 /// Give the deposits a mission lays out their picture. Those of a generated map
 /// come with one.
 pub fn draw_deposits(

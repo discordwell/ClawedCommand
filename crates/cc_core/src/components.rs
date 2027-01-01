@@ -755,6 +755,11 @@ pub struct ResourceDeposit {
     pub remaining: u32,
 }
 
+/// Marker: this food grows on a bush and does not swim in a pond.
+#[derive(Debug, Clone, Copy)]
+#[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]
+pub struct Berries;
+
 /// Marker: this entity is a building.
 #[derive(Debug, Clone, Copy)]
 #[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]

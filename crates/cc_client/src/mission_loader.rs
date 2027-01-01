@@ -263,7 +263,7 @@ pub fn start_mission(world: &mut World, mission: MissionDefinition, entry: Missi
     // places its own).
     if let Some(def) = generated
         && let Err(e) =
-            world.run_system_once_with(crate::setup::spawn_deposits, def)
+            world.run_system_once_with(crate::setup::spawn_deposits, (def, false))
     {
         warn!("Resource deposits failed: {e}");
     }
@@ -332,7 +332,8 @@ pub fn start_skirmish(world: &mut World) {
         .find(|sp| sp.player != crate::LOCAL_PLAYER)
         .map(|sp| (sp.player, GridPos::new(sp.pos.0, sp.pos.1)));
     let spawn_points = def.spawn_points.clone();
-    if let Err(e) = world.run_system_once_with(crate::setup::spawn_deposits, def) {
+    let scrap = world.resource::<crate::skirmish::SkirmishSetup>().mine == cc_core::components::Faction::Llama;
+    if let Err(e) = world.run_system_once_with(crate::setup::spawn_deposits, (def, scrap)) {
         warn!("Resource deposits failed: {e}");
     }
     if let Err(e) = world.run_system_once_with(crate::skirmish::spawn_bases, spawn_points) {

@@ -22,6 +22,7 @@ use cc_voice::words::act::faction_of;
 
 use super::InputMode;
 use crate::LOCAL_PLAYER;
+use crate::tricks::{what_it_brings, what_it_does};
 use crate::who::Who;
 
 /// What a button or its key does.
@@ -56,6 +57,8 @@ pub struct Order {
     pub label: String,
     /// Price, time left, or what is missing.
     pub note: String,
+    /// What it does, for who rests on its button.
+    pub about: &'static str,
     pub ready: Ready,
     pub does: Does,
 }
@@ -67,6 +70,7 @@ impl Order {
             shift: false,
             label: label.into(),
             note: String::new(),
+            about: "",
             ready: Ready::Yes,
             does,
         }
@@ -241,12 +245,12 @@ pub fn update_order_card(
         }
         for (i, slot) in slots.iter().flat_map(|s| s.slots.iter().enumerate()) {
             let ability = ability_def(slot.id);
-            if ability.activation == AbilityActivation::Passive {
+            let Some(about) = what_it_does(slot.id) else {
                 continue;
-            }
+            };
             let label = spaced(&format!("{:?}", slot.id));
             let does = Does::Ability(first.kind, i as u8);
-            let mut order = Order::new(ABILITY_KEYS[i], label, does);
+            let mut order = Order { about, ..Order::new(ABILITY_KEYS[i], label, does) };
             let gpu = purse.map_or(0, |p| p.gpu_cores);
             if ability.activation == AbilityActivation::Toggle && slot.active {
                 order.ready = Ready::On;
@@ -299,6 +303,7 @@ fn building_orders(
             };
             let label = Who::Kind(*kind).name();
             let mut order = Order::new(key, label, Does::Train(entity, *kind)).priced(price, purse, side);
+            order.about = Who::Kind(*kind).good_at();
             let needs = match kind {
                 UnitKind::Catnapper => Some((UpgradeType::SiegeTraining, "needs siege training")),
                 UnitKind::MechCommander => {
@@ -332,6 +337,7 @@ fn building_orders(
             let price = Price { food: stats.food_cost, gpu: stats.gpu_cost, supply: 0 };
             let mut order =
                 Order::new(key, label, Does::Research(entity, upgrade)).priced(price, purse, side);
+            order.about = what_it_brings(upgrade);
             if busy {
                 order.note = "queued after this one".into();
             }

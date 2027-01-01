@@ -29,6 +29,7 @@ pub mod renderer;
 pub mod setup;
 pub mod showcase;
 pub mod skirmish;
+pub mod tricks;
 pub mod ui;
 pub mod voice_demo;
 pub mod voice_scenes;

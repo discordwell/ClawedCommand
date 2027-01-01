@@ -9,6 +9,7 @@
 
 use std::collections::VecDeque;
 
+use cc_core::components::UnitKind;
 use cc_core::unit_stats::base_stats;
 
 use super::act::{
@@ -261,6 +262,11 @@ const KEEP_TRAINING: Lines = &[
     (If::Any, "An endless stream of {whom}. My dream. Say \"stop training\" to wake me."),
 ];
 
+const KEEP_TRAINING_UP_TO: Lines = &[
+    (If::Any, "{Whom}, one after the other, {until}. I'm counting. On paws."),
+    (If::Any, "{Whom} {until}. I love it when it's a number."),
+];
+
 const RESEARCH: Lines = &[
     (If::Any, "Science! {Whom}. I'll take the credit."),
     (If::Any, "{Whom}, being invented right now. Nobody touch the lab."),
@@ -339,6 +345,7 @@ fn lines(did: &Did) -> Lines {
         Deed::Gather => GATHER,
         Deed::Build => BUILD,
         Deed::Train => TRAIN,
+        Deed::KeepTraining if did.until.is_some() => KEEP_TRAINING_UP_TO,
         Deed::KeepTraining => KEEP_TRAINING,
         Deed::Research => RESEARCH,
         Deed::Ability => ABILITY,
@@ -618,7 +625,7 @@ fn plain(did: &Did) -> String {
         Deed::Build if who.is_empty() => format!("building {whom}"),
         Deed::Build => format!("{who}build{s} {whom}"),
         Deed::Train => format!("training {whom}"),
-        Deed::KeepTraining => format!("training {whom} without end"),
+        Deed::KeepTraining => format!("training {whom} {}", did.until.as_deref().unwrap_or("without end")),
         Deed::Research => format!("researching {whom}"),
         Deed::Ability => format!("{who}use{s} {whom}"),
         Deed::Select => format!("{who}selected"),
@@ -656,7 +663,7 @@ pub fn to_orders(outcome: &Outcome, reading: &Reading, field: &Field, wit: &mut 
             };
             return Answer::new(false, text);
         }
-        [one] if one.until.is_some() && one.deed != Deed::PullBackHurt => {
+        [one] if one.until.is_some() && waits(one) => {
             let line = wit.choose(&LATER.iter().map(|l| l.1).collect::<Vec<_>>(), 0);
             fill(line, one)
         }
@@ -675,7 +682,7 @@ pub fn to_orders(outcome: &Outcome, reading: &Reading, field: &Field, wit: &mut 
                         let bare = Did { who: if same { Named { name: String::new(), ..d.who.clone() } } else { d.who.clone() }, ..(*d).clone() };
                         format!("then {}", plain(&bare))
                     }
-                    Some(until) if d.deed != Deed::PullBackHurt => format!("{until}, {}", plain(d)),
+                    Some(until) if waits(d) => format!("{until}, {}", plain(d)),
                     Some(_) => plain(d),
                     None if d.deed == Deed::PullBackHurt => "the hurt go home".into(),
                     None => plain(d),
@@ -1026,6 +1033,28 @@ fn how_are(about: &About, field: &Field) -> String {
     format!("{} of us, {state}, {fight}. I'm calling it good.", capital(&number_word(all.len())))
 }
 
+/// Whether its "until" is what the order waits for, and not how long it lasts.
+fn waits(did: &Did) -> bool {
+    !matches!(did.deed, Deed::PullBackHurt | Deed::KeepTraining)
+}
+
+/// One line on a kind of unit.
+fn good_at(kind: UnitKind) -> String {
+    let stats = base_stats(kind);
+    let ranged = stats.range > cc_core::math::Fixed::from_num(1.5);
+    let tough = stats.health >= cc_core::math::Fixed::from_num(200);
+    let fast = stats.speed >= cc_core::math::Fixed::from_num(0.15);
+    let good = match (kind.is_worker(), ranged, tough, fast) {
+        (true, ..) => "carries things and builds things. Keep it away from teeth",
+        (_, true, true, _) => "big, and it shoots. Be nice to it",
+        (_, true, false, _) => "fights from afar. Keep something fat in front of it",
+        (_, _, true, _) => "big, slow and proud. Goes in front",
+        (_, _, _, true) => "fast and annoying. Goes around",
+        _ => "fights up close and doesn't ask why",
+    };
+    format!("A {}: {good}.", unit_word(kind))
+}
+
 fn what_is(about: &About, field: &Field, wit: &mut Wit) -> String {
     let kind = about.target.as_ref().and_then(|t: &Target| match t.prey {
         Prey::Kind(kind) => Some(kind),
@@ -1039,20 +1068,12 @@ fn what_is(about: &About, field: &Field, wit: &mut Wit) -> String {
             hero => format!("{}. One of the big names. Don't lose them.", hero_name(*hero)),
         };
     }
+    if about.kinds.len() > 1 {
+        let all: Vec<String> = about.kinds.iter().map(|k| good_at(*k)).collect();
+        return all.join(" ");
+    }
     if let Some(kind) = kind {
-        let stats = base_stats(kind);
-        let ranged = stats.range > cc_core::math::Fixed::from_num(1.5);
-        let tough = stats.health >= cc_core::math::Fixed::from_num(200);
-        let fast = stats.speed >= cc_core::math::Fixed::from_num(0.15);
-        let good = match (kind.is_worker(), ranged, tough, fast) {
-            (true, ..) => "carries things and builds things. Keep it away from teeth",
-            (_, true, true, _) => "big, and it shoots. Be nice to it",
-            (_, true, false, _) => "fights from afar. Keep something fat in front of it",
-            (_, _, true, _) => "big, slow and proud. Goes in front",
-            (_, _, _, true) => "fast and annoying. Goes around",
-            _ => "fights up close and doesn't ask why",
-        };
-        return format!("A {}: {good}.", unit_word(kind));
+        return good_at(kind);
     }
     if let Some(what) = about.target.as_ref().filter(|t| matches!(t.prey, Prey::Any | Prey::Leader)) {
         let _ = what;

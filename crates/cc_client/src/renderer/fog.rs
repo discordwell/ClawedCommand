@@ -10,7 +10,7 @@ use bevy::render::render_resource::{AsBindGroup, Extent3d, TextureDimension, Tex
 use bevy::shader::ShaderRef;
 use bevy::sprite_render::{AlphaMode2d, Material2d, Material2dPlugin};
 
-use cc_core::components::{Backdrop, Building, GridCell, Owner, Position, UnitType};
+use cc_core::components::{Backdrop, Building, GridCell, Owner, Position, UnitType, VisibleThroughFog};
 use cc_core::coords::{GridPos, TILE_HALF_HEIGHT, TILE_HALF_WIDTH};
 use cc_core::mission::FocusTarget;
 use cc_sim::campaign::instincts::Lookout;
@@ -327,11 +327,11 @@ fn draw_fog(
 fn hide_enemies_in_fog(
     fog: Res<FogOfWar>,
     mut things: Query<
-        (&Position, Ref<Owner>, Has<Building>, Has<Lookout>, Has<Backdrop>, &mut Visibility),
+        (&Position, Ref<Owner>, Has<Building>, Has<Lookout>, Has<Backdrop>, Has<VisibleThroughFog>, &mut Visibility),
         Or<(With<UnitType>, With<Building>)>,
     >,
 ) {
-    for (at, owner, building, looks_out, backdrop, mut visibility) in things.iter_mut() {
+    for (at, owner, building, looks_out, backdrop, heard, mut visibility) in things.iter_mut() {
         if owner.player_id == LOCAL_PLAYER {
             // Who comes over to the player out of the dark is seen from then on.
             if owner.is_changed() {
@@ -341,8 +341,8 @@ fn hide_enemies_in_fog(
         }
         let tile = tile_at(at.world);
         // A watcher is shown with the ring it watches, and who is only there to
-        // be seen wherever one has been.
-        let seen = looks_out || if building || backdrop { fog.known(tile) } else { fog.in_sight(tile) };
+        // be seen wherever one has been. Whom a bat or a shrew has heard is shown too.
+        let seen = looks_out || heard || if building || backdrop { fog.known(tile) } else { fog.in_sight(tile) };
         visibility.set_if_neq(if seen { Visibility::Inherited } else { Visibility::Hidden });
     }
 }

@@ -378,7 +378,7 @@ type SelectedBuilding<'a> = (
 pub struct ShownKinds(Vec<Vec<Entity>>);
 
 pub fn update_unit_panel(
-    (fit, card): (Res<Fit>, Res<OrderCard>),
+    (fit, card, under_the_mouse): (Res<Fit>, Res<OrderCard>, Query<(&OrderButton, &Interaction)>),
     units: Query<SelectedUnit, With<Selected>>,
     buildings: Query<SelectedBuilding, With<Selected>>,
     building_sprites: Option<Res<BuildingSprites>>,
@@ -449,10 +449,16 @@ pub fn update_unit_panel(
             _ => {}
         }
     }
-    let Some(facts) = facts else {
+    let Some(mut facts) = facts else {
         shown.0.clear();
         return;
     };
+    // While the mouse rests on a button, the line says what that does.
+    let button = under_the_mouse.iter().find(|(_, i)| **i != Interaction::None);
+    let order = button.and_then(|(b, _)| card.0.get(b.0)).filter(|o| !o.about.is_empty());
+    if let Some(order) = order {
+        facts.about = order.about.into();
+    }
     let mixed = facts.kinds.iter().map(|(_, _, who)| who.len()).sum::<usize>() > 1;
     // One row has room for the health of all of them, or for what goes on.
     let (health, kinds, about) = match *fit {

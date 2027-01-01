@@ -67,7 +67,7 @@ fn order(parsed: &ParsedVoiceCommand) -> Option<Clause> {
         AgentAction::Stop => Act::Stop,
         AgentAction::Rally => Act::Rally(side.map(|s| Spot::Side(s, false))),
         AgentAction::Build => Act::Build { house: House::Role(parsed.building?), count: 1, near: None },
-        AgentAction::Train => Act::Train { kind: parsed.unit_filter, scout: false, count: 1 },
+        AgentAction::Train => Act::Train { kind: parsed.unit_filter, scout: false, count: 1, up_to: None },
         AgentAction::UseAbility => Act::Ability { id: parsed.ability?, at: None },
         AgentAction::Gather => Act::Gather(Goods::Any, None),
         AgentAction::Cancel => Act::CancelTraining,
