@@ -332,7 +332,7 @@ fn paint_ground(picture: &mut [u8], ground: &[(u32, [u8; 3])], fog: &FogOfWar, m
         .map(|i| match (!fog.enabled || fog.visible[i], fog.explored[i]) {
             (true, _) => 256,
             (_, true) => 170,
-            _ => 84,
+            _ => 104,
         })
         .collect();
     let changed: Vec<Option<[u8; 3]>> = map
@@ -399,21 +399,21 @@ pub fn update_minimap(
     let mut canvas = Canvas { data, size: Vec2::new(w as f32, h as f32) };
     let colour = |owner: &Owner| if owner.player_id == LOCAL_PLAYER { MINE } else { THEIRS };
     for at in deposits.iter().filter(|at| fog.known(tile_at(at.world))) {
-        canvas.square(to_minimap(minimap.map, at.world), 2.0, DEPOSIT);
+        canvas.square(to_minimap(minimap.map, at.world), 2.5, DEPOSIT);
     }
     for (at, owner) in buildings.iter() {
         if owner.player_id == LOCAL_PLAYER || fog.known(tile_at(at.world)) {
-            canvas.square(to_minimap(minimap.map, at.world), 4.5, colour(owner));
+            canvas.square(to_minimap(minimap.map, at.world), 5.5, colour(owner));
         }
     }
     for mine_now in [false, true] {
         for (at, owner, unproven, proven) in units.iter() {
             let mine = owner.player_id == LOCAL_PLAYER;
             if mine == mine_now && (mine || proven || fog.in_sight(tile_at(at.world))) {
-                canvas.dot(to_minimap(minimap.map, at.world), 3.5, colour(owner));
+                canvas.dot(to_minimap(minimap.map, at.world), 4.5, colour(owner));
             } else if mine == mine_now && unproven {
                 // Said to be there: a hollow mark.
-                canvas.ring(to_minimap(minimap.map, at.world), 2.5, THEIRS);
+                canvas.ring(to_minimap(minimap.map, at.world), 3.5, THEIRS);
             }
         }
     }
