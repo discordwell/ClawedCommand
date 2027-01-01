@@ -12,6 +12,7 @@ use cc_core::coords::WorldPos;
 use cc_core::math::{FIXED_ZERO, Fixed, approx_distance};
 use cc_core::terrain::FactionId;
 
+use crate::campaign::barriers::Bars;
 use crate::campaign::birds::Flies;
 use crate::campaign::instincts::{DugIn, Lookout};
 use crate::campaign::thief::Flighty;
@@ -23,6 +24,8 @@ const ROOM: f32 = 0.8;
 /// kind, in tiles.
 const PUSH: f32 = 0.2;
 const LONGEST_STEP: f32 = 0.06;
+/// Nobody stands about on a house, or under it: so far from its middle, in tiles.
+const HOUSE_ROOM: f32 = 1.7;
 /// Less than this is not worth a step.
 const LEAST_STEP: f32 = 0.008;
 
@@ -68,7 +71,7 @@ pub fn elbow_room_system(
             Without<UnderWater>,
         ),
     >,
-    houses: Query<&Position, (With<Building>, Without<UnitType>)>,
+    houses: Query<(&Position, Has<Bars>), (With<Building>, Without<UnitType>, Without<Dead>)>,
 ) {
     let room = Fixed::from_num(ROOM);
     let mut bodies: Vec<Body> = units
@@ -111,13 +114,35 @@ pub fn elbow_room_system(
         }
     }
 
+    let least_length = Fixed::from_num(0.1);
+    // Out of the way of the houses, rather to the front, where one is seen.
+    let wide = Fixed::from_num(HOUSE_ROOM);
+    let front = Fixed::from_num(0.25);
+    for (house, _) in houses.iter().filter(|(_, bars)| !bars) {
+        for body in bodies.iter_mut().filter(|b| !b.firm && b.goes.is_none() && b.fights.is_none()) {
+            let (dx, dy) = (body.at.x - house.world.x, body.at.y - house.world.y);
+            if dx.abs() >= wide || dy.abs() >= wide {
+                continue;
+            }
+            let apart = approx_distance(dx, dy);
+            if apart >= wide {
+                continue;
+            }
+            let (wx, wy) = (dx + front, dy + front);
+            let length = approx_distance(wx, wy).max(least_length);
+            let step = (wide - apart) * Fixed::from_num(PUSH);
+            body.push.0 += wx * step / length;
+            body.push.1 += wy * step / length;
+        }
+    }
+
     let longest = Fixed::from_num(LONGEST_STEP);
     let least = Fixed::from_num(LEAST_STEP);
     for body in bodies.iter().filter(|b| !b.firm) {
         let (mut x, mut y) = body.push;
         if let Some(foe) = body.fights
             && let Some(foe) =
-                units.get(foe).map(|u| u.1.world).ok().or_else(|| houses.get(foe).map(|p| p.world).ok())
+                units.get(foe).map(|u| u.1.world).ok().or_else(|| houses.get(foe).map(|(p, _)| p.world).ok())
         {
             // Around the enemy, not away from it.
             let (rx, ry) = (body.at.x - foe.x, body.at.y - foe.y);
@@ -162,7 +187,7 @@ pub fn elbow_room_system(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cc_core::components::{MovementSpeed, Path, UnitKind};
+    use cc_core::components::{BuildingKind, MovementSpeed, Path, UnitKind};
     use cc_core::coords::GridPos;
     use cc_core::map::GameMap;
 
@@ -232,6 +257,20 @@ mod tests {
             assert!(world.get::<MoveTarget>(*unit).is_none(), "one of them never arrived");
             let x = world.get::<Position>(*unit).unwrap().world.to_grid().x;
             assert!((13..=15).contains(&x), "one of them stands at {x}");
+        }
+    }
+
+    #[test]
+    fn nobody_stands_about_on_a_house() {
+        let (mut world, mut schedule, units) = crowd(10, GridPos::new(10, 10));
+        let house = Position { world: WorldPos::from_grid(GridPos::new(10, 10)) };
+        let house = world.spawn((house, Building { kind: BuildingKind::CatTree })).id();
+        for _ in 0..200 {
+            schedule.run(&mut world);
+        }
+        for unit in &units {
+            let far = apart(&world, *unit, house);
+            assert!(far > 1.3, "one of them stands {far} tiles from the middle of the house");
         }
     }
 
