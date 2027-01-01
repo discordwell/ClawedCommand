@@ -347,8 +347,16 @@ fn run_the_base(app: &mut App, mine: Vec<Unit>, log: bool, tick: u64) -> Vec<Uni
             _ => {}
         }
     }
-    // Somebody is at the door.
-    let foes = units(app, false);
+    // Somebody is at the door. Whom the goal line points at comes first.
+    let mut foes = units(app, false);
+    if let Some(GuideMark::Wave(wave)) = step.and_then(|s| s.mark()) {
+        let mut members = app.world_mut().query::<&WaveMember>();
+        let meant = |f: &Unit| {
+            members.get(app.world(), Entity::from_bits(f.id.0)).is_ok_and(|m| m.wave_id == wave)
+        };
+        let (meant, others): (Vec<Unit>, Vec<Unit>) = foes.into_iter().partition(meant);
+        foes = if meant.is_empty() { others } else { meant };
+    }
     let here = middle(&fighters);
     let visitor = foes
         .iter()
@@ -674,7 +682,9 @@ fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>, loo
             } else if hint.contains("everybody") {
                 party = None;
             }
-            if hint.starts_with("click kelpie") && !hint.contains("listen") {
+            // Whoever lies there needs everybody.
+            let down = app.world_mut().query_filtered::<(), With<Downed>>().iter(app.world()).next().is_some();
+            if !down && hint.starts_with("click kelpie") && !hint.contains("listen") {
                 let mut heroes = app.world_mut().query::<(Entity, &HeroIdentity)>();
                 let kelpie = heroes.iter(app.world()).find(|(_, h)| h.hero_id == HeroId::Kelpie);
                 let kelpie = kelpie.map(|(e, _)| EntityId::from_entity(e));

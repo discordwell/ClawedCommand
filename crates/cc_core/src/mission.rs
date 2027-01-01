@@ -50,6 +50,8 @@
 //!   houses stand longer, and Grease Monkeys mend those near them. Ask with `Built`, `Has`
 //!   and `Working`. `RememberBase("yards")` at the end of one mission and
 //!   `base: Some("yards")` in the next: the same houses stand there again.
+//!   `raises_for_me: Some(KingRingtail)`: enemies who fall near him get up as
+//!   the player's.
 //! - **Sides**: a `Backdrop` hurts nobody and nobody hurts it, so it also
 //!   stands in for the people of a scene. `ChangeSide` turns a hero or a wave
 //!   over to another player. `captives: true` on the mission: nobody dies, who
@@ -186,6 +188,10 @@ pub struct MissionDefinition {
     /// only one stands.
     #[serde(default)]
     pub base: Option<String>,
+    /// Who falls of the enemies near this hero of the player's gets up again
+    /// on the player's side.
+    #[serde(default)]
+    pub raises_for_me: Option<HeroId>,
 }
 
 /// Something to fetch.
@@ -322,6 +328,7 @@ impl Default for MissionDefinition {
             salvage: 0,
             sturdy: 0,
             base: None,
+            raises_for_me: None,
         }
     }
 }

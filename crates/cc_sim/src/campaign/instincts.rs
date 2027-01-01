@@ -9,7 +9,7 @@ use std::collections::VecDeque;
 use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::{
     AttackMoveTarget, AttackStats, AttackTarget, Backdrop, Building, ChasingTarget, Dead, Downed,
-    Gathering, GroupPace, Health, HeroIdentity, HoldPosition, MoveTarget, MovementSpeed, OutOfReach,
+    Gathering, GroupPace, Health, HeroIdentity, HoldPosition, Look, MoveTarget, MovementSpeed, OutOfReach,
     Owner, Path, PatrolWaypoints, Position, StatModifiers, StationaryTimer, Swims, UnderWater, UnitKind,
     UnitType,
     WaveMember,
@@ -370,13 +370,13 @@ pub fn wave_order_system(
     mut commands: Commands,
     map: Res<MapResource>,
     mut campaign: ResMut<CampaignState>,
-    members: Query<(Entity, &WaveMember, &Position, &Owner, Has<Swims>), Without<Dead>>,
+    members: Query<(Entity, &WaveMember, &Position, &Owner, Has<Swims>, Option<&Look>), Without<Dead>>,
 ) {
     if campaign.wave_orders.is_empty() {
         return;
     }
     for order in std::mem::take(&mut campaign.wave_orders) {
-        for (unit, member, pos, owner, swims) in members.iter() {
+        for (unit, member, pos, owner, swims, look) in members.iter() {
             if member.wave_id == order.wave {
                 commands.entity(unit).remove::<(Hunting, Lookout)>();
                 let from = pos.world.to_grid();
@@ -385,6 +385,12 @@ pub fn wave_order_system(
                 send_as(&mut commands, &map.map, unit, from, order.to, walker, fight);
                 match order.how {
                     Errand::Fight => commands.entity(unit).insert(Hunting),
+                    // Somebody with a name has a part to play later.
+                    Errand::Leave if matches!(look, Some(Look::Hero(_))) => {
+                        let safe = StatModifiers { invulnerable: true, cannot_attack: true, ..default() };
+                        commands.entity(unit).remove::<DugIn>().insert((Leaving, safe));
+                        continue;
+                    }
                     Errand::Leave => commands.entity(unit).insert(Leaving),
                     Errand::Run => continue,
                 };

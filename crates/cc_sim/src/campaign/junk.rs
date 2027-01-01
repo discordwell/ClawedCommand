@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 
 use cc_core::components::{
-    AttackStats, Backdrop, Dead, Health, HeroIdentity, Owner, Position, UnitType, WaveMember,
+    AttackStats, Backdrop, Dead, Downed, Health, HeroIdentity, Owner, Position, UnitType, WaveMember,
 };
 use cc_core::math::{FIXED_ZERO, Fixed};
 use cc_core::mission::TriggerAction;
@@ -86,20 +86,29 @@ pub fn raise_fallen_system(
     mut campaign: ResMut<CampaignState>,
     fallen: Query<(&UnitType, &Position, &Owner, &Health), (Without<Dead>, Without<HeroIdentity>)>,
     members: Query<(&WaveMember, &Position, &Owner, &Health), (Without<Dead>, Without<Backdrop>)>,
+    heroes: Query<(&HeroIdentity, &Position, &Owner, &Health), (Without<Dead>, Without<Downed>)>,
     rewired: Query<(), (With<Rewired>, Without<Dead>)>,
 ) {
     let Some(mission) = campaign.current_mission.clone() else { return };
-    let Some(king) = &mission.raises_fallen else { return };
-    let king = members.iter().find(|(member, _, owner, health)| {
-        member.wave_id == *king && owner.player_id != 0 && health.current > FIXED_ZERO
+    let theirs = mission.raises_fallen.as_ref().and_then(|king| {
+        let king = members.iter().find(|(member, _, owner, health)| {
+            member.wave_id == *king && owner.player_id != 0 && health.current > FIXED_ZERO
+        });
+        king.map(|(_, at, his, _)| (at, his))
     });
-    let Some((_, at, his, _)) = king else { return };
+    let mine = mission.raises_for_me.and_then(|king| {
+        let king = heroes.iter().find(|(hero, _, owner, health)| {
+            hero.hero_id == king && owner.player_id == 0 && health.current > FIXED_ZERO
+        });
+        king.map(|(_, at, his, _)| (at, his))
+    });
+    let Some((at, his)) = mine.or(theirs) else { return };
     let mut free = HANDS.saturating_sub(rewired.iter().count());
     for (kind, pos, owner, health) in fallen.iter() {
         if free == 0 {
             return;
         }
-        if owner.player_id != 0
+        if (owner.player_id == 0) == (his.player_id == 0)
             || health.current > FIXED_ZERO
             || pos.world.distance_squared(at.world) > square(HIS_REACH)
         {
@@ -108,9 +117,12 @@ pub fn raise_fallen_system(
         free -= 1;
         let unit = spawn_unit(&mut commands, kind.kind, pos.world.to_grid(), his.player_id, None, None);
         let patched = health.max * Fixed::from_num(PATCHED_UP);
-        commands
-            .entity(unit)
-            .insert((Rewired, Hunting, Health { current: patched, max: health.max }));
+        let mut unit = commands.entity(unit);
+        unit.insert((Rewired, Health { current: patched, max: health.max }));
+        // The player's get their orders from the player.
+        if his.player_id != 0 {
+            unit.insert(Hunting);
+        }
         *campaign.counters.entry("raised".into()).or_insert(0) += 1;
     }
 }
