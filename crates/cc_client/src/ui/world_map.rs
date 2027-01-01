@@ -50,8 +50,10 @@ pub fn spawn_world_map(mut commands: Commands) {
                 align_items: AlignItems::Center,
                 row_gap: Val::Px(12.0),
                 padding: UiRect::all(Val::Px(16.0)),
+                overflow: Overflow::scroll_y(),
                 ..default()
             },
+            kit::Scrolls,
             BackgroundColor(Color::srgba(0.03, 0.03, 0.06, 0.97)),
             Visibility::Hidden,
             ZIndex(90),
@@ -69,6 +71,7 @@ pub fn spawn_world_map(mut commands: Commands) {
                     column_gap: Val::Px(14.0),
                     row_gap: Val::Px(14.0),
                     flex_grow: 1.0,
+                    flex_shrink: 0.0,
                     ..default()
                 },
             ));
@@ -283,8 +286,13 @@ pub fn update_world_map(
     existing_nodes: Query<Entity, Or<(With<MissionNode>, With<ActColumn>)>>,
     mut progress_q: Query<&mut Text, With<WorldMapProgress>>,
     server: Option<Res<AssetServer>>,
+    fit: Option<Res<kit::Fit>>,
     mut was_shown: Local<bool>,
 ) {
+    // Two beside each other also on a phone held sideways.
+    let low = fit.is_some_and(|f| f.low && !f.narrow);
+    let (wide, high, face_size) =
+        if low { (Val::Percent(49.2), 124.0, 96.0) } else { (Val::Px(553.0), 172.0, 136.0) };
     let show = campaign.phase == CampaignPhase::WorldMap;
 
     for mut vis in root_vis.iter_mut() {
@@ -362,9 +370,9 @@ pub fn update_world_map(
             .spawn((
                 ActColumn,
                 Node {
-                    width: Val::Px(553.0),
+                    width: wide,
                     max_width: Val::Percent(100.0),
-                    min_height: Val::Px(172.0),
+                    min_height: Val::Px(high),
                     column_gap: Val::Px(14.0),
                     padding: UiRect::all(Val::Px(12.0)),
                     border: UiRect::left(Val::Px(3.0)),
@@ -377,7 +385,7 @@ pub fn update_world_map(
             .with_child((
                 kit::WideOnly,
                 face,
-                Node { width: Val::Px(136.0), height: Val::Px(136.0), flex_shrink: 0.0, ..default() },
+                Node { width: Val::Px(face_size), height: Val::Px(face_size), flex_shrink: 0.0, ..default() },
             ))
             .with_children(|card| {
                 card.spawn(Node {

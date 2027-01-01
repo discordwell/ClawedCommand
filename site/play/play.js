@@ -3,6 +3,7 @@
 
 import { touchAsMouse } from './touch.js';
 import './speech.js';
+import { openField } from './typing.js';
 
 import('./sound.js').catch(() => {}); // Without it the game is only silent.
 
@@ -49,7 +50,11 @@ function webgl2() {
 }
 
 let game = null;
-touchAsMouse(canvas);
+touchAsMouse(canvas, {
+  place: (x, y) => window.cc?.cc_place(x, y) ?? 0,
+  grip: (...moved) => window.cc?.cc_grip(...moved),
+  openField,
+});
 
 async function start() {
   if (!webgl2()) {

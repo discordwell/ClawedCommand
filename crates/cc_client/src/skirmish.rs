@@ -23,6 +23,7 @@ use crate::LOCAL_PLAYER;
 use crate::content;
 use crate::mission_loader::{MissionRequest, PendingMissionRequest};
 use crate::ui::goals::{FreeGoal, FreeStep};
+use crate::ui::kit;
 
 /// The skirmish the player picked last; PLAY AGAIN starts it anew.
 #[derive(Resource, Debug, Clone, Copy)]
@@ -115,7 +116,7 @@ impl Plugin for SkirmishPlugin {
             .add_systems(
                 Update,
                 (
-                    update_menu,
+                    (update_menu, squeeze_menu.run_if(resource_exists::<kit::Fit>)),
                     press_menu,
                     update_end_screen,
                     press_end_screen,
@@ -450,6 +451,7 @@ fn what_helps(
     } else {
         "Meet them all together, close to your houses.".into()
     };
+    let help = if kit::by_finger() { kit::finger_words(&help) } else { help };
     match raid.first {
         Some((when, many, mine)) => {
             let time = format!("{}:{:02}", when / 60, when % 60);
@@ -578,121 +580,160 @@ fn spawn_menu(mut commands: Commands, assets: Res<AssetServer>) {
                 height: Val::Percent(100.0),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                row_gap: Val::Px(18.0),
                 padding: UiRect::all(Val::Px(12.0)),
+                overflow: Overflow::scroll_y(),
                 ..default()
             },
+            kit::Scrolls,
             BackgroundColor(Color::srgb(0.035, 0.05, 0.08)),
             bevy::ui::FocusPolicy::Block,
             Visibility::Hidden,
             ZIndex(160),
         ))
-        .with_children(|root| {
-            root.spawn(Node {
-                column_gap: Val::Px(8.0),
+        .with_children(|screen| {
+            // In the middle of the window, and from its top where that is too low.
+            let middle = Node {
+                flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
-                flex_wrap: FlexWrap::Wrap,
-                justify_content: JustifyContent::Center,
+                margin: UiRect::vertical(Val::Auto),
+                flex_shrink: 0.0,
                 ..default()
-            })
-            .with_children(|row| {
-                row.spawn((
-                    label("YOU", 16.0, PALE),
-                    Node { margin: UiRect::right(Val::Px(8.0)), ..default() },
-                ));
-                for (i, army) in ARMIES.iter().enumerate() {
-                    row.spawn((
-                        MenuButton::Be(i),
-                        Button,
-                        Node {
-                            padding: UiRect::all(Val::Px(4.0)),
-                            border: UiRect::bottom(Val::Px(3.0)),
-                            border_radius: BorderRadius::all(Val::Px(6.0)),
-                            ..default()
-                        },
-                        BackgroundColor(PANEL),
-                        BorderColor::all(Color::NONE),
-                    ))
-                    .with_child((
-                        ImageNode::new(assets.load(format!("portraits/{}.png", army.portrait))),
-                        Node { width: Val::Px(54.0), height: Val::Px(54.0), ..default() },
-                    ));
-                }
-            });
-            root.spawn(label("WHO DO YOU FIGHT?", 28.0, PALE));
-            root.spawn(Node {
-                flex_wrap: FlexWrap::Wrap,
-                justify_content: JustifyContent::Center,
-                column_gap: Val::Px(12.0),
-                row_gap: Val::Px(12.0),
-                ..default()
-            })
-            .with_children(|row| {
-                for (i, foe) in ARMIES.iter().enumerate() {
-                    row.spawn((
-                        MenuButton::Fight(i),
-                        Button,
-                        Node {
-                            width: Val::Px(168.0),
-                            flex_direction: FlexDirection::Column,
-                            align_items: AlignItems::Center,
-                            row_gap: Val::Px(8.0),
-                            padding: UiRect::all(Val::Px(12.0)),
-                            border: UiRect::bottom(Val::Px(3.0)),
-                            border_radius: BorderRadius::all(Val::Px(6.0)),
-                            ..default()
-                        },
-                        BackgroundColor(PANEL),
-                        BorderColor::all(Color::NONE),
-                    ))
-                    .with_children(|card| {
-                        card.spawn((
-                            ImageNode::new(assets.load(format!("portraits/{}.png", foe.portrait))),
-                            Node { width: Val::Px(120.0), height: Val::Px(120.0), ..default() },
-                        ));
-                        card.spawn(label(foe.name, 16.0, PALE));
-                        card.spawn((
-                            label(foe.line, 12.0, Color::srgb(0.62, 0.70, 0.76)),
-                            TextLayout::new_with_justify(Justify::Center),
-                        ));
-                    });
-                }
-            });
-            root.spawn(Node { column_gap: Val::Px(10.0), ..default() }).with_children(|row| {
-                for (i, (name, _)) in LEVELS.iter().enumerate() {
-                    row.spawn(small_button(MenuButton::Level(i))).with_child(label(name, 14.0, PALE));
-                }
-            });
-            root.spawn(Node { column_gap: Val::Px(10.0), ..default() }).with_children(|row| {
-                for (i, file) in content::ron_names("skirmish").iter().enumerate() {
-                    if let Ok(map) = read_map(file) {
-                        row.spawn(small_button(MenuButton::Map(i)))
-                            .with_child(label(&map.name, 14.0, PALE));
-                    }
-                }
-            });
-            root.spawn(Node {
-                column_gap: Val::Px(14.0),
-                align_items: AlignItems::Center,
-                margin: UiRect::top(Val::Px(10.0)),
-                ..default()
-            })
-            .with_children(|row| {
-                row.spawn((
-                    MenuButton::Start,
-                    Button,
-                    Node {
-                        padding: UiRect::axes(Val::Px(56.0), Val::Px(13.0)),
-                        border_radius: BorderRadius::all(Val::Px(4.0)),
-                        ..default()
-                    },
-                    BackgroundColor(START),
-                ))
-                .with_child(label("START", 20.0, PALE));
-                row.spawn(small_button(MenuButton::Back)).with_child(label("BACK", 14.0, PALE));
-            });
+            };
+            screen.spawn((Squeezed::Rows, middle)).with_children(|root| spawn_choices(root, &assets));
         });
+}
+
+/// What a phone makes smaller, so that START stands in its window.
+#[derive(Component, Clone, Copy)]
+enum Squeezed {
+    Rows,
+    Picture,
+    Line,
+}
+
+fn squeeze_menu(fit: Res<kit::Fit>, mut parts: Query<(&Squeezed, &mut Node)>) {
+    if !fit.is_changed() {
+        return;
+    }
+    for (part, mut node) in &mut parts {
+        match part {
+            Squeezed::Rows => node.row_gap = Val::Px(if fit.low { 8.0 } else { 18.0 }),
+            Squeezed::Picture => {
+                let size = Val::Px(if fit.small() { 72.0 } else { 120.0 });
+                (node.width, node.height) = (size, size);
+            }
+            Squeezed::Line => node.display = if fit.low { Display::None } else { Display::Flex },
+        }
+    }
+}
+
+fn spawn_choices(root: &mut ChildSpawnerCommands, assets: &AssetServer) {
+    root.spawn(Node {
+        column_gap: Val::Px(8.0),
+        align_items: AlignItems::Center,
+        flex_wrap: FlexWrap::Wrap,
+        justify_content: JustifyContent::Center,
+        ..default()
+    })
+    .with_children(|row| {
+        row.spawn((
+            label("YOU", 16.0, PALE),
+            Node { margin: UiRect::right(Val::Px(8.0)), ..default() },
+        ));
+        for (i, army) in ARMIES.iter().enumerate() {
+            row.spawn((
+                MenuButton::Be(i),
+                Button,
+                Node {
+                    padding: UiRect::all(Val::Px(4.0)),
+                    border: UiRect::bottom(Val::Px(3.0)),
+                    border_radius: BorderRadius::all(Val::Px(6.0)),
+                    ..default()
+                },
+                BackgroundColor(PANEL),
+                BorderColor::all(Color::NONE),
+            ))
+            .with_child((
+                ImageNode::new(assets.load(format!("portraits/{}.png", army.portrait))),
+                Node { width: Val::Px(54.0), height: Val::Px(54.0), ..default() },
+            ));
+        }
+    });
+    root.spawn((kit::Letters(28.0, 20.0), label("WHO DO YOU FIGHT?", 28.0, PALE)));
+    root.spawn(Node {
+        flex_wrap: FlexWrap::Wrap,
+        justify_content: JustifyContent::Center,
+        column_gap: Val::Px(12.0),
+        row_gap: Val::Px(12.0),
+        ..default()
+    })
+    .with_children(|row| {
+        for (i, foe) in ARMIES.iter().enumerate() {
+            row.spawn((
+                MenuButton::Fight(i),
+                Button,
+                Node {
+                    width: Val::Px(168.0),
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    row_gap: Val::Px(8.0),
+                    padding: UiRect::all(Val::Px(12.0)),
+                    border: UiRect::bottom(Val::Px(3.0)),
+                    border_radius: BorderRadius::all(Val::Px(6.0)),
+                    ..default()
+                },
+                BackgroundColor(PANEL),
+                BorderColor::all(Color::NONE),
+            ))
+            .with_children(|card| {
+                card.spawn((
+                    ImageNode::new(assets.load(format!("portraits/{}.png", foe.portrait))),
+                    Squeezed::Picture,
+                    Node::default(),
+                ));
+                card.spawn(label(foe.name, 16.0, PALE));
+                card.spawn((
+                    Squeezed::Line,
+                    Node::default(),
+                    label(foe.line, 12.0, Color::srgb(0.62, 0.70, 0.76)),
+                    TextLayout::new_with_justify(Justify::Center),
+                ));
+            });
+        }
+    });
+    root.spawn(Node { column_gap: Val::Px(10.0), ..default() }).with_children(|row| {
+        for (i, (name, _)) in LEVELS.iter().enumerate() {
+            row.spawn(small_button(MenuButton::Level(i))).with_child(label(name, 14.0, PALE));
+        }
+    });
+    root.spawn(Node { column_gap: Val::Px(10.0), ..default() }).with_children(|row| {
+        for (i, file) in content::ron_names("skirmish").iter().enumerate() {
+            if let Ok(map) = read_map(file) {
+                row.spawn(small_button(MenuButton::Map(i)))
+                    .with_child(label(&map.name, 14.0, PALE));
+            }
+        }
+    });
+    root.spawn(Node {
+        column_gap: Val::Px(14.0),
+        align_items: AlignItems::Center,
+        margin: UiRect::top(Val::Px(10.0)),
+        ..default()
+    })
+    .with_children(|row| {
+        row.spawn((
+            MenuButton::Start,
+            Button,
+            Node {
+                padding: UiRect::axes(Val::Px(56.0), Val::Px(13.0)),
+                border_radius: BorderRadius::all(Val::Px(4.0)),
+                ..default()
+            },
+            BackgroundColor(START),
+        ))
+        .with_child(label("START", 20.0, PALE));
+        row.spawn(small_button(MenuButton::Back)).with_child(label("BACK", 14.0, PALE));
+    });
 }
 
 fn small_button(button: MenuButton) -> impl Bundle {

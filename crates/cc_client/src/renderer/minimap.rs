@@ -17,6 +17,7 @@ use cc_core::coords::{
 use cc_core::map::GameMap;
 use cc_core::terrain::{FLAG_LAVA, FLAG_TOXIC, FLAG_WATER_CONVERTED, TerrainType};
 use cc_sim::campaign::contacts::{Proven, Unproven};
+use cc_sim::campaign::state::CampaignState;
 use cc_sim::resources::{CommandQueue, MapResource};
 
 use super::fog::FogOfWar;
@@ -27,14 +28,17 @@ use super::ground::relief::tile_at;
 use super::voice_ping::VoicePing;
 use crate::LOCAL_PLAYER;
 use crate::input::InputMode;
+use crate::ui::kit::Fit;
 
 /// Distance from the lower left corner of the window, in logical pixels.
 const MARGIN: f32 = 10.0;
 /// Size on the screen. A map of any shape seen at the camera's angle is twice as
 /// wide as high.
 const SIZE: Vec2 = Vec2::new(216.0, 108.0);
+/// The same on a phone.
+const SIZE_SMALL: Vec2 = Vec2::new(152.0, 76.0);
 /// Space between the map and the edge of its panel.
-const PADDING: f32 = 5.0;
+pub const PADDING: f32 = 5.0;
 /// Pixels of the picture per logical pixel.
 const SHARPNESS: f32 = 2.0;
 /// Seconds between two pictures.
@@ -48,7 +52,7 @@ const MINE: [u8; 3] = [98, 196, 255];
 const THEIRS: [u8; 3] = [255, 92, 80];
 const BYSTANDER: [u8; 3] = [220, 214, 190];
 const DEPOSIT: [u8; 3] = [240, 208, 96];
-const ALARM: [u8; 3] = [255, 70, 60];
+pub const ALARM: [u8; 3] = [255, 70, 60];
 const VOICE: [u8; 3] = [255, 217, 77];
 const OUTLINE: [u8; 3] = [16, 20, 28];
 
@@ -123,6 +127,11 @@ fn to_screen(map: Vec2, at: Vec2) -> Vec2 {
         (at.x * tiles - map.y) * TILE_HALF_WIDTH,
         (at.y * tiles - 1.0) * TILE_HALF_HEIGHT,
     )
+}
+
+/// Its size in this window.
+pub fn drawn_size(fit: Fit) -> Vec2 {
+    if fit.small() { SIZE_SMALL } else { SIZE }
 }
 
 fn picture_size() -> (u32, u32) {
@@ -233,6 +242,7 @@ fn is_hidden(node: &Query<&Visibility, With<MinimapNode>>) -> bool {
 /// Keep the frame on what the camera sees.
 pub fn move_minimap_frame(
     minimap: Option<Res<Minimap>>,
+    fit: Res<Fit>,
     camera: Single<(Ref<Transform>, Ref<Projection>), With<Camera2d>>,
     mut frame: Query<(&mut Node, Ref<MinimapFrame>)>,
 ) {
@@ -240,7 +250,7 @@ pub fn move_minimap_frame(
         return;
     };
     let (transform, projection) = &*camera;
-    if !(transform.is_changed() || projection.is_changed() || frame.is_added()) {
+    if !(transform.is_changed() || projection.is_changed() || frame.is_added() || fit.is_changed()) {
         return;
     }
     let Projection::Orthographic(view) = &**projection else {
@@ -249,8 +259,9 @@ pub fn move_minimap_frame(
     // `area` already holds the zoom.
     let half = view.area.half_size();
     let middle = Vec2::new(transform.translation.x, -transform.translation.y);
-    let from = from_screen(minimap.map, middle - half) * SIZE;
-    let to = from_screen(minimap.map, middle + half) * SIZE;
+    let size = drawn_size(*fit);
+    let from = from_screen(minimap.map, middle - half) * size;
+    let to = from_screen(minimap.map, middle + half) * size;
     let px = |v: f32| Val::Px((v * 2.0).round() / 2.0);
     let place = [px(from.x), px(from.y), px(to.x - from.x), px(to.y - from.y)];
     if [node.left, node.top, node.width, node.height] != place {
@@ -330,6 +341,17 @@ impl Canvas<'_> {
         });
     }
 
+    fn cross(&mut self, middle: Vec2, radius: f32, colour: [u8; 3]) {
+        self.paint(middle, radius + 1.5, |o| {
+            let off = (o.x.abs() - o.y.abs()).abs();
+            match o.abs().max_element() <= radius + 1.5 {
+                true if off <= 2.0 => Some(colour),
+                true if off <= 3.6 => Some(OUTLINE),
+                _ => None,
+            }
+        });
+    }
+
     fn ring(&mut self, middle: Vec2, radius: f32, colour: [u8; 3]) {
         self.paint(middle, radius + 1.5, |o| ((o.length() - radius).abs() <= 1.5).then_some(colour));
     }
@@ -381,6 +403,7 @@ pub fn update_minimap(
     >,
     buildings: Query<(&Position, &Owner), (With<Building>, Without<Dead>)>,
     deposits: Query<&Position, With<ResourceDeposit>>,
+    campaign: Option<Res<CampaignState>>,
     node: Query<&Visibility, With<MinimapNode>>,
 ) {
     let (Some(mut minimap), Some(mut pings)) = (minimap, pings) else {
@@ -430,6 +453,9 @@ pub fn update_minimap(
                 canvas.ring(to_minimap(minimap.map, at.world), 3.5, THEIRS);
             }
         }
+    }
+    for yard in crate::yard_view::lost_yards(campaign.as_deref()) {
+        canvas.cross(to_minimap(minimap.map, WorldPos::from_grid(yard.at)), 7.0, ALARM);
     }
     for ping in &pings.0 {
         // Three rings that close in on the place.

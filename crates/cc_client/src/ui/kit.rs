@@ -1,5 +1,6 @@
 //! The few pieces every screen is made of, and how screens fit their window.
 
+use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 use bevy::ui::UiScale;
 
@@ -18,14 +19,49 @@ pub const BUTTON_MAIN_HOVER: Color = Color::srgb(0.18, 0.60, 0.53);
 /// Windows narrower than this (in the units of the screens) hide what is
 /// marked [`WideOnly`].
 const WIDE: f32 = 720.0;
+/// Windows lower than this have no room for the large panels.
+const HIGH: f32 = 520.0;
+/// What a finger hits without looking, in the units of the smallest screens:
+/// 40 pixels of the page.
+pub const FINGER: f32 = 48.0;
 
 /// Left out where the window is too narrow for it, as on a phone.
 #[derive(Component)]
 pub struct WideOnly;
 
-/// Whether the window is too narrow for what is [`WideOnly`].
-#[derive(Resource, Default)]
-pub struct Narrow(pub bool);
+/// May be higher than the window. The wheel or a finger moves what it holds.
+#[derive(Component)]
+pub struct Scrolls;
+
+/// The name of a key beside what it does. Left out for who has no keys.
+#[derive(Component)]
+pub struct KeyName;
+
+/// The size of a text in a usual window and in a small one.
+#[derive(Component, Clone, Copy)]
+pub struct Letters(pub f32, pub f32);
+
+/// What the screens have to fit.
+#[derive(Resource, Default, Clone, Copy, PartialEq, Debug)]
+pub struct Fit {
+    /// Too narrow for what is [`WideOnly`], as a phone held upright.
+    pub narrow: bool,
+    /// Too low for the large panels, as a phone held sideways.
+    pub low: bool,
+    /// The player points with a finger and has no keys.
+    pub fingers: bool,
+}
+
+impl Fit {
+    pub fn small(self) -> bool {
+        self.narrow || self.low
+    }
+
+    /// The least height of a button whose usual height is `usual`.
+    pub fn button(self, usual: f32) -> f32 {
+        if self.fingers { usual.max(FINGER) } else { usual }
+    }
+}
 
 /// A button's two colours.
 #[derive(Component, Clone, Copy)]
@@ -86,11 +122,36 @@ pub fn card(max_width: f32) -> impl Bundle {
             padding: UiRect::all(Val::Px(22.0)),
             border: UiRect::left(Val::Px(4.0)),
             border_radius: BorderRadius::all(Val::Px(10.0)),
+            overflow: Overflow::scroll_y(),
             ..default()
         },
         BackgroundColor(PANEL),
         BorderColor::all(ACCENT),
+        Scrolls,
     )
+}
+
+pub fn scroll(
+    mut wheel: MessageReader<MouseWheel>,
+    window: Single<&Window>,
+    scale: Res<UiScale>,
+    mut screens: Query<(&mut ScrollPosition, &ComputedNode, &InheritedVisibility), With<Scrolls>>,
+) {
+    let by: f32 = wheel
+        .read()
+        .map(|e| match e.unit {
+            MouseScrollUnit::Line => e.y * 40.0,
+            MouseScrollUnit::Pixel => e.y / (window.scale_factor() * scale.0),
+        })
+        .sum();
+    for (mut at, node, seen) in &mut screens {
+        let hidden = (node.content_size().y - node.size().y).max(0.0) * node.inverse_scale_factor();
+        // The next screen begins at its top.
+        let to = if seen.get() { (at.y - by).clamp(0.0, hidden) } else { 0.0 };
+        if at.y != to {
+            at.y = to;
+        }
+    }
 }
 
 pub fn button(marker: impl Component, text: &str, shades: Shades) -> impl Bundle {
@@ -139,6 +200,42 @@ pub fn by_finger() -> bool {
     false
 }
 
+/// What a hint for mouse and keys says to who plays by finger, where a long
+/// press is the right click.
+pub fn finger_words(hint: &str) -> String {
+    let mut said = hint.to_string();
+    for (keys, finger) in [
+        // Longer ones first: each takes its part out of the sentence.
+        (" (or press Enter)", ""),
+        ("Press V for everybody, then G, and", "Tap Everybody, then Attack-move, and"),
+        ("Press V for all fighters", "Tap Everybody"),
+        ("Press V", "Tap Everybody"),
+        ("Press Everybody", "Tap Everybody"),
+        ("Press B, then R, then", "Tap Build, pick it, then"),
+        ("Press B, then T, then", "Tap Build, pick it, then"),
+        ("Press B, then T, and", "Tap Build, pick it, and"),
+        ("Press B, then L, and", "Tap Build, pick it, and"),
+        ("press Q, W, E or R", "then who you want"),
+        ("press Q or W", "then who you want"),
+        ("press Q or R", "then who you want"),
+        ("press Q", "then the first button"),
+        ("Right-click there", "Hold a finger there"),
+        ("right-click beside", "hold a finger beside"),
+        ("Right-click", "Hold a finger on"),
+        ("right-click", "hold a finger on"),
+        ("Double-click", "Tap twice on"),
+        ("double-click", "tap twice on"),
+        ("Click", "Tap"),
+        ("click", "tap"),
+    ] {
+        said = said.replace(keys, finger);
+    }
+    match said.strip_prefix("V, ") {
+        Some(rest) => format!("Tap Everybody, {rest}"),
+        None => said,
+    }
+}
+
 /// How large screens are drawn in a window. They are laid out for 1280x720. A
 /// phone keeps nearly that size of letters, and the layouts fold instead.
 pub fn scale_for(width: f32, height: f32) -> f32 {
@@ -149,18 +246,85 @@ pub fn scale_for(width: f32, height: f32) -> f32 {
 pub fn fit_window(
     window: Single<&Window, Changed<Window>>,
     mut scale: ResMut<UiScale>,
-    mut narrow: ResMut<Narrow>,
+    mut fit: ResMut<Fit>,
     mut wide_only: Query<&mut Node, With<WideOnly>>,
+    mut keys: Query<&mut Node, (With<KeyName>, Without<WideOnly>)>,
+    mut letters: Query<(&Letters, &mut TextFont)>,
 ) {
-    let fit = scale_for(window.width(), window.height());
-    if (scale.0 - fit).abs() > 0.001 {
-        scale.0 = fit;
+    let size = scale_for(window.width(), window.height());
+    if (scale.0 - size).abs() > 0.001 {
+        scale.0 = size;
     }
-    narrow.0 = window.width() / fit < WIDE;
-    let display = if narrow.0 { Display::None } else { Display::Flex };
-    for mut node in wide_only.iter_mut() {
-        if node.display != display {
-            node.display = display;
+    let now = Fit {
+        narrow: window.width() / size < WIDE,
+        low: window.height() / size < HIGH,
+        fingers: by_finger(),
+    };
+    if *fit == now {
+        return;
+    }
+    *fit = now;
+    for mut node in &mut wide_only {
+        node.display = if now.narrow { Display::None } else { Display::Flex };
+    }
+    for mut node in &mut keys {
+        node.display = if now.narrow || now.fingers { Display::None } else { Display::Flex };
+    }
+    for (Letters(usual, small), mut font) in &mut letters {
+        font.font_size = if now.small() { *small } else { *usual };
+    }
+}
+
+/// What is made later, as for a scene: no key names for fingers, and buttons
+/// high enough for them.
+pub fn fit_new(
+    fit: Res<Fit>,
+    mut keys: Query<&mut Node, (Added<KeyName>, Without<Button>)>,
+    mut buttons: Query<(&mut Node, Ref<Button>)>,
+) {
+    if !fit.fingers {
+        return;
+    }
+    for mut node in &mut keys {
+        node.display = Display::None;
+    }
+    for (mut node, button) in &mut buttons {
+        let free = node.height == Val::Auto && node.min_height == Val::Auto;
+        if (fit.is_changed() || button.is_added()) && free {
+            node.min_height = Val::Px(FINGER);
+            if node.flex_direction == FlexDirection::Row && node.align_items == AlignItems::Default {
+                node.align_items = AlignItems::Center;
+            }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every hint of the missions, for who has no keys and no mouse.
+    #[test]
+    fn hints_for_fingers_name_no_keys() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/campaign");
+        let mut hints = 0;
+        for file in std::fs::read_dir(dir).unwrap() {
+            let file = file.unwrap().path();
+            if file.extension().is_none_or(|kind| kind != "ron") {
+                continue;
+            }
+            let text = std::fs::read_to_string(file).unwrap();
+            for hint in text.split("hint: \"").skip(1).map(|after| after.split('"').next().unwrap()) {
+                let said = finger_words(hint);
+                let low = said.to_lowercase();
+                assert!(!low.contains("press ") && !low.contains("click"), "{hint} -> {said}");
+                hints += 1;
+            }
+        }
+        assert!(hints > 100, "read the missions");
+        assert_eq!(
+            finger_words("Press V, right-click the arrow, do not stop"),
+            "Tap Everybody, hold a finger on the arrow, do not stop"
+        );
     }
 }

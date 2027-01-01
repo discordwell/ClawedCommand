@@ -24,6 +24,7 @@ use crate::pathfinding;
 use crate::resources::{CommandQueue, MapResource, SimClock};
 
 use super::contacts::Unproven;
+use super::junk::Load;
 use super::levers::Lever;
 use super::state::{CampaignPhase, CampaignState};
 use super::thief::Flighty;
@@ -210,6 +211,7 @@ pub fn fight_back_system(
             Has<DugIn>,
             Has<Swims>,
             Option<&Post>,
+            Has<Load>,
         ),
         (
             With<UnitType>,
@@ -240,12 +242,17 @@ pub fn fight_back_system(
     belongings: Query<(&Owner, Option<&UnitType>), (Or<(With<Building>, With<UnitType>)>, Without<Dead>)>,
 ) {
     let skirmish = campaign.phase == CampaignPhase::Inactive;
+    let sneaks = campaign.current_mission.as_ref().is_some_and(|m| m.sneaks);
     // A house or a worker of the player's.
     let helpless = |target: EntityId| {
         let belongs = Entity::try_from_bits(target.0).and_then(|e| belongings.get(e).ok());
         belongs.is_some_and(|(o, unit)| o.player_id == 0 && unit.is_none_or(|u| u.kind.is_worker()))
     };
-    for (unit, pos, owner, fighting, patrols, moving, dug_in, swims, post) in idle.iter() {
+    for (unit, pos, owner, fighting, patrols, moving, dug_in, swims, post, carries) in idle.iter() {
+        // Zip has other things to do.
+        if carries && owner.player_id == 0 {
+            continue;
+        }
         let works = belongings.get(unit).is_ok_and(|(_, u)| u.is_some_and(|u| u.kind.is_worker()));
         if moving && !patrols || skirmish && (owner.player_id != 0 || works) {
             continue;
@@ -264,6 +271,7 @@ pub fn fight_back_system(
                     && hits.is_some_and(|a| a.target == EntityId::from_entity(unit));
                 let alarm = skirmish && hits.is_some_and(|a| helpless(a.target));
                 let guards = match (dug_in && hits.is_none(), shelled) {
+                    _ if sneaks && owner.player_id == 0 && hits.is_none() => HIDDEN_RADIUS,
                     _ if alarm => ALARM_RADIUS,
                     (true, _) => HOLD_RADIUS,
                     (_, true) => SHELLED_RADIUS,

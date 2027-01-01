@@ -16,7 +16,7 @@ use cc_sim::ai::fsm::faction_map;
 
 use super::duties::{Duty, Gate, Job, Quarry};
 use super::field::{Field, Purse, Side, Unit, Walk, center, dist, dist2};
-use super::lexicon::{FACTIONS, Goods, PlaceWord, Quality, buildings_of};
+use super::lexicon::{FACTIONS, Goods, PlaceWord, Quality, Stand, buildings_of};
 use super::places::{Place, PlaceKind};
 use super::read::{Act, Clause, Count, Head, House, Part, Prey, Spot, Target, When, Who, words_of_name};
 use crate::intent::{UpgradeCategory, resolve_upgrade, unit_name_matches, unit_word};
@@ -252,6 +252,8 @@ struct Hand<'a, 'm> {
 
 /// How far "north" is.
 const STRIDE: f32 = 12.0;
+/// Who is this near to a place stands there, in tiles.
+const STANDS_THERE: f32 = 7.0;
 
 impl<'a> Hand<'a, '_> {
     // --- who ---------------------------------------------------------------
@@ -337,6 +339,16 @@ impl<'a> Hand<'a, '_> {
                 let told = if self.named.is_empty() { self.memory.who.as_slice() } else { self.named };
                 let others: Vec<&Unit> = units.iter().copied().filter(|u| !told.contains(&u.id)).collect();
                 if others.is_empty() { units } else { others }
+            }
+            Quality::By(stand) => {
+                let from = center(units.iter().map(|u| u.at)).unwrap_or(self.field.middle());
+                let spot = match *stand {
+                    Stand::Named(i) => Spot::Named(i),
+                    Stand::Place(word) => Spot::Place { word, side: None, far: false },
+                };
+                let walk = self.field.walk_from(from);
+                let Ok(at) = self.spot(&spot, from, &walk, false).map(|w| w.at) else { return Vec::new() };
+                units.into_iter().filter(|u| dist(u.at, at) <= STANDS_THERE).collect()
             }
             q => pick(units, *q, part.count == Some(Count::Exactly(1)), self.field),
         })
@@ -586,6 +598,20 @@ impl<'a> Hand<'a, '_> {
             if let Some(place) = best {
                 return Ok(self.stand_at(place, walk, guarding));
             }
+        }
+        // The mission calls it by another word: "the ridge" is a hill.
+        let kin: &[&str] = match word {
+            PlaceWord::Hill => &["ridge", "heights", "hilltop", "cliff", "slope", "peak", "pass"],
+            PlaceWord::River | PlaceWord::Shore | PlaceWord::Lake | PlaceWord::Pond => {
+                &["stream", "creek", "river", "ford", "water", "pool", "pond", "shore"]
+            }
+            PlaceWord::Woods => &["grove", "thicket", "forest", "trees", "wood"],
+            PlaceWord::Bridge | PlaceWord::Ford => &["crossing", "bridge", "ford", "stream"],
+            _ => &[],
+        };
+        let called = |p: &&Place| p.called.iter().any(|c| c.rsplit(' ').next().is_some_and(|w| kin.contains(&w)));
+        if let Some(place) = self.field.places.iter().find(called) {
+            return Ok(self.stand_at(place, walk, guarding));
         }
         Err(missing(kinds[0].word()))
     }
@@ -943,6 +969,13 @@ impl<'a> Hand<'a, '_> {
                 return self.clause(&Clause { act, ..clause.clone() });
             }
             Act::Follow(leader) => {
+                // "Everybody follow!": those who were told last, if they are not
+                // everybody, and else Kelpie.
+                let told = &self.memory.who;
+                let some = self.field.mine.iter().filter(|u| told.contains(&u.id)).count();
+                let me = Who::of(Head::Me);
+                let nobody_leads = some == 0 || some * 2 > self.field.mine.len();
+                let leader = if is_them(Some(leader)) && self.named.is_empty() && nobody_leads { &me } else { leader };
                 let leaders = self.crowd(Some(leader), None)?;
                 let leader = self.name(&leaders);
                 let who: Vec<&Unit> =
@@ -1381,12 +1414,12 @@ impl<'a> Hand<'a, '_> {
         // "Two cats fetch berries": two of those who can.
         let plain = |w: &&Who| {
             let head = |h: &Head| matches!(h, Head::Animal(_) | Head::Anybody | Head::Everyone | Head::Listeners);
-            w.except.is_empty() && w.parts.iter().all(|p| head(&p.head) && p.quals.is_empty())
+            w.except.is_empty() && w.parts.iter().all(|p| head(&p.head) && p.quals.iter().all(|q| *q == Quality::Idle))
         };
         let workers;
         let who = match who.filter(plain) {
             Some(w) => {
-                let as_workers = |p: &Part| Part { head: Head::Workers, ..p.clone() };
+                let as_workers = |p: &Part| Part { head: Head::Workers, quals: Vec::new(), ..p.clone() };
                 workers = Who { parts: w.parts.iter().map(as_workers).collect(), except: Vec::new() };
                 Some(&workers)
             }
@@ -1776,7 +1809,7 @@ fn pick<'a>(units: Vec<&'a Unit>, quality: Quality, one: bool, field: &Field) ->
         Quality::Idle => units.into_iter().filter(|u| !u.busy).collect(),
         Quality::Selected => units.into_iter().filter(|u| u.selected).collect(),
         // Who was told something is for `members` to know.
-        Quality::Other => units,
+        Quality::Other | Quality::By(_) => units,
         Quality::Big => most(units, &|u| u.max_hp),
         Quality::Small => most(units, &|u| -u.max_hp),
         Quality::Fast => most(units, &speed),
@@ -1978,6 +2011,7 @@ fn prey_word(prey: Prey) -> String {
 fn quality_word(q: Quality) -> &'static str {
     match q {
         Quality::Other => "other",
+        Quality::By(_) => "nearby",
         Quality::Hurt => "hurt",
         Quality::Healthy => "healthy",
         Quality::Idle => "idle",

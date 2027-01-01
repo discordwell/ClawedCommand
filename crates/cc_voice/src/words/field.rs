@@ -51,6 +51,8 @@ pub struct Field {
     pub goals: Vec<String>,
     /// What a skirmish would have a newcomer do next, with the keys for it.
     pub advice: Option<String>,
+    /// A mission where nobody wants to be noticed.
+    pub sneaks: bool,
     /// Where the next thing to do is.
     pub goal: Option<GridPos>,
 }
@@ -186,6 +188,7 @@ impl Field {
             trainable: None,
             goals: Vec::new(),
             advice: None,
+            sneaks: false,
             goal: None,
         }
     }

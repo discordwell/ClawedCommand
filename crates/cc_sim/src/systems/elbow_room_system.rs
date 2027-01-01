@@ -20,6 +20,8 @@ use crate::resources::MapResource;
 
 /// Two units want to be this far apart, in tiles. Less than a melee reaches.
 const ROOM: f32 = 0.8;
+/// Friends keep farther apart: in a heap nobody can tell who is who.
+const FRIENDS_ROOM: f32 = 0.95;
 /// Part of an overlap that goes away in a tick, and the longest step of that
 /// kind, in tiles.
 const PUSH: f32 = 0.2;
@@ -34,6 +36,7 @@ const WAYS: [(i32, i32); 8] = [(1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (-1, -1
 
 struct Body {
     entity: Entity,
+    side: u8,
     at: WorldPos,
     /// Stays where it is and only pushes others.
     firm: bool,
@@ -73,11 +76,12 @@ pub fn elbow_room_system(
     >,
     houses: Query<(&Position, Has<Bars>), (With<Building>, Without<UnitType>, Without<Dead>)>,
 ) {
-    let room = Fixed::from_num(ROOM);
+    let (foes, friends) = (Fixed::from_num(ROOM), Fixed::from_num(FRIENDS_ROOM));
     let mut bodies: Vec<Body> = units
         .iter()
         .map(|(entity, at, owner, (holds, dug_in, looks_out), target, (walks, pace), mods, swims)| Body {
             entity,
+            side: owner.player_id,
             at: at.world,
             firm: holds || dug_in || looks_out || mods.is_some_and(|m| m.immobilized),
             fights: target.filter(|_| walks.is_none()).map(|t| Entity::from_bits(t.target.0)),
@@ -91,9 +95,10 @@ pub fn elbow_room_system(
     for i in 0..bodies.len() {
         for j in i + 1..bodies.len() {
             let (dx, dy) = (bodies[j].at.x - bodies[i].at.x, bodies[j].at.y - bodies[i].at.y);
-            if dx >= room {
+            if dx >= friends {
                 break;
             }
+            let room = if bodies[i].side == bodies[j].side { friends } else { foes };
             let apart = approx_distance(dx, dy);
             if apart >= room || bodies[i].firm && bodies[j].firm {
                 continue;

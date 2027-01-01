@@ -1,3 +1,4 @@
+use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 
 use cc_core::components::{Building, Owner, Producer, Selected};
@@ -10,6 +11,7 @@ use crate::input::InputMode;
 const PAN_SPEED: f32 = 900.0;
 const ZOOM_SPEED: f32 = 0.1;
 const KEY_ZOOM_SPEED: f32 = 1.0;
+const NOTCH_PIXELS: f32 = 100.0;
 const EDGE_SCROLL_MARGIN: f32 = 20.0;
 const EDGE_SCROLL_SPEED: f32 = 800.0;
 const MIN_ZOOM: f32 = 0.5;
@@ -18,13 +20,14 @@ const MAX_ZOOM: f32 = 3.5;
 pub fn camera_system(
     time: Res<Time>,
     keyboard: Res<ButtonInput<KeyCode>>,
-    mut scroll_events: MessageReader<bevy::input::mouse::MouseWheel>,
+    mut scroll_events: MessageReader<MouseWheel>,
     window: Single<&Window>,
     mut camera: Single<(&mut Transform, &mut Projection), With<Camera2d>>,
     input_mode: Res<InputMode>,
     selected_producers: Query<&Owner, (With<Building>, With<Producer>, With<Selected>)>,
     map: Option<Res<MapResource>>,
     board: Option<Res<cc_sim::strait_sim::StraitState>>,
+    fit: Option<Res<crate::ui::kit::Fit>>,
 ) {
     // Block camera pan/zoom during prompt overlay
     if *input_mode == InputMode::Prompt {
@@ -53,8 +56,10 @@ pub fn camera_system(
         pan = pan.normalize() * PAN_SPEED * dt;
     }
 
-    // Edge scrolling
-    if let Some(cursor) = window.cursor_position() {
+    // Edge scrolling. A finger leaves the pointer where it last touched, and on
+    // a phone the buttons are at the edge.
+    let by_mouse = !fit.is_some_and(|f| f.fingers);
+    if let Some(cursor) = window.cursor_position().filter(|_| by_mouse) {
         let w = window.width();
         let h = window.height();
         let mut edge_pan = Vec2::ZERO;
@@ -78,9 +83,8 @@ pub fn camera_system(
     }
 
     // Scale pan speed by zoom level so it feels consistent
-    let scale = ortho.scale;
-    transform.translation.x += pan.x * scale;
-    transform.translation.y += pan.y * scale;
+    transform.translation.x += pan.x * ortho.scale;
+    transform.translation.y += pan.y * ortho.scale;
 
     // Keyboard zoom: =/+ zooms in, -/_ zooms out (center-screen)
     if keyboard.pressed(KeyCode::Equal) {
@@ -92,26 +96,31 @@ pub fn camera_system(
         ortho.scale = ortho.scale.clamp(MIN_ZOOM, MAX_ZOOM);
     }
 
+    let mut scale = ortho.scale;
+    // The world point under `at` stays where it is.
+    let mut zoom = |eye: &mut Vec3, to: f32, at: Option<Vec2>| {
+        let before = ortho.scale;
+        ortho.scale = to.clamp(MIN_ZOOM, MAX_ZOOM);
+        if let Some(at) = at {
+            let from_middle = Vec2::new(at.x - window.width() / 2.0, window.height() / 2.0 - at.y);
+            *eye += (from_middle * (before - ortho.scale)).extend(0.0);
+        }
+        ortho.scale
+    };
     // Zoom toward cursor (scroll wheel)
     for event in scroll_events.read() {
-        let old_scale = ortho.scale;
-        ortho.scale -= event.y * ZOOM_SPEED;
-        ortho.scale = ortho.scale.clamp(MIN_ZOOM, MAX_ZOOM);
-        let new_scale = ortho.scale;
-
-        // Adjust camera position so the world point under the cursor stays fixed
-        if let Some(cursor) = window.cursor_position() {
-            let w = window.width();
-            let h = window.height();
-            // Cursor offset from window center in screen pixels
-            let cursor_offset = Vec2::new(cursor.x - w / 2.0, -(cursor.y - h / 2.0));
-            // World-space offset = cursor_offset * scale
-            let world_before = cursor_offset * old_scale;
-            let world_after = cursor_offset * new_scale;
-            let delta = world_before - world_after;
-            transform.translation.x += delta.x;
-            transform.translation.y += delta.y;
-        }
+        let notches = match event.unit {
+            MouseScrollUnit::Line => event.y,
+            // A browser counts in pixels, a hundred or so for a notch.
+            MouseScrollUnit::Pixel => event.y / (NOTCH_PIXELS * window.scale_factor()),
+        };
+        scale = zoom(&mut transform.translation, scale - notches * ZOOM_SPEED, window.cursor_position());
+    }
+    // Two fingers hold the map itself.
+    #[cfg(target_arch = "wasm32")]
+    for grip in crate::web::grips() {
+        transform.translation += Vec3::new(-grip.by.x, grip.by.y, 0.0) * scale;
+        scale = zoom(&mut transform.translation, scale / grip.spread, Some(grip.at));
     }
 
     let eye = transform.translation.truncate();
@@ -163,6 +172,27 @@ fn keyboard_pan_vector(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Regression: a browser gives the wheel in pixels, and one notch of it went
+    /// from the nearest view to the farthest.
+    #[test]
+    fn a_notch_of_the_wheel_is_one_step_in_a_browser_too() {
+        for (unit, notch) in [(MouseScrollUnit::Line, 1.0), (MouseScrollUnit::Pixel, 100.0)] {
+            let mut app = App::new();
+            app.init_resource::<Time>()
+                .init_resource::<ButtonInput<KeyCode>>()
+                .init_resource::<InputMode>()
+                .add_message::<MouseWheel>()
+                .add_systems(Update, camera_system);
+            app.world_mut().spawn(Window::default());
+            let eye = (Camera2d, Transform::default(), Projection::Orthographic(OrthographicProjection::default_2d()));
+            let camera = app.world_mut().spawn(eye).id();
+            app.world_mut().write_message(MouseWheel { unit, x: 0.0, y: -notch, window: Entity::PLACEHOLDER });
+            app.update();
+            let Some(Projection::Orthographic(view)) = app.world().get::<Projection>(camera) else { panic!() };
+            assert!((view.scale - (1.0 + ZOOM_SPEED)).abs() < 0.001, "{unit:?}: {}", view.scale);
+        }
+    }
 
     fn keyboard_with(keys: &[KeyCode]) -> ButtonInput<KeyCode> {
         let mut kb = ButtonInput::default();

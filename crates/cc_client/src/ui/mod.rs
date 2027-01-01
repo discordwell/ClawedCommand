@@ -48,12 +48,15 @@ impl Plugin for UiPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<LocalPlayer>()
             .init_resource::<UiState>()
+            .init_resource::<under_attack::Losses>()
+            .init_resource::<crate::yard_view::LookAt>()
             .init_resource::<dialogue::DialogueState>()
             .init_resource::<dialogue::PortraitHandles>()
             .init_resource::<dialogue::HeardLines>()
             .init_resource::<goals::GoalLine>()
             .init_resource::<letterbox::InScene>()
-            .init_resource::<kit::Narrow>()
+            .init_resource::<kit::Fit>()
+            .init_resource::<goals::Head>()
             .init_resource::<cc_sim::campaign::state::Talk>()
             .init_resource::<campaign_menu::AvailableMissions>()
             .init_resource::<pause_menu::PauseMenuOpen>()
@@ -114,11 +117,11 @@ impl Plugin for UiPlugin {
         app.add_systems(
             Update,
             (
-                kit::fit_window,
-                kit::shade_buttons,
+                (kit::fit_window, kit::fit_new, unit_panel::fold_unit_panel, goals::place_goal).chain(),
+                (kit::shade_buttons, kit::scroll),
                 dialogue::tell_the_simulation.after(dialogue::dialogue_event_reader),
                 dialogue::draw_dialogue.after(dialogue::dialogue_event_reader),
-                (letterbox::draw_letterbox, everybody::place_everybody).chain(),
+                (letterbox::draw_letterbox, everybody::show_everybody, everybody::place_corner).chain(),
                 voices::hear_burst,
                 voices::babble,
                 goals::update_goals,
@@ -139,7 +142,14 @@ impl Plugin for UiPlugin {
                     crate::stage_view::draw_loads,
                     crate::stage_view::light_the_stage,
                 ),
-                (crate::yard_view::draw_voices, crate::yard_view::show_blasts),
+                (
+                    crate::yard_view::draw_voices,
+                    crate::yard_view::show_blasts,
+                    crate::yard_view::draw_lost_yards,
+                    crate::yard_view::draw_charges,
+                    crate::yard_view::tell_of_losses,
+                    crate::yard_view::look_at_the_site.after(goals::point_the_arrow),
+                ),
                 (
                     crate::water_view::draw_waterlines,
                     crate::water_view::sink_figures,

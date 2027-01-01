@@ -129,6 +129,15 @@ pub enum Quality {
     Far,
     /// "The other hissers": not those who were told something already.
     Other,
+    /// "The cats at the north pond": who stands there.
+    By(Stand),
+}
+
+/// A place that tells who is meant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stand {
+    Named(usize),
+    Place(PlaceWord),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -205,7 +214,7 @@ const VERBS: Rows<Verb> = &[
         "focus on", "focus fire", "focus fire on", "concentrate on", "target", "gang up on", "jump on",
         "pounce", "pounce on", "rush", "slap", "punch", "bonk", "stab", "tear up", "maul", "invade",
         "conquer", "murder them", "sic em", "sic", "murder", "deal with", "attack move",
-        "all out attack", "neutralize", "snipe", "crush", "smack", "kick", "batter", "thrash", "wallop", "hammer", "knock out", "rip apart", "tear apart", "rip up", "sit on", "pile on", "pile onto", "pile in on", "dogpile", "mob", "spit", "spit at", "spit on", "hiss at", "break", "break down", "break up", "break through", "break open", "tear down", "knock down", "kick down", "pull down", "demolish", "wreck", "whack", "go get", "fight back",
+        "all out attack", "neutralize", "snipe", "crush", "smack", "kick", "rip", "rip to pieces", "tear to pieces", "shred", "batter", "thrash", "wallop", "hammer", "knock out", "rip apart", "tear apart", "rip up", "sit on", "pile on", "pile onto", "pile in on", "dogpile", "mob", "spit", "spit at", "spit on", "hiss at", "break", "break down", "break up", "break through", "break open", "tear down", "knock down", "kick down", "pull down", "demolish", "wreck", "whack", "go get", "fight back",
         "bring down", "clear", "clear out", "teach a lesson", "push into", "roast", "ruin their day",
         "shell", "bombard", "burn", "burn down", "torch", "toast", "fry", "grill", "zap", "tase", "blast", "bash", "thump", "clobber",
         "pummel", "squash", "squish", "scare off", "drive off", "drive away", "chase off", "chase away", "swat",
@@ -247,9 +256,9 @@ const VERBS: Rows<Verb> = &[
     (Verb::Guard, &[
         "guard", "defend", "protect", "watch over", "look after", "cover", "shield", "escort", "take care of",
         "keep safe", "babysit", "bodyguard", "keep an eye on", "stand guard", "stand watch", "secure the area",
-        "dont let die", "save", "dont lose", "help", "help out", "rescue", "aid", "come help", "go help", "come and help", "go and help", "stay with", "stick with", "fortify",
+        "dont let die", "save", "dont lose", "stay close to", "keep close to", "watch his back", "watch her back", "watch their back", "help", "help out", "rescue", "aid", "come help", "go help", "come and help", "go and help", "stay with", "stick with", "fortify",
     ]),
-    (Verb::Follow, &["catch up", "catch up with", "follow", "go with", "go along with", "tail", "trail", "shadow", "accompany", "keep up with", "stay close to", "stick to"]),
+    (Verb::Follow, &["catch up", "catch up with", "follow", "go with", "go along with", "tail", "trail", "shadow", "accompany", "keep up with", "stick to"]),
     (Verb::Spread, &[
         "spread out", "spread", "split up", "scatter", "disperse", "fan out", "dont bunch up", "space out",
         "make some room", "split",
@@ -275,7 +284,7 @@ const VERBS: Rows<Verb> = &[
     (Verb::Gather, &[
         "gather", "harvest", "mine", "collect", "farm", "fish", "get food", "get gpu", "forage", "work",
         "get to work", "go to work", "get resources", "make money", "get some food", "gather food", "bring food",
-        "get more food", "scrounge", "chop", "pick up", "clean up", "tidy up", "fetch", "remove", "steal",
+        "get more food", "get fish", "get the fish", "catch fish", "get chips", "dig", "dig up", "dig out", "scrounge", "chop", "pick up", "clean up", "tidy up", "fetch", "remove", "steal",
     ]),
     (Verb::Build, &["build", "construct", "set up", "erect", "make a building", "rebuild", "put up", "build up", "throw up", "put together", "slap together", "put down", "raise"]),
     (Verb::Train, &[
@@ -315,21 +324,22 @@ const CROWDS: Rows<Crowd> = &[
 /// More ways to name a kind than [`UNIT_NAMES`]; for typed words and clean
 /// speech, where nothing has to be guessed.
 const NICKNAMES: Rows<UnitKind> = &[
-    (UnitKind::Chonk, &["fat cat", "fatty", "chunky", "chunk", "chonker", "chonkers", "fatso", "big boy", "big boi"]),
-    (UnitKind::Hisser, &["spitter", "hissy", "hiss", "spit cat"]),
+    (UnitKind::Chonk, &["fat ones", "fat one", "fat cats", "fat cat", "fatties", "fluffy ones", "fluffies", "fat cat", "fatty", "chunky", "chunk", "chonker", "chonkers", "fatso", "big boy", "big boi"]),
+    (UnitKind::Hisser, &["spitter", "spitters", "hissy", "hiss", "spit cat"]),
     (UnitKind::Nuisance, &["nuisance cat", "annoying one", "annoying cat", "brat"]),
     (UnitKind::FlyingFox, &["flying fox", "bat", "fruit bat"]),
     (UnitKind::Yowler, &["singer", "screamer", "yowling cat"]),
     (UnitKind::Mouser, &["ninja", "sneaky one", "sneaky cat", "stealth cat"]),
     (UnitKind::Catnapper, &["cat napper", "sleeper", "sleepy one", "sleepy cat", "siege cat"]),
     (UnitKind::FerretSapper, &["ferret sapper", "ferret", "demolition ferret", "bomber"]),
-    (UnitKind::MechCommander, &["mech commander", "mech cat", "robot", "robot cat"]),
+    (UnitKind::MechCommander, &["robot", "big robot", "cat robot", "mech commander", "mech cat", "robot", "robot cat"]),
     (UnitKind::Pawdler, &["worker cat"]),
     (UnitKind::CorvusRex, &["corvus rex"]),
     (UnitKind::WarrenMarshal, &["warren marshal"]),
     (UnitKind::GlitchRat, &["glitch rat"]),
     (UnitKind::PatchPossum, &["patch possum", "possum"]),
     (UnitKind::GreaseMonkey, &["grease monkey"]),
+    (UnitKind::Magpike, &["magpie", "magpies"]),
     (UnitKind::DeadDropUnit, &["dead drop"]),
     (UnitKind::HeapTitan, &["heap titan"]),
     (UnitKind::DumpsterDiver, &["dumpster diver"]),
@@ -367,7 +377,7 @@ const QUALITIES: Rows<Quality> = &[
         "weakened", "badly hurt", "in pain", "sick",
     ]),
     (Quality::Healthy, &["healthy", "fresh", "unhurt", "at full health", "uninjured", "full health"]),
-    (Quality::Idle, &[
+    (Quality::Idle, &["who isnt fighting", "who is not fighting", "who arent fighting", "not fighting", "who does nothing", 
         "idle", "lazy", "bored", "unemployed", "doing nothing", "free", "standing around", "waiting", "not busy",
         "inactive", "sleeping", "asleep",
     ]),
@@ -417,7 +427,7 @@ const PLACES: Rows<PlaceWord> = &[
     (PlaceWord::Lake, &["lake"]),
     (PlaceWord::River, &["river", "stream", "creek"]),
     (PlaceWord::Shore, &["water", "shore", "bank", "riverbank", "waterside", "beach", "river bank", "coast", "waterfront"]),
-    (PlaceWord::Ruins, &["ruins", "ruin", "rubble", "old buildings", "tech ruins", "wreck", "wreckage"]),
+    (PlaceWord::Ruins, &["tiles", "stone tiles", "stone floor", "old stones", "ruins", "ruin", "rubble", "old buildings", "tech ruins", "wreck", "wreckage"]),
     (PlaceWord::Woods, &["forest", "woods", "trees", "wood", "bushes", "bush", "jungle", "grove", "tree line", "treeline"]),
     (PlaceWord::Bridge, &["bridge", "river crossing"]),
     (PlaceWord::Ford, &["crossing", "shallows", "shallow water", "the ford", "choke point", "chokepoint", "choke"]),
@@ -552,6 +562,8 @@ const FILLERS: &[&str] = &[
     "purple", "yellow", "white", "black", "red", "blue", "green", "grey", "gray", "brown", "orange", "pink",
     "or whatever they are", "or whatever", "whatever they are", "whoever they are",
     "out",
+    "but keep to the trees", "keep to the trees", "but stay in the trees", "keep to the shadows", "stay out of sight",
+    "new", "newest", "to pieces", "to bits", "to shreds",
     "no wait", "wait no", "off we go", "off you go", "here we go",
     "speed up", "wake up", "stand up", "cheer up", "get up", "stay close together", "keep close together",
     "dont just stand there", "do not just stand there", "dont just sit there", "dont stand there", "do something",

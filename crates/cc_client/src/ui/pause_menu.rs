@@ -24,6 +24,24 @@ pub struct PauseMenuRoot;
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct GameHotkeys;
 
+/// The button that opens the menu, for who has no Esc.
+#[derive(Component)]
+pub struct MenuButton;
+
+/// What the menu stands on.
+#[derive(Component)]
+struct PausePanel;
+
+/// In a low window the volume stands beside the buttons and not under them.
+fn fold_pause_menu(fit: Res<super::kit::Fit>, mut panel: Query<&mut Node, With<PausePanel>>) {
+    if fit.is_changed() {
+        for mut node in &mut panel {
+            node.flex_direction = if fit.low { FlexDirection::Row } else { FlexDirection::Column };
+            node.padding = UiRect::all(Val::Px(if fit.low { 18.0 } else { 28.0 }));
+        }
+    }
+}
+
 /// A pause menu button.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PauseButton {
@@ -37,6 +55,31 @@ const BUTTON_IDLE: Color = Color::srgba(0.12, 0.16, 0.22, 0.95);
 const BUTTON_HOVER: Color = Color::srgba(0.18, 0.30, 0.36, 0.98);
 
 pub fn spawn_pause_menu(mut commands: Commands) {
+    let bar = || {
+        let node = Node { width: Val::Px(5.0), height: Val::Px(18.0), ..default() };
+        (node, BackgroundColor(super::kit::INK))
+    };
+    commands.spawn((
+        MenuButton,
+        Button,
+        super::kit::PLAIN,
+        Node {
+            position_type: PositionType::Absolute,
+            right: Val::Px(8.0),
+            top: Val::Px(6.0),
+            width: Val::Px(super::kit::FINGER),
+            height: Val::Px(super::kit::FINGER),
+            column_gap: Val::Px(6.0),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            border_radius: BorderRadius::all(Val::Px(8.0)),
+            ..default()
+        },
+        BackgroundColor(super::kit::BUTTON),
+        Visibility::Hidden,
+        ZIndex(46),
+        children![bar(), bar()],
+    ));
     commands
         .spawn((
             PauseMenuRoot,
@@ -58,58 +101,65 @@ pub fn spawn_pause_menu(mut commands: Commands) {
             ZIndex(140),
         ))
         .with_children(|root| {
+            let column = Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(10.0),
+                align_items: AlignItems::Center,
+                ..default()
+            };
             root.spawn((
+                PausePanel,
                 Node {
-                    flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(10.0),
+                    column_gap: Val::Px(28.0),
                     padding: UiRect::all(Val::Px(28.0)),
-                    align_items: AlignItems::Center,
                     border_radius: BorderRadius::all(Val::Px(10.0)),
-                    ..default()
+                    ..column.clone()
                 },
                 BackgroundColor(Color::srgba(0.04, 0.05, 0.08, 0.96)),
             ))
             .with_children(|panel| {
-                panel.spawn((
-                    Text::new("PAUSED"),
-                    TextColor(Color::srgb(0.92, 0.94, 0.96)),
-                    TextFont {
-                        font_size: 30.0,
-                        ..default()
-                    },
-                    Node {
-                        margin: UiRect::bottom(Val::Px(10.0)),
-                        ..default()
-                    },
-                ));
-                for (button, label) in [
-                    (PauseButton::Resume, "RESUME"),
-                    (PauseButton::Restart, "RESTART MISSION"),
-                    (PauseButton::QuitToWorldMap, "QUIT TO WORLD MAP"),
-                    (PauseButton::QuitToTitle, "QUIT TO TITLE"),
-                ] {
-                    panel
-                        .spawn((
-                            button,
-                            Button,
-                            Node {
-                                width: Val::Px(240.0),
-                                padding: UiRect::axes(Val::Px(16.0), Val::Px(10.0)),
-                                justify_content: JustifyContent::Center,
-                                border_radius: BorderRadius::all(Val::Px(6.0)),
-                                ..default()
-                            },
-                            BackgroundColor(BUTTON_IDLE),
-                        ))
-                        .with_child((
-                            Text::new(label),
-                            TextColor(Color::srgb(0.9, 0.92, 0.95)),
-                            TextFont {
-                                font_size: 15.0,
-                                ..default()
-                            },
-                        ));
-                }
+                panel.spawn(column).with_children(|panel| {
+                    panel.spawn((
+                        Text::new("PAUSED"),
+                        TextColor(Color::srgb(0.92, 0.94, 0.96)),
+                        TextFont {
+                            font_size: 30.0,
+                            ..default()
+                        },
+                        Node {
+                            margin: UiRect::bottom(Val::Px(10.0)),
+                            ..default()
+                        },
+                    ));
+                    for (button, label) in [
+                        (PauseButton::Resume, "RESUME"),
+                        (PauseButton::Restart, "RESTART MISSION"),
+                        (PauseButton::QuitToWorldMap, "QUIT TO WORLD MAP"),
+                        (PauseButton::QuitToTitle, "QUIT TO TITLE"),
+                    ] {
+                        panel
+                            .spawn((
+                                button,
+                                Button,
+                                Node {
+                                    width: Val::Px(240.0),
+                                    padding: UiRect::axes(Val::Px(16.0), Val::Px(10.0)),
+                                    justify_content: JustifyContent::Center,
+                                    border_radius: BorderRadius::all(Val::Px(6.0)),
+                                    ..default()
+                                },
+                                BackgroundColor(BUTTON_IDLE),
+                            ))
+                            .with_child((
+                                Text::new(label),
+                                TextColor(Color::srgb(0.9, 0.92, 0.95)),
+                                TextFont {
+                                    font_size: 15.0,
+                                    ..default()
+                                },
+                            ));
+                    }
+                });
                 panel
                     .spawn(Node {
                         flex_direction: FlexDirection::Column,
@@ -135,7 +185,7 @@ pub fn register_pause_systems(app: &mut App) {
         PreUpdate,
         pause_menu_toggle.after(bevy::input::InputSystems),
     )
-    .add_systems(Update, (update_pause_menu, hud_visibility))
+    .add_systems(Update, ((press_menu_button, update_pause_menu).chain(), hud_visibility, fold_pause_menu.run_if(resource_exists::<super::kit::Fit>)))
     .configure_sets(
         Update,
         GameHotkeys
@@ -275,6 +325,23 @@ pub fn update_pause_menu(
     }
 }
 
+/// The menu button is there for fingers, and does what Esc does.
+pub fn press_menu_button(
+    campaign: Res<CampaignState>,
+    fit: Option<Res<super::kit::Fit>>,
+    mut open: ResMut<PauseMenuOpen>,
+    mut game_state: ResMut<GameState>,
+    mut button: Query<(&mut Visibility, Ref<Interaction>), With<MenuButton>>,
+) {
+    for (mut vis, touch) in &mut button {
+        let there = fit.as_ref().is_some_and(|f| f.fingers) && is_playing(&campaign) && !open.0;
+        super::kit::show(&mut vis, there);
+        if there && touch.is_changed() && *touch == Interaction::Pressed {
+            open_pause_menu(&mut open, &mut game_state);
+        }
+    }
+}
+
 /// The RTS HUD, minimap and dialogue box show only while playing (mission or
 /// skirmish), so a line left open when a mission ends does not sit under the
 /// debrief.
@@ -282,13 +349,10 @@ pub fn update_pause_menu(
 /// hiding instead of fighting it.
 pub fn hud_visibility(
     campaign: Res<CampaignState>,
-    narrow: Option<Res<super::kit::Narrow>>,
     scene: Option<Res<super::letterbox::InScene>>,
     mut hud: Query<
         (
             &mut Node,
-            Has<MinimapNode>,
-            Has<super::unit_panel::UnitPanelRoot>,
             Has<super::dialogue::DialogueRoot>,
         ),
         Or<(
@@ -320,19 +384,11 @@ pub fn hud_visibility(
             node.display = display;
         }
     }
-    // On a phone the panel of the selected units takes the whole width, and the
-    // small map makes room for it.
-    let narrow = narrow.is_some_and(|n| n.0);
     let scene = scene.is_some_and(|s| s.0);
-    for (mut node, small_map, unit_panel, talk) in hud.iter_mut() {
-        let away = small_map && narrow || scene && !talk;
-        let display = if away { Display::None } else { display };
+    for (mut node, talk) in hud.iter_mut() {
+        let display = if scene && !talk { Display::None } else { display };
         if node.display != display {
             node.display = display;
-        }
-        let left = Val::Px(if narrow { 12.0 } else { super::unit_panel::LEFT });
-        if unit_panel && node.left != left {
-            node.left = left;
         }
     }
 }

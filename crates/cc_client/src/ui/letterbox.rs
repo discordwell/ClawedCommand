@@ -57,6 +57,7 @@ pub fn draw_letterbox(
     mut bars: Query<&mut Node, With<Bar>>,
     mut hint: Query<&mut Text, With<NextHint>>,
     mut drawn: Local<f32>,
+    fit: Res<kit::Fit>,
 ) {
     let asked = explore.as_ref().is_some_and(|e| e.choice.is_some());
     let on = talk.holds
@@ -72,7 +73,6 @@ pub fn draw_letterbox(
         }
     }
     for mut text in &mut hint {
-        let finger = kit::by_finger();
-        kit::put(&mut text, if asked { "" } else if finger { "Tap: next" } else { "Space: next" });
+        kit::put(&mut text, if asked { "" } else if fit.fingers { "Tap: next" } else { "Space: next" });
     }
 }

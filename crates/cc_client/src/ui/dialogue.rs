@@ -55,6 +55,8 @@ pub struct HeardLines {
 }
 
 const LETTERS_A_SECOND: f32 = 60.0;
+/// The size of what is said.
+const LINE: kit::Letters = kit::Letters(16.0, 15.0);
 
 /// How long a line stays once it is all there: the time a person needs to read
 /// it, less the time it took to appear. Many lines waiting make it shorter, or
@@ -290,8 +292,6 @@ pub fn spawn_dialogue(mut commands: Commands) {
             Interaction::default(),
             Node {
                 width: Val::Percent(100.0),
-                padding: UiRect::all(Val::Px(12.0)),
-                column_gap: Val::Px(12.0),
                 align_items: AlignItems::FlexStart,
                 border_radius: BorderRadius::all(Val::Px(8.0)),
                 ..default()
@@ -310,12 +310,13 @@ pub fn spawn_dialogue(mut commands: Commands) {
                     ..default()
                 })
                 .with_children(|col| {
-                    col.spawn((DialogueSpeaker, kit::label("", 14.0, kit::INK)));
-                    col.spawn((DialogueText, kit::label("", 16.0, kit::INK))).with_child((
+                    col.spawn((DialogueSpeaker, kit::Letters(14.0, 12.0), kit::label("", 14.0, kit::INK)));
+                    col.spawn((DialogueText, LINE, kit::label("", LINE.0, kit::INK))).with_child((
                         DialogueRest,
+                        LINE,
                         TextSpan::new(""),
                         TextColor(Color::NONE),
-                        TextFont { font_size: 16.0, ..default() },
+                        TextFont { font_size: LINE.0, ..default() },
                     ));
                     col.spawn((
                         DialoguePrompt,
@@ -385,7 +386,7 @@ pub fn draw_dialogue(
     explore: Option<Res<ExploreState>>,
     asset_server: Res<AssetServer>,
     mut portraits: ResMut<PortraitHandles>,
-    goals: Query<&ComputedNode, With<super::goals::GoalPanel>>,
+    (fit, head): (Res<kit::Fit>, Res<super::goals::Head>),
     mut strip: Query<&mut Node, (With<DialogueStrip>, Without<DialogueRoot>)>,
     mut root: Query<(&mut Visibility, &mut Node), With<DialogueRoot>>,
     mut speaker_q: Query<(&mut Text, &mut TextColor), With<DialogueSpeaker>>,
@@ -417,20 +418,26 @@ pub fn draw_dialogue(
     };
     let below = stands_below(&campaign, explore.as_deref());
 
-    let under_goals = goals.iter().next().map_or(0.0, |g| g.size().y * g.inverse_scale_factor());
-    let (top, bottom, width) = if below {
-        (Val::Auto, Val::Px(20.0), 800.0)
+    let small = fit.small();
+    let (top, bottom, width, sides) = if below {
+        (Val::Auto, Val::Px(if small { 8.0 } else { 20.0 }), 800.0, (12.0, 12.0))
     } else {
-        (Val::Px(18.0 + under_goals), Val::Auto, 560.0)
+        // Beside the goal stands the menu button, and nothing beside the talk of a narrow window.
+        let sides = if fit.narrow && !fit.low { (12.0, 12.0) } else { head.sides };
+        (Val::Px(head.below), Val::Auto, head.widest, sides)
     };
-    if node.max_width != Val::Px(width) {
+    let gap = Val::Px(if small { 8.0 } else { 12.0 });
+    if node.max_width != Val::Px(width) || node.column_gap != gap {
         node.max_width = Val::Px(width);
+        node.column_gap = gap;
+        node.padding = UiRect::all(gap);
     }
+    let (left, right) = (Val::Px(sides.0), Val::Px(sides.1));
     if let Ok(mut strip) = strip.single_mut()
-        && (strip.top != top || strip.bottom != bottom)
+        && (strip.top != top || strip.bottom != bottom || strip.padding.left != left || strip.padding.right != right)
     {
-        strip.top = top;
-        strip.bottom = bottom;
+        (strip.top, strip.bottom) = (top, bottom);
+        (strip.padding.left, strip.padding.right) = (left, right);
     }
 
     let shown = |text: &str| match line.voice_style {
@@ -463,7 +470,7 @@ pub fn draw_dialogue(
             node.display = display;
         }
         let last = state.current_index + 1 >= state.queue.len();
-        let way = if kit::by_finger() { "Tap" } else { "Click or Space" };
+        let way = if fit.fingers { "Tap" } else { "Click or Space" };
         let text = match (below && later.is_empty(), last) {
             (true, true) => format!("{way}: close"),
             (true, false) => format!("{way}: next"),
@@ -486,7 +493,12 @@ pub fn draw_dialogue(
             (false, DialoguePortrait::Right) => (&None, false),
         };
         let display = if key.is_some() { Display::Flex } else { Display::None };
-        let size = Val::Px(if below { 96.0 } else { 60.0 });
+        let size = Val::Px(match (below, small) {
+            (true, false) => 96.0,
+            (true, true) => 72.0,
+            (false, false) => 60.0,
+            (false, true) => 44.0,
+        });
         if node.display != display || node.width != size {
             node.display = display;
             node.width = size;
