@@ -1,4 +1,4 @@
-//! act3_m12 is voice-only. Without voice the player must keep mouse and
+//! A mission can be voice-only. Without voice the player must keep mouse and
 //! keyboard; with voice the HUD tells them which key to hold.
 
 use bevy::prelude::*;
@@ -9,13 +9,17 @@ use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_voice::scene::{VoiceOnlyMission, voice_only_fallback};
 use cc_voice::status::{Availability, VoiceOff, VoiceStatus};
 
-fn m12_world(availability: Availability) -> World {
+fn voice_only_world(availability: Availability) -> World {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../assets/campaign/act3_m12_rexs_truth.ron"
+        "/../../assets/campaign/prologue.ron"
     );
-    let mission: cc_core::mission::MissionDefinition =
+    let mut mission: cc_core::mission::MissionDefinition =
         ron::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    mission.mutators = vec![cc_core::mutator::MissionMutator::VoiceOnlyControl {
+        ai_enabled: true,
+        enemy_difficulty_multiplier: cc_core::math::FIXED_ONE,
+    }];
     let mut campaign = CampaignState::default();
     campaign.load_mission(mission.clone());
     campaign.phase = CampaignPhase::InMission;
@@ -30,7 +34,7 @@ fn m12_world(availability: Availability) -> World {
     );
     assert!(
         !restrictions.mouse_keyboard_enabled,
-        "m12 starts voice-only"
+        "it starts voice-only"
     );
 
     let mut world = World::new();
@@ -51,8 +55,8 @@ fn run(world: &mut World) {
 }
 
 #[test]
-fn without_voice_m12_gives_back_mouse_and_keyboard() {
-    let mut world = m12_world(Availability::Unavailable(VoiceOff::NoModel));
+fn without_voice_it_gives_back_mouse_and_keyboard() {
+    let mut world = voice_only_world(Availability::Unavailable(VoiceOff::NoModel));
     run(&mut world);
     assert!(
         world
@@ -69,8 +73,8 @@ fn without_voice_m12_gives_back_mouse_and_keyboard() {
 }
 
 #[test]
-fn with_voice_m12_stays_voice_only() {
-    let mut world = m12_world(Availability::Ready {
+fn with_voice_it_stays_voice_only() {
+    let mut world = voice_only_world(Availability::Ready {
         model: "ggml-base.en.bin".into(),
         gpu: true,
     });
@@ -90,8 +94,8 @@ fn with_voice_m12_stays_voice_only() {
 }
 
 #[test]
-fn while_the_model_loads_m12_waits() {
-    let mut world = m12_world(Availability::Starting);
+fn while_the_model_loads_it_waits() {
+    let mut world = voice_only_world(Availability::Starting);
     run(&mut world);
     assert!(
         !world

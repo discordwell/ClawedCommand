@@ -608,6 +608,18 @@ impl<'a> Hand<'a, '_> {
             Prey::Animal(faction) => faction_of(u.kind) == Some(faction),
         };
         let mut foes: Vec<&Unit> = known.iter().filter(fits).copied().collect();
+        // The one the goal line speaks of may still stand in the dark.
+        let big = target.quals.first() == Some(&Quality::Big);
+        let alike = known.iter().all(|u| u.max_hp == known[0].max_hp);
+        if (foes.is_empty() || big && alike)
+            && let Some(goal) = self.field.goal
+        {
+            let hidden = self.field.foes.iter().filter(|u| !u.seen && dist2(u.at, goal) <= 9);
+            let hidden = hidden.filter(|u| fits(&u) && (!big || u.max_hp > known[0].max_hp));
+            if let Some(meant) = hidden.max_by(|a, b| a.max_hp.total_cmp(&b.max_hp)) {
+                return Ok(meant);
+            }
+        }
         if foes.is_empty() {
             // The mice of the story may be drawn from another army's units.
             if matches!(target.prey, Prey::Animal(_)) {
@@ -654,7 +666,7 @@ impl<'a> Hand<'a, '_> {
             Prey::Leader => "their leader".into(),
             Prey::Kind(_) if target.quals.is_empty() => format!("the {word}"),
             _ if alike && matches!(target.quals[..], [Quality::Big | Quality::Small, ..]) => {
-                format!("the nearest {word}, they're all one size")
+                format!("the nearest {word}")
             }
             _ => match target.quals.first() {
                 Some(q) if !word.starts_with(quality_word(*q)) => format!("the {} {word}", quality_word(*q)),

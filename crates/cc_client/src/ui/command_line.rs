@@ -54,8 +54,8 @@ const LONGEST: usize = 120;
 /// How fast the world runs while somebody is typing.
 const HUSH: f32 = 0.3;
 /// How long an answer stays, and how much longer for each letter.
-const ANSWER_SECS: f32 = 4.0;
-const SECS_PER_LETTER: f32 = 0.05;
+const ANSWER_SECS: f32 = 6.0;
+const SECS_PER_LETTER: f32 = 0.07;
 
 const BAR: Color = Color::srgba(0.04, 0.05, 0.08, 0.88);
 const BUTTON: Color = Color::srgba(0.14, 0.24, 0.28, 0.95);
