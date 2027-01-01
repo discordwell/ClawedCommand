@@ -248,8 +248,8 @@
             mark: Some(Pos((x: 28, y: 20))),
         ),
         (
-            text: "Silence the guns on the ledge",
-            hint: "Birds only: right-click the guns",
+            text: "Silence the gun on the ledge",
+            hint: "Birds only: right-click the gun",
             done: Any([WaveEliminated("guns"), TriggerFired("at_patrol")]),
             mark: Some(Wave("guns")),
         ),
@@ -406,13 +406,12 @@
             ai_behavior: Idle,
             contact: Some((made_up: false, heard: 7)),
         ),
-        // Guns on a ledge where only birds get.
+        // A gun on a ledge where only birds get.
         (
             wave_id: "guns",
             trigger: Immediate,
             units: [
-                (kind: Cragback, position: (x: 20, y: 13), player_id: 1),
-                (kind: Cragback, position: (x: 23, y: 13), player_id: 1),
+                (kind: Cragback, position: (x: 21, y: 13), player_id: 1),
             ],
             ai_behavior: Defend,
             contact: Some((made_up: false, heard: 7)),
@@ -609,7 +608,7 @@
         (speaker: "Mother Granite", text: "I will say this once. The otter carries pieces of a weapon that can end every AI on this continent. I will not permit this. Not again.", voice_style: Normal),
         (speaker: "Kelpie", text: "Not AGAIN?", voice_style: Normal),
         // 28: guns
-        (speaker: "Jinx", text: "Cragbacks! Up on that ledge! You can't get up there!", voice_style: Shout),
+        (speaker: "Jinx", text: "A Cragback! Up on that ledge! You can't get up there!", voice_style: Shout),
         (speaker: "Kelpie", text: "You can.", voice_style: Normal),
         // 30: the fork in the code
         (speaker: "Jinx", text: "Mice. Blocking the pass. We can't fight them AND outrun the badgers.", voice_style: Normal),
