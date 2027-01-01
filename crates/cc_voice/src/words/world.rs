@@ -7,8 +7,8 @@ use bevy::prelude::*;
 use cc_core::building_stats::building_stats;
 use cc_core::commands::{CommandSource, EntityId};
 use cc_core::components::{
-    AbilitySlots, AttackMoveTarget, AttackTarget, BuildOrder, Building, ChasingTarget, CursorGridPos, Dead,
-    Faction, Gathering, Health, HeroIdentity, Look, MoveTarget, Owner, Path, Position, ProductionQueue,
+    AbilitySlots, AttackMoveTarget, AttackTarget, Backdrop, BuildOrder, Building, ChasingTarget, CursorGridPos, Dead,
+    Downed, Faction, Gathering, Health, HeroIdentity, Look, MoveTarget, Owner, Path, Position, ProductionQueue,
     ResourceDeposit, Selected, UnderConstruction, UnitType,
     WaveMember,
 };
@@ -102,6 +102,7 @@ type UnitRow = (
     Option<&'static AbilitySlots>,
     Option<&'static Look>,
     Has<Selected>,
+    (Has<Downed>, Has<Backdrop>),
 );
 type Busy = Or<(
     With<MoveTarget>,
@@ -146,7 +147,7 @@ impl Eyes<'_, '_> {
     pub fn field(&self, typing: bool, start: Option<GridPos>) -> Field {
         let sees = |at: GridPos| self.sight.as_ref().is_none_or(|s| s.sees(at));
         let mut field = Field::new(self.map.map.clone());
-        for (entity, kind, pos, owner, health, hero, slots, look, selected) in &self.units {
+        for (entity, kind, pos, owner, health, hero, slots, look, selected, (down, watches)) in &self.units {
             let at = pos.world.to_grid();
             let unit = Unit {
                 id: EntityId(entity.to_bits()),
@@ -175,7 +176,12 @@ impl Eyes<'_, '_> {
                         .collect()
                 }),
             };
-            if owner.player_id == ME { field.mine.push(unit) } else { field.foes.push(unit) }
+            match owner.player_id == ME {
+                _ if watches => field.others.push(unit),
+                true if down => field.down.push(unit),
+                true => field.mine.push(unit),
+                false => field.foes.push(unit),
+            }
         }
         for (entity, building, pos, owner, queue, unfinished, bars) in &self.houses {
             let at = pos.world.to_grid();

@@ -102,6 +102,8 @@ pub struct Did {
 /// Why something could not be done, or not in full.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Cannot {
+    /// The hero who is told lies there, or stays where the story has them.
+    Down { who: String, stays: bool },
     /// Glitter is for magpies.
     OnlyMagpies,
     /// Nobody of mine is what was asked for.
@@ -352,7 +354,16 @@ impl<'a> Hand<'a, '_> {
             let members: Vec<&Unit> =
                 self.members(part).into_iter().filter(|u| !out.contains(&u.id)).collect();
             if members.is_empty() {
-                return Err(Cannot::Nobody { asked: self.asked(part) });
+                // "Kelpie and the frogs": the frogs, while Kelpie lies there.
+                let alone = Who { parts: vec![part.clone()], except: Vec::new() };
+                match self.fallen(&alone) {
+                    Some(_) if who.parts.len() > 1 => continue,
+                    Some(one) => {
+                        let stays = self.field.others.iter().any(|u| u.id == one.id);
+                        return Err(Cannot::Down { who: one.word_or_name().into(), stays });
+                    }
+                    None => return Err(Cannot::Nobody { asked: self.asked(part) }),
+                }
             }
             for unit in take(members, part.count, aim.or_else(|| self.nearest_foe_spot())) {
                 if !all.iter().any(|u| u.id == unit.id) {
@@ -456,6 +467,9 @@ impl<'a> Hand<'a, '_> {
                 Ok(there(deposit.at, &format!("the {}", goods_word(deposit.what))))
             }
             Spot::People(who) => {
+                if let Some(fallen) = self.fallen(who) {
+                    return Ok(there(fallen.at, fallen.word_or_name()));
+                }
                 if let Some(hero) = self.theirs(who) {
                     return self.spot(&Spot::Foes(hero), from, walk, guarding);
                 }
@@ -620,6 +634,12 @@ impl<'a> Hand<'a, '_> {
     }
 
     // --- whom --------------------------------------------------------------
+
+    /// One who lies there, or only stands there to be seen: hears no orders.
+    fn fallen(&self, who: &Who) -> Option<&'a Unit> {
+        let [Part { head: Head::Hero(hero), .. }] = who.parts[..] else { return None };
+        self.field.down.iter().chain(&self.field.others).find(|u| u.goes_by(hero))
+    }
 
     /// "Jinx", who is not with me yet: the one over there who goes by that name.
     fn theirs(&self, who: &Who) -> Option<Target> {
@@ -821,6 +841,11 @@ impl<'a> Hand<'a, '_> {
                     .max_by(|a, b| speed(a).total_cmp(&speed(b)).then(b.id.0.cmp(&a.id.0)))
                     .ok_or(Cannot::NobodyThere)?;
                 return self.move_crowd(clause, vec![scout]);
+            }
+            // Who lies there gets up when somebody stands by.
+            Act::Protect(who) | Act::Follow(who) if self.fallen(who).is_some() => {
+                let act = Act::Go(Some(Spot::People(who.clone())));
+                return self.clause(&Clause { act, ..clause.clone() });
             }
             Act::Protect(ward) => {
                 let ward_units = self.crowd(Some(ward), None)?;

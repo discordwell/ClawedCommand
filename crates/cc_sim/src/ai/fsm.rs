@@ -283,7 +283,7 @@ pub fn faction_personality(faction: Faction) -> AiPersonalityProfile {
         },
         Faction::SeekersOfTheDeep => AiPersonalityProfile {
             name: "Deepseek".into(),
-            attack_threshold: 6, // a badger counts for more than a cat
+            attack_threshold: 8,
             quiet_until: 0,
             unit_preferences: vec![
                 (UnitKind::Sapjaw, 3),   // 100f 0gpu, 1.5 DPS melee — best T1 fighter
@@ -301,7 +301,7 @@ pub fn faction_personality(faction: Faction) -> AiPersonalityProfile {
         },
         Faction::TheMurder => AiPersonalityProfile {
             name: "Gemineye".into(),
-            attack_threshold: 8,
+            attack_threshold: 10, // a whole flock, or none
             quiet_until: 0,
             unit_preferences: vec![
                 (UnitKind::Rookclaw, 4),
@@ -310,7 +310,7 @@ pub fn faction_personality(faction: Faction) -> AiPersonalityProfile {
                 (UnitKind::Jaycaller, 1),
             ],
             target_workers: 4,
-            economy_priority: true, // was false
+            economy_priority: false,
             retreat_threshold: 40,
             eval_speed_mult: 1.0,
             chaos_factor: 8,
@@ -336,7 +336,7 @@ pub fn faction_personality(faction: Faction) -> AiPersonalityProfile {
         },
         Faction::Croak => AiPersonalityProfile {
             name: "Grok".into(),
-            attack_threshold: 8, // same as CatGPT but no econ investment = faster army
+            attack_threshold: 8,
             quiet_until: 0,
             unit_preferences: vec![
                 (UnitKind::Regeneron, 4),   // barracks melee — fast, cheap, solid DPS
@@ -347,7 +347,7 @@ pub fn faction_personality(faction: Faction) -> AiPersonalityProfile {
                 (UnitKind::Broodmother, 1), // tech support (available later)
             ],
             target_workers: 4,
-            economy_priority: true, // invest in TougherHide (+25% HP on 300 HP Gulper) + SporeTower
+            economy_priority: false, // with upgrades first they beat everybody
             retreat_threshold: 40,
             eval_speed_mult: 0.9,
             chaos_factor: 10,
