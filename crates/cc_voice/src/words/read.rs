@@ -10,6 +10,7 @@
 use cc_core::components::{BuildingKind, Faction, ResourceType, UnitKind};
 use cc_core::hero::HeroId;
 
+use super::act::faction_of;
 use super::field::{Field, Side, dist2};
 use super::lexicon::{
     Crowd, EVERYDAY, Foe, Goods, PlaceWord, Prep, Pronoun, Quality, Row, Stand, Verb, Word, split, static_rows,
@@ -543,7 +544,7 @@ pub fn read_with(text: &str, field: &Field, names: &Names) -> Reading {
     if let Some(talk) = talk::whole(&words).filter(|_| !is_goal(text, field)) {
         return Reading { said: Said::Talk(talk), loose, skipped: Vec::new() };
     }
-    let lexed = in_order(look_up(&tokens, names, &mut loose), names);
+    let lexed = whose_base(in_order(look_up(&tokens, names, &mut loose), names), field.faction);
     if let Some(topic) = talk::question(&words) {
         let about = about(&lexed, field, names);
         return Reading { said: Said::Ask(topic.about(about)), loose, skipped: Vec::new() };
@@ -576,6 +577,22 @@ pub fn read_with(text: &str, field: &Field, names: &Names) -> Reading {
 
 /// Who is told so goes there and does not stop to fight.
 const RUNS: &[&str] = &["run", "runs", "sprint", "sneak", "slip", "flee", "crawl", "swim", "retreat", "back"];
+
+/// "The badger base" is theirs, unless the badgers are mine.
+fn whose_base(mut lexed: Vec<Lex>, mine: Faction) -> Vec<Lex> {
+    for i in (1..lexed.len()).rev() {
+        let side = match lexed[i - 1].word {
+            Word::Animal(side) => Some(side),
+            Word::Kind(kind) => faction_of(kind),
+            _ => None,
+        };
+        if lexed[i].word == Word::Place(PlaceWord::Base) && side.is_some_and(|s| s != mine) {
+            lexed[i].word = Word::Place(PlaceWord::TheirBase);
+            lexed.remove(i - 1);
+        }
+    }
+    lexed
+}
 
 /// Two ways of speaking, put as the rest expects them.
 fn in_order(mut lexed: Vec<Lex>, names: &Names) -> Vec<Lex> {

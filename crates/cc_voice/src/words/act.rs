@@ -1201,6 +1201,8 @@ impl<'a> Hand<'a, '_> {
                 let theirs = self.field.houses.iter().filter(|h| !h.mine).filter(near);
                 let house = theirs.min_by_key(|h| dist2(h.at, place.at));
                 match house {
+                    // Aimed at the main house alone, they would run past all who defend it.
+                    Some(house) if house.kind.is_hq() => self.order(&ids, fight_to(walk.nearest_to(house.at))),
                     Some(house) => self.order(&ids, GameCommand::Attack { unit_ids: ids.clone(), target: house.id }),
                     None => self.order(&ids, fight_to(place.at)),
                 }
