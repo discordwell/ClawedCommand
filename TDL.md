@@ -14,14 +14,14 @@
 
 ## From the explore engine (bf/explore)
 
-- [ ] NPC sprites for the office soldiers: they are coloured placeholder figures now
+- [x] NPC sprites for the office soldiers: they are coloured placeholder figures now — drawn by `tools/draw_people.py`
 
 ## From "You Are a Cat" (w2/cat)
 
 Everything below ships as procedural placeholders drawn by `tools/gen_city_sprites.py`, or as
 initial tiles for portraits. Generate the real art and drop it at the same paths.
 
-- [ ] Lorraine hero sprite: replace the procedural `assets/sprites/heroes/lorraine_idle.png` and `_walk.png` (camel coat, teal scarf, long auburn hair)
+- [x] Lorraine hero sprite: replace the procedural `assets/sprites/heroes/lorraine_idle.png` and `_walk.png` (camel coat, teal scarf, long auburn hair) — drawn by `tools/draw_people.py`
 - [ ] Portraits (show an initials tile now, e.g. L for Lorraine, LC for Le Chat): `portrait_lorraine`, `portrait_felix_human` (badge 009, left arm in a brace), `portrait_bao`, `portrait_dev` (STRIVER lanyard), `portrait_roberto`, `portrait_marguerite`, `portrait_juno`, `portrait_okafor`, `portrait_pete`
 - [ ] San Francisco terrain art for Asphalt, Steps and Facade (patterns in `renderer/ground/ground.wgsl` now)
 - [ ] City props in `assets/sprites/city/`: painted ladies, shopfronts, the vet storefront (green paw), palms, robotaxi, delivery bot, billboard, planters, protest canopy, ferries, rockets and smoke trail, velvet rope, folding table, cat tree, the grey cat
@@ -93,8 +93,8 @@ initial tiles for portraits. Generate the real art and drop it at the same paths
 
 ## From Rendering Performance Review
 
-- [ ] Replace 4,096 fog overlay entities with a single full-screen quad + 64x64 fog texture (write pixel alpha directly, use shader for isometric diamond mask). Eliminates all entity queries and material swaps for fog. Priority increases at 128x128+ map sizes.
-- [ ] Consider replacing Gizmos terrain borders with spawned static Mesh2d line entities for 128x128+ maps (Gizmos are immediate-mode, rebuilt every frame)
+- [x] Replace 4,096 fog overlay entities with a single full-screen quad + 64x64 fog texture (write pixel alpha directly, use shader for isometric diamond mask). Eliminates all entity queries and material swaps for fog. Priority increases at 128x128+ map sizes. — one sheet with a texture (`renderer/fog.rs`)
+- [x] Consider replacing Gizmos terrain borders with spawned static Mesh2d line entities for 128x128+ maps (Gizmos are immediate-mode, rebuilt every frame) — the ground is one painted mesh now (`renderer/ground/`)
 
 ## From Agent Harness Code Review
 
@@ -148,26 +148,11 @@ initial tiles for portraits. Generate the real art and drop it at the same paths
 - [x] Move LaserPointer combat stats to tuning.rs constants (hardcoded in production_system.rs) — uses `tuning::TOWER_{DAMAGE,RANGE,ATTACK_SPEED}_LASER_POINTER`
 - [x] Extract `BUILDING_SPRITE_SIZE: f32 = 28.0` constant (repeated in 4 renderer locations) — `renderer::BUILDING_SPRITE_SIZE` exists and is used in buildings.rs (the `28.0` in health_bars.rs is a per-building health-bar width, a distinct concept)
 
-## Campaign Missions (Remaining RON Files)
+## Campaign missions
 
-- [ ] Act 2 M5: False Front (Seekers border, first encounter)
-- [ ] Act 2 M6: Into the Deep (Seekers tunnels, escort mission)
-- [ ] Act 2 M7: The Sett (Seekers stronghold, stealth/diplomacy)
-- [ ] Act 2 M8: Betrayal (Escape from Seekers)
-- [ ] Act 3 M9: Crow's Landing (First Murder encounter)
-- [ ] Act 3 M10: The Parliament (Murder diplomacy/assassination)
-- [ ] Act 3 M11: Memory Vision (Flashback mission)
-- [ ] Act 3 M12: The Choice (Act 3 branching point — HelpRex/RefuseRex)
-- [ ] Act 3 M13: Consequences (Branch-dependent aftermath)
-- [ ] Act 4 M14: LLAMA Territory (Junkyard infiltration)
-- [ ] Act 4 M15: Scrapfall Crossing (Granite confrontation)
-- [ ] Act 4 M16: Four-faction Assault (Large multi-faction battle)
-- [ ] Act 5 M17: Croak Approach (Swamp entry)
-- [ ] Act 5 M18: The Grotto (Croak stronghold)
-- [ ] Act 5 M19: Convergence (Five-faction battle)
-- [ ] Act 5 M20: The Cloud (Wonder construction defense)
-- [ ] Act 5 M21: Endings (4 branching endings: A/B/C/D)
-- [ ] Missing hero units: Jinx (LLAMA), Zip (Murder) — needed for later act missions
+- [x] Every mission from the prologue to the endings has its own map, its own idea and goal steps (January 2027; `crates/cc_core/src/mission.rs` says how to build one, `examples/mission_walk.rs` plays them without a screen)
+- [ ] Zip fights in the body of a GlitchRat: a figure of their own
+- [ ] act3_m12 (The Rex's Truth) was voice-only in the first draft and is a scene now. No mission uses `VoiceOnlyControl` any more; give it to one where shouting is the joke
 
 ## From Unit Training Flow Code Review
 
@@ -177,7 +162,7 @@ initial tiles for portraits. Generate the real art and drop it at the same paths
 - [ ] Q/W/E/R training also fires in Move/AttackMove/BuildPlacement modes (no InputMode guard in handle_keyboard, unlike BuildMenu's early return) — decide whether training should be allowed in targeting modes (RTS muscle memory says yes) or gated to Normal mode
 - [ ] Supply cap is granted at building spawn (builder arrival), not construction completion — consider deferring to `construction_system` completion
 - [ ] No server-side guard against `GameCommand::Build { building_kind: TheBox }` — only protected by client hotkey menu omission
-- [ ] Add visual indicator for BuildMenu mode (show available sub-keys on screen)
+- [x] Add visual indicator for BuildMenu mode (show available sub-keys on screen)
 
 ## From AI FSM Code Review
 
@@ -247,7 +232,7 @@ initial tiles for portraits. Generate the real art and drop it at the same paths
 ## From Visual Polish (2026-12-05)
 
 - [ ] Regenerate the 69 unit walk/attack sheets removed for broken art (cropped through the body, sliced down a side, dither ghosts, two rows, the wrong creature), then run `tools/reslice_unit_sheets.py` on them; it prints why it rejects a sheet. The unit shows its idle sprite in that state until then: bandit_attack, bogwhisper_attack, bogwhisper_walk, broodmother_attack, broodmother_walk, catnapper_walk, corvus_rex_attack, cragback_attack, croaker_attack, dead_drop_unit_walk, delver_attack, dumpster_diver_attack, dusktalon_attack, dusktalon_walk, dustclaw_attack, eftsaber_attack, embermaw_attack, embermaw_walk, ferret_sapper_attack, ferret_sapper_walk, glitch_rat_attack, gnawer_walk, grease_monkey_walk, gulper_attack, gulper_walk, gutripper_attack, heap_titan_attack, heap_titan_walk, hootseer_attack, hootseer_walk, ironhide_attack, jaycaller_attack, junkyard_king_attack, junkyard_king_walk, leapfrog_attack, magpike_walk, magpyre_attack, magpyre_walk, mech_commander_attack, mech_commander_walk, mouser_attack, murder_scrounger_attack, murk_commander_attack, murk_commander_walk, nibblet_walk, nuisance_walk, patch_possum_attack, pawdler_attack, pawdler_walk, plaguetail_walk, regeneron_attack, rookclaw_attack, rookclaw_walk, scrounger_attack, scrounger_walk, sentinel_attack, shellwarden_attack, shellwarden_walk, sparks_attack, sparks_walk, swarmer_attack, swarmer_walk, tunneler_walk, warden_attack, wardenmother_walk, warren_marshal_attack, wrecker_walk, yowler_attack, yowler_walk.
-- [ ] Portrait art for Le Chat, Claudeus Maximus, Deepseek and Grok (prompts in `tools/asset_pipeline/generated_prompts_portraits.md`; the earlier `ai_*` files showed other characters and were removed). Add each to `assets/portraits/portraits.ron`; until then dialogue shows the speaker's initial.
+- [x] Portrait art for Le Chat, Claudeus Maximus, Deepseek and Grok (prompts in `tools/asset_pipeline/generated_prompts_portraits.md`; the earlier `ai_*` files showed other characters and were removed). Add each to `assets/portraits/portraits.ron`; until then dialogue shows the speaker's initial.
 
 ## From the balance pass (2026-12, docs/design/balance_2026-12.md)
 
@@ -256,7 +241,16 @@ initial tiles for portraits. Generate the real art and drop it at the same paths
 - [ ] The faction ranking flips on the Crossroads layout (Clawed 0.30, Murder 0.76 with the first-pass data), and Crossroads gives player 0 about two thirds of decided games. Fix its asymmetry before skirmish offers it, then balance across layouts
 - [ ] The catGPT FSM researches Siege Training as its third upgrade even though its unit mix has no Catnapper (AI work): food it should spend on army
 - [ ] Counter-turtle units add no more against a held line than in the open (doc's counter-turtle table); held lines already lose to attackers at equal value. If counter-turtle is meant to be a distinct role, it needs design, not numbers
-- [ ] The Rat King's Maze is easier after the Swarmer changes (headless: by tick 3000 the starting army loses 10 of 18 units and kills 41 enemies; before, 13 and 26). Retune its wave sizes with a playtest
+- [x] The Rat King's Maze is easier after the Swarmer changes (headless: by tick 3000 the starting army loses 10 of 18 units and kills 41 enemies; before, 13 and 26). Retune its wave sizes with a playtest — rebuilt: three rings, three doors each
 
 ## Dream base art (2026-12-06, dreambase stream)
 - [ ] Painted art for the dream base props that `tools/draw_dream_props.py` draws from flat-shaded boxes (humvee, helicopter, Patriot launchers, drone airframes, pumps, washers, mess tables, door frames and the rest). They read at a glance but are plainer than the painted sprites beside them. A painted replacement keeps the file name and the anchor (tile centre 12 px below the image centre at scale 0.5).
+
+## From the January polish (2027-01-01)
+
+- [ ] Listen to the sounds (`tools/` makes them; only spectrograms were looked at) and set their levels by ear
+- [ ] A phone shows no keyboard for typed orders; the suggestion buttons and Talk work there. An `<input>` over the canvas would do it
+- [ ] Browser speech was tested with a fake recogniser only: try Chrome, Edge and Safari with a microphone
+- [ ] Frame rate on a real laptop: this was built on a machine without a graphics card (processor time per picture is in `site/README.md`)
+- [ ] Skirmish as another animal than the cats: houses, workers and the typed orders already follow the worker's side (`input/orders.rs`, `build_keys`), the picker does not ask yet
+- [ ] Most units hop instead of walking: the 69 sheets above
