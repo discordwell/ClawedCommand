@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use cc_core::components::{Backdrop, Dead, HeroIdentity, Owner, Position, UnitType};
 use cc_core::coords::GridPos;
 use cc_core::hero::hero_data;
-use cc_core::mission::{Errand, MissionDefinition, ObjectiveCondition};
+use cc_core::mission::{Errand, MissionDefinition, ObjectiveCondition, TriggerAction};
 
 use crate::resources::SimClock;
 
@@ -178,6 +178,8 @@ pub struct CampaignState {
     pub wave_orders: Vec<WaveOrder>,
     /// `CaveIn`s of this tick's triggers, by their corners.
     pub cave_ins: Vec<(GridPos, GridPos)>,
+    /// What this tick's triggers told thieves, glitter and machines to do.
+    pub stage_orders: Vec<TriggerAction>,
     /// Status of each objective in the current mission.
     pub objective_status: Vec<ObjectiveStatus>,
     /// Current campaign phase.
@@ -214,6 +216,7 @@ impl Default for CampaignState {
             won_at: None,
             wave_orders: Vec::new(),
             cave_ins: Vec::new(),
+            stage_orders: Vec::new(),
             objective_status: Vec::new(),
             phase: CampaignPhase::Inactive,
             spawned_waves: HashSet::new(),
@@ -258,6 +261,7 @@ impl CampaignState {
         self.won_at = None;
         self.wave_orders.clear();
         self.cave_ins.clear();
+        self.stage_orders.clear();
         self.flags.clear();
         self.counters.clear();
         self.spawned_waves.clear();

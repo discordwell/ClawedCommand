@@ -128,6 +128,11 @@ impl Plugin for UiPlugin {
                     crate::contact_view::draw_contacts,
                     crate::contact_view::show_faded_contacts,
                     crate::contact_view::draw_states,
+                    crate::stage_view::draw_glitter,
+                    crate::stage_view::show_glitter_gone,
+                    crate::stage_view::draw_dazed,
+                    crate::stage_view::draw_rewired,
+                    crate::stage_view::light_the_stage,
                 ),
                 crate::mission_view::place_scenery,
                 (crate::mission_view::look_there, crate::mission_view::come_along)

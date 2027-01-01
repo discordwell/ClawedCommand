@@ -15,7 +15,8 @@
 //! per 30 seconds of play. `--pick=1` takes the second answer to questions.
 //! `--map=60` draws the map with everybody on it every 60 seconds.
 //! `--split`: where a hint speaks of a half, only every other one goes, and the
-//! rest stands until a hint calls for everybody.
+//! rest stands until a hint calls for everybody. Where a hint speaks of one bird,
+//! one goes and stays there.
 
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
@@ -294,6 +295,7 @@ fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>) -> 
     let mut idle_since = 0;
     let mut longest_idle = 0;
     let mut party: Option<Vec<EntityId>> = None;
+    let mut posted: Vec<(usize, EntityId)> = Vec::new();
     let mut tick = 1;
     while tick < MAX_TICKS {
         step(&mut app);
@@ -349,6 +351,17 @@ fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>) -> 
             }
             if let Some(party) = &party {
                 mine.retain(|u| party.contains(&u.id));
+            }
+            let step = app.world().resource::<CampaignState>().guide_step;
+            if split && hint.contains("one bird") {
+                if !posted.iter().any(|(at, _)| *at == step) {
+                    // The last of the list is a bird; the first is the hero.
+                    let free = mine.iter().rev().find(|u| !posted.iter().any(|(_, id)| *id == u.id));
+                    posted.extend(free.map(|u| (step, u.id)));
+                }
+                mine.retain(|u| posted.iter().any(|(at, id)| *at == step && *id == u.id));
+            } else if hint.contains("the others") {
+                mine.retain(|u| !posted.iter().any(|(_, id)| *id == u.id));
             }
             match follow_guide(&mut app, &mine) {
                 Some(_) => {

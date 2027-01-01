@@ -345,6 +345,7 @@ const HEROES: Rows<HeroId> = &[
     (HeroId::TheEternal, &["the eternal", "eternal"]),
     (HeroId::Patches, &["patches", "calico"]),
     (HeroId::Ironjaw, &["ironjaw", "iron jaw", "jaw"]),
+    (HeroId::Jinx, &["jinx", "jinks", "the magpie", "thief", "the thief"]),
     (HeroId::KellFisher, &["kell fisher", "kell"]),
     (HeroId::RexHarmon, &["rex harmon", "harmon"]),
     (HeroId::Lorraine, &["lorraine"]),

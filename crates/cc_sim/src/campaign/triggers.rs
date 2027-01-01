@@ -4,7 +4,7 @@ use bevy::prelude::*;
 
 use cc_core::commands::{CommandSource, GameCommand};
 use cc_core::components::{
-    Backdrop, Building, Dead, Health, HeroIdentity, Owner, Position, Selected, UnitType,
+    Backdrop, Building, Dead, Health, HeroIdentity, Owner, Position, Selected, UnitType, WaveMember,
 };
 use cc_core::coords::GridPos;
 use cc_core::mission::{DialogueLine, MissionOutcome, TriggerAction, TriggerCondition};
@@ -71,6 +71,7 @@ pub struct Facts<'w, 's> {
     >,
     buildings: Query<'w, 's, (&'static Position, &'static Health), (With<Building>, Without<Dead>)>,
     waves: Res<'w, WaveTracker>,
+    members: Query<'w, 's, (&'static WaveMember, &'static Position), Without<Dead>>,
 }
 
 impl Facts<'_, '_> {
@@ -225,6 +226,10 @@ impl ActionSink<'_> {
                     });
                 }
                 TriggerAction::CaveIn { from, to } => self.campaign.cave_ins.push((*from, *to)),
+                TriggerAction::Perches { .. }
+                | TriggerAction::Glitter(_)
+                | TriggerAction::DazeWave { .. }
+                | TriggerAction::GrowWave { .. } => self.campaign.stage_orders.push(action.clone()),
                 TriggerAction::CompleteObjective(obj_id) => {
                     self.objectives.push(obj_id.clone());
                 }
@@ -377,6 +382,10 @@ fn holds(condition: &TriggerCondition, campaign: &CampaignState, facts: &Facts) 
             let there = facts.buildings.iter().find(|(pos, _)| pos.world.to_grid() == *at);
             there.is_none_or(|(_, health)| below(health, *percentage))
         }
+        TriggerCondition::WaveAt { wave, position, radius } => facts
+            .members
+            .iter()
+            .any(|(member, pos)| member.wave_id == *wave && near(pos.world.to_grid(), *position, *radius)),
     }
 }
 

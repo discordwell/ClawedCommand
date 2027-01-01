@@ -23,6 +23,7 @@ use crate::resources::{CommandQueue, MapResource, SimClock};
 
 use super::contacts::Unproven;
 use super::state::CampaignState;
+use super::thief::Flighty;
 use super::wave_spawner::WaveTracker;
 
 /// An idle unit goes for enemies this near (tiles).
@@ -175,6 +176,7 @@ pub fn fight_back_system(
             Without<Lookout>,
             Without<Downed>,
             Without<Backdrop>,
+            Without<Flighty>,
         ),
     >,
 ) {
