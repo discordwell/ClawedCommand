@@ -325,7 +325,12 @@ pub fn fold_unit_panel(fit: Res<Fit>, mut parts: Query<(&Part, &mut Node)>, mut 
                 let (width, height) = if low { (62.0, 10.0) } else { (150.0, 12.0) };
                 (node.width, node.height) = (px(width), px(height));
             }
-            Part::Orders => node.max_width = if low { Val::Auto } else { px(490.0) },
+            Part::Orders => {
+                // Held upright they take the rows they need, and the panel counts them.
+                let upright = small && !low;
+                node.width = if upright { Val::Percent(100.0) } else { Val::Auto };
+                node.max_width = if small { Val::Auto } else { px(490.0) };
+            }
             Part::Order => {
                 node.height = px(fit.button(40.0));
                 node.min_width = px(if small { 58.0 } else { 116.0 });
@@ -418,6 +423,11 @@ pub fn update_unit_panel(
     let offers = fit.fingers && !card.0.is_empty();
     for mut node in nodes.p0().iter_mut() {
         set_display(&mut node, show(facts.is_some() || offers));
+        let whole = fit.narrow && !fit.low && facts.is_some();
+        let width = if whole { Val::Percent(100.0) } else { Val::Auto };
+        if node.width != width {
+            node.width = width;
+        }
     }
     for (part, mut node) in nodes.p6().iter_mut() {
         if matches!(part, Part::Frame | Part::Facts) {

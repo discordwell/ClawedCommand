@@ -716,7 +716,8 @@ fn press_buttons(
         let pressed = *interaction == Interaction::Pressed;
         let new = pressed && interaction.is_changed();
         let want = match button {
-            BarButton::Words => Color::NONE,
+            // `fold` gives it its plate.
+            BarButton::Words => color.0,
             BarButton::Talk if status.activity == Activity::Listening => LISTENING,
             _ if *interaction == Interaction::None => BUTTON,
             _ => BUTTON_HOVER,

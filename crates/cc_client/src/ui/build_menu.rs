@@ -18,8 +18,6 @@ pub fn spawn_placement_hint(mut commands: Commands) {
         TextShadow::default(),
         Node {
             position_type: PositionType::Absolute,
-            // Over the panel of the worker: the goal line has the top.
-            bottom: Val::Px(196.0),
             left: Val::Px(0.0),
             right: Val::Px(0.0),
             ..default()
@@ -32,9 +30,14 @@ pub fn spawn_placement_hint(mut commands: Commands) {
 pub fn update_placement_hint(
     input_mode: Res<InputMode>,
     fit: Res<super::kit::Fit>,
-    mut hint: Query<(&mut Text, &mut Visibility), With<PlacementHint>>,
+    mut hint: Query<(&mut Text, &mut Visibility, &mut Node), With<PlacementHint>>,
 ) {
-    for (mut text, mut visibility) in hint.iter_mut() {
+    // Over the panel of the worker: the goal line has the top.
+    let over = Val::Px(if fit.low { 72.0 } else if fit.narrow { 206.0 } else { 196.0 });
+    for (mut text, mut visibility, mut node) in hint.iter_mut() {
+        if node.bottom != over {
+            node.bottom = over;
+        }
         if let InputMode::BuildPlacement { kind } = *input_mode {
             let way = if fit.fingers { ("Tap", "Hold") } else { ("Click", "Right-click") };
             text.0 = format!("{} where the {} goes. {}: never mind", way.0, kind.display_name(), way.1);

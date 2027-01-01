@@ -219,6 +219,8 @@ pub fn finger_words(hint: &str) -> String {
         ("press Q or W", "then who you want"),
         ("press Q or R", "then who you want"),
         ("press Q", "then the first button"),
+        ("Right-click there", "Hold a finger there"),
+        ("right-click beside", "hold a finger beside"),
         ("Right-click", "Hold a finger on"),
         ("right-click", "hold a finger on"),
         ("Double-click", "Tap twice on"),
