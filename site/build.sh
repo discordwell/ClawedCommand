@@ -11,6 +11,17 @@ cd "$root"
 target_dir="${CC_WEB_TARGET_DIR:-$root/target}"
 if [ "${1:-}" = "--fast" ]; then profile=dev out=debug; else profile=wasm-release out=wasm-release; fi
 
+# What is missing is said now and not after minutes of compiling.
+PATH="$PATH:$HOME/.cargo/bin"
+wants() { command -v "$1" > /dev/null || { echo "site/build.sh needs $1. $2"; exit 1; }; }
+version=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p')
+wants wasm-bindgen "Get it with: cargo install wasm-bindgen-cli --version $version --locked"
+[ "$(wasm-bindgen --version)" = "wasm-bindgen $version" ] || {
+  echo "wasm-bindgen has to be $version: cargo install wasm-bindgen-cli --version $version --locked"; exit 1; }
+if [ "$out" = wasm-release ]; then
+  for tool in wasm-opt brotli pngquant; do wants "$tool" "Or build with --fast, which goes without."; done
+fi
+
 cargo build -p cc_client --bin cc_client --target wasm32-unknown-unknown \
   --no-default-features --features wasm-agent --profile "$profile" --target-dir "$target_dir"
 
