@@ -1911,8 +1911,8 @@ fn take(mut units: Vec<&Unit>, count: Option<Count>, aim: Option<GridPos>) -> Ve
         Some(Count::Half) => units.len().div_ceil(2),
         Some(Count::Few) => 3.min(units.len().div_ceil(2)).max(1),
     };
-    // Heroes stay unless they are asked for by name.
-    units.sort_by_key(|u| (u.hero.is_some(), aim.map_or(0, |at| dist2(u.at, at)), u.id.0));
+    // Heroes stay unless they are asked for by name, and who is off to build goes on.
+    units.sort_by_key(|u| (u.hero.is_some(), u.builds, aim.map_or(0, |at| dist2(u.at, at)), u.id.0));
     units.truncate(n);
     units
 }

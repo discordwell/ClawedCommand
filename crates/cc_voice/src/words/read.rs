@@ -523,6 +523,15 @@ pub fn read_with(text: &str, field: &Field, names: &Names) -> Reading {
             tokens[i] = "train".into();
         }
     }
+    // "Keep training hissers until I say stop" is no stop.
+    for end in [&["until", "i", "say", "stop"][..], &["until", "i", "say", "so"], &["until", "i", "tell", "you"], &["till", "i", "say", "stop"], &["till", "i", "say", "so"]] {
+        while let Some(at) = tokens.windows(end.len()).position(|w| w.iter().zip(end).all(|(a, b)| a == b)) {
+            tokens.splice(at..at + end.len(), ["nonstop".to_string()]);
+            if tokens.get(at + 1).is_some_and(|t| t == "to" || t == "otherwise") {
+                tokens.remove(at + 1);
+            }
+        }
+    }
     // "Fetch fish", "two on the fish": here it is what they bring, and not what they do.
     for i in 1..tokens.len() {
         if tokens[i] == "fish" && ["fetch", "gather", "get", "catch", "bring", "grab", "collect", "some", "more", "the", "on"].contains(&&*tokens[i - 1]) {

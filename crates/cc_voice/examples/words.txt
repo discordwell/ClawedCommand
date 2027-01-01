@@ -348,3 +348,5 @@ everybody take the ruins
 stay in the ruins and fight the monkeys
 # act1_m4_envoy: The highway
 follow the highway, attack anything on the way
+# skirmish: The Dumpster
+keep building nuisances and hissers until I say stop

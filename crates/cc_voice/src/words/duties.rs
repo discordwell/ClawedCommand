@@ -172,7 +172,9 @@ impl Duties {
         let saves = |k: &Kept| matches!(k.duty.job, Job::Then { gate: Gate::Purse { .. }, .. });
         // One purchase at a look: the next one has to see what is left. And what
         // was asked for once comes before what is trained without end.
-        let saving = self.kept.iter().any(saves);
+        // Who waits for chips that may never come holds up nobody.
+        let chips = field.purse.gpu;
+        let saving = self.kept.iter().any(|k| matches!(k.duty.job, Job::Then { gate: Gate::Purse { gpu, .. }, .. } if gpu <= chips));
         let mut paid = false;
         // Of several that are trained without end, whoever waited longest is next.
         let trains = |k: &Kept| matches!(k.duty.job, Job::KeepTraining { .. });

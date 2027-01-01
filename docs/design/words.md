@@ -600,4 +600,14 @@ Mine: Kelpie, Patches, eight hissers, two chonks, five nuisances, four ironhides
 |---|---|---|
 | follow the highway, attack anything on the way | Kelpie, Patches, eight hissers, two chonks, five nuisances, four ironhides and one mouser attack-move to 26,13 | The highway: ours in a minute. Or two. I'm less good at minutes. Everyone is going. |
 
-319 sentences, 297 of them understood and done or answered.
+## skirmish
+
+The Dumpster
+
+Mine: four pawdlers, two nuisances, two hissers and two chonks. Theirs in sight: nobody; out of sight: 10. Places: the east lake, the west lake, the bridge, the north ruins, the north ruins, the north-east ruins, the north-east ruins, the east ruins, the north-west ruins, the east ruins, the north-west ruins, the south-west ruins, the south ruins, the west ruins, the south ruins, the west ruins, the south-west ruins, the south-west ruins, the south ruins, the north woods, the east woods, the north-east woods, the east woods, the north-west woods, the south-east woods, the north-west woods, the south-west woods, the south-east woods, the south woods, the west woods.
+
+| You type | It becomes | Le Chat says |
+|---|---|---|
+| keep building nuisances and hissers until I say stop | Cat Tree trains a Nuisance; Cat Tree trains a Hisser; *more nuisances*; *more hissers* | Training nuisances without end and training hissers without end. |
+
+320 sentences, 298 of them understood and done or answered.

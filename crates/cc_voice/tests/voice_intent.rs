@@ -1484,7 +1484,7 @@ fn what_cannot_be_paid_now_is_bought_as_soon_as_it_can() {
     ));
     let mut with_food = |food: u32, text: &str| {
         let purse = &mut world.resource_mut::<PlayerResources>().players[0];
-        (purse.food, purse.supply, purse.supply_cap) = (food, 1, 20);
+        (purse.food, purse.gpu_cores, purse.supply, purse.supply_cap) = (food, 20, 1, 20);
         if !text.is_empty() {
             world.resource_mut::<Messages<VoiceCommandEvent>>().write(VoiceCommandEvent::typed(text));
         }
@@ -1507,6 +1507,8 @@ fn what_cannot_be_paid_now_is_bought_as_soon_as_it_can() {
     assert_eq!(with_food(140, ""), []);
     assert_eq!(with_food(155, ""), [UnitKind::Chonk]);
     assert_eq!(with_food(80, "").first(), Some(&UnitKind::Nuisance));
+    // Regression: nobody fetched chips, and while a yowler waited for them nothing was trained.
+    assert_eq!(with_food(90, "train a yowler"), [UnitKind::Nuisance]);
 }
 
 /// Regression: who was told to guard a pond got there, was put on hold, and
@@ -1565,4 +1567,22 @@ fn the_base_of_an_enemy_by_its_animal_is_not_mine() {
     }
     let orders = aims("raccoons back to the raccoon base");
     assert!(matches!(orders[0], GameCommand::Move { target, .. } if target.x < 15), "{orders:?}");
+}
+
+/// Regression: "one gets gpu" took the worker who was on its way to build, and the house was gone.
+#[test]
+fn who_is_off_to_build_is_not_sent_for_food() {
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(32, 32));
+    for (x, resource_type) in [(8, ResourceType::Food), (12, ResourceType::GpuCores)] {
+        let at = Position { world: WorldPos::from_grid(GridPos::new(x, 20)) };
+        world.spawn((at, ResourceDeposit { resource_type, remaining: 500 }));
+    }
+    let builder = spawn_owned_unit(&mut world, GridPos::new(10, 18), 0, UnitKind::Pawdler);
+    let position = WorldPos::from_grid(GridPos::new(10, 10));
+    world.entity_mut(builder).insert(BuildOrder { building_kind: BuildingKind::CatTree, position: position.to_grid() });
+    let other = spawn_owned_unit(&mut world, GridPos::new(20, 5), 0, UnitKind::Pawdler);
+    world.resource_mut::<Messages<VoiceCommandEvent>>().write(VoiceCommandEvent::typed("one worker gets gpu"));
+    tick(&mut world, &mut schedule);
+    let orders = drain_commands(&mut world);
+    assert_eq!(orders[0].unit_ids(), Some(&vec![id(other)]), "{orders:?}");
 }
