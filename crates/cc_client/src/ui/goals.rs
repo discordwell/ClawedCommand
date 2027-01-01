@@ -413,7 +413,8 @@ pub fn update_goals(
     } else if let Some(step) = step {
         count = field.count(&step.done, &campaign);
         let mark = step.marks().iter().find_map(|m| field.place(m));
-        (step.text.clone(), step.hint.clone(), mark)
+        let other = campaign.guide_hint.and_then(|i| step.hints.get(i));
+        (step.text.clone(), other.map_or(&step.hint, |h| &h.hint).clone(), mark)
     } else if let Some(mission) = mission.filter(|m| m.guide.is_empty()) {
         let (text, mark) = open_objective(mission, &campaign, &field).unwrap_or_default();
         (text, String::new(), mark)

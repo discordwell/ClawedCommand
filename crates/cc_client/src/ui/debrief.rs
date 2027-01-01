@@ -243,7 +243,7 @@ pub fn update_debrief(
                 }
             }
             DebriefLine::Mission => mission.name.clone(),
-            DebriefLine::Text => debrief_body(&mission, won, reason),
+            DebriefLine::Text => debrief_body(&mission, won, reason, mission.advice_for(&*campaign)),
             DebriefLine::Goals => goals.clone(),
             DebriefLine::Tally => {
                 format!("{}:{:02}   {} beaten", seconds / 60, seconds % 60, campaign.enemy_kill_count)
@@ -288,15 +288,12 @@ pub fn debrief_body(
     mission: &cc_core::mission::MissionDefinition,
     is_victory: bool,
     failure_reason: Option<&str>,
+    advice: &str,
 ) -> String {
     if is_victory {
         return mission.debrief_text.clone();
     }
-    let text = if mission.failure_text.is_empty() {
-        DEFAULT_FAILURE_TEXT
-    } else {
-        mission.failure_text.as_str()
-    };
+    let text = if advice.is_empty() { DEFAULT_FAILURE_TEXT } else { advice };
     match failure_reason {
         Some(reason) if !reason.is_empty() => format!("{reason}\n\n{text}"),
         _ => text.to_string(),
@@ -407,10 +404,10 @@ mod tests {
             failure_text: "You wake at your desk.".into(),
             ..Default::default()
         };
-        let body = debrief_body(&mission, false, Some("The convoy was lost."));
+        let body = debrief_body(&mission, false, Some("The convoy was lost."), &mission.failure_text);
         assert!(body.contains("The convoy was lost."));
         assert!(body.contains("You wake at your desk."));
         assert!(!body.contains("monkeys"), "victory prose must not show on failure");
-        assert_eq!(debrief_body(&mission, true, None), "The monkeys are defeated.");
+        assert_eq!(debrief_body(&mission, true, None, ""), "The monkeys are defeated.");
     }
 }

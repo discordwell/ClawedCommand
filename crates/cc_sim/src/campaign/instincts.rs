@@ -24,6 +24,7 @@ use crate::pathfinding;
 use crate::resources::{CommandQueue, MapResource, SimClock};
 
 use super::contacts::Unproven;
+use super::levers::Lever;
 use super::state::CampaignState;
 use super::thief::Flighty;
 use super::water::OnFoot;
@@ -368,6 +369,7 @@ pub fn hunt_system(
         (&Position, &Owner),
         (
             Or<(With<UnitType>, With<Building>)>,
+            Without<Lever>,
             Without<Dead>,
             Without<Downed>,
             Without<Backdrop>,
@@ -729,7 +731,7 @@ pub fn hero_gets_up_system(
 
 /// Where a click on rock or deep water sends somebody: the nearest tile one can
 /// stand on. Without it such a click does nothing at all.
-fn open_tile_near(map: &GameMap, at: GridPos, walker: FactionId) -> GridPos {
+pub(super) fn open_tile_near(map: &GameMap, at: GridPos, walker: FactionId) -> GridPos {
     if map.is_passable_for(at, walker) {
         return at;
     }
