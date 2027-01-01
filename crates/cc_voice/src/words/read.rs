@@ -486,6 +486,15 @@ pub fn read_with(text: &str, field: &Field, names: &Names) -> Reading {
             (tokens[i - 2], tokens[i]) = ("attack".into(), "please".into());
         }
     }
+    // "Somebody fetch Kelpie!", who lies there.
+    for i in 1..tokens.len() {
+        if ["fetch", "get", "grab", "carry", "bring", "save", "reach"].contains(&&*tokens[i - 1])
+            && let Some((_, Word::Hero(h))) = best_row(&tokens[i..], names)
+            && field.down.iter().any(|u| u.goes_by(h))
+        {
+            tokens[i - 1] = "help".into();
+        }
+    }
     // "No more nuisances": stop training them.
     for i in 2..tokens.len() {
         if tokens[i - 2] == "no"

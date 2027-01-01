@@ -9,6 +9,7 @@ use std::collections::{HashMap, HashSet};
 
 use bevy::prelude::*;
 
+use cc_core::components::{Downed, HeroIdentity};
 use cc_core::mission::{DialogueLine, VoiceStyle};
 use cc_core::mutator::is_dream_mission;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState, Talk};
@@ -387,6 +388,7 @@ pub fn draw_dialogue(
     asset_server: Res<AssetServer>,
     mut portraits: ResMut<PortraitHandles>,
     (fit, head): (Res<kit::Fit>, Res<super::goals::Head>),
+    fallen: Query<&HeroIdentity, With<Downed>>,
     mut strip: Query<&mut Node, (With<DialogueStrip>, Without<DialogueRoot>)>,
     mut root: Query<(&mut Visibility, &mut Node), With<DialogueRoot>>,
     mut speaker_q: Query<(&mut Text, &mut TextColor), With<DialogueSpeaker>>,
@@ -447,7 +449,10 @@ pub fn draw_dialogue(
     let letters: Vec<char> = line.text.chars().collect();
     let (now, later) = letters.split_at(state.chars_revealed.min(letters.len()));
     if let Ok((mut text, mut color)) = speaker_q.single_mut() {
-        kit::put(&mut text, &line.speaker);
+        // Who lies there talks on, and one should know where from.
+        let lies = fallen.iter().any(|h| cc_core::hero::hero_name(h.hero_id) == line.speaker);
+        let speaker = if lies { format!("{}, lying down", line.speaker) } else { line.speaker.clone() };
+        kit::put(&mut text, &speaker);
         color.0 = match line.voice_style {
             VoiceStyle::Normal => kit::INK,
             VoiceStyle::AiVoice => Color::srgb(0.4, 1.0, 0.4),
