@@ -353,7 +353,7 @@ fn follow_guide(app: &mut App, mine: &[Unit], pick: usize) -> Option<GridPos> {
             let door = doors
                 .iter(app.world())
                 .map(|(e, p)| (p.world.to_grid(), EntityId::from_entity(e)))
-                .map(|(at, id)| (apart(at, target) + apart(at, here) / 2, id))
+                .map(|(at, id)| (apart(at, target) + apart(at, here) / 4, id))
                 .min_by_key(|(far, id)| (*far, id.0));
             if let Some((_, door)) = door.filter(|_| shut) {
                 order(app, click, GameCommand::Attack { unit_ids: ids, target: door });
