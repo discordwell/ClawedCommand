@@ -233,6 +233,7 @@
             text: "Kelpie to Zip: it goes twice as fast",
             hint: "Click Kelpie, right-click the arrow",
             done: HeroAtPos(hero: Kelpie, position: (x: 33, y: 39), radius: 5),
+            over: Some(AfterTrigger(id: "north_1", ticks: 100)),
             mark: Some(Pos((x: 31, y: 38))),
         ),
         (
@@ -283,8 +284,8 @@
             text: "Let them fill the North Heap",
             hint: "Stay out. At four Ringtail asks about the button",
             done: All([UnitsAt(player: 1, position: (x: 17, y: 13), radius: 6, at_least: 4), TriggerFired("north_a")]),
-            over: Some(Any([TriggerFired("north_a"), TriggerFired("bang_north"), TriggerFired("north_lost")])),
-            mark: Some(Pos((x: 17, y: 13))),
+            over: Some(Any([TriggerFired("north_a"), TriggerFired("bang_north"), TriggerFired("north_lost"), TriggerFired("west_2"), TriggerFired("done")])),
+            mark: Some(Nowhere),
         ),
         (
             text: "More towers round the pit",

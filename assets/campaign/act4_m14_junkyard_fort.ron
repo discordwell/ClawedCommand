@@ -198,6 +198,7 @@
             hint: "Drag a box over them, right-click a wreck",
             when: AfterTrigger(id: "opening", ticks: 5),
             done: Working(3),
+            over: Some(TriggerFired("raid_1")),
             mark: Some(Pos((x: 24, y: 25))),
         ),
         (
