@@ -10,6 +10,8 @@ use crate::renderer::unit_gen::unit_slug;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Who {
     Hero(HeroId),
+    /// King Ringtail, when he comes in his machine (`HeroSpawn::rides`).
+    Mech,
     Feral(Feral),
     Kind(UnitKind),
 }
@@ -25,6 +27,7 @@ pub enum Feral {
 impl Who {
     pub fn new(kind: UnitKind, hero: Option<&HeroIdentity>, look: Option<&Look>) -> Self {
         match (hero, look) {
+            (Some(h), _) if h.hero_id == HeroId::KingRingtail && kind == UnitKind::JunkyardKing => Who::Mech,
             (Some(h), _) => Who::Hero(h.hero_id),
             (None, Some(Look::FeralMonkey)) => Who::Feral(Feral::Monkey),
             (None, Some(Look::FeralBruiser)) => Who::Feral(Feral::Bruiser),
@@ -39,6 +42,7 @@ impl Who {
     pub fn art(self) -> String {
         match self {
             Who::Hero(h) => format!("sprites/heroes/{}", hero_slug(h)),
+            Who::Mech => "sprites/heroes/ringtail_mech".into(),
             Who::Feral(Feral::Monkey) => "sprites/looks/feral_monkey".into(),
             Who::Feral(Feral::Bruiser) => "sprites/looks/feral_bruiser".into(),
             Who::Feral(Feral::PackLeader) => "sprites/looks/pack_leader".into(),
@@ -48,7 +52,7 @@ impl Who {
 
     /// Marked with a star over its head: one of a kind, worth protecting or worth hunting.
     pub fn is_leader(self) -> bool {
-        matches!(self, Who::Hero(_) | Who::Feral(Feral::PackLeader)) && !self.is_person()
+        matches!(self, Who::Hero(_) | Who::Mech | Who::Feral(Feral::PackLeader)) && !self.is_person()
     }
 
     /// The people of the dreams and the city. They fight nobody, so they get no
@@ -89,6 +93,7 @@ impl Who {
                 // People in the dreams and the city keep the scale of their rooms.
                 HeroId::KellFisher | HeroId::RexHarmon | HeroId::Lorraine => 30.0,
             },
+            Who::Mech => 70.0,
             Who::Feral(Feral::Monkey) => 34.0,
             Who::Feral(Feral::Bruiser) => 40.0,
             Who::Feral(Feral::PackLeader) => 54.0,
@@ -113,6 +118,7 @@ impl Who {
                 HeroId::RexHarmon => "Lt. Rex Harmon",
                 HeroId::Lorraine => "Lorraine",
             },
+            Who::Mech => "King Ringtail",
             Who::Feral(Feral::Monkey) => "Feral Monkey",
             Who::Feral(Feral::Bruiser) => "Feral Bruiser",
             Who::Feral(Feral::PackLeader) => "Pack Leader",
@@ -136,6 +142,7 @@ impl Who {
                 HeroId::Jinx => "Thief. Leaves glitter behind her",
                 HeroId::KellFisher | HeroId::RexHarmon | HeroId::Lorraine => "",
             },
+            Who::Mech => "Raises whoever falls beside him",
             Who::Feral(Feral::Monkey) => "Runs in with a club",
             Who::Feral(Feral::Bruiser) => "Swings a pipe wrench",
             Who::Feral(Feral::PackLeader) => "Big, scarred. Hit and run",

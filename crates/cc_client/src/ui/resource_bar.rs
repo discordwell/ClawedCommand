@@ -2,6 +2,8 @@
 
 use bevy::prelude::*;
 
+use cc_core::building_stats::building_stats;
+use cc_core::components::{Building, BuildingKind, Owner};
 use cc_sim::resources::{PlayerResourceState, PlayerResources, SimClock};
 
 use super::kit;
@@ -19,6 +21,10 @@ pub enum Counter {
     Supply,
     Time,
 }
+
+/// The picture beside the food, which is scrap to the raccoons.
+#[derive(Component)]
+pub struct FoodPicture;
 
 impl Counter {
     const ALL: [Counter; 5] =
@@ -70,16 +76,36 @@ pub fn spawn_resource_bar(mut commands: Commands, server: Option<Res<AssetServer
                 })
                 .with_children(|item| {
                     if let (Some(path), Some(server)) = (counter.picture(), &server) {
-                        item.spawn((
+                        let mut picture = item.spawn((
                             ImageNode::new(server.load(path)),
                             Node { width: Val::Px(20.0), height: Val::Px(20.0), ..default() },
                         ));
+                        if counter == Counter::Food {
+                            picture.insert(FoodPicture);
+                        }
                     }
                     let ink = if counter == Counter::Time { kit::FAINT } else { kit::INK };
                     item.spawn((counter, kit::label("", 15.0, ink)));
                 });
             }
         });
+}
+
+/// Show scrap while the player's home is a dumpster.
+pub fn picture_the_food(
+    server: Res<AssetServer>,
+    homes: Query<(&Building, &Owner), Changed<Building>>,
+    mut pictures: Query<&mut ImageNode, With<FoodPicture>>,
+) {
+    let Some((home, _)) = homes.iter().find(|(home, owner)| {
+        owner.player_id == LOCAL_PLAYER && building_stats(home.kind).build_time == 0
+    }) else {
+        return;
+    };
+    let scrap = home.kind == BuildingKind::TheDumpster;
+    for mut picture in pictures.iter_mut() {
+        picture.image = server.load(if scrap { "sprites/ui/scrap.png" } else { "sprites/ui/food.png" });
+    }
 }
 
 pub fn update_resource_bar(

@@ -483,6 +483,9 @@ pub fn is_rts_only_condition(c: &TriggerCondition) -> bool {
             | TriggerCondition::BuildingHpBelow { .. }
             | TriggerCondition::WaveAt { .. }
             | TriggerCondition::WaveHpBelow { .. }
+            | TriggerCondition::Built { .. }
+            | TriggerCondition::Has { .. }
+            | TriggerCondition::Working(_)
     )
 }
 
@@ -549,7 +552,10 @@ impl Eval<'_> {
             | TriggerCondition::BuildingAt(_)
             | TriggerCondition::BuildingHpBelow { .. }
             | TriggerCondition::WaveAt { .. }
-            | TriggerCondition::WaveHpBelow { .. } => false,
+            | TriggerCondition::WaveHpBelow { .. }
+            | TriggerCondition::Built { .. }
+            | TriggerCondition::Has { .. }
+            | TriggerCondition::Working(_) => false,
         }
     }
 }
@@ -1233,8 +1239,12 @@ impl ExploreRuntime {
                     None => self.errors.push(format!("unknown cutscene '{id}'")),
                 }
             }
-            TriggerAction::CaveIn { .. } | TriggerAction::Flood { .. } | TriggerAction::ChangeSide { .. } => {
-                self.errors.push("CaveIn and ChangeSide work in mission triggers only".into());
+            TriggerAction::CaveIn { .. }
+            | TriggerAction::Flood { .. }
+            | TriggerAction::ChangeSide { .. }
+            | TriggerAction::Channel { .. }
+            | TriggerAction::RememberBase(_) => {
+                self.errors.push("CaveIn, Flood, ChangeSide, Channel and RememberBase work in mission triggers only".into());
             }
             TriggerAction::SendWave { .. } => {
                 self.errors.push("SendWave works in mission triggers only".into());

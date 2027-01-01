@@ -282,7 +282,7 @@
         ),
         (
             text: "Down to Ironjaw",
-            hint: "Right-click the arrow",
+            hint: "Click Kelpie, right-click the arrow",
             when: TriggerFired("ways"),
             done: HeroAtPos(hero: Kelpie, position: (x: 25, y: 20), radius: 3),
             mark: Some(Pos((x: 25, y: 19))),

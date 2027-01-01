@@ -1,6 +1,6 @@
 // Act 1 Mission 2: The Dead Drop (story/act1_among_cats.md)
 // Sneak, then run. Lookouts (`eyes`) are seen by their yellow rings; in the trees and standing still nobody is seen.
-// A given alarm costs a fight, not the mission.
+// An alarm costs a fight, not the mission: each brings more of them out of the tunnel.
 (
     id: "act1_m2_dead_drop",
     name: "The Dead Drop",
@@ -81,37 +81,37 @@
         (
             text: "Follow the trail",
             hint: "Right-click the arrow",
-            done: Any([HeroAtPos(hero: Kelpie, position: (x: 10, y: 34), radius: 2), HeroAtPos(hero: Kelpie, position: (x: 16, y: 28), radius: 3)]),
+            done: Any([HeroAtPos(hero: Kelpie, position: (x: 10, y: 34), radius: 3), HeroAtPos(hero: Kelpie, position: (x: 16, y: 28), radius: 3)]),
             mark: Some(Pos((x: 10, y: 34))),
         ),
         (
             text: "Slip past the patrol",
-            hint: "Stop among the trees until the yellow ring has passed",
-            done: Any([HeroAtPos(hero: Kelpie, position: (x: 16, y: 22), radius: 2), WaveEliminated("patrol")]),
+            hint: "In the yellow ring they see you. Wait among the trees until it has passed",
+            done: Any([HeroAtPos(hero: Kelpie, position: (x: 16, y: 22), radius: 3), WaveEliminated("patrol")]),
             mark: Some(Pos((x: 16, y: 22))),
         ),
         (
             text: "Silence the sentry",
             hint: "Right-click it: all at once, before it shouts",
-            done: Any([WaveEliminated("sentry"), HeroAtPos(hero: Kelpie, position: (x: 26, y: 21), radius: 2)]),
+            done: Any([WaveEliminated("sentry"), HeroAtPos(hero: Kelpie, position: (x: 26, y: 21), radius: 3)]),
             mark: Some(Wave("sentry")),
         ),
         (
             text: "Mark the mouse tunnel",
             hint: "Right-click the arrow once the patrol walks away",
-            done: Any([UnitsAt(player: 0, position: (x: 26, y: 26), radius: 1, at_least: 1), HeroAtPos(hero: Kelpie, position: (x: 36, y: 18), radius: 2)]),
+            done: Any([UnitsAt(player: 0, position: (x: 26, y: 26), radius: 1, at_least: 1), HeroAtPos(hero: Kelpie, position: (x: 36, y: 18), radius: 3)]),
             mark: Some(Pos((x: 26, y: 26))),
         ),
         (
             text: "Cross the clearing",
             hint: "Two patrols. The trees on either side hide you",
-            done: HeroAtPos(hero: Kelpie, position: (x: 36, y: 19), radius: 2),
+            done: HeroAtPos(hero: Kelpie, position: (x: 36, y: 19), radius: 3),
             mark: Some(Pos((x: 36, y: 18))),
         ),
         (
             text: "Climb the ridge",
             hint: "Right-click the arrow",
-            done: HeroAtPos(hero: Kelpie, position: (x: 36, y: 11), radius: 2),
+            done: HeroAtPos(hero: Kelpie, position: (x: 36, y: 11), radius: 3),
             mark: Some(Pos((x: 36, y: 11))),
         ),
         (
@@ -210,13 +210,37 @@
             ],
             ai_behavior: Backdrop,
         ),
-        // Who comes when an alarm was given.
+        // Every alarm brings more of them out of the tunnel.
         (
-            wave_id: "called",
-            trigger: OnTrigger("called"),
+            wave_id: "called_1",
+            trigger: OnTrigger("called_1"),
             units: [
-                (kind: Swarmer, position: (x: 37, y: 24), player_id: 1),
-                (kind: Swarmer, position: (x: 38, y: 25), player_id: 1),
+                (kind: Swarmer, position: (x: 26, y: 25), player_id: 1),
+                (kind: Swarmer, position: (x: 27, y: 25), player_id: 1),
+                (kind: Swarmer, position: (x: 26, y: 24), player_id: 1),
+            ],
+            ai_behavior: Hunt,
+        ),
+        (
+            wave_id: "called_2",
+            trigger: OnTrigger("called_2"),
+            units: [
+                (kind: Swarmer, position: (x: 26, y: 25), player_id: 1),
+                (kind: Swarmer, position: (x: 27, y: 25), player_id: 1),
+                (kind: Swarmer, position: (x: 26, y: 24), player_id: 1),
+                (kind: Swarmer, position: (x: 27, y: 24), player_id: 1),
+            ],
+            ai_behavior: Hunt,
+        ),
+        (
+            wave_id: "called_3",
+            trigger: OnTrigger("called_3"),
+            units: [
+                (kind: Swarmer, position: (x: 26, y: 25), player_id: 1),
+                (kind: Swarmer, position: (x: 27, y: 25), player_id: 1),
+                (kind: Swarmer, position: (x: 26, y: 24), player_id: 1),
+                (kind: Swarmer, position: (x: 27, y: 24), player_id: 1),
+                (kind: Swarmer, position: (x: 28, y: 25), player_id: 1),
             ],
             ai_behavior: Hunt,
         ),
@@ -260,7 +284,7 @@
         ),
     ],
     objectives: [
-        (id: "find_the_camp", description: "Find the camp in the Darkhollow", primary: true, condition: HeroReachesPos(hero: Kelpie, position: (x: 36, y: 11), radius: 2)),
+        (id: "find_the_camp", description: "Find the camp in the Darkhollow", primary: true, condition: HeroReachesPos(hero: Kelpie, position: (x: 36, y: 11), radius: 3)),
         (id: "get_home", description: "Get home across the stream", primary: true, condition: Manual),
         (id: "no_alarm", description: "Reach the ridge without an alarm", primary: false, condition: Manual),
         (id: "kelpie_survives", description: "Kelpie must survive", primary: true, condition: HeroDied(Kelpie)),
@@ -310,7 +334,8 @@
             id: "alarm",
             condition: Counter(name: "alarms", op: Ge, value: 1),
             actions: [
-                ShowDialogue([11]),
+                ShowDialogue([11, 20]),
+                SpawnWave("called_1"),
             ],
             once: true,
         ),
@@ -318,13 +343,22 @@
             id: "alarm_again",
             condition: Counter(name: "alarms", op: Ge, value: 2),
             actions: [
-                SpawnWave("called"),
+                ShowDialogue([21]),
+                SpawnWave("called_2"),
+            ],
+            once: true,
+        ),
+        (
+            id: "alarm_once_more",
+            condition: Counter(name: "alarms", op: Ge, value: 3),
+            actions: [
+                SpawnWave("called_3"),
             ],
             once: true,
         ),
         (
             id: "ridge",
-            condition: HeroAtPos(hero: Kelpie, position: (x: 36, y: 11), radius: 2),
+            condition: HeroAtPos(hero: Kelpie, position: (x: 36, y: 11), radius: 3),
             actions: [
                 If(when: Counter(name: "alarms", op: Eq, value: 0), then: [CompleteObjective("no_alarm")]),
                 SpawnWave("post"),
@@ -399,6 +433,9 @@
         (speaker: "Kelpie", text: "Hissers! Behind us!", voice_style: Normal),
         (speaker: "Patches", text: "That was too close.", voice_style: Normal),
         (speaker: "Kelpie", text: "That was exactly close enough.", voice_style: Normal),
+        // 20: what an alarm costs
+        (speaker: "Kelpie", text: "More are coming, out of the ground. Three.", voice_style: Normal),
+        (speaker: "Kelpie", text: "Again! Four of them. Could we please be quiet?", voice_style: Normal),
     ],
     briefing_text: "The raids hide something bigger. Somewhere in the Darkhollow, Thimble gathers his mice. Find out where, count them, and come home. Do not fight.",
     debrief_text: "Fifty Swarmers and drills to carry them under our feet. Felix's ears go flat. For once he does not want to wait.",

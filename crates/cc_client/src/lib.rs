@@ -36,3 +36,4 @@ pub mod voice_scenes;
 pub mod web;
 pub mod water_view;
 pub mod who;
+pub mod yard_view;

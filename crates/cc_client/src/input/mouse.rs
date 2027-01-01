@@ -3,14 +3,15 @@ use bevy::prelude::*;
 
 use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::{
-    Backdrop, Building, CursorGridPos, Owner, Position, Producer, ResourceDeposit, Selected,
+    Backdrop, BuildOrder, Building, CursorGridPos, Owner, Position, Producer, ResourceDeposit, Selected,
     UnitType,
 };
+use cc_core::coords::{GridPos, WorldPos};
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::resources::{CommandQueue, MapResource};
 
 use crate::LOCAL_PLAYER;
-use crate::renderer::ground::relief::{pick, tile_at};
+use crate::renderer::ground::relief::{on_ground, pick, tile_at};
 use crate::renderer::minimap::MinimapClickConsumed;
 
 use super::pick::{Hovered, body_height};
@@ -37,6 +38,8 @@ pub struct InputState<'w, 's> {
     placement_preview: ResMut<'w, PlacementPreview>,
     dbl_click: ResMut<'w, DoubleClickState>,
     goal: Res<'w, GoalLine>,
+    /// Who is on the way to build something.
+    builders: Query<'w, 's, (), With<BuildOrder>>,
 }
 
 pub fn handle_mouse_input(
@@ -103,8 +106,10 @@ pub fn handle_mouse_input(
         return;
     };
 
-    // In a skirmish the arrow at the edge stands for the far place it points at.
-    let far = state.goal.beyond(cursor_pos).filter(|_| campaign.phase == CampaignPhase::Inactive);
+    // With a base on the map the arrow at the edge stands for the far place it points at.
+    let has_base = campaign.phase == CampaignPhase::Inactive
+        || campaign.current_mission.as_ref().is_some_and(|m| !m.builds.is_empty());
+    let far = state.goal.beyond(cursor_pos).filter(|_| has_base);
     let iso_world = far.unwrap_or_else(|| pick(&map_res.map, world_pos));
     let cursor_grid = tile_at(iso_world);
 
@@ -139,17 +144,35 @@ pub fn handle_mouse_input(
 
     // --- BuildPlacement mode ---
     if let InputMode::BuildPlacement { kind } = *state.input_mode {
-        let valid = map_res.map.is_passable(cursor_grid)
-            && !buildings_q
-                .iter()
-                .any(|(_, pos, _)| pos.world.to_grid() == cursor_grid);
+        let free = |at: GridPos| {
+            map_res.map.is_passable(at)
+                && !buildings_q.iter().any(|(_, pos, _)| pos.world.to_grid() == at)
+                && !deposits.iter().any(|(_, pos)| pos.world.to_grid() == at)
+        };
+        // A far place may be taken already: as near to it as there is room.
+        let room = (-3..=3)
+            .flat_map(|y| (-3..=3).map(move |x| (x, y)))
+            .filter(|(x, y)| (*x, *y) == (0, 0) || far.is_some())
+            .map(|(x, y)| (x * x + y * y, GridPos::new(cursor_grid.x + x, cursor_grid.y + y)))
+            .filter(|(_, at)| free(*at))
+            .min_by_key(|(away, at)| (*away, at.y, at.x));
+        let valid = room.is_some();
+        let cursor_grid = room.map_or(cursor_grid, |(_, at)| at);
         state.placement_preview.grid_pos = Some(cursor_grid);
         state.placement_preview.valid = valid;
 
         if mouse_button.just_pressed(MouseButton::Left) && valid {
-            let builder = units.iter().find(|(_, _, owner, sel, unit)| {
-                sel.is_some() && owner.player_id == LOCAL_PLAYER && unit.kind.is_worker()
-            });
+            // The selected worker who is nearest and not on the way to build already.
+            let site = on_ground(&map_res.map, WorldPos::from_grid(cursor_grid));
+            let builder = units
+                .iter()
+                .filter(|(_, _, owner, sel, unit)| {
+                    sel.is_some() && owner.player_id == LOCAL_PLAYER && unit.kind.is_worker()
+                })
+                .min_by_key(|(worker, (at, _), ..)| {
+                    let away = at.translation.truncate().distance(site);
+                    (state.builders.contains(*worker), away as i32)
+                });
             if let Some((builder_entity, _, _, _, _)) = builder {
                 state.cmd_queue.push(GameCommand::Build {
                     builder: EntityId(builder_entity.to_bits()),

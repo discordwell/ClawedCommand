@@ -19,6 +19,9 @@
 //! `--look=25` looks up every 2.5 seconds, to see one of these runs again.
 //! `--flag=helped_rex` sets what an earlier mission has left behind.
 //! `--map=60` draws the map with everybody on it every 60 seconds.
+//! In a mission with a base its workers fetch, build and train what the goal line
+//! asks for, as soon as there is scrap for it, and its fighters go where an enemy
+//! is near a house. Told to "pull out" of a yard, they wait until five are in.
 //! `--split`: where a hint speaks of a half, only every other one goes, and the
 //! rest stands until a hint calls for everybody. Where a hint speaks of one bird
 //! or says to pick three, so many go and stay there.
@@ -27,9 +30,11 @@ use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 
 use cc_core::commands::{CommandSource, EntityId, GameCommand};
+use cc_core::building_stats::building_stats;
 use cc_core::components::{
-    AttackMoveTarget, AttackTarget, Backdrop, Building, Dead, Downed, Health, HeroIdentity, MoveTarget,
-    OutOfReach, Owner, Path, Position, UnitKind, UnitType, WaveMember,
+    AttackMoveTarget, AttackTarget, Backdrop, BuildOrder, Building, BuildingKind, Dead, Downed,
+    Health, HeroIdentity, MoveTarget, OutOfReach, Owner, Path, Position, Producer, ResourceDeposit,
+    ResourceType, UnitKind, UnitType, WaveMember,
 };
 use cc_core::coords::GridPos;
 use cc_core::mission::{
@@ -41,6 +46,7 @@ use cc_sim::campaign::triggers::{ScriptEffectEvent, TriggerFiredEvent};
 use cc_sim::campaign::wave_spawner::mission_setup_system;
 use cc_sim::harness::{headless_sim_app, mission_map, step};
 use cc_core::hero::HeroId;
+use cc_core::unit_stats::base_stats;
 use cc_core::terrain::{FactionId, TerrainType};
 use cc_sim::campaign::barriers::Bars;
 use cc_sim::campaign::contacts::{Proven, Unproven};
@@ -49,7 +55,7 @@ use cc_sim::campaign::levers::Lever;
 use cc_sim::campaign::mutator_state::{ControlRestrictions, FogState, MutatorState};
 use cc_sim::campaign::mutator_systems::mutator_init;
 use cc_sim::pathfinding;
-use cc_sim::resources::{CommandQueue, MapResource};
+use cc_sim::resources::{CommandQueue, MapResource, PlayerResources};
 
 const CAMPAIGN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/campaign");
 const MAX_TICKS: u64 = 6_000;
@@ -237,6 +243,149 @@ fn listen(app: &mut App, mine: &[Unit]) {
     }
 }
 
+/// So near a house (tiles) an enemy calls the fighters there.
+const HOME_GUARD: i32 = 9;
+
+/// The part of the goal line that is work: fetch, build, train. Returns the
+/// fighters, who do the rest.
+fn run_the_base(app: &mut App, mine: Vec<Unit>, log: bool, tick: u64) -> Vec<Unit> {
+    let mut kinds = app.world_mut().query::<&UnitType>();
+    let (workers, fighters): (Vec<Unit>, Vec<Unit>) = mine.into_iter().partition(|u| {
+        kinds.get(app.world(), Entity::from_bits(u.id.0)).is_ok_and(|k| k.kind.is_worker())
+    });
+    let campaign = app.world().resource::<CampaignState>();
+    let Some(mission) = campaign.current_mission.clone() else { return fighters };
+    let step = mission.guide.get(campaign.guide_step).filter(|_| campaign.guide_shown);
+    let purse = app.world().resource::<PlayerResources>().players[0].clone();
+    let mut asks = Vec::new();
+    if let Some(step) = step {
+        step.done.visit(&mut |c| asks.push(c));
+    }
+    let deposits: Vec<(Entity, GridPos, bool)> = app
+        .world_mut()
+        .query::<(Entity, &Position, &ResourceDeposit)>()
+        .iter(app.world())
+        .map(|(e, p, d)| (e, p.world.to_grid(), d.resource_type == ResourceType::Food))
+        .collect();
+    let houses: Vec<(Entity, BuildingKind, GridPos, bool)> = app
+        .world_mut()
+        .query_filtered::<(Entity, &Building, &Position, &Owner, Has<Producer>), Without<Dead>>()
+        .iter(app.world())
+        .filter(|(_, _, _, o, _)| o.player_id == 0)
+        .map(|(e, b, p, _, trains)| (e, b.kind, p.world.to_grid(), trains))
+        .collect();
+    let mut order = |app: &mut App, command: GameCommand| {
+        if log {
+            println!("    {:>5.1}s {command:?}", tick as f32 / 10.0);
+        }
+        app.world_mut().resource_mut::<CommandQueue>().push_sourced(Some(0), CommandSource::PlayerInput, command);
+    };
+    let base = houses.first().map_or(GridPos::new(0, 0), |h| h.2);
+    for ask in asks {
+        match ask {
+            TriggerCondition::Working(_) => {
+                let at = step.and_then(|s| s.mark()).map_or(base, |m| match m {
+                    GuideMark::Pos(at) => at,
+                    _ => base,
+                });
+                if let Some((heap, ..)) = deposits.iter().filter(|d| d.2).min_by_key(|d| apart(d.1, at)) {
+                    let unit_ids = workers.iter().map(|u| u.id).collect();
+                    order(app, GameCommand::GatherResource { unit_ids, deposit: EntityId::from_entity(*heap) });
+                }
+                break;
+            }
+            TriggerCondition::Built { kind, near, .. } => {
+                let price = building_stats(*kind);
+                let plans: Vec<(EntityId, GridPos)> = app
+                    .world_mut()
+                    .query::<(Entity, &BuildOrder)>()
+                    .iter(app.world())
+                    .map(|(e, plan)| (EntityId::from_entity(e), plan.position))
+                    .collect();
+                if purse.food < price.food_cost || purse.gpu_cores < price.gpu_cost {
+                    break;
+                }
+                let mark = step.and_then(|s| s.mark()).and_then(|m| match m {
+                    GuideMark::Pos(at) => Some(at),
+                    _ => None,
+                });
+                let wish = near.or(mark).unwrap_or(base);
+                let map = &app.world().resource::<MapResource>().map;
+                let taken = |at: GridPos| {
+                    houses.iter().any(|h| apart(h.2, at) < 2)
+                        || plans.iter().any(|p| apart(p.1, at) < 2)
+                        || deposits.iter().any(|d| apart(d.1, at) < 2)
+                };
+                let site = (-6..=6)
+                    .flat_map(|y| (-6..=6).map(move |x| GridPos::new(wish.x + x, wish.y + y)))
+                    .filter(|at| map.is_passable(*at) && !taken(*at))
+                    .min_by_key(|at| ((at.x - wish.x).pow(2) + (at.y - wish.y).pow(2), at.y, at.x));
+                let builder = workers
+                    .iter()
+                    .filter(|u| !plans.iter().any(|p| p.0 == u.id))
+                    .min_by_key(|u| apart(u.at, wish));
+                if let (Some(position), Some(builder)) = (site, builder) {
+                    let building_kind = *kind;
+                    order(app, GameCommand::Build { builder: builder.id, building_kind, position });
+                }
+                break;
+            }
+            TriggerCondition::Has { kinds, .. } => {
+                // One of each in turn, as far as the scrap goes.
+                let turn = (tick / 30) as usize;
+                let kind = kinds[turn % kinds.len()];
+                let stats = base_stats(kind);
+                let trainer = houses.iter().find(|h| h.3 && building_stats(h.1).can_produce.contains(&kind));
+                if let Some((house, ..)) = trainer
+                    && purse.food >= stats.food_cost
+                    && purse.gpu_cores >= stats.gpu_cost
+                {
+                    order(app, GameCommand::TrainUnit { building: EntityId::from_entity(*house), unit_kind: kind });
+                }
+                break;
+            }
+            _ => {}
+        }
+    }
+    // Told to hold a yard and then to walk out of it, they walk out when five are in.
+    let yard = step.filter(|s| s.hint.contains("pull out")).and_then(|s| s.mark());
+    if let Some(GuideMark::Pos(yard)) = yard {
+        let inside = units(app, false).iter().filter(|f| apart(f.at, yard) <= 6).count();
+        let unit_ids = fighters.iter().map(|u| u.id).collect();
+        let command = match inside {
+            0..5 => GameCommand::AttackMove { unit_ids, target: yard },
+            _ => GameCommand::Move { unit_ids, target: base },
+        };
+        app.world_mut().resource_mut::<CommandQueue>().push_sourced(Some(0), CommandSource::PlayerInput, command);
+        return Vec::new();
+    }
+    // Somebody is at the door. Whom the goal line points at comes first.
+    let mut foes = units(app, false);
+    if let Some(GuideMark::Wave(wave)) = step.and_then(|s| s.mark()) {
+        let mut members = app.world_mut().query::<&WaveMember>();
+        let meant = |f: &Unit| {
+            members.get(app.world(), Entity::from_bits(f.id.0)).is_ok_and(|m| m.wave_id == wave)
+        };
+        let (meant, others): (Vec<Unit>, Vec<Unit>) = foes.into_iter().partition(meant);
+        foes = if meant.is_empty() { others } else { meant };
+    }
+    let here = middle(&fighters);
+    let visitor = foes
+        .iter()
+        .filter(|f| houses.iter().any(|h| apart(h.2, f.at) <= HOME_GUARD))
+        .min_by_key(|f| apart(f.at, here));
+    if let Some(foe) = visitor {
+        let unit_ids = fighters.iter().map(|u| u.id).collect();
+        let command = match apart(foe.at, here) <= 6 {
+            true => GameCommand::Attack { unit_ids, target: foe.id },
+            false => GameCommand::AttackMove { unit_ids, target: foe.at },
+        };
+        app.world_mut().resource_mut::<CommandQueue>().push_sourced(Some(0), CommandSource::PlayerInput, command);
+        return Vec::new();
+    }
+    fighters
+}
+
 /// Does what the goal line of a mission says. `None`: it says nothing now.
 fn follow_guide(app: &mut App, mine: &[Unit], pick: usize) -> Option<GridPos> {
     let mut ids: Vec<EntityId> = mine.iter().map(|u| u.id).collect();
@@ -267,6 +416,14 @@ fn follow_guide(app: &mut App, mine: &[Unit], pick: usize) -> Option<GridPos> {
     let step = mission.guide.get(campaign.guide_step).filter(|_| campaign.guide_shown)?;
     let mut asks = Vec::new();
     step.done.visit(&mut |c| asks.push(c));
+    // That is for the workers.
+    let work = |c: &&TriggerCondition| {
+        use TriggerCondition::*;
+        matches!(c, Working(_) | Built { .. } | Has { .. })
+    };
+    if mine.is_empty() || asks.iter().any(|c| work(&c)) {
+        return Some(middle(mine));
+    }
     if asks.iter().any(|c| matches!(c, TriggerCondition::Selected(_))) {
         order(app, click, GameCommand::Select { unit_ids: ids.clone() });
     }
@@ -457,6 +614,11 @@ fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>, loo
     let guided = !mission.guide.is_empty();
     let critical = mission.player_setup.heroes.iter().filter(|h| h.mission_critical).count();
     let mut app = headless_sim_app(mission_map(&mission.map), 1);
+    for purse in app.world_mut().resource_mut::<PlayerResources>().players.iter_mut() {
+        purse.food = mission.player_setup.starting_food;
+        purse.gpu_cores = mission.player_setup.starting_gpu;
+    }
+    let base = !mission.deposits.is_empty();
     app.world_mut().resource_mut::<CampaignState>().load_mission(mission);
     for flag in left {
         app.world_mut().resource_mut::<CampaignState>().persistent.set_flag(flag.clone());
@@ -536,7 +698,9 @@ fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>, loo
             } else if hint.contains("everybody") {
                 party = None;
             }
-            if hint.starts_with("click kelpie") && !hint.contains("listen") {
+            // Whoever lies there needs everybody.
+            let down = app.world_mut().query_filtered::<(), With<Downed>>().iter(app.world()).next().is_some();
+            if !down && hint.starts_with("click kelpie") && !hint.contains("listen") {
                 let mut heroes = app.world_mut().query::<(Entity, &HeroIdentity)>();
                 let kelpie = heroes.iter(app.world()).find(|(_, h)| h.hero_id == HeroId::Kelpie);
                 let kelpie = kelpie.map(|(e, _)| EntityId::from_entity(e));
@@ -569,6 +733,9 @@ fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>, loo
             } else if hint.contains("the others") {
                 mine.retain(|u| !posted.iter().any(|(_, id)| *id == u.id));
             }
+            if base {
+                mine = run_the_base(&mut app, mine, log, tick);
+            }
             match follow_guide(&mut app, &mine, pick) {
                 Some(_) => {
                     longest_idle = longest_idle.max(tick - idle_since);
@@ -580,8 +747,10 @@ fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>, loo
                 let health: f32 = mine.iter().map(|u| u.hp).sum();
                 let foes = units(&mut app, false);
                 let step = app.world().resource::<CampaignState>().guide_step;
+                let purse = &app.world().resource::<PlayerResources>().players[0];
+                let scrap = if base { format!("  scrap {} gpu {}", purse.food, purse.gpu_cores) } else { String::new() };
                 println!(
-                    "    {:>4}s step {step}  mine {} ({health:.0} hp)  foes {} ({:.0} hp, the strongest {:.0})",
+                    "    {:>4}s step {step}  mine {} ({health:.0} hp)  foes {} ({:.0} hp, the strongest {:.0}){scrap}",
                     tick / 10,
                     mine.len(),
                     foes.len(),
