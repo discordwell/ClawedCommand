@@ -97,8 +97,9 @@ pub fn report(world: &mut World) -> String {
         .filter(|v| v.get())
         .count();
     format!(
-        "systems per frame: median {:.2} ms, slowest tenth {:.2} ms over {} frames; {} entities, {visible} in view, {} draws",
+        "systems per frame: median {:.2} ms, fastest tenth {:.2} ms, slowest tenth {:.2} ms over {} frames; {} entities, {visible} in view, {} draws",
         at(0.5),
+        at(0.1),
         at(0.9),
         ms.len(),
         world.query::<Entity>().iter(world).count(),
