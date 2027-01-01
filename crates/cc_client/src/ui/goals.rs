@@ -435,17 +435,21 @@ pub fn point_the_arrow(
     let most = Vec2::new(size.x - EDGE, floor - EDGE).max(least);
     let on_screen = at.cmpge(least).all() && at.cmple(most).all();
     let bob = (time.elapsed_secs() * 5.0).sin() * 5.0;
+    // Out of view: where the straight way there leaves the window.
+    let (center, half) = ((least + most) / 2.0, (most - least) / 2.0);
+    let way = at - center;
+    let share = (half / way.abs().max(Vec2::splat(0.01))).min_element();
+    let edge = center + way * share;
     goal.off_screen = !on_screen;
     if !on_screen {
-        goal.tip = Some(at.clamp(least, most));
+        goal.tip = Some(edge);
     }
     let (tip, rotation) = if on_screen {
         (at - Vec2::new(0.0, 40.0 * scale.0 - bob), Rot2::IDENTITY)
     } else {
-        let held = at.clamp(least, most);
-        let way = (at - held).normalize_or(Vec2::Y);
+        let way = way.normalize_or(Vec2::Y);
         // The picture points down.
-        (held + way * bob, Rot2::radians(way.y.atan2(way.x) - std::f32::consts::FRAC_PI_2))
+        (edge + way * bob, Rot2::radians(way.y.atan2(way.x) - std::f32::consts::FRAC_PI_2))
     };
     let corner = tip / scale.0 - Vec2::splat(22.0);
     node.left = Val::Px(corner.x);

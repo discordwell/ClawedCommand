@@ -1,4 +1,19 @@
-# act1_m1_pond_defense: Four nuisances, two hissers, Kelpie and Patches hold three ponds.
+# prologue, step 5: The moment the game first says "Tell them".
+take the ruins
+Take the Ruins!
+attack the ruins
+attack
+attack the monkeys
+go to the old ruins
+cross the bridge
+everybody at the monkeys
+kill the pack leader
+Kelpie stay here, cats attack
+hide in the woods
+do it
+where is the bridge?
+what should I do?
+# act1_m1_pond_defense: Four nuisances, two hissers, two mousers, Kelpie and Patches hold three ponds.
 attack
 all attack!
 kill them all
@@ -13,6 +28,10 @@ everyone except Kelpie attack
 two nuisances go to the pond
 go to the ruins
 go to the north pond
+go to the east pond
+hold lily pond
+half of you to the east pond, the rest to lily pond
+mousers scout the east pond
 go to the middle
 go left
 go north-east
@@ -86,7 +105,18 @@ gather food
 make me a sandwich
 world domination
 chonks attack
-# act1_m3_counter_raid: Felix has sent chonks along; a river with a bridge lies ahead.
+# act1_m2_dead_drop: Sneaking through the trees with Patches and the mousers.
+follow the trail
+cross the clearing
+climb the ridge
+hide
+run home
+kill the sentry
+# act1_m3_counter_raid: An army against a camp: a bridge, two tunnels, a canyon.
+take the bridge
+smash the first tunnel
+destroy the second tunnel
+clear the camp
 chonks attack
 chonks in front, hissers behind them
 cross the river
@@ -94,8 +124,7 @@ go over the bridge
 hold the bridge
 chonks hold the bridge, everyone else attack
 send the chonks to the bridge and the hissers to the woods
-Felix, attack
-protect Felix with the hissers
+protect Patches with the hissers
 use the chonks to block the bridge
 chonks loaf
 two chonks attack, the others hold
@@ -103,6 +132,12 @@ three of the nuisances follow Patches
 attack their base
 where is the bridge
 what is a chonk
+# act1_m4_envoy: To the mountain, by the highway or through the hills.
+follow the highway
+go through the hills
+run to the pass
+bring Kelpie to the pillar
+chonk goes first
 # skirmish: A base, four workers, six fighters, 600 food and 120 GPU.
 gather food
 workers gather gpu
