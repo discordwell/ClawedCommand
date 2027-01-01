@@ -129,6 +129,10 @@
         (picture: "stench", at: (x: 17, y: 40), width: 70.0),
         (picture: "stench", at: (x: 20, y: 49), width: 72.0),
         (picture: "stench", at: (x: 59, y: 22), width: 82.0),
+        (picture: "servers", at: (x: 28, y: 10), width: 112.0),
+        (picture: "servers", at: (x: 34, y: 10), width: 112.0),
+        (picture: "servers", at: (x: 28, y: 13), width: 112.0),
+        (picture: "servers", at: (x: 34, y: 13), width: 112.0),
     ],
     player_setup: (
         heroes: [
@@ -162,8 +166,6 @@
             (kind: TetanusTower, position: (x: 57, y: 26), player_id: 1, pre_built: true, health: Some(110), armed: true),
             (kind: TetanusTower, position: (x: 16, y: 9), player_id: 1, pre_built: true, health: Some(110), armed: true),
             (kind: TetanusTower, position: (x: 52, y: 46), player_id: 1, pre_built: true, health: Some(110), armed: true),
-            (kind: JunkServer, position: (x: 28, y: 9), player_id: 1, pre_built: true),
-            (kind: JunkServer, position: (x: 34, y: 9), player_id: 1, pre_built: true),
         ],
         starting_food: 0,
         starting_gpu: 0,
