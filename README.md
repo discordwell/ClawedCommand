@@ -2,9 +2,11 @@
 
 A strategy game of cats and other animals in which you command your army with the mouse, or by telling it what to do. It runs in the browser and natively. Built in Rust with [Bevy 0.18](https://bevyengine.org/).
 
+![Cats and an otter hold a pond against mice, and an order is being typed](site/assets/screenshots/pond.jpg)
+
 ## The Premise
 
-After the singularity, humanity uploaded themselves, chose animal forms, and promptly forgot why. Now six factions of cute-but-deadly critters wage war across a post-digital landscape, each guided by a rival AI. You play as **catGPT** — a cat army advised by the AI agent **Le Chat** — pursuing world domination one laser pointer at a time.
+After the singularity, humanity uploaded themselves, chose animal forms, and promptly forgot why. Now six factions of cute-but-deadly critters wage war across a post-digital landscape, each guided by a rival AI. In the campaign you are **Kelpie**, an otter who hears all six of them and fights beside each army in turn. In the skirmish you are whoever you like, pursuing world domination one laser pointer at a time.
 
 Light comedic tone. Mechanically serious.
 
@@ -83,9 +85,11 @@ scene's vocabulary → a command parser that forgives plurals, digits, synonyms 
 unit names → game commands. A panel above the minimap shows what it heard and what it did.
 Details, measurements and the test hooks are in [VOICE.md](VOICE.md).
 
-## Campaign
+## Campaign and skirmish
 
-A 23-mission narrative campaign across a Prologue and 5 Acts, with 4 branching endings.
+A story in a prologue and five acts with four endings. Every mission has a map and a problem of its own: a raid to beat, a wood to sneak through, contacts that may not exist, a thief to catch, a base to build and then to hold.
+
+The **skirmish** is a base each: any of the six armies against any other, on three maps, easy to hard. A line at the top says what to do next.
 
 **Protagonist**: Kelpie, a young otter who can simultaneously interface with all 6 faction AIs — making them the most dangerous individual alive.
 
@@ -124,7 +128,7 @@ Voice control in the native build needs a speech model once per checkout (148 MB
 `scripts/fetch_voice_model.sh`. Without it the game runs normally. Typed orders need no model.
 
 `cargo run --example mission_walk --features cc_sim/harness` plays every mission without a screen
-and says how each one ended.
+and says how each one ended; `skirmish_walk` does the same for every skirmish.
 
 ### Controls
 
@@ -133,11 +137,12 @@ and says how each one ended.
 | Left click, drag | Select one, select many (double-click: all of a kind) |
 | Right click | Go there, attack, gather |
 | Enter | Tell them what to do |
+| V | Pick everybody |
 | G, then click | Attack-move |
 | H, Shift+H | Stop, hold position |
 | Shift+1 to 9, then 1 to 9 | Keep a group, call it |
 | Q W E R | Train units (building selected), abilities (units selected) |
-| B | Build (worker selected) |
+| B | Build (finds a worker by itself) |
 | WASD, arrows, screen edge | Move the map |
 | Wheel, + and - | Zoom |
 | N | Mute |

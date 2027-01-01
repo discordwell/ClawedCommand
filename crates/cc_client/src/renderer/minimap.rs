@@ -7,14 +7,17 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::ui::UiGlobalTransform;
 
-use cc_core::components::{Building, Dead, Health, Owner, Position, ResourceDeposit, UnitType};
+use cc_core::commands::{EntityId, GameCommand};
+use cc_core::components::{
+    Building, Dead, Health, Owner, Position, ResourceDeposit, Selected, UnitType,
+};
 use cc_core::coords::{
     GridPos, ScreenPos, TILE_HALF_HEIGHT, TILE_HALF_WIDTH, WorldPos, screen_to_world, world_to_screen,
 };
 use cc_core::map::GameMap;
 use cc_core::terrain::{FLAG_LAVA, FLAG_TOXIC, FLAG_WATER_CONVERTED, TerrainType};
 use cc_sim::campaign::contacts::{Proven, Unproven};
-use cc_sim::resources::MapResource;
+use cc_sim::resources::{CommandQueue, MapResource};
 
 use super::fog::FogOfWar;
 use super::ground::GroundChanges;
@@ -23,6 +26,7 @@ use super::ground::palette::look;
 use super::ground::relief::tile_at;
 use super::voice_ping::VoicePing;
 use crate::LOCAL_PLAYER;
+use crate::input::InputMode;
 
 /// Distance from the lower left corner of the window, in logical pixels.
 const MARGIN: f32 = 10.0;
@@ -439,6 +443,9 @@ pub fn minimap_click(
     mut consumed: ResMut<MinimapClickConsumed>,
     panel: Query<(&Visibility, &Children), With<MinimapNode>>,
     picture: Query<(&ComputedNode, &UiGlobalTransform)>,
+    (mut mode, mut queue): (ResMut<InputMode>, ResMut<CommandQueue>),
+    selected: Query<(Entity, &Owner), (With<Selected>, With<UnitType>)>,
+    mut ordered: Local<bool>,
 ) {
     let picture = panel
         .iter()
@@ -448,6 +455,41 @@ pub fn minimap_click(
         consumed.0 = false;
         return;
     };
+    // The button that gave an order does not drag the view as well.
+    *ordered &= mouse.pressed(MouseButton::Left);
+    if *ordered {
+        return;
+    }
+    // An order on the small map is an order to the place it shows.
+    let attack = *mode == InputMode::AttackMove && mouse.just_pressed(MouseButton::Left);
+    if (attack || mouse.just_pressed(MouseButton::Right))
+        && let Some(cursor) = window.physical_cursor_position()
+    {
+        let at = (cursor - place.translation) / node.size() + 0.5;
+        if at.min_element() >= 0.0 && at.max_element() <= 1.0 {
+            consumed.0 = true;
+            let s = to_screen(minimap.map, at);
+            let tile = screen_to_world(ScreenPos { x: s.x, y: s.y }).to_grid();
+            let target = GridPos::new(
+                tile.x.clamp(0, minimap.map.x as i32 - 1),
+                tile.y.clamp(0, minimap.map.y as i32 - 1),
+            );
+            let mine = selected.iter().filter(|(_, o)| o.player_id == LOCAL_PLAYER);
+            let unit_ids: Vec<EntityId> = mine.map(|(e, _)| EntityId::from_entity(e)).collect();
+            if !unit_ids.is_empty() {
+                queue.push(if attack {
+                    GameCommand::AttackMove { unit_ids, target }
+                } else {
+                    GameCommand::Move { unit_ids, target }
+                });
+            }
+            if attack {
+                *mode = InputMode::Normal;
+                *ordered = true;
+            }
+            return;
+        }
+    }
     // On a slow computer a whole click fits into one frame.
     let pressed = mouse.just_pressed(MouseButton::Left);
     if mouse.just_released(MouseButton::Left) && !pressed {
