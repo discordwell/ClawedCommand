@@ -5,8 +5,11 @@
 use bevy::prelude::*;
 use bevy::transform::TransformSystems;
 
-use cc_core::components::{AttackTarget, Building, Dead, Health, Owner, Selected};
+use cc_core::components::{
+    AttackTarget, Building, Dead, Health, Owner, Selected, UnderConstruction,
+};
 
+use crate::renderer::building_gen::building_width;
 use crate::renderer::mark_images::MarkImages;
 use crate::renderer::selection::{Side, side_of};
 use crate::renderer::tweens::TweenState;
@@ -44,7 +47,7 @@ impl Plugin for HitsPlugin {
                         .after(notice_hits)
                         .run_if(zoom_lod::is_tactical),
                     drift_numbers,
-                    smoke_from_ruins.run_if(zoom_lod::is_tactical),
+                    smoke_and_dust.run_if(zoom_lod::is_tactical),
                 ),
             )
             .add_systems(
@@ -148,32 +151,43 @@ pub fn puff(images: &MarkImages, color: Color, size: f32) -> Sprite {
     }
 }
 
-/// Smoke over buildings that are more than half destroyed.
-fn smoke_from_ruins(
+/// Smoke over buildings that are more than half destroyed, dust around those that rise.
+fn smoke_and_dust(
     mut commands: Commands,
     time: Res<Time>,
     mut clock: Local<f32>,
     mut n: Local<u32>,
     images: Option<Res<MarkImages>>,
-    ruins: Query<(&Health, &Transform), (With<Building>, With<BuildingMesh>, Without<Dead>)>,
+    buildings: Query<
+        (&Health, &Transform, &Building, Has<UnderConstruction>),
+        (With<BuildingMesh>, Without<Dead>),
+    >,
 ) {
     *clock += time.delta_secs();
-    let Some(images) = images.filter(|_| *clock > 0.35) else {
+    let Some(images) = images.filter(|_| *clock > 0.16) else {
         return;
     };
     *clock = 0.0;
-    for (health, at) in ruins.iter() {
-        if health.current + health.current >= health.max {
-            continue;
-        }
+    for (health, at, building, rising) in buildings.iter() {
         *n = n.wrapping_add(1);
-        let place = at.translation + Vec3::new((scatter(*n) - 0.5) * 36.0, 22.0, 0.1);
-        let grey = Color::srgb(0.32, 0.31, 0.34);
-        commands.spawn((
-            Particle::moving(1.5, Vec2::new(7.0, 24.0), 0.5, 1.7).fading(0.65, 0.0),
-            puff(&images, grey, 16.0),
-            Transform::from_translation(place),
-        ));
+        let width = building_width(building.kind);
+        if rising {
+            let side = scatter(*n) - 0.5;
+            let place = Vec3::new(side * width * 0.9, -width * 0.24, 0.1);
+            commands.spawn((
+                Particle::moving(0.7, Vec2::new(side * 24.0, 9.0), 0.6, 1.3).fading(0.8, 0.0),
+                puff(&images, DUST, 17.0),
+                Transform::from_translation(at.translation + place),
+            ));
+        } else if health.current + health.current < health.max && *n % 2 == 0 {
+            let place = Vec3::new((scatter(*n) - 0.5) * width * 0.4, width * 0.26, 0.1);
+            let grey = Color::srgb(0.32, 0.31, 0.34);
+            commands.spawn((
+                Particle::moving(1.5, Vec2::new(7.0, 24.0), 0.5, 1.7).fading(0.65, 0.0),
+                puff(&images, grey, 16.0),
+                Transform::from_translation(at.translation + place),
+            ));
+        }
     }
 }
 

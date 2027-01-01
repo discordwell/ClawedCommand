@@ -3,6 +3,7 @@ use bevy::sprite::Anchor;
 
 use crate::input::{InputMode, PlacementPreview};
 use crate::renderer::building_gen::{BuildingSprites, building_kind_index, building_scale};
+use crate::renderer::unit_art::ArtMeasures;
 use crate::renderer::units::ground_point;
 use crate::setup::BuildingMesh;
 use cc_core::components::{Building, Health, Position, UnderConstruction};
@@ -93,9 +94,10 @@ pub fn render_placement_preview(
 const FIRST_COURSE: f32 = 0.12;
 
 /// A building rises out of the ground as it is built: its top comes first, and the ground
-/// line stays where it is.
+/// line stays where it is. [`crate::renderer::hits`] adds the dust.
 pub fn raise_construction(
     images: Res<Assets<Image>>,
+    measures: Res<ArtMeasures>,
     mut buildings: Query<
         (Option<&UnderConstruction>, &mut Sprite, &mut Anchor),
         With<BuildingMesh>,
@@ -112,16 +114,20 @@ pub fn raise_construction(
         let Some(size) = images.get(&sprite.image).map(|i| i.size_f32()) else {
             continue;
         };
+        let art = measures.get(&sprite.image);
         let out = FIRST_COURSE + (1.0 - FIRST_COURSE) * work.progress_f32().clamp(0.0, 1.0);
-        sprite.rect = Some(Rect::new(0.0, 0.0, size.x, size.y * out));
-        *anchor = Anchor(Vec2::new(0.0, sunk_anchor(out)));
+        let (cut, up) = sunk(size.y, art.feet.y, art.height, out);
+        sprite.rect = Some(Rect::new(0.0, 0.0, size.x, cut));
+        *anchor = Anchor(Vec2::new(0.0, up));
     }
 }
 
-/// Anchor that puts the bottom of a picture cut to its top `out` where the whole picture's
-/// bottom would be.
-fn sunk_anchor(out: f32) -> f32 {
-    (1.0 - out) / (2.0 * out)
+/// How many rows of a picture `picture` high to show, and the anchor that puts the last of
+/// them on the line where the art ends (`foot`, up from the picture's middle).
+fn sunk(picture: f32, foot: f32, art: f32, out: f32) -> (f32, f32) {
+    let bottom = picture / 2.0 - foot;
+    let cut = bottom - art * (1.0 - out);
+    (cut, -(foot + cut / 2.0) / cut)
 }
 
 /// Below half its health a building darkens; [`crate::renderer::vfx`] adds the smoke.
@@ -143,13 +149,15 @@ pub fn update_building_damage_tint(
 mod tests {
     use super::*;
 
-    /// The bottom edge of the cut picture stays at the whole picture's bottom edge.
+    /// The last row shown lies where the last row of the finished building will.
     #[test]
     fn a_rising_building_keeps_its_ground_line() {
-        for out in [0.12, 0.5, 0.9, 1.0] {
-            // Centre of what is drawn, in heights of the whole picture.
-            let centre = -sunk_anchor(out) * out;
-            assert!((centre - out / 2.0 + 0.5).abs() < 1e-6, "{out}");
+        for out in [0.12, 0.5, 1.0] {
+            let (cut, up) = sunk(256.0, -100.0, 200.0, out);
+            // Where the bottom edge is, up from the point the picture hangs on.
+            let bottom = -up * cut - cut / 2.0;
+            assert!((bottom + 100.0).abs() < 1e-3, "{out}: {bottom}");
+            assert!((cut - (28.0 + 200.0 * out)).abs() < 1e-3);
         }
     }
 }
