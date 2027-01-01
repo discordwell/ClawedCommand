@@ -137,7 +137,7 @@
         (id: "mess_food", pos: (x: 68, y: 50), prompt: "Eat Something", style: Muted,
          sprite: Some("sprites/dream/food_tray.png"), priority: 1,
          responses: [(effects: [Say("I'm not hungry")])]), // human-requested text (2026-04-06)
-        (id: "couch", pos: (x: 22, y: 14), prompt: "Sit Down and Talk", style: Muted,
+        (id: "talk", pos: (x: 22, y: 14), prompt: "Sit Down and Talk", style: Muted,
          sprite: Some("sprites/dream/couch.png"), priority: 1,
          responses: [(effects: [Say("Not interested.")])]), // human-requested text (2026-04-06)
 

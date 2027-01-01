@@ -40,7 +40,8 @@ const NO: &[&str] = &["no", "nope", "nah"];
 /// Each entry's ways of being named: its full names, plus every word of them
 /// that no other entry shares and that is not one of the grammar's command
 /// words. "Rex" names Lt. Rex Harmon, but "Lt" names nobody when Lt. Park is
-/// there too, and "use" never names the microwave. Entries are `(id, names)`.
+/// there too, and "use" never names the microwave, nor "talk" the couch whose
+/// id it is. Entries are `(id, names)`.
 fn spoken_forms(
     entries: &[(String, Vec<String>)],
     commands: &[String],
@@ -63,7 +64,9 @@ fn spoken_forms(
             let mut forms: Vec<String> = Vec::new();
             for name in names {
                 let full = name.trim();
-                let meaningful = tokenize(full).iter().any(|w| !is_filler(w));
+                let words = tokenize(full);
+                let command = matches!(words.as_slice(), [word] if commands.contains(word));
+                let meaningful = !command && words.iter().any(|w| !is_filler(w));
                 if meaningful && !forms.iter().any(|f| f.eq_ignore_ascii_case(full)) {
                     forms.push(full.to_string());
                 }
