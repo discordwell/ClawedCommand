@@ -129,6 +129,12 @@ impl Plugin for UiPlugin {
                     crate::contact_view::show_faded_contacts,
                     crate::contact_view::draw_states,
                 ),
+                (
+                    crate::water_view::draw_waterlines,
+                    crate::water_view::sink_figures,
+                    crate::water_view::draw_floods,
+                    crate::water_view::draw_levers,
+                ),
                 crate::mission_view::place_scenery,
                 (crate::mission_view::look_there, crate::mission_view::come_along)
                     .chain()

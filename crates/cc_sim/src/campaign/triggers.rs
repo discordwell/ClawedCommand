@@ -228,6 +228,15 @@ impl ActionSink<'_> {
                     self.campaign.side_changes.push((who.clone(), *player));
                 }
                 TriggerAction::CaveIn { from, to } => self.campaign.cave_ins.push((*from, *to)),
+                TriggerAction::Flood { spring, from, to, tide } => {
+                    self.campaign.floods.push(super::water::Flood {
+                        spring: *spring,
+                        from: *from,
+                        to: *to,
+                        tide: *tide,
+                        reach: 0.0,
+                    });
+                }
                 TriggerAction::CompleteObjective(obj_id) => {
                     self.objectives.push(obj_id.clone());
                 }

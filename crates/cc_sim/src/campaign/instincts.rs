@@ -10,7 +10,8 @@ use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::{
     AttackMoveTarget, AttackStats, AttackTarget, Backdrop, Building, ChasingTarget, Dead, Downed,
     Gathering, GroupPace, Health, HeroIdentity, HoldPosition, MoveTarget, MovementSpeed, OutOfReach,
-    Owner, Path, PatrolWaypoints, Position, StatModifiers, StationaryTimer, UnitKind, UnitType,
+    Owner, Path, PatrolWaypoints, Position, StatModifiers, StationaryTimer, Swims, UnderWater, UnitKind,
+    UnitType,
     WaveMember,
 };
 use cc_core::coords::{GridPos, WorldPos};
@@ -137,12 +138,25 @@ pub fn send(
     player: u8,
     fight: bool,
 ) {
+    send_as(commands, map, unit, from, to, FactionId::for_player(player), fight);
+}
+
+/// `send`, by the ways that are open to `walker`.
+pub fn send_as(
+    commands: &mut Commands,
+    map: &GameMap,
+    unit: Entity,
+    from: GridPos,
+    to: GridPos,
+    walker: FactionId,
+    fight: bool,
+) {
     let mut unit = commands.entity(unit);
     unit.remove::<(AttackTarget, ChasingTarget, AttackMoveTarget, PatrolWaypoints, HoldPosition)>();
     if fight {
         unit.insert(AttackMoveTarget { target: to });
     }
-    if let Some(waypoints) = pathfinding::find_way(map, from, to, FactionId::for_player(player)) {
+    if let Some(waypoints) = pathfinding::find_way(map, from, to, walker) {
         unit.insert(MoveTarget { target: WorldPos::from_grid(waypoints[0]) });
         unit.insert(Path { waypoints: VecDeque::from(waypoints) });
     }
@@ -166,6 +180,7 @@ pub fn fight_back_system(
             Has<PatrolWaypoints>,
             Has<MoveTarget>,
             Has<DugIn>,
+            Has<Swims>,
         ),
         (
             With<UnitType>,
@@ -178,6 +193,7 @@ pub fn fight_back_system(
             Without<Downed>,
             Without<Leaving>,
             Without<Backdrop>,
+            Without<UnderWater>,
         ),
     >,
     others: Query<
@@ -188,10 +204,11 @@ pub fn fight_back_system(
             Without<Lookout>,
             Without<Downed>,
             Without<Backdrop>,
+            Without<UnderWater>,
         ),
     >,
 ) {
-    for (unit, pos, owner, fighting, patrols, moving, dug_in) in idle.iter() {
+    for (unit, pos, owner, fighting, patrols, moving, dug_in, swims) in idle.iter() {
         if moving && !patrols {
             continue;
         }
@@ -210,10 +227,10 @@ pub fn fight_back_system(
         match nearest {
             Some((_, at)) => {
                 // Not through a hedge, and not all around the mountain.
-                let (from, faction) = (pos.world.to_grid(), FactionId::for_player(owner.player_id));
+                let (from, faction) = (pos.world.to_grid(), FactionId::of_walker(owner.player_id, swims));
                 let way = pathfinding::find_path(&map.map, from, at, faction);
                 if way.is_some_and(|w| w.len() <= LONGEST_DETOUR) {
-                    send(&mut commands, &map.map, unit, from, at, owner.player_id, true);
+                    send_as(&mut commands, &map.map, unit, from, at, faction, true);
                 } else if map.map.is_passable_for(at, faction) && map.map.is_passable_for(from, faction) {
                     commands.entity(unit).insert(OutOfReach { ticks: 30 });
                 }
@@ -257,7 +274,7 @@ pub fn hunt_system(
     mut commands: Commands,
     map: Res<MapResource>,
     hunters: Query<
-        (Entity, &Position, &Owner),
+        (Entity, &Position, &Owner, Has<Swims>),
         (With<Hunting>, Without<Dead>, Without<Downed>, Without<AttackTarget>, Without<MoveTarget>),
     >,
     prey: Query<
@@ -267,17 +284,19 @@ pub fn hunt_system(
             Without<Dead>,
             Without<Downed>,
             Without<Backdrop>,
+            Without<UnderWater>,
         ),
     >,
 ) {
-    for (unit, pos, owner) in hunters.iter() {
+    for (unit, pos, owner, swims) in hunters.iter() {
         let nearest = prey
             .iter()
             .filter(|(_, o)| o.player_id != owner.player_id)
             .map(|(p, _)| (pos.world.distance_squared(p.world), p.world.to_grid()))
             .min_by_key(|(d, _)| *d);
         if let Some((_, at)) = nearest {
-            send(&mut commands, &map.map, unit, pos.world.to_grid(), at, owner.player_id, true);
+            let walker = FactionId::of_walker(owner.player_id, swims);
+            send_as(&mut commands, &map.map, unit, pos.world.to_grid(), at, walker, true);
         }
     }
 }
@@ -304,18 +323,19 @@ pub fn wave_order_system(
     mut commands: Commands,
     map: Res<MapResource>,
     mut campaign: ResMut<CampaignState>,
-    members: Query<(Entity, &WaveMember, &Position, &Owner), Without<Dead>>,
+    members: Query<(Entity, &WaveMember, &Position, &Owner, Has<Swims>), Without<Dead>>,
 ) {
     if campaign.wave_orders.is_empty() {
         return;
     }
     for order in std::mem::take(&mut campaign.wave_orders) {
-        for (unit, member, pos, owner) in members.iter() {
+        for (unit, member, pos, owner, swims) in members.iter() {
             if member.wave_id == order.wave {
                 commands.entity(unit).remove::<(Hunting, Lookout)>();
                 let from = pos.world.to_grid();
                 let fight = order.how == Errand::Fight;
-                send(&mut commands, &map.map, unit, from, order.to, owner.player_id, fight);
+                let walker = FactionId::of_walker(owner.player_id, swims);
+                send_as(&mut commands, &map.map, unit, from, order.to, walker, fight);
                 match order.how {
                     Errand::Fight => commands.entity(unit).insert(Hunting),
                     Errand::Leave => commands.entity(unit).insert(Leaving),
@@ -336,7 +356,7 @@ pub fn lookout_system(
     mut lookouts: Query<(Entity, &Position, &Owner, &WaveMember, &mut Lookout), Without<Dead>>,
     others: Query<
         (&Position, &Owner, Has<MoveTarget>, Has<AttackTarget>),
-        (With<UnitType>, Without<Dead>),
+        (With<UnitType>, Without<Dead>, Without<UnderWater>),
     >,
 ) {
     let mut alarmed: Vec<String> = Vec::new();
@@ -382,13 +402,18 @@ pub fn spread_orders_system(
     speeds: Query<&MovementSpeed>,
     fighters: Query<(&Position, &AttackStats)>,
     targets: Query<(&Position, &Health)>,
+    swimmers: Query<(), With<Swims>>,
 ) {
     let entity = |id: &EntityId| Entity::from_bits(id.0);
     for mut order in std::mem::take(&mut queue.commands) {
+        let all_swim = order
+            .command
+            .unit_ids()
+            .is_some_and(|ids| ids.iter().all(|id| swimmers.contains(entity(id))));
+        let walker = FactionId::of_walker(order.player_id.unwrap_or(0), all_swim);
         if let GameCommand::Move { target, .. } | GameCommand::AttackMove { target, .. } =
             &mut order.command
         {
-            let walker = FactionId::for_player(order.player_id.unwrap_or(0));
             *target = open_tile_near(&map.map, *target, walker);
         }
         let Some(ids) = order.command.unit_ids().cloned() else {
@@ -461,7 +486,7 @@ pub fn spread_orders_system(
                 continue;
             }
         };
-        for (id, target) in ids.iter().zip(tiles_around(&map.map, target, ids.len())) {
+        for (id, target) in ids.iter().zip(tiles_around(&map.map, target, ids.len(), walker)) {
             let unit_ids = vec![*id];
             let command = match order.command {
                 GameCommand::AttackMove { .. } => GameCommand::AttackMove { unit_ids, target },
@@ -586,13 +611,13 @@ fn open_tile_near(map: &GameMap, at: GridPos, walker: FactionId) -> GridPos {
 
 /// `n` tiles one can walk to from `middle`, nearest first. Where there are too
 /// few, the middle takes the rest.
-fn tiles_around(map: &GameMap, middle: GridPos, n: usize) -> Vec<GridPos> {
+fn tiles_around(map: &GameMap, middle: GridPos, n: usize, walker: FactionId) -> Vec<GridPos> {
     let mut found = vec![middle];
     let mut next = 0;
     while found.len() < n && next < found.len() && next < 200 {
         let from = found[next];
         next += 1;
-        for tile in map.neighbors(from) {
+        for tile in map.neighbors_for_faction(from, walker) {
             if found.len() < n && !found.contains(&tile) && map.can_move_between(from, tile) {
                 found.push(tile);
             }
@@ -607,15 +632,17 @@ fn tiles_around(map: &GameMap, middle: GridPos, n: usize) -> Vec<GridPos> {
 pub fn keep_apart_system(
     map: Res<MapResource>,
     mut units: Query<
-        (Entity, &mut Position, &Owner),
+        (Entity, &mut Position, &Owner, Has<Swims>),
         (With<UnitType>, Without<Dead>, Without<Gathering>),
     >,
 ) {
-    let at: Vec<(Entity, WorldPos, u8)> =
-        units.iter().map(|(e, p, o)| (e, p.world, o.player_id)).collect();
+    let at: Vec<(Entity, WorldPos, FactionId)> = units
+        .iter()
+        .map(|(e, p, o, swims)| (e, p.world, FactionId::of_walker(o.player_id, swims)))
+        .collect();
     let room = Fixed::from_num(ELBOW_ROOM);
     let step = Fixed::from_num(STEP);
-    for (i, &(unit, here, player)) in at.iter().enumerate() {
+    for (i, &(unit, here, walker)) in at.iter().enumerate() {
         let (mut dx, mut dy) = (FIXED_ZERO, FIXED_ZERO);
         for (j, &(_, there, _)) in at.iter().enumerate() {
             if i == j {
@@ -648,9 +675,9 @@ pub fn keep_apart_system(
         let to = WorldPos::new(here.x + dx * step / length, here.y + dy * step / length);
         let (from_tile, to_tile) = (here.to_grid(), to.to_grid());
         let open = from_tile == to_tile
-            || map.map.is_passable_for(to_tile, FactionId::for_player(player))
+            || map.map.is_passable_for(to_tile, walker)
                 && map.map.can_move_between(from_tile, to_tile);
-        if open && let Ok((_, mut pos, _)) = units.get_mut(unit) {
+        if open && let Ok((_, mut pos, ..)) = units.get_mut(unit) {
             pos.world = to;
         }
     }

@@ -180,6 +180,8 @@ pub struct CampaignState {
     pub side_changes: Vec<(Who, u8)>,
     /// `CaveIn`s of this tick's triggers, by their corners.
     pub cave_ins: Vec<(GridPos, GridPos)>,
+    /// Water on its way, from `Flood`s.
+    pub floods: Vec<super::water::Flood>,
     /// Status of each objective in the current mission.
     pub objective_status: Vec<ObjectiveStatus>,
     /// Current campaign phase.
@@ -217,6 +219,7 @@ impl Default for CampaignState {
             wave_orders: Vec::new(),
             side_changes: Vec::new(),
             cave_ins: Vec::new(),
+            floods: Vec::new(),
             objective_status: Vec::new(),
             phase: CampaignPhase::Inactive,
             spawned_waves: HashSet::new(),
@@ -262,6 +265,7 @@ impl CampaignState {
         self.wave_orders.clear();
         self.side_changes.clear();
         self.cave_ins.clear();
+        self.floods.clear();
         self.flags.clear();
         self.counters.clear();
         self.spawned_waves.clear();

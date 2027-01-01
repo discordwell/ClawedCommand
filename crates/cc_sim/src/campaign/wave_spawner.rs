@@ -18,6 +18,7 @@ use crate::resources::{MapResource, PlayerResources, SimClock};
 use super::barriers::Bars;
 use super::contacts;
 use super::instincts::{self, Hunting, Lookout};
+use super::levers::Lever;
 use super::state::{CampaignPhase, CampaignState};
 
 /// Tracks per-wave entity counts for WaveEliminated condition.
@@ -178,6 +179,9 @@ pub fn ensure_mission_setup(
             ));
             if bspawn.bars {
                 building.insert(Bars);
+            }
+            if let Some(lever) = &bspawn.lever {
+                building.insert(Lever { name: lever.name.clone(), rest: lever.rest, wait: 0 });
             }
             if let Some(stats) = tower_stats(bspawn.kind).filter(|_| bspawn.armed) {
                 building.insert((stats, AttackTypeMarker { attack_type: AttackType::Ranged }));

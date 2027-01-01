@@ -1241,6 +1241,18 @@ pub struct Downed {
 #[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]
 pub struct Backdrop;
 
+/// At home in the water: deep water is open to it, and in any water it is quick
+/// and its wounds close. Missions with `swim` give it to frogs and otters.
+#[derive(Debug, Clone, Copy)]
+#[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]
+pub struct Swims;
+
+/// A swimmer who keeps still in deep water: nobody sees it, and it lets
+/// everybody pass.
+#[derive(Debug, Clone, Copy)]
+#[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]
+pub struct UnderWater;
+
 /// Goes at the pace of its group (tiles a tick) until the fight begins or the
 /// way is done.
 #[derive(Debug, Clone, Copy, PartialEq)]

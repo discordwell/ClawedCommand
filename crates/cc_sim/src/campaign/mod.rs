@@ -1,12 +1,14 @@
 pub mod barriers;
 pub mod contacts;
 pub mod instincts;
+pub mod levers;
 pub mod mutator_state;
 pub mod mutator_systems;
 pub mod script_store;
 pub mod sides;
 pub mod state;
 pub mod triggers;
+pub mod water;
 pub mod wave_spawner;
 
 use bevy::prelude::*;
@@ -67,6 +69,32 @@ impl Plugin for CampaignPlugin {
                 )
                     .chain()
                     .after(mutator_systems::mutator_tick_system)
+                    .run_if(crate::systems::sim_advances)
+                    .run_if(in_mission),
+            )
+            .add_systems(
+                FixedUpdate,
+                (
+                    water::learn_to_swim_system,
+                    water::flood_system,
+                    water::in_the_water_system,
+                    levers::lever_system,
+                )
+                    .chain()
+                    .after(mutator_systems::mutator_tick_system)
+                    .before(sides::change_side_system)
+                    .run_if(crate::systems::sim_advances)
+                    .run_if(in_mission),
+            )
+            .add_systems(
+                FixedUpdate,
+                (
+                    levers::lever_orders_system.before(instincts::spread_orders_system),
+                    water::swim_orders_system
+                        .after(instincts::spread_orders_system)
+                        .after(triggers::word_order_system)
+                        .before(command_system::process_commands),
+                )
                     .run_if(crate::systems::sim_advances)
                     .run_if(in_mission),
             )

@@ -36,6 +36,14 @@
 //!   stands in for the people of a scene. `ChangeSide` turns a hero or a wave
 //!   over to another player. `captives: true` on the mission: nobody dies, who
 //!   is beaten lies bound.
+//! - **Water**: with `swim: true` Kelpie, the Eternal and all of Croak swim:
+//!   deep water is open to them, in any water they are quick and heal, and who
+//!   keeps still in deep water is under and not seen. Everybody else wades.
+//!   `Flood` lets the water rise or fall from a spring over all ground that is
+//!   no higher. Deep water that comes over somebody who cannot swim takes them.
+//! - **Levers**: a building with `lever: Some((name: "west", rest: 400))` does
+//!   something when the player sends somebody to it: the flag `lever.west` is
+//!   set, a trigger acts on it and clears it. Then it rests so many ticks.
 //! - **Units help themselves** (`cc_sim::campaign::instincts`): they fight back,
 //!   keep apart, walk at one pace and recover out of the fight. A hero who falls
 //!   gets up when a friend stands by; the mission is lost only when nobody can.
@@ -125,6 +133,9 @@ pub struct MissionDefinition {
     /// a while. Lost when nobody of the player's stands.
     #[serde(default)]
     pub captives: bool,
+    /// Otters and frogs swim here, and water is their friend.
+    #[serde(default)]
+    pub swim: bool,
 }
 
 /// A picture on the map.
@@ -229,6 +240,7 @@ impl Default for MissionDefinition {
             scenery: Vec::new(),
             guide: Vec::new(),
             captives: false,
+            swim: false,
         }
     }
 }
@@ -423,6 +435,18 @@ pub struct BuildingSpawn {
     /// It stands in a way and shuts the tile until it falls: a hedge, a gate.
     #[serde(default)]
     pub bars: bool,
+    /// Somebody of the player's who is sent here works it.
+    #[serde(default)]
+    pub lever: Option<LeverSpawn>,
+}
+
+/// A wheel, a switch: what being sent to it sets off.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LeverSpawn {
+    /// Sets the flag `lever.<name>`.
+    pub name: String,
+    /// Ticks until it can be worked again.
+    pub rest: u32,
 }
 
 // ---------------------------------------------------------------------------
@@ -693,6 +717,17 @@ pub enum Who {
     Wave(String),
 }
 
+/// How high the water stands after a `Flood`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Tide {
+    /// Nobody but swimmers gets through.
+    Deep,
+    /// One can wade through it.
+    Shallow,
+    /// As the map was drawn.
+    Out,
+}
+
 /// How a wave goes where `SendWave` sends it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Errand {
@@ -722,6 +757,9 @@ pub enum TriggerAction {
     /// The roof comes down between two corners: nobody gets through there any
     /// more, and enemies who stood there are buried.
     CaveIn { from: GridPos, to: GridPos },
+    /// The water rises or falls: from `spring` on, over all ground between two
+    /// corners that is no higher than the spring.
+    Flood { spring: GridPos, from: GridPos, to: GridPos, tide: Tide },
     /// Spawn an enemy wave by wave_id.
     SpawnWave(String),
     /// Set a narrative flag.
@@ -1073,6 +1111,7 @@ impl MissionDefinition {
                     }
                     TriggerAction::SetFlag(_)
                     | TriggerAction::CaveIn { .. }
+                    | TriggerAction::Flood { .. }
                     | TriggerAction::ChangeSide { who: Who::Hero(_), .. }
                     | TriggerAction::PanCamera(_)
                     | TriggerAction::SetPersistentFlag(_)
