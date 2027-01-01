@@ -20,6 +20,7 @@ use cc_core::mutator::is_dream_mission;
 use cc_sim::campaign::contacts::Unproven;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState, StepEnd};
 use cc_sim::campaign::wave_spawner::WaveTracker;
+use cc_sim::campaign::junk::Load;
 use cc_sim::campaign::yard::Base;
 use cc_sim::resources::{MapResource, PlayerResources, SimClock};
 
@@ -27,6 +28,7 @@ use super::kit;
 use super::unit_panel::PanelBody;
 use crate::LOCAL_PLAYER;
 use crate::explore::ExploreState;
+use crate::who::Who;
 use crate::renderer::ground::relief::on_ground;
 
 /// How long a finished step stays, ticked off, and how long one that was lost.
@@ -248,6 +250,12 @@ pub struct Field<'w, 's> {
     >,
     fallen: Query<'w, 's, (&'static HeroIdentity, &'static Position), (With<Downed>, Without<Dead>)>,
     base: Base<'w, 's>,
+    standing: Query<
+        'w,
+        's,
+        (&'static UnitType, &'static Owner),
+        (Without<Dead>, Without<Downed>, Without<Backdrop>, Without<Load>),
+    >,
 }
 
 impl Field<'_, '_> {
@@ -264,6 +272,18 @@ impl Field<'_, '_> {
             .filter(|(_, o, wave, _)| o.player_id != LOCAL_PLAYER && wanted(*wave))
             .map(|(p, ..)| p.world)
             .min_by_key(|p| mine.iter().map(|m| m.distance_squared(*p)).min())
+    }
+
+    /// The player's workers, where no fighter of theirs stands.
+    fn who_can_help(&self) -> Option<&'static str> {
+        let mut worker = None;
+        for kind in self.standing.iter().filter(|(_, o)| o.player_id == LOCAL_PLAYER).map(|(u, _)| u.kind) {
+            if !kind.is_worker() {
+                return None;
+            }
+            worker = Some(Who::Kind(kind).name());
+        }
+        worker
     }
 
     fn place(&self, mark: &GuideMark) -> Option<WorldPos> {
@@ -495,7 +515,12 @@ pub fn update_goals(
         (goal.lost.clone().unwrap_or(goal.text.clone()), String::new(), None)
     } else if let Some((hero, at)) = fallen {
         let name = hero_data(hero.hero_id).name;
-        (format!("{name} is down"), format!("Stand by {name}, and no enemy near"), Some(at.world))
+        // Who is left when no fighter stands any more: a worker can help as well.
+        let hint = match field.who_can_help() {
+            Some(worker) => format!("Send a {worker} to {name}: press V, right-click the arrow"),
+            None => format!("Stand by {name}, and no enemy near"),
+        };
+        (format!("{name} is down"), hint, Some(at.world))
     } else if let Some(step) = step {
         count = field.count(&step.done, &campaign);
         let mark = step.marks().iter().find_map(|m| field.place(m));
