@@ -2,8 +2,8 @@
 //!
 //! In a mission the lines go on by themselves at reading speed and the fight
 //! goes on under them; a click on the box or Space goes faster. A `Scene`
-//! holds the fight until its lines are over. Scenes one walks through (the
-//! explore scenes and the dream) wait for the reader at every line.
+//! holds the fight until its lines are over. Scenes one walks through wait for
+//! the reader at every line.
 
 use std::collections::{HashMap, HashSet};
 
@@ -228,9 +228,15 @@ pub fn dialogue_event_reader(
     }
 }
 
-/// Whether the talk waits for the reader: in explore scenes and in the dream.
-fn read_by_hand(campaign: &CampaignState, explore: Option<&ExploreState>) -> bool {
+/// Whether the talk waits for the reader: in the scenes one walks through.
+fn read_by_hand(explore: Option<&ExploreState>) -> bool {
     explore.is_some_and(|e| e.is_scene)
+}
+
+/// Whether the talk stands at the foot, with both faces: in those scenes, and
+/// in the Strait, whose board and figures take the top.
+fn stands_below(campaign: &CampaignState, explore: Option<&ExploreState>) -> bool {
+    read_by_hand(explore)
         || campaign.current_mission.as_ref().is_some_and(|m| is_dream_mission(&m.mutators))
 }
 
@@ -328,7 +334,6 @@ pub fn update_dialogue(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
     mode: Option<Res<InputMode>>,
-    campaign: Res<CampaignState>,
     explore: Option<Res<ExploreState>>,
     mut state: ResMut<DialogueState>,
     mut heard: ResMut<HeardLines>,
@@ -353,7 +358,7 @@ pub fn update_dialogue(
     if anywhere && let Some(mouse) = mouse.as_mut() {
         mouse.clear_just_pressed(MouseButton::Left);
     }
-    state.pass_time(time.delta_secs(), !read_by_hand(&campaign, explore.as_deref()));
+    state.pass_time(time.delta_secs(), !read_by_hand(explore.as_deref()));
     if let Some(line) = state.line()
         && !heard.seen.contains(&line.text)
     {
@@ -410,10 +415,10 @@ pub fn draw_dialogue(
     let Some(line) = line else {
         return;
     };
-    let by_hand = read_by_hand(&campaign, explore.as_deref());
+    let below = stands_below(&campaign, explore.as_deref());
 
     let under_goals = goals.iter().next().map_or(0.0, |g| g.size().y * g.inverse_scale_factor());
-    let (top, bottom, width) = if by_hand {
+    let (top, bottom, width) = if below {
         (Val::Auto, Val::Px(20.0), 800.0)
     } else {
         (Val::Px(18.0 + under_goals), Val::Auto, 560.0)
@@ -453,13 +458,13 @@ pub fn draw_dialogue(
         }
     }
     if let Ok((mut prompt, mut node)) = prompt_q.single_mut() {
-        let display = if by_hand { Display::Flex } else { Display::None };
+        let display = if below { Display::Flex } else { Display::None };
         if node.display != display {
             node.display = display;
         }
         let last = state.current_index + 1 >= state.queue.len();
         let way = if kit::by_finger() { "Tap" } else { "Click or Space" };
-        let text = match (by_hand && later.is_empty(), last) {
+        let text = match (below && later.is_empty(), last) {
             (true, true) => format!("{way}: close"),
             (true, false) => format!("{way}: next"),
             _ => String::new(),
@@ -474,14 +479,14 @@ pub fn draw_dialogue(
             DialoguePortrait::Right => (&state.right_portrait, !speaks_left),
         };
         // In a mission the speaker's face is on the left, whoever it is.
-        let (key, speaks) = match (by_hand, side) {
+        let (key, speaks) = match (below, side) {
             (true, _) => (key, speaks),
             (false, DialoguePortrait::Left) if !speaks_left => (&state.right_portrait, true),
             (false, DialoguePortrait::Left) => (key, true),
             (false, DialoguePortrait::Right) => (&None, false),
         };
         let display = if key.is_some() { Display::Flex } else { Display::None };
-        let size = Val::Px(if by_hand { 96.0 } else { 60.0 });
+        let size = Val::Px(if below { 96.0 } else { 60.0 });
         if node.display != display || node.width != size {
             node.display = display;
             node.width = size;
