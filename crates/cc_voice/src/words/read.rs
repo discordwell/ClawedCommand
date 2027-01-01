@@ -955,6 +955,12 @@ impl Reader<'_> {
                 clause.who = told.or(clause.who);
                 clause.after = false;
             }
+            // "Stay in the ruins and fight the monkeys": who stays fights whoever comes.
+            let crowd = matches!(&clause.act, Act::Attack(t) if matches!(t.prey, Prey::Any | Prey::Animal(_)) && t.quals.is_empty());
+            let stays = matches!(clauses.last(), Some(Clause { act: Act::Guard(_) | Act::Hold, .. }));
+            if stays && crowd && link == Link::And && same_people {
+                continue;
+            }
             // "RUN! Everybody run home!"
             if matches!(clauses.last(), Some(Clause { who: None, act: Act::Go(None), .. })) && clause.who.is_some() {
                 clauses.pop();
@@ -1871,6 +1877,10 @@ impl Reader<'_> {
                     Act::Go(None)
                 }
             },
+            // "Everybody take the ruins" is no walk, "take the hissers to the ruins" is.
+            Verb::Take if rest.iter().any(|p| p.prep.is_none() && self.place_only(p).is_some()) => {
+                Act::Take(spot(self, rest).ok_or(Said::Lost { word: None })?)
+            }
             Verb::Take => match spot(self, rest) {
                 Some(place) if who.is_some() => Act::Go(Some(place)),
                 Some(place) => Act::Take(place),

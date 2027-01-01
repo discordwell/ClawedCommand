@@ -579,4 +579,15 @@ Mine: four pawdlers, two nuisances, two hissers and two chonks. Theirs in sight:
 | the other pawdlers gather food | two pawdlers gather at 15,13 | Two pawdlers fetch food. World domination runs on this. |
 | what is good against frogs? | a question | Frogs grow back. All on one, then the next. Never by halves. Chonks are good for that. |
 
-316 sentences, 294 of them understood and done or answered.
+## prologue
+
+The ruins
+
+Mine: Kelpie, six nuisances and eight hissers. Theirs in sight: one monkey; out of sight: 0. Places: the ruins, the bridge, the taser rod, the river, the north-east ford, the south-west ford, the south-west ruins, the north woods, the east woods, the north woods, the east woods, the west woods, the south woods, the west woods, the south woods.
+
+| You type | It becomes | Le Chat says |
+|---|---|---|
+| everybody take the ruins | Kelpie, six nuisances and eight hissers attack-move to 32,15 | Everyone goes to the ruins and argues with whoever sits there. |
+| stay in the ruins and fight the monkeys | Kelpie, six nuisances and eight hissers attack-move to 30,13 | The ruins is now the safest place I know. Everyone goes there and stays. |
+
+318 sentences, 296 of them understood and done or answered.

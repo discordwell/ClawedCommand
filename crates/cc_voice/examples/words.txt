@@ -343,3 +343,6 @@ one worker on the gpu, two on the berries
 half the workers on the chips, the others on the fish
 the other pawdlers gather food
 what is good against frogs?
+# prologue: The ruins
+everybody take the ruins
+stay in the ruins and fight the monkeys
