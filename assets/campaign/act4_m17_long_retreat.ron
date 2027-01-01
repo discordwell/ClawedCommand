@@ -156,7 +156,7 @@
             text: "Keep them off Zip",
             hint: "Press V, right-click whoever is nearest to Zip",
             done: TriggerFired("clear_2"),
-            mark: Some(Pos((x: 15, y: 48))),
+            mark: Some(Pos((x: 16, y: 51))),
         ),
         (
             text: "Everybody to the bridge",
@@ -264,9 +264,8 @@
                 (kind: Ironhide, position: (x: 3, y: 48), player_id: 1),
                 (kind: Ironhide, position: (x: 3, y: 50), player_id: 1),
                 (kind: Ironhide, position: (x: 3, y: 49), player_id: 1),
-                (kind: Ironhide, position: (x: 2, y: 48), player_id: 1),
+                (kind: Warden, position: (x: 2, y: 48), player_id: 1),
                 (kind: Warden, position: (x: 2, y: 50), player_id: 1),
-                (kind: Warden, position: (x: 2, y: 49), player_id: 1),
             ],
             ai_behavior: Raid((x: 14, y: 49)),
             contact: Some((made_up: false, heard: 0)),
@@ -443,17 +442,17 @@
         ),
         (
             id: "clear_1",
-            condition: AfterTrigger(id: "stop_1", ticks: 330),
+            condition: Any([All([AfterTrigger(id: "stop_1", ticks: 300), WaveEliminated("chase_1"), WaveEliminated("chase_2")]), AfterTrigger(id: "stop_1", ticks: 650)]),
             actions: [
                 ShowDialogue([6]),
-                SendWave(wave: "zip", to: (x: 16, y: 49), how: Run),
-                SendWave(wave: "carts", to: (x: 16, y: 51), how: Run),
+                SendWave(wave: "zip", to: (x: 19, y: 56), how: Run),
+                SendWave(wave: "carts", to: (x: 19, y: 58), how: Run),
             ],
             once: true,
         ),
         (
             id: "stop_2",
-            condition: WaveAt(wave: "zip", position: (x: 16, y: 49), radius: 2),
+            condition: WaveAt(wave: "zip", position: (x: 19, y: 56), radius: 2),
             actions: [
                 ShowDialogue([7, 8]),
             ],
@@ -477,7 +476,7 @@
         ),
         (
             id: "clear_2",
-            condition: AfterTrigger(id: "stop_2", ticks: 420),
+            condition: Any([All([AfterTrigger(id: "stop_2", ticks: 350), WaveEliminated("birds"), WaveEliminated("side")]), AfterTrigger(id: "stop_2", ticks: 800)]),
             actions: [
                 ShowDialogue([9]),
                 SendWave(wave: "zip", to: (x: 20, y: 80), how: Run),
@@ -519,7 +518,7 @@
                 BowOut(who: Hero(Jinx), to: (x: 22, y: 79)),
                 BowOut(who: Wave("crew"), to: (x: 20, y: 84)),
                 BowOut(who: Wave("carts"), to: (x: 20, y: 86)),
-                GrowHero(hero: KingRingtail, percent: 125),
+                GrowHero(hero: KingRingtail, percent: 200),
                 If(when: PersistentCounter(name: "act4_m17_long_retreat.failures", op: Ge, value: 1), then: [GrowHero(hero: KingRingtail, percent: 90)]),
                 ShowDialogue([17]),
             ],

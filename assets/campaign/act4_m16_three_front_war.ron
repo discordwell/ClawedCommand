@@ -413,6 +413,18 @@
             ai_behavior: Raid((x: 28, y: 37)),
             contact: Some((made_up: false, heard: 0)),
         ),
+        // For who tries again.
+        (
+            wave_id: "friends",
+            trigger: OnTrigger("friends"),
+            units: [
+                (kind: Bandit, position: (x: 27, y: 35), player_id: 0),
+                (kind: Bandit, position: (x: 28, y: 35), player_id: 0),
+                (kind: HeapTitan, position: (x: 29, y: 35), player_id: 0),
+                (kind: GreaseMonkey, position: (x: 27, y: 36), player_id: 0),
+            ],
+            ai_behavior: Idle,
+        ),
     ],
     objectives: [
         (id: "prototype", description: "Hold until Zip is done, then take the prototype south", primary: true, condition: Manual),
@@ -746,6 +758,15 @@
             ],
             once: true,
         ),
+        (
+            id: "friends",
+            condition: All([AfterTrigger(id: "opening", ticks: 20), PersistentCounter(name: "act4_m16_three_front_war.failures", op: Ge, value: 1)]),
+            actions: [
+                SpawnWave("friends"),
+                ShowDialogue([34]),
+            ],
+            once: true,
+        ),
     ],
     dialogue: [
         (speaker: "Zip", text: "92%! I have not slept! Everything is going great!", voice_style: Normal),
@@ -782,6 +803,8 @@
         (speaker: "King Ringtail", text: "Keep moving. I have one more button, and ours are still too near.", voice_style: Normal),
         (speaker: "King Ringtail", text: "They cut the wires at the North Heap. Too late. No button.", voice_style: Normal),
         (speaker: "King Ringtail", text: "The Graveyard is gone, and no bang. Waste of a good fuse.", voice_style: Normal),
+        // 34: for who tries again
+        (speaker: "Jinx", text: "I found some of your people hiding in a van. You're welcome.", voice_style: Normal),
     ],
     briefing_text: "Three armies are on their way to three yards, and you have one. Zip needs a few minutes more. Nobody can hold everything, so Ringtail has wired the two outer yards to blow.",
     debrief_text: "Three yards gone up in smoke, and the prototype is on Zip's back. South of here is swamp. North of here is everybody.",

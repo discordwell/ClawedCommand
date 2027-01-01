@@ -346,6 +346,18 @@
             ai_behavior: Raid((x: 27, y: 37)),
             contact: Some((made_up: false, heard: 0)),
         ),
+        // For who tries again.
+        (
+            wave_id: "friends",
+            trigger: OnTrigger("friends"),
+            units: [
+                (kind: Bandit, position: (x: 33, y: 31), player_id: 0),
+                (kind: Bandit, position: (x: 34, y: 31), player_id: 0),
+                (kind: HeapTitan, position: (x: 35, y: 31), player_id: 0),
+                (kind: GreaseMonkey, position: (x: 33, y: 32), player_id: 0),
+            ],
+            ai_behavior: Idle,
+        ),
     ],
     objectives: [
         (id: "hold_the_yards", description: "Fortify the three yards and hold them till dark", primary: true, condition: Manual),
@@ -457,7 +469,7 @@
                     Built(kind: TetanusTower, near: Some((x: 51, y: 21)), radius: 8, at_least: 2),
                     Has(kinds: [Bandit, Wrecker, HeapTitan, GreaseMonkey], at_least: 10),
                 ]),
-                AfterTrigger(id: "raid_2_beaten", ticks: 1100),
+                AfterTrigger(id: "raid_2_beaten", ticks: 1500),
             ]),
             actions: [
                 SpawnWave("night_north"),
@@ -501,6 +513,15 @@
                 RememberBase("yards"),
                 CompleteObjective("hold_the_yards"),
                 Scene([30, 31, 32, 33, 34, 35, 36]),
+            ],
+            once: true,
+        ),
+        (
+            id: "friends",
+            condition: All([AfterTrigger(id: "opening", ticks: 20), PersistentCounter(name: "act4_m14_junkyard_fort.failures", op: Ge, value: 1)]),
+            actions: [
+                SpawnWave("friends"),
+                ShowDialogue([37]),
             ],
             once: true,
         ),
@@ -551,6 +572,8 @@
         (speaker: "Grok", text: "The Ponderer has never been wrong about the event. Only the day.", voice_style: AiVoice),
         (speaker: "Kelpie", text: "Then the mountain comes tomorrow.", voice_style: Normal),
         (speaker: "Kelpie", text: "We need to build faster.", voice_style: Normal),
+        // 37: for who tries again
+        (speaker: "Jinx", text: "I found some of your people hiding in a van. You're welcome.", voice_style: Normal),
     ],
     briefing_text: "King Ringtail has three scrapyards: North Heap, East Graveyard, South Pit. Everybody wants them. Zip needs time down in the pit. Turn the wrecks into towers before the raids come.",
     debrief_text: "The yards hold. What you built stays where you built it, and tomorrow somebody leans on it. In the west the horizon is darker than it should be.",
