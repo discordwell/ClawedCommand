@@ -143,7 +143,12 @@ pub fn place_corner(
     for node in &mut button {
         stand(node, button_at);
     }
-    for node in &mut notice {
+    // No wider than the small map over it, or it runs into the talk.
+    let widest = if fit.low { Val::Px(drawn.x + 2.0 * minimap::PADDING) } else { Val::Auto };
+    for mut node in &mut notice {
+        if node.max_width != widest {
+            node.max_width = widest;
+        }
         stand(node, notice_at);
     }
 }

@@ -48,7 +48,7 @@ pub fn spawn_notice(mut commands: Commands) {
         BorderColor::all(kit::RED),
         Visibility::Hidden,
         ZIndex(44),
-        children![(NoticeText, kit::label("", 15.0, kit::RED))],
+        children![(NoticeText, kit::Letters(15.0, 12.0), kit::label("", 15.0, kit::RED))],
     ));
 }
 
