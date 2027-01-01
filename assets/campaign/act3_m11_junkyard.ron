@@ -933,7 +933,7 @@
         // The vision.
         (
             id: "server",
-            condition: All([TriggerFired("rises"), HeroAtPos(hero: Kelpie, position: (x: 31, y: 11), radius: 3)]),
+            condition: All([TriggerFired("rises"), HeroAtPos(hero: Kelpie, position: (x: 31, y: 11), radius: 5)]),
             actions: [
                 SpawnWave("rex"),
                 PanCamera((x: 31, y: 11)),

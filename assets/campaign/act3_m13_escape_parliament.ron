@@ -262,7 +262,7 @@
         (
             text: "Run! Through them, to the junkyard",
             hint: "Right-click the arrow, and do not stop",
-            done: HeroAtPos(hero: Kelpie, position: (x: 5, y: 25), radius: 4),
+            done: HeroAtPos(hero: Kelpie, position: (x: 5, y: 25), radius: 6),
             mark: Some(Pos((x: 5, y: 25))),
         ),
     ],
@@ -554,7 +554,7 @@
         ),
         (
             id: "across",
-            condition: All([TriggerFired("at_patrol"), HeroAtPos(hero: Kelpie, position: (x: 5, y: 25), radius: 4)]),
+            condition: All([TriggerFired("at_patrol"), HeroAtPos(hero: Kelpie, position: (x: 5, y: 25), radius: 6)]),
             actions: [
                 SpawnWave("wardenmother"),
                 If(when: UnitsAlive(player: 0, op: Ge, value: 10), then: [CompleteObjective("most_get_out")]),

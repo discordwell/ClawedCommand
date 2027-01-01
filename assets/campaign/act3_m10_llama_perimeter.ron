@@ -258,7 +258,7 @@
         (
             text: "Kelpie, to the relay",
             hint: "Right-click the arrow",
-            done: HeroAtPos(hero: Kelpie, position: (x: 7, y: 22), radius: 4),
+            done: HeroAtPos(hero: Kelpie, position: (x: 7, y: 22), radius: 7),
             mark: Some(Pos((x: 7, y: 22))),
         ),
     ],
@@ -580,7 +580,7 @@
         ),
         (
             id: "at_the_relay",
-            condition: All([TriggerFired("clear3"), HeroAtPos(hero: Kelpie, position: (x: 7, y: 22), radius: 4)]),
+            condition: All([TriggerFired("clear3"), HeroAtPos(hero: Kelpie, position: (x: 7, y: 22), radius: 7)]),
             actions: [
                 If(when: PersistentFlag("flicker.met"), then: [Scene([49])]),
                 Scene([36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48]),
