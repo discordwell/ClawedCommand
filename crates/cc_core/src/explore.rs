@@ -1219,8 +1219,8 @@ impl ExploreRuntime {
                     None => self.errors.push(format!("unknown cutscene '{id}'")),
                 }
             }
-            TriggerAction::CaveIn { .. } => {
-                self.errors.push("CaveIn works in mission triggers only".into());
+            TriggerAction::CaveIn { .. } | TriggerAction::ChangeSide { .. } => {
+                self.errors.push("CaveIn and ChangeSide work in mission triggers only".into());
             }
             TriggerAction::SendWave { .. } => {
                 self.errors.push("SendWave works in mission triggers only".into());

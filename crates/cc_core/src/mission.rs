@@ -27,10 +27,13 @@
 //! - **Contacts**: `contact: Some((made_up: true, heard: 10))` on a wave. Red
 //!   marks show it through the fog, true or not. Who comes near finds out, and
 //!   Kelpie hears it from `heard` tiles away; then `known.<wave>` is a flag.
-//! - **Ground**: hedges and gates (`ThornHedge`, `BulwarkGate`) shut the tile
-//!   they stand on until they fall. `armed: true` makes a tower shoot. `CaveIn`
+//! - **Ground**: a building with `bars: true` (a hedge, a gate) shuts the tile
+//!   it stands on until it falls. `armed: true` makes a tower shoot. `CaveIn`
 //!   shuts a tunnel for good. Badgers who stand for five seconds are dug in and
 //!   take a third less.
+//! - **Sides**: a wave that is `peaceful` stands in the scene and not in the
+//!   fight. `ChangeSide` turns a hero or a wave over to another player.
+//!   `captives: true` on the mission: nobody dies, who is beaten lies bound.
 //! - **Units help themselves** (`cc_sim::campaign::instincts`): they fight back,
 //!   keep apart, walk at one pace and recover out of the fight. A hero who falls
 //!   gets up when a friend stands by; the mission is lost only when nobody can.
@@ -415,6 +418,9 @@ pub struct BuildingSpawn {
     /// A tower that shoots. (Act 1 has towers that only stand there.)
     #[serde(default)]
     pub armed: bool,
+    /// It stands in a way and shuts the tile until it falls: a hedge, a gate.
+    #[serde(default)]
+    pub bars: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -443,6 +449,10 @@ pub struct EnemyWave {
     /// Shown through the fog, as red marks, before anybody has seen them.
     #[serde(default)]
     pub contact: Option<Contact>,
+    /// People of a scene: they hurt nobody and nobody hurts them, until
+    /// `ChangeSide` gives them a side.
+    #[serde(default)]
+    pub peaceful: bool,
 }
 
 /// What the detectors know of a wave nobody has seen yet: that something is
@@ -674,6 +684,14 @@ pub struct ChoiceOption {
     pub effects: Vec<TriggerAction>,
 }
 
+/// Who changes sides.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Who {
+    Hero(HeroId),
+    /// What lives of a wave.
+    Wave(String),
+}
+
 /// How a wave goes where `SendWave` sends it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Errand {
@@ -695,6 +713,8 @@ pub enum TriggerAction {
     Scene(Vec<usize>),
     /// Send what lives of a wave to a place.
     SendWave { wave: String, to: GridPos, how: Errand },
+    /// Somebody takes the side of a player. 0 is the one who plays.
+    ChangeSide { who: Who, player: u8 },
     /// The roof comes down between two corners: nobody gets through there any
     /// more, and enemies who stood there are buried.
     CaveIn { from: GridPos, to: GridPos },
@@ -1006,7 +1026,8 @@ impl MissionDefinition {
                         }
                     }
                     TriggerAction::SpawnWave(wave_id)
-                    | TriggerAction::SendWave { wave: wave_id, .. } => {
+                    | TriggerAction::SendWave { wave: wave_id, .. }
+                    | TriggerAction::ChangeSide { who: Who::Wave(wave_id), .. } => {
                         if !wave_ids.contains(&wave_id.as_str()) {
                             errors.push(format!(
                                 "Trigger '{}' references unknown wave '{}'",
@@ -1046,6 +1067,7 @@ impl MissionDefinition {
                     }
                     TriggerAction::SetFlag(_)
                     | TriggerAction::CaveIn { .. }
+                    | TriggerAction::ChangeSide { who: Who::Hero(_), .. }
                     | TriggerAction::PanCamera(_)
                     | TriggerAction::SetPersistentFlag(_)
                     | TriggerAction::SetTerrain { .. }
@@ -1188,6 +1210,7 @@ mod tests {
                 ai_behavior: WaveAiBehavior::Idle,
                 eyes: None,
                 contact: None,
+                peaceful: false,
                 look: None,
             }],
             objectives: vec![MissionObjective {

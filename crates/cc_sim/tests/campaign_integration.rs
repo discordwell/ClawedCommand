@@ -181,6 +181,7 @@ fn test_mission() -> MissionDefinition {
             ai_behavior: WaveAiBehavior::Idle,
             eyes: None,
             contact: None,
+            peaceful: false,
             look: None,
         }],
         objectives: vec![
@@ -1274,6 +1275,7 @@ fn wave_test_mission() -> MissionDefinition {
                 ai_behavior: WaveAiBehavior::Idle,
                 eyes: None,
                 contact: None,
+                peaceful: false,
                 look: None,
             },
             EnemyWave {
@@ -1288,6 +1290,7 @@ fn wave_test_mission() -> MissionDefinition {
                 ai_behavior: WaveAiBehavior::Defend,
                 eyes: None,
                 contact: None,
+                peaceful: false,
                 look: None,
             },
             EnemyWave {
@@ -1302,6 +1305,7 @@ fn wave_test_mission() -> MissionDefinition {
                 ai_behavior: WaveAiBehavior::Idle,
                 eyes: None,
                 contact: None,
+                peaceful: false,
                 look: None,
             },
         ],

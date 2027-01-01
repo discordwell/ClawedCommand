@@ -3,7 +3,7 @@ use bevy::prelude::*;
 use cc_core::commands::EntityId;
 use cc_core::components::{
     AttackMoveTarget, AttackStats, AttackTarget, Building, ChasingTarget, Dead, HoldPosition,
-    MoveTarget, Owner, Path, Position, StatModifiers, UnitType,
+    MoveTarget, OutOfReach, Owner, Path, Position, StatModifiers, UnitType,
 };
 use cc_core::math::Fixed;
 use cc_core::tuning::ATTACK_MOVE_SIGHT_RANGE;
@@ -11,7 +11,7 @@ use cc_core::tuning::ATTACK_MOVE_SIGHT_RANGE;
 /// Auto-acquire enemy targets and clean up stale ones.
 pub fn target_acquisition_system(
     mut commands: Commands,
-    units: Query<
+    mut units: Query<
         (
             Entity,
             &Position,
@@ -23,6 +23,7 @@ pub fn target_acquisition_system(
             Option<&MoveTarget>,
             Option<&ChasingTarget>,
             Option<&StatModifiers>,
+            Option<&mut OutOfReach>,
         ),
         (With<UnitType>, Without<Dead>),
     >,
@@ -42,8 +43,16 @@ pub fn target_acquisition_system(
         move_target,
         chasing,
         stat_mods,
-    ) in units.iter()
+        out_of_reach,
+    ) in units.iter_mut()
     {
+        let walled_off = out_of_reach.is_some();
+        if let Some(mut wait) = out_of_reach {
+            wait.ticks = wait.ticks.saturating_sub(1);
+            if wait.ticks == 0 {
+                commands.entity(entity).remove::<OutOfReach>();
+            }
+        }
         // Check if the current target is still alive and engageable.
         if let Some(target) = current_target {
             let target_entity = Entity::from_bits(target.target.0);
@@ -91,7 +100,7 @@ pub fn target_acquisition_system(
         } else {
             stats.range
         };
-        let scan_range_sq = if atk_move.is_some() && hold.is_none() {
+        let scan_range_sq = if atk_move.is_some() && hold.is_none() && !walled_off {
             let sight = Fixed::from_num(ATTACK_MOVE_SIGHT_RANGE);
             sight * sight
         } else {

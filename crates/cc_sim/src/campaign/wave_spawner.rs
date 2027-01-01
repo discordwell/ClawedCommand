@@ -15,8 +15,10 @@ use cc_core::unit_stats::base_stats;
 use crate::pathfinding;
 use crate::resources::{MapResource, PlayerResources, SimClock};
 
+use super::barriers::Bars;
 use super::contacts;
 use super::instincts::{self, Hunting, Lookout};
+use super::sides;
 use super::state::{CampaignPhase, CampaignState};
 
 /// Tracks per-wave entity counts for WaveEliminated condition.
@@ -175,6 +177,9 @@ pub fn ensure_mission_setup(
                 Producer,
                 ProductionQueue::default(),
             ));
+            if bspawn.bars {
+                building.insert(Bars);
+            }
             if let Some(stats) = tower_stats(bspawn.kind).filter(|_| bspawn.armed) {
                 building.insert((stats, AttackTypeMarker { attack_type: AttackType::Ranged }));
             }
@@ -195,6 +200,7 @@ pub fn ensure_mission_setup(
                     wave.eyes,
                     wave.look,
                     wave.contact,
+                    wave.peaceful,
                     wave_tracker,
                     map,
                 );
@@ -296,6 +302,7 @@ pub fn wave_spawner_system(
                 wave.eyes,
                 wave.look,
                 wave.contact,
+                wave.peaceful,
                 &mut wave_tracker,
                 &map_res.map,
             );
@@ -318,6 +325,7 @@ pub fn wave_spawner_system(
                 wave.eyes,
                 wave.look,
                 wave.contact,
+                wave.peaceful,
                 &mut wave_tracker,
                 &map_res.map,
             );
@@ -338,6 +346,7 @@ pub fn wave_spawner_system(
                 wave.eyes,
                 wave.look,
                 wave.contact,
+                wave.peaceful,
                 &mut wave_tracker,
                 &map_res.map,
             );
@@ -355,6 +364,7 @@ fn spawn_wave_entities(
     eyes: Option<u32>,
     wave_look: Option<Look>,
     contact: Option<Contact>,
+    peaceful: bool,
     wave_tracker: &mut WaveTracker,
     map: &GameMap,
 ) {
@@ -378,6 +388,9 @@ fn spawn_wave_entities(
         }
         if let Some(contact) = contact {
             contacts::mark(commands, entity_id, contact);
+        }
+        if peaceful {
+            sides::stand_by(commands, entity_id);
         }
 
         // Apply AI behavior

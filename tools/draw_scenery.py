@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Draw the things a mission puts on its map: the dead server rack of the
 prologue, the taser rod beside it, the pillar on the Seekers' border, their
-listening posts and the crystals that light their tunnels.
+listening posts, the crystals that light their tunnels and the pillars that
+hold the roofs up.
 
     python3 tools/draw_scenery.py     # writes assets/sprites/scenery/*.png
 
@@ -117,10 +118,26 @@ def crystals():
     return s
 
 
+def cracked_pillar():
+    """A timbered roof support that will not hold much longer."""
+    crack = "M118 84 L132 112 L116 136 L136 164 L122 196"
+    s = ['<ellipse cx="128" cy="230" rx="60" ry="17" fill="#000" fill-opacity="0.25"/>',
+         poly([(96, 216), (100, 62), (130, 74), (130, 234)], "#8b8377"),
+         poly([(130, 74), (162, 60), (166, 214), (130, 234)], "#645d54"),
+         poly([(78, 52), (128, 72), (182, 48), (182, 30), (128, 12), (78, 34)], "#a0764a"),
+         poly([(78, 34), (128, 54), (182, 30), (128, 12)], "#c4965f"),
+         f'<path d="{crack}" fill="none" stroke="{INK}" stroke-width="11" stroke-linejoin="round"/>',
+         f'<path d="{crack}" fill="none" stroke="#e8c25a" stroke-width="3.5" stroke-linejoin="round"/>']
+    for x, y, r in ((84, 226, 10), (104, 238, 7), (160, 232, 11), (178, 222, 6)):
+        s.append(poly([(x - r, y), (x - r * 0.3, y - r), (x + r * 0.8, y - r * 0.5), (x + r, y + r * 0.4), (x, y + r * 0.7)], "#8b8377", 4))
+    return s
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     for name, parts in {"dead_rack": rack(), "taser_rod": rod(), "border_pillar": pillar(),
-                        "sensor_mast": mast(), "crystals": crystals()}.items():
+                        "sensor_mast": mast(), "crystals": crystals(),
+                        "cracked_pillar": cracked_pillar()}.items():
         svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">'
                + "".join(parts) + "</svg>")
         png = OUT / f"{name}.png"

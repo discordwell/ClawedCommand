@@ -199,6 +199,9 @@ impl ActionSink<'_> {
                         how: *how,
                     });
                 }
+                TriggerAction::ChangeSide { who, player } => {
+                    self.campaign.side_changes.push((who.clone(), *player));
+                }
                 TriggerAction::CaveIn { from, to } => self.campaign.cave_ins.push((*from, *to)),
                 TriggerAction::CompleteObjective(obj_id) => {
                     self.objectives.push(obj_id.clone());

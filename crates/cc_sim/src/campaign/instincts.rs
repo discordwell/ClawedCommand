@@ -9,7 +9,7 @@ use std::collections::VecDeque;
 use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::{
     AttackMoveTarget, AttackStats, AttackTarget, Building, ChasingTarget, Dead, Downed, Gathering,
-    GroupPace, Health, HeroIdentity, HoldPosition, MoveTarget, MovementSpeed, Owner, Path,
+    GroupPace, Health, HeroIdentity, HoldPosition, MoveTarget, MovementSpeed, OutOfReach, Owner, Path,
     PatrolWaypoints, Position, StatModifiers, StationaryTimer, UnitKind, UnitType, WaveMember,
 };
 use cc_core::coords::{GridPos, WorldPos};
@@ -22,6 +22,7 @@ use crate::pathfinding;
 use crate::resources::{CommandQueue, MapResource, SimClock};
 
 use super::contacts::Unproven;
+use super::sides::Bystander;
 use super::state::CampaignState;
 use super::wave_spawner::WaveTracker;
 
@@ -52,6 +53,8 @@ const HELP_TICKS: u32 = 40;
 const HELP_RADIUS: i32 = 4;
 const DANGER_RADIUS: i32 = 3;
 const BACK_UP_HEALTH: f32 = 0.5;
+/// Who reaches this far (tiles) is artillery.
+const ARTILLERY_REACH: i32 = 8;
 /// A badger who is dug in lets enemies come this near (tiles) before it leaves
 /// its place, unless they hit somebody already. It takes this share of a blow.
 const HOLD_RADIUS: i32 = 3;
@@ -94,7 +97,13 @@ pub fn dig_in_system(
     mut commands: Commands,
     badgers: Query<
         (Entity, &StationaryTimer, Has<DugIn>),
-        (Changed<StationaryTimer>, With<UnitType>, Without<Dead>, Without<Downed>),
+        (
+            Changed<StationaryTimer>,
+            With<UnitType>,
+            Without<Dead>,
+            Without<Downed>,
+            Without<Bystander>,
+        ),
     >,
 ) {
     for (unit, timer, was) in badgers.iter() {
@@ -162,14 +171,16 @@ pub fn fight_back_system(
             Without<AttackTarget>,
             Without<HoldPosition>,
             Without<Gathering>,
+            Without<OutOfReach>,
             Without<Lookout>,
             Without<Downed>,
             Without<Leaving>,
+            Without<Bystander>,
         ),
     >,
     others: Query<
         (&Position, &Owner, Option<&Unproven>, Has<AttackTarget>),
-        (With<UnitType>, Without<Dead>, Without<Lookout>, Without<Downed>),
+        (With<UnitType>, Without<Dead>, Without<Lookout>, Without<Downed>, Without<Bystander>),
     >,
 ) {
     for (unit, pos, owner, fighting, patrols, moving, dug_in) in idle.iter() {
@@ -202,6 +213,30 @@ pub fn fight_back_system(
     }
 }
 
+/// Artillery stands still as soon as the target is within reach. Without this a
+/// Cragback sent at a tower walks on until it stands under it. Who shoots from
+/// nearer still presses on, as act 1 was measured with.
+pub fn stop_within_reach_system(
+    mut commands: Commands,
+    shooters: Query<
+        (Entity, &Position, &AttackStats, &AttackTarget),
+        (With<UnitType>, With<MoveTarget>, Without<Dead>),
+    >,
+    targets: Query<&Position>,
+) {
+    for (unit, pos, stats, target) in shooters.iter() {
+        if stats.range < Fixed::from_num(ARTILLERY_REACH) {
+            continue;
+        }
+        let Some(at) = Entity::try_from_bits(target.target.0).and_then(|e| targets.get(e).ok()) else {
+            continue;
+        };
+        if pos.world.distance_squared(at.world) <= stats.range * stats.range {
+            commands.entity(unit).remove::<(MoveTarget, Path, ChasingTarget)>();
+        }
+    }
+}
+
 /// Hunters without a target go for the nearest enemy unit or building.
 pub fn hunt_system(
     mut commands: Commands,
@@ -212,7 +247,7 @@ pub fn hunt_system(
     >,
     prey: Query<
         (&Position, &Owner),
-        (Or<(With<UnitType>, With<Building>)>, Without<Dead>, Without<Downed>),
+        (Or<(With<UnitType>, With<Building>)>, Without<Dead>, Without<Downed>, Without<Bystander>),
     >,
 ) {
     for (unit, pos, owner) in hunters.iter() {

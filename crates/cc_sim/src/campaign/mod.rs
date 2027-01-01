@@ -4,6 +4,7 @@ pub mod instincts;
 pub mod mutator_state;
 pub mod mutator_systems;
 pub mod script_store;
+pub mod sides;
 pub mod state;
 pub mod triggers;
 pub mod wave_spawner;
@@ -51,12 +52,14 @@ impl Plugin for CampaignPlugin {
             .add_systems(
                 FixedUpdate,
                 (
+                    sides::change_side_system,
                     barriers::barrier_system,
                     contacts::contact_system,
                     instincts::leave_system,
                     instincts::wave_order_system,
                     instincts::lookout_system,
                     instincts::fight_back_system,
+                    instincts::stop_within_reach_system,
                     instincts::hunt_system,
                     instincts::dig_in_system,
                     instincts::recover_system,

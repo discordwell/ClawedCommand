@@ -13,6 +13,8 @@
 //!
 //! One line per mission; `--log` adds the triggers as they fire and one line
 //! per 30 seconds of play. `--pick=1` takes the second answer to questions.
+//! `--tries` plays six times, looking up every 2 to 6 seconds: a mission that
+//! only a quick hand wins shows here.
 //! `--map=60` draws the map with everybody on it every 60 seconds.
 //! `--split`: where a hint speaks of a half, only every other one goes, and the
 //! rest stands until a hint calls for everybody.
@@ -22,7 +24,7 @@ use bevy::prelude::*;
 
 use cc_core::commands::{CommandSource, EntityId, GameCommand};
 use cc_core::components::{
-    Dead, Downed, Health, HeroIdentity, Owner, Position, UnitType, WaveMember,
+    Building, Dead, Downed, Health, HeroIdentity, Owner, Position, UnitKind, UnitType, WaveMember,
 };
 use cc_core::coords::GridPos;
 use cc_core::mission::{
@@ -159,14 +161,19 @@ fn listen(app: &mut App, mine: &[Unit]) {
     let rest: Vec<&Unit> = mine.iter().filter(|u| Some(u.id) != kelpie).collect();
     known.sort_by(|a, b| a.0.cmp(&b.0));
     let parts = known.len().min(3);
-    for (part, (_, foe, at)) in known.into_iter().take(3).enumerate() {
+    let foes = units(app, false);
+    for (part, (_, _, at)) in known.into_iter().take(3).enumerate() {
         let group: Vec<&&Unit> = rest.iter().skip(part).step_by(parts).collect();
-        let near = group.iter().any(|u| apart(u.at, at) <= 7);
+        // Whoever stands before them comes first, whatever mark they were sent to.
+        let before = foes
+            .iter()
+            .map(|f| (group.iter().map(|u| apart(u.at, f.at)).min().unwrap_or(i32::MAX), f.id))
+            .min_by_key(|(far, id)| (*far, id.0))
+            .filter(|(far, _)| *far <= 6);
         let unit_ids = group.iter().map(|u| u.id).collect();
-        orders.push(if near {
-            GameCommand::Attack { unit_ids, target: foe }
-        } else {
-            GameCommand::Move { unit_ids, target: at }
+        orders.push(match before {
+            Some((_, target)) => GameCommand::Attack { unit_ids, target },
+            None => GameCommand::Move { unit_ids, target: at },
         });
     }
     for command in orders {
@@ -219,13 +226,33 @@ fn follow_guide(app: &mut App, mine: &[Unit]) -> Option<GridPos> {
         return there;
     }
     let near = units(app, false).into_iter().filter(|f| mine.iter().any(|u| apart(u.at, f.at) <= 5));
-    if let Some(foe) = near.min_by_key(|f| apart(f.at, here)).filter(|_| !runs) {
+    // Told to take the Cragbacks for something, one leaves the others where they are.
+    let guns = hint.contains("cragback");
+    if let Some(foe) = near.min_by_key(|f| apart(f.at, here)).filter(|_| !runs && !guns) {
         order(app, click, GameCommand::Attack { unit_ids: ids, target: foe.id });
         return Some(foe.at);
     }
     let wave = match step.mark()? {
-        GuideMark::Pos(target) if there == Some(target) => return Some(target),
         GuideMark::Pos(target) => {
+            let mut buildings =
+                app.world_mut().query_filtered::<(Entity, &Position, &Owner), (With<Building>, Without<Dead>)>();
+            let theirs = buildings
+                .iter(app.world())
+                .find(|(_, p, o)| o.player_id != 0 && p.world.to_grid() == target)
+                .map(|(e, ..)| EntityId::from_entity(e));
+            if let Some(target_id) = theirs.filter(|_| hint.contains("right-click the")) {
+                let mut kinds = app.world_mut().query::<(Entity, &UnitType)>();
+                let far: Vec<EntityId> = kinds
+                    .iter(app.world())
+                    .filter(|(_, u)| u.kind == UnitKind::Cragback)
+                    .map(|(e, _)| EntityId::from_entity(e))
+                    .collect();
+                let guns = guns && ids.iter().any(|id| far.contains(id));
+                let unit_ids = ids.into_iter().filter(|id| !guns || far.contains(id)).collect();
+                order(app, click, GameCommand::Attack { unit_ids, target: target_id });
+                return Some(target);
+            }
+            let ids: Vec<EntityId> = mine.iter().map(|u| u.id).collect();
             let words = asks.iter().any(|c| matches!(c, TriggerCondition::OrderedInWords));
             if words {
                 let command = GameCommand::AttackMove { unit_ids: ids, target };
@@ -277,7 +304,7 @@ fn answer(app: &mut App, pick: usize, log: bool, tick: u64) {
     }
 }
 
-fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>) -> Result<String, String> {
+fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>, look_up: u64) -> Result<String, String> {
     let text = std::fs::read_to_string(format!("{CAMPAIGN}/{id}.ron")).map_err(|e| e.to_string())?;
     let mission: MissionDefinition = ron::from_str(&text).map_err(|e| e.to_string())?;
     let goals = mission.objectives.clone();
@@ -331,7 +358,7 @@ fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>) -> 
             println!("    {:>5.1}s {}", tick as f32 / 10.0, fired.join(", "));
         }
         answer(&mut app, pick, log, tick);
-        if tick % 30 != 0 {
+        if tick % look_up != 0 {
             continue;
         }
         if seconds.is_some_and(|s| tick % (s * 10) == 0) {
@@ -357,7 +384,7 @@ fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>) -> 
                 }
                 None => longest_idle = longest_idle.max(tick - idle_since),
             }
-            if log && tick % 60 == 0 {
+            if log && tick % (look_up * 2) == 0 {
                 let health: f32 = mine.iter().map(|u| u.hp).sum();
                 let foes = units(&mut app, false);
                 let step = app.world().resource::<CampaignState>().guide_step;
@@ -444,13 +471,16 @@ fn main() {
             .collect();
         ids.sort();
     }
+    let look_ups: &[u64] =
+        if flags.iter().any(|f| f == "--tries") { &[20, 25, 30, 35, 45, 60] } else { &[30] };
     // Missions do not share anything: one thread each.
     let runs: Vec<_> = ids
         .into_iter()
-        .map(|id| {
+        .flat_map(|id| look_ups.iter().map(move |look_up| (id.clone(), *look_up)))
+        .map(|(id, look_up)| {
             std::thread::spawn(move || {
-                let line = play(&id, log, pick, split, seconds).unwrap_or_else(|e| format!("cannot play: {e}"));
-                (id, line)
+                let line = play(&id, log, pick, split, seconds, look_up);
+                (id, line.unwrap_or_else(|e| format!("cannot play: {e}")))
             })
         })
         .collect();

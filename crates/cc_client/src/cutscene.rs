@@ -95,6 +95,7 @@ fn build_scene_1() -> MissionDefinition {
             pre_built: true,
             health: None,
             armed: false,
+            bars: false,
         },
         BuildingSpawn {
             kind: BuildingKind::BulwarkGate,
@@ -103,6 +104,7 @@ fn build_scene_1() -> MissionDefinition {
             pre_built: true,
             health: None,
             armed: false,
+            bars: false,
         },
         BuildingSpawn {
             kind: BuildingKind::TheParliament,
@@ -111,6 +113,7 @@ fn build_scene_1() -> MissionDefinition {
             pre_built: true,
             health: None,
             armed: false,
+            bars: false,
         },
         BuildingSpawn {
             kind: BuildingKind::Watchtower,
@@ -119,6 +122,7 @@ fn build_scene_1() -> MissionDefinition {
             pre_built: true,
             health: None,
             armed: false,
+            bars: false,
         },
     ];
 
@@ -306,6 +310,7 @@ fn build_scene_2() -> MissionDefinition {
             pre_built: true,
             health: None,
             armed: false,
+            bars: false,
         },
         BuildingSpawn {
             kind: BuildingKind::ServerRack,
@@ -314,6 +319,7 @@ fn build_scene_2() -> MissionDefinition {
             pre_built: true,
             health: None,
             armed: false,
+            bars: false,
         },
         BuildingSpawn {
             kind: BuildingKind::CatTree,
@@ -322,6 +328,7 @@ fn build_scene_2() -> MissionDefinition {
             pre_built: true,
             health: None,
             armed: false,
+            bars: false,
         },
         BuildingSpawn {
             kind: BuildingKind::TheBurrow,
@@ -330,6 +337,7 @@ fn build_scene_2() -> MissionDefinition {
             pre_built: true,
             health: None,
             armed: false,
+            bars: false,
         },
         BuildingSpawn {
             kind: BuildingKind::NestingBox,
@@ -338,6 +346,7 @@ fn build_scene_2() -> MissionDefinition {
             pre_built: true,
             health: None,
             armed: false,
+            bars: false,
         },
     ];
 
@@ -524,6 +533,7 @@ fn build_scene_3() -> MissionDefinition {
             pre_built: true,
             health: None,
             armed: false,
+            bars: false,
         },
         BuildingSpawn {
             kind: BuildingKind::ScrapHeap,
@@ -532,6 +542,7 @@ fn build_scene_3() -> MissionDefinition {
             pre_built: true,
             health: None,
             armed: false,
+            bars: false,
         },
         BuildingSpawn {
             kind: BuildingKind::TheGrotto,
@@ -540,6 +551,7 @@ fn build_scene_3() -> MissionDefinition {
             pre_built: true,
             health: None,
             armed: false,
+            bars: false,
         },
         BuildingSpawn {
             kind: BuildingKind::SpawningPools,
@@ -548,6 +560,7 @@ fn build_scene_3() -> MissionDefinition {
             pre_built: true,
             health: None,
             armed: false,
+            bars: false,
         },
     ];
 

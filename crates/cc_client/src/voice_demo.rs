@@ -312,6 +312,7 @@ pub fn build_voice_demo_mission() -> MissionDefinition {
             ai_behavior: WaveAiBehavior::Idle,
             eyes: None,
             contact: None,
+            peaceful: false,
             look: None,
         }],
         objectives: vec![MissionObjective {
