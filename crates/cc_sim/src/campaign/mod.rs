@@ -11,7 +11,9 @@ pub mod wave_spawner;
 
 use bevy::prelude::*;
 
-use crate::systems::{cleanup_system, command_system, grid_sync_system};
+use crate::systems::{
+    cleanup_system, combat_system, command_system, grid_sync_system, movement_system,
+};
 
 /// Campaign plugin — registers resources, messages, and systems for mission play.
 pub struct CampaignPlugin;
@@ -61,7 +63,6 @@ impl Plugin for CampaignPlugin {
                     instincts::lookout_system,
                     instincts::fight_back_system,
                     instincts::stop_within_reach_system,
-                    instincts::no_step_through_rock_system,
                     instincts::hunt_system,
                     instincts::dig_in_system,
                     instincts::recover_system,
@@ -69,6 +70,14 @@ impl Plugin for CampaignPlugin {
                 )
                     .chain()
                     .after(mutator_systems::mutator_tick_system)
+                    .run_if(crate::systems::sim_advances)
+                    .run_if(in_mission),
+            )
+            .add_systems(
+                FixedUpdate,
+                instincts::no_step_through_rock_system
+                    .after(combat_system::combat_system)
+                    .before(movement_system::movement_system)
                     .run_if(crate::systems::sim_advances)
                     .run_if(in_mission),
             )
