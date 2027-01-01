@@ -257,6 +257,7 @@ fn update_voice_hud(
     grammars: Res<VoiceGrammars>,
     mission: Res<VoiceOnlyMission>,
     config: Res<VoiceConfig>,
+    fit: Option<Res<crate::ui::kit::Fit>>,
     mut root: Query<(&mut Visibility, &mut Node), (With<VoiceHudRoot>, Without<VoiceHudLine>)>,
     mut dot: Query<&mut BackgroundColor, With<VoiceHudDot>>,
     mut lines: Query<(&VoiceHudLine, &mut Text, &mut TextColor, &mut Node)>,
@@ -265,6 +266,8 @@ fn update_voice_hud(
     // says all this (`command_line`).
     let listening_scene = match *scene {
         VoiceScene::Off | VoiceScene::Rts => false,
+        // There is no key to hold, and no button here.
+        _ if fit.as_ref().is_some_and(|f| f.fingers) => false,
         other => grammars.get(other).is_some(),
     };
     if let Ok((mut visibility, mut node)) = root.single_mut() {

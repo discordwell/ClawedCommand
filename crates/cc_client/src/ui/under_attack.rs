@@ -39,7 +39,6 @@ pub fn spawn_notice(mut commands: Commands) {
         Button,
         Node {
             position_type: PositionType::Absolute,
-            left: Val::Px(12.0),
             padding: UiRect::axes(Val::Px(12.0), Val::Px(7.0)),
             border: UiRect::left(Val::Px(4.0)),
             border_radius: BorderRadius::all(Val::Px(6.0)),
@@ -64,11 +63,10 @@ pub fn tell_of_attacks(
     explore: Option<Res<ExploreState>>,
     map: Res<MapResource>,
     window: Single<&Window>,
-    narrow: Res<kit::Narrow>,
     buildings: Query<(&Position, &Owner, &Building), Without<Dead>>,
     units: Query<(&Position, &Owner, &UnitType, Option<&HeroIdentity>, Option<&Look>), Without<Dead>>,
     mut camera: Single<(&mut Transform, &Projection), With<Camera2d>>,
-    mut notice: Single<(&mut Node, &mut Visibility, Ref<Interaction>), With<Notice>>,
+    mut notice: Single<(&mut Visibility, Ref<Interaction>), With<Notice>>,
     mut text: Single<&mut Text, With<NoticeText>>,
     mut alarm: Local<Alarm>,
 ) {
@@ -113,13 +111,9 @@ pub fn tell_of_attacks(
         }
     }
 
-    let (node, vis, touch) = &mut *notice;
+    let (vis, touch) = &mut *notice;
     let told = alarm.at.filter(|at| alarm.left > 0.0 && !scene && out_of_view(*at));
     kit::show(vis, told.is_some());
-    let bottom = Val::Px(if narrow.0 { 240.0 } else { 192.0 });
-    if node.bottom != bottom {
-        node.bottom = bottom;
-    }
     if let Some(at) = told.filter(|_| touch.is_changed() && **touch == Interaction::Pressed) {
         eye.translation = on_ground(&map.map, at).extend(eye.translation.z);
         alarm.left = 0.0;

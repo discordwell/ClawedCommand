@@ -30,5 +30,7 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Test
         run: cargo test --workspace
+      - name: Test the page's scripts
+        run: node --test site/test/*.mjs
       - name: Clippy
         run: cargo clippy --workspace -- -D warnings

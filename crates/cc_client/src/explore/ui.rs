@@ -587,6 +587,7 @@ pub fn spawn_overlays(commands: &mut Commands) {
                 }
                 p.spawn((
                     Text::new("[1-9] or click to choose   [Up/Down + Enter]"),
+                    crate::ui::kit::KeyName,
                     TextColor(Color::srgb(0.6, 0.6, 0.65)),
                     TextFont {
                         font_size: 11.0,
@@ -676,14 +677,17 @@ pub fn place_hud(
     window: Single<&Window>,
     scale: Option<Res<bevy::ui::UiScale>>,
     goal: Query<(&ComputedNode, &InheritedVisibility), With<crate::ui::goals::GoalPanel>>,
+    fit: Option<Res<crate::ui::kit::Fit>>,
     mut hud: Query<(&mut Node, &ComputedNode), With<HudText>>,
 ) {
+    // Fingers have the menu button in that corner.
+    let corner = if fit.is_some_and(|f| f.fingers) { crate::ui::kit::FINGER + 12.0 } else { 8.0 };
     let width = window.width() / scale.map_or(1.0, |s| s.0);
     let size = |node: &ComputedNode| node.size() * node.inverse_scale_factor();
     let goal = goal.iter().find(|(_, seen)| seen.get()).map_or(Vec2::ZERO, |(node, _)| size(node));
     for (mut node, laid_out) in hud.iter_mut() {
         let room = (width - goal.x) / 2.0 - 22.0;
-        let top = Val::Px(if size(laid_out).x > room { goal.y + 18.0 } else { 8.0 });
+        let top = Val::Px(if size(laid_out).x > room { corner.max(goal.y + 18.0) } else { corner });
         if node.top != top {
             node.top = top;
         }
