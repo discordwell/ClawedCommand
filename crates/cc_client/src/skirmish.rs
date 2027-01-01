@@ -1115,11 +1115,15 @@ fn update_end_screen(
     let won = winner == LOCAL_PLAYER;
     for (button, mut node, children) in &mut buttons {
         let EndButton::Other = button else { continue };
-        let offer = next_level(setup.difficulty, won);
+        // Who has won on the highest level fights the next ones.
+        let offer = match next_level(setup.difficulty, won) {
+            Some((level, _)) => Some(format!("TRY ON {level}")),
+            None => won.then(|| format!("NEXT: {}", next_foe(&setup).name)),
+        };
         node.display = if offer.is_some() { Display::Flex } else { Display::None };
         for child in children.iter() {
-            if let (Some((level, _)), Ok(mut text)) = (offer, labels.get_mut(child)) {
-                text.0 = format!("TRY ON {level}");
+            if let (Some(offer), Ok(mut text)) = (&offer, labels.get_mut(child)) {
+                text.0.clone_from(offer);
             }
         }
     }
@@ -1149,6 +1153,13 @@ fn next_level(level: AiDifficulty, up: bool) -> Option<(&'static str, AiDifficul
     if up { LEVELS.get(at + 1).copied() } else { at.checked_sub(1).map(|i| LEVELS[i]) }
 }
 
+/// The army after the one that was fought, in the order of the picker.
+fn next_foe(setup: &SkirmishSetup) -> &'static Army {
+    let at = ARMIES.iter().position(|a| a.faction == setup.enemy).unwrap_or(0);
+    let mut others = ARMIES.iter().cycle().skip(at + 1);
+    others.find(|a| a.faction != setup.mine).unwrap_or(&ARMIES[0])
+}
+
 fn press_end_screen(
     game: Res<GameState>,
     mut setup: ResMut<SkirmishSetup>,
@@ -1158,8 +1169,11 @@ fn press_end_screen(
     for (button, interaction) in &pressed {
         if *interaction == Interaction::Pressed {
             let won = matches!(*game, GameState::Victory { winner: LOCAL_PLAYER });
-            if let (EndButton::Other, Some((_, level))) = (button, next_level(setup.difficulty, won)) {
-                setup.difficulty = level;
+            if let EndButton::Other = button {
+                match next_level(setup.difficulty, won) {
+                    Some((_, level)) => setup.difficulty = level,
+                    None => setup.enemy = next_foe(&setup).faction,
+                }
             }
             requests.set(match button {
                 EndButton::Again | EndButton::Other => MissionRequest::Skirmish,

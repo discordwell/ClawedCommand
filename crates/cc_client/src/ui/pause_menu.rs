@@ -269,6 +269,12 @@ pub fn open_pause_menu(open: &mut PauseMenuOpen, game_state: &mut GameState) {
     set_paused(game_state, true);
 }
 
+/// Close it, and the game goes on.
+pub fn close_pause_menu(open: &mut PauseMenuOpen, game_state: &mut GameState) {
+    open.0 = false;
+    set_paused(game_state, false);
+}
+
 fn set_paused(game_state: &mut GameState, paused: bool) {
     match (*game_state, paused) {
         (GameState::Playing, true) => *game_state = GameState::Paused,

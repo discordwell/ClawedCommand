@@ -63,7 +63,8 @@ pub fn spawn_notice(mut commands: Commands) {
         BackgroundColor(kit::PANEL),
         BorderColor::all(kit::RED),
         Visibility::Hidden,
-        ZIndex(44),
+        // Over the arrow, which may point the same way.
+        ZIndex(45),
         children![(NoticeText, kit::Letters(15.0, 12.0), kit::label("", 15.0, kit::RED))],
     ));
 }

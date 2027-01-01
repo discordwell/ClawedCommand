@@ -18,6 +18,7 @@ use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 use bevy::time::{Real, Virtual};
 
+use cc_sim::resources::GameState;
 use cc_voice::events::{VoiceCommandEvent, VoiceOutcome};
 use cc_voice::pipeline::TalkButton;
 use cc_voice::scene::VoiceOnlyMission;
@@ -33,7 +34,7 @@ use crate::renderer::fog::FogOfWar;
 use crate::ui::kit::{Fit, KeyName};
 #[cfg(target_arch = "wasm32")]
 use crate::ui::kit::Scrolls;
-use crate::ui::pause_menu::{PauseMenuOpen, pause_menu_toggle};
+use crate::ui::pause_menu::{PauseMenuOpen, close_pause_menu, pause_menu_toggle};
 use crate::ui::unit_panel::{PanelBody, UnitPanelRoot};
 use crate::ui::voice_hud::key_label;
 
@@ -270,7 +271,7 @@ fn take_keys(
     mut typed: MessageWriter<VoiceCommandEvent>,
     scene: Res<VoiceScene>,
     mode: Res<InputMode>,
-    pause: Option<Res<PauseMenuOpen>>,
+    (mut pause, mut game): (Option<ResMut<PauseMenuOpen>>, Option<ResMut<GameState>>),
     explore: Option<Res<ExploreState>>,
     curtain: Option<Res<super::letterbox::InScene>>,
     mut after_scene: Local<Vec<String>>,
@@ -286,6 +287,7 @@ fn take_keys(
     // first: the card waits, and the Enter is no answer to it.
     let asked = explore.as_deref().filter(|_| !line.open);
     let may = may_open(&scene, &mode, pause.as_deref(), asked, scripting);
+    let paused = !may && may_open(&scene, &mode, None, asked, scripting);
     // A scene may begin in the middle of a sentence. One goes on typing it, and
     // it is said when the scene is over.
     let scene_runs = curtain.is_some_and(|c| c.0);
@@ -336,6 +338,16 @@ fn take_keys(
     for event in events.read().filter(|e| e.state == ButtonState::Pressed) {
         if !line.open {
             let slash = matches!(&event.logical_key, Key::Character(c) if c == "/") && !ctrl;
+            // Who wants to say something while the game is paused goes on with it.
+            if paused
+                && event.logical_key == Key::Enter
+                && let (Some(menu), Some(game)) = (pause.as_deref_mut(), game.as_deref_mut())
+            {
+                close_pause_menu(menu, game);
+                line.open_up();
+                mine = true;
+                continue;
+            }
             if may && !event.repeat && (event.logical_key == Key::Enter || slash) {
                 line.open_up();
                 mine = true;
