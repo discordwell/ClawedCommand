@@ -106,7 +106,10 @@ pub fn stage_system(
         }
     }
     let mine = |order: &TriggerAction| {
-        !matches!(order, TriggerAction::GrowWave { .. } | TriggerAction::Load { .. })
+        !matches!(
+            order,
+            TriggerAction::GrowWave { .. } | TriggerAction::GrowHero { .. } | TriggerAction::Load { .. }
+        )
     };
     if !campaign.stage_orders.iter().any(mine) {
         return;

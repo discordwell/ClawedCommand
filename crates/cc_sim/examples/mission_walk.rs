@@ -51,6 +51,7 @@ use cc_core::terrain::{FactionId, TerrainType};
 use cc_sim::campaign::barriers::Bars;
 use cc_sim::campaign::contacts::{Proven, Unproven};
 use cc_sim::campaign::instincts::DugIn;
+use cc_sim::campaign::junk::Load;
 use cc_sim::campaign::levers::Lever;
 use cc_sim::campaign::mutator_state::{ControlRestrictions, FogState, MutatorState};
 use cc_sim::campaign::mutator_systems::mutator_init;
@@ -70,10 +71,11 @@ struct Unit {
 
 fn units(app: &mut App, mine: bool) -> Vec<Unit> {
     app.world_mut()
-        .query_filtered::<(Entity, &Owner, &Position, &Health), (With<UnitType>, Without<Dead>, Without<Backdrop>)>()
+        .query_filtered::<(Entity, &Owner, &Position, &Health, Has<Load>), (With<UnitType>, Without<Dead>, Without<Backdrop>)>()
         .iter(app.world())
-        .filter(|(_, o, ..)| (o.player_id == 0) == mine)
-        .map(|(e, _, p, h)| Unit {
+        // Who carries something for the player goes by himself.
+        .filter(|(_, o, .., carries)| (o.player_id == 0) == mine && !(mine && *carries))
+        .map(|(e, _, p, h, _)| Unit {
             id: EntityId::from_entity(e),
             at: p.world.to_grid(),
             hp: h.current.to_num(),

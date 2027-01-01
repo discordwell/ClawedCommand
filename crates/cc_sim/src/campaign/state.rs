@@ -188,6 +188,8 @@ pub struct CampaignState {
     pub base_to_remember: Option<String>,
     /// `Channel`s of this tick's triggers, and for how many ticks.
     pub channels: Vec<(Voice, u32)>,
+    /// `BowOut`s of this tick's triggers.
+    pub bow_outs: Vec<(Who, GridPos)>,
     /// `AreaDamage` of this tick's triggers.
     pub blasts: Vec<TriggerAction>,
     /// Status of each objective in the current mission.
@@ -231,6 +233,7 @@ impl Default for CampaignState {
             floods: Vec::new(),
             base_to_remember: None,
             channels: Vec::new(),
+            bow_outs: Vec::new(),
             blasts: Vec::new(),
             objective_status: Vec::new(),
             phase: CampaignPhase::Inactive,
@@ -281,6 +284,7 @@ impl CampaignState {
         self.floods.clear();
         self.base_to_remember = None;
         self.channels.clear();
+        self.bow_outs.clear();
         self.blasts.clear();
         self.flags.clear();
         self.counters.clear();

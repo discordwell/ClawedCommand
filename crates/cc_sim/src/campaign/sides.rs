@@ -3,13 +3,14 @@
 use bevy::prelude::*;
 
 use cc_core::components::{
-    AttackMoveTarget, AttackTarget, Backdrop, ChasingTarget, Dead, HeroIdentity, HoldPosition, MoveTarget,
-    Owner, Path, Selected, StatModifiers, WaveMember,
+    AttackMoveTarget, AttackTarget, Backdrop, ChasingTarget, Dead, Downed, HeroIdentity, HoldPosition, MoveTarget,
+    Owner, Path, Position, Selected, StatModifiers, WaveMember,
 };
 use cc_core::mission::Who;
 
-use super::instincts::{DugIn, Hunting};
+use super::instincts::{DugIn, Hunting, send};
 use super::state::CampaignState;
+use crate::resources::MapResource;
 
 /// `ChangeSide`s of this tick: they drop what they were doing and belong to the
 /// other side from now on. Who was only there to be seen takes part now.
@@ -40,6 +41,35 @@ pub fn change_side_system(
             if backdrop {
                 unit.remove::<(Backdrop, StatModifiers, DugIn)>();
             }
+        }
+    }
+}
+
+/// `BowOut`s of this tick: they run where they are told and only watch then.
+pub fn bow_out_system(
+    mut commands: Commands,
+    map: Res<MapResource>,
+    mut campaign: ResMut<CampaignState>,
+    units: Query<
+        (Entity, &Position, &Owner, Option<&HeroIdentity>, Option<&WaveMember>, Has<Downed>),
+        Without<Dead>,
+    >,
+) {
+    for (who, to) in std::mem::take(&mut campaign.bow_outs) {
+        for (unit, pos, owner, hero, wave, down) in units.iter() {
+            let meant = match &who {
+                Who::Hero(id) => hero.is_some_and(|h| h.hero_id == *id),
+                Who::Wave(id) => wave.is_some_and(|w| w.wave_id == *id),
+            };
+            if !meant || owner.player_id != 0 {
+                continue;
+            }
+            if down {
+                commands.entity(unit).remove::<Downed>();
+            }
+            send(&mut commands, &map.map, unit, pos.world.to_grid(), to, owner.player_id, false);
+            let watches = StatModifiers { invulnerable: true, cannot_attack: true, ..default() };
+            commands.entity(unit).remove::<(Selected, DugIn)>().insert((Backdrop, watches));
         }
     }
 }

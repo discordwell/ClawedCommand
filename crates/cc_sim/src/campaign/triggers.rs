@@ -254,6 +254,8 @@ impl ActionSink<'_> {
                 TriggerAction::Channel { voice, ticks } => {
                     self.campaign.channels.push((*voice, *ticks));
                 }
+                TriggerAction::GrowHero { .. } => self.campaign.stage_orders.push(action.clone()),
+                TriggerAction::BowOut { who, to } => self.campaign.bow_outs.push((who.clone(), *to)),
                 TriggerAction::SetTerrain { .. } => {
                     // TODO: implement terrain actions (needs MapResource + Commands)
                 }

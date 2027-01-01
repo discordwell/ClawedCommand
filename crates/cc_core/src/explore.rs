@@ -1235,6 +1235,8 @@ impl ExploreRuntime {
             | TriggerAction::Flood { .. }
             | TriggerAction::ChangeSide { .. }
             | TriggerAction::Channel { .. }
+            | TriggerAction::GrowHero { .. }
+            | TriggerAction::BowOut { .. }
             | TriggerAction::RememberBase(_) => {
                 self.errors.push("CaveIn, Flood, ChangeSide, Channel and RememberBase work in mission triggers only".into());
             }

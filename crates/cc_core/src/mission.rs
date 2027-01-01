@@ -192,6 +192,10 @@ pub struct MissionDefinition {
     /// on the player's side.
     #[serde(default)]
     pub raises_for_me: Option<HeroId>,
+    /// How many of the fallen stand at a time (0: three). Who falls beyond that
+    /// is bolted onto that hero of the player's, and mends him.
+    #[serde(default)]
+    pub raises_at_most: u32,
 }
 
 /// Something to fetch.
@@ -329,6 +333,7 @@ impl Default for MissionDefinition {
             sturdy: 0,
             base: None,
             raises_for_me: None,
+            raises_at_most: 0,
         }
     }
 }
@@ -1000,6 +1005,11 @@ pub enum TriggerAction {
     RememberBase(String),
     /// Kelpie lets one of the voices through, for so many ticks.
     Channel { voice: Voice, ticks: u32 },
+    /// A hero gets stronger and larger, as `GrowWave` makes a wave.
+    GrowHero { hero: HeroId, percent: u32 },
+    /// Somebody of the player's runs to a place and takes no more part: a
+    /// `Backdrop` from now on.
+    BowOut { who: Who, to: GridPos },
 }
 
 /// Whom Kelpie can let through (`TriggerAction::Channel`).
@@ -1227,6 +1237,7 @@ impl MissionDefinition {
                     | TriggerAction::GrowWave { wave: wave_id, .. }
                     | TriggerAction::Load { wave: wave_id, .. }
                     | TriggerAction::SendWave { wave: wave_id, .. }
+                    | TriggerAction::BowOut { who: Who::Wave(wave_id), .. }
                     | TriggerAction::ChangeSide { who: Who::Wave(wave_id), .. } => {
                         if !wave_ids.contains(&wave_id.as_str()) {
                             errors.push(format!(
@@ -1269,6 +1280,8 @@ impl MissionDefinition {
                     | TriggerAction::Glitter(_)
                     | TriggerAction::RememberBase(_)
                     | TriggerAction::Channel { .. }
+                    | TriggerAction::GrowHero { .. }
+                    | TriggerAction::BowOut { who: Who::Hero(_), .. }
                     | TriggerAction::CaveIn { .. }
                     | TriggerAction::Flood { .. }
                     | TriggerAction::ChangeSide { who: Who::Hero(_), .. }

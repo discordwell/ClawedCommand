@@ -242,7 +242,7 @@
             mark: Some(Pos((x: 28, y: 37))),
         ),
         (
-            text: "Take Zip and the prototype south",
+            text: "South, with Zip and the prototype",
             hint: "Press V, right-click the arrow, do not stop",
             when: TriggerFired("done"),
             done: TriggerFired("won"),
@@ -723,6 +723,7 @@
             actions: [
                 ChangeSide(who: Wave("zip"), player: 0),
                 Load(wave: "zip", picture: Some("prototype_3")),
+                SendWave(wave: "zip", to: (x: 30, y: 45), how: Run),
                 PanCamera((x: 32, y: 39)),
                 Scene([24, 25, 26, 27]),
             ],

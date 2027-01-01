@@ -65,7 +65,13 @@ impl Plugin for CampaignPlugin {
             .add_systems(
                 FixedUpdate,
                 (
-                    (polyglot::channel_system, polyglot::blast_system, yard::remember_base_system).chain(),
+                    (
+                        polyglot::channel_system,
+                        polyglot::blast_system,
+                        sides::bow_out_system,
+                        yard::remember_base_system,
+                    )
+                        .chain(),
                     yard::back_to_work_system,
                     yard::sturdy_system,
                     yard::mend_system,
