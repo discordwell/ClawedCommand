@@ -64,6 +64,10 @@ pub struct KindPicture(usize);
 #[derive(Component)]
 pub struct KindCount(usize);
 
+/// Where the order buttons stand, in one row or more.
+#[derive(Component)]
+pub struct OrderRows;
+
 /// An order's button, by its place in the [`OrderCard`].
 #[derive(Component)]
 pub struct OrderButton(pub usize);
@@ -164,13 +168,16 @@ pub fn spawn_unit_panel(mut commands: Commands) {
                 })
                 .with_children(spawn_facts);
             panel
-                .spawn(Node {
-                    flex_wrap: FlexWrap::Wrap,
-                    max_width: Val::Px(490.0),
-                    column_gap: Val::Px(6.0),
-                    row_gap: Val::Px(6.0),
-                    ..default()
-                })
+                .spawn((
+                    OrderRows,
+                    Node {
+                        flex_wrap: FlexWrap::Wrap,
+                        max_width: Val::Px(490.0),
+                        column_gap: Val::Px(6.0),
+                        row_gap: Val::Px(6.0),
+                        ..default()
+                    },
+                ))
                 .with_children(|card| {
                     for i in 0..MAX_ORDERS {
                         spawn_order_button(card, i);
@@ -509,6 +516,8 @@ fn building_facts(
 /// Labels, prices and colours of the order buttons.
 pub fn update_order_buttons(
     card: Res<OrderCard>,
+    narrow: Res<super::kit::Narrow>,
+    mut rows: Query<&mut Node, (With<OrderRows>, Without<OrderButton>, Without<OrderNote>)>,
     mut buttons: Query<(&OrderButton, &Interaction, &mut Node, &mut BackgroundColor)>,
     mut texts: ParamSet<(
         Query<(&OrderKey, &mut Text)>,
@@ -528,6 +537,14 @@ pub fn update_order_buttons(
             _ => BUTTON,
         };
         color.set_if_neq(BackgroundColor(want));
+    }
+    // A few fit beside each other. Left to the layout, the last one falls into a
+    // second row wherever the scale of the window does not come out even.
+    let wrap = if card.0.len() <= 3 && !narrow.0 { FlexWrap::NoWrap } else { FlexWrap::Wrap };
+    if let Ok(mut rows) = rows.single_mut()
+        && rows.flex_wrap != wrap
+    {
+        rows.flex_wrap = wrap;
     }
     if !card.is_changed() {
         return;
