@@ -16,6 +16,7 @@ use super::pointer::PersonId;
 use super::{ExploreEntity, ExploreScenes, ExploreState, iso_on, is_explore_mission};
 use crate::renderer::minimap::MinimapNode;
 use crate::ui::agent_chat::AgentChatRoot;
+use crate::ui::kit;
 use crate::ui::resource_bar::ResourceBarRoot;
 use crate::ui::unit_panel::UnitPanelRoot;
 
@@ -53,6 +54,9 @@ pub struct FadeOverlay;
 pub struct CardNode;
 #[derive(Component)]
 pub struct CardText;
+/// How to go on, once a card has been up for a moment.
+#[derive(Component)]
+pub struct CardHint;
 #[derive(Component)]
 pub struct CardImage;
 #[derive(Component)]
@@ -503,6 +507,18 @@ pub fn spawn_overlays(commands: &mut Commands) {
                 },
                 TextLayout::new_with_justify(Justify::Center),
             ));
+            p.spawn((
+                CardHint,
+                Text::new(""),
+                TextColor(Color::srgba(1.0, 1.0, 1.0, 0.0)),
+                TextFont { font_size: 15.0, ..default() },
+                Node {
+                    position_type: PositionType::Absolute,
+                    right: Val::Px(20.0),
+                    bottom: Val::Px(10.0),
+                    ..default()
+                },
+            ));
         });
 
     // Choice prompt.
@@ -667,14 +683,34 @@ pub fn place_hud(
     }
 }
 
-/// The text of a card stands across it, or at its foot.
-pub fn place_card_text(state: Res<ExploreState>, mut card: Query<&mut Node, With<CardNode>>) {
+/// The text of a card stands across it, or at its foot, in the dark strip there.
+pub fn place_card_text(
+    state: Res<ExploreState>,
+    mut card: Query<&mut Node, With<CardNode>>,
+    mut font: Query<&mut TextFont, With<CardText>>,
+    mut hint: Query<(&mut Text, &mut TextColor), With<CardHint>>,
+) {
     let low = state.card.as_ref().is_some_and(|c| c.low);
-    let side = if low { AlignItems::FlexEnd } else { AlignItems::Center };
+    let (side, edge, size) = match low {
+        true => (AlignItems::FlexEnd, 30.0, 26.0),
+        false => (AlignItems::Center, 60.0, 34.0),
+    };
     for mut node in card.iter_mut() {
         if node.align_items != side {
             node.align_items = side;
+            node.padding = UiRect::all(Val::Px(edge));
         }
+    }
+    for mut font in font.iter_mut() {
+        if font.font_size != size {
+            font.font_size = size;
+        }
+    }
+    let Some(card) = &state.card else { return };
+    let waited = ((card.total - card.left - 1.5) / 0.5).clamp(0.0, 1.0);
+    for (mut text, mut color) in hint.iter_mut() {
+        kit::put(&mut text, if kit::by_finger() { "Tap to go on" } else { "Click to go on" });
+        color.0.set_alpha(0.75 * waited * card.alpha());
     }
 }
 

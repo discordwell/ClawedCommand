@@ -4,7 +4,7 @@ use bevy::prelude::*;
 
 use cc_core::building_stats::building_stats;
 use cc_core::components::*;
-use cc_core::coords::WorldPos;
+use cc_core::coords::{GridPos, WorldPos};
 use cc_core::hero::{hero_base_kind, hero_modifiers};
 use cc_core::map::GameMap;
 use cc_core::math::Fixed;
@@ -19,7 +19,7 @@ use super::barriers::Bars;
 use super::contacts;
 use super::thief;
 use super::instincts::{self, Hunting, Lookout};
-use super::levers::Lever;
+use super::levers::{self, Lever};
 use super::state::{CampaignPhase, CampaignState};
 use super::yard;
 
@@ -95,8 +95,21 @@ pub fn ensure_mission_setup(
     if !mission_started.started {
         mission_started.started = true;
 
+        // Where the mission begins this time. The others stand around as drawn.
+        let setup = &mission.player_setup;
+        let first = setup.heroes.iter().find(|h| h.player_id == 0).map(|h| h.position);
+        let moved = mission.start_for(campaign).zip(first);
+        let stands = |at: GridPos, player: u8| match moved {
+            Some((start, first)) if player == 0 && start != first => {
+                let there = GridPos::new(at.x + start.x - first.x, at.y + start.y - first.y);
+                instincts::open_tile_near(map, there, FactionId::CatGPT)
+            }
+            _ => at,
+        };
+
         // Spawn player heroes
         for hero_spawn in &mission.player_setup.heroes {
+            let at = stands(hero_spawn.position, hero_spawn.player_id);
             let kind = hero_spawn.rides.unwrap_or(hero_base_kind(hero_spawn.hero_id));
             let base = base_stats(kind);
             let mods = hero_modifiers(hero_spawn.hero_id);
@@ -108,11 +121,11 @@ pub fn ensure_mission_setup(
 
             let mut hero = commands.spawn((
                 Position {
-                    world: WorldPos::from_grid(hero_spawn.position),
+                    world: WorldPos::from_grid(at),
                 },
                 Velocity::zero(),
                 GridCell {
-                    pos: hero_spawn.position,
+                    pos: at,
                 },
                 MovementSpeed {
                     speed: boosted_speed,
@@ -149,13 +162,14 @@ pub fn ensure_mission_setup(
             spawn_unit(
                 commands,
                 unit_spawn.kind,
-                unit_spawn.position,
+                stands(unit_spawn.position, unit_spawn.player_id),
                 unit_spawn.player_id,
                 unit_spawn.look,
                 None,
             );
         }
 
+        levers::spawn_stations(commands, &mission);
         yard::spawn_deposits(commands, &mission);
 
         // Spawn player buildings (from mission setup)
@@ -189,7 +203,8 @@ pub fn ensure_mission_setup(
                 building.insert(Bars { door: bspawn.door.clone() });
             }
             if let Some(lever) = &bspawn.lever {
-                building.insert(Lever { name: lever.name.clone(), rest: lever.rest, wait: 0 });
+                let unbreakable = StatModifiers { invulnerable: true, ..default() };
+                building.insert((Lever::wheel(lever), unbreakable));
             }
             if let Some(stats) = tower_stats(bspawn.kind).filter(|_| bspawn.armed) {
                 building.insert((stats, AttackTypeMarker { attack_type: AttackType::Ranged }));

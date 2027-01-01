@@ -1,5 +1,5 @@
 //! What water does, as one sees it: who stands in it up to the waist, who is
-//! under, the front of a flood, and how long a wheel still rests.
+//! under, and the front of a flood.
 
 use bevy::prelude::*;
 
@@ -8,7 +8,6 @@ use cc_core::coords::{GridPos, WorldPos, depth_z};
 use cc_core::map::GameMap;
 use cc_core::mission::Tide;
 use cc_core::terrain::TerrainType;
-use cc_sim::campaign::levers::Lever;
 use cc_sim::campaign::state::CampaignState;
 use cc_sim::resources::MapResource;
 
@@ -183,76 +182,6 @@ pub fn draw_floods(
                     Transform::from_translation((at + Vec2::Y * 6.0).extend(Z - 0.2)),
                 ));
             }
-        }
-    }
-}
-
-/// Over a wheel: a drop that hops when it can be turned, else how full the
-/// pool behind it is.
-#[derive(Component)]
-pub struct LeverSign {
-    of: Entity,
-    part: SignPart,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum SignPart {
-    Ring,
-    Back,
-    Fill,
-}
-
-const BAR: Vec2 = Vec2::new(46.0, 7.0);
-
-#[allow(clippy::type_complexity)]
-pub fn draw_levers(
-    mut commands: Commands,
-    time: Res<Time>,
-    map: Res<MapResource>,
-    images: Res<MarkImages>,
-    levers: Query<(Entity, &Lever, &Position)>,
-    mut signs: Query<(Entity, &LeverSign, &mut Transform, &mut Sprite, &mut Visibility)>,
-) {
-    let mut known = Vec::new();
-    for (sign, of, mut transform, mut sprite, mut visible) in signs.iter_mut() {
-        let Ok((lever, state, pos)) = levers.get(of.of) else {
-            commands.entity(sign).despawn();
-            continue;
-        };
-        known.push(lever);
-        let at = on_ground(&map.map, pos.world);
-        let ready = state.wait == 0;
-        let full = 1.0 - state.wait as f32 / state.rest.max(1) as f32;
-        visible.set_if_neq(if ready == (of.part == SignPart::Ring) { Visibility::Inherited } else { Visibility::Hidden });
-        match of.part {
-            SignPart::Ring => {
-                let beat = (time.elapsed_secs() * 3.2).sin();
-                transform.translation = (at - Vec2::Y * 4.0).extend(-0.5);
-                transform.scale = Vec3::splat(1.0 + 0.06 * beat);
-                sprite.color = SHEEN.with_alpha(0.55 + 0.25 * beat);
-            }
-            SignPart::Back => transform.translation = (at + Vec2::Y * 64.0).extend(Z),
-            SignPart::Fill => {
-                sprite.custom_size = Some(Vec2::new((BAR.x - 3.0) * full, BAR.y - 3.0));
-                let left = at.x - (BAR.x - 3.0) * (1.0 - full) / 2.0;
-                transform.translation = Vec3::new(left, at.y + 64.0, Z + 0.05);
-            }
-        }
-    }
-    for (lever, ..) in levers.iter().filter(|(e, ..)| !known.contains(e)) {
-        let bar = |color: Color| Sprite { color, custom_size: Some(BAR), ..default() };
-        let ring = Sprite {
-            image: images.ring.clone(),
-            color: SHEEN,
-            custom_size: Some(Vec2::new(128.0, 64.0)),
-            ..default()
-        };
-        for (part, sprite) in [
-            (SignPart::Ring, ring),
-            (SignPart::Back, bar(Color::srgba(0.05, 0.08, 0.11, 0.85))),
-            (SignPart::Fill, bar(Color::srgb(0.36, 0.86, 0.98))),
-        ] {
-            commands.spawn((LeverSign { of: lever, part }, sprite, Transform::default(), Visibility::Hidden));
         }
     }
 }

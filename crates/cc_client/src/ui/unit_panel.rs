@@ -310,6 +310,7 @@ type SelectedBuilding<'a> = (
     &'a Health,
     Option<&'a UnderConstruction>,
     Option<&'a ProductionQueue>,
+    Option<&'a Lever>,
 );
 
 /// The kinds shown in the mixed selection, for their buttons.
@@ -479,7 +480,7 @@ fn plural(name: &str) -> String {
 }
 
 fn building_facts(
-    (building, owner, health, work, queue): SelectedBuilding,
+    (building, owner, health, work, queue, lever): SelectedBuilding,
     sprites: Option<&BuildingSprites>,
 ) -> Facts {
     let about = if let Some(work) = work {
@@ -501,6 +502,21 @@ fn building_facts(
         }
         .to_string()
     };
+    if let Some(lever) = lever {
+        let about = match lever.turning {
+            Turning::Hindered => "Enemies are in the way".to_string(),
+            Turning::Ready => "Ready. It waits until they are in".to_string(),
+            Turning::Turns => "It turns".to_string(),
+            Turning::Still if lever.wait > 0 => {
+                format!("The pool behind it fills again: {} s", lever.wait.div_ceil(10))
+            }
+            Turning::Still => "Send somebody here, and the water comes".to_string(),
+        };
+        let mut name = format!("{} wheel", lever.name);
+        name[..1].make_ascii_uppercase();
+        let picture = Handle::default();
+        return Facts { name, about, health: None, side: Some(side_of(owner)), picture, kinds: Vec::new() };
+    }
     Facts {
         name: building.kind.display_name().to_string(),
         about,

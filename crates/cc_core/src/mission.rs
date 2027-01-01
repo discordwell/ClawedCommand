@@ -61,9 +61,18 @@
 //!   keeps still in deep water is under and not seen. Everybody else wades.
 //!   `Flood` lets the water rise or fall from a spring over all ground that is
 //!   no higher. Deep water that comes over somebody who cannot swim takes them.
-//! - **Levers**: a building with `lever: Some((name: "west", rest: 400))` does
-//!   something when the player sends somebody to it: the flag `lever.west` is
-//!   set, a trigger acts on it and clears it. Then it rests so many ticks.
+//! - **Levers**: a building with `lever: Some((name: "west", rest: 400, work: 12))`
+//!   does something when the player sends somebody to it: after so many ticks of
+//!   work the flag `lever.west` is set, a trigger acts on it and clears it. Then
+//!   it rests. Enemies close to it stop the work (`hindered.west`), but they
+//!   cannot break it. With `when`, who was sent waits there for the moment.
+//! - **Stations** are places where somebody can do something, with a ring and a
+//!   word over them: `stations: [(name: "wall", word: "THE WALL", at: ..)]`. Any
+//!   order there sets the flag `lever.wall`, also for who stands there already,
+//!   and so does standing there for eight seconds.
+//! - **Begin in the middle**: `starts: [(when: .., at: ..)]` puts the player's
+//!   units elsewhere, say where the last try was lost. The triggers and steps
+//!   for what is over have to ask the same question.
 //! - **Units help themselves** (`cc_sim::campaign::instincts`): they fight back,
 //!   keep apart, walk at one pace and recover out of the fight. A hero who falls
 //!   gets up when a friend stands by; the mission is lost only when nobody can.
@@ -199,6 +208,15 @@ pub struct MissionDefinition {
     /// is bolted onto that hero of the player's, and mends him.
     #[serde(default)]
     pub raises_at_most: u32,
+    /// Places where somebody can do something.
+    #[serde(default)]
+    pub stations: Vec<Station>,
+    /// Where the player's units stand instead, the first that holds.
+    #[serde(default)]
+    pub starts: Vec<StartAt>,
+    /// Advice after a defeat in place of `failure_text`, the first that holds.
+    #[serde(default)]
+    pub failure_variants: Vec<BriefingVariant>,
 }
 
 /// Something to fetch.
@@ -244,6 +262,9 @@ pub struct GuideStep {
     /// Which click or key does it ("Right-click the ruins").
     #[serde(default)]
     pub hint: String,
+    /// What takes its place while something holds, the first that does.
+    #[serde(default)]
+    pub hints: Vec<HintWhile>,
     /// Holds the step back until this is true.
     #[serde(default = "always")]
     pub when: TriggerCondition,
@@ -359,6 +380,9 @@ impl Default for MissionDefinition {
             base: None,
             raises_for_me: None,
             raises_at_most: 0,
+            stations: Vec::new(),
+            starts: Vec::new(),
+            failure_variants: Vec::new(),
         }
     }
 }
@@ -393,6 +417,24 @@ impl MissionDefinition {
             .iter()
             .find(|v| crate::explore::condition_holds(&v.when, store))
             .map_or(self.briefing_text.as_str(), |v| v.text.as_str())
+    }
+
+    /// What to advise after a defeat.
+    pub fn advice_for(&self, store: &dyn crate::explore::ScriptStore) -> &str {
+        self.failure_variants
+            .iter()
+            .find(|v| crate::explore::condition_holds(&v.when, store))
+            .map_or(self.failure_text.as_str(), |v| v.text.as_str())
+    }
+
+    /// Where the player's first hero stands when the mission begins.
+    pub fn start_for(&self, store: &dyn crate::explore::ScriptStore) -> Option<GridPos> {
+        let elsewhere = self.starts.iter().find(|s| crate::explore::condition_holds(&s.when, store));
+        elsewhere.map(|s| s.at).or_else(|| {
+            let heroes = self.player_setup.heroes.iter().filter(|h| h.player_id == 0);
+            let units = self.player_setup.units.iter().filter(|u| u.player_id == 0);
+            heroes.map(|h| h.position).chain(units.map(|u| u.position)).next()
+        })
     }
 
     /// Mission ids this mission can lead to on victory (both arms of a branch).
@@ -569,12 +611,49 @@ pub struct BuildingSpawn {
 }
 
 /// A wheel, a switch: what being sent to it sets off.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LeverSpawn {
     /// Sets the flag `lever.<name>`.
     pub name: String,
     /// Ticks until it can be worked again.
     pub rest: u32,
+    /// Ticks of work it takes.
+    #[serde(default)]
+    pub work: u32,
+    /// Who was sent holds on to it until this is true.
+    #[serde(default = "always")]
+    pub when: TriggerCondition,
+}
+
+/// A place where somebody of the player's can do something.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Station {
+    /// Sets the flag `lever.<name>`.
+    pub name: String,
+    /// What stands over it.
+    pub word: String,
+    pub at: GridPos,
+    /// The triggers it comes and goes with.
+    #[serde(default)]
+    pub from: Option<String>,
+    #[serde(default)]
+    pub until: Option<String>,
+}
+
+/// Another place to begin a mission at.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StartAt {
+    /// Asks what campaigns store: flags and counters.
+    pub when: TriggerCondition,
+    /// Where the first hero stands. The others stand around as they would.
+    pub at: GridPos,
+}
+
+/// A hint that takes the place of a step's own while something holds.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HintWhile {
+    pub when: TriggerCondition,
+    pub hint: String,
 }
 
 // ---------------------------------------------------------------------------
