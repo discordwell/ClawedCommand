@@ -322,12 +322,16 @@ fn draw_fog(
 fn hide_enemies_in_fog(
     fog: Res<FogOfWar>,
     mut things: Query<
-        (&Position, &Owner, Has<Building>, Has<Lookout>, &mut Visibility),
+        (&Position, Ref<Owner>, Has<Building>, Has<Lookout>, &mut Visibility),
         Or<(With<UnitType>, With<Building>)>,
     >,
 ) {
     for (at, owner, building, looks_out, mut visibility) in things.iter_mut() {
         if owner.player_id == LOCAL_PLAYER {
+            // Who comes over to the player out of the dark is seen from then on.
+            if owner.is_changed() {
+                visibility.set_if_neq(Visibility::Inherited);
+            }
             continue;
         }
         let tile = tile_at(at.world);
@@ -342,5 +346,29 @@ fn toggle_fog_hotkey(keyboard: Res<ButtonInput<KeyCode>>, mut fog: ResMut<FogOfW
     if keyboard.just_pressed(KeyCode::F10) {
         fog.enabled = !fog.enabled;
         info!("Fog of war: {}", if fog.enabled { "on" } else { "off" });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cc_core::components::UnitKind;
+
+    /// Regression: Ironjaw changed sides in the dark and stood beside Kelpie
+    /// unseen for the rest of the mission.
+    #[test]
+    fn who_comes_over_out_of_the_dark_is_seen() {
+        let mut world = World::new();
+        world.insert_resource(FogOfWar { width: 2, height: 2, visible: vec![false; 4], ..default() });
+        let at = Position { world: cc_core::coords::WorldPos::from_grid(GridPos::new(1, 1)) };
+        let unit = (at, Owner { player_id: 1 }, UnitType { kind: UnitKind::Ironhide }, Visibility::Inherited);
+        let badger = world.spawn(unit).id();
+        let mut schedule = Schedule::default();
+        schedule.add_systems(hide_enemies_in_fog);
+        schedule.run(&mut world);
+        assert_eq!(*world.get::<Visibility>(badger).unwrap(), Visibility::Hidden);
+        world.get_mut::<Owner>(badger).unwrap().player_id = LOCAL_PLAYER;
+        schedule.run(&mut world);
+        assert_eq!(*world.get::<Visibility>(badger).unwrap(), Visibility::Inherited);
     }
 }
