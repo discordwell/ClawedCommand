@@ -384,7 +384,6 @@
                 (kind: Nuisance, position: (x: 26, y: 7), player_id: 6),
                 (kind: Nuisance, position: (x: 31, y: 8), player_id: 6),
                 (kind: Hisser, position: (x: 30, y: 6), player_id: 6),
-                (kind: Chonk, position: (x: 31, y: 10), player_id: 6),
             ],
             ai_behavior: Backdrop,
         ),
@@ -481,6 +480,20 @@
                 (kind: Rookclaw, position: (x: 65, y: 54), player_id: 3),
             ],
             ai_behavior: Backdrop,
+        ),
+        // For who has become few.
+        (
+            wave_id: "from_the_canal",
+            trigger: OnTrigger("from_the_canal"),
+            units: [
+                (kind: Gulper, position: (x: 41, y: 15), player_id: 0),
+                (kind: Leapfrog, position: (x: 40, y: 14), player_id: 0),
+                (kind: Leapfrog, position: (x: 42, y: 14), player_id: 0),
+                (kind: Leapfrog, position: (x: 43, y: 15), player_id: 0),
+                (kind: Croaker, position: (x: 41, y: 16), player_id: 0),
+                (kind: Croaker, position: (x: 43, y: 16), player_id: 0),
+            ],
+            ai_behavior: AttackMove((x: 46, y: 18)),
         ),
         // After a defeat.
         (
@@ -659,6 +672,16 @@
                 SendWave(wave: "felix", to: (x: 31, y: 3), how: Leave),
                 SendWave(wave: "cats", to: (x: 31, y: 3), how: Leave),
                 ShowDialogue([29, 30, 31]),
+            ],
+            once: true,
+        ),
+        // Whose answers have cost a lot gets somebody for the rest of the way.
+        (
+            id: "few",
+            condition: All([AfterTrigger(id: "felix_done", ticks: 30), UnitsAlive(player: 0, op: Lt, value: 10)]),
+            actions: [
+                SpawnWave("from_the_canal"),
+                ShowDialogue([68]),
             ],
             once: true,
         ),
@@ -897,8 +920,10 @@
         (speaker: "Kelpie", text: "And it's Tuesday. It's nearly over. The frog said Tuesday.", voice_style: Normal),
         (speaker: "Grok", text: "The frog is always wrong about the day.", voice_style: AiVoice),
         (speaker: "Kelpie", text: "...Tomorrow, then.", voice_style: Normal),
+        // 68: few
+        (speaker: "The Eternal", text: "You have become few. We have not. Take these along.", voice_style: Normal),
     ],
-    briefing_text: "Evening. The armies have lit their fires and nobody is shooting. Four leaders want to speak with Kelpie, each in another corner of the swamp. Each of them is going to ask something.",
+    briefing_text: "The armies have lit their fires, and nobody is shooting. Four leaders want to speak with Kelpie, each in another corner of the swamp. Each of them is going to ask something.",
     debrief_text: "Thimble wants it to end. Felix wants a no. Granite wants Kelpie to let go. The Rex wants to know who comes after. Tomorrow is Wednesday.",
     failure_text: "Keep together until the last talk. In the pond: swim a little, then keep still under water while the crows pass.",
     ai_tool_tier: Some(2),
