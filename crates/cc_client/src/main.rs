@@ -10,7 +10,6 @@ use cc_client::{
 };
 use cc_sim::SimPlugin;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
-#[cfg(feature = "native")]
 use cc_voice::VoicePlugin;
 
 /// Parsed demo mode from CLI arguments.
@@ -226,12 +225,14 @@ fn main() {
         }
     }
 
-    #[cfg(feature = "native")]
     app.add_plugins((
         VoicePlugin,
         ui::voice_hud::VoiceHudPlugin,
+        ui::command_line::CommandLinePlugin,
         cc_client::voice_scenes::VoiceScenesPlugin,
     ));
+    #[cfg(target_arch = "wasm32")]
+    app.add_plugins(cc_client::browser_ear::BrowserEarPlugin);
 
     #[cfg(not(target_arch = "wasm32"))]
     launch.install(&mut app);

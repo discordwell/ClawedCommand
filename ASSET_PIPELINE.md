@@ -11,6 +11,20 @@ Claude-in-Chrome automated asset generation pipeline. Uses ChatGPT and Gemini im
 - Transparent PNG backgrounds
 - Consistent top-left lighting
 
+## Art drawn by scripts
+
+Some art comes from no image model. A script draws it as SVG and rsvg-convert renders it, so a
+change is an edit and a rerun:
+
+- `tools/draw_cast.py`: the heroes, the feral monkeys and the shots. Figures are jointed parts
+  (`tools/cast/rig.py`) that poses move; the heroes wear the head of their own portrait. All look
+  right, the game mirrors them.
+- `tools/draw_ai_portraits.py`: Le Chat, Claudeus Maximus, Deepseek, Grok.
+- `tools/draw_people.py`: the people of the dreams and the city.
+
+The game measures every unit picture as it loads (`renderer/unit_art.rs`): where the feet are and
+how much figure there is. Its size on the map is set in `who.rs`, not by how full the frame is.
+
 ## Directory Layout
 
 ```

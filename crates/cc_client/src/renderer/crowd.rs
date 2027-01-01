@@ -8,9 +8,15 @@ use crate::renderer::tweens::TweenState;
 use crate::setup::UnitMesh;
 use cc_core::components::Dead;
 
-/// How far a unit is drawn from where it is, on the ground.
+/// How a unit makes room.
 #[derive(Component, Default)]
-pub struct Elbow(Vec2);
+pub struct Elbow {
+    /// How far it is drawn from where it is, on the ground.
+    offset: Vec2,
+    /// 0 with room around it, 1 in the thick of it. There it gets an outline
+    /// in the colour of its side (`highlight`), since its ring is covered.
+    pub tight: f32,
+}
 
 /// The ground is seen from the side: one step up the screen is two on it.
 const FORESHORTEN: Vec2 = Vec2::new(1.0, 2.0);
@@ -37,12 +43,14 @@ pub fn make_room(
         .iter()
         .map(|(at, elbow, tween)| {
             let place = at.translation.truncate() * FORESHORTEN;
-            (place, tween.size * ROOM, elbow.0)
+            (place, tween.size * ROOM, elbow.offset)
         })
         .collect();
     step(&mut crowd, dt);
     for ((mut at, mut elbow, _), (_, _, offset)) in units.iter_mut().zip(crowd) {
-        elbow.0 = offset;
+        elbow.offset = offset;
+        let squeezed = if offset.length() > 1.5 { 1.0 } else { 0.0 };
+        elbow.tight += (squeezed - elbow.tight) * (dt * 6.0).min(1.0);
         at.translation += (offset / FORESHORTEN).extend(0.0);
         // Who is drawn lower stands nearer; see `depth_z`.
         at.translation.z -= offset.y / FORESHORTEN.y * 0.01 / 16.0;

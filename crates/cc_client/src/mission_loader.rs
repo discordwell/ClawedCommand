@@ -662,7 +662,10 @@ mod tests {
             let map = &world.resource::<MapResource>().map;
             assert_eq!((map.width, map.height), (w, h), "{id}: map size");
             assert!(count::<With<MapVisual>>(world) > 0, "{id}: the map is drawn");
-            assert_eq!(world.resource::<SimClock>().tick, 0, "{id}: clock");
+            // A mission without a briefing is already playing.
+            let at_once = world.resource::<CampaignState>().phase == CampaignPhase::InMission;
+            let tick = world.resource::<SimClock>().tick;
+            assert!(if at_once { tick < 5 } else { tick == 0 }, "{id}: clock at {tick}");
             assert_eq!(*world.resource::<GameState>(), GameState::Playing, "{id}");
             assert!(!world.resource::<DialogueState>().active, "{id}: dialogue leaked");
 
@@ -672,7 +675,7 @@ mod tests {
                 matches!(
                     campaign.phase,
                     CampaignPhase::Briefing | CampaignPhase::ActTitleCard
-                ),
+                ) || skips_briefing(&mission, campaign),
                 "{id}: opens on {:?}",
                 campaign.phase
             );
@@ -703,12 +706,12 @@ mod tests {
         }
     }
 
-    /// The briefing freezes the clock, so the prologue's AtTick(1) opening
-    /// plays after BEGIN. (The office's opening is an explore cutscene now;
+    /// The briefing freezes the clock, so the first lines of a mission play
+    /// after BEGIN. (The office's opening is an explore cutscene now;
     /// scenarios/bug_opening_dialogue_after_briefing.ron covers it.)
     #[test]
     fn opening_dialogue_plays_after_the_briefing() {
-        for (id, trigger, ticks) in [("prologue", "opening_dialogue", 1)] {
+        for (id, trigger, ticks) in [("act1_m1_pond_defense", "opening", 5)] {
             let mut app = headless_app();
             app.world_mut()
                 .resource_mut::<PendingMissionRequest>()
@@ -758,10 +761,9 @@ mod tests {
         let world = app.world_mut();
         assert!(before.iter().all(|e| world.get_entity(*e).is_err()));
         assert_eq!(count::<With<HeroIdentity>>(world), heroes_before);
-        assert_eq!(world.resource::<SimClock>().tick, 0);
+        assert!(world.resource::<SimClock>().tick < 20, "the clock starts anew");
         let campaign = world.resource::<CampaignState>();
-        assert_eq!(campaign.phase, CampaignPhase::Briefing, "no act card on restart");
-        assert!(campaign.fired_triggers.is_empty());
+        assert_eq!(campaign.phase, CampaignPhase::InMission, "a retry is one click");
     }
 
     fn living_heroes(world: &mut World) -> Vec<(String, u8)> {
@@ -801,10 +803,10 @@ mod tests {
             let want = load_mission_definition(id).unwrap().player_setup.heroes.len();
             for round in 0..2 {
                 press_new_campaign(&mut app);
-                assert_eq!(
-                    app.world().resource::<CampaignState>().phase,
-                    CampaignPhase::WorldMap
-                );
+                app.update();
+                let campaign = app.world().resource::<CampaignState>();
+                assert_eq!(campaign.phase, CampaignPhase::InMission);
+                assert_eq!(campaign.current_mission.as_ref().unwrap().id, "prologue");
                 app.world_mut()
                     .resource_mut::<PendingMissionRequest>()
                     .set(MissionRequest::start_id(id));

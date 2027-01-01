@@ -12,7 +12,7 @@ use crate::renderer::unit_art::{ArtMeasures, FRAME, UnitArt};
 use crate::renderer::units::Facing;
 use crate::setup::UnitMesh;
 use crate::who::Who;
-use cc_core::components::{AttackTarget, AttackType, AttackTypeMarker, Dead, Position};
+use cc_core::components::{AttackTarget, AttackType, AttackTypeMarker, Dead, Downed, Position};
 use cc_core::coords::world_to_screen;
 
 /// Seconds of the one-shot moves.
@@ -134,7 +134,7 @@ pub fn apply_unit_tweens(
         (
             Entity,
             (&AnimState, &Facing, &UnitArt, &Position),
-            (Option<&AttackTarget>, Option<&AttackTypeMarker>),
+            (Option<&AttackTarget>, Option<&AttackTypeMarker>, Has<Downed>),
             &mut TweenState,
             &mut Transform,
             &mut Sprite,
@@ -149,7 +149,7 @@ pub fn apply_unit_tweens(
         query.iter_mut()
     {
         let (anim, facing, art, pos) = unit;
-        let (target, attack_type) = attack;
+        let (target, attack_type, down) = attack;
         if tween.clock == 0.0 {
             // Neighbours do not breathe and hop in step.
             tween.clock = (entity.index_u32() % 17) as f32 * 0.37 + 0.01;
@@ -199,6 +199,14 @@ pub fn apply_unit_tweens(
             motion.offset.x += back * f * 3.0 * (1.0 - 0.6 * tween.weight);
             motion.stretch *= Vec2::new(1.0 + 0.12 * f, 1.0 - 0.12 * f);
             tween.flinch = (tween.flinch - dt).max(0.0);
+        }
+        if down {
+            // Who has fallen lies on their back until somebody helps.
+            motion = Motion {
+                offset: Vec2::new(0.0, tween.size * 0.3),
+                lean: if facing.left { -1.45 } else { 1.45 },
+                stretch: Vec2::ONE,
+            };
         }
         let grown = pop(1.0 - tween.spawn / SPAWN_SECS);
         tween.spawn = (tween.spawn - dt).max(0.0);

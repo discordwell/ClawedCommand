@@ -255,7 +255,7 @@ pub fn combat_system(
             let target_grid = target_pos.world.to_grid();
 
             if let Some(waypoints) =
-                pathfinding::find_path(&map_res.map, start, target_grid, faction)
+                pathfinding::find_way(&map_res.map, start, target_grid, faction)
             {
                 let first_waypoint = waypoints[0];
                 commands.entity(entity).insert(ChasingTarget {
