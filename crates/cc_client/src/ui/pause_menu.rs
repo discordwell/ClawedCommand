@@ -649,11 +649,13 @@ mod tests {
         for key in [KeyCode::KeyQ, KeyCode::KeyG, KeyCode::Space] {
             tap(&mut app, key);
         }
-        app.world_mut().spawn((
+        let held = app.world_mut().spawn((
             super::super::unit_panel::OrderButton(0),
             Interaction::Pressed,
-        ));
+        )).id();
         app.world_mut().run_schedule(Update);
+        // Nobody can hold a button through the menu's backdrop.
+        app.world_mut().despawn(held);
         let orders = queued(&mut app);
         assert!(orders.is_empty(), "orders under the menu: {orders:?}");
         assert_eq!(
