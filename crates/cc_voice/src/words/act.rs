@@ -190,6 +190,10 @@ pub fn carry_out(clauses: &[Clause], field: &Field, memory: &mut Memory, listeni
     let mut named: Vec<EntityId> = Vec::new();
     let mut before: Option<(Vec<EntityId>, Option<GridPos>)> = None;
     for clause in clauses {
+        // "They" of an order that failed are nobody, not whoever came before.
+        if is_them(clause.who.as_ref()) && out.results.last().is_some_and(Result::is_err) {
+            continue;
+        }
         let mut hand = Hand { field, memory, listening, named: &named, out: &mut out, fixed: None };
         let result = if clause.after && before.is_some() {
             let (ids, at) = before.clone().unwrap_or_default();
@@ -360,6 +364,7 @@ impl<'a> Hand<'a, '_> {
             Head::Animal(faction) => animal_word(faction).into(),
             Head::Group(n, _) => return format!("group {}", number_word(n)),
             Head::Me => "hero".into(),
+            Head::Rest => return "anyone else".into(),
             _ => "one".into(),
         };
         match part.quals.first().map(|q| quality_word(*q)) {

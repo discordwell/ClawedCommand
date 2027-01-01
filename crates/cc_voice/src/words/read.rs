@@ -533,7 +533,12 @@ impl Reader<'_> {
                     Link::Together | Link::First => false,
                 };
                 if clause.who.is_none() && names_nobody_else(&clause.act) {
-                    clause.who = before.who.clone();
+                    // "Two hissers go there and hold it": the same two.
+                    let picked = |w: &Who| w.parts.iter().any(|p| p.count.is_some() || p.head == Head::Rest);
+                    clause.who = match &before.who {
+                        Some(who) if picked(who) => Some(Who::of(Head::Them)),
+                        who => who.clone(),
+                    };
                 }
             }
             clauses.push(clause);
