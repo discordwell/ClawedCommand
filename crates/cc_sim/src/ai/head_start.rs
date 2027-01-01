@@ -23,13 +23,20 @@ struct Extra {
     food: u32,
 }
 
-/// So many fighters are worth a march at an enemy of that level.
-pub fn army_to_beat(level: AiDifficulty) -> usize {
-    match level {
+/// So many fighters of a side are worth a march at an enemy of that level. A
+/// badger counts for two cats.
+pub fn army_to_beat(level: AiDifficulty, side: &FactionMap) -> usize {
+    let cats: u32 = match level {
         AiDifficulty::Easy => 8,
         AiDifficulty::Medium => 12,
         AiDifficulty::Hard => 18,
-    }
+    };
+    cats.div_ceil(room_for_one(side)).max(5) as usize
+}
+
+/// The supply that the plainest fighter of a side takes.
+pub fn room_for_one(side: &FactionMap) -> u32 {
+    building_stats(side.barracks).can_produce.first().map_or(1, |k| base_stats(*k).supply_cost.max(1))
 }
 
 /// The temper of a side, as patient as its level. Without patience it would

@@ -315,7 +315,13 @@ fn building_orders(
     }
     if researcher.is_some() {
         let busy = research.is_some_and(|r| !r.queue.is_empty());
-        for (key, upgrade, label) in RESEARCH {
+        let of_cats = || RESEARCH.map(|(key, upgrade, label)| (key, upgrade, label.to_string())).to_vec();
+        let of_others = || {
+            let keys = [KeyCode::KeyZ, KeyCode::KeyC, KeyCode::KeyF];
+            let upgrades = faction_map(side).research_upgrades;
+            keys.into_iter().zip(upgrades).map(|(k, u)| (k, u, spaced(&format!("{u:?}")))).collect()
+        };
+        for (key, upgrade, label) in if side == Faction::CatGpt { of_cats() } else { of_others() } {
             if known(upgrade) {
                 continue;
             }
