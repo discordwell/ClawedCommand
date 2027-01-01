@@ -17,6 +17,7 @@ use super::pick::{Hovered, body_height};
 use super::{DoubleClickState, DragSelectState, InputMode, PlacementPreview};
 use crate::renderer::selection::Side;
 use crate::renderer::tweens::TweenState;
+use crate::ui::goals::GoalLine;
 
 /// Minimum drag distance (pixels) before box select activates.
 const DRAG_THRESHOLD: f32 = 5.0;
@@ -35,6 +36,7 @@ pub struct InputState<'w, 's> {
     input_mode: ResMut<'w, InputMode>,
     placement_preview: ResMut<'w, PlacementPreview>,
     dbl_click: ResMut<'w, DoubleClickState>,
+    goal: Res<'w, GoalLine>,
 }
 
 pub fn handle_mouse_input(
@@ -97,7 +99,9 @@ pub fn handle_mouse_input(
         return;
     };
 
-    let iso_world = pick(&map_res.map, world_pos);
+    // In a skirmish the arrow at the edge stands for the far place it points at.
+    let far = state.goal.beyond(cursor_pos).filter(|_| campaign.phase == CampaignPhase::Inactive);
+    let iso_world = far.unwrap_or_else(|| pick(&map_res.map, world_pos));
     let cursor_grid = tile_at(iso_world);
 
     // --- Explore scenes: left-click walks the hero; no RTS mouse at all ---
@@ -139,10 +143,9 @@ pub fn handle_mouse_input(
         state.placement_preview.valid = valid;
 
         if mouse_button.just_pressed(MouseButton::Left) && valid {
-            // Find a selected unit to be the builder
-            let builder = units
-                .iter()
-                .find(|(_, _, owner, sel, _)| sel.is_some() && owner.player_id == LOCAL_PLAYER);
+            let builder = units.iter().find(|(_, _, owner, sel, unit)| {
+                sel.is_some() && owner.player_id == LOCAL_PLAYER && unit.kind.is_worker()
+            });
             if let Some((builder_entity, _, _, _, _)) = builder {
                 state.cmd_queue.push(GameCommand::Build {
                     builder: EntityId(builder_entity.to_bits()),

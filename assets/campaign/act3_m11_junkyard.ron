@@ -120,7 +120,7 @@
         (picture: "washers_2", at: (x: 9, y: 16), width: 86.0),
         (picture: "washers_2", at: (x: 25, y: 50), width: 89.0),
         (picture: "washers_2", at: (x: 19, y: 10), width: 95.0),
-        (picture: "washers_2", at: (x: 50, y: 14), width: 90.0),
+        (picture: "washers_2", at: (x: 51, y: 30), width: 96.0),
         (picture: "washers_2", at: (x: 19, y: 45), width: 88.0),
         (picture: "stench", at: (x: 15, y: 47), width: 71.0),
         (picture: "stench", at: (x: 34, y: 6), width: 82.0),
@@ -256,7 +256,6 @@
             units: [
                 (kind: Bandit, position: (x: 13, y: 10), player_id: 1),
                 (kind: Bandit, position: (x: 11, y: 7), player_id: 1),
-                (kind: Bandit, position: (x: 17, y: 7), player_id: 1),
                 (kind: GreaseMonkey, position: (x: 13, y: 5), player_id: 1),
             ],
             ai_behavior: Idle,
@@ -267,7 +266,6 @@
             units: [
                 (kind: Bandit, position: (x: 51, y: 26), player_id: 1),
                 (kind: Bandit, position: (x: 54, y: 23), player_id: 1),
-                (kind: Bandit, position: (x: 52, y: 28), player_id: 1),
                 (kind: GreaseMonkey, position: (x: 56, y: 24), player_id: 1),
                 (kind: GreaseMonkey, position: (x: 56, y: 28), player_id: 1),
             ],
@@ -433,7 +431,7 @@
             condition: AtTick(5),
             actions: [
                 If(when: PersistentCounter(name: "act3_m11_junkyard.failures", op: Ge, value: 1), then: [SpawnWave("spare")]),
-                GrowWave(wave: "mech", percent: 70),
+                GrowWave(wave: "mech", percent: 50),
                 ShowDialogue([0, 1, 2, 3]),
             ],
             once: true,

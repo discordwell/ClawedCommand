@@ -41,9 +41,13 @@ use cc_sim::campaign::triggers::{ScriptEffectEvent, TriggerFiredEvent};
 use cc_sim::campaign::wave_spawner::mission_setup_system;
 use cc_sim::harness::{headless_sim_app, mission_map, step};
 use cc_core::hero::HeroId;
-use cc_core::terrain::TerrainType;
+use cc_core::terrain::{FactionId, TerrainType};
+use cc_sim::campaign::barriers::Bars;
 use cc_sim::campaign::contacts::{Proven, Unproven};
 use cc_sim::campaign::instincts::DugIn;
+use cc_sim::campaign::mutator_state::{ControlRestrictions, FogState, MutatorState};
+use cc_sim::campaign::mutator_systems::mutator_init;
+use cc_sim::pathfinding;
 use cc_sim::resources::{CommandQueue, MapResource};
 
 const CAMPAIGN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/campaign");
@@ -236,10 +240,10 @@ fn follow_guide(app: &mut App, mine: &[Unit], pick: usize) -> Option<GridPos> {
     let click = CommandSource::PlayerInput;
     let fallen = app
         .world_mut()
-        .query_filtered::<(&Position, &HeroIdentity), (With<Downed>, Without<Dead>)>()
+        .query_filtered::<(&Position, &Owner, Option<&HeroIdentity>), (With<Downed>, Without<Dead>)>()
         .iter(app.world())
-        .next()
-        .map(|(p, hero)| (p.world.to_grid(), hero.mission_critical));
+        .find(|(_, owner, _)| owner.player_id == 0)
+        .map(|(p, _, hero)| (p.world.to_grid(), hero.is_none_or(|h| h.mission_critical)));
     // Nobody turns his back on a fight for somebody the mission does not hang on.
     let fights = units(app, false).iter().any(|f| mine.iter().any(|u| apart(u.at, f.at) <= 5));
     if let Some((target, _)) = fallen.filter(|(_, critical)| *critical || !fights) {
@@ -255,9 +259,9 @@ fn follow_guide(app: &mut App, mine: &[Unit], pick: usize) -> Option<GridPos> {
         order(app, click, GameCommand::Select { unit_ids: ids.clone() });
     }
     let here = middle(mine);
-    let runs = step.hint.contains("do not stop") || step.hint.contains("trees");
-    // Who was told to stand somewhere stands there and clicks no more.
     let hint = step.hint.to_lowercase();
+    let runs = hint.contains("do not stop") || hint.contains("trees");
+    // Who was told to stand somewhere stands there and clicks no more.
     let there = match step.mark() {
         Some(GuideMark::Pos(at)) if apart(at, here) <= 3 => Some(at),
         _ => None,
@@ -272,7 +276,14 @@ fn follow_guide(app: &mut App, mine: &[Unit], pick: usize) -> Option<GridPos> {
     let near = units(app, false).into_iter().filter(|f| mine.iter().any(|u| apart(u.at, f.at) <= 5));
     // Told to take the Cragbacks for something, one leaves the others where they are.
     let guns = hint.contains("cragback");
-    if let Some(foe) = near.min_by_key(|f| apart(f.at, here)).filter(|_| !runs && !guns) {
+    // Behind a wall is not near.
+    let foe = near.min_by_key(|f| apart(f.at, here)).filter(|foe| {
+        let map = &app.world().resource::<MapResource>().map;
+        let first = mine.iter().min_by_key(|u| apart(u.at, foe.at)).map_or(here, |u| u.at);
+        let way = pathfinding::find_path(map, first, foe.at, FactionId::for_player(0));
+        way.is_some_and(|w| w.len() <= 14) && !runs && !guns && !hint.contains("the gate")
+    });
+    if let Some(foe) = foe {
         order(app, click, GameCommand::Attack { unit_ids: ids, target: foe.id });
         return Some(foe.at);
     }
@@ -328,6 +339,18 @@ fn follow_guide(app: &mut App, mine: &[Unit], pick: usize) -> Option<GridPos> {
                 })
                 .collect();
             let target = *places.get(pick.min(places.len().max(1) - 1))?;
+            // The door before it first, while it is shut.
+            let map = &app.world().resource::<MapResource>().map;
+            let shut = pathfinding::find_path(map, here, target, FactionId::for_player(0)).is_none();
+            let mut doors = app.world_mut().query_filtered::<(Entity, &Position), (With<Bars>, Without<Dead>)>();
+            let door = doors
+                .iter(app.world())
+                .map(|(e, p)| (apart(p.world.to_grid(), target), EntityId::from_entity(e)))
+                .min_by_key(|(far, id)| (*far, id.0));
+            if let Some((_, door)) = door.filter(|_| shut) {
+                order(app, click, GameCommand::Attack { unit_ids: ids, target: door });
+                return Some(target);
+            }
             order(app, click, GameCommand::AttackMove { unit_ids: ids, target });
             return Some(target);
         }
@@ -381,6 +404,18 @@ fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>, loo
         app.world_mut().resource_mut::<CampaignState>().persistent.set_flag(flag.clone());
     }
     app.world_mut().run_system_once(mission_setup_system).map_err(|e| e.to_string())?;
+    // The client does this when it loads a mission.
+    let armed = app.world_mut().run_system_once(
+        |campaign: Res<CampaignState>,
+         mut restrictions: ResMut<ControlRestrictions>,
+         mut state: ResMut<MutatorState>,
+         mut fog: ResMut<FogState>| {
+            if let Some(mission) = &campaign.current_mission {
+                mutator_init(&campaign, mission, &mut restrictions, &mut state, &mut fog);
+            }
+        },
+    );
+    armed.map_err(|e| e.to_string())?;
     app.world_mut().resource_mut::<CampaignState>().phase = CampaignPhase::InMission;
 
     step(&mut app);
@@ -443,6 +478,12 @@ fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>, loo
             } else if hint.contains("everybody") {
                 party = None;
             }
+            if hint.starts_with("click kelpie") && !hint.contains("listen") {
+                let mut heroes = app.world_mut().query::<(Entity, &HeroIdentity)>();
+                let kelpie = heroes.iter(app.world()).find(|(_, h)| h.hero_id == HeroId::Kelpie);
+                let kelpie = kelpie.map(|(e, _)| EntityId::from_entity(e));
+                mine.retain(|u| Some(u.id) == kelpie);
+            }
             if let Some(party) = &party {
                 mine.retain(|u| party.contains(&u.id));
             }
@@ -455,8 +496,12 @@ fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>, loo
             };
             if few > 0 {
                 if !posted.iter().any(|(at, _)| *at == step) {
-                    // The last of the list are birds; the first is the hero.
-                    let free = mine.iter().rev().filter(|u| !posted.iter().any(|(_, id)| *id == u.id));
+                    // No hero is left behind.
+                    let mut heroes = app.world_mut().query_filtered::<Entity, With<HeroIdentity>>();
+                    let heroes: Vec<EntityId> = heroes.iter(app.world()).map(EntityId::from_entity).collect();
+                    let free = mine.iter().rev().filter(|u| {
+                        !heroes.contains(&u.id) && !posted.iter().any(|(_, id)| *id == u.id)
+                    });
                     let free: Vec<EntityId> = free.take(few).map(|u| u.id).collect();
                     posted.extend(free.into_iter().map(|id| (step, id)));
                 }

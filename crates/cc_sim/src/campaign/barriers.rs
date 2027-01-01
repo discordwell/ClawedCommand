@@ -2,7 +2,7 @@
 //! that came down.
 
 use bevy::prelude::*;
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use cc_core::components::{
     AttackMoveTarget, ChasingTarget, Dead, Health, MoveTarget, Owner, Path, Position, UnitType,
@@ -18,7 +18,9 @@ use super::state::CampaignState;
 
 /// A building that shuts its tile (`BuildingSpawn::bars`).
 #[derive(Component)]
-pub struct Bars;
+pub struct Bars {
+    pub door: Option<String>,
+}
 
 /// A hedge or a gate shuts its tile until it falls, and `CaveIn` shuts a
 /// tunnel for good. Whoever was on the way through looks for another way.
@@ -27,18 +29,21 @@ pub fn barrier_system(
     mut commands: Commands,
     mut map: ResMut<MapResource>,
     mut campaign: ResMut<CampaignState>,
-    mut standing: Local<HashSet<GridPos>>,
-    buildings: Query<&Position, (With<Bars>, Without<Dead>)>,
+    mut standing: Local<HashMap<GridPos, Option<String>>>,
+    mut buildings: Query<(&Position, &Bars, &mut Health), (Without<Dead>, Without<UnitType>)>,
     mut units: Query<
         (Entity, &Position, &Owner, &mut Health, Option<&Path>, Has<AttackMoveTarget>),
         (With<UnitType>, Without<Dead>),
     >,
 ) {
-    let now: HashSet<GridPos> = buildings.iter().map(|pos| pos.world.to_grid()).collect();
+    let now: HashMap<GridPos, Option<String>> = buildings
+        .iter()
+        .map(|(pos, bars, _)| (pos.world.to_grid(), bars.door.clone()))
+        .collect();
     let blocked = |map: &MapResource, tile: &GridPos| {
         map.map.get(*tile).is_none_or(|t| t.is_dynamically_blocked())
     };
-    let mut shut: HashSet<GridPos> = now.iter().copied().filter(|t| !blocked(&map, t)).collect();
+    let mut shut: HashSet<GridPos> = now.keys().copied().filter(|t| !blocked(&map, t)).collect();
     let mut buried = HashSet::new();
     if !campaign.cave_ins.is_empty() {
         for (from, to) in std::mem::take(&mut campaign.cave_ins) {
@@ -48,9 +53,14 @@ pub fn barrier_system(
         }
         shut.extend(buried.iter().copied().filter(|t| !blocked(&map, t)));
     }
-    for tile in standing.iter().filter(|t| !now.contains(t)) {
+    for (tile, door) in standing.iter().filter(|(tile, _)| !now.contains_key(tile)) {
         if let Some(tile) = map.map.get_mut(*tile) {
             tile.dynamic_flags &= !FLAG_TEMP_BLOCKED;
+        }
+        for (_, bars, mut health) in buildings.iter_mut() {
+            if door.is_some() && bars.door == *door {
+                health.current = FIXED_ZERO;
+            }
         }
     }
     if *standing != now {

@@ -39,7 +39,8 @@ fn goals_and_enemies_can_be_reached() {
         if mission.enemy_waves.is_empty() {
             continue;
         }
-        let open = reachable(&mission_map(&mission.map), hero.position);
+        let map = mission_map(&mission.map);
+        let open = reachable(&map, hero.position);
         for goal in &mission.objectives {
             if let ObjectiveCondition::HeroReachesPos { position, radius, .. } = &goal.condition {
                 let near = open.iter().any(|p| {
@@ -54,6 +55,10 @@ fn goals_and_enemies_can_be_reached() {
         for wave in mission.enemy_waves.iter().filter(fighting) {
             for unit in wave.units.iter().filter(|u| !open.contains(&u.position)) {
                 let at = unit.position;
+                // Birds get at who stands on a rock.
+                if mission.birds_fly && map.is_passable_for(at, FactionId::CatGPT) {
+                    continue;
+                }
                 let near = open
                     .iter()
                     .min_by_key(|p| ((p.x - at.x).pow(2) + (p.y - at.y).pow(2), p.y, p.x))

@@ -164,14 +164,5 @@ mod tests {
             let clicked = pick(&map, on_ground(&map, at(4.0, y as f32)));
             assert_eq!(tile_at(clicked), GridPos::new(4, y));
         }
-        let old = |at: Vec2| {
-            let mut height = level(MAX_ELEVATION);
-            loop {
-                let point = screen_to_world(ScreenPos { x: at.x, y: height - at.y });
-                if height <= 0.0 || height_at(&map, point) >= height { return point; }
-                height -= 2.0;
-            }
-        };
-        for y in [5, 6] { eprintln!("OLD {y} -> {:?}", tile_at(old(on_ground(&map, at(4.0, y as f32))))); }
     }
 }

@@ -65,6 +65,9 @@ pub struct GoalPictures {
     right_button: Handle<Image>,
 }
 
+/// This near its tip a click is meant for the arrow.
+const ARROW_REACH: f32 = 52.0;
+
 /// What the goal line says right now.
 #[derive(Resource, Default)]
 pub struct GoalLine {
@@ -101,6 +104,12 @@ impl GoalLine {
 
     pub fn hint(&self) -> &str {
         &self.hint
+    }
+
+    /// The far place, when the pointer is on the arrow that points out of view.
+    pub fn beyond(&self, pointer: Vec2) -> Option<WorldPos> {
+        let on_it = self.off_screen && self.tip?.distance(pointer) < ARROW_REACH;
+        self.mark.filter(|_| on_it)
     }
 }
 
@@ -494,7 +503,8 @@ pub fn hide_idle_resource_bar(
         })
     });
     let purse = purses.players.get(LOCAL_PLAYER as usize);
-    let owns = purse.is_some_and(|p| p.food + p.gpu_cores + p.nfts + p.supply_cap > 0);
+    let owns = campaign.current_mission.is_none()
+        || purse.is_some_and(|p| p.food + p.gpu_cores + p.nfts > 0);
     for mut vis in bar.iter_mut() {
         kit::show(&mut vis, shop && owns);
     }

@@ -1116,11 +1116,11 @@
 
 ## As It Plays (December 2026)
 
-Four missions of four to eight minutes, each about something else (`assets/campaign/act1_*.ron`). The scenes above are the script; most of the talk runs over the fight.
+Four missions, each about something else; a script that follows the goal line wins them in two and a half to four and a half minutes of game time (`assets/campaign/act1_*.ron`). The scenes above are the script; most of the talk runs over the fight.
 
 | Mission | About | Changed against the script |
 |---------|-------|----------------------------|
 | 1 Pond Defense | defend: go where the raid is, split the army, kill the one who leads | Felix sends help twice, and the player picks who comes. The raids follow each other in half a minute instead of seventeen |
-| 2 The Dead Drop | sneak, then run | wards and the false blip are left out; lookouts have a ring of sight, and trees hide who stands still. The run home ends at an outpost across the stream |
+| 2 The Dead Drop | sneak, then run | of the wards one mark at a tunnel is left, the false blip is gone; lookouts have a ring of sight, and trees hide who stands still. The run home ends at an outpost across the stream |
 | 3 Counter-raid | raid: smash two tunnels that pour out mice | the rigs are tunnels. Kelpie's lie to Claudeus Maximus is a question with a single answer. Felix arrives with the last reserve; the talk with Le Chat that night closes the mission |
 | 4 The Envoy | choose: the highway or the hills, a second lie or honest help | the script has no choices in this act. Whoever lies twice carries the flag `act1.lied_twice`; nothing reads it yet |

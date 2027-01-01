@@ -55,6 +55,11 @@ fn nobody_walks_through_rock_at_an_enemy() {
         r#"(wave_id: "behind", trigger: Immediate, ai_behavior: Defend,
             units: [(kind: Chonk, position: (x: 15, y: 4), player_id: 1)])"#,
     );
+    let everybody = mine(&mut app).iter().map(|(e, _)| EntityId::from_entity(*e)).collect();
+    app.world_mut().resource_mut::<CommandQueue>().push_for_player(
+        0,
+        GameCommand::AttackMove { unit_ids: everybody, target: GridPos::new(11, 4) },
+    );
     for _ in 0..200 {
         step(&mut app);
         assert_eq!(app.world().resource::<CampaignState>().phase, CampaignPhase::InMission);
