@@ -5,6 +5,7 @@ use bevy::prelude::*;
 
 use cc_core::components::{Building, Dead, HeroIdentity, MoveTarget, Owner, Position, Selected, UnitType};
 use cc_core::coords::{TILE_HALF_HEIGHT, TILE_HALF_WIDTH, WorldPos, depth_z};
+use cc_core::math::Fixed;
 use cc_core::mission::FocusTarget;
 use cc_sim::campaign::instincts::{ALARM_TICKS, Lookout};
 use cc_sim::campaign::state::{CampaignPhase, CampaignState, Talk};
@@ -71,7 +72,7 @@ const LEAST_SECS: f32 = 2.2;
 const GLIDE: f32 = 4.5;
 
 /// Kelpie is part of what is shown, in squared tiles.
-const HERO_THERE: f32 = 25.0;
+const HERO_THERE: Fixed = Fixed::const_from_int(25);
 
 #[derive(Default)]
 pub enum Glance {
@@ -164,6 +165,7 @@ pub fn place_scenery(
             let at = WorldPos::from_grid(thing.at);
             // It stands on the lower third of its picture.
             let foot = Vec2::Y * thing.width * 0.36;
+            let z = if thing.flat { -0.55 } else { depth_z(at) };
             commands.spawn((
                 SceneryPicture(thing.until.clone()),
                 Sprite {
@@ -171,7 +173,7 @@ pub fn place_scenery(
                     custom_size: Some(Vec2::splat(thing.width)),
                     ..default()
                 },
-                Transform::from_translation((on_ground(&map.map, at) + foot).extend(depth_z(at))),
+                Transform::from_translation((on_ground(&map.map, at) + foot).extend(z)),
             ));
         }
         return;

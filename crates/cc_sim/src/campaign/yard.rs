@@ -19,6 +19,7 @@ use cc_core::unit_stats::base_stats;
 
 use crate::resources::{CommandQueue, PlayerResources};
 
+use super::junk::Load;
 use super::state::{CampaignState, PersistentCampaignState};
 
 /// Ticks a worker stands about before it goes back to work, and how near an
@@ -46,6 +47,17 @@ pub struct Salvaged {
     pub at: WorldPos,
     pub amount: u32,
 }
+
+/// A yard was lost, or won back.
+#[derive(Message, Debug, Clone)]
+pub struct YardTurned {
+    pub name: String,
+    pub at: GridPos,
+    pub lost: bool,
+}
+
+/// The counter of yards that are held.
+pub const HELD: &str = "yards.held";
 
 /// What the player has, and what is on its way.
 #[derive(SystemParam)]
@@ -76,6 +88,12 @@ impl Base<'_, '_> {
             begun && plan.building_kind == kind && owner.player_id == 0 && there(plan.position)
         });
         (stand.count() + plans.count()) as u32
+    }
+
+    /// Where the player's own house of this kind stands.
+    pub fn house(&self, kind: BuildingKind) -> Option<WorldPos> {
+        let mine = self.buildings.iter().filter(|(b, _, o, _)| b.kind == kind && o.player_id == 0);
+        mine.min_by_key(|(.., rises)| *rises).map(|(_, at, ..)| at.world)
     }
 
     pub fn has(&self, kinds: &[UnitKind]) -> u32 {
@@ -169,6 +187,89 @@ pub fn remember_base_system(
     for (building, pos, _) in buildings.iter().filter(|(_, _, o)| o.player_id == 0) {
         campaign.persistent.set_flag(base_flag(&name, building.kind, pos.world.to_grid()));
     }
+}
+
+/// A yard is held while a finished house of the player's stands there.
+pub fn yard_system(
+    mut campaign: ResMut<CampaignState>,
+    mut turned: MessageWriter<YardTurned>,
+    houses: Query<(&Position, &Owner), (With<Building>, Without<Dead>, Without<UnderConstruction>)>,
+) {
+    let Some(mission) = campaign.current_mission.clone().filter(|m| !m.yards.is_empty()) else {
+        return;
+    };
+    // The houses of the setup come a moment after the mission.
+    let first = !campaign.counters.contains_key(HELD);
+    if first && houses.is_empty() {
+        return;
+    }
+    let mut held = 0;
+    for yard in &mission.yards {
+        let stands = houses.iter().any(|(pos, owner)| {
+            let at = pos.world.to_grid();
+            owner.player_id == 0
+                && (at.x - yard.at.x).abs() <= yard.radius
+                && (at.y - yard.at.y).abs() <= yard.radius
+        });
+        held += i64::from(stands);
+        let flag = format!("lost.{}", yard.id);
+        if campaign.flags.contains(&flag) != stands {
+            continue;
+        }
+        if stands {
+            campaign.flags.remove(&flag);
+        } else {
+            campaign.flags.insert(flag);
+        }
+        if !first {
+            turned.write(YardTurned { name: yard.name.clone(), at: yard.at, lost: !stands });
+        }
+    }
+    if campaign.counters.get(HELD) != Some(&held) {
+        campaign.counters.insert(HELD.into(), held);
+    }
+}
+
+/// What a builder who fell was to build is not built: its price comes back.
+pub fn refund_the_fallen_system(
+    campaign: Res<CampaignState>,
+    mut purses: ResMut<PlayerResources>,
+    fallen: Query<(&BuildOrder, &Owner), Added<Dead>>,
+) {
+    if campaign.current_mission.is_none() {
+        return;
+    }
+    for (plan, owner) in fallen.iter() {
+        if let Some(purse) = purses.players.get_mut(owner.player_id as usize) {
+            let price = building_stats(plan.building_kind);
+            purse.food += price.food_cost;
+            purse.gpu_cores += price.gpu_cost;
+        }
+    }
+}
+
+/// Who carries something for the story walks as the story says.
+pub fn carriers_take_no_orders_system(
+    mut queue: ResMut<CommandQueue>,
+    carriers: Query<(), With<Load>>,
+) {
+    if carriers.is_empty() {
+        return;
+    }
+    queue.commands.retain_mut(|order| {
+        let (GameCommand::Move { unit_ids, .. }
+        | GameCommand::AttackMove { unit_ids, .. }
+        | GameCommand::Attack { unit_ids, .. }
+        | GameCommand::HoldPosition { unit_ids }
+        | GameCommand::Stop { unit_ids }) = &mut order.command
+        else {
+            return true;
+        };
+        if order.player_id.unwrap_or(0) == 0 {
+            unit_ids.retain(|id| !carriers.contains(Entity::from_bits(id.0)));
+        }
+        !unit_ids.is_empty()
+    });
 }
 
 /// Who falls of the enemies is scrap. Runs while the fallen are still there.

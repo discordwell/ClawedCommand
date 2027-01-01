@@ -52,6 +52,12 @@
 //!   `base: Some("yards")` in the next: the same houses stand there again.
 //!   `raises_for_me: Some(KingRingtail)`: enemies who fall near him get up as
 //!   the player's.
+//!   `yards` are places held by what stands there: one whose last house falls is
+//!   lost (`lost.<id>`), seen on the map, and won back by building there again.
+//! - **Steps that go wrong**: `over` ends a step without "Done" (a raid comes
+//!   between; list what is left again after it), `lost` ends it in red. A tower
+//!   is `done` when it stands; while it rises `hints` can say so.
+//! - **Somebody to look after** (`charges`) has a ring, a name and a bar.
 //! - **Sides**: a `Backdrop` hurts nobody and nobody hurts it, so it also
 //!   stands in for the people of a scene. `ChangeSide` turns a hero or a wave
 //!   over to another player. `captives: true` on the mission: nobody dies, who
@@ -221,6 +227,36 @@ pub struct MissionDefinition {
     /// Advice after a defeat in place of `failure_text`, the first that holds.
     #[serde(default)]
     pub failure_variants: Vec<BriefingVariant>,
+    /// What the card says after a victory in place of `debrief_text`, the first
+    /// that holds.
+    #[serde(default)]
+    pub debrief_variants: Vec<BriefingVariant>,
+    /// Places that are the player's while a house of theirs stands there.
+    #[serde(default)]
+    pub yards: Vec<Yard>,
+    /// Waves the player has to look after: each has a ring, a name and its
+    /// health over it all the time.
+    #[serde(default)]
+    pub charges: Vec<Charge>,
+}
+
+/// A place that is held by what stands there. When the last house of the
+/// player's falls, the flag `lost.<id>` is set; a new one clears it. The
+/// counter `yards.held` says how many are held.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Yard {
+    pub id: String,
+    /// "The North Heap".
+    pub name: String,
+    pub at: GridPos,
+    pub radius: i32,
+}
+
+/// Somebody to look after.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Charge {
+    pub wave: String,
+    pub name: String,
 }
 
 /// Something to fetch.
@@ -255,6 +291,9 @@ pub struct Scenery {
     /// The trigger that takes it away.
     #[serde(default)]
     pub until: Option<String>,
+    /// It lies on the ground, and everybody walks over it.
+    #[serde(default)]
+    pub flat: bool,
 }
 
 /// One order to the player: shown on the goal line until `done` holds, then
@@ -273,10 +312,25 @@ pub struct GuideStep {
     #[serde(default = "always")]
     pub when: TriggerCondition,
     pub done: TriggerCondition,
+    /// Ends the step as well, without its being done: a raid comes between, and
+    /// nothing is ticked off. What is still to do then stands again further on.
+    #[serde(default)]
+    pub over: Option<TriggerCondition>,
+    /// Ends it too, and says so in red.
+    #[serde(default)]
+    pub lost: Option<StepLost>,
     /// Where on the map. `None`: read from `done` (the place to reach, the
     /// wave to beat).
     #[serde(default)]
     pub mark: Option<GuideMark>,
+}
+
+/// What a step was about is gone.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StepLost {
+    pub when: TriggerCondition,
+    /// "The North Heap is lost".
+    pub text: String,
 }
 
 /// Where the mark of a guide step stands.
@@ -287,6 +341,8 @@ pub enum GuideMark {
     Wave(String),
     /// No mark at all.
     Nowhere,
+    /// The player's own building of this kind, wherever it was put.
+    House(BuildingKind),
 }
 
 fn always() -> TriggerCondition {
@@ -294,6 +350,19 @@ fn always() -> TriggerCondition {
 }
 
 impl GuideStep {
+    /// The step as the goal line shows it while that one of its `hints` holds.
+    pub fn as_shown(&self, other: Option<usize>) -> GuideStep {
+        let mut step = self.clone();
+        if let Some(other) = other.and_then(|i| self.hints.get(i)) {
+            step.hint = other.hint.clone();
+            if !other.text.is_empty() {
+                step.text = other.text.clone();
+            }
+            step.mark = other.mark.clone().or(step.mark);
+        }
+        step
+    }
+
     /// The mark to show: the step's own, else what its `done` speaks of.
     pub fn mark(&self) -> Option<GuideMark> {
         self.marks().into_iter().next()
@@ -388,6 +457,9 @@ impl Default for MissionDefinition {
             stations: Vec::new(),
             starts: Vec::new(),
             failure_variants: Vec::new(),
+            debrief_variants: Vec::new(),
+            yards: Vec::new(),
+            charges: Vec::new(),
         }
     }
 }
@@ -430,6 +502,14 @@ impl MissionDefinition {
             .iter()
             .find(|v| crate::explore::condition_holds(&v.when, store))
             .map_or(self.failure_text.as_str(), |v| v.text.as_str())
+    }
+
+    /// What the card says after a victory.
+    pub fn praise_for(&self, store: &dyn crate::explore::ScriptStore) -> &str {
+        self.debrief_variants
+            .iter()
+            .find(|v| crate::explore::condition_holds(&v.when, store))
+            .map_or(self.debrief_text.as_str(), |v| v.text.as_str())
     }
 
     /// Where the player's first hero stands when the mission begins.
@@ -659,6 +739,12 @@ pub struct StartAt {
 pub struct HintWhile {
     pub when: TriggerCondition,
     pub hint: String,
+    /// What the line says meanwhile, where that changes too ("Ringtail to the
+    /// bridge"), and where the arrow stands.
+    #[serde(default)]
+    pub text: String,
+    #[serde(default)]
+    pub mark: Option<GuideMark>,
 }
 
 // ---------------------------------------------------------------------------
@@ -1432,6 +1518,9 @@ impl MissionDefinition {
             let mut conditions = Vec::new();
             step.when.visit(&mut |c| conditions.push(c));
             step.done.visit(&mut |c| conditions.push(c));
+            for c in step.over.iter().chain(step.lost.iter().map(|l| &l.when)) {
+                c.visit(&mut |c| conditions.push(c));
+            }
             for c in conditions {
                 let known = match c {
                     TriggerCondition::WaveEliminated(wave) => wave_ids.contains(&wave.as_str()),

@@ -31,7 +31,23 @@ pub struct NoticeText;
 pub struct Alarm {
     at: Option<WorldPos>,
     left: f32,
+    /// Told also when it is in view: something is gone for good.
+    loss: bool,
 }
+
+/// What was lost or given up, and where. It is told before any attack.
+#[derive(Resource, Default)]
+pub struct Losses(pub Vec<Loss>);
+
+pub struct Loss {
+    pub told: String,
+    pub at: WorldPos,
+    /// It is no loss at all: something came back.
+    pub good: bool,
+}
+
+/// How long a loss is told.
+const LOSS_SECS: f32 = 7.0;
 
 pub fn spawn_notice(mut commands: Commands) {
     commands.spawn((
@@ -68,9 +84,10 @@ pub fn tell_of_attacks(
     units: Query<(&Position, &Owner, &UnitType, Option<&HeroIdentity>, Option<&Look>), Without<Dead>>,
     mut camera: Single<(&mut Transform, &Projection), With<Camera2d>>,
     mut notice: Single<(&mut Visibility, Ref<Interaction>), With<Notice>>,
-    mut text: Single<&mut Text, With<NoticeText>>,
-    mut alarm: Local<Alarm>,
+    text: Single<(&mut Text, &mut TextColor), With<NoticeText>>,
+    (mut alarm, mut losses): (Local<Alarm>, ResMut<Losses>),
 ) {
+    let (mut text, mut ink) = text.into_inner();
     let (ref mut eye, projection) = *camera;
     let Projection::Orthographic(lens) = projection else {
         return;
@@ -84,8 +101,15 @@ pub fn tell_of_attacks(
 
     alarm.left -= time.delta_secs();
     let hit = pings.iter().flat_map(|p| p.alarms()).find(|at| out_of_view(*at));
-    if let Some(at) = hit.filter(|_| !scene) {
-        *alarm = Alarm { at: Some(at), left: STAYS_SECS };
+    if !scene && !(alarm.loss && alarm.left > LOSS_SECS / 2.0) && !losses.0.is_empty() {
+        let Loss { told, at, good } = losses.0.remove(0);
+        ink.0 = if good { kit::ACCENT } else { kit::RED };
+        *alarm = Alarm { at: Some(at), left: LOSS_SECS, loss: true };
+        kit::put(&mut text, &told);
+    }
+    let quiet = !(alarm.loss && alarm.left > 0.0);
+    if let Some(at) = hit.filter(|_| !scene && quiet) {
+        *alarm = Alarm { at: Some(at), left: STAYS_SECS, loss: false };
         let places = campaign.current_mission.iter().flat_map(|m| &m.places);
         let place = places
             .map(|p| (tiles_apart(WorldPos::from_grid(p.at), at), p.name.clone()))
@@ -110,12 +134,13 @@ pub fn tell_of_attacks(
             _ => None,
         };
         if let Some(told) = told {
+            ink.0 = kit::RED;
             kit::put(&mut text, &told);
         }
     }
 
     let (vis, touch) = &mut *notice;
-    let told = alarm.at.filter(|at| alarm.left > 0.0 && !scene && out_of_view(*at));
+    let told = alarm.at.filter(|at| alarm.left > 0.0 && !scene && (alarm.loss || out_of_view(*at)));
     // In a scene nobody can go there.
     kit::show(vis, told.is_some() && !curtain.0);
     if let Some(at) = told.filter(|_| touch.is_changed() && **touch == Interaction::Pressed) {

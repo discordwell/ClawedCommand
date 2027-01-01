@@ -243,6 +243,7 @@ pub fn update_debrief(
                 }
             }
             DebriefLine::Mission => mission.name.clone(),
+            DebriefLine::Text if won => mission.praise_for(&*campaign).to_string(),
             DebriefLine::Text => debrief_body(&mission, won, reason, mission.advice_for(&*campaign)),
             DebriefLine::Goals => goals.clone(),
             DebriefLine::Tally => {

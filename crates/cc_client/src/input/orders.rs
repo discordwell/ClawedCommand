@@ -220,7 +220,9 @@ pub fn update_order_card(
         for (key, kind) in build_keys(worker).into_iter().filter(|(_, kind)| offered(*kind)) {
             let stats = building_stats(kind);
             let price = Price { food: stats.food_cost, gpu: stats.gpu_cost, supply: 0 };
-            orders.push(Order::new(key, kind.display_name(), Does::Place(kind)).priced(price, purse, side));
+            let mut order = Order::new(key, kind.display_name(), Does::Place(kind)).priced(price, purse, side);
+            order.note = format!("{}. {}", what_for(kind), order.note);
+            orders.push(order);
         }
         orders.push(Order::new(KeyCode::Escape, "Back", Does::CloseBuildMenu));
     } else if let Some((first, _, slots)) = mine.next() {
@@ -232,8 +234,9 @@ pub fn update_order_card(
         orders.push(attack);
         orders.push(Order::new(KeyCode::KeyH, "Stop", Does::Stop));
         orders.push(Order::new(KeyCode::KeyH, "Hold", Does::Hold).with_shift());
-        let builds = first.kind.is_worker() || mine.any(|(u, _, _)| u.kind.is_worker());
-        if builds {
+        // Also when fighters are picked: the key finds a worker by itself.
+        let works = first.kind.is_worker() || mine.any(|(u, _, _)| u.kind.is_worker());
+        if works || worker.is_some() && !builds.is_empty() {
             orders.push(Order::new(KeyCode::KeyB, "Build", Does::OpenBuildMenu));
         }
         for (i, slot) in slots.iter().flat_map(|s| s.slots.iter().enumerate()) {
@@ -354,6 +357,21 @@ pub struct Desk<'w, 's> {
         (Entity, &'static UnitType, &'static Owner, Has<MoveTarget>, Has<BuildOrder>),
         Without<Dead>,
     >,
+}
+
+/// A word on what a building is good for, beside its price.
+fn what_for(kind: BuildingKind) -> &'static str {
+    use crate::renderer::building_gen::{BuildingRole, building_role};
+    match building_role(kind) {
+        BuildingRole::Hq => "Home",
+        BuildingRole::Barracks => "Fighters",
+        BuildingRole::ResourceDepot => "Shorter ways",
+        BuildingRole::SupplyDepot => "Ten beds",
+        BuildingRole::TechBuilding => "Big ones",
+        BuildingRole::Research => "Upgrades",
+        BuildingRole::Garrison => "A gate",
+        BuildingRole::DefenseTower => "Shoots",
+    }
 }
 
 impl Desk<'_, '_> {

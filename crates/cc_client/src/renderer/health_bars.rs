@@ -13,6 +13,7 @@ use crate::renderer::tweens::TweenState;
 use crate::renderer::unit_art::{ArtMeasures, UnitArt};
 use crate::renderer::zoom_lod::ZoomTier;
 use crate::setup::{BuildingMesh, UnitMesh};
+use crate::yard_view::LookedAfter;
 use cc_core::components::{Building, BuildingKind, Dead, Health, Owner, Selected, UnderConstruction};
 
 /// The two sprites of a unit's or building's bar, as children of it.
@@ -126,7 +127,7 @@ fn update_health_bars(
             &Health,
             &Transform,
             &Owner,
-            Has<Selected>,
+            (Has<Selected>, Has<LookedAfter>),
             Has<Dead>,
             Option<(&TweenState, &UnitArt)>,
             (Option<&Building>, Option<&UnderConstruction>),
@@ -138,8 +139,8 @@ fn update_health_bars(
         Or<(With<HealthBarFrame>, With<HealthBarFill>)>,
     >,
 ) {
-    let few = owners.iter().filter(|(_, _, _, _, selected, ..)| *selected).count() <= FEW;
-    for (bar, health, parent, owner, selected, dead, unit, (building, work)) in owners.iter() {
+    let few = owners.iter().filter(|(_, _, _, _, (selected, _), ..)| *selected).count() <= FEW;
+    for (bar, health, parent, owner, (selected, looked_after), dead, unit, (building, work)) in owners.iter() {
         let (ratio, color) = match work {
             Some(work) => (work.progress_f32().clamp(0.0, 1.0), WORK_COLOR),
             None => {
@@ -148,7 +149,7 @@ fn update_health_bars(
             }
         };
         let person = unit.is_some_and(|(_, art)| art.who.is_person());
-        let show = (ratio < 1.0 || selected && few) && !dead && !person && *tier == ZoomTier::Tactical;
+        let show = (ratio < 1.0 || looked_after || selected && few) && !dead && !person && *tier == ZoomTier::Tactical;
         let layout = match (unit, building) {
             (Some((tween, art)), _) => unit_bar(tween, figure_top(tween, &measures.get(&art.idle))),
             (None, Some(building)) => building_bar(building.kind),

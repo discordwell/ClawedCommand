@@ -1,17 +1,25 @@
-//! What one sees of the yards of act 4: a voice that Kelpie lets through, and
-//! what blows up on purpose.
+//! What one sees of the yards of act 4: a voice that Kelpie lets through, what
+//! blows up on purpose, what is lost, and whom one has to look after.
 
 use bevy::prelude::*;
 
-use cc_core::components::{Dead, Position};
-use cc_core::mission::Voice;
+use cc_core::components::{BuildOrder, Building, BuildingKind, Dead, Owner, Position, UnitType, WaveMember};
+use cc_core::coords::{GridPos, WorldPos};
+use cc_core::mission::{Voice, Yard};
 use cc_sim::campaign::polyglot::{Blast, Hears};
+use cc_sim::campaign::state::{CampaignPhase, CampaignState};
+use cc_sim::campaign::yard::YardTurned;
 use cc_sim::resources::MapResource;
 
+use crate::LOCAL_PLAYER;
 use crate::audio::{PlaySound, Sound};
+use crate::input::InputMode;
 use crate::renderer::ground::relief::on_ground;
 use crate::renderer::mark_images::MarkImages;
+use crate::renderer::minimap::{ALARM, MinimapPings};
 use crate::renderer::vfx::Particle;
+use crate::ui::goals::GoalLine;
+use crate::ui::under_attack::{Loss, Losses};
 
 /// Over the units, under the fog's marks.
 const Z: f32 = 101.4;
@@ -105,5 +113,253 @@ pub fn show_blasts(
                 if fire { 0.1 } else { 0.0 },
             );
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Yards, and who has to be looked after
+// ---------------------------------------------------------------------------
+
+const RED: Color = Color::srgb(1.0, 0.36, 0.28);
+const GOLD: Color = Color::srgb(1.0, 0.82, 0.32);
+const PLATE: Color = Color::srgba(0.02, 0.03, 0.06, 0.82);
+
+/// A place the camera is to look at now.
+#[derive(Resource, Default)]
+pub struct LookAt(pub Option<WorldPos>);
+
+/// The yards that are lost now.
+pub fn lost_yards(campaign: Option<&CampaignState>) -> impl Iterator<Item = &Yard> {
+    let up = campaign.filter(|c| c.phase == CampaignPhase::InMission);
+    up.into_iter().flat_map(|c| {
+        let yards = c.current_mission.iter().flat_map(|m| &m.yards);
+        yards.filter(|y| c.flags.contains(&format!("lost.{}", y.id)))
+    })
+}
+
+/// The ring or the words over a lost yard.
+#[derive(Component)]
+pub struct LostSign {
+    yard: String,
+    words: bool,
+}
+
+/// A lost yard says so on the spot until something stands there again.
+pub fn draw_lost_yards(
+    mut commands: Commands,
+    time: Res<Time>,
+    map: Res<MapResource>,
+    images: Res<MarkImages>,
+    campaign: Res<CampaignState>,
+    mut signs: Query<(Entity, &LostSign, &mut Transform)>,
+) {
+    let lost: Vec<&Yard> = lost_yards(Some(&campaign)).collect();
+    let mut known = Vec::new();
+    for (entity, sign, mut transform) in signs.iter_mut() {
+        let Some(yard) = lost.iter().find(|y| y.id == sign.yard) else {
+            commands.entity(entity).despawn();
+            continue;
+        };
+        known.push(&yard.id);
+        let beat = (time.elapsed_secs() * 2.6).sin();
+        let at = on_ground(&map.map, WorldPos::from_grid(yard.at));
+        if sign.words {
+            transform.translation = (at + Vec2::Y * (96.0 + 2.0 * beat)).extend(Z);
+        } else {
+            transform.translation = at.extend(-0.5);
+            transform.scale = Vec3::splat(1.0 + 0.05 * beat);
+        }
+    }
+    for yard in lost.iter().filter(|y| !known.contains(&&y.id)) {
+        commands.spawn((
+            LostSign { yard: yard.id.clone(), words: false },
+            Sprite {
+                image: images.ring.clone(),
+                color: RED,
+                custom_size: Some(Vec2::new(250.0, 125.0)),
+                ..default()
+            },
+            Transform::default(),
+        ));
+        commands.spawn((
+            LostSign { yard: yard.id.clone(), words: true },
+            Text2d::new(format!(" {} IS LOST \n build here to win it back ", yard.name.to_uppercase())),
+            TextLayout::new_with_justify(Justify::Center),
+            TextFont { font_size: 18.0, ..default() },
+            TextColor(RED),
+            TextBackgroundColor(PLATE),
+            Transform::default(),
+        ));
+    }
+}
+
+/// A named place answers for what falls this near to it, in tiles.
+const PLACE_REACH: i32 = 7;
+
+/// "The North Heap", in the middle of a sentence.
+fn within(name: &str) -> String {
+    name.strip_prefix("The ").map_or(name.to_string(), |rest| format!("the {rest}"))
+}
+
+/// Houses of the player's that fell, yards that changed hands, and houses that
+/// nobody builds any more are told over the small map.
+#[allow(clippy::type_complexity)]
+pub fn tell_of_losses(
+    campaign: Res<CampaignState>,
+    mut turned: MessageReader<YardTurned>,
+    mut losses: ResMut<Losses>,
+    mut sounds: MessageWriter<PlaySound>,
+    mut pings: Option<ResMut<MinimapPings>>,
+    fallen: Query<(&Building, &Position, &Owner), Added<Dead>>,
+    plans: Query<(Entity, &BuildOrder, &Owner), Without<Dead>>,
+    houses: Query<(&Building, &Position), Without<Dead>>,
+    mut planned: Local<Vec<(Entity, BuildingKind, GridPos)>>,
+) {
+    if campaign.phase != CampaignPhase::InMission {
+        losses.0.clear();
+        planned.clear();
+        turned.clear();
+        return;
+    }
+    let yards = || campaign.current_mission.iter().flat_map(|m| &m.yards);
+    let gone: Vec<&YardTurned> = turned.read().collect();
+    let mut ruins: Vec<(&str, Option<String>, WorldPos)> = Vec::new();
+    for yard in &gone {
+        let told = if yard.lost { format!("{} is lost!", yard.name) } else { format!("{} is ours again", yard.name) };
+        let at = WorldPos::from_grid(yard.at);
+        losses.0.push(Loss { told, at, good: !yard.lost });
+        sounds.write(PlaySound::new(if yard.lost { Sound::Warning } else { Sound::Objective }));
+        if let Some(pings) = pings.as_mut().filter(|_| yard.lost) {
+            pings.add(at, ALARM);
+        }
+    }
+    for (house, pos, owner) in fallen.iter() {
+        let at = pos.world.to_grid();
+        let here = |y: &&Yard| (y.at.x - at.x).abs() <= y.radius && (y.at.y - at.y).abs() <= y.radius;
+        let yard = yards().find(here);
+        // That the whole yard is lost says it already.
+        if owner.player_id != LOCAL_PLAYER || yard.is_some_and(|y| gone.iter().any(|g| g.lost && g.name == y.name)) {
+            continue;
+        }
+        let named = campaign.current_mission.iter().flat_map(|m| &m.places);
+        let far = |p: &GridPos| (p.x - at.x).abs().max((p.y - at.y).abs());
+        let place = yard.map(|y| y.name.clone()).or_else(|| {
+            named.filter(|p| far(&p.at) <= PLACE_REACH).min_by_key(|p| far(&p.at)).map(|p| p.name.clone())
+        });
+        ruins.push((house.kind.display_name(), place, pos.world));
+    }
+    // A yard that blows up is one thing and not five.
+    while let Some((house, place, at)) = ruins.pop() {
+        let others = ruins.len();
+        ruins.retain(|(_, p, _)| *p != place || place.is_none());
+        let what = match others - ruins.len() {
+            0 => house.to_string(),
+            n => format!("{} houses", n + 1),
+        };
+        let place = place.filter(|p| !p.to_lowercase().ends_with(&house.to_lowercase())).map_or(String::new(), |p| format!(" at {}", within(&p)));
+        losses.0.push(Loss { told: format!("{what} destroyed{place}"), at, good: false });
+    }
+    let now: Vec<_> = plans
+        .iter()
+        .filter(|(_, _, o)| o.player_id == LOCAL_PLAYER)
+        .map(|(e, plan, _)| (e, plan.building_kind, plan.position))
+        .collect();
+    for plan in planned.iter().filter(|plan| !now.contains(plan)) {
+        let (_, kind, at) = plan;
+        if !houses.iter().any(|(house, pos)| house.kind == *kind && pos.world.to_grid() == *at) {
+            let told = format!("Nobody builds the {} now. Its price is back", kind.display_name());
+            losses.0.push(Loss { told, at: WorldPos::from_grid(*at), good: false });
+        }
+    }
+    *planned = now;
+}
+
+/// Somebody of `MissionDefinition::charges`, and the name over them.
+#[derive(Component)]
+pub struct LookedAfter(String);
+
+#[derive(Component)]
+pub struct ChargeSign {
+    of: Entity,
+    name: bool,
+}
+
+pub fn draw_charges(
+    mut commands: Commands,
+    time: Res<Time>,
+    map: Res<MapResource>,
+    images: Res<MarkImages>,
+    campaign: Res<CampaignState>,
+    new: Query<(Entity, &WaveMember), (With<UnitType>, Without<LookedAfter>)>,
+    charges: Query<(Entity, &Position, &LookedAfter), Without<Dead>>,
+    mut signs: Query<(Entity, &ChargeSign, &mut Transform)>,
+) {
+    let wanted = || campaign.current_mission.iter().flat_map(|m| &m.charges);
+    for (unit, member) in new.iter() {
+        if let Some(charge) = wanted().find(|c| c.wave == member.wave_id) {
+            commands.entity(unit).insert(LookedAfter(charge.name.clone()));
+        }
+    }
+    let mut known = Vec::new();
+    for (entity, sign, mut transform) in signs.iter_mut() {
+        let Ok((unit, pos, _)) = charges.get(sign.of) else {
+            commands.entity(entity).despawn();
+            continue;
+        };
+        known.push(unit);
+        let at = on_ground(&map.map, pos.world);
+        if sign.name {
+            transform.translation = (at + Vec2::Y * 84.0).extend(Z);
+        } else {
+            transform.translation = at.extend(-0.4);
+            transform.scale = Vec3::splat(1.0 + 0.08 * (time.elapsed_secs() * 3.2).sin());
+        }
+    }
+    for (unit, _, LookedAfter(name)) in charges.iter().filter(|(e, ..)| !known.contains(e)) {
+        commands.spawn((
+            ChargeSign { of: unit, name: false },
+            Sprite {
+                image: images.ring.clone(),
+                color: GOLD,
+                custom_size: Some(Vec2::new(92.0, 46.0)),
+                ..default()
+            },
+            Transform::default(),
+        ));
+        commands.spawn((
+            ChargeSign { of: unit, name: true },
+            Text2d::new(format!(" {} ", name.to_uppercase())),
+            TextFont { font_size: 16.0, ..default() },
+            TextColor(GOLD),
+            TextBackgroundColor(PLATE),
+            Transform::default(),
+        ));
+    }
+}
+
+/// The view goes where the goal wants a house as soon as one is about to be
+/// placed, so that "click the arrow" is a click on the spot.
+pub fn look_at_the_site(
+    mode: Res<InputMode>,
+    goal: Res<GoalLine>,
+    map: Res<MapResource>,
+    mut look: ResMut<LookAt>,
+    window: Single<&Window>,
+    fit: Res<crate::ui::kit::Fit>,
+    mut camera: Single<(&mut Transform, &Projection), With<Camera2d>>,
+    mut placing: Local<bool>,
+) {
+    let now = matches!(*mode, InputMode::BuildPlacement { .. });
+    if now && !*placing && goal.site && goal.off_screen {
+        look.0 = goal.mark;
+    }
+    *placing = now;
+    if let Some(at) = look.0.take() {
+        let (ref mut camera, projection) = *camera;
+        let off = match projection {
+            Projection::Orthographic(lens) => fit.free(&window).middle * lens.scale,
+            _ => Vec2::ZERO,
+        };
+        camera.translation = (on_ground(&map.map, at) - off).extend(camera.translation.z);
     }
 }

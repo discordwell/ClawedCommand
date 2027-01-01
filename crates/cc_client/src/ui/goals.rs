@@ -18,7 +18,7 @@ use cc_core::hero::hero_data;
 use cc_core::mission::{CmpOp, GuideMark, MissionDefinition, ObjectiveCondition, TriggerCondition};
 use cc_core::mutator::is_dream_mission;
 use cc_sim::campaign::contacts::Unproven;
-use cc_sim::campaign::state::{CampaignPhase, CampaignState};
+use cc_sim::campaign::state::{CampaignPhase, CampaignState, StepEnd};
 use cc_sim::campaign::wave_spawner::WaveTracker;
 use cc_sim::campaign::yard::Base;
 use cc_sim::resources::{MapResource, PlayerResources, SimClock};
@@ -29,8 +29,9 @@ use crate::LOCAL_PLAYER;
 use crate::explore::ExploreState;
 use crate::renderer::ground::relief::on_ground;
 
-/// How long a finished step stays, ticked off.
+/// How long a finished step stays, ticked off, and how long one that was lost.
 const TICKED_SECS: f32 = 1.1;
+const LOST_SECS: f32 = 3.0;
 /// The name of the mission over the map when it begins.
 const TITLE_SECS: f32 = 3.0;
 /// Room the arrow keeps from the edges of the window, in window pixels.
@@ -101,8 +102,12 @@ pub struct GoalLine {
     hint: String,
     /// Seconds a finished step still stays.
     ticked: f32,
-    /// Which mission and step the text belongs to.
-    step: Option<(u64, usize)>,
+    /// The step that ended last, and of which mission.
+    ended: (u64, Option<usize>),
+    /// What was lost with it.
+    lost: Option<String>,
+    /// The goal asks for a house to be built at the mark.
+    pub site: bool,
     /// Where the arrow points.
     pub mark: Option<WorldPos>,
     /// Who the line speaks of stands there: the fog lifts, or the arrow would
@@ -273,7 +278,13 @@ impl Field<'_, '_> {
     fn place(&self, mark: &GuideMark) -> Option<WorldPos> {
         match mark {
             GuideMark::Pos(tile) => Some(WorldPos::from_grid(*tile)),
-            GuideMark::Wave(id) => self.nearest_foe(|w| w.is_some_and(|w| &w.wave_id == id)),
+            GuideMark::Wave(id) => {
+                let of_it = |w: Option<&WaveMember>| w.is_some_and(|w| &w.wave_id == id);
+                // It may be somebody of the player's, to look after.
+                let friend = || self.units.iter().find(|(_, o, w, _)| o.player_id == LOCAL_PLAYER && of_it(*w));
+                self.nearest_foe(of_it).or_else(|| friend().map(|(p, ..)| p.world))
+            }
+            GuideMark::House(kind) => self.base.house(*kind),
             GuideMark::Nowhere => None,
         }
     }
@@ -326,10 +337,16 @@ impl Field<'_, '_> {
                 if cs.iter().all(|c| matches!(c, TriggerCondition::WaveEliminated(_))) =>
             {
                 let waves = cs.iter().filter_map(|c| match c {
-                    TriggerCondition::WaveEliminated(id) => self.waves.waves.get(id),
+                    TriggerCondition::WaveEliminated(id) => Some(id),
                     _ => None,
                 });
-                let left: u32 = waves.map(|(_, alive)| *alive).sum();
+                // Those who are still to come as well: "5 left" must not become 13.
+                let coming = |id: &String| {
+                    let waves = campaign.current_mission.iter().flat_map(|m| &m.enemy_waves);
+                    waves.filter(|w| w.wave_id == *id).map(|w| w.units.len() as u32).sum::<u32>()
+                };
+                let left: u32 =
+                    waves.map(|id| self.waves.waves.get(id).map_or_else(|| coming(id), |w| w.1)).sum();
                 (left > 0).then(|| format!("{left} left"))
             }
             TriggerCondition::All(cs) => cs.iter().find_map(|c| self.count(c, campaign)),
@@ -455,15 +472,28 @@ pub fn update_goals(
     }
 
     goal.ticked -= time.delta_secs();
-    let now = (campaign.mission_generation, campaign.guide_step);
-    if goal.step.is_some_and(|before| before.0 == now.0 && before.1 < now.1) {
-        goal.ticked = TICKED_SECS;
+    let now = (campaign.mission_generation, campaign.guide_end.as_ref().map(|(step, _)| *step));
+    if goal.ended != now {
+        let new_mission = goal.ended.0 != now.0;
+        goal.ended = now;
+        goal.lost = None;
+        goal.ticked = match campaign.guide_end.as_ref().map(|(_, how)| how) {
+            _ if new_mission => 0.0,
+            Some(StepEnd::Done) => TICKED_SECS,
+            Some(StepEnd::Lost(what)) => {
+                goal.lost = Some(what.clone());
+                LOST_SECS
+            }
+            // Something came between: what to do about that stands there at once.
+            _ => 0.0,
+        };
     }
-    goal.step = Some(now);
 
     let step = mission
         .and_then(|m| m.guide.get(campaign.guide_step))
-        .filter(|_| campaign.guide_shown);
+        .filter(|_| campaign.guide_shown)
+        .map(|s| s.as_shown(campaign.guide_hint));
+    let step = step.as_ref();
     let fallen = field.fallen.iter().next();
     let mut count = None;
     let (text, hint, mark) = if let Some(step) = free.filter(|_| mission.is_none()) {
@@ -471,15 +501,14 @@ pub fn update_goals(
     } else if campaign.won_at.is_some() {
         ("Mission complete".to_string(), String::new(), None)
     } else if goal.ticked > 0.0 {
-        (goal.text.clone(), String::new(), None)
+        (goal.lost.clone().unwrap_or(goal.text.clone()), String::new(), None)
     } else if let Some((hero, at)) = fallen {
         let name = hero_data(hero.hero_id).name;
         (format!("{name} is down"), format!("Stand by {name}, and no enemy near"), Some(at.world))
     } else if let Some(step) = step {
         count = field.count(&step.done, &campaign);
         let mark = step.marks().iter().find_map(|m| field.place(m));
-        let other = campaign.guide_hint.and_then(|i| step.hints.get(i));
-        (step.text.clone(), other.map_or(&step.hint, |h| &h.hint).clone(), mark)
+        (step.text.clone(), step.hint.clone(), mark)
     } else if let Some(mission) = mission.filter(|m| m.guide.is_empty()) {
         let (text, mark) = open_objective(mission, &campaign, &field).unwrap_or_default();
         (text, String::new(), mark)
@@ -490,6 +519,11 @@ pub fn update_goals(
     let scene = scene.0;
     kit::show(&mut vis, !text.is_empty() && !scene);
     goal.mark = mark.filter(|_| !scene);
+    goal.site = step.is_some_and(|s| {
+        let mut asks = false;
+        s.done.visit(&mut |c| asks |= matches!(c, TriggerCondition::Built { .. }));
+        asks
+    });
     // Where some of them are made up, not knowing is the point.
     let speaks_of = step.and_then(|s| s.mark()).is_some_and(|m| matches!(m, GuideMark::Wave(_)));
     goal.lit = goal.mark.filter(|_| speaks_of && unproven.is_empty());
@@ -498,17 +532,20 @@ pub fn update_goals(
         goal.hint = hint.clone();
     }
 
-    let done = mission.is_some() && (campaign.won_at.is_some() || goal.ticked > 0.0);
-    border.set_all(if done { kit::ACCENT } else if fallen.is_some() { kit::RED } else { kit::GOLD });
+    let lost = goal.ticked > 0.0 && goal.lost.is_some();
+    let done = mission.is_some() && !lost && (campaign.won_at.is_some() || goal.ticked > 0.0);
+    border.set_all(if lost { kit::RED } else if done { kit::ACCENT } else if fallen.is_some() { kit::RED } else { kit::GOLD });
     if let Ok((mut line, mut color)) = text_q.single_mut() {
-        let full = match (done && goal.ticked > 0.0, count) {
+        // "Done: Mission complete" says it twice.
+        let ticked = done && goal.ticked > 0.0 && campaign.won_at.is_none();
+        let full = match (ticked, count) {
             (true, _) => format!("Done: {text}"),
             (false, Some(count)) => format!("{text}  {count}"),
             (false, None) => text,
         };
         let full = if fit.fingers { kit::finger_words(&full) } else { full };
         kit::put(&mut line, &full);
-        color.0 = if done { kit::ACCENT } else { kit::INK };
+        color.0 = if lost { kit::RED } else if done { kit::ACCENT } else { kit::INK };
     }
     if let Ok(mut line) = hint_q.single_mut() {
         kit::put(&mut line, &if fit.fingers { kit::finger_words(&hint) } else { hint.clone() });

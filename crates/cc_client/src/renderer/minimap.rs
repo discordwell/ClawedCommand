@@ -17,6 +17,7 @@ use cc_core::coords::{
 use cc_core::map::GameMap;
 use cc_core::terrain::{FLAG_LAVA, FLAG_TOXIC, FLAG_WATER_CONVERTED, TerrainType};
 use cc_sim::campaign::contacts::{Proven, Unproven};
+use cc_sim::campaign::state::CampaignState;
 use cc_sim::resources::{CommandQueue, MapResource};
 
 use super::fog::FogOfWar;
@@ -51,7 +52,7 @@ const MINE: [u8; 3] = [98, 196, 255];
 const THEIRS: [u8; 3] = [255, 92, 80];
 const BYSTANDER: [u8; 3] = [220, 214, 190];
 const DEPOSIT: [u8; 3] = [240, 208, 96];
-const ALARM: [u8; 3] = [255, 70, 60];
+pub const ALARM: [u8; 3] = [255, 70, 60];
 const VOICE: [u8; 3] = [255, 217, 77];
 const OUTLINE: [u8; 3] = [16, 20, 28];
 
@@ -340,6 +341,17 @@ impl Canvas<'_> {
         });
     }
 
+    fn cross(&mut self, middle: Vec2, radius: f32, colour: [u8; 3]) {
+        self.paint(middle, radius + 1.5, |o| {
+            let off = (o.x.abs() - o.y.abs()).abs();
+            match o.abs().max_element() <= radius + 1.5 {
+                true if off <= 2.0 => Some(colour),
+                true if off <= 3.6 => Some(OUTLINE),
+                _ => None,
+            }
+        });
+    }
+
     fn ring(&mut self, middle: Vec2, radius: f32, colour: [u8; 3]) {
         self.paint(middle, radius + 1.5, |o| ((o.length() - radius).abs() <= 1.5).then_some(colour));
     }
@@ -391,6 +403,7 @@ pub fn update_minimap(
     >,
     buildings: Query<(&Position, &Owner), (With<Building>, Without<Dead>)>,
     deposits: Query<&Position, With<ResourceDeposit>>,
+    campaign: Option<Res<CampaignState>>,
     node: Query<&Visibility, With<MinimapNode>>,
 ) {
     let (Some(mut minimap), Some(mut pings)) = (minimap, pings) else {
@@ -440,6 +453,9 @@ pub fn update_minimap(
                 canvas.ring(to_minimap(minimap.map, at.world), 3.5, THEIRS);
             }
         }
+    }
+    for yard in crate::yard_view::lost_yards(campaign.as_deref()) {
+        canvas.cross(to_minimap(minimap.map, WorldPos::from_grid(yard.at)), 7.0, ALARM);
     }
     for ping in &pings.0 {
         // Three rings that close in on the place.

@@ -184,6 +184,12 @@
     builds: [TetanusTower, ChopShop, TrashPile, ScrapHeap],
     salvage: 40,
     sturdy: 250,
+    yards: [
+        (id: "north", name: "The North Heap", at: (x: 17, y: 13), radius: 7),
+        (id: "east", name: "The East Graveyard", at: (x: 48, y: 20), radius: 8),
+        (id: "pit", name: "The South Pit", at: (x: 28, y: 38), radius: 9),
+    ],
+    charges: [(wave: "zip", name: "Zip")],
     guide: [
         (
             text: "Send the Scroungers for scrap",
@@ -195,68 +201,173 @@
         (
             text: "A tower for the North Heap",
             hint: "Press B, then R, then click the arrow",
-            done: Any([Built(kind: TetanusTower, near: Some((x: 13, y: 13)), radius: 7, at_least: 1, begun: true), TriggerFired("raid_1")]),
+            hints: [
+                (when: Not(Has(kinds: [Scrounger], at_least: 1)), hint: "No Scrounger left. Click the Dumpster, press Q", mark: Some(House(TheDumpster))),
+                (when: Built(kind: TetanusTower, near: Some((x: 13, y: 13)), radius: 7, at_least: 1, begun: true), hint: "It rises. Meanwhile: more scrap, more hands", mark: Some(Nowhere)),
+            ],
+            done: Built(kind: TetanusTower, near: Some((x: 13, y: 13)), radius: 7, at_least: 1),
+            over: Some(TriggerFired("raid_1")),
         ),
         (
             text: "More hands, more scrap",
             hint: "Click the Dumpster, press Q",
-            done: Any([Has(kinds: [Scrounger], at_least: 7), TriggerFired("raid_1")]),
-            mark: Some(Pos((x: 31, y: 24))),
+            done: Has(kinds: [Scrounger], at_least: 7),
+            over: Some(TriggerFired("raid_1")),
+            mark: Some(House(TheDumpster)),
         ),
         (
             text: "Hold the North Heap",
             hint: "Press V for all fighters, right-click the arrow",
             when: TriggerFired("raid_1"),
             done: WaveEliminated("raid_1"),
+            lost: Some((when: FlagSet("lost.north"), text: "The North Heap is lost")),
+        ),
+        (
+            text: "Drive them off the North Heap",
+            hint: "Press V for all fighters, right-click the arrow",
+            done: WaveEliminated("raid_1"),
+        ),
+        (
+            text: "Win the North Heap back",
+            hint: "Press B, then R, then click the arrow",
+            hints: [
+                (when: Not(Has(kinds: [Scrounger], at_least: 1)), hint: "No Scrounger left. Click the Dumpster, press Q", mark: Some(House(TheDumpster))),
+                (when: Built(kind: TetanusTower, near: Some((x: 16, y: 13)), radius: 8, at_least: 1, begun: true), hint: "It rises. Meanwhile: more scrap, more hands", mark: Some(Nowhere)),
+            ],
+            done: Built(kind: TetanusTower, near: Some((x: 16, y: 13)), radius: 8, at_least: 1),
+            over: Some(Any([TriggerFired("raid_2"), Not(FlagSet("lost.north"))])),
+        ),
+        (
+            text: "More hands, more scrap",
+            hint: "Click the Dumpster, press Q",
+            done: Has(kinds: [Scrounger], at_least: 6),
+            over: Some(TriggerFired("raid_2")),
+            mark: Some(House(TheDumpster)),
         ),
         (
             text: "Build a Chop Shop",
             hint: "Press B, then T, then click the arrow",
-            done: Any([Built(kind: ChopShop, at_least: 1, begun: true), TriggerFired("raid_2")]),
+            hints: [
+                (when: Not(Has(kinds: [Scrounger], at_least: 1)), hint: "No Scrounger left. Click the Dumpster, press Q", mark: Some(House(TheDumpster))),
+                (when: Built(kind: ChopShop, at_least: 1, begun: true), hint: "It rises. Meanwhile: more scrap, more hands", mark: Some(Nowhere)),
+            ],
+            done: Built(kind: ChopShop, at_least: 1),
+            over: Some(TriggerFired("raid_2")),
             mark: Some(Pos((x: 35, y: 21))),
         ),
         (
             text: "A tower for the East Graveyard",
             hint: "Press B, then R, then click the arrow",
-            done: Any([Built(kind: TetanusTower, near: Some((x: 51, y: 20)), radius: 8, at_least: 1, begun: true), TriggerFired("raid_2")]),
+            hints: [
+                (when: Not(Has(kinds: [Scrounger], at_least: 1)), hint: "No Scrounger left. Click the Dumpster, press Q", mark: Some(House(TheDumpster))),
+                (when: Built(kind: TetanusTower, near: Some((x: 51, y: 20)), radius: 8, at_least: 1, begun: true), hint: "It rises. Meanwhile: more scrap, more hands", mark: Some(Nowhere)),
+            ],
+            done: Built(kind: TetanusTower, near: Some((x: 51, y: 20)), radius: 8, at_least: 1),
+            over: Some(TriggerFired("raid_2")),
         ),
         (
             text: "Raise a crew",
             hint: "Click the Chop Shop, press Q or R",
-            done: Any([Has(kinds: [Bandit, Wrecker, HeapTitan, GreaseMonkey], at_least: 7), TriggerFired("raid_2")]),
-            mark: Some(Pos((x: 35, y: 21))),
+            hints: [
+                (when: Not(Built(kind: ChopShop, at_least: 1)), hint: "No Chop Shop. Press B, then T, click the arrow", mark: Some(Pos((x: 35, y: 21)))),
+            ],
+            done: Has(kinds: [Bandit, Wrecker, HeapTitan, GreaseMonkey], at_least: 7),
+            over: Some(TriggerFired("raid_2")),
+            mark: Some(House(ChopShop)),
         ),
         (
             text: "Hold the East Graveyard",
             hint: "Press V for all fighters, right-click the arrow",
             when: TriggerFired("raid_2"),
             done: WaveEliminated("raid_2"),
+            lost: Some((when: FlagSet("lost.east"), text: "The East Graveyard is lost")),
+        ),
+        (
+            text: "Drive them out of the Graveyard",
+            hint: "Press V for all fighters, right-click the arrow",
+            done: WaveEliminated("raid_2"),
+        ),
+        (
+            text: "Win the Graveyard back",
+            hint: "Press B, then R, then click the arrow",
+            hints: [
+                (when: Not(Has(kinds: [Scrounger], at_least: 1)), hint: "No Scrounger left. Click the Dumpster, press Q", mark: Some(House(TheDumpster))),
+                (when: Built(kind: TetanusTower, near: Some((x: 49, y: 20)), radius: 8, at_least: 1, begun: true), hint: "It rises. Meanwhile: more scrap, more hands", mark: Some(Nowhere)),
+            ],
+            done: Built(kind: TetanusTower, near: Some((x: 49, y: 20)), radius: 8, at_least: 1),
+            over: Some(Any([TriggerFired("night"), Not(FlagSet("lost.east"))])),
+        ),
+        (
+            text: "Win the North Heap back",
+            hint: "Press B, then R, then click the arrow",
+            hints: [
+                (when: Not(Has(kinds: [Scrounger], at_least: 1)), hint: "No Scrounger left. Click the Dumpster, press Q", mark: Some(House(TheDumpster))),
+                (when: Built(kind: TetanusTower, near: Some((x: 16, y: 13)), radius: 8, at_least: 1, begun: true), hint: "It rises. Meanwhile: more scrap, more hands", mark: Some(Nowhere)),
+            ],
+            done: Built(kind: TetanusTower, near: Some((x: 16, y: 13)), radius: 8, at_least: 1),
+            over: Some(Any([TriggerFired("night"), Not(FlagSet("lost.north"))])),
+        ),
+        (
+            text: "Build a Chop Shop",
+            hint: "Press B, then T, then click the arrow",
+            hints: [
+                (when: Not(Has(kinds: [Scrounger], at_least: 1)), hint: "No Scrounger left. Click the Dumpster, press Q", mark: Some(House(TheDumpster))),
+                (when: Built(kind: ChopShop, at_least: 1, begun: true), hint: "It rises. Meanwhile: more scrap, more hands", mark: Some(Nowhere)),
+            ],
+            done: Built(kind: ChopShop, at_least: 1),
+            over: Some(TriggerFired("night")),
+            mark: Some(Pos((x: 35, y: 21))),
         ),
         (
             text: "Two towers for the South Pit",
             hint: "Press B, then R, then click the arrow",
-            done: Any([Built(kind: TetanusTower, near: Some((x: 23, y: 36)), radius: 9, at_least: 2, begun: true), TriggerFired("night")]),
+            hints: [
+                (when: Not(Has(kinds: [Scrounger], at_least: 1)), hint: "No Scrounger left. Click the Dumpster, press Q", mark: Some(House(TheDumpster))),
+                (when: Built(kind: TetanusTower, near: Some((x: 23, y: 36)), radius: 9, at_least: 2, begun: true), hint: "They rise. Meanwhile: more scrap, more hands", mark: Some(Nowhere)),
+            ],
+            done: Built(kind: TetanusTower, near: Some((x: 23, y: 36)), radius: 9, at_least: 2),
+            over: Some(TriggerFired("night")),
         ),
         (
-            text: "Another tower for the North Heap",
+            text: "Two towers for the North Heap",
             hint: "Press B, then R, then click the arrow",
-            done: Any([Built(kind: TetanusTower, near: Some((x: 13, y: 14)), radius: 7, at_least: 2, begun: true), TriggerFired("night")]),
+            hints: [
+                (when: Not(Has(kinds: [Scrounger], at_least: 1)), hint: "No Scrounger left. Click the Dumpster, press Q", mark: Some(House(TheDumpster))),
+                (when: Built(kind: TetanusTower, near: Some((x: 13, y: 14)), radius: 8, at_least: 2, begun: true), hint: "They rise. Meanwhile: more scrap, more hands", mark: Some(Nowhere)),
+            ],
+            done: Built(kind: TetanusTower, near: Some((x: 13, y: 14)), radius: 8, at_least: 2),
+            over: Some(TriggerFired("night")),
         ),
         (
-            text: "Another for the East Graveyard",
+            text: "Two for the East Graveyard",
             hint: "Press B, then R, then click the arrow",
-            done: Any([Built(kind: TetanusTower, near: Some((x: 51, y: 21)), radius: 8, at_least: 2, begun: true), TriggerFired("night")]),
+            hints: [
+                (when: Not(Has(kinds: [Scrounger], at_least: 1)), hint: "No Scrounger left. Click the Dumpster, press Q", mark: Some(House(TheDumpster))),
+                (when: Built(kind: TetanusTower, near: Some((x: 51, y: 21)), radius: 8, at_least: 2, begun: true), hint: "They rise. Meanwhile: more scrap, more hands", mark: Some(Nowhere)),
+            ],
+            done: Built(kind: TetanusTower, near: Some((x: 51, y: 21)), radius: 8, at_least: 2),
+            over: Some(TriggerFired("night")),
         ),
         (
             text: "A bigger crew",
             hint: "Click the Chop Shop, press Q, W, E or R",
-            done: Any([Has(kinds: [Bandit, Wrecker, HeapTitan, GreaseMonkey], at_least: 12), TriggerFired("night")]),
-            mark: Some(Pos((x: 35, y: 21))),
+            hints: [
+                (when: Not(Built(kind: ChopShop, at_least: 1)), hint: "No Chop Shop. Press B, then T, click the arrow", mark: Some(Pos((x: 35, y: 21)))),
+            ],
+            done: Has(kinds: [Bandit, Wrecker, HeapTitan, GreaseMonkey], at_least: 12),
+            over: Some(TriggerFired("night")),
+            mark: Some(House(ChopShop)),
         ),
         (
             text: "Hold all three yards till dark",
             hint: "Towers hold for a while. Go where they fall",
             when: TriggerFired("night"),
+            done: All([WaveEliminated("night_north"), WaveEliminated("night_east"), WaveEliminated("night_south")]),
+            lost: Some((when: Not(Counter(name: "yards.held", op: Ge, value: 3)), text: "A yard is lost")),
+        ),
+        (
+            text: "Hold what you have till dark",
+            hint: "Towers hold for a while. Go where they fall",
             done: All([WaveEliminated("night_north"), WaveEliminated("night_east"), WaveEliminated("night_south")]),
         ),
     ],
@@ -357,8 +468,8 @@
         ),
     ],
     objectives: [
-        (id: "hold_the_yards", description: "Fortify the three yards and hold them till dark", primary: true, condition: Manual),
-        (id: "all_three", description: "Lose none of the three", primary: false, condition: Manual),
+        (id: "hold_the_yards", description: "Hold out till dark", primary: true, condition: Manual),
+        (id: "all_three", description: "All three yards stand at the end", primary: false, condition: Manual),
         (id: "kelpie_survives", description: "Kelpie must survive", primary: true, condition: HeroDied(Kelpie)),
     ],
     triggers: [
@@ -394,10 +505,10 @@
             ],
             once: true,
         ),
-        // They come when the tower stands, and at the latest after a minute and a half.
+        // They come when the tower stands and there are hands enough, or half a minute after the tower.
         (
             id: "raid_1",
-            condition: Any([All([AfterTrigger(id: "first_tower", ticks: 30), AfterTrigger(id: "opening", ticks: 350)]), AfterTrigger(id: "opening", ticks: 900)]),
+            condition: Any([All([AfterTrigger(id: "first_tower", ticks: 60), Has(kinds: [Scrounger], at_least: 7)]), AfterTrigger(id: "first_tower", ticks: 300), AfterTrigger(id: "opening", ticks: 1000)]),
             actions: [
                 SpawnWave("raid_1"),
                 ShowDialogue([13]),
@@ -431,8 +542,8 @@
         (
             id: "raid_2",
             condition: Any([
-                All([AfterTrigger(id: "raid_1_beaten", ticks: 300), Built(kind: TetanusTower, near: Some((x: 51, y: 20)), radius: 8, at_least: 1), Has(kinds: [Bandit, Wrecker, HeapTitan, GreaseMonkey], at_least: 6)]),
-                AfterTrigger(id: "raid_1_beaten", ticks: 900),
+                All([AfterTrigger(id: "raid_1_beaten", ticks: 300), Built(kind: TetanusTower, near: Some((x: 51, y: 20)), radius: 8, at_least: 1), Has(kinds: [Bandit, Wrecker, HeapTitan, GreaseMonkey], at_least: 7)]),
+                AfterTrigger(id: "raid_1_beaten", ticks: 1500),
             ]),
             actions: [
                 SpawnWave("raid_2"),
@@ -492,6 +603,30 @@
             once: true,
         ),
         (
+            id: "lost_north",
+            condition: FlagSet("lost.north"),
+            actions: [
+                ShowDialogue([39]),
+            ],
+            once: true,
+        ),
+        (
+            id: "lost_east",
+            condition: FlagSet("lost.east"),
+            actions: [
+                ShowDialogue([40]),
+            ],
+            once: true,
+        ),
+        (
+            id: "lost_pit",
+            condition: FlagSet("lost.pit"),
+            actions: [
+                ShowDialogue([41]),
+            ],
+            once: true,
+        ),
+        (
             id: "lost_the_dumpster",
             condition: Not(BuildingAt((x: 31, y: 24))),
             actions: [
@@ -504,12 +639,17 @@
             condition: All([WaveEliminated("night_north"), WaveEliminated("night_east"), WaveEliminated("night_south")]),
             actions: [
                 If(
-                    when: All([BuildingAt((x: 17, y: 13)), BuildingAt((x: 47, y: 20)), BuildingAt((x: 27, y: 38))]),
-                    then: [CompleteObjective("all_three")],
+                    when: Counter(name: "yards.held", op: Ge, value: 3),
+                    then: [CompleteObjective("all_three"), ClearPersistentFlag("yards.broken")],
+                    otherwise: [SetPersistentFlag("yards.broken")],
                 ),
                 RememberBase("yards"),
                 CompleteObjective("hold_the_yards"),
-                Scene([30, 31, 32, 33, 34, 35, 36]),
+                If(
+                    when: Counter(name: "yards.held", op: Ge, value: 3),
+                    then: [Scene([30, 31, 32, 33, 34, 35, 36])],
+                    otherwise: [Scene([38, 31, 32, 33, 34, 35, 36])],
+                ),
             ],
             once: true,
         ),
@@ -540,7 +680,7 @@
         (speaker: "King Ringtail", text: "North Heap gets towers. That's where the Seekers will come.", voice_style: Normal),
         (speaker: "King Ringtail", text: "A car engine on a swivel. It's ugly. It works.", voice_style: Normal),
         // 13: raid 1
-        (speaker: "Llhama", text: "Four Seekers from the west! They asked if we were ready! I said almost!", voice_style: AiVoice),
+        (speaker: "Llhama", text: "Four Seekers from the west! Badgers! They asked if we were ready! I said almost!", voice_style: AiVoice),
         (speaker: "King Ringtail", text: "Probes. They're mapping our defenses before committing. And now they're scrap.", voice_style: Normal),
         (speaker: "Jinx", text: "Your people stripped that one before it hit the ground. They're like ants. Very creative, very fast ants who smell bad.", voice_style: Normal),
         (speaker: "King Ringtail", text: "We prefer 'resourceful.'", voice_style: Normal),
@@ -571,9 +711,19 @@
         (speaker: "Kelpie", text: "We need to build faster.", voice_style: Normal),
         // 37: for who tries again
         (speaker: "Jinx", text: "I found some of your people hiding in a van. You're welcome.", voice_style: Normal),
+        // what is lost is said
+        (speaker: "King Ringtail", text: "Built from garbage, held out of spite. What they broke, we build again tonight.", voice_style: Normal),
+        (speaker: "King Ringtail", text: "They flattened the North Heap! Put anything up there, and it's ours again.", voice_style: Normal),
+        (speaker: "King Ringtail", text: "There goes the Graveyard. Build on it, and it's ours again.", voice_style: Normal),
+        (speaker: "Zip", text: "My pit! There is no pit! I mean, the pit is there, but nothing in it is!", voice_style: Shout),
     ],
     briefing_text: "King Ringtail has three scrapyards: North Heap, East Graveyard, South Pit. Everybody wants them. Zip needs time down in the pit. Turn the wrecks into towers before the raids come.",
-    debrief_text: "The yards hold. What you built stays where you built it, and tomorrow somebody leans on it. In the west the horizon is darker than it should be.",
+    debrief_text: "All three yards hold. What you built stays where you built it, and tomorrow somebody leans on it. In the west the horizon is darker than it should be.",
+    debrief_variants: [
+        (when: Counter(name: "yards.held", op: Eq, value: 2), text: "Two of the three yards hold. What you built stays where you built it, and tomorrow somebody leans on it. In the west the horizon is darker than it should be."),
+        (when: Counter(name: "yards.held", op: Eq, value: 1), text: "One yard of three still stands, and the Dumpster. What you built stays where you built it, and tomorrow somebody leans on it. In the west the horizon is darker than it should be."),
+        (when: Counter(name: "yards.held", op: Eq, value: 0), text: "The yards are flat. The Dumpster stands, and so do you. In the west the horizon is darker than it should be."),
+    ],
     failure_text: "Scroungers first, then a tower where the next raid comes. Fight beside your towers: they shoot faster than anybody.",
     next_mission: Fixed("act4_m15_iron_tide"),
 )
