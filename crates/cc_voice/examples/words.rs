@@ -13,12 +13,12 @@ use bevy::prelude::*;
 
 use cc_core::commands::GameCommand;
 use cc_core::components::{
-    AbilitySlots, Building, BuildingKind, Dead, Health, Owner, Position, Producer, ProductionQueue,
+    AbilitySlots, Building, BuildingKind, Dead, Health, Look, Owner, Position, Producer, ProductionQueue,
     ResourceDeposit, ResourceType, UnitKind, UnitType,
 };
 use cc_core::coords::{GridPos, WorldPos};
 use cc_core::map::GameMap;
-use cc_core::mission::{MissionDefinition, MissionMap, UnitSpawn, WaveTrigger};
+use cc_core::mission::{EnemyWave, MissionDefinition, MissionMap, UnitSpawn, WaveTrigger};
 use cc_core::unit_stats::base_stats;
 use cc_sim::campaign::mutator_state::ControlRestrictions;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
@@ -206,6 +206,8 @@ fn field_of(name: &str) -> Field {
         return skirmish(kin.trim());
     }
     let (name, quiet) = name.strip_suffix(" at the start").map_or((name, false), |n| (n, true));
+    // "prologue, step 5": the fifth thing its guide asks for is next.
+    let (name, step) = name.split_once(", step ").map_or((name, 1), |(n, s)| (n, s.parse().expect("a number")));
     let path = format!("{ROOT}/assets/campaign/{name}.ron");
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
     let mission: MissionDefinition = ron::from_str(&text).unwrap_or_else(|e| panic!("{path}: {e}"));
@@ -227,30 +229,44 @@ fn field_of(name: &str) -> Field {
             mission_critical: hero.mission_critical,
         });
     }
-    for unit in &mission.player_setup.units {
-        spawn(&mut world, unit.kind, unit.position, unit.player_id);
+    let dress = |world: &mut World, unit: Entity, look: Option<Look>| {
+        if let Some(look) = look {
+            world.entity_mut(unit).insert(look);
+        }
+    };
+    // Friends who come later are here already.
+    let waves = || mission.enemy_waves.iter();
+    let mine = |u: &&UnitSpawn| u.player_id == 0;
+    for unit in mission.player_setup.units.iter().chain(waves().flat_map(|w| &w.units).filter(mine)) {
+        let entity = spawn(&mut world, unit.kind, unit.position, unit.player_id);
+        dress(&mut world, entity, unit.look);
     }
-    let first: Vec<&UnitSpawn> = mission
-        .enemy_waves
-        .iter()
-        .filter(|w| matches!(w.trigger, WaveTrigger::Immediate))
-        .flat_map(|w| &w.units)
-        .collect();
+    for house in &mission.player_setup.buildings {
+        self::house(&mut world, house.kind, house.position, house.player_id);
+    }
+    let theirs = |w: &&EnemyWave| w.units.iter().any(|u| u.player_id != 0);
+    let first = waves()
+        .filter(theirs)
+        .find(|w| matches!(w.trigger, WaveTrigger::Immediate))
+        .or_else(|| waves().find(theirs));
     let us = center(mission.player_setup.units.iter().map(|u| u.position).chain(
         mission.player_setup.heroes.iter().map(|h| h.position),
     ))
     .expect("somebody plays");
-    for (i, unit) in first.iter().enumerate() {
-        // Half of the first enemies have come to six tiles from us.
-        let near = !quiet && i % 2 == 0;
-        let at = if near {
-            let far = dist(unit.position, us).max(1.0);
-            let step = |a: i32, b: i32| b + ((a - b) as f32 * 7.0 / far) as i32;
-            GridPos::new(step(unit.position.x, us.x), step(unit.position.y, us.y) + i as i32 / 2)
-        } else {
-            unit.position
-        };
-        spawn(&mut world, unit.kind, at, unit.player_id);
+    for wave in first {
+        for (i, unit) in wave.units.iter().enumerate() {
+            // Half of them have come to seven tiles from us.
+            let near = !quiet && i % 2 == 0;
+            let at = if near {
+                let far = dist(unit.position, us).max(1.0);
+                let step = |a: i32, b: i32| b + ((a - b) as f32 * 7.0 / far) as i32;
+                GridPos::new(step(unit.position.x, us.x), step(unit.position.y, us.y) + i as i32 / 2)
+            } else {
+                unit.position
+            };
+            let entity = spawn(&mut world, unit.kind, at, unit.player_id);
+            dress(&mut world, entity, unit.look.or(wave.look));
+        }
     }
     // One of ours has been hurt.
     if !quiet {
@@ -262,6 +278,7 @@ fn field_of(name: &str) -> Field {
     let mut campaign = CampaignState::default();
     campaign.load_mission(mission);
     campaign.phase = CampaignPhase::InMission;
+    campaign.guide_step = step - 1;
     world.insert_resource(campaign);
     look(&mut world, us)
 }
