@@ -14,6 +14,7 @@ pub mod notifications;
 pub mod pause_menu;
 pub mod portraits;
 pub mod resource_bar;
+pub mod under_attack;
 pub mod unit_panel;
 pub mod voices;
 pub mod world_map;
@@ -67,7 +68,7 @@ impl Plugin for UiPlugin {
                     notifications::spawn_notifications,
                     dialogue::spawn_dialogue,
                     goals::spawn_goals,
-                    everybody::spawn_everybody,
+                    (everybody::spawn_everybody, under_attack::spawn_notice),
                     briefing::spawn_briefing,
                     campaign_menu::spawn_campaign_menu,
                     debrief::spawn_debrief,
@@ -180,6 +181,7 @@ pub fn add_hud_input_systems(app: &mut App) {
             unit_panel::click_unit_panel.after(crate::input::orders::update_order_card),
             dialogue::update_dialogue,
             everybody::pick_everybody.run_if(any_with_component::<everybody::EverybodyButton>),
+            under_attack::tell_of_attacks.run_if(any_with_component::<under_attack::Notice>),
         )
             .in_set(pause_menu::GameHotkeys),
     );
