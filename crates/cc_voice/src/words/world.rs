@@ -438,7 +438,9 @@ pub fn mouse_overrules(queue: Res<CommandQueue>, mut le_chat: ResMut<LeChat>) {
 fn named_in(goal: &str, on_the_ground: bool) -> Option<String> {
     let goal = goal.trim_end_matches(['!', '.']).to_lowercase();
     let way = goal.rsplit_once(" to the ").or_else(|| goal.rsplit_once(" into the "));
-    let (_, name) = way.or_else(|| goal.rsplit_once(" the ").filter(|_| on_the_ground))?;
+    // "Look at the red marks" too, but not "Kill the big one": that is somebody.
+    let own = |(_, name): &(&str, &str)| on_the_ground || !name.split(' ').next_back().is_some_and(super::read::known);
+    let (_, name) = way.or_else(|| goal.rsplit_once(" the ").filter(own))?;
     let plain = name.chars().all(|c| c.is_alphabetic() || c == ' ' || c == '-');
     (plain && name.split(' ').count() <= 3).then(|| name.to_string())
 }
