@@ -576,12 +576,13 @@ fn a_card_can_carry_a_picture_and_validation_checks_it_exists() {
             text: String::new(),
             seconds: 3.0,
             image: Some("sprites/city/cards/fragment_sun.png".into()),
+            low: false,
         }]
     );
     rt.tick(3.1, &mut c);
     assert_eq!(
         rt.take_outputs(),
-        vec![ExploreOutput::Card { text: "FRIDAY".into(), seconds: 2.0, image: None }]
+        vec![ExploreOutput::Card { text: "FRIDAY".into(), seconds: 2.0, image: None, low: false }]
     );
 
     let mut mission = tiny_mission((0, 1));

@@ -160,6 +160,8 @@ pub struct ShownCard {
     pub text: String,
     /// Picture behind the text.
     pub image: Option<Handle<Image>>,
+    /// The text stands at its foot.
+    pub low: bool,
     pub total: f32,
     pub left: f32,
 }
@@ -243,6 +245,7 @@ impl Plugin for ExplorePlugin {
                     npc::npc_transforms,
                     ui::choice_input.run_if(cc_sim::systems::game_is_playing),
                     ui::update_explore_ui,
+                    ui::place_card_text,
                 )
                     .chain()
                     .after(crate::ui::dialogue::update_dialogue),
@@ -527,7 +530,7 @@ fn straight_way_clear(map: &GameMap, from: WorldPos, to: GridPos) -> bool {
 /// Feed input and world facts to the runtime and collect its outputs.
 fn explore_tick(
     time: Res<Time>,
-    keys: Res<ButtonInput<KeyCode>>,
+    (keys, mouse): (Res<ButtonInput<KeyCode>>, Res<ButtonInput<MouseButton>>),
     mut state: ResMut<ExploreState>,
     mut campaign: ResMut<CampaignState>,
     mut dialogue: ResMut<DialogueState>,
@@ -542,6 +545,13 @@ fn explore_tick(
     let Some(mut runtime) = state.runtime.take() else {
         return;
     };
+    // A click passes a card that has been up for a moment.
+    let onward = mouse.just_pressed(MouseButton::Left)
+        || keys.any_just_pressed([KeyCode::Space, KeyCode::Enter]);
+    if let Some(card) = state.card.as_mut().filter(|c| onward && c.total - c.left > 0.5) {
+        card.left = card.left.min(0.4);
+        runtime.hurry(0.4);
+    }
     let hero_info = state.hero.and_then(|h| heroes.get(h).ok());
     let hero_pos = hero_info.map(|(p, _)| p.world.to_grid());
     let npc_pos: HashMap<String, GridPos> = npc_q.iter().map(|n| (n.id.clone(), n.tile())).collect();
@@ -675,10 +685,11 @@ fn explore_tick(
                     f32::INFINITY
                 };
             }
-            ExploreOutput::Card { text, seconds, image } => {
+            ExploreOutput::Card { text, seconds, image, low } => {
                 state.card = Some(ShownCard {
                     text,
                     image: image.map(|path| asset_server.load(path)),
+                    low,
                     total: seconds,
                     left: seconds,
                 });
