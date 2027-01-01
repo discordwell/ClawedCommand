@@ -8,7 +8,7 @@
 (
     hero: Kelpie,
     walk_speed: 3.8,
-    camera_zoom: 0.72,
+    camera_zoom: 0.85,
     portrait: "portrait_kelpie",
     speakers: {
         "Kelpie": "portrait_kelpie",
