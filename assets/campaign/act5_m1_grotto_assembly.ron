@@ -717,6 +717,20 @@
             ],
             once: true,
         ),
+        // Nobody has to look for the last one.
+        (
+            id: "enough",
+            condition: AfterTrigger(id: "all", ticks: 1500),
+            actions: [
+                SendWave(wave: "mice_3", to: (x: 4, y: 27), how: Leave),
+                SendWave(wave: "all_mice", to: (x: 4, y: 27), how: Leave),
+                SendWave(wave: "cats_3", to: (x: 30, y: 4), how: Leave),
+                SendWave(wave: "all_cats", to: (x: 30, y: 4), how: Leave),
+                SendWave(wave: "badgers_3", to: (x: 55, y: 27), how: Leave),
+                SendWave(wave: "all_badgers", to: (x: 55, y: 27), how: Leave),
+            ],
+            once: true,
+        ),
         (
             id: "done",
             condition: All([TriggerFired("all"), AllEnemiesDead]),

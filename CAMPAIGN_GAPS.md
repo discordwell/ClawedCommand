@@ -23,12 +23,12 @@ What stands between the story in `story/` and a campaign a player can finish. Ch
 
 ## Story written, not built
 
-- **Player choices.** No choice prompt exists. The Act 3 choice (`act3_m12`) sets `helped_rex` on a timer and both branches lead to `act3_m13`. The Threshold (`act5_m4`) sets `cloud_choice_made` on a timer. The typed fields in `PersistentCampaignState` (`act3_choice`, `patches_status`, `ending_d_eligible`, ...) are never written.
-- **Endings.** Only one epilogue exists (`act5_m5`, closest to Ending C). Endings A, B and D, the Flicker subplot and the Ponderer's memory fragment have no RON.
+- **Player choices.** `Choice` prompts exist and store `<id>.<option>` for good. The typed fields in `PersistentCampaignState` (`act3_choice`, `patches_status`, `ending_d_eligible`, ...) are still never written.
+- **Endings.** All four play (January 2027): the Threshold (`act5_m4`) stores `threshold.cloud`, `.switch`, `.break` or `.seventh`, and the epilogue (`scenes/act5_m5_epilogue.ron`) follows it. The seventh door needs `helped_rex` (act 3), `flicker.met` (act 1, mission 3) with `flicker.witness` (the Grotto), and `ponderer_memory` (the light in the Grotto).
 - **The dream base redesign** (`story/interlude_dream_base.md`). The office is hardcoded Rust (`dream.rs`: positions, the `OfficeAction` enum, one refusal line each). Needs data-driven interactables, NPCs you can talk to, time-of-day and fail-count variants, and the base NPC hints.
 - **The Strait fail, wake and hint loop.** No hook: a loss never reaches the debrief. Hint text for every trick is written in the dream base script, keyed by trick name. The hints only help once the human-facing Strait has the mechanics they name.
 - **"You Are a Cat"** (`story/special_you_are_a_cat.md`). Nothing built. Needs a Lorraine hero and art, an SF tileset, an explore mode that isn't tied to `DreamSequence`, the choice prompt, a Special Missions group on the world map, and the Kell and Pete coda on the `dream_office` map gated by a persistent flag.
-- **Who's missing from the RONs.** Flicker has no lines anywhere. Thimble first speaks in Act 5. Zip speaks only in `act4_m14`. Patches is gone after Act 2. Ironjaw has no lines after Act 2, though the scripts bring him back in Act 5.
+- **Who's missing from the RONs.** Patches has no lines in Act 5 before the epilogue.
 - **Canon payoffs** from `story/canon_bible.md` that no mission shows yet: the Queen in the Perch window, Ada in the dream base, the base ruins across the river in the prologue.
 
 ## Content that disagrees with the story

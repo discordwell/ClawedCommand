@@ -17,7 +17,8 @@
 //! `--tries` plays six times, looking up every 2 to 6 seconds: a mission that
 //! only a quick hand wins shows here.
 //! `--look=25` looks up every 2.5 seconds, to see one of these runs again.
-//! `--flag=helped_rex` sets what an earlier mission has left behind.
+//! `--flag=helped_rex` sets what an earlier mission has left behind, and
+//! `--again` plays like after a defeat, with the help that brings.
 //! `--map=60` draws the map with everybody on it every 60 seconds.
 //! In a mission with a base its workers fetch, build and train what the goal line
 //! asks for, as soon as there is scrap for it, and its fighters go where an enemy
@@ -599,7 +600,7 @@ fn answer(app: &mut App, pick: usize, log: bool, tick: u64) {
         if let TriggerAction::Choice { id, options, .. } = action {
             let option = &options[pick.min(options.len() - 1)];
             // Who walked up to something has made up their mind.
-            let option = if option.id == "wait" { &options[0] } else { option };
+            let option = options.iter().find(|o| option.id == "wait" && o.id != "wait").unwrap_or(option);
             if log {
                 println!("    {:>5.1}s {id}: {}", tick as f32 / 10.0, option.label);
             }
@@ -623,7 +624,11 @@ fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>, loo
     let base = !mission.deposits.is_empty();
     app.world_mut().resource_mut::<CampaignState>().load_mission(mission);
     for flag in left {
-        app.world_mut().resource_mut::<CampaignState>().persistent.set_flag(flag.clone());
+        let mut campaign = app.world_mut().resource_mut::<CampaignState>();
+        match flag.strip_suffix(".failures") {
+            Some(_) => _ = campaign.persistent.counters.insert(flag.clone(), 1),
+            None => campaign.persistent.set_flag(flag.clone()),
+        }
     }
     app.world_mut().run_system_once(mission_setup_system).map_err(|e| e.to_string())?;
     // The client does this when it loads a mission.
@@ -826,6 +831,7 @@ fn main() {
     let log = flags.iter().any(|f| f == "--log");
     let seconds = flags.iter().find_map(|f| f.strip_prefix("--map=")?.parse().ok());
     let split = flags.iter().any(|f| f == "--split");
+    let again = flags.iter().any(|f| f == "--again");
     let left: Vec<String> = flags.iter().filter_map(|f| Some(f.strip_prefix("--flag=")?.to_string())).collect();
     let pick = flags.iter().find_map(|f| f.strip_prefix("--pick=")?.parse().ok()).unwrap_or(0);
     if ids.is_empty() {
@@ -846,7 +852,10 @@ fn main() {
         .into_iter()
         .flat_map(|id| look_ups.iter().map(move |look_up| (id.clone(), *look_up)))
         .map(|(id, look_up)| {
-            let left = left.clone();
+            let mut left = left.clone();
+            if again {
+                left.push(format!("{id}.failures"));
+            }
             std::thread::spawn(move || {
                 let line = play(&id, log, pick, split, seconds, look_up, &left);
                 (id, line.unwrap_or_else(|e| format!("cannot play: {e}")))

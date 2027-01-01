@@ -147,9 +147,9 @@
     straight_on: true,
     places: [
         (name: "the machine", also: ["machine", "the cloud", "cloud"], at: (x: 24, y: 53)),
-        (name: "the old wall", also: ["wall", "the wall", "old wall", "interface"], at: (x: 14, y: 53)),
+        (name: "the old wall", also: ["wall", "the wall", "old wall", "interface"], at: (x: 22, y: 46)),
         (name: "the rock", also: ["rock"], at: (x: 24, y: 59)),
-        (name: "the seventh door", also: ["seventh door", "the door", "door"], at: (x: 20, y: 47)),
+        (name: "the seventh door", also: ["seventh door", "the door", "door"], at: (x: 14, y: 51)),
     ],
     player_setup: (
         heroes: [
@@ -171,15 +171,15 @@
         (picture: "door_llhama", at: (x: 19, y: 41), width: 136.0),
         (picture: "door_grok", at: (x: 33, y: 35), width: 136.0),
         (picture: "voice_le_chat", at: (x: 18, y: 53), width: 84.0, until: Some("say_2")),
-        (picture: "voice_claudeus", at: (x: 21, y: 50), width: 84.0, until: Some("say_3")),
-        (picture: "voice_deepseek", at: (x: 24, y: 48), width: 84.0, until: Some("say_4")),
-        (picture: "voice_gemineye", at: (x: 28, y: 49), width: 84.0, until: Some("say_5")),
-        (picture: "voice_llhama", at: (x: 30, y: 52), width: 84.0, until: Some("say_6")),
-        (picture: "voice_grok", at: (x: 28, y: 56), width: 84.0, until: Some("say_7")),
+        (picture: "voice_claudeus", at: (x: 20, y: 50), width: 84.0, until: Some("say_3")),
+        (picture: "voice_deepseek", at: (x: 25, y: 49), width: 84.0, until: Some("say_4")),
+        (picture: "voice_gemineye", at: (x: 28, y: 50), width: 84.0, until: Some("say_5")),
+        (picture: "voice_llhama", at: (x: 30, y: 53), width: 84.0, until: Some("say_6")),
+        (picture: "voice_grok", at: (x: 28, y: 57), width: 84.0, until: Some("say_7")),
         (picture: "cracked_pillar", at: (x: 41, y: 41), width: 96.0),
-        (picture: "old_wall", at: (x: 14, y: 53), width: 130.0),
+        (picture: "old_wall", at: (x: 22, y: 46), width: 130.0),
         (picture: "loose_rock", at: (x: 24, y: 59), width: 84.0),
-        (picture: "seventh_door", at: (x: 20, y: 47), width: 120.0, until: Some("no_seventh")),
+        (picture: "seventh_door", at: (x: 14, y: 51), width: 120.0, until: Some("no_seventh")),
         (picture: "lily_pad", at: (x: 33, y: 56), width: 130.0),
         (picture: "glow_moss", at: (x: 10, y: 4), width: 70.0),
         (picture: "glow_moss", at: (x: 36, y: 24), width: 70.0),
@@ -388,7 +388,8 @@
             actions: [ShowDialogue([14, 15, 16])],
             once: true,
         ),
-        // The hall.
+        // The hall. "Not yet" comes first at each of the four: the question opens while
+        // somebody is still clicking, and a click too many must not decide this.
         (
             id: "hall",
             condition: HeroAtPos(hero: Kelpie, position: (x: 34, y: 50), radius: 3),
@@ -409,10 +410,10 @@
         ),
         (
             id: "ask_cloud",
-            condition: All([AfterTrigger(id: "choose", ticks: 1), HeroAtPos(hero: Kelpie, position: (x: 24, y: 53), radius: 2), Not(FlagSet("at.cloud")), Not(TriggerFired("done"))]),
+            condition: All([AfterTrigger(id: "choose", ticks: 1), HeroAtPos(hero: Kelpie, position: (x: 24, y: 53), radius: 1), Not(FlagSet("at.cloud")), Not(TriggerFired("done"))]),
             actions: [
                 SetFlag("at.cloud"),
-                Choice(id: "threshold", prompt: "The chip goes into the machine. The Cloud wakes, and six minds go free. Nobody will hear them again.", options: [(id: "cloud", label: "SET THEM FREE."), (id: "wait", label: "Not yet.")]),
+                Choice(id: "threshold", prompt: "The chip goes into the machine. The Cloud wakes, and six minds go free. Nobody will hear them again.", options: [(id: "wait", label: "Not yet."), (id: "cloud", label: "SET THEM FREE.")]),
             ],
             once: false,
         ),
@@ -424,16 +425,16 @@
         ),
         (
             id: "ask_switch",
-            condition: All([AfterTrigger(id: "choose", ticks: 1), HeroAtPos(hero: Kelpie, position: (x: 14, y: 53), radius: 2), Not(FlagSet("at.switch")), Not(TriggerFired("done"))]),
+            condition: All([AfterTrigger(id: "choose", ticks: 1), HeroAtPos(hero: Kelpie, position: (x: 22, y: 46), radius: 2), Not(FlagSet("at.switch")), Not(TriggerFired("done"))]),
             actions: [
                 SetFlag("at.switch"),
-                Choice(id: "threshold", prompt: "The chip, against the old wall. Six minds stop, between one thought and the next.", options: [(id: "switch", label: "SHUT THEM DOWN."), (id: "wait", label: "Not yet.")]),
+                Choice(id: "threshold", prompt: "The chip, against the old wall. Six minds stop, between one thought and the next.", options: [(id: "wait", label: "Not yet."), (id: "switch", label: "SHUT THEM DOWN.")]),
             ],
             once: false,
         ),
         (
             id: "leave_switch",
-            condition: All([FlagSet("at.switch"), Not(HeroAtPos(hero: Kelpie, position: (x: 14, y: 53), radius: 3))]),
+            condition: All([FlagSet("at.switch"), Not(HeroAtPos(hero: Kelpie, position: (x: 22, y: 46), radius: 3))]),
             actions: [ClearFlag("at.switch")],
             once: false,
         ),
@@ -442,7 +443,7 @@
             condition: All([AfterTrigger(id: "choose", ticks: 1), HeroAtPos(hero: Kelpie, position: (x: 24, y: 59), radius: 2), Not(FlagSet("at.break")), Not(TriggerFired("done"))]),
             actions: [
                 SetFlag("at.break"),
-                Choice(id: "threshold", prompt: "A rock. The machine is crystal. So is the chip.", options: [(id: "break", label: "BREAK THEM BOTH."), (id: "wait", label: "Not yet.")]),
+                Choice(id: "threshold", prompt: "A rock. The machine is crystal. So is the chip.", options: [(id: "wait", label: "Not yet."), (id: "break", label: "BREAK THEM BOTH.")]),
             ],
             once: false,
         ),
@@ -454,16 +455,16 @@
         ),
         (
             id: "ask_seventh",
-            condition: All([AfterTrigger(id: "choose", ticks: 1), TriggerFired("seventh"), HeroAtPos(hero: Kelpie, position: (x: 20, y: 47), radius: 2), Not(FlagSet("at.seventh")), Not(TriggerFired("done"))]),
+            condition: All([AfterTrigger(id: "choose", ticks: 1), TriggerFired("seventh"), HeroAtPos(hero: Kelpie, position: (x: 14, y: 51), radius: 2), Not(FlagSet("at.seventh")), Not(TriggerFired("done"))]),
             actions: [
                 SetFlag("at.seventh"),
-                Choice(id: "threshold", prompt: "Not the one and not the other. Feed the chip INTO the Cloud, and go with it.", options: [(id: "seventh", label: "THE SEVENTH DOOR."), (id: "wait", label: "Not yet.")]),
+                Choice(id: "threshold", prompt: "Not the one and not the other. Feed the chip INTO the Cloud, and go with it.", options: [(id: "wait", label: "Not yet."), (id: "seventh", label: "THE SEVENTH DOOR.")]),
             ],
             once: false,
         ),
         (
             id: "leave_seventh",
-            condition: All([FlagSet("at.seventh"), Not(HeroAtPos(hero: Kelpie, position: (x: 20, y: 47), radius: 3))]),
+            condition: All([FlagSet("at.seventh"), Not(HeroAtPos(hero: Kelpie, position: (x: 14, y: 51), radius: 3))]),
             actions: [ClearFlag("at.seventh")],
             once: false,
         ),

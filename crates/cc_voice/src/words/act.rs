@@ -318,7 +318,14 @@ impl<'a> Hand<'a, '_> {
             Head::Anybody if part.quals.contains(&Quality::Selected) => mine().collect(),
             Head::Anybody => mine().filter(|u| !u.is_worker()).collect(),
         };
-        part.quals.iter().fold(base, |units, q| pick(units, *q, part.count == Some(Count::Exactly(1)), self.field))
+        part.quals.iter().fold(base, |units, q| match q {
+            Quality::Other => {
+                let told = if self.named.is_empty() { self.memory.who.as_slice() } else { self.named };
+                let others: Vec<&Unit> = units.iter().copied().filter(|u| !told.contains(&u.id)).collect();
+                if others.is_empty() { units } else { others }
+            }
+            q => pick(units, *q, part.count == Some(Count::Exactly(1)), self.field),
+        })
     }
 
     /// The hero the player is.
@@ -1531,6 +1538,8 @@ fn pick<'a>(units: Vec<&'a Unit>, quality: Quality, one: bool, field: &Field) ->
         Quality::Healthy => units.into_iter().filter(|u| u.health() > 0.9).collect(),
         Quality::Idle => units.into_iter().filter(|u| !u.busy).collect(),
         Quality::Selected => units.into_iter().filter(|u| u.selected).collect(),
+        // Who was told something is for `members` to know.
+        Quality::Other => units,
         Quality::Big => most(units, &|u| u.max_hp),
         Quality::Small => most(units, &|u| -u.max_hp),
         Quality::Fast => most(units, &speed),
@@ -1724,6 +1733,7 @@ fn prey_word(prey: Prey) -> String {
 
 fn quality_word(q: Quality) -> &'static str {
     match q {
+        Quality::Other => "other",
         Quality::Hurt => "hurt",
         Quality::Healthy => "healthy",
         Quality::Idle => "idle",

@@ -533,4 +533,45 @@ mod tests {
             }
         }
     }
+
+    /// Regression: on a slow computer press and release come in one frame. The
+    /// small map did not take such a click for its own, so the mouse code took
+    /// it for a click on the map and dropped the selection.
+    #[test]
+    fn a_click_within_one_frame_belongs_to_the_minimap() {
+        let mut app = App::new();
+        let mut window = Window::default();
+        window.set_cursor_position(Some(Vec2::new(60.0, 60.0)));
+        app.world_mut().spawn(window);
+        let camera = app.world_mut().spawn((Camera2d, Transform::default())).id();
+        let node = ComputedNode { size: Vec2::splat(100.0), ..default() };
+        let place = UiGlobalTransform::from_translation(Vec2::splat(50.0));
+        let picture = app.world_mut().spawn((node, place)).id();
+        app.world_mut().spawn((MinimapNode, Visibility::Inherited)).add_child(picture);
+        let minimap = Minimap {
+            image: Handle::default(),
+            map: Vec2::splat(48.0),
+            ground: Vec::new(),
+            painted: Vec::new(),
+            painted_for: None,
+            since_redraw: 0.0,
+        };
+        app.insert_resource(minimap)
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<MinimapClickConsumed>()
+            .init_resource::<InputMode>()
+            .init_resource::<CommandQueue>()
+            .add_systems(Update, minimap_click);
+
+        let mut mouse = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
+        mouse.press(MouseButton::Left);
+        mouse.release(MouseButton::Left);
+        app.update();
+        assert!(app.world().resource::<MinimapClickConsumed>().0, "the map must not see this click");
+        assert_ne!(app.world().get::<Transform>(camera).unwrap().translation, Vec3::ZERO, "the view goes there");
+
+        app.world_mut().resource_mut::<ButtonInput<MouseButton>>().clear();
+        app.update();
+        assert!(!app.world().resource::<MinimapClickConsumed>().0, "the next click is free again");
+    }
 }
