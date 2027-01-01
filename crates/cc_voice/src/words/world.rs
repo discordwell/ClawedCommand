@@ -272,7 +272,9 @@ impl Eyes<'_, '_> {
                 let met = named.iter().any(|n: &NamedSpot| n.also.contains(id));
                 if plain && !met && (owner.player_id == ME || watches) {
                     let name = id[..1].to_uppercase() + &id[1..];
-                    named.push(NamedSpot { name, also: vec![id.clone()], at: at.world.to_grid() });
+                    let mut also = vec![id.clone()];
+                    also.extend(WITH.iter().filter(|(who, _)| who == id).map(|(_, what)| (*what).to_string()));
+                    named.push(NamedSpot { name, also, at: at.world.to_grid() });
                 }
             }
             // "Down to the next hall": what the goal line calls the place is a
@@ -450,6 +452,9 @@ pub fn mouse_overrules(queue: Res<CommandQueue>, mut le_chat: ResMut<LeChat>) {
         le_chat.duties.release(&ids);
     }
 }
+
+/// What is always where that one is.
+const WITH: &[(&str, &str)] = &[("zip", "prototype"), ("zip", "bench")];
 
 /// The place a goal line names: "the next hall" in "Down to the next hall",
 /// and "the ridge" in "Climb the ridge", if it is a spot `on_the_ground`.

@@ -318,16 +318,16 @@ Mine: Kelpie, Jinx, 14 rookclaws, six sentinels and six magpikes. Theirs in sigh
 
 Three halls and a wheel in each
 
-Mine: Kelpie, The Eternal, 14 leapfrogs, nine croakers, four gulpers, one sparks, seven swarmers and one nibblet. Theirs in sight: six swarmers and one gnawer; out of sight: 7. Places: the machine, the Moss Hall, the Shell Hall, the Root Hall, the moss wheel, the shell wheel, the root wheel, the pool, the light, Flicker, the north river, the east river, the south-west river, the north-east ford, the south-west ford, the bridge.
+Mine: Kelpie, The Eternal, 18 leapfrogs, eleven croakers, four gulpers, one sparks, seven swarmers and one nibblet. Theirs in sight: six swarmers and one gnawer; out of sight: 7. Places: the machine, the Moss Hall, the Shell Hall, the Root Hall, the moss wheel, the shell wheel, the root wheel, the pool, the light, Flicker, the north river, the east river, the south-west river, the north-east ford, the south-west ford, the bridge.
 
 | You type | It becomes | Le Chat says |
 |---|---|---|
-| get everyone to the wheel at the shell hall and wait there | Kelpie, The Eternal, 14 leapfrogs, nine croakers, four gulpers, one sparks, seven swarmers and one nibblet move to 37,19; *everyone still on the way* | Everyone goes to the shell wheel, then holds. |
+| get everyone to the wheel at the shell hall and wait there | Kelpie, The Eternal, 18 leapfrogs, eleven croakers, four gulpers, one sparks, seven swarmers and one nibblet move to 37,19; *everyone still on the way* | Everyone goes to the shell wheel, then holds. |
 | one frog, turn the shell wheel right now | one leapfrog move to 37,19 | Best idea anyone had in the last ten seconds. One leapfrog goes to the shell wheel. |
 | one frog to each wheel | one leapfrog move to 22,20; one leapfrog move to 37,19; one leapfrog move to 38,32 | Three leapfrogs go to the moss wheel, the shell wheel and the root wheel instead. Flexible! I admire that in a leader. |
-| everyone who can still walk, defend the machine | Kelpie, The Eternal, 14 leapfrogs, nine croakers, four gulpers, one sparks, seven swarmers and one nibblet attack-move to 30,29 | Everyone goes to the machine and stands there looking large. |
-| everybody attack the mice | Kelpie, The Eternal, 14 leapfrogs, nine croakers, four gulpers, one sparks, seven swarmers and one nibblet attack the swarmer at 23,27 | Everyone on the nearest swarmer and nobody else. I love it when we focus. |
-| everybody up, get them! | Kelpie, The Eternal, 14 leapfrogs, nine croakers, four gulpers, one sparks, seven swarmers and one nibblet attack-move to 23,27 | 38 of us, seven of them. I like our number better. It's bigger. |
+| everyone who can still walk, defend the machine | Kelpie, The Eternal, 18 leapfrogs, eleven croakers, four gulpers, one sparks, seven swarmers and one nibblet attack-move to 30,29 | Everyone guards the machine. Nobody gets past. Almost nobody. Nobody. |
+| everybody attack the mice | Kelpie, The Eternal, 18 leapfrogs, eleven croakers, four gulpers, one sparks, seven swarmers and one nibblet attack the swarmer at 23,30 | I put the nearest swarmer on the list. It's a short list. Everyone is going. |
+| everybody up, get them! | Kelpie, The Eternal, 18 leapfrogs, eleven croakers, four gulpers, one sparks, seven swarmers and one nibblet attack-move to 23,30 | 44 of us, seven of them. I like our number better. It's bigger. |
 
 ## act5_m2_convergence, step 5
 
@@ -437,4 +437,17 @@ Mine: Kelpie, King Ringtail, six bandits, two titans, three grease monkeys, one 
 | titan and bandit, sneak round and pick up kelpie | six bandits and two titans move to 22,16; *the bandits and the titans still on the way*; *the bandits and the titans still on the way* | The titans and the bandits go around, south-east, then protect Kelpie. That's practically tactics. |
 | scroungers, now build three towers up at north heap | build a Tetanus Tower at 17,17; build a Tetanus Tower at 21,13 | Building two tetanus towers. Two scroungers already lost the manual. You said three; it's two: 20 GPU each and 10 left. |
 
-264 sentences, 241 of them understood and done or answered.
+## act4_m17_long_retreat
+
+Zip walks by himself, and can be named
+
+Mine: Kelpie, Jinx, King Ringtail, one ironhide, three scroungers, four bandits, two titans, three grease monkeys and one wrecker. Theirs in sight: six nuisances; out of sight: 0. Places: the first gap, the hollow, the bridge, the swamp, Zip, the road, the north-west lake, the south-east lake, the river, the north-west ford, the south-east ford, the north-east ruins, the east ruins, the south-east ruins, the west ruins, the south-west ruins, the south ruins.
+
+| You type | It becomes | Le Chat says |
+|---|---|---|
+| guard the prototype | Kelpie, Jinx, King Ringtail, one ironhide, four bandits, two titans, three grease monkeys and one wrecker attack-move to 20,13 | Everyone guards Zip. Nobody gets past. Almost nobody. Nobody. |
+| stay close to zip and watch his back | Kelpie, Jinx, King Ringtail, one ironhide, four bandits, two titans, three grease monkeys and one wrecker attack-move to 20,13; *everyone still on the way* | Everyone guards Zip, then holds. That's practically tactics. |
+| everybody run south with zip! | Kelpie, Jinx, King Ringtail, one ironhide, three scroungers, four bandits, two titans, three grease monkeys and one wrecker move to 24,22 | Everyone goes south. No questions. I asked them not to have any. |
+| run for it! everyone back to the hollow | Kelpie, Jinx, King Ringtail, one ironhide, four bandits, two titans, three grease monkeys and one wrecker move to 20,18; Kelpie, Jinx, King Ringtail, one ironhide, three scroungers, four bandits, two titans, three grease monkeys and one wrecker move to 16,48 | Everyone goes back and everyone goes to the hollow. |
+
+268 sentences, 245 of them understood and done or answered.
