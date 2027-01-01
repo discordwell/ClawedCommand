@@ -405,7 +405,7 @@ pub fn update_goals(
         (format!("{name} is down"), format!("Stand by {name}, and no enemy near"), Some(at.world))
     } else if let Some(step) = step {
         count = field.count(&step.done, &campaign);
-        let mark = step.mark().and_then(|m| field.place(&m));
+        let mark = step.marks().iter().find_map(|m| field.place(m));
         (step.text.clone(), step.hint.clone(), mark)
     } else if let Some(mission) = mission.filter(|m| m.guide.is_empty()) {
         let (text, mark) = open_objective(mission, &campaign, &field).unwrap_or_default();

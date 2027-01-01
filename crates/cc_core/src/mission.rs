@@ -271,24 +271,45 @@ fn always() -> TriggerCondition {
 impl GuideStep {
     /// The mark to show: the step's own, else what its `done` speaks of.
     pub fn mark(&self) -> Option<GuideMark> {
-        fn read(c: &TriggerCondition) -> Option<GuideMark> {
+        self.marks().into_iter().next()
+    }
+
+    /// All marks its `done` speaks of, the first one first. A step that waits
+    /// for two waves points at the second once the first is beaten.
+    pub fn marks(&self) -> Vec<GuideMark> {
+        fn read(c: &TriggerCondition, found: &mut Vec<GuideMark>) {
             match c {
                 TriggerCondition::HeroAtPos { position, .. }
-                | TriggerCondition::UnitsAt { position, .. } => Some(GuideMark::Pos(*position)),
-                TriggerCondition::WaveEliminated(wave) => Some(GuideMark::Wave(wave.clone())),
-                TriggerCondition::Built { near, .. } => near.map(GuideMark::Pos),
-                TriggerCondition::Not(c) => match c.as_ref() {
-                    TriggerCondition::BuildingAt(pos) => Some(GuideMark::Pos(*pos)),
-                    _ => None,
-                },
-                TriggerCondition::All(cs) | TriggerCondition::Any(cs) => cs.iter().find_map(read),
-                _ => None,
+                | TriggerCondition::UnitsAt { position, .. } => found.push(GuideMark::Pos(*position)),
+                TriggerCondition::WaveEliminated(wave) => found.push(GuideMark::Wave(wave.clone())),
+                TriggerCondition::Built { near, .. } => found.extend(near.map(GuideMark::Pos)),
+                TriggerCondition::Not(c) => {
+                    if let TriggerCondition::BuildingAt(pos) = c.as_ref() {
+                        found.push(GuideMark::Pos(*pos));
+                    }
+                }
+                TriggerCondition::All(cs) => cs.iter().for_each(|c| read(c, found)),
+                // The first way is the one the step speaks of.
+                TriggerCondition::Any(cs) => {
+                    let before = found.len();
+                    for c in cs {
+                        read(c, found);
+                        if found.len() > before {
+                            break;
+                        }
+                    }
+                }
+                _ => {}
             }
         }
         match &self.mark {
-            Some(GuideMark::Nowhere) => None,
-            Some(mark) => Some(mark.clone()),
-            None => read(&self.done),
+            Some(GuideMark::Nowhere) => Vec::new(),
+            Some(mark) => vec![mark.clone()],
+            None => {
+                let mut found = Vec::new();
+                read(&self.done, &mut found);
+                found
+            }
         }
     }
 }
@@ -1372,6 +1393,24 @@ impl MissionDefinition {
 
 #[cfg(test)]
 mod tests {
+    /// Regression: "Hold the North Heap" waited for two waves and lost its arrow
+    /// when the first was beaten, with the guns of the second still firing.
+    #[test]
+    fn a_step_that_waits_for_two_waves_points_at_both() {
+        let step: GuideStep = ron::from_str(
+            r#"(text: "Hold", done: All([WaveEliminated("line"), WaveEliminated("guns")]))"#,
+        )
+        .unwrap();
+        let wave = |id: &str| GuideMark::Wave(id.into());
+        assert_eq!(step.marks(), [wave("line"), wave("guns")]);
+        assert_eq!(step.mark(), Some(wave("line")));
+        let either: GuideStep = ron::from_str(
+            r#"(text: "Hold", done: Any([WaveEliminated("line"), WaveEliminated("guns")]))"#,
+        )
+        .unwrap();
+        assert_eq!(either.marks(), [wave("line")]);
+    }
+
     #[test]
     fn briefing_variants_pick_the_first_that_holds_and_empty_skips() {
         use crate::explore::{MemoryStore, ScriptStore};

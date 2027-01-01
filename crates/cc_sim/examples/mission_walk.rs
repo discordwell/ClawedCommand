@@ -39,7 +39,7 @@ use cc_core::components::{
 };
 use cc_core::coords::GridPos;
 use cc_core::mission::{
-    GuideMark, MissionDefinition, ObjectiveCondition, TriggerAction, TriggerCondition,
+    GuideMark, GuideStep, MissionDefinition, ObjectiveCondition, TriggerAction, TriggerCondition,
 };
 use bevy::ecs::message::Messages;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
@@ -364,7 +364,7 @@ fn run_the_base(app: &mut App, mine: Vec<Unit>, log: bool, tick: u64) -> Vec<Uni
     }
     // Somebody is at the door. Whom the goal line points at comes first.
     let mut foes = units(app, false);
-    if let Some(GuideMark::Wave(wave)) = step.and_then(|s| s.mark()) {
+    if let Some(GuideMark::Wave(wave)) = step.and_then(|s| arrow(app, s)) {
         let mut members = app.world_mut().query::<&WaveMember>();
         let meant = |f: &Unit| {
             members.get(app.world(), Entity::from_bits(f.id.0)).is_ok_and(|m| m.wave_id == wave)
@@ -387,6 +387,16 @@ fn run_the_base(app: &mut App, mine: Vec<Unit>, log: bool, tick: u64) -> Vec<Uni
         return Vec::new();
     }
     fighters
+}
+
+/// Where the arrow of a step stands: at the first of its waves that lives.
+fn arrow(app: &mut App, step: &GuideStep) -> Option<GuideMark> {
+    let mut members = app.world_mut().query_filtered::<&WaveMember, Without<Dead>>();
+    let lives = |mark: &GuideMark| match mark {
+        GuideMark::Wave(wave) => members.iter(app.world()).any(|m| m.wave_id == *wave),
+        _ => true,
+    };
+    step.marks().into_iter().find(lives)
 }
 
 /// Does what the goal line of a mission says. `None`: it says nothing now.
@@ -500,7 +510,7 @@ fn follow_guide(app: &mut App, mine: &[Unit], pick: usize) -> Option<GridPos> {
         order(app, click, GameCommand::Attack { unit_ids: ids, target: foe.id });
         return Some(foe.at);
     }
-    let wave = match step.mark().or(step.mark.clone())? {
+    let wave = match arrow(app, step).or(step.mark.clone())? {
         GuideMark::Pos(target) => {
             let mut buildings =
                 app.world_mut().query_filtered::<(Entity, &Position, &Owner), (With<Building>, Without<Dead>)>();

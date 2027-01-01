@@ -226,7 +226,7 @@ impl Eyes<'_, '_> {
             // A guided mission says what comes next.
             if let Some(step) = mission.guide.get(campaign.guide_step) {
                 field.goals.insert(0, step.text.clone());
-                field.goal = step.mark().and_then(|mark| match mark {
+                field.goal = step.marks().into_iter().find_map(|mark| match mark {
                     GuideMark::Pos(at) => Some(at),
                     GuideMark::Wave(wave) => {
                         self.waves.iter().find(|(w, _)| w.wave_id == wave).map(|(_, p)| p.world.to_grid())
