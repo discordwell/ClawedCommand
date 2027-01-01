@@ -118,6 +118,7 @@ impl Plugin for SkirmishPlugin {
                 (
                     (update_menu, squeeze_menu.run_if(resource_exists::<kit::Fit>)),
                     press_menu,
+                    look_at_the_end,
                     update_end_screen,
                     press_end_screen,
                     (watch_the_base, name_the_next_step).chain(),
@@ -901,7 +902,30 @@ fn spawn_end_screen(mut commands: Commands) {
         });
 }
 
+/// Before the card comes up one sees the last house fall, for so long.
+const LAST_LOOK_SECS: f32 = 2.2;
+
+/// The view goes to where it was decided.
+fn look_at_the_end(
+    game: Res<GameState>,
+    campaign: Res<CampaignState>,
+    spawns: Res<SpawnPositions>,
+    map: Res<MapResource>,
+    mut camera: Single<&mut Transform, With<Camera2d>>,
+) {
+    let GameState::Victory { winner } = *game else { return };
+    if !game.is_changed() || campaign.phase != CampaignPhase::Inactive {
+        return;
+    }
+    if let Some((_, home)) = spawns.positions.iter().find(|(player, _)| *player != winner) {
+        let at = crate::renderer::ground::relief::on_ground(&map.map, WorldPos::from_grid(*home));
+        camera.translation = at.extend(camera.translation.z);
+    }
+}
+
 fn update_end_screen(
+    time: Res<Time<Real>>,
+    mut looked: Local<f32>,
     game: Res<GameState>,
     campaign: Res<CampaignState>,
     setup: Res<SkirmishSetup>,
@@ -918,10 +942,15 @@ fn update_end_screen(
     let winner = match *game {
         GameState::Victory { winner } if campaign.phase == CampaignPhase::Inactive => winner,
         _ => {
+            *looked = 0.0;
             root.set_if_neq(Visibility::Hidden);
             return;
         }
     };
+    *looked += time.delta_secs().min(0.1);
+    if *looked < LAST_LOOK_SECS {
+        return;
+    }
     if !root.set_if_neq(Visibility::Inherited) {
         return;
     }
