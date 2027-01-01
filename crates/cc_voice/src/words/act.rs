@@ -315,6 +315,11 @@ impl<'a> Hand<'a, '_> {
                     Some(_) => self.listeners(),
                     None => mine().filter(|u| self.memory.who.contains(&u.id)).collect(),
                 };
+                // "Kelpie and half of them": half of the others, not of Kelpie.
+                let several = !matches!(part.count, None | Some(Count::Exactly(1)));
+                if several && them.len() < 2 {
+                    return mine().filter(|u| !u.is_worker() && !self.memory.who.contains(&u.id)).collect();
+                }
                 if them.is_empty() { self.listeners() } else { them }
             }
             // "The rest": not those this sentence told already, or the one

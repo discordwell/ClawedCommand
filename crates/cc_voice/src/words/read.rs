@@ -1703,13 +1703,18 @@ impl Reader<'_> {
                         p.prep.is_none() && !p.theirs && p.items.iter().all(|n| n.head.is_people() && n.head != NounHead::None)
                     })
                     && let Some(more) = self.people(&rest[at].clone())
-                    && !self.only_theirs(&rest[at].clone()) =>
+                    && (rest[at].items[0].count.is_some() || !self.only_theirs(&rest[at].clone())) =>
             {
                 rest.remove(at);
+                let leader = who.clone();
                 if let Some(who) = who.as_mut() {
                     who.parts.extend(more.parts);
                 }
-                Act::Go(spot(self, rest))
+                // "Take half of them, and ...": they come along.
+                match (spot(self, rest), leader) {
+                    (None, Some(leader)) => Act::Follow(leader),
+                    (place, _) => Act::Go(place),
+                }
             }
             // "Hissers behind the chonks"
             Verb::Go | Verb::Send
@@ -1891,10 +1896,13 @@ impl Reader<'_> {
             Verb::Regroup => Act::Regroup(spot(self, rest)),
             Verb::Scout => match spot(self, rest) {
                 Some(place) => Act::Scout(Some(place)),
-                None => {
-                    rest.retain(|p| !self.is_foe(p));
-                    Act::Scout(None)
-                }
+                None => match rest.iter().position(|p| self.is_foe(p)) {
+                    Some(at) => {
+                        let phrase = rest.remove(at);
+                        Act::Scout(self.target(&phrase).map(Spot::Foes))
+                    }
+                    None => Act::Scout(None),
+                },
             },
             // "Surround Jinx": not an order to Jinx.
             Verb::Flank
@@ -2088,6 +2096,10 @@ impl Reader<'_> {
         match phrase.items[0].head {
             NounHead::Kind(k) => !self.field.mine.iter().any(|u| u.kind == k) && self.is_foe(phrase),
             NounHead::Pronoun(Pronoun::Them) => phrase.prep.is_none(),
+            // "Check out those birds", when none of mine is one.
+            NounHead::Animal(a) => {
+                !self.field.mine.iter().any(|u| super::field_faction(u.kind) == Some(a)) && self.is_foe(phrase)
+            }
             _ => false,
         }
     }

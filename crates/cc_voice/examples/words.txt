@@ -321,3 +321,7 @@ hissers behind the chonks
 # skirmish: Without a verb
 and a server rack
 two litter boxes
+# act2_m5_false_front: Who goes and who stays
+kelpie take half of them and check out those birds, the rest guard the core tap
+kelpie and half of them go to the core tap
+check out those birds
