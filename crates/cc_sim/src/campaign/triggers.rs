@@ -71,7 +71,7 @@ pub struct Facts<'w, 's> {
     >,
     buildings: Query<'w, 's, (&'static Position, &'static Health), (With<Building>, Without<Dead>)>,
     waves: Res<'w, WaveTracker>,
-    members: Query<'w, 's, (&'static WaveMember, &'static Position), Without<Dead>>,
+    members: Query<'w, 's, (&'static WaveMember, &'static Position, &'static Health), Without<Dead>>,
 }
 
 impl Facts<'_, '_> {
@@ -232,7 +232,8 @@ impl ActionSink<'_> {
                 TriggerAction::Perches { .. }
                 | TriggerAction::Glitter(_)
                 | TriggerAction::DazeWave { .. }
-                | TriggerAction::GrowWave { .. } => self.campaign.stage_orders.push(action.clone()),
+                | TriggerAction::GrowWave { .. }
+                | TriggerAction::Load { .. } => self.campaign.stage_orders.push(action.clone()),
                 TriggerAction::CompleteObjective(obj_id) => {
                     self.objectives.push(obj_id.clone());
                 }
@@ -388,7 +389,12 @@ fn holds(condition: &TriggerCondition, campaign: &CampaignState, facts: &Facts) 
         TriggerCondition::WaveAt { wave, position, radius } => facts
             .members
             .iter()
-            .any(|(member, pos)| member.wave_id == *wave && near(pos.world.to_grid(), *position, *radius)),
+            .any(|(member, pos, _)| member.wave_id == *wave && near(pos.world.to_grid(), *position, *radius)),
+        TriggerCondition::WaveHpBelow { wave, percentage } => {
+            let came = facts.waves.waves.contains_key(wave);
+            let mut left = facts.members.iter().filter(|(member, ..)| member.wave_id == *wave).peekable();
+            came && (left.peek().is_none() || left.any(|(.., health)| below(health, *percentage)))
+        }
     }
 }
 

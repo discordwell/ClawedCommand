@@ -40,7 +40,8 @@
 //!   it. Magpies and Jinx pick it up. Counters `glitter.sprung` and
 //!   `glitter.taken`. Jinx drops some of her own when enemies are after her.
 //! - **Junk**: `GrowWave` makes what lives of a wave stronger and larger.
-//!   `raises_fallen: Some(KingRingtail)`: who falls near him gets up as his.
+//!   `Load` puts a picture on its back. With `raises_fallen: Some("<wave>")`
+//!   who falls near that wave gets up again on its side.
 //! - **Sides**: a `Backdrop` hurts nobody and nobody hurts it, so it also
 //!   stands in for the people of a scene. `ChangeSide` turns a hero or a wave
 //!   over to another player. `captives: true` on the mission: nobody dies, who
@@ -141,9 +142,9 @@ pub struct MissionDefinition {
     /// step into.
     #[serde(default)]
     pub glitter: Vec<GridPos>,
-    /// Who of the player's falls near this hero gets up again on his side.
+    /// Who of the player's falls near this wave gets up again on its side.
     #[serde(default)]
-    pub raises_fallen: Option<HeroId>,
+    pub raises_fallen: Option<String>,
     /// A colour that lies over the map: red, green, blue and how thick, each
     /// 0 to 1. Dusk is `Some((0.16, 0.1, 0.4, 0.3))`.
     #[serde(default)]
@@ -659,6 +660,9 @@ pub enum TriggerCondition {
     BuildingHpBelow { at: GridPos, percentage: u32 },
     /// Somebody of this wave is near a place.
     WaveAt { wave: String, position: GridPos, radius: i32 },
+    /// Somebody of this wave has less than this share of their health, in
+    /// percent, or nobody of it is left.
+    WaveHpBelow { wave: String, percentage: u32 },
 }
 
 /// Comparison operator for counter conditions.
@@ -763,6 +767,9 @@ pub enum TriggerAction {
     /// A wave gets stronger and larger: so many percent more health and damage
     /// than it came with.
     GrowWave { wave: String, percent: u32 },
+    /// A wave carries something, seen over its heads: a picture of
+    /// `assets/sprites/scenery`. `None`: it has put it down.
+    Load { wave: String, picture: Option<String> },
     /// Spawn an enemy wave by wave_id.
     SpawnWave(String),
     /// Set a narrative flag.
@@ -1076,6 +1083,7 @@ impl MissionDefinition {
                     | TriggerAction::Perches { wave: wave_id, .. }
                     | TriggerAction::DazeWave { wave: wave_id, .. }
                     | TriggerAction::GrowWave { wave: wave_id, .. }
+                    | TriggerAction::Load { wave: wave_id, .. }
                     | TriggerAction::SendWave { wave: wave_id, .. }
                     | TriggerAction::ChangeSide { who: Who::Wave(wave_id), .. } => {
                         if !wave_ids.contains(&wave_id.as_str()) {

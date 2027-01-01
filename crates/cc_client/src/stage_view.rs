@@ -5,7 +5,7 @@ use bevy::prelude::*;
 
 use cc_core::components::{Dead, Position};
 use cc_core::coords::depth_z;
-use cc_sim::campaign::junk::Rewired;
+use cc_sim::campaign::junk::{Load, Rewired};
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::campaign::thief::{Dazed, Glitter, GlitterGone};
 use cc_sim::resources::MapResource;
@@ -191,6 +191,48 @@ pub fn draw_rewired(
         }
         let at = on_ground(&map.map, pos.world) + Vec2::new(turn.cos() * 12.0, 24.0);
         commands.spawn(star(&images, at, Vec2::new(turn.cos() * 40.0, 50.0), 11.0, Color::srgb(1.0, 0.62, 0.15), 0.35));
+    }
+}
+
+/// What somebody carries, over their head.
+#[derive(Component)]
+pub struct LoadPicture(Entity);
+
+pub fn draw_loads(
+    mut commands: Commands,
+    map: Res<MapResource>,
+    fog: Res<FogOfWar>,
+    assets: Res<AssetServer>,
+    time: Res<Time>,
+    carriers: Query<(Entity, &Position, &Load), Without<Dead>>,
+    mut pictures: Query<(Entity, &LoadPicture, &mut Transform)>,
+) {
+    let seen = |pos: &Position| fog.in_sight(tile_at(pos.world));
+    let place = |pos: &Position| {
+        let step = (time.elapsed_secs() * 9.0).sin().abs() * 2.0;
+        (on_ground(&map.map, pos.world) + Vec2::Y * (42.0 + step)).extend(depth_z(pos.world) + 0.02)
+    };
+    let mut drawn = Vec::new();
+    for (picture, of, mut transform) in pictures.iter_mut() {
+        match carriers.get(of.0) {
+            Ok((_, pos, _)) if seen(pos) => transform.translation = place(pos),
+            _ => {
+                commands.entity(picture).despawn();
+                continue;
+            }
+        }
+        drawn.push(of.0);
+    }
+    for (unit, pos, Load(picture)) in carriers.iter().filter(|(e, pos, _)| !drawn.contains(e) && seen(pos)) {
+        commands.spawn((
+            LoadPicture(unit),
+            Sprite {
+                image: assets.load(format!("sprites/scenery/{picture}.png")),
+                custom_size: Some(Vec2::splat(44.0)),
+                ..default()
+            },
+            Transform::from_translation(place(pos)),
+        ));
     }
 }
 

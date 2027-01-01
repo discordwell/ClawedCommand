@@ -482,6 +482,7 @@ pub fn is_rts_only_condition(c: &TriggerCondition) -> bool {
             | TriggerCondition::BuildingAt(_)
             | TriggerCondition::BuildingHpBelow { .. }
             | TriggerCondition::WaveAt { .. }
+            | TriggerCondition::WaveHpBelow { .. }
     )
 }
 
@@ -547,7 +548,8 @@ impl Eval<'_> {
             | TriggerCondition::OrderedInWords
             | TriggerCondition::BuildingAt(_)
             | TriggerCondition::BuildingHpBelow { .. }
-            | TriggerCondition::WaveAt { .. } => false,
+            | TriggerCondition::WaveAt { .. }
+            | TriggerCondition::WaveHpBelow { .. } => false,
         }
     }
 }
@@ -1232,7 +1234,8 @@ impl ExploreRuntime {
             TriggerAction::Perches { .. }
             | TriggerAction::Glitter(_)
             | TriggerAction::DazeWave { .. }
-            | TriggerAction::GrowWave { .. } => {
+            | TriggerAction::GrowWave { .. }
+            | TriggerAction::Load { .. } => {
                 self.errors.push(format!("{action:?} works in mission triggers only"));
             }
             TriggerAction::Hide(id) => {

@@ -3,7 +3,9 @@
 
 use bevy::prelude::*;
 
-use cc_core::components::{AttackStats, Dead, Downed, Health, HeroIdentity, Owner, Position, UnitType, WaveMember};
+use cc_core::components::{
+    AttackStats, Backdrop, Dead, Health, HeroIdentity, Owner, Position, UnitType, WaveMember,
+};
 use cc_core::math::{FIXED_ZERO, Fixed};
 use cc_core::mission::TriggerAction;
 
@@ -15,6 +17,9 @@ use super::wave_spawner::spawn_unit;
 /// much of their health they get up with.
 const HIS_REACH: i32 = 8;
 const PATCHED_UP: f32 = 0.5;
+/// So many of them he keeps running at a time. Without a limit every loss
+/// counts twice, and a fight that turns once is over.
+const HANDS: usize = 3;
 
 /// Has grown so often (`TriggerAction::GrowWave`).
 #[derive(Component)]
@@ -28,6 +33,11 @@ pub struct Grown {
 #[derive(Component)]
 pub struct Rewired;
 
+/// Carries something (`TriggerAction::Load`): a picture of the scenery.
+#[derive(Component)]
+pub struct Load(pub String);
+
+/// `GrowWave` and `Load` of this tick.
 pub fn grow_system(
     mut commands: Commands,
     mut campaign: ResMut<CampaignState>,
@@ -37,7 +47,19 @@ pub fn grow_system(
     >,
 ) {
     for order in std::mem::take(&mut campaign.stage_orders) {
-        let TriggerAction::GrowWave { wave, percent } = order else { continue };
+        let (wave, percent) = match order {
+            TriggerAction::GrowWave { wave, percent } => (wave, percent),
+            TriggerAction::Load { wave, picture } => {
+                for (unit, ..) in units.iter().filter(|(_, member, ..)| member.wave_id == wave) {
+                    match &picture {
+                        Some(picture) => commands.entity(unit).insert(Load(picture.clone())),
+                        None => commands.entity(unit).remove::<Load>(),
+                    };
+                }
+                continue;
+            }
+            _ => continue,
+        };
         let part = Fixed::from_num(percent) / Fixed::from_num(100);
         for (unit, member, mut health, mut stats, grown) in units.iter_mut() {
             if member.wave_id != wave {
@@ -63,22 +85,27 @@ pub fn raise_fallen_system(
     mut commands: Commands,
     mut campaign: ResMut<CampaignState>,
     fallen: Query<(&UnitType, &Position, &Owner, &Health), (Without<Dead>, Without<HeroIdentity>)>,
-    heroes: Query<(&HeroIdentity, &Position, &Owner, &Health), (Without<Dead>, Without<Downed>)>,
+    members: Query<(&WaveMember, &Position, &Owner, &Health), (Without<Dead>, Without<Backdrop>)>,
+    rewired: Query<(), (With<Rewired>, Without<Dead>)>,
 ) {
-    let Some(king) = campaign.current_mission.as_ref().and_then(|m| m.raises_fallen) else {
-        return;
-    };
-    let king = heroes.iter().find(|(h, _, owner, health)| {
-        h.hero_id == king && owner.player_id != 0 && health.current > FIXED_ZERO
+    let Some(mission) = campaign.current_mission.clone() else { return };
+    let Some(king) = &mission.raises_fallen else { return };
+    let king = members.iter().find(|(member, _, owner, health)| {
+        member.wave_id == *king && owner.player_id != 0 && health.current > FIXED_ZERO
     });
     let Some((_, at, his, _)) = king else { return };
+    let mut free = HANDS.saturating_sub(rewired.iter().count());
     for (kind, pos, owner, health) in fallen.iter() {
+        if free == 0 {
+            return;
+        }
         if owner.player_id != 0
             || health.current > FIXED_ZERO
             || pos.world.distance_squared(at.world) > square(HIS_REACH)
         {
             continue;
         }
+        free -= 1;
         let unit = spawn_unit(&mut commands, kind.kind, pos.world.to_grid(), his.player_id, None, None);
         let patched = health.max * Fixed::from_num(PATCHED_UP);
         commands

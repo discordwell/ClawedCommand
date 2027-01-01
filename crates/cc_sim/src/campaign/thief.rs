@@ -105,7 +105,9 @@ pub fn stage_system(
             drop_glitter(&mut commands, *at, 1);
         }
     }
-    let mine = |order: &TriggerAction| !matches!(order, TriggerAction::GrowWave { .. });
+    let mine = |order: &TriggerAction| {
+        !matches!(order, TriggerAction::GrowWave { .. } | TriggerAction::Load { .. })
+    };
     if !campaign.stage_orders.iter().any(mine) {
         return;
     }

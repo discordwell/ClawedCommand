@@ -17,10 +17,11 @@
 //! `--tries` plays six times, looking up every 2 to 6 seconds: a mission that
 //! only a quick hand wins shows here.
 //! `--look=25` looks up every 2.5 seconds, to see one of these runs again.
+//! `--flag=helped_rex` sets what an earlier mission has left behind.
 //! `--map=60` draws the map with everybody on it every 60 seconds.
 //! `--split`: where a hint speaks of a half, only every other one goes, and the
-//! rest stands until a hint calls for everybody. Where a hint speaks of one bird,
-//! one goes and stays there.
+//! rest stands until a hint calls for everybody. Where a hint speaks of one bird
+//! or says to pick three, so many go and stay there.
 
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
@@ -235,11 +236,13 @@ fn follow_guide(app: &mut App, mine: &[Unit], pick: usize) -> Option<GridPos> {
     let click = CommandSource::PlayerInput;
     let fallen = app
         .world_mut()
-        .query_filtered::<&Position, (With<Downed>, Without<Dead>)>()
+        .query_filtered::<(&Position, &HeroIdentity), (With<Downed>, Without<Dead>)>()
         .iter(app.world())
         .next()
-        .map(|p| p.world.to_grid());
-    if let Some(target) = fallen {
+        .map(|(p, hero)| (p.world.to_grid(), hero.mission_critical));
+    // Nobody turns his back on a fight for somebody the mission does not hang on.
+    let fights = units(app, false).iter().any(|f| mine.iter().any(|u| apart(u.at, f.at) <= 5));
+    if let Some((target, _)) = fallen.filter(|(_, critical)| *critical || !fights) {
         order(app, click, GameCommand::Move { unit_ids: ids, target });
         return Some(target);
     }
@@ -366,7 +369,7 @@ fn answer(app: &mut App, pick: usize, log: bool, tick: u64) {
     }
 }
 
-fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>, look_up: u64) -> Result<String, String> {
+fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>, look_up: u64, left: &[String]) -> Result<String, String> {
     let text = std::fs::read_to_string(format!("{CAMPAIGN}/{id}.ron")).map_err(|e| e.to_string())?;
     let mission: MissionDefinition = ron::from_str(&text).map_err(|e| e.to_string())?;
     let goals = mission.objectives.clone();
@@ -374,6 +377,9 @@ fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>, loo
     let critical = mission.player_setup.heroes.iter().filter(|h| h.mission_critical).count();
     let mut app = headless_sim_app(mission_map(&mission.map), 1);
     app.world_mut().resource_mut::<CampaignState>().load_mission(mission);
+    for flag in left {
+        app.world_mut().resource_mut::<CampaignState>().persistent.set_flag(flag.clone());
+    }
     app.world_mut().run_system_once(mission_setup_system).map_err(|e| e.to_string())?;
     app.world_mut().resource_mut::<CampaignState>().phase = CampaignPhase::InMission;
 
@@ -441,13 +447,22 @@ fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>, loo
                 mine.retain(|u| party.contains(&u.id));
             }
             let step = app.world().resource::<CampaignState>().guide_step;
-            if split && hint.contains("one bird") {
+            let few = match () {
+                _ if !split => 0,
+                _ if hint.contains("one bird") => 1,
+                _ if hint.contains("pick three") => 3,
+                _ => 0,
+            };
+            if few > 0 {
                 if !posted.iter().any(|(at, _)| *at == step) {
-                    // The last of the list is a bird; the first is the hero.
-                    let free = mine.iter().rev().find(|u| !posted.iter().any(|(_, id)| *id == u.id));
-                    posted.extend(free.map(|u| (step, u.id)));
+                    // The last of the list are birds; the first is the hero.
+                    let free = mine.iter().rev().filter(|u| !posted.iter().any(|(_, id)| *id == u.id));
+                    let free: Vec<EntityId> = free.take(few).map(|u| u.id).collect();
+                    posted.extend(free.into_iter().map(|id| (step, id)));
                 }
                 mine.retain(|u| posted.iter().any(|(at, id)| *at == step && *id == u.id));
+            } else if hint.contains("everybody") {
+                posted.clear();
             } else if hint.contains("the others") {
                 mine.retain(|u| !posted.iter().any(|(_, id)| *id == u.id));
             }
@@ -463,10 +478,12 @@ fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>, loo
                 let foes = units(&mut app, false);
                 let step = app.world().resource::<CampaignState>().guide_step;
                 println!(
-                    "    {:>4}s step {step}  mine {} ({health:.0} hp)  foes {}",
+                    "    {:>4}s step {step}  mine {} ({health:.0} hp)  foes {} ({:.0} hp, the strongest {:.0})",
                     tick / 10,
                     mine.len(),
                     foes.len(),
+                    foes.iter().map(|u| u.hp).sum::<f32>(),
+                    foes.iter().map(|u| u.hp).fold(0.0, f32::max),
                 );
             }
             continue;
@@ -535,6 +552,7 @@ fn main() {
     let log = flags.iter().any(|f| f == "--log");
     let seconds = flags.iter().find_map(|f| f.strip_prefix("--map=")?.parse().ok());
     let split = flags.iter().any(|f| f == "--split");
+    let left: Vec<String> = flags.iter().filter_map(|f| Some(f.strip_prefix("--flag=")?.to_string())).collect();
     let pick = flags.iter().find_map(|f| f.strip_prefix("--pick=")?.parse().ok()).unwrap_or(0);
     if ids.is_empty() {
         ids = std::fs::read_dir(CAMPAIGN)
@@ -554,8 +572,9 @@ fn main() {
         .into_iter()
         .flat_map(|id| look_ups.iter().map(move |look_up| (id.clone(), *look_up)))
         .map(|(id, look_up)| {
+            let left = left.clone();
             std::thread::spawn(move || {
-                let line = play(&id, log, pick, split, seconds, look_up);
+                let line = play(&id, log, pick, split, seconds, look_up, &left);
                 (id, line.unwrap_or_else(|e| format!("cannot play: {e}")))
             })
         })

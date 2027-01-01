@@ -132,6 +132,7 @@ impl Plugin for UiPlugin {
                     crate::stage_view::show_glitter_gone,
                     crate::stage_view::draw_dazed,
                     crate::stage_view::draw_rewired,
+                    crate::stage_view::draw_loads,
                     crate::stage_view::light_the_stage,
                 ),
                 crate::mission_view::place_scenery,
