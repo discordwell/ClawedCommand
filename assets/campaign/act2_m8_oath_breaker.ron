@@ -411,7 +411,6 @@
             units: [
                 (kind: Ironhide, position: (x: 43, y: 57), player_id: 1),
                 (kind: Ironhide, position: (x: 44, y: 57), player_id: 1),
-                (kind: Ironhide, position: (x: 45, y: 57), player_id: 1),
                 (kind: Ironhide, position: (x: 44, y: 58), player_id: 1),
                 (kind: Warden, position: (x: 45, y: 58), player_id: 1),
             ],
@@ -574,8 +573,15 @@
             id: "fork",
             condition: HeroAtPos(hero: Kelpie, position: (x: 25, y: 56), radius: 3),
             actions: [
-                SpawnWave("beta"),
                 ShowDialogue([32, 33]),
+            ],
+            once: true,
+        ),
+        (
+            id: "beta",
+            condition: AfterTrigger(id: "fork", ticks: 60),
+            actions: [
+                SpawnWave("beta"),
             ],
             once: true,
         ),
