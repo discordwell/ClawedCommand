@@ -552,6 +552,12 @@ fn in_order(mut lexed: Vec<Lex>, names: &Names) -> Vec<Lex> {
             lexed[i - 2].word = Word::Prep(Prep::To);
         }
     }
+    // "Kill those pigs!": whatever they are, they are over there.
+    for i in (1..lexed.len()).rev() {
+        if lexed[i].word == Word::Unknown && ["those", "these"].contains(&&*lexed[i - 1].text) {
+            lexed.remove(i);
+        }
+    }
     let orders = |ls: &[Lex]| ls.iter().any(|l| matches!(l.word, Word::Verb(_)));
     let house = |l: &Lex| matches!(l.word, Word::House(_) | Word::Building(_));
     // "Build a cat tree, no wait, a litter box!": the last word counts.
@@ -582,7 +588,7 @@ fn in_order(mut lexed: Vec<Lex>, names: &Names) -> Vec<Lex> {
     }
     // "We need more room", "I want a cat tree".
     if !orders(&lexed)
-        && lexed.iter().any(|l| l.text.split(' ').any(|t| ["need", "want", "more"].contains(&t)))
+        && lexed.iter().any(|l| l.text.split(' ').any(|t| ["need", "want", "more", "another"].contains(&t)))
         && let Some(at) = lexed.iter().position(house)
     {
         lexed.insert(at, Lex { word: Word::Verb(Verb::Build), text: "build".into() });

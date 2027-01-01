@@ -477,7 +477,7 @@ const HOUSES: Rows<Role> = &[
 ];
 
 const GOODS: Rows<Goods> = &[
-    (Goods::Only(ResourceType::Food), &["food", "fishes", "berries", "berry bush", "snacks", "dinner", "lunch", "meat", "salmon", "tuna"]),
+    (Goods::Only(ResourceType::Food), &["food", "fishes", "berries", "berry bush", "snacks", "dinner", "lunch", "meat", "salmon", "tuna", "scrap", "scraps", "junk", "metal"]),
     (Goods::Only(ResourceType::GpuCores), &["gpu", "gpus", "gpu cores", "chips", "cores", "gpu deposit", "graphics cards", "compute"]),
     (Goods::Only(ResourceType::Nft), &["nft", "nfts", "monkey mine"]),
     (Goods::Glitter, &["glitter", "glitter bomb", "glitter bombs", "glitter bag", "glitter bags", "bags", "sacks", "pink bags"]),

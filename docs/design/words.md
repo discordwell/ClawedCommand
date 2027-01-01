@@ -417,5 +417,8 @@ Mine: Kelpie, King Ringtail, one glitch, five scroungers, four bandits, two grea
 | fix up the north heap, it got smashed | nothing | We don't mend houses. We build new ones and don't talk about the old ones. |
 | more scroungers! we need hands | nothing | No room for a scrounger: 0 of 0 beds taken. Build a trash pile. |
 | all fighters run down to the pit and guard zip | Kelpie, King Ringtail, one glitch, four bandits, two grease monkeys and one titan move to 29,38 | Everyone goes to the South Pit. Great choice! I'd have said yes to anything, but great choice. (I skipped "guard zip".) |
+| all scroungers get scrap | nothing | I don't see food on this map. I'd have eaten it. |
+| another tower in the east graveyard please | build a Tetanus Tower at 47,24 | One scrounger builds a tetanus tower. Hard hats on. There are no hard hats. |
+| now everybody up north, kill those pigs | Kelpie, King Ringtail, one glitch, five scroungers, four bandits, two grease monkeys and one titan move to 24,21; *everyone still on the way* | Everyone goes north, then attacks the nearest dustclaw. |
 
-254 sentences, 234 of them understood and done or answered.
+257 sentences, 236 of them understood and done or answered.
