@@ -31,13 +31,17 @@ pub fn barrier_system(
     mut commands: Commands,
     mut map: ResMut<MapResource>,
     mut campaign: ResMut<CampaignState>,
-    mut standing: Local<HashMap<GridPos, Option<String>>>,
+    // What stood in the last tick, and in which mission.
+    mut standing: Local<(u64, HashMap<GridPos, Option<String>>)>,
     mut buildings: Query<(&Position, &Bars, &mut Health), (Without<Dead>, Without<UnitType>)>,
     mut units: Query<
         (Entity, &Position, &Owner, &mut Health, Option<&Path>, Has<AttackMoveTarget>),
         (With<UnitType>, Without<Dead>),
     >,
 ) {
+    if standing.0 != campaign.mission_generation {
+        *standing = (campaign.mission_generation, HashMap::new());
+    }
     let now: HashMap<GridPos, Option<String>> = buildings
         .iter()
         .map(|(pos, bars, _)| (pos.world.to_grid(), bars.door.clone()))
@@ -55,7 +59,7 @@ pub fn barrier_system(
         }
         shut.extend(buried.iter().copied().filter(|t| !blocked(&map, t)));
     }
-    for (tile, door) in standing.iter().filter(|(tile, _)| !now.contains_key(tile)) {
+    for (tile, door) in standing.1.iter().filter(|(tile, _)| !now.contains_key(tile)) {
         if let Some(tile) = map.map.get_mut(*tile) {
             tile.dynamic_flags &= !FLAG_TEMP_BLOCKED;
         }
@@ -65,8 +69,8 @@ pub fn barrier_system(
             }
         }
     }
-    if *standing != now {
-        *standing = now;
+    if standing.1 != now {
+        standing.1 = now;
     }
     if shut.is_empty() {
         return;
