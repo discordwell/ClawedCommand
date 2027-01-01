@@ -177,7 +177,7 @@ pub fn ensure_mission_setup(
                 ProductionQueue::default(),
             ));
             if bspawn.bars {
-                building.insert(Bars);
+                building.insert(Bars { door: bspawn.door.clone() });
             }
             if let Some(stats) = tower_stats(bspawn.kind).filter(|_| bspawn.armed) {
                 building.insert((stats, AttackTypeMarker { attack_type: AttackType::Ranged }));

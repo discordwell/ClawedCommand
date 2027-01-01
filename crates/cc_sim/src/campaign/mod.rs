@@ -60,6 +60,7 @@ impl Plugin for CampaignPlugin {
                     instincts::lookout_system,
                     instincts::fight_back_system,
                     instincts::stop_within_reach_system,
+                    instincts::no_step_through_rock_system,
                     instincts::hunt_system,
                     instincts::dig_in_system,
                     instincts::recover_system,

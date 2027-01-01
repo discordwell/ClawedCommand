@@ -8,6 +8,8 @@ use cc_core::components::{
 use cc_core::math::Fixed;
 use cc_core::tuning::ATTACK_MOVE_SIGHT_RANGE;
 
+use crate::campaign::barriers::Bars;
+
 /// Auto-acquire enemy targets and clean up stale ones.
 pub fn target_acquisition_system(
     mut commands: Commands,
@@ -24,11 +26,12 @@ pub fn target_acquisition_system(
             Option<&ChasingTarget>,
             Option<&StatModifiers>,
             Option<&mut OutOfReach>,
+            Option<&Path>,
         ),
         (With<UnitType>, Without<Dead>),
     >,
     potential_targets: Query<
-        (Entity, &Position, &Owner, Option<&StatModifiers>),
+        (Entity, &Position, &Owner, Option<&StatModifiers>, Has<Bars>),
         (Or<(With<UnitType>, With<Building>)>, Without<Dead>),
     >,
 ) {
@@ -44,6 +47,7 @@ pub fn target_acquisition_system(
         chasing,
         stat_mods,
         out_of_reach,
+        path,
     ) in units.iter_mut()
     {
         let walled_off = out_of_reach.is_some();
@@ -61,7 +65,7 @@ pub fn target_acquisition_system(
             // exactly like a dead one and give up the chase.
             let engageable = potential_targets
                 .get(target_entity)
-                .is_ok_and(|(_, _, _, mods)| !mods.is_some_and(|m| m.invulnerable));
+                .is_ok_and(|(_, _, _, mods, _)| !mods.is_some_and(|m| m.invulnerable));
             if !engageable {
                 // Target is dead, despawned, or now invulnerable — give up the chase
                 // entirely.
@@ -110,8 +114,18 @@ pub fn target_acquisition_system(
         let mut best_dist_sq = scan_range_sq;
         let mut best_target = None;
 
-        for (candidate, candidate_pos, candidate_owner, candidate_mods) in potential_targets.iter()
+        // A door is broken by who wants through it, and passed by who has a way.
+        let wants_in = walled_off
+            || atk_move.is_some_and(|a| {
+                path.and_then(|p| p.waypoints.back()).is_some_and(|end| *end != a.target)
+            });
+
+        for (candidate, candidate_pos, candidate_owner, candidate_mods, bars) in
+            potential_targets.iter()
         {
+            if bars && !wants_in {
+                continue;
+            }
             // Skip friendlies
             if candidate_owner.player_id == owner.player_id {
                 continue;
@@ -142,7 +156,7 @@ pub fn target_acquisition_system(
             // For AttackMove units, also chase the target (clear stale path first)
             if atk_move.is_some()
                 && hold.is_none()
-                && let Ok((_, target_pos, _, _)) = potential_targets.get(target_entity)
+                && let Ok((_, target_pos, ..)) = potential_targets.get(target_entity)
             {
                 commands.entity(entity).remove::<Path>();
                 commands.entity(entity).insert(ChasingTarget {
