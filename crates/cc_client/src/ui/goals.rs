@@ -270,9 +270,9 @@ impl Field<'_, '_> {
                 });
                 Some(format!("{}/{at_least}", there.count().min(*at_least as usize)))
             }
-            TriggerCondition::All(cs) | TriggerCondition::Any(cs) => {
-                cs.iter().find_map(|c| self.count(c, campaign))
-            }
+            TriggerCondition::All(cs) => cs.iter().find_map(|c| self.count(c, campaign)),
+            // The first way is the one the step speaks of.
+            TriggerCondition::Any(cs) => self.count(cs.first()?, campaign),
             _ => None,
         }
     }

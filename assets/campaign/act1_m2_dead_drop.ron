@@ -86,7 +86,7 @@
         ),
         (
             text: "Slip past the patrol",
-            hint: "Stop among the trees until the yellow ring has passed",
+            hint: "In the yellow ring they see you. Wait among the trees until it has passed",
             done: Any([HeroAtPos(hero: Kelpie, position: (x: 16, y: 22), radius: 2), WaveEliminated("patrol")]),
             mark: Some(Pos((x: 16, y: 22))),
         ),

@@ -13,6 +13,7 @@ use bevy::sprite_render::{AlphaMode2d, Material2d, Material2dPlugin};
 use cc_core::components::{Building, GridCell, Owner, Position, UnitType};
 use cc_core::coords::{GridPos, TILE_HALF_HEIGHT, TILE_HALF_WIDTH};
 use cc_core::mission::FocusTarget;
+use cc_sim::campaign::instincts::Lookout;
 use cc_sim::campaign::mutator_state::FogState;
 use cc_sim::resources::MapResource;
 
@@ -321,16 +322,17 @@ fn draw_fog(
 fn hide_enemies_in_fog(
     fog: Res<FogOfWar>,
     mut things: Query<
-        (&Position, &Owner, Has<Building>, &mut Visibility),
+        (&Position, &Owner, Has<Building>, Has<Lookout>, &mut Visibility),
         Or<(With<UnitType>, With<Building>)>,
     >,
 ) {
-    for (at, owner, building, mut visibility) in things.iter_mut() {
+    for (at, owner, building, looks_out, mut visibility) in things.iter_mut() {
         if owner.player_id == LOCAL_PLAYER {
             continue;
         }
         let tile = tile_at(at.world);
-        let seen = if building { fog.known(tile) } else { fog.in_sight(tile) };
+        // A watcher is shown with the ring it watches.
+        let seen = looks_out || if building { fog.known(tile) } else { fog.in_sight(tile) };
         visibility.set_if_neq(if seen { Visibility::Inherited } else { Visibility::Hidden });
     }
 }

@@ -9,6 +9,7 @@ use cc_core::math::Fixed;
 use cc_core::tuning::ATTACK_MOVE_SIGHT_RANGE;
 
 use crate::campaign::barriers::Bars;
+use crate::campaign::instincts::Lookout;
 
 /// Auto-acquire enemy targets and clean up stale ones.
 pub fn target_acquisition_system(
@@ -31,7 +32,7 @@ pub fn target_acquisition_system(
         (With<UnitType>, Without<Dead>, Without<UnderWater>),
     >,
     potential_targets: Query<
-        (Entity, &Position, &Owner, Option<&StatModifiers>, Has<Bars>),
+        (Entity, &Position, &Owner, Option<&StatModifiers>, Has<Bars>, Has<Lookout>),
         (Or<(With<UnitType>, With<Building>)>, Without<Dead>, Without<UnderWater>),
     >,
 ) {
@@ -65,7 +66,7 @@ pub fn target_acquisition_system(
             // exactly like a dead one and give up the chase.
             let engageable = potential_targets
                 .get(target_entity)
-                .is_ok_and(|(_, _, _, mods, _)| !mods.is_some_and(|m| m.invulnerable));
+                .is_ok_and(|(_, _, _, mods, ..)| !mods.is_some_and(|m| m.invulnerable));
             if !engageable {
                 // Target is dead, despawned, or now invulnerable — give up the chase
                 // entirely.
@@ -120,10 +121,14 @@ pub fn target_acquisition_system(
                 path.and_then(|p| p.waypoints.back()).is_some_and(|end| *end != a.target)
             });
 
-        for (candidate, candidate_pos, candidate_owner, candidate_mods, bars) in
+        for (candidate, candidate_pos, candidate_owner, candidate_mods, bars, looks_out) in
             potential_targets.iter()
         {
             if bars && !wants_in {
+                continue;
+            }
+            // Who sneaks past a watcher does not hit it unasked.
+            if looks_out && atk_move.is_none() {
                 continue;
             }
             // Skip friendlies
