@@ -54,6 +54,7 @@ impl Plugin for CampaignPlugin {
                 (
                     sides::change_side_system,
                     barriers::barrier_system,
+                    barriers::nearest_piece_system,
                     contacts::contact_system,
                     instincts::leave_system,
                     instincts::wave_order_system,

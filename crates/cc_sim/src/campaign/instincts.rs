@@ -234,7 +234,8 @@ pub fn fight_back_system(
 }
 
 /// Who attacks on the move steps straight up to a target that is within reach,
-/// also when it stands behind a wall of rock. Then it stays and shoots.
+/// also when it stands behind a wall of rock or up on a ledge. Then it stays
+/// where it is and shoots.
 #[allow(clippy::type_complexity)]
 pub fn no_step_through_rock_system(
     mut commands: Commands,
@@ -248,12 +249,14 @@ pub fn no_step_through_rock_system(
         let faction = FactionId::for_player(owner.player_id);
         let (x, y) = (to.target.x - pos.world.x, to.target.y - pos.world.y);
         let steps = (x.abs().max(y.abs()).to_num::<i32>() + 1) * 2;
-        let rock = (1..steps).any(|i| {
+        let mut last = pos.world.to_grid();
+        let shut = (1..steps).any(|i| {
             let share = Fixed::from_num(i) / Fixed::from_num(steps);
-            let at = WorldPos::new(pos.world.x + x * share, pos.world.y + y * share);
-            !map.map.is_passable_for(at.to_grid(), faction)
+            let at = WorldPos::new(pos.world.x + x * share, pos.world.y + y * share).to_grid();
+            let from = std::mem::replace(&mut last, at);
+            !map.map.is_passable_for(at, faction) || !map.map.can_move_between(from, at)
         });
-        if rock {
+        if shut {
             commands.entity(unit).remove::<(MoveTarget, ChasingTarget)>();
         }
     }

@@ -146,7 +146,12 @@ fn roll_call(app: &mut App) -> String {
             at.x,
             at.y,
             health.current.to_num::<f32>(),
-            if target.is_some() { " has a target" } else { "" },
+            target
+                .and_then(|t| Entity::try_from_bits(t.target.0))
+                .and_then(|e| app.world().get::<Position>(e))
+                .map(|p| p.world.to_grid())
+                .map(|t| format!(" at {},{}", t.x, t.y))
+                .unwrap_or_default(),
             end.unwrap_or_default(),
             does.collect::<Vec<_>>().join(", "),
         ));
@@ -243,7 +248,13 @@ fn follow_guide(app: &mut App, mine: &[Unit], pick: usize) -> Option<GridPos> {
         .find(|(_, owner)| owner.player_id == 0)
         .map(|(p, _)| p.world.to_grid());
     if let Some(target) = fallen {
-        order(app, click, GameCommand::Move { unit_ids: ids, target });
+        // First who stands over them, then a hand up.
+        let over = units(app, false).into_iter().filter(|f| apart(f.at, target) <= 5);
+        let command = match over.min_by_key(|f| apart(f.at, target)) {
+            Some(foe) => GameCommand::Attack { unit_ids: ids, target: foe.id },
+            None => GameCommand::Move { unit_ids: ids, target },
+        };
+        order(app, click, command);
         return Some(target);
     }
     let campaign = app.world().resource::<CampaignState>();
@@ -341,7 +352,8 @@ fn follow_guide(app: &mut App, mine: &[Unit], pick: usize) -> Option<GridPos> {
             let mut doors = app.world_mut().query_filtered::<(Entity, &Position), (With<Bars>, Without<Dead>)>();
             let door = doors
                 .iter(app.world())
-                .map(|(e, p)| (apart(p.world.to_grid(), target), EntityId::from_entity(e)))
+                .map(|(e, p)| (p.world.to_grid(), EntityId::from_entity(e)))
+                .map(|(at, id)| (apart(at, target) + apart(at, here) / 2, id))
                 .min_by_key(|(far, id)| (*far, id.0));
             if let Some((_, door)) = door.filter(|_| shut) {
                 order(app, click, GameCommand::Attack { unit_ids: ids, target: door });
