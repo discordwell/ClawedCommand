@@ -51,6 +51,11 @@ pub fn temper(faction: Faction, level: AiDifficulty) -> AiPersonalityProfile {
     // Mice are cheap: a dozen stand there before anybody has a barracks.
     let least = if faction == Faction::TheClawed { least * 4 / 3 } else { least };
     temper.attack_threshold = temper.attack_threshold.max(least);
+    // Time for a first army, whoever one plays against. Ten ticks a second.
+    temper.quiet_until = match level {
+        AiDifficulty::Easy | AiDifficulty::Medium => 1800,
+        AiDifficulty::Hard => 1200,
+    };
     temper
 }
 
