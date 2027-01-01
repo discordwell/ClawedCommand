@@ -8,7 +8,7 @@ use cc_core::abilities::AbilityId;
 use cc_core::commands::EntityId;
 use cc_core::components::{BuildingKind, Faction, Look, ResourceType, UnitKind, UpgradeType};
 use cc_core::coords::GridPos;
-use cc_core::hero::HeroId;
+use cc_core::hero::{HeroId, hero_name};
 use cc_core::map::GameMap;
 use cc_core::terrain::FactionId;
 
@@ -80,6 +80,7 @@ impl Unit {
             Some(Look::FeralBruiser) => "big monkey",
             Some(Look::PackLeader) => "Pack Leader",
             Some(Look::As(kind)) => unit_word(kind),
+            Some(Look::Hero(hero)) => hero_name(hero),
             None => unit_word(self.kind),
         }
     }
@@ -87,7 +88,7 @@ impl Unit {
     /// One that gives the orders over there.
     pub fn is_leader(&self) -> bool {
         self.hero.is_some()
-            || self.look == Some(Look::PackLeader)
+            || matches!(self.look, Some(Look::PackLeader | Look::Hero(_)))
             || matches!(
                 self.kind,
                 UnitKind::MechCommander
