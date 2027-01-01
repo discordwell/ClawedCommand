@@ -258,9 +258,15 @@
             mark: Some(Pos((x: 26, y: 38))),
         ),
         (
+            text: "Her guard first",
+            hint: "Press V, right-click them",
+            when: TriggerFired("she_means_it"),
+            done: Any([WaveEliminated("guard"), TriggerFired("she_comes")]),
+        ),
+        (
             text: "Make it cost her too much",
             hint: "Press V, right-click her",
-            when: TriggerFired("she_means_it"),
+            when: TriggerFired("she_comes"),
             done: TriggerFired("recall"),
             mark: Some(Wave("granite")),
         ),
@@ -380,6 +386,20 @@
             ai_behavior: Raid((x: 16, y: 13)),
             contact: Some((made_up: false, heard: 0)),
         ),
+        // Those who come with her at the end.
+        (
+            wave_id: "escort",
+            trigger: OnTrigger("escort"),
+            units: [
+                (kind: Ironhide, position: (x: 5, y: 34), player_id: 1),
+                (kind: Ironhide, position: (x: 5, y: 36), player_id: 1),
+                (kind: Gutripper, position: (x: 4, y: 34), player_id: 1),
+                (kind: Gutripper, position: (x: 4, y: 36), player_id: 1),
+                (kind: Warden, position: (x: 2, y: 35), player_id: 1),
+            ],
+            ai_behavior: Raid((x: 28, y: 38)),
+            contact: Some((made_up: false, heard: 0)),
+        ),
         // For who tries again.
         (
             wave_id: "friends",
@@ -487,23 +507,42 @@
             ],
             once: true,
         ),
+        // She turns and goes back to her line, and the line comes. When it breaks she comes herself.
         (
             id: "she_means_it",
             condition: AfterTrigger(id: "talk", ticks: 5),
             actions: [
-                ChangeSide(who: Wave("granite"), player: 1),
                 ChangeSide(who: Wave("guard"), player: 1),
+                SendWave(wave: "granite", to: (x: 3, y: 35), how: Run),
                 SpawnWave("line_3"),
                 ShowDialogue([33]),
             ],
             once: true,
         ),
         (
-            id: "she_goes_for_zip",
+            id: "guard_goes",
             condition: AfterTrigger(id: "she_means_it", ticks: 3),
             actions: [
-                SendWave(wave: "granite", to: (x: 32, y: 38), how: Fight),
                 SendWave(wave: "guard", to: (x: 31, y: 39), how: Fight),
+            ],
+            once: true,
+        ),
+        (
+            id: "she_comes",
+            condition: All([AfterTrigger(id: "she_means_it", ticks: 220), Any([WaveEliminated("guard"), AfterTrigger(id: "she_means_it", ticks: 500)])]),
+            actions: [
+                ChangeSide(who: Wave("granite"), player: 1),
+                GrowWave(wave: "granite", percent: 80),
+                SpawnWave("escort"),
+                ShowDialogue([39]),
+            ],
+            once: true,
+        ),
+        (
+            id: "she_goes_for_zip",
+            condition: AfterTrigger(id: "she_comes", ticks: 3),
+            actions: [
+                SendWave(wave: "granite", to: (x: 31, y: 38), how: Fight),
             ],
             once: true,
         ),
@@ -526,10 +565,11 @@
         // She is not beaten. It costs too much, and she can count.
         (
             id: "recall",
-            condition: All([TriggerFired("she_goes_for_zip"), WaveHpBelow(wave: "granite", percentage: 40)]),
+            condition: All([TriggerFired("she_goes_for_zip"), WaveHpBelow(wave: "granite", percentage: 45)]),
             actions: [
                 SendWave(wave: "granite", to: (x: 1, y: 35), how: Leave),
                 SendWave(wave: "guard", to: (x: 1, y: 35), how: Leave),
+                SendWave(wave: "escort", to: (x: 1, y: 35), how: Leave),
                 SendWave(wave: "line_3", to: (x: 1, y: 13), how: Leave),
                 If(
                     when: All([BuildingAt((x: 17, y: 13)), BuildingAt((x: 47, y: 20)), BuildingAt((x: 27, y: 38))]),
@@ -602,6 +642,8 @@
         (speaker: "Kelpie", text: "...She said he was kind.", voice_style: Whisper),
         // 38: for who tries again
         (speaker: "Jinx", text: "I found some of your people hiding in a van. You're welcome.", voice_style: Normal),
+        // 39: herself
+        (speaker: "King Ringtail", text: "And there she is. Herself. Everybody into the pit!", voice_style: Normal),
     ],
     briefing_text: "Dawn, and the western horizon is moving. Granite has decided that nobody gets The Cloud. What you built yesterday is all there is between her and Zip's workshop.",
     debrief_text: "The Seekers pull back. Not defeated, but stalled. The yards still stand, more or less. Kelpie has not said a word since the pit.",
