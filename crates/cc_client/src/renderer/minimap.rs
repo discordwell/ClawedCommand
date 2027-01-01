@@ -9,7 +9,7 @@ use bevy::ui::UiGlobalTransform;
 
 use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::{
-    Building, Dead, Health, Owner, Position, ResourceDeposit, Selected, UnitType,
+    Backdrop, Building, Dead, Health, Owner, Position, ResourceDeposit, Selected, UnitType,
 };
 use cc_core::coords::{
     GridPos, ScreenPos, TILE_HALF_HEIGHT, TILE_HALF_WIDTH, WorldPos, screen_to_world, world_to_screen,
@@ -46,6 +46,7 @@ const ALARM_SPACING: f32 = 8.0;
 
 const MINE: [u8; 3] = [98, 196, 255];
 const THEIRS: [u8; 3] = [255, 92, 80];
+const BYSTANDER: [u8; 3] = [220, 214, 190];
 const DEPOSIT: [u8; 3] = [240, 208, 96];
 const ALARM: [u8; 3] = [255, 70, 60];
 const VOICE: [u8; 3] = [255, 217, 77];
@@ -374,7 +375,10 @@ pub fn update_minimap(
     map_res: Res<MapResource>,
     changes: Res<GroundChanges>,
     mut images: ResMut<Assets<Image>>,
-    units: Query<(&Position, &Owner, Has<Unproven>, Has<Proven>), (With<UnitType>, Without<Dead>)>,
+    units: Query<
+        (&Position, &Owner, Has<Unproven>, Has<Proven>, Has<Backdrop>),
+        (With<UnitType>, Without<Dead>),
+    >,
     buildings: Query<(&Position, &Owner), (With<Building>, Without<Dead>)>,
     deposits: Query<&Position, With<ResourceDeposit>>,
     node: Query<&Visibility, With<MinimapNode>>,
@@ -416,10 +420,11 @@ pub fn update_minimap(
         }
     }
     for mine_now in [false, true] {
-        for (at, owner, unproven, proven) in units.iter() {
+        for (at, owner, unproven, proven, only_seen) in units.iter() {
             let mine = owner.player_id == LOCAL_PLAYER;
             if mine == mine_now && (mine || proven || fog.in_sight(tile_at(at.world))) {
-                canvas.dot(to_minimap(minimap.map, at.world), 4.5, colour(owner));
+                let colour = if only_seen && !mine { BYSTANDER } else { colour(owner) };
+                canvas.dot(to_minimap(minimap.map, at.world), 4.5, colour);
             } else if mine == mine_now && unproven {
                 // Said to be there: a hollow mark.
                 canvas.ring(to_minimap(minimap.map, at.world), 3.5, THEIRS);
