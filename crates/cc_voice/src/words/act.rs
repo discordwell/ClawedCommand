@@ -530,8 +530,18 @@ impl<'a> Hand<'a, '_> {
             }
             PlaceWord::Road => {
                 let roads: Vec<GridPos> = tiles_of(self.field, TerrainType::Road);
-                let at = walk.nearest_of(&roads).ok_or(missing("road"))?;
-                return Ok(there(at, "the road"));
+                // No road on the ground: the trail the mission speaks of, or the
+                // way the arrow shows.
+                let way = |p: &&Place| {
+                    let last = |c: &String| c.rsplit(' ').next().is_some_and(|w| ["trail", "path", "road", "track", "way"].contains(&w));
+                    p.called.iter().any(last)
+                };
+                return match (walk.nearest_of(&roads), self.field.places.iter().find(way), self.field.goal) {
+                    (Some(at), ..) => Ok(there(at, "the road")),
+                    (_, Some(place), _) => Ok(self.stand_at(place, walk, guarding)),
+                    (.., Some(goal)) => Ok(there(goal, "the arrow")),
+                    _ => Err(missing("road")),
+                };
             }
             PlaceWord::TheirBase => {
                 if let Some(base) = self.field.their_base() {
@@ -886,6 +896,14 @@ impl<'a> Hand<'a, '_> {
                 return self.move_crowd(clause, vec![scout]);
             }
             // Who lies there gets up when somebody stands by.
+            // "Pick her up!": the one who lies there.
+            Act::Protect(who) | Act::Follow(who)
+                if is_them(Some(who)) && self.field.down.iter().any(|u| u.hero.is_some()) =>
+            {
+                let hero = self.field.down.iter().find_map(|u| u.hero).unwrap_or(HeroId::Kelpie);
+                let act = Act::Go(Some(Spot::People(Who::of(Head::Hero(hero)))));
+                return self.clause(&Clause { act, ..clause.clone() });
+            }
             Act::Protect(who) | Act::Follow(who) if self.fallen(who).is_some() => {
                 let act = Act::Go(Some(Spot::People(who.clone())));
                 return self.clause(&Clause { act, ..clause.clone() });
@@ -1146,10 +1164,9 @@ impl<'a> Hand<'a, '_> {
             }
             Act::Guard(spot) => {
                 let place = self.spot(spot, from, &walk, true)?;
+                // Nobody is told to hold: they would stand beside the hut and watch
+                // it being eaten. Idle ones go for who comes near, and come back.
                 self.order(&ids, fight_to(place.at));
-                let hold = Clause { who: None, act: Act::Hold, when: None, after: false, always: false };
-                let gate = Gate::Settled { who: ids.clone(), at: Some(place.at) };
-                self.out.duties.push(Duty { who: ids, job: Job::Then { gate, clause: hold } });
                 Ok(Did { place: Some(place), ..done(Deed::Guard) })
             }
             Act::Spread => {

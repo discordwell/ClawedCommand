@@ -48,7 +48,7 @@ Mine: Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks. T
 | go to the ruins | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks move to 36,18 | New plan! Everyone goes to the ruins. I liked the old one too. |
 | go to the north pond | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks move to 14,11 | Everyone goes to the North Pond. The otter thinks this is a holiday. |
 | go to the east pond | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks move to 24,19 | Everyone goes to the East Pond. I've informed the paws. |
-| hold lily pond | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks attack-move to 13,26; *everyone still on the way* | Everyone guards Lily Pond. The fish have been informed. |
+| hold lily pond | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks attack-move to 13,26 | Everyone guards Lily Pond. The fish have been informed. |
 | half of you to the east pond, the rest to lily pond | seven nuisances, five hissers and two mousers move to 24,18; Kelpie, Patches, four hissers, two chonks and six nuisances move to 13,26 | 14 of you go to the East Pond and 14 of you go to Lily Pond. I love it when it's complicated. |
 | kelpie holds here, everyone else goes to the east pond, then hold it | Kelpie hold position; Patches, 13 nuisances, nine hissers, two mousers and two chonks move to 24,19; *everyone but Kelpie still on the way* | Kelpie holds, everyone but Kelpie goes to the East Pond, then holds. |
 | two hissers go to the north pond and hold it | two hissers move to 13,10; *two hissers still on the way* | Two hissers go to the North Pond, then hold. Look at us, coordinating. |
@@ -69,8 +69,8 @@ Mine: Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks. T
 | hold position | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks hold position | Still holding. Everyone is so good at it. |
 | don't move | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks hold position | Everyone holds right here. If we fits, we sits. |
 | stop | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks stop | Everyone stops. Did we forget something? |
-| guard the pond | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks attack-move to 13,26; *everyone still on the way* | Everyone guards Lily Pond. Nobody gets past. Almost nobody. Nobody. |
-| hold the pond with the hissers | nine hissers attack-move to 13,26; *the hissers still on the way* | Lily Pond is now the safest place I know. The hissers go there and stay. |
+| guard the pond | Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks attack-move to 13,26 | Everyone guards Lily Pond. Nobody gets past. Almost nobody. Nobody. |
+| hold the pond with the hissers | nine hissers attack-move to 13,26 | Lily Pond is now the safest place I know. The hissers go there and stay. |
 | protect Kelpie | five hissers and seven nuisances move to 9,20; *everyone but Kelpie protects Kelpie* | Everyone else protects Kelpie, who will pretend not to need it. |
 | everyone protect Kelpie | five hissers and seven nuisances move to 9,20; *everyone but Kelpie protects Kelpie* | Nobody touches Kelpie. Everyone else is on it. |
 | follow Kelpie | five hissers and seven nuisances move to 9,20; *everyone but Kelpie follows Kelpie* | Wherever Kelpie is, everyone else will be. Even if it's embarrassing. |
@@ -127,9 +127,9 @@ Mine: Kelpie, Patches, 13 nuisances, nine hissers, two mousers and two chonks. T
 | world domination | talk | I can help with world domination! Let's start with this map. |
 | chonks attack | two chonks attack-move to 13,18 | Four of them, two of us. It's bold! It might get everyone killed, but it also might not. |
 | two hissers to each pond | two hissers move to 13,10; two hissers move to 24,19; two hissers move to 12,27 | Six hissers go to the North Pond, the East Pond and Lily Pond. I'd come along, but I'm a server rack. |
-| spread out over the three ponds | Kelpie, Patches, four nuisances, two hissers and two mousers attack-move to 14,11; five nuisances, two hissers and two chonks attack-move to 24,18; five hissers and four nuisances attack-move to 13,26; *ten of you still on the way*; *nine of you still on the way*; *five hissers and four nuisances still on the way* | Everyone guards the North Pond, the East Pond and Lily Pond. The fish have been informed. |
+| spread out over the three ponds | Kelpie, Patches, four nuisances, two hissers and two mousers attack-move to 14,11; five nuisances, two hissers and two chonks attack-move to 24,18; five hissers and four nuisances attack-move to 13,26 | Everyone guards the North Pond, the East Pond and Lily Pond. The fish have been informed. |
 | one chonk and two hissers to each pond | two hissers and one chonk move to 13,10; two hissers and one chonk move to 24,19; two hissers move to 12,27 | The chonks and six hissers go to the North Pond, the East Pond and Lily Pond. If anybody asks, it was my idea. It was yours. |
-| everybody guard the ponds | Kelpie, Patches, four nuisances, two hissers and two mousers attack-move to 14,11; five nuisances, two hissers and two chonks attack-move to 24,18; five hissers and four nuisances attack-move to 13,26; *ten of you still on the way*; *nine of you still on the way*; *five hissers and four nuisances still on the way* | Everyone goes to the North Pond, the East Pond and Lily Pond and stands there looking large. |
+| everybody guard the ponds | Kelpie, Patches, four nuisances, two hissers and two mousers attack-move to 14,11; five nuisances, two hissers and two chonks attack-move to 24,18; five hissers and four nuisances attack-move to 13,26 | Everyone goes to the North Pond, the East Pond and Lily Pond and stands there looking large. |
 
 ## act1_m2_dead_drop
 
@@ -163,11 +163,11 @@ Mine: Kelpie, Patches, four chonks, six nuisances, four hissers and one mech. Th
 | chonks in front, hissers behind them | four chonks attack-move to 14,19; *the hissers follow the chonks* | The chonks go forward and the hissers follow the chonks. |
 | cross the river | Kelpie, Patches, four chonks, six nuisances, four hissers and one mech attack-move to 18,23 | Everyone goes over the bridge. Nobody look down. |
 | go over the bridge | Kelpie, Patches, four chonks, six nuisances, four hissers and one mech attack-move to 18,23 | Across the bridge! Everyone goes and pretends the water isn't there. |
-| hold the bridge | Kelpie, Patches, four chonks, six nuisances, four hissers and one mech attack-move to 16,20; *everyone still on the way* | The bridge is now the safest place I know. Everyone goes there and stays. |
-| chonks hold the bridge, everyone else attack | four chonks attack-move to 16,20; Kelpie, Patches, six nuisances, four hissers and one mech attack-move to 14,19; *the chonks still on the way* | The chonks guard the bridge and 13 of you attack the nearest swarmer. That's practically tactics. |
+| hold the bridge | Kelpie, Patches, four chonks, six nuisances, four hissers and one mech attack-move to 16,20 | The bridge is now the safest place I know. Everyone goes there and stays. |
+| chonks hold the bridge, everyone else attack | four chonks attack-move to 16,20; Kelpie, Patches, six nuisances, four hissers and one mech attack-move to 14,19 | The chonks guard the bridge and 13 of you attack the nearest swarmer. That's practically tactics. |
 | send the chonks to the bridge and the hissers to the woods | four chonks move to 18,20; four hissers move to 6,13 | The chonks go to the bridge and the hissers go to the north woods. I love it when it's complicated. |
 | protect Patches with the hissers | one hisser move to 6,20; *the hissers protect Patches* | The hissers stick to Patches like fur to a sofa. |
-| use the chonks to block the bridge | four chonks attack-move to 16,20; *the chonks still on the way* | The chonks go to the bridge and stand there looking large. |
+| use the chonks to block the bridge | four chonks attack-move to 16,20 | The chonks go to the bridge and stand there looking large. |
 | chonks loaf | chonk at 10,19 uses LoafMode; chonk at 10,22 uses LoafMode; chonk at 4,18 uses LoafMode; chonk at 4,22 uses LoafMode | Loaf mode! The chonks have been waiting for someone to ask. |
 | two chonks attack, the others hold | two chonks attack-move to 14,19; Kelpie, Patches, six nuisances, four hissers, one mech and two chonks hold position | Two chonks attack the nearest swarmer and 15 of you hold. Felix would nod. Slightly. |
 | three of the nuisances follow Patches | three nuisances move to 7,21; *three nuisances follow Patches* | Three nuisances follow Patches. Closely. Maybe too closely. |
@@ -175,7 +175,7 @@ Mine: Kelpie, Patches, four chonks, six nuisances, four hissers and one mech. Th
 | where is the bridge | a question | The bridge is south-east of us. |
 | what is a chonk | a question | A chonk: big, slow and proud. Goes in front. |
 | chonks go first and take the bridge, everyone else follow them | four chonks attack-move to 14,19; one nuisance move to 5,20; *the chonks still on the way*; *13 of you follow the chonks* | The chonks go forward, then take the bridge and 13 of you follow the chonks. I got all of that. I think. Yes. |
-| two nuisances and the hissers hold the bridge, four nuisances and Kelpie attack | two nuisances and four hissers attack-move to 16,20; Kelpie and four nuisances attack-move to 14,19; *two nuisances and the hissers still on the way* | Two nuisances and the hissers guard the bridge and Kelpie and four nuisances attack the nearest swarmer. A plan with parts! I'm so proud. |
+| two nuisances and the hissers hold the bridge, four nuisances and Kelpie attack | two nuisances and four hissers attack-move to 16,20; Kelpie and four nuisances attack-move to 14,19 | Two nuisances and the hissers guard the bridge and Kelpie and four nuisances attack the nearest swarmer. A plan with parts! I'm so proud. |
 | two hissers stay here, the other hissers go to the bridge | two hissers hold position; two hissers move to 18,20 | Two hissers hold and two hissers go to the bridge. Look at us, coordinating. |
 
 ## act1_m4_envoy
@@ -219,7 +219,7 @@ Mine: four pawdlers, two nuisances, two hissers and two chonks. Theirs in sight:
 | research claws | research SharperClaws | Sharper claws, being invented right now. Nobody touch the lab. |
 | upgrade armor | research ThickerFur | Science! Thicker fur. I'll take the credit. |
 | attack their base | two nuisances, two hissers and two chonks attack the The Burrow | Their base: ours in a minute. Or two. I'm less good at minutes. Everyone is going. |
-| guard our base | two nuisances, two hissers and two chonks attack-move to 12,12; *everyone still on the way* | Home is now the safest place I know. Everyone goes there and stays. |
+| guard our base | two nuisances, two hissers and two chonks attack-move to 12,12 | Home is now the safest place I know. Everyone goes there and stays. |
 | come home | two nuisances, two hissers and two chonks move to 12,12 | Everyone retreats. They'll think it's a trick. Is it a trick? |
 | go home | two nuisances, two hissers and two chonks move to 12,12 | Everyone goes home. We weren't losing. We were finished. |
 | idle workers build a tower | build a Laser Pointer at 12,16 | A laser pointer, coming up. I drew the plans. Sorry in advance. |
@@ -325,7 +325,7 @@ Mine: Kelpie, The Eternal, 14 leapfrogs, four gulpers, seven croakers, one spark
 | get everyone to the wheel at the shell hall and wait there | Kelpie, The Eternal, 14 leapfrogs, four gulpers, seven croakers, one sparks, seven swarmers and one nibblet move to 35,20; *everyone still on the way* | Everyone goes to the shell wheel, then holds. |
 | one frog, turn the shell wheel right now | one croaker move to 35,20 | Best idea anyone had in the last ten seconds. One croaker goes to the shell wheel. |
 | one frog to each wheel | one leapfrog move to 22,23; one croaker move to 35,20; one leapfrog move to 38,30 | Two leapfrogs and one croaker go to the moss wheel, the shell wheel and the root wheel instead. Flexible! I admire that in a leader. |
-| everyone who can still walk, defend the machine | Kelpie, The Eternal, 14 leapfrogs, four gulpers, seven croakers, one sparks, seven swarmers and one nibblet attack-move to 30,29; *everyone still on the way* | The machine is now the safest place I know. Everyone goes there and stays. |
+| everyone who can still walk, defend the machine | Kelpie, The Eternal, 14 leapfrogs, four gulpers, seven croakers, one sparks, seven swarmers and one nibblet attack-move to 30,29 | The machine is now the safest place I know. Everyone goes there and stays. |
 | everybody attack the mice | Kelpie, The Eternal, 14 leapfrogs, four gulpers, seven croakers, one sparks, seven swarmers and one nibblet attack the swarmer at 23,27 | Everyone: forget the rest, get the nearest swarmer. That's almost a strategy. |
 | everybody up, get them! | Kelpie, The Eternal, 14 leapfrogs, four gulpers, seven croakers, one sparks, seven swarmers and one nibblet attack-move to 23,27 | 36 of us, seven of them. I like our number better. It's bigger. |
 

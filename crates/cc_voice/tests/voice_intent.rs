@@ -1508,3 +1508,24 @@ fn what_cannot_be_paid_now_is_bought_as_soon_as_it_can() {
     assert_eq!(with_food(155, ""), [UnitKind::Chonk]);
     assert_eq!(with_food(80, "").first(), Some(&UnitKind::Nuisance));
 }
+
+/// Regression: who was told to guard a pond got there, was put on hold, and
+/// stood beside the hut while mice ate it.
+#[test]
+fn guards_are_sent_but_never_put_on_hold() {
+    use cc_sim::resources::SimClock;
+    use cc_voice::words::world::keep_duties;
+    let (mut world, mut schedule) = make_voice_sim(GameMap::new(32, 32));
+    world.init_resource::<SimClock>();
+    schedule.add_systems(keep_duties.after(hear_words));
+    spawn_owned_unit(&mut world, GridPos::new(10, 10), 0, UnitKind::Hisser);
+    spawn_building(&mut world, GridPos::new(12, 10), 0, BuildingKind::FishMarket);
+    world.resource_mut::<Messages<VoiceCommandEvent>>().write(VoiceCommandEvent::typed("guard the fish market"));
+    let mut orders = Vec::new();
+    for _ in 0..90 {
+        world.resource_mut::<SimClock>().tick += 1;
+        schedule.run(&mut world);
+        orders.extend(drain_commands(&mut world));
+    }
+    assert!(matches!(orders[..], [GameCommand::AttackMove { .. }]), "{orders:?}");
+}
