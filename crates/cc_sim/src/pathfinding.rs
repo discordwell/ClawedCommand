@@ -3,7 +3,7 @@ use std::collections::{BinaryHeap, HashMap, HashSet};
 
 use cc_core::coords::GridPos;
 use cc_core::map::GameMap;
-use cc_core::terrain::FactionId;
+use cc_core::terrain::{FactionId, is_passable_for_faction};
 
 /// A* pathfinding on the isometric grid with 8-directional movement.
 /// Faction-aware: respects faction-specific terrain passability and costs.
@@ -13,7 +13,35 @@ pub fn find_path(
     to: GridPos,
     faction: FactionId,
 ) -> Option<Vec<GridPos>> {
-    if !map.is_passable_for(to, faction) || !map.in_bounds(from) {
+    if !map.is_passable_for(to, faction) {
+        return None;
+    }
+    search(map, from, to, faction, false)
+}
+
+/// The way to a place, or as near to it as a shut way (a hedge, a gate, a
+/// roof that came down) lets one come.
+pub fn find_way(
+    map: &GameMap,
+    from: GridPos,
+    to: GridPos,
+    faction: FactionId,
+) -> Option<Vec<GridPos>> {
+    find_path(map, from, to, faction).or_else(|| {
+        let open = map.get(to).is_some_and(|t| is_passable_for_faction(t.effective_terrain(), faction));
+        let shut = map.tiles().iter().any(|t| t.is_dynamically_blocked());
+        (open && shut).then(|| search(map, from, to, faction, true)).flatten()
+    })
+}
+
+fn search(
+    map: &GameMap,
+    from: GridPos,
+    to: GridPos,
+    faction: FactionId,
+    near_will_do: bool,
+) -> Option<Vec<GridPos>> {
+    if !map.in_bounds(from) {
         return None;
     }
     if from == to {
@@ -90,7 +118,8 @@ pub fn find_path(
         }
     }
 
-    None // No path found
+    let nearest = closed.iter().filter(|_| near_will_do).min_by_key(|p| (heuristic(**p, to), g_score[p], p.x, p.y));
+    nearest.map(|end| reconstruct_path(&came_from, *end))
 }
 
 /// Backward-compatible find_path that uses base passability (CatGPT faction).

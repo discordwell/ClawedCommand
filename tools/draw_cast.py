@@ -381,6 +381,7 @@ HEADS = {
     "felix_nine": ([(122, 96), (165, 98), (208, 128), (300, 130), (352, 122), (388, 118), (386, 165), (372, 205), (366, 262), (330, 290), (292, 312), (255, 332), (228, 340), (198, 326), (168, 300), (140, 275), (90, 285), (90, 240), (140, 235), (138, 185), (126, 135)], False),
     "thimble": ([(180, 45), (250, 32), (345, 45), (372, 100), (376, 140), (425, 110), (468, 150), (462, 215), (432, 252), (398, 262), (392, 292), (360, 312), (318, 335), (280, 345), (245, 365), (215, 392), (185, 372), (163, 330), (150, 300), (156, 252), (118, 236), (86, 180), (92, 120), (150, 104), (168, 118)], True),
     "mother_granite": ([(0, 0), (512, 0), (512, 262), (440, 300), (352, 334), (300, 354), (240, 368), (180, 362), (110, 332), (0, 292)], False),
+    "ironjaw": ([(98, 52), (150, 30), (262, 40), (300, 66), (318, 104), (352, 132), (362, 186), (352, 232), (300, 286), (252, 292), (180, 290), (110, 292), (44, 262), (28, 210), (62, 110)], False),
     "rex_solstice": ([(0, 0), (512, 0), (512, 262), (420, 300), (352, 345), (300, 372), (230, 388), (165, 372), (110, 332), (0, 262)], False),
 }
 
@@ -573,6 +574,28 @@ def mother_granite():
     ]
 
 
+def ironjaw():
+    """Mother Granite's guard: grey steel, a shield as wide as he is, and the
+    red collar of the oath."""
+    lamp_light = "#ff6a4a"
+    shield = plate("M10,58L30,50L52,54L54,88L34,108L12,92Z", STEEL) + plate("M32,64L43,76L33,90L22,78Z", ("#7c1f1a", "#c8332b", "#ee6a58"))
+    shield += "".join(ellipse(x, y, 2.4, 2.4, "#c9d1d8", 1.2) for x, y in ((17, 62), (46, 59), (47, 85), (34, 101), (17, 88)))
+    near = suit_arm((32, 62), (32, 88), STEEL, 14) + shield
+    fist = suit_arm((98, 60), (108, 82), STEEL, 14) + plate("M98,78L118,74L122,92L102,96Z", STEEL)
+    collar = plate("M36,58Q62,74 96,56L98,66Q64,84 34,68Z", ("#7c1f1a", "#c8332b", "#ee6a58"))
+    return [
+        Part("tail", (66, 60), plate("M30,44L48,36L88,36L104,46L100,72L34,72Z", STEEL), "body"),
+        Part("far_leg", (80, 92), suit_leg(80, 91, STEEL, lamp_light)),
+        Part("near_leg", (50, 93), suit_leg(50, 93, STEEL, lamp_light)),
+        Part("body", (65, 97), suit_body(STEEL, lamp_light, 6)),
+        Part("far_arm", (98, 60), fist, "body"),
+        Part("head", (66, 60), collar + head_of("ironjaw", 26, -4, 82), "body"),
+        Part("near_arm", (32, 62), near, "body"),
+        Part("spark", (100, 70), swoosh("M104,34Q140,48 134,88", "#ffd9c0", width=6), "", glow=True),
+        Part("spark2", (100, 70), burst(128, 86, 12, "#ff8a5c"), "", glow=True),
+    ]
+
+
 def pound():
     low = {"body": (9, -2, 1), "near_arm": (20, 0, 0), "head": (-6, 0, 1), "near_leg": (6, -3, 0), "far_leg": (-8, 0, 0)}
     return [
@@ -677,6 +700,7 @@ def main() -> int:
         "felix_nine": lambda: ("heroes", felix_nine(), biped_walk(), recoil(), 0.92),
         "thimble": lambda: ("heroes", thimble(), biped_walk(), pound(), 0.78),
         "mother_granite": lambda: ("heroes", mother_granite(), biped_walk(), pound(), 0.85),
+        "ironjaw": lambda: ("heroes", ironjaw(), biped_walk(), pound(), 0.85),
         "rex_solstice": lambda: ("heroes", rex_solstice(), flap(), swoop(), 0.92),
         "feral_monkey": lambda: ("looks", monkey(APE, board_club, 40, 0.86), lope(), smash(), 0.78),
         "feral_bruiser": lambda: ("looks", monkey(APE, pipe_wrench, 60, 1.12, outfit="hoodie"), lope(), smash(), 0.86),

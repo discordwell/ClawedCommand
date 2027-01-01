@@ -1219,14 +1219,19 @@ pub struct HeroIdentity {
     pub mission_critical: bool,
 }
 
-/// A hero of the player's who has fallen in a mission. She takes no orders and
-/// no harm, and gets up again once a friend stands by her and no enemy does.
+/// A hero of the player's who has fallen in a mission: takes no orders and no
+/// harm, and gets up again once a friend stands by and no enemy does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]
 pub struct Downed {
-    /// Ticks of help she still needs.
+    /// Ticks of help still needed.
     pub help_needed: u32,
 }
+
+/// Only there to be seen (`WaveAiBehavior::Backdrop`).
+#[derive(Debug, Clone, Copy)]
+#[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]
+pub struct Backdrop;
 
 /// Goes at the pace of its group (tiles a tick) until the fight begins or the
 /// way is done.
@@ -1248,6 +1253,8 @@ pub enum Look {
     PackLeader,
     /// Another kind's picture and name.
     As(UnitKind),
+    /// A hero's picture and name, for a hero nobody plays (Rex on his summit).
+    Hero(crate::hero::HeroId),
 }
 
 /// Marks an entity as belonging to a specific enemy wave (for WaveEliminated tracking).

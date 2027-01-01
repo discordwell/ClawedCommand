@@ -11,7 +11,9 @@ use cc_sim::campaign::state::{CampaignPhase, CampaignState, Talk};
 use cc_sim::resources::MapResource;
 
 use crate::LOCAL_PLAYER;
-use crate::explore::{ExploreState, iso_on};
+use crate::explore::ExploreState;
+use crate::ui::goals::GoalLine;
+use crate::renderer::ground::relief::on_ground;
 
 /// Over the fog, under every screen.
 const Z: f32 = 101.0;
@@ -36,7 +38,7 @@ pub fn update_sight_discs(
             continue;
         };
         drawn.push(lookout_id);
-        transform.translation = iso_on(&map.map, pos.world).extend(Z);
+        transform.translation = on_ground(&map.map, pos.world).extend(Z);
         let color = shade(lookout.noticed);
         if materials.get(&material.0).is_some_and(|m| m.color != color)
             && let Some(material) = materials.get_mut(&material.0)
@@ -50,7 +52,7 @@ pub fn update_sight_discs(
             SightDisc(id),
             Mesh2d(meshes.add(Ellipse::new(reach * TILE_HALF_WIDTH, reach * TILE_HALF_HEIGHT))),
             MeshMaterial2d(materials.add(shade(lookout.noticed))),
-            Transform::from_translation(iso_on(&map.map, pos.world).extend(Z)),
+            Transform::from_translation(on_ground(&map.map, pos.world).extend(Z)),
         ));
     }
 }
@@ -98,7 +100,7 @@ pub fn look_there(
         (glance @ (Glance::None | Glance::Back { .. }), Some(FocusTarget::Pos(place))) => {
             let home = if let Glance::Back { home } = glance { *home } else { here };
             *glance = Glance::There { home, secs: 0.0 };
-            iso_on(&map.map, WorldPos::from_grid(*place))
+            on_ground(&map.map, WorldPos::from_grid(*place))
         }
         (Glance::There { home, secs }, Some(FocusTarget::Pos(place))) => {
             *secs += time.delta_secs();
@@ -108,7 +110,7 @@ pub fn look_there(
                 *glance = Glance::Back { home };
                 home
             } else {
-                iso_on(&map.map, WorldPos::from_grid(*place))
+                on_ground(&map.map, WorldPos::from_grid(*place))
             }
         }
         (Glance::Back { home }, _) if here.distance(*home) > 6.0 => *home,
@@ -151,7 +153,7 @@ pub fn place_scenery(
                     custom_size: Some(Vec2::splat(thing.width)),
                     ..default()
                 },
-                Transform::from_translation((iso_on(&map.map, at) + foot).extend(depth_z(at))),
+                Transform::from_translation((on_ground(&map.map, at) + foot).extend(depth_z(at))),
             ));
         }
         return;
@@ -169,15 +171,22 @@ const HANDS_OFF_SECS: f32 = 3.0;
 /// comes along, as a share of the window.
 const FREE_SHARE: Vec2 = Vec2::new(0.22, 0.18);
 
+/// While the goal is out of view the camera looks ahead of the army towards it,
+/// by this share of the window.
+const AHEAD_SHARE: f32 = 0.3;
+
 /// In a mission the camera comes along when the selected units walk out of the
-/// middle of the window, until the player moves the view by hand.
+/// middle of the window, and looks ahead to a goal that is out of view, so that
+/// a click on the arrow at the edge always leads on. Whoever moves the view by
+/// hand is left alone for a while.
 pub fn come_along(
     time: Res<Time<Real>>,
     campaign: Res<CampaignState>,
     map: Res<MapResource>,
     explore: Res<ExploreState>,
     window: Single<&Window>,
-    army: Query<(&Position, &Owner), (With<Selected>, With<UnitType>, With<MoveTarget>)>,
+    army: Query<(&Position, &Owner, Has<MoveTarget>), (With<Selected>, With<UnitType>)>,
+    goal: Res<GoalLine>,
     mut camera: Single<(&mut Transform, &Projection), With<Camera2d>>,
     mut last: Local<Vec2>,
     mut hands_off: Local<f32>,
@@ -185,7 +194,7 @@ pub fn come_along(
     let (ref mut view, projection) = *camera;
     let here = view.translation.truncate();
     *hands_off -= time.delta_secs();
-    if here != *last {
+    if here.distance(*last) > 0.5 {
         *hands_off = HANDS_OFF_SECS;
         *last = here;
     }
@@ -193,19 +202,27 @@ pub fn come_along(
     if !playing || explore.is_scene || explore.camera_target.is_some() || *hands_off > 0.0 {
         return;
     }
-    let mine: Vec<Vec2> = army
-        .iter()
-        .filter(|(_, owner)| owner.player_id == LOCAL_PLAYER)
-        .map(|(pos, _)| iso_on(&map.map, pos.world))
-        .collect();
+    let mine = || army.iter().filter(|(_, owner, _)| owner.player_id == LOCAL_PLAYER);
+    let walking = mine().any(|(.., moving)| moving);
+    let mine: Vec<Vec2> = mine().map(|(pos, ..)| on_ground(&map.map, pos.world)).collect();
     let Projection::Orthographic(lens) = projection else {
         return;
     };
     if mine.is_empty() {
         return;
     }
-    let middle = mine.iter().sum::<Vec2>() / mine.len() as f32;
-    let free = Vec2::new(window.width(), window.height()) * lens.scale * FREE_SHARE;
+    let mut middle = mine.iter().sum::<Vec2>() / mine.len() as f32;
+    let view_size = Vec2::new(window.width(), window.height()) * lens.scale;
+    let free = view_size * FREE_SHARE;
+    let in_view = (middle - here).abs().cmple(view_size / 2.0).all();
+    match goal.mark.filter(|_| goal.off_screen && in_view) {
+        Some(mark) => {
+            let way = on_ground(&map.map, mark) - middle;
+            middle += way.clamp_length_max(view_size.min_element() * AHEAD_SHARE);
+        }
+        None if !walking => return,
+        None => {}
+    }
     let off = middle - here;
     let too_far = off - off.clamp(-free, free);
     view.translation += (too_far * (time.delta_secs() * 3.0).min(1.0)).extend(0.0);

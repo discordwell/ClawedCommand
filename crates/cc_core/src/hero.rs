@@ -22,6 +22,8 @@ pub enum HeroId {
     TheEternal,
     /// Patches — catGPT Mouser scout, secondary hero.
     Patches,
+    /// Ironjaw — Seekers of the Deep, the Ironhide sworn to guard the envoy.
+    Ironjaw,
     /// Cmdr. Kell Fisher — Kelpie's human past life (dream sequence only).
     KellFisher,
     /// Lt. Rex Harmon — Rex Solstice's human past life (dream sequence only).
@@ -149,6 +151,17 @@ pub fn hero_data(hero: HeroId) -> HeroData {
             name: "Patches",
             faction: Faction::CatGpt,
         },
+        HeroId::Ironjaw => HeroData {
+            base_kind: UnitKind::Ironhide,
+            modifiers: HeroStatModifiers {
+                health_bonus: Fixed::from_bits(150 << 16), // +150 HP
+                speed_multiplier: Fixed::from_bits(78643), // 1.2x speed
+                damage_bonus: Fixed::from_bits(6 << 16),
+                range_bonus: Fixed::ZERO,
+            },
+            name: "Ironjaw",
+            faction: Faction::SeekersOfTheDeep,
+        },
         HeroId::KellFisher => HeroData {
             base_kind: UnitKind::MechCommander, // commander-sized for visibility
             modifiers: HeroStatModifiers {
@@ -186,7 +199,7 @@ pub fn hero_data(hero: HeroId) -> HeroData {
 }
 
 /// All hero IDs in canonical order.
-pub const ALL_HEROES: [HeroId; 11] = [
+pub const ALL_HEROES: [HeroId; 12] = [
     HeroId::Kelpie,
     HeroId::FelixNine,
     HeroId::Thimble,
@@ -195,6 +208,7 @@ pub const ALL_HEROES: [HeroId; 11] = [
     HeroId::KingRingtail,
     HeroId::TheEternal,
     HeroId::Patches,
+    HeroId::Ironjaw,
     HeroId::KellFisher,
     HeroId::RexHarmon,
     HeroId::Lorraine,
@@ -211,6 +225,7 @@ pub fn hero_slug(hero: HeroId) -> &'static str {
         HeroId::KingRingtail => "king_ringtail",
         HeroId::TheEternal => "the_eternal",
         HeroId::Patches => "patches",
+        HeroId::Ironjaw => "ironjaw",
         HeroId::KellFisher => "kell_fisher",
         HeroId::RexHarmon => "rex_harmon",
         HeroId::Lorraine => "lorraine",
@@ -359,7 +374,7 @@ mod tests {
 
     #[test]
     fn all_heroes_constant_has_correct_count() {
-        assert_eq!(ALL_HEROES.len(), 11);
+        assert_eq!(ALL_HEROES.len(), 12);
     }
 
     #[test]

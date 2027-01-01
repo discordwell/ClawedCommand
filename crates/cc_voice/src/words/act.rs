@@ -6,7 +6,7 @@
 use cc_core::abilities::{AbilityId, ability_def};
 use cc_core::building_stats::building_stats;
 use cc_core::commands::{AbilityTarget, EntityId, GameCommand};
-use cc_core::components::{AttackType, BuildingKind, Faction, ResourceType, UnitKind, UpgradeType};
+use cc_core::components::{AttackType, BuildingKind, Faction, Look, ResourceType, UnitKind, UpgradeType};
 use cc_core::coords::GridPos;
 use cc_core::hero::HeroId;
 use cc_core::terrain::TerrainType;
@@ -45,6 +45,8 @@ pub enum Deed {
     Hunt,
     Focus,
     Take,
+    /// What the mission asks for, at its arrow.
+    Goal,
     Go,
     Retreat,
     Hold,
@@ -156,20 +158,13 @@ impl Named {
     }
 }
 
-/// What an order wants shown on the map.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Mark {
-    pub at: GridPos,
-    /// The mark of an attack, not of a walk.
-    pub hostile: bool,
-}
-
 #[derive(Debug, Clone, Default)]
 pub struct Outcome {
     pub commands: Vec<GameCommand>,
     pub duties: Vec<Duty>,
     pub results: Vec<Result<Did, Cannot>>,
-    pub marks: Vec<Mark>,
+    /// Where those stand who got an order that shows nowhere else.
+    pub rings: Vec<GridPos>,
     /// Units sent to fight: the golden hurry of a yelled attack.
     pub fired_up: Vec<EntityId>,
     /// Everybody who got an order; older standing orders end for them.
@@ -283,7 +278,11 @@ impl<'a> Hand<'a, '_> {
                 let kin: Vec<&Unit> =
                     mine().filter(|u| u.hero.is_none() && faction_of(u.kind) == Some(faction)).collect();
                 // "Cats, attack!" calls everyone, the otter too.
-                if faction == Faction::CatGpt && !kin.is_empty() { self.listeners() } else { kin }
+                if faction == Faction::CatGpt && !kin.is_empty() {
+                    mine().filter(|u| !u.is_worker()).collect()
+                } else {
+                    kin
+                }
             }
             Head::Group(n, kind) => {
                 let ids = self.field.groups.get(n).map_or(&[][..], Vec::as_slice);
@@ -482,6 +481,9 @@ impl<'a> Hand<'a, '_> {
                 }
                 return self.camp(from, walk);
             }
+            PlaceWord::Goal if self.field.goal.is_some() => {
+                return Ok(there(self.field.goal.unwrap_or(from), "the arrow"));
+            }
             PlaceWord::Camp | PlaceWord::Front | PlaceWord::Goal => return self.camp(from, walk),
         };
         for kind in kinds {
@@ -595,7 +597,7 @@ impl<'a> Hand<'a, '_> {
             }
         }
         if target.prey == Prey::Leader {
-            let hero = foes.iter().find(|u| u.hero.is_some()).copied();
+            let hero = foes.iter().filter(|u| u.is_leader()).min_by_key(|u| dist2(u.at, from)).copied();
             let biggest = foes.iter().copied().max_by(|a: &&Unit, b: &&Unit| {
                 a.max_hp.total_cmp(&b.max_hp).then(dist2(b.at, from).cmp(&dist2(a.at, from)))
             });
@@ -622,19 +624,22 @@ impl<'a> Hand<'a, '_> {
         if let Some(hero) = foe.hero {
             return hero_name(hero).to_string();
         }
+        let word = foe.word();
         // One that stands out, or just the nearest of many alike.
         let known = self.field.known_foes();
         let alike = known.len() > 1 && known.iter().all(|u| u.max_hp == foe.max_hp);
         match target.prey {
-            Prey::Leader if alike => format!("whichever {} looks most in charge", unit_word(foe.kind)),
-            _ if alike && matches!(target.quals[..], [Quality::Big | Quality::Small, ..]) => {
-                format!("the nearest {}, they're all one size", unit_word(foe.kind))
-            }
+            _ if foe.look == Some(Look::PackLeader) => format!("the {word}"),
+            Prey::Leader if !foe.is_leader() && alike => format!("whichever {word} looks most in charge"),
             Prey::Leader => "their leader".into(),
-            Prey::Kind(_) if target.quals.is_empty() => format!("the {}", unit_word(foe.kind)),
+            Prey::Kind(_) if target.quals.is_empty() => format!("the {word}"),
+            _ if alike && matches!(target.quals[..], [Quality::Big | Quality::Small, ..]) => {
+                format!("the nearest {word}, they're all one size")
+            }
             _ => match target.quals.first() {
-                Some(q) => format!("the {} {}", quality_word(*q), unit_word(foe.kind)),
-                None => format!("the nearest {}", unit_word(foe.kind)),
+                Some(q) if !word.starts_with(quality_word(*q)) => format!("the {} {word}", quality_word(*q)),
+                Some(_) => format!("the {word}"),
+                None => format!("the nearest {word}"),
             },
         }
     }
@@ -764,7 +769,7 @@ impl<'a> Hand<'a, '_> {
                 let who = self.name(&guards);
                 let at = center(ward_units.iter().map(|u| u.at)).unwrap_or(guards[0].at);
                 self.close_up(&guards, at, 3.0);
-                self.out.marks.push(Mark { at, hostile: false });
+                self.out.rings.push(at);
                 self.out.ordered.extend(&who.ids);
                 self.out.duties.push(Duty { who: who.ids.clone(), job: Job::Protect { ward: ward_name.ids } });
                 return Ok(Did { whom: Some(ward_name.name), ..Did::new(Deed::Protect, who.but_them()) });
@@ -780,7 +785,7 @@ impl<'a> Hand<'a, '_> {
                 let named = self.name(&who);
                 let at = center(leaders.iter().map(|u| u.at)).unwrap_or(who[0].at);
                 self.close_up(&who, at, 3.0);
-                self.out.marks.push(Mark { at, hostile: false });
+                self.out.rings.push(at);
                 self.out.ordered.extend(&named.ids);
                 self.out.duties.push(Duty { who: named.ids.clone(), job: Job::Follow { leader: leader.ids } });
                 return Ok(Did { whom: Some(leader.name), ..Did::new(Deed::Follow, named.but_them()) });
@@ -846,7 +851,6 @@ impl<'a> Hand<'a, '_> {
                         .min_by_key(|h| dist2(h.at, from))
                         .ok_or(Cannot::NoSuchPlace { asked: house_name(house, self.field.faction) })?;
                     self.order(&ids, GameCommand::Attack { unit_ids: ids.clone(), target: found.id });
-                    self.out.marks.push(Mark { at: found.at, hostile: true });
                     self.out.fired_up.extend(&ids);
                     return Ok(Did { whom: Some(format!("their {}", building_name(found.kind))), ..done(Deed::Focus) });
                 }
@@ -859,7 +863,6 @@ impl<'a> Hand<'a, '_> {
                     found => found?,
                 };
                 self.out.fired_up.extend(&ids);
-                self.out.marks.push(Mark { at: foe.at, hostile: true });
                 let alike = self.field.known_foes().iter().filter(|u| u.kind == foe.kind).count();
                 let every = target.all || clause.always;
                 let picked = target.prey != Prey::Any || !target.quals.is_empty() || target.side.is_some();
@@ -898,10 +901,15 @@ impl<'a> Hand<'a, '_> {
             }
             Act::Take(spot) => {
                 let place = self.spot(spot, from, &walk, false)?;
-                self.order(&ids, fight_to(place.at));
+                // "Smash the first tunnel" is a building that has to fall.
+                let house = self.field.houses.iter().filter(|h| !h.mine).find(|h| dist2(h.at, place.at) <= 2);
+                match house {
+                    Some(house) => self.order(&ids, GameCommand::Attack { unit_ids: ids.clone(), target: house.id }),
+                    None => self.order(&ids, fight_to(place.at)),
+                }
                 self.out.fired_up.extend(&ids);
-                self.out.marks.push(Mark { at: place.at, hostile: true });
-                Ok(Did { place: Some(place), ..done(Deed::Take) })
+                let goal = matches!(spot, Spot::Place { word: PlaceWord::Goal, .. });
+                Ok(Did { place: Some(place), ..done(if goal { Deed::Goal } else { Deed::Take }) })
             }
             Act::Go(None) => {
                 // "Go!" is forward, with claws out.
@@ -910,7 +918,6 @@ impl<'a> Hand<'a, '_> {
                     None => walk.nearest_to(self.field.middle()),
                 };
                 self.order(&ids, fight_to(at));
-                self.out.marks.push(Mark { at, hostile: false });
                 Ok(Did { place: Some(Where { at, name: "forward".into(), wet: false }), ..done(Deed::Go) })
             }
             Act::Go(Some(spot)) => {
@@ -920,29 +927,26 @@ impl<'a> Hand<'a, '_> {
                 }
                 let command = if *spot == Spot::Ahead { fight_to(place.at) } else { go(place.at) };
                 self.order(&ids, command);
-                self.out.marks.push(Mark { at: place.at, hostile: false });
                 Ok(Did { place: Some(place), ..done(Deed::Go) })
             }
             Act::Retreat => {
                 let place = self.home(from, &walk)?;
                 self.order(&ids, go(place.at));
-                self.out.marks.push(Mark { at: place.at, hostile: false });
                 Ok(Did { place: Some(place), ..done(Deed::Retreat) })
             }
             Act::Hold => {
                 self.order(&ids, GameCommand::HoldPosition { unit_ids: ids.clone() });
-                self.out.marks.push(Mark { at: from, hostile: false });
+                self.out.rings.push(from);
                 Ok(done(Deed::Hold))
             }
             Act::Stop => {
                 self.order(&ids, GameCommand::Stop { unit_ids: ids.clone() });
-                self.out.marks.push(Mark { at: from, hostile: false });
+                self.out.rings.push(from);
                 Ok(done(Deed::Stop))
             }
             Act::Guard(spot) => {
                 let place = self.spot(spot, from, &walk, true)?;
                 self.order(&ids, fight_to(place.at));
-                self.out.marks.push(Mark { at: place.at, hostile: false });
                 let hold = Clause { who: None, act: Act::Hold, when: None, after: false, always: false };
                 let gate = Gate::Settled { who: ids.clone(), at: Some(place.at) };
                 self.out.duties.push(Duty { who: ids, job: Job::Then { gate, clause: hold } });
@@ -952,7 +956,7 @@ impl<'a> Hand<'a, '_> {
                 for (unit, at) in scattered(&crowd, from, &walk) {
                     self.order(&[unit], GameCommand::Move { unit_ids: vec![unit], target: at });
                 }
-                self.out.marks.push(Mark { at: from, hostile: false });
+                self.out.rings.push(from);
                 Ok(done(Deed::Spread))
             }
             Act::Regroup(spot) => {
@@ -964,7 +968,6 @@ impl<'a> Hand<'a, '_> {
                     },
                 };
                 self.order(&ids, go(place.at));
-                self.out.marks.push(Mark { at: place.at, hostile: false });
                 Ok(Did { place: Some(place), ..done(Deed::Regroup) })
             }
             Act::Scout(spot) => {
@@ -979,7 +982,6 @@ impl<'a> Hand<'a, '_> {
                     }
                 };
                 self.order(&ids, go(place.at));
-                self.out.marks.push(Mark { at: place.at, hostile: false });
                 Ok(Did { place: Some(place), ..done(Deed::Scout) })
             }
             Act::Flank(side) => {
@@ -995,8 +997,6 @@ impl<'a> Hand<'a, '_> {
                 let beside = self.field.walk_from(foe.at).toward(around, reach);
                 let at = walk.nearest_to(beside);
                 self.order(&ids, go(at));
-                self.out.marks.push(Mark { at, hostile: false });
-                self.out.marks.push(Mark { at: foe.at, hostile: true });
                 let strike = Clause {
                     who: None,
                     act: Act::Attack(Target { prey: Prey::Any, quals: vec![], side: None, all: false }),
@@ -1018,7 +1018,6 @@ impl<'a> Hand<'a, '_> {
                     }
                 };
                 self.order(&ids, fight_to(place.at));
-                self.out.marks.push(Mark { at: place.at, hostile: false });
                 self.out.duties.push(Duty { who: ids, job: Job::Patrol { ends: [from, place.at], to: 1 } });
                 Ok(Did { place: Some(place), ..done(Deed::Patrol) })
             }
@@ -1051,7 +1050,6 @@ impl<'a> Hand<'a, '_> {
                 let dry = (1..12).find(|i| !deep(step(*i)) && !bridge.tiles.contains(&step(*i))).unwrap_or(4);
                 let at = walk.nearest_to(step(dry + 2));
                 self.order(&ids, fight_to(at));
-                self.out.marks.push(Mark { at, hostile: false });
                 Ok(Did { place: Some(Where { at, name: bridge.name.clone(), wet: true }), ..done(Deed::Cross) })
             }
             Act::Hide => {
@@ -1065,7 +1063,6 @@ impl<'a> Hand<'a, '_> {
                 let place = cover.iter().min_by_key(steps).ok_or(Cannot::NoSuchPlace { asked: "hiding place".into() })?;
                 let place = self.stand_at(place, &walk, false);
                 self.order(&ids, go(place.at));
-                self.out.marks.push(Mark { at: place.at, hostile: false });
                 Ok(Did { place: Some(place), ..done(Deed::Hide) })
             }
             Act::Ability { id, at } => self.ability(*id, at.as_ref(), &crowd, from, clause.who.is_some()),
@@ -1092,7 +1089,6 @@ impl<'a> Hand<'a, '_> {
                 let named = self.name(&hurt);
                 let place = self.home(middle_unit(&hurt), &walk)?;
                 self.order(&named.ids, GameCommand::Move { unit_ids: named.ids.clone(), target: place.at });
-                self.out.marks.push(Mark { at: place.at, hostile: false });
                 Ok(Did { place: Some(place), ..Did::new(Deed::Heal, named) })
             }
             _ => Err(Cannot::NobodyThere),
@@ -1136,7 +1132,7 @@ impl<'a> Hand<'a, '_> {
         }
         let units: Vec<&Unit> = ready.iter().map(|r| r.0).collect();
         let who = self.name(&units);
-        self.out.marks.push(Mark { at: middle_unit(&units), hostile: false });
+        self.out.rings.push(middle_unit(&units));
         Ok(Did { whom: Some(what), ..Did::new(Deed::Ability, who) })
     }
 
@@ -1163,7 +1159,6 @@ impl<'a> Hand<'a, '_> {
         let who = self.name(&workers);
         let ids = who.ids.clone();
         self.order(&ids, GameCommand::GatherResource { unit_ids: ids.clone(), deposit: deposit.id });
-        self.out.marks.push(Mark { at: deposit.at, hostile: false });
         Ok(Did { whom: Some(goods_word(deposit.what).into()), ..Did::new(Deed::Gather, who) })
     }
 
@@ -1246,7 +1241,6 @@ impl<'a> Hand<'a, '_> {
             self.spend(stats.food_cost, stats.gpu_cost, 0);
             taken.push(site);
             self.order(&[builder.id], GameCommand::Build { builder: builder.id, building_kind: kind, position: site });
-            self.out.marks.push(Mark { at: site, hostile: false });
             builders.push(builder);
         }
         if builders.is_empty() {
@@ -1338,7 +1332,7 @@ impl<'a> Hand<'a, '_> {
             let (_, building, at) = queues[0];
             self.out.commands.push(GameCommand::TrainUnit { building, unit_kind: kind });
             if made == 0 {
-                self.out.marks.push(Mark { at, hostile: false });
+                self.out.rings.push(at);
             }
             made += 1;
         }
@@ -1383,7 +1377,7 @@ impl<'a> Hand<'a, '_> {
             return Err(Cannot::Lacks { what, lack: Lack::Gpu { needs: cost.gpu_cost, have: field.purse.gpu } });
         }
         self.out.commands.push(GameCommand::Research { building: lab.id, upgrade });
-        self.out.marks.push(Mark { at: lab.at, hostile: false });
+        self.out.rings.push(lab.at);
         Ok(Did { whom: Some(what), ..Did::new(Deed::Research, Named::default()) })
     }
 
@@ -1414,7 +1408,6 @@ impl<'a> Hand<'a, '_> {
             None => self.here(house.at, &walk)?,
         };
         self.out.commands.push(GameCommand::SetRallyPoint { building: house.id, target: place.at });
-        self.out.marks.push(Mark { at: place.at, hostile: false });
         Ok(Did { place: Some(place), ..Did::new(Deed::Rally, Named::default()) })
     }
 }
@@ -1704,6 +1697,7 @@ pub fn hero_name(hero: HeroId) -> &'static str {
         HeroId::KingRingtail => "King Ringtail",
         HeroId::TheEternal => "The Eternal",
         HeroId::Patches => "Patches",
+        HeroId::Ironjaw => "Ironjaw",
         HeroId::KellFisher => "Kell",
         HeroId::RexHarmon => "Rex Harmon",
         HeroId::Lorraine => "Lorraine",

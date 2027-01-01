@@ -95,13 +95,11 @@ impl VoiceOutcome {
 /// The HUD line for words that made no command.
 pub const NOT_CAUGHT: &str = "didn't catch that";
 
-/// Emitted when a voice command resolves to a target position.
-/// The renderer spawns a visual sonar-ping at this location.
+/// An order in words with no place of its own ("hold", "spread out") was
+/// taken: the renderer rings those who heard it.
 #[derive(Message, Debug, Clone)]
 pub struct VoicePingRequest {
     pub target: GridPos,
     /// Terrain elevation at the target tile (for vertical offset).
     pub elevation: u8,
-    /// The order goes against someone there.
-    pub hostile: bool,
 }

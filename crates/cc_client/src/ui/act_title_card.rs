@@ -71,7 +71,7 @@ pub fn update_act_title_card(
     for (mut vis, mut back) in root.iter_mut() {
         kit::show(&mut vis, up);
         // Nearly black, with a breath of the act's colour.
-        back.0 = Color::BLACK.mix(&accent, 0.12);
+        back.0 = Color::BLACK.mix(&accent, 0.012);
     }
     if !up {
         timer.0.reset();

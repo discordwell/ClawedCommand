@@ -104,6 +104,7 @@ fn field() -> Field {
         id: EntityId(id),
         kind,
         hero: None,
+        look: None,
         at,
         hp: 50.0,
         max_hp: 100.0,

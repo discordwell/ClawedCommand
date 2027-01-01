@@ -1,5 +1,5 @@
 //! Health over units and buildings: a bar in its own dark frame, shown while
-//! something is hurt or selected. Mine run from green through yellow to red;
+//! something is hurt, or selected with few others. Mine run from green through yellow to red;
 //! an enemy's is red all the way, so a glance at a crowd tells the sides apart.
 //! A building at work shows how far it is instead, in amber.
 
@@ -43,6 +43,9 @@ impl Plugin for HealthBarPlugin {
             );
     }
 }
+
+/// With more than this selected, full bars say nothing and hide the fight.
+const FEW: usize = 6;
 
 /// Dark rim around the fill, in map pixels.
 const RIM: f32 = 1.5;
@@ -131,6 +134,7 @@ fn update_health_bars(
         Or<(With<HealthBarFrame>, With<HealthBarFill>)>,
     >,
 ) {
+    let few = owners.iter().filter(|(_, _, _, _, selected, ..)| *selected).count() <= FEW;
     for (bar, health, parent, owner, selected, dead, unit, work) in owners.iter() {
         let (ratio, color) = match work {
             Some(work) => (work.progress_f32().clamp(0.0, 1.0), WORK_COLOR),
@@ -139,7 +143,8 @@ fn update_health_bars(
                 (ratio, fill_color(side_of(owner), ratio))
             }
         };
-        let show = (ratio < 1.0 || selected) && !dead && *tier == ZoomTier::Tactical;
+        let person = unit.is_some_and(|(_, art)| art.who.is_person());
+        let show = (ratio < 1.0 || selected && few) && !dead && !person && *tier == ZoomTier::Tactical;
         let layout = unit.map_or(BUILDING_BAR, |(tween, art)| {
             unit_bar(tween, figure_top(tween, &measures.get(&art.idle)))
         });
