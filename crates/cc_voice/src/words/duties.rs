@@ -174,9 +174,12 @@ impl Duties {
         // was asked for once comes before what is trained without end.
         let saving = self.kept.iter().any(saves);
         let mut paid = false;
+        // Of several that are trained without end, whoever waited longest is next.
+        let trains = |k: &Kept| matches!(k.duty.job, Job::KeepTraining(_));
+        let turn = self.kept.iter().filter(|k| trains(k)).map(|k| k.since).min();
         let mut i = 0;
         while i < self.kept.len() {
-            if saves(&self.kept[i]) && paid || saving && matches!(self.kept[i].duty.job, Job::KeepTraining(_)) {
+            if saves(&self.kept[i]) && paid || trains(&self.kept[i]) && (saving || turn != Some(self.kept[i].since)) {
                 i += 1;
                 continue;
             }
@@ -324,15 +327,20 @@ fn step_one(kept: &mut Kept, field: &Field, tick: u64, memory: &mut Memory) -> (
             if makers.clone().next().is_none() {
                 return (false, None);
             }
-            if makers.map(|h| h.queued).sum::<usize>() > 0 || tick - kept.since < 5 {
+            if makers.map(|h| h.queued).all(|waiting| waiting > 0) || tick - kept.since < 5 {
                 return (true, None);
             }
-            kept.since = tick;
             let act = Act::Train { kind: Some(kind), scout: false, count: 1 };
             let train = Clause { who: None, act, when: None, after: false, always: false };
             let mut outcome = carry_out_for(&train, &[], field, memory);
             outcome.rings.clear();
-            (true, (!outcome.commands.is_empty()).then_some(Due { outcome, news: None }))
+            // What cannot be paid yet is no order of its own here.
+            outcome.duties.clear();
+            if outcome.commands.is_empty() {
+                return (true, None);
+            }
+            kept.since = tick;
+            (true, Some(Due { outcome, news: None }))
         }
         Job::PickUp { lot } => {
             lot.retain(|g| field.glitter.contains(g));

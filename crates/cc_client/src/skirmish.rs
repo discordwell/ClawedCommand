@@ -15,7 +15,9 @@ use cc_sim::ai::fsm::{AiDifficulty, AiState, faction_map};
 use cc_sim::ai::head_start::{army_to_beat, room_for_one, temper};
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_core::commands::{EntityId, GameCommand};
-use cc_sim::resources::{CommandQueue, GameState, MapResource, PlayerResources, SpawnPositions};
+use cc_core::math::Fixed;
+use cc_sim::resources::{CommandQueue, GameState, MapResource, PlayerResources, SimClock, SpawnPositions};
+use cc_voice::words::world::NextStep;
 
 use crate::LOCAL_PLAYER;
 use crate::content;
@@ -106,10 +108,22 @@ impl Plugin for SkirmishPlugin {
         app.init_resource::<SkirmishSetup>()
             .init_resource::<SkirmishMenuOpen>()
             .init_resource::<FreeGoal>()
+            .init_resource::<NextStep>()
+            .init_resource::<Raid>()
+            .init_resource::<MostWorkers>()
             .add_systems(Startup, (spawn_menu, spawn_end_screen))
             .add_systems(
                 Update,
-                (update_menu, press_menu, update_end_screen, press_end_screen, name_the_next_step, back_to_work, where_needed),
+                (
+                    update_menu,
+                    press_menu,
+                    update_end_screen,
+                    press_end_screen,
+                    (watch_the_base, name_the_next_step).chain(),
+                    count_workers,
+                    back_to_work,
+                    where_needed,
+                ),
             );
     }
 }
@@ -350,6 +364,101 @@ fn where_needed(
     }
 }
 
+/// The enemies at the player's base: now, and the first time.
+#[derive(Resource, Default)]
+struct Raid {
+    now: usize,
+    at: Option<WorldPos>,
+    /// When they first came, in seconds, how many they were, and how many
+    /// fighters there were to meet them.
+    first: Option<(u32, usize, usize)>,
+}
+
+/// So near to a building of the player's (tiles) an enemy is at the base.
+const AT_THE_BASE: i32 = 7;
+
+fn watch_the_base(
+    time: Res<Time>,
+    clock: Res<SimClock>,
+    game: Res<GameState>,
+    campaign: Res<CampaignState>,
+    houses: Query<(&Position, &Owner), (With<Building>, Without<Dead>)>,
+    units: Query<(&Position, &Owner, &UnitType), Without<Dead>>,
+    mut raid: ResMut<Raid>,
+    mut next_look: Local<f32>,
+) {
+    if campaign.phase != CampaignPhase::Inactive || clock.tick < 10 {
+        *raid = Raid::default();
+        return;
+    }
+    *next_look -= time.delta_secs();
+    if *next_look > 0.0 || *game != GameState::Playing {
+        return;
+    }
+    *next_look = 0.5;
+    let near = Fixed::from_num(AT_THE_BASE * AT_THE_BASE);
+    let at_the_base = |at: &Position| {
+        houses.iter().any(|(h, o)| o.player_id == LOCAL_PLAYER && h.world.distance_squared(at.world) <= near)
+    };
+    let foes: Vec<WorldPos> = units
+        .iter()
+        .filter(|(at, o, _)| o.player_id != LOCAL_PLAYER && at_the_base(at))
+        .map(|(at, ..)| at.world)
+        .collect();
+    raid.now = foes.len();
+    raid.at = foes.first().copied();
+    let mine = units.iter().filter(|(_, o, u)| o.player_id == LOCAL_PLAYER && !u.kind.is_worker()).count();
+    match &mut raid.first {
+        // The rest of them come a moment later.
+        Some((when, many, _)) if clock.tick as u32 / 10 < *when + 15 => *many = foes.len().max(*many),
+        None if foes.len() >= 3 => raid.first = Some((clock.tick as u32 / 10, foes.len(), mine)),
+        _ => {}
+    }
+}
+
+/// The most workers the player had at once.
+#[derive(Resource, Default)]
+struct MostWorkers(usize);
+
+fn count_workers(
+    clock: Res<SimClock>,
+    units: Query<(&Owner, &UnitType), Without<Dead>>,
+    mut most: ResMut<MostWorkers>,
+) {
+    let now = units.iter().filter(|(o, u)| o.player_id == LOCAL_PLAYER && u.kind.is_worker()).count();
+    most.0 = if clock.tick < 10 { now } else { most.0.max(now) };
+}
+
+/// What a beaten player would do otherwise, by what was missing most.
+fn what_helps(
+    setup: &SkirmishSetup,
+    raid: &Raid,
+    houses: &Query<(&Building, &Owner)>,
+    workers: usize,
+) -> String {
+    let side = faction_map(setup.mine);
+    let have = |kind: BuildingKind| {
+        houses.iter().filter(|(b, o)| o.player_id == LOCAL_PLAYER && b.kind == kind).count()
+    };
+    let (barracks, tower) = (side.barracks.display_name(), side.defense_tower.display_name());
+    let help = if workers < 7 {
+        format!("More workers from the start: click {}, press Q.", side.hq.display_name())
+    } else if have(side.barracks) < 2 {
+        format!("A second {barracks} trains twice as fast.")
+    } else if have(side.defense_tower) == 0 {
+        format!("A {tower} beside the base shoots for you.")
+    } else {
+        "Meet them all together, close to your houses.".into()
+    };
+    match raid.first {
+        Some((when, many, mine)) => {
+            let time = format!("{}:{:02}", when / 60, when % 60);
+            format!("They came at {time}, {many} of them. You had {mine} to fight.\n{help}")
+        }
+        None => help,
+    }
+}
+
 /// Say what a newcomer would do next: a barracks, room, an army, the enemy.
 fn name_the_next_step(
     game: Res<GameState>,
@@ -360,6 +469,8 @@ fn name_the_next_step(
     buildings: Query<(&Building, &Owner, Has<UnderConstruction>), Without<Dead>>,
     plans: Query<(&BuildOrder, &Owner)>,
     units: Query<(&UnitType, &Owner), Without<Dead>>,
+    raid: Res<Raid>,
+    mut advice: ResMut<NextStep>,
     mut goal: ResMut<FreeGoal>,
 ) {
     let plays = *game == GameState::Playing && campaign.phase == CampaignPhase::Inactive;
@@ -367,6 +478,7 @@ fn name_the_next_step(
     let purse = purses.players.get(LOCAL_PLAYER as usize);
     let (Some((_, nest)), Some(purse), true) = (enemy, purse, plays) else {
         goal.set_if_neq(FreeGoal(None));
+        advice.set_if_neq(NextStep::default());
         return;
     };
     let side = faction_map(setup.mine);
@@ -399,6 +511,11 @@ fn name_the_next_step(
     let (home, barracks, room) =
         (side.hq.display_name(), side.barracks.display_name(), side.supply.display_name());
     let next = match have(side.barracks) {
+        _ if raid.now > 1 => FreeStep {
+            text: format!("They are at your base!  {}", raid.now),
+            hint: "Press V for everybody, then G, and click them".into(),
+            mark: raid.at,
+        },
         _ if army >= enough => FreeStep {
             text: format!("Break {}", faction_map(setup.enemy).hq.display_name()),
             hint: "Press V for everybody, then G, and click the arrow".into(),
@@ -418,6 +535,7 @@ fn name_the_next_step(
             format!("Click the {barracks}, press Q or W"),
         ),
     };
+    advice.set_if_neq(NextStep(format!("{}. {}", next.text, next.hint)));
     goal.set_if_neq(FreeGoal(Some(next)));
 }
 
@@ -425,6 +543,8 @@ fn name_the_next_step(
 // The picker
 // ---------------------------------------------------------------------------
 
+const START: Color = Color::srgb(0.13, 0.47, 0.42);
+const START_HOVER: Color = Color::srgb(0.17, 0.60, 0.53);
 const PANEL: Color = Color::srgba(0.12, 0.16, 0.22, 0.92);
 const PANEL_HOVER: Color = Color::srgba(0.18, 0.30, 0.36, 0.96);
 const ACCENT: Color = Color::srgb(0.45, 0.85, 0.78);
@@ -440,6 +560,7 @@ enum MenuButton {
     Fight(usize),
     Level(usize),
     Map(usize),
+    Start,
     Back,
 }
 
@@ -523,7 +644,7 @@ fn spawn_menu(mut commands: Commands, assets: Res<AssetServer>) {
                             ..default()
                         },
                         BackgroundColor(PANEL),
-                        BorderColor::all(ACCENT),
+                        BorderColor::all(Color::NONE),
                     ))
                     .with_children(|card| {
                         card.spawn((
@@ -551,7 +672,26 @@ fn spawn_menu(mut commands: Commands, assets: Res<AssetServer>) {
                     }
                 }
             });
-            root.spawn(small_button(MenuButton::Back)).with_child(label("BACK", 14.0, PALE));
+            root.spawn(Node {
+                column_gap: Val::Px(14.0),
+                align_items: AlignItems::Center,
+                margin: UiRect::top(Val::Px(10.0)),
+                ..default()
+            })
+            .with_children(|row| {
+                row.spawn((
+                    MenuButton::Start,
+                    Button,
+                    Node {
+                        padding: UiRect::axes(Val::Px(56.0), Val::Px(13.0)),
+                        border_radius: BorderRadius::all(Val::Px(4.0)),
+                        ..default()
+                    },
+                    BackgroundColor(START),
+                ))
+                .with_child(label("START", 20.0, PALE));
+                row.spawn(small_button(MenuButton::Back)).with_child(label("BACK", 14.0, PALE));
+            });
         });
 }
 
@@ -599,12 +739,18 @@ fn update_menu(
                 node.display = display;
             }
         }
-        color.0 = if *interaction == Interaction::None { PANEL } else { PANEL_HOVER };
+        color.0 = match (button, *interaction) {
+            (MenuButton::Start, Interaction::None) => START,
+            (MenuButton::Start, _) => START_HOVER,
+            (_, Interaction::None) => PANEL,
+            _ => PANEL_HOVER,
+        };
         let chosen = match button {
             MenuButton::Be(i) => Some(ARMIES[*i].faction == setup.mine),
             MenuButton::Level(i) => Some(LEVELS[*i].1 == setup.difficulty),
             MenuButton::Map(i) => Some(*i == setup.map),
-            MenuButton::Fight(_) | MenuButton::Back => None,
+            MenuButton::Fight(i) => Some(ARMIES[*i].faction == setup.enemy),
+            MenuButton::Start | MenuButton::Back => None,
         };
         if let Some(chosen) = chosen {
             *border = BorderColor::all(if chosen { ACCENT } else { Color::NONE });
@@ -630,11 +776,15 @@ fn press_menu(
             continue;
         }
         match button {
-            MenuButton::Be(i) => setup.mine = ARMIES[*i].faction,
-            MenuButton::Fight(i) => {
-                setup.enemy = ARMIES[*i].faction;
-                requests.set(MissionRequest::Skirmish);
+            MenuButton::Be(i) => {
+                let before = std::mem::replace(&mut setup.mine, ARMIES[*i].faction);
+                // Nobody fights their own kind: they change places.
+                if setup.enemy == setup.mine {
+                    setup.enemy = before;
+                }
             }
+            MenuButton::Fight(i) => setup.enemy = ARMIES[*i].faction,
+            MenuButton::Start => requests.set(MissionRequest::Skirmish),
             MenuButton::Level(i) => setup.difficulty = LEVELS[*i].1,
             MenuButton::Map(i) => setup.map = *i,
             MenuButton::Back => open.0 = false,
@@ -682,7 +832,7 @@ fn spawn_end_screen(mut commands: Commands) {
         ))
         .with_children(|root| {
             root.spawn((EndText::Title, label("", 48.0, PALE)));
-            root.spawn((EndText::Reason, label("", 18.0, PALE)));
+            root.spawn((EndText::Reason, label("", 18.0, PALE), TextLayout::new_with_justify(Justify::Center)));
             root.spawn(Node {
                 column_gap: Val::Px(12.0),
                 margin: UiRect::top(Val::Px(12.0)),
@@ -712,6 +862,10 @@ fn update_end_screen(
     game: Res<GameState>,
     campaign: Res<CampaignState>,
     setup: Res<SkirmishSetup>,
+    clock: Res<SimClock>,
+    raid: Res<Raid>,
+    workers: Res<MostWorkers>,
+    houses: Query<(&Building, &Owner)>,
     mut root: Single<&mut Visibility, With<EndRoot>>,
     mut texts: Query<(&EndText, &mut Text, &mut TextColor)>,
 ) {
@@ -735,10 +889,12 @@ fn update_end_screen(
                 color.0 = if won { Color::srgb(1.0, 0.84, 0.0) } else { Color::srgb(1.0, 0.35, 0.3) };
             }
             EndText::Reason => {
+                let secs = clock.tick / 10;
+                let time = format!("{}:{:02}", secs / 60, secs % 60);
                 text.0 = if won {
-                    format!("{foe} lost their base.")
+                    format!("{foe} lost their base. {time}")
                 } else {
-                    "Your Box is gone.".into()
+                    format!("{} is gone. {time}\n\n{}", faction_map(setup.mine).hq.display_name(), what_helps(&setup, &raid, &houses, workers.0))
                 };
             }
         }

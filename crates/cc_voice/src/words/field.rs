@@ -49,6 +49,8 @@ pub struct Field {
     pub trainable: Option<Vec<UnitKind>>,
     /// Goals still open, as the mission words them, the next thing to do first.
     pub goals: Vec<String>,
+    /// What a skirmish would have a newcomer do next, with the keys for it.
+    pub advice: Option<String>,
     /// Where the next thing to do is.
     pub goal: Option<GridPos>,
 }
@@ -181,6 +183,7 @@ impl Field {
             can_build: true,
             trainable: None,
             goals: Vec::new(),
+            advice: None,
             goal: None,
         }
     }

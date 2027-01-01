@@ -470,7 +470,7 @@ const HOUSES: Rows<Role> = &[
     (Role::Rack, &["tech building", "tech lab", "server", "servers"]),
     (Role::Post, &["research building", "lab", "laboratory", "research lab", "workshop", "scratching pole"]),
     (Role::Tower, &["tower", "defense tower", "turret", "guard tower", "cannon", "laser", "defense", "defenses", "defence"]),
-    (Role::Supply, &["supply", "supply building", "supply depot", "housing", "houses", "supplies", "more supply", "more room"]),
+    (Role::Supply, &["supply", "supply building", "supply depot", "housing", "houses", "supplies", "more supply", "more room", "more beds", "more space", "more housing", "some room", "room for"]),
     (Role::Garrison, &["bunker", "gate", "wall", "walls", "shelter", "door"]),
     (Role::Box, &["box", "main building", "town hall"]),
 ];
@@ -528,7 +528,7 @@ const LITTLE: &[(Word, &[&str])] = &[
     (Word::Number(1), &["one of the", "one of", "one of our", "one of my", "one of your"]),
     (Word::Half, &["half", "half of", "half the", "half of the", "50 percent of"]),
     (Word::Few, &["few", "a few", "some", "some of", "several", "a couple", "a couple of", "couple", "couple of", "a bunch of", "a bunch", "bunch of"]),
-    (Word::Rest, &["everyone else", "everybody else", "anyone else", "rest", "the rest", "others", "the others", "remaining", "other", "the other", "rest of", "the rest of", "other half", "the other half", "remainder"]),
+    (Word::Rest, &["everyone else", "everybody else", "anyone else", "rest", "the rest", "others", "the others", "remaining", "other", "the other", "rest of", "the rest of", "rest of you", "the rest of you", "rest of you guys", "rest of us", "other half", "the other half", "remainder"]),
     (Word::Building(BuildingKind::ThornHedge), &[
         "barricade", "barricades", "barrier", "barriers", "hedge", "hedges", "roadblock", "blockade",
     ]),
@@ -548,6 +548,7 @@ const FILLERS: &[&str] = &[
     "slowly", "fast as you can", "as fast as you can", "as fast as possible", "hard", "all the way", "at once",
     "the hell", "fucking", "damn", "bloody", "goddamn", "asap please", "real", "please please", "yes", "yeah", "yep",
     "sure", "no", "good", "nice", "do", "does", "did", "that are", "who are", "which are", "thats", "that is", "whos",
+    "no wait", "wait no", "off we go", "off you go", "here we go",
     "speed up", "wake up", "stand up", "cheer up", "get up", "stay close together", "keep close together",
     "dont just stand there", "do not just stand there", "dont just sit there", "dont stand there", "do something",
     "ignore the small fry", "ignore the small ones", "ignore the others", "ignore the rest", "ignore them", "forget the rest",

@@ -247,3 +247,17 @@ sneak along the path, keep away from the yellow
 patches get back here!! everyone into the bushes
 kelpie go pick her up
 stand by Patches
+# skirmish: What somebody shouts who builds a base for the first time
+two cats fetch berries, two get computer chips
+box, make more workers
+cat tree, pump out hissers and nuisances nonstop
+we need more room for cats
+we need a cat tree
+no more nuisances please, only hissers from now on
+pawdlers build another cat tree, no wait, a litter box
+what should I do now?
+# act1_m4_envoy: And on the road
+off we go, down the highway, chonk in front
+it's a trap! fight back!
+CHARGE! attack everything between us and the pillar
+kelpie, run to the pillar, rest of you stay with her
