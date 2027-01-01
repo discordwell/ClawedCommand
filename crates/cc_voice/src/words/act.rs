@@ -1262,8 +1262,8 @@ impl<'a> Hand<'a, '_> {
             .iter()
             .map(|h| h.at)
             .chain(planned)
-            .chain(self.field.deposits.iter().map(|d| d.at))
             .collect();
+        let ponds: Vec<GridPos> = self.field.deposits.iter().map(|d| d.at).collect();
         let mut builders = Vec::new();
         let mut lack = None;
         for _ in 0..count {
@@ -1275,7 +1275,7 @@ impl<'a> Hand<'a, '_> {
                 lack = Some(Lack::Gpu { needs: stats.gpu_cost, have: gpu });
                 break;
             }
-            let Some(site) = building_site(wish.at, &taken, &walk) else {
+            let Some(site) = building_site(wish.at, &taken, &ponds, &walk) else {
                 return Err(Cannot::NoRoom);
             };
             workers.sort_by_key(|u| (u.busy, dist2(u.at, site)));
@@ -1624,13 +1624,20 @@ fn tiles_of(field: &Field, terrain: TerrainType) -> Vec<GridPos> {
         .collect()
 }
 
-/// A free tile near `wish`, one step clear of everything built.
-fn building_site(wish: GridPos, taken: &[GridPos], walk: &Walk) -> Option<GridPos> {
-    walk.tiles()
-        .map(|(t, _)| t)
-        .filter(|t| dist2(*t, wish) <= 144)
-        .filter(|t| taken.iter().all(|h| (h.x - t.x).abs().max((h.y - t.y).abs()) >= 2))
-        .min_by_key(|t| (dist2(*t, wish), t.x, t.y))
+/// A free tile near `wish`. A house is about three tiles wide, so four from the
+/// next one leave a way between; before a house is better than behind it.
+fn building_site(wish: GridPos, houses: &[GridPos], ponds: &[GridPos], walk: &Walk) -> Option<GridPos> {
+    let clear = |t: &GridPos, of: &[GridPos], apart: i32| {
+        of.iter().all(|h| (h.x - t.x).abs().max((h.y - t.y).abs()) >= apart)
+    };
+    let site = |apart: i32| {
+        walk.tiles()
+            .map(|(t, _)| t)
+            .filter(|t| dist2(*t, wish) <= 144)
+            .filter(|t| clear(t, houses, apart) && clear(t, ponds, 2))
+            .min_by_key(|t| (dist2(*t, wish), -(t.x + t.y), t.x))
+    };
+    site(4).or_else(|| site(2))
 }
 
 fn is_house(kind: BuildingKind, wanted: House) -> bool {

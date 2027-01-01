@@ -128,10 +128,11 @@
             wave_id: "patrol",
             trigger: Immediate,
             units: [
-                (kind: Swarmer, position: (x: 12, y: 26), player_id: 1),
-                (kind: Swarmer, position: (x: 12, y: 27), player_id: 1),
+                (kind: Swarmer, position: (x: 16, y: 25), player_id: 1),
+                (kind: Swarmer, position: (x: 17, y: 25), player_id: 1),
             ],
-            ai_behavior: Patrol([(x: 13, y: 26), (x: 19, y: 26)]),
+            // Up and down the trail, so that the ring does pass who stands beside it.
+            ai_behavior: Patrol([(x: 16, y: 31), (x: 16, y: 22)]),
             eyes: Some(4),
         ),
         (
