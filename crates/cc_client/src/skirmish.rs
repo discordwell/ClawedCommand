@@ -21,6 +21,7 @@ use cc_voice::words::world::NextStep;
 
 use crate::LOCAL_PLAYER;
 use crate::content;
+use crate::input::orders::food_word;
 use crate::mission_loader::{MissionRequest, PendingMissionRequest};
 use crate::renderer::minimap::{picture_of, to_minimap};
 use crate::ui::goals::{FreeGoal, FreeStep};
@@ -467,6 +468,7 @@ fn count_fallen(clock: Res<SimClock>, dead: Query<&Owner, (Added<Dead>, With<Uni
 fn tell_what_is_empty(
     deposits: Query<(&ResourceDeposit, &Position, Has<Berries>), Changed<ResourceDeposit>>,
     workers: Query<(&Owner, &UnitType, &Position), Without<Dead>>,
+    setup: Res<SkirmishSetup>,
     mut losses: ResMut<Losses>,
 ) {
     for (deposit, at, berries) in deposits.iter().filter(|(d, ..)| d.remaining == 0) {
@@ -475,6 +477,7 @@ fn tell_what_is_empty(
             continue;
         }
         let told = match deposit.resource_type {
+            ResourceType::Food if setup.mine == Faction::Llama => "No scrap left here",
             ResourceType::Food if berries => "The berries are all eaten",
             ResourceType::Food => "The pond is empty",
             ResourceType::GpuCores => "No chips left here",
@@ -561,7 +564,8 @@ fn name_the_next_step(
     let short = |kind: BuildingKind| purse.food < price(kind);
     let step = |text: String, hint: String| FreeStep { text, hint, mark: None };
     let wait_for = |kind: BuildingKind| {
-        let text = format!("Food for a {}  {}/{}", kind.display_name(), purse.food, price(kind));
+        let food = if setup.mine == Faction::Llama { "Scrap" } else { "Food" };
+        let text = format!("{food} for a {}  {}/{}", kind.display_name(), purse.food, price(kind));
         step(text, "Your workers fetch it".into())
     };
     let (home, barracks, room) =
@@ -580,7 +584,7 @@ fn name_the_next_step(
         None if short(side.barracks) => wait_for(side.barracks),
         None => step(format!("Build a {barracks}"), "Press B, then T, and click a free spot".into()),
         Some(false) => {
-            step("More workers, more food".into(), format!("Click {home}, press Q"))
+            step(format!("More workers, more {}", food_word(setup.mine)), format!("Click {home}, press Q"))
         }
         Some(true) if full && short(side.supply) => wait_for(side.supply),
         Some(true) if full => {
