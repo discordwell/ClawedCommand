@@ -42,6 +42,10 @@ pub struct Flood {
     pub reach: f32,
 }
 
+/// Was sent together with somebody who cannot swim, and takes their way.
+#[derive(Component)]
+pub struct OnFoot;
+
 fn swims(kind: UnitKind, hero: Option<HeroId>) -> bool {
     use UnitKind::*;
     match hero {
@@ -78,13 +82,13 @@ pub fn learn_to_swim_system(
     }
 }
 
-/// Orders to swimmers go through the water. Everybody else gets what is left of
-/// the order.
+/// Orders to swimmers go through the water, unless they go with others. Everybody
+/// else gets what is left of the order.
 pub fn swim_orders_system(
     mut commands: Commands,
     map: Res<MapResource>,
     mut queue: ResMut<CommandQueue>,
-    swimmers: Query<(&Owner, &Position), (With<Swims>, Without<Downed>)>,
+    swimmers: Query<(&Owner, &Position, Has<OnFoot>), (With<Swims>, Without<Downed>)>,
 ) {
     if swimmers.is_empty() {
         return;
@@ -98,9 +102,12 @@ pub fn swim_orders_system(
         };
         ids.retain(|id| {
             let unit = Entity::from_bits(id.0);
-            let Ok((owner, pos)) = swimmers.get(unit) else {
+            let Ok((owner, pos, on_foot)) = swimmers.get(unit) else {
                 return true;
             };
+            if on_foot && map.map.is_passable(pos.world.to_grid()) && map.map.is_passable(target) {
+                return true;
+            }
             if issuer.is_some_and(|player| player != owner.player_id) {
                 return true;
             }

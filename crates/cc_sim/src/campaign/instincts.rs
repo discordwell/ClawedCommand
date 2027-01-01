@@ -26,6 +26,7 @@ use crate::resources::{CommandQueue, MapResource, SimClock};
 use super::contacts::Unproven;
 use super::state::CampaignState;
 use super::thief::Flighty;
+use super::water::OnFoot;
 use super::wave_spawner::WaveTracker;
 
 /// An idle unit goes for enemies this near (tiles).
@@ -533,6 +534,12 @@ pub fn spread_orders_system(
                     Some(pace) => unit.insert(GroupPace(pace)),
                     None => unit.remove::<GroupPace>(),
                 };
+                // Who swims stays with those who cannot, or they meet the enemy alone.
+                if pace.is_some() && !all_swim && swimmers.contains(entity(id)) {
+                    unit.insert(OnFoot);
+                } else {
+                    unit.remove::<OnFoot>();
+                }
             }
         }
         let target = match order.command {
