@@ -248,7 +248,7 @@
         (
             text: "Take the gate where nobody waits",
             hint: "Watch the red marks. Right-click the other gate",
-            done: Any([UnitsAt(player: 0, position: (x: 11, y: 10), radius: 3, at_least: 2), UnitsAt(player: 0, position: (x: 11, y: 35), radius: 3, at_least: 2), TriggerFired("through3")]),
+            done: Any([All([Not(BuildingAt((x: 14, y: 10))), UnitsAt(player: 0, position: (x: 11, y: 10), radius: 6, at_least: 2)]), All([Not(BuildingAt((x: 14, y: 35))), UnitsAt(player: 0, position: (x: 11, y: 35), radius: 6, at_least: 2)]), TriggerFired("through3")]),
             mark: Some(Nowhere),
         ),
         (
@@ -439,11 +439,11 @@
         (
             id: "through1",
             condition: Any([
-                UnitsAt(player: 0, position: (x: 42, y: 35), radius: 3, at_least: 2),
-                UnitsAt(player: 0, position: (x: 42, y: 10), radius: 3, at_least: 2),
+                All([Not(BuildingAt((x: 45, y: 35))), UnitsAt(player: 0, position: (x: 42, y: 35), radius: 6, at_least: 2)]),
+                All([Not(BuildingAt((x: 45, y: 10))), UnitsAt(player: 0, position: (x: 42, y: 10), radius: 6, at_least: 2)]),
             ]),
             actions: [
-                If(when: UnitsAt(player: 0, position: (x: 42, y: 35), radius: 3, at_least: 2), then: [
+                If(when: All([Not(BuildingAt((x: 45, y: 35))), UnitsAt(player: 0, position: (x: 42, y: 35), radius: 6, at_least: 2)]), then: [
                     SendWave(wave: "band1", to: (x: 40, y: 34), how: Fight),
                     ShowDialogue([10, 11, 12, 13]),
                 ]),
@@ -503,11 +503,11 @@
         (
             id: "through2",
             condition: Any([
-                UnitsAt(player: 0, position: (x: 26, y: 35), radius: 3, at_least: 2),
-                UnitsAt(player: 0, position: (x: 26, y: 10), radius: 3, at_least: 2),
+                All([Not(BuildingAt((x: 29, y: 35))), UnitsAt(player: 0, position: (x: 26, y: 35), radius: 6, at_least: 2)]),
+                All([Not(BuildingAt((x: 29, y: 10))), UnitsAt(player: 0, position: (x: 26, y: 10), radius: 6, at_least: 2)]),
             ]),
             actions: [
-                If(when: UnitsAt(player: 0, position: (x: 26, y: 35), radius: 3, at_least: 2),
+                If(when: All([Not(BuildingAt((x: 29, y: 35))), UnitsAt(player: 0, position: (x: 26, y: 35), radius: 6, at_least: 2)]),
                     then: [SendWave(wave: "band2", to: (x: 24, y: 34), how: Fight)],
                     otherwise: [SendWave(wave: "band2", to: (x: 24, y: 11), how: Fight)]),
                 If(when: Not(TriggerFired("wrong2")), then: [ShowDialogue([23, 24])]),
@@ -566,12 +566,12 @@
         (
             id: "through3",
             condition: Any([
-                UnitsAt(player: 0, position: (x: 11, y: 35), radius: 3, at_least: 2),
-                UnitsAt(player: 0, position: (x: 11, y: 10), radius: 3, at_least: 2),
+                All([Not(BuildingAt((x: 14, y: 35))), UnitsAt(player: 0, position: (x: 11, y: 35), radius: 6, at_least: 2)]),
+                All([Not(BuildingAt((x: 14, y: 10))), UnitsAt(player: 0, position: (x: 11, y: 10), radius: 6, at_least: 2)]),
             ]),
             actions: [
                 CompleteObjective("breach"),
-                If(when: UnitsAt(player: 0, position: (x: 11, y: 35), radius: 3, at_least: 2),
+                If(when: All([Not(BuildingAt((x: 14, y: 35))), UnitsAt(player: 0, position: (x: 11, y: 35), radius: 6, at_least: 2)]),
                     then: [SendWave(wave: "band3", to: (x: 9, y: 33), how: Fight)],
                     otherwise: [SendWave(wave: "band3", to: (x: 9, y: 12), how: Fight)]),
                 If(when: Not(TriggerFired("wrong3")), then: [ShowDialogue([32, 33])]),
