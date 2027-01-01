@@ -7,6 +7,7 @@ use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 
 use crate::input::InputMode;
 use crate::ui::campaign_save;
+use crate::ui::kit::{FINGER, Fit};
 
 const STEPS: u8 = 5;
 const STORED_AS: &str = "volume";
@@ -94,7 +95,8 @@ pub(super) fn register(app: &mut App) {
     let kept = campaign_save::read_setting(STORED_AS).and_then(|t| Volume::from_text(&t));
     app.insert_resource(kept.unwrap_or_default())
         .add_systems(Startup, spawn_on_title)
-        .add_systems(Update, (press, mute_key, show, show_on_title).chain());
+        .add_systems(Update, (press, mute_key, show, show_on_title).chain())
+        .add_systems(Update, widen_steps.run_if(resource_exists_and_changed::<Fit>));
 }
 
 /// The rows, as children of any column.
@@ -169,6 +171,15 @@ fn spawn_on_title(mut commands: Commands) {
             ZIndex(151),
         ))
         .with_children(spawn_controls);
+}
+
+/// As large as a fingertip, each with its bar in its lower middle.
+fn widen_steps(fit: Res<Fit>, mut steps: Query<&mut Node, With<Step>>) {
+    let (wide, under) = if fit.fingers { (FINGER, 12.0) } else { (26.0, 0.0) };
+    for mut node in &mut steps {
+        (node.width, node.height) = (Val::Px(wide), Val::Px(wide));
+        node.padding.bottom = Val::Px(under);
+    }
 }
 
 fn show_on_title(campaign: Res<CampaignState>, mut roots: Query<&mut Visibility, With<TitleVolume>>) {

@@ -66,6 +66,7 @@ thread_local! {
     static FIELD: RefCell<Vec<Field>> = const { RefCell::new(Vec::new()) };
     static LINE: RefCell<(bool, Vec<String>)> = const { RefCell::new((false, Vec::new())) };
     static GRIPS: RefCell<Vec<Grip>> = const { RefCell::new(Vec::new()) };
+    static GRIPPED: Cell<bool> = const { Cell::new(false) };
     static PLACES: RefCell<Vec<(Rect, Place)>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -120,6 +121,12 @@ pub fn cc_place(x: f32, y: f32) -> u8 {
 pub fn cc_grip(x: f32, y: f32, dx: f32, dy: f32, spread: f32) {
     let grip = Grip { at: Vec2::new(x, y), by: Vec2::new(dx, dy), spread: spread.clamp(0.5, 2.0) };
     GRIPS.with_borrow_mut(|g| g.push(grip));
+    GRIPPED.set(true);
+}
+
+/// Whether two fingers have moved the map since the page was opened.
+pub fn gripped() -> bool {
+    GRIPPED.get()
 }
 
 pub fn grips() -> Vec<Grip> {

@@ -8,6 +8,7 @@ pub mod command_line;
 pub mod debrief;
 pub mod dialogue;
 pub mod everybody;
+pub mod finger_tip;
 pub mod goals;
 pub mod kit;
 pub mod letterbox;
@@ -71,7 +72,7 @@ impl Plugin for UiPlugin {
                     notifications::spawn_notifications,
                     dialogue::spawn_dialogue,
                     goals::spawn_goals,
-                    (everybody::spawn_everybody, under_attack::spawn_notice, letterbox::spawn_letterbox),
+                    (everybody::spawn_everybody, under_attack::spawn_notice, finger_tip::spawn_tip, letterbox::spawn_letterbox),
                     briefing::spawn_briefing,
                     campaign_menu::spawn_campaign_menu,
                     debrief::spawn_debrief,
@@ -115,7 +116,8 @@ impl Plugin for UiPlugin {
         app.add_systems(
             Update,
             (
-                (kit::fit_window, kit::fit_new, unit_panel::fold_unit_panel, goals::place_goal).chain(),
+                (kit::fit_window, kit::fit_new, unit_panel::fold_unit_panel, goals::place_goal, campaign_menu::fold_title).chain(),
+                (finger_tip::tell_of_two_fingers, crate::mission_view::name_places).after(goals::update_goals),
                 (kit::shade_buttons, kit::scroll),
                 dialogue::tell_the_simulation.after(dialogue::dialogue_event_reader),
                 dialogue::draw_dialogue.after(dialogue::dialogue_event_reader),

@@ -3,10 +3,11 @@ use bevy::prelude::*;
 
 use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::{
-    Backdrop, BuildOrder, Building, CursorGridPos, Owner, Position, Producer, ResourceDeposit, Selected,
-    UnitType,
+    Backdrop, BuildOrder, Building, CursorGridPos, Dead, HeroIdentity, Owner, Position, Producer, Researcher,
+    ResourceDeposit, Selected, UnitType,
 };
 use cc_core::coords::{GridPos, WorldPos};
+use cc_sim::campaign::junk::Load;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState, Talk};
 use cc_sim::resources::{CommandQueue, MapResource};
 
@@ -18,6 +19,7 @@ use super::pick::{Hovered, body_height};
 use crate::explore::pointer::Spot;
 use super::{DoubleClickState, DragSelectState, InputMode, PlacementPreview};
 use crate::renderer::selection::Side;
+use crate::ui::kit::Fit;
 use crate::renderer::tweens::TweenState;
 use crate::ui::goals::GoalLine;
 
@@ -26,6 +28,8 @@ const DRAG_THRESHOLD: f32 = 5.0;
 
 /// Maximum time between clicks for double-click (seconds).
 const DOUBLE_CLICK_WINDOW: f64 = 0.3;
+/// A finger has farther to go than a mouse button.
+const DOUBLE_TAP_WINDOW: f64 = 0.45;
 
 /// Bundled mutable input state to stay under Bevy's 16-param limit.
 #[derive(SystemParam)]
@@ -42,6 +46,21 @@ pub struct InputState<'w, 's> {
     talk: Option<Res<'w, Talk>>,
     /// Who is on the way to build something.
     builders: Query<'w, 's, (), With<BuildOrder>>,
+    fit: Option<Res<'w, Fit>>,
+    /// Who cannot be sent anywhere.
+    lost: Query<'w, 's, (), Or<(With<Dead>, With<Load>)>>,
+    /// Houses with something to order in them.
+    works: Query<'w, 's, (), Or<(With<Producer>, With<Researcher>)>>,
+    heroes: Query<'w, 's, (), With<HeroIdentity>>,
+}
+
+/// What a tap with a finger is.
+#[derive(PartialEq)]
+enum Tap {
+    Picks,
+    Sends,
+    /// Nobody is picked and nobody could be meant but all of them.
+    SendsAll,
 }
 
 pub fn handle_mouse_input(
@@ -215,6 +234,28 @@ pub fn handle_mouse_input(
     // Clear placement preview when not in placement mode
     state.placement_preview.grid_pos = None;
 
+    // By finger one's own are picked by a tap, and a tap anywhere else sends
+    // who is picked: nobody looks for a second way to click.
+    let fingers = state.fit.as_ref().is_some_and(|f| f.fingers);
+    let on_arrow = state.goal.on_arrow(cursor_pos).filter(|_| fingers);
+    let iso_world = on_arrow.unwrap_or(iso_world);
+    let tap = {
+        let picked = units.iter().any(|(_, _, o, sel, _)| sel.is_some() && o.player_id == LOCAL_PLAYER);
+        let house = selected_buildings_q.iter().any(|(_, o, _)| o.player_id == LOCAL_PLAYER);
+        let builds = campaign.current_mission.as_ref().is_none_or(|m| !m.builds.is_empty());
+        let sends = match (picked, house || builds) {
+            (true, _) => Tap::Sends,
+            (false, false) => Tap::SendsAll,
+            (false, true) => Tap::Picks,
+        };
+        match state.hovered.0.filter(|_| on_arrow.is_none()) {
+            _ if !fingers => Tap::Picks,
+            Some(own) if own.side == Side::Mine && (own.is_unit || state.works.contains(own.entity)) => Tap::Picks,
+            _ => sends,
+        }
+    };
+    let mut tapped = false;
+
     // --- Left click down: start drag ---
     if mouse_button.just_pressed(MouseButton::Left) {
         state.drag_state.start = Some(cursor_pos);
@@ -283,10 +324,6 @@ pub fn handle_mouse_input(
                 let min_y = start.y.min(cursor_pos.y);
                 let max_y = start.y.max(cursor_pos.y);
 
-                if !shift {
-                    state.cmd_queue.push(GameCommand::Deselect);
-                }
-
                 let mut box_selected = Vec::new();
                 for (entity, figure, owner, _, _) in units.iter() {
                     if owner.player_id != LOCAL_PLAYER {
@@ -302,16 +339,24 @@ pub fn handle_mouse_input(
                         box_selected.push(EntityId(entity.to_bits()));
                     }
                 }
+                // An empty box of a finger was no box.
+                if !shift && !(fingers && box_selected.is_empty()) {
+                    state.cmd_queue.push(GameCommand::Deselect);
+                }
                 if !box_selected.is_empty() {
                     state.cmd_queue.push(GameCommand::Select {
                         unit_ids: box_selected,
                     });
                 }
             }
+        } else if tap != Tap::Picks {
+            tapped = true;
         } else {
             // Click select: whatever is under the pointer
             let clicked = state.hovered.0;
             let clicked_entity = clicked.map(|t| t.entity);
+            // A hero is a cat of some kind inside, but nobody takes one for it.
+            let hero = clicked_entity.is_some_and(|e| state.heroes.contains(e));
             let clicked_unit_kind = clicked_entity
                 .and_then(|e| units.get(e).ok())
                 .map(|(_, _, _, _, unit_type)| unit_type.kind);
@@ -321,8 +366,10 @@ pub fn handle_mouse_input(
 
                 // Double-click detection: if same unit kind within window, select all of type
                 if let Some(kind) = clicked_unit_kind {
-                    if state.dbl_click.last_click_kind == Some(kind)
-                        && (now - state.dbl_click.last_click_time) < DOUBLE_CLICK_WINDOW
+                    if !hero
+                        && state.dbl_click.last_click_kind == Some(kind)
+                        && (now - state.dbl_click.last_click_time)
+                            < if fingers { DOUBLE_TAP_WINDOW } else { DOUBLE_CLICK_WINDOW }
                     {
                         // Double-click: select all on-screen own units of this type
                         state.cmd_queue.push(GameCommand::Deselect);
@@ -330,7 +377,7 @@ pub fn handle_mouse_input(
                         let win_h = window.height();
                         let mut all_of_type = Vec::new();
                         for (e, figure, owner, _, ut) in units.iter() {
-                            if owner.player_id != LOCAL_PLAYER || ut.kind != kind {
+                            if owner.player_id != LOCAL_PLAYER || ut.kind != kind || state.heroes.contains(e) {
                                 continue;
                             }
                             // Only units actually visible in the viewport
@@ -353,7 +400,7 @@ pub fn handle_mouse_input(
                     } else {
                         // Single click
                         state.dbl_click.last_click_time = now;
-                        state.dbl_click.last_click_kind = Some(kind);
+                        state.dbl_click.last_click_kind = Some(kind).filter(|_| !hero);
 
                         if !shift {
                             state.cmd_queue.push(GameCommand::Deselect);
@@ -385,12 +432,20 @@ pub fn handle_mouse_input(
         state.drag_state.active = false;
     }
 
-    // --- Right click: smart command ---
-    if mouse_button.just_pressed(MouseButton::Right) {
+    // --- Right click, or a tap: smart command ---
+    if mouse_button.just_pressed(MouseButton::Right) || tapped {
         // Cancel special modes on right-click
         if *state.input_mode != InputMode::Normal {
             *state.input_mode = InputMode::Normal;
             state.placement_preview.grid_pos = None;
+            return;
+        }
+
+        // A finger that rests on one's own means it, and not the ground under it.
+        let own = state.hovered.0.filter(|t| fingers && t.side == Side::Mine && tap == Tap::Picks);
+        if let Some(own) = own {
+            state.cmd_queue.push(GameCommand::Deselect);
+            state.cmd_queue.push(GameCommand::Select { unit_ids: vec![EntityId(own.entity.to_bits())] });
             return;
         }
 
@@ -399,6 +454,15 @@ pub fn handle_mouse_input(
             .filter(|(_, _, _, sel, _)| sel.is_some())
             .map(|(entity, _, _, _, _)| EntityId(entity.to_bits()))
             .collect();
+
+        let selected_ids = if selected_ids.is_empty() && tap == Tap::SendsAll {
+            let mine = units.iter().filter(|(e, _, o, ..)| o.player_id == LOCAL_PLAYER && !state.lost.contains(*e));
+            let all: Vec<EntityId> = mine.map(|(e, ..)| EntityId(e.to_bits())).collect();
+            state.cmd_queue.push(GameCommand::Select { unit_ids: all.clone() });
+            all
+        } else {
+            selected_ids
+        };
 
         // If no units selected, check for building rally point
         if selected_ids.is_empty() {
@@ -416,7 +480,7 @@ pub fn handle_mouse_input(
         }
 
         // Right-click on an enemy → Attack
-        if let Some(enemy) = state.hovered.0.filter(|t| t.side == Side::Enemy) {
+        if let Some(enemy) = state.hovered.0.filter(|t| t.side == Side::Enemy && on_arrow.is_none()) {
             state.cmd_queue.push(GameCommand::Attack {
                 unit_ids: selected_ids,
                 target: EntityId(enemy.entity.to_bits()),
@@ -497,4 +561,93 @@ fn unit_to_viewport(
 ) -> Option<Vec2> {
     let middle = at.translation + Vec3::Y * tween.map_or(0.0, body_height);
     camera.world_to_viewport(camera_transform, middle).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::camera::{CameraProjection, RenderTargetInfo};
+    use cc_core::components::UnitKind;
+    use cc_core::hero::HeroId;
+    use crate::input::pick::Target;
+
+    /// Kelpie and two nuisances, and a pointer in the middle of the window.
+    fn field() -> (App, [Entity; 3]) {
+        let mut app = App::new();
+        app.init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<Time>()
+            .init_resource::<CommandQueue>()
+            .init_resource::<Hovered>()
+            .init_resource::<DragSelectState>()
+            .init_resource::<InputMode>()
+            .init_resource::<PlacementPreview>()
+            .init_resource::<DoubleClickState>()
+            .init_resource::<GoalLine>()
+            .init_resource::<MinimapClickConsumed>()
+            .init_resource::<CampaignState>()
+            .insert_resource(MapResource { map: cc_core::map::GameMap::new(16, 16) })
+            .add_systems(Update, handle_mouse_input);
+        let mut window = Window::default();
+        window.resolution.set(800.0, 600.0);
+        window.set_cursor_position(Some(Vec2::new(400.0, 300.0)));
+        app.world_mut().spawn(window);
+        let mut lens = OrthographicProjection::default_2d();
+        lens.update(800.0, 600.0);
+        let mut camera = Camera::default();
+        camera.computed.target_info = Some(RenderTargetInfo { physical_size: UVec2::new(800, 600), scale_factor: 1.0 });
+        camera.computed.clip_from_view = lens.get_clip_from_view();
+        let eye = Transform::from_xyz(0.0, -200.0, 0.0);
+        app.world_mut().spawn((Camera2d, camera, eye, GlobalTransform::from(eye)));
+        let mut unit = |x: f32| {
+            let who = (UnitType { kind: UnitKind::Nuisance }, Owner { player_id: LOCAL_PLAYER });
+            app.world_mut().spawn((who, Transform::from_xyz(x, -200.0, 0.0))).id()
+        };
+        let all = [unit(0.0), unit(60.0), unit(-60.0)];
+        let kelpie = HeroIdentity { hero_id: HeroId::Kelpie, mission_critical: true };
+        app.world_mut().entity_mut(all[0]).insert(kelpie);
+        (app, all)
+    }
+
+    fn click(app: &mut App) -> Vec<GameCommand> {
+        app.world_mut().resource_mut::<ButtonInput<MouseButton>>().press(MouseButton::Left);
+        app.update();
+        let mut mouse = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
+        mouse.clear();
+        mouse.release(MouseButton::Left);
+        app.update();
+        app.world_mut().resource_mut::<ButtonInput<MouseButton>>().clear();
+        let queue = &mut app.world_mut().resource_mut::<CommandQueue>().commands;
+        std::mem::take(queue).into_iter().map(|q| q.command).collect()
+    }
+
+    /// Regression: the otter is a nuisance inside, and a double click on one
+    /// took him along.
+    #[test]
+    fn a_double_click_on_a_nuisance_leaves_the_otter_out() {
+        let (mut app, [_, one, other]) = field();
+        app.insert_resource(Hovered(Some(Target { entity: one, side: Side::Mine, is_unit: true })));
+        click(&mut app);
+        let picked = click(&mut app);
+        let Some(GameCommand::Select { unit_ids }) = picked.last() else { panic!("{picked:?}") };
+        let mut picked: Vec<u64> = unit_ids.iter().map(|id| id.0).collect();
+        picked.sort();
+        let mut nuisances = vec![one.to_bits(), other.to_bits()];
+        nuisances.sort();
+        assert_eq!(picked, nuisances);
+    }
+
+    /// Regression: on a phone the first tap on the ground dropped the otter
+    /// without a word, and then nothing did anything.
+    #[test]
+    fn a_tap_on_the_ground_sends_who_is_picked_and_drops_nobody() {
+        let (mut app, [kelpie, ..]) = field();
+        app.insert_resource(Fit { fingers: true, ..default() });
+        app.world_mut().entity_mut(kelpie).insert(Selected);
+        let orders = click(&mut app);
+        assert!(
+            matches!(orders.as_slice(), [GameCommand::Move { unit_ids, .. }] if unit_ids[0].0 == kelpie.to_bits()),
+            "{orders:?}"
+        );
+    }
 }

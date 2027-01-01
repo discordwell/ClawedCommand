@@ -3,7 +3,7 @@
 
 use bevy::prelude::*;
 
-use cc_core::components::{Dead, HeroIdentity, MoveTarget, Owner, Position, Selected, UnitType};
+use cc_core::components::{Building, Dead, HeroIdentity, MoveTarget, Owner, Position, Selected, UnitType};
 use cc_core::coords::{TILE_HALF_HEIGHT, TILE_HALF_WIDTH, WorldPos, depth_z};
 use cc_core::mission::FocusTarget;
 use cc_sim::campaign::instincts::{ALARM_TICKS, Lookout};
@@ -13,6 +13,8 @@ use cc_sim::resources::MapResource;
 use crate::LOCAL_PLAYER;
 use crate::explore::ExploreState;
 use crate::ui::goals::GoalLine;
+use crate::ui::kit::Fit;
+use crate::renderer::fog::FogOfWar;
 use crate::renderer::ground::relief::on_ground;
 
 /// Over the fog, under every screen.
@@ -90,8 +92,15 @@ pub fn look_there(
     mut explore: ResMut<ExploreState>,
     mut glance: Local<Glance>,
     heroes: Query<(&HeroIdentity, &Owner, &Position), Without<Dead>>,
-    mut camera: Single<&mut Transform, With<Camera2d>>,
+    window: Single<&Window>,
+    fit: Res<Fit>,
+    mut camera: Single<(&mut Transform, &Projection), With<Camera2d>>,
 ) {
+    let (ref mut camera, projection) = *camera;
+    let off = match projection {
+        Projection::Orthographic(lens) => fit.free(&window).middle * lens.scale,
+        _ => Vec2::ZERO,
+    };
     if explore.is_scene || explore.runtime.is_none() {
         *glance = Glance::None;
         return;
@@ -105,7 +114,7 @@ pub fn look_there(
         (glance @ (Glance::None | Glance::Back { .. }), Some(FocusTarget::Pos(place))) => {
             let home = if let Glance::Back { home } = glance { *home } else { here };
             *glance = Glance::There { home, secs: 0.0 };
-            on_ground(&map.map, WorldPos::from_grid(*place))
+            on_ground(&map.map, WorldPos::from_grid(*place)) - off
         }
         (Glance::There { home, secs }, Some(FocusTarget::Pos(place))) => {
             *secs += time.delta_secs();
@@ -119,7 +128,7 @@ pub fn look_there(
                 *glance = Glance::Back { home };
                 home
             } else {
-                on_ground(&map.map, WorldPos::from_grid(*place))
+                on_ground(&map.map, WorldPos::from_grid(*place)) - off
             }
         }
         (Glance::Back { home }, _) if here.distance(*home) > 6.0 => *home,
@@ -174,6 +183,75 @@ pub fn place_scenery(
     }
 }
 
+/// The name of a place on the map, by its number in the mission.
+#[derive(Component)]
+pub struct PlaceName(usize);
+
+/// A house so near to a place, in squared tiles, bears its name.
+const NAMED_HOUSE: f32 = 9.0;
+
+/// Under the units, over the ground they stand on.
+const NAMES_Z: f32 = -0.4;
+
+/// What people call a place stands small on the ground there, where a house is
+/// or where the goal line speaks of it.
+pub fn name_places(
+    mut commands: Commands,
+    campaign: Res<CampaignState>,
+    map: Res<MapResource>,
+    fog: Option<Res<FogOfWar>>,
+    goal: Res<GoalLine>,
+    explore: Res<ExploreState>,
+    houses: Query<&Position, (With<Building>, Without<Dead>)>,
+    camera: Single<&Projection, With<Camera2d>>,
+    mut names: Query<(Entity, &PlaceName, &mut Transform, &mut Visibility)>,
+    mut written: Local<u64>,
+) {
+    let mission = campaign.current_mission.as_ref().filter(|_| campaign.phase == CampaignPhase::InMission && !explore.is_scene);
+    let now = if mission.is_some() { campaign.mission_generation } else { 0 };
+    if *written != now {
+        *written = now;
+        for (name, ..) in &names {
+            commands.entity(name).despawn();
+        }
+        for (i, place) in mission.iter().flat_map(|m| m.places.iter().enumerate()) {
+            let name = place.name.strip_prefix("the ").unwrap_or(&place.name);
+            commands.spawn((
+                PlaceName(i),
+                Text2d::new(format!(" {name} ")),
+                TextFont { font_size: 13.0, ..default() },
+                TextColor(Color::srgba(0.93, 0.95, 0.97, 0.9)),
+                TextBackgroundColor(Color::srgba(0.02, 0.03, 0.06, 0.45)),
+                Transform::default(),
+                Visibility::Hidden,
+            ));
+        }
+        return;
+    }
+    let Some(mission) = mission else {
+        return;
+    };
+    // As large on the glass however far away.
+    let zoom = match *camera {
+        Projection::Orthographic(lens) => lens.scale.max(0.8),
+        _ => 1.0,
+    };
+    for (_, name, mut at, mut vis) in &mut names {
+        let Some(place) = mission.places.get(name.0) else {
+            continue;
+        };
+        let here = WorldPos::from_grid(place.at);
+        let spoken_of = goal.text().contains(place.name.strip_prefix("the ").unwrap_or(&place.name));
+        let shown = spoken_of || houses.iter().any(|h| h.world.distance_squared(here) < NAMED_HOUSE);
+        vis.set_if_neq(if shown { Visibility::Inherited } else { Visibility::Hidden });
+        let under = Vec2::Y * (54.0 + 12.0 * zoom);
+        // Where nobody looks there is nobody to cover, but the dark.
+        let z = if fog.as_ref().is_none_or(|f| f.in_sight(place.at)) { NAMES_Z } else { Z };
+        let to = Transform::from_translation((on_ground(&map.map, here) - under).extend(z)).with_scale(Vec3::splat(zoom));
+        at.set_if_neq(to);
+    }
+}
+
 /// Seconds after the player moved the view before the camera helps again.
 const HANDS_OFF_SECS: f32 = 3.0;
 /// The army may walk this far from the middle of the window before the camera
@@ -196,6 +274,7 @@ pub fn come_along(
     window: Single<&Window>,
     army: Query<(&Position, &Owner, Has<MoveTarget>), (With<Selected>, With<UnitType>)>,
     goal: Res<GoalLine>,
+    fit: Res<Fit>,
     mut camera: Single<(&mut Transform, &Projection), With<Camera2d>>,
     mut last: Local<Vec2>,
     mut hands_off: Local<f32>,
@@ -223,7 +302,9 @@ pub fn come_along(
         return;
     }
     let mut middle = mine.iter().sum::<Vec2>() / mine.len() as f32;
-    let view_size = Vec2::new(window.width(), window.height()) * lens.scale;
+    let free_part = fit.free(&window);
+    let view_size = free_part.size * lens.scale;
+    let here = here + free_part.middle * lens.scale;
     let free = view_size * FREE_SHARE;
     let in_view = (middle - here).abs().cmple(view_size / 2.0).all();
     match goal.mark.filter(|_| goal.off_screen && in_view) {

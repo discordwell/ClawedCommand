@@ -19,6 +19,30 @@ pub struct AvailableMissions {
 #[derive(Component)]
 pub struct TitleScreenRoot;
 
+/// The otter beside the buttons, and over them on a phone held upright.
+#[derive(Component)]
+pub struct TitleHero;
+
+pub fn fold_title(
+    fit: Res<super::kit::Fit>,
+    mut root: Query<&mut Node, (With<TitleScreenRoot>, Without<TitleHero>)>,
+    mut hero: Query<&mut Node, With<TitleHero>>,
+) {
+    if !fit.is_changed() {
+        return;
+    }
+    let upright = fit.narrow && !fit.low;
+    for mut node in &mut root {
+        node.flex_direction = if upright { FlexDirection::ColumnReverse } else { FlexDirection::Row };
+        node.justify_content = if upright { JustifyContent::FlexEnd } else { JustifyContent::SpaceBetween };
+        node.row_gap = Val::Px(18.0);
+    }
+    for mut node in &mut hero {
+        let size = Val::Px(if upright { 360.0 } else { 420.0 });
+        (node.width, node.height) = (size, size);
+    }
+}
+
 /// A title screen button.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum TitleButton {
@@ -117,7 +141,7 @@ pub fn spawn_campaign_menu(mut commands: Commands, asset_server: Res<AssetServer
 
             // Right: the hero, large and quiet
             root.spawn((
-                super::kit::WideOnly,
+                TitleHero,
                 ImageNode {
                     image: asset_server.load("portraits/hero_kelpie.png"),
                     color: Color::srgba(1.0, 1.0, 1.0, 0.55),

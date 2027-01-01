@@ -1,10 +1,12 @@
-// A finger as a mouse. One finger: tap is a click, drag draws the selection
-// box, a long press is a right click. Two fingers hold the map: it goes where
+// A finger as a mouse. One finger: tap is a click (and the game takes it for an
+// order where it hits none of one's own), drag draws the selection box, a long
+// press is a right click. Two fingers hold the map: it goes where
 // they go, and spreads with them. For the rest the game only ever sees a mouse.
 // On its buttons a long press is a click too, the button to talk is down as
 // long as the finger is, and a screen that is higher than the window scrolls.
 
-const LONG_PRESS_MS = 420;
+// Long, because a tap does nearly all of it: a slow start of a drag must not count as one.
+const LONG_PRESS_MS = 600;
 const SLOP = 10;
 
 // What the game has under a finger, as it says with cc_place (crates/cc_client/src/web.rs).

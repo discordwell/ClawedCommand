@@ -63,6 +63,7 @@ pub fn tell_of_attacks(
     explore: Option<Res<ExploreState>>,
     map: Res<MapResource>,
     window: Single<&Window>,
+    (fit, curtain): (Res<kit::Fit>, Res<super::letterbox::InScene>),
     buildings: Query<(&Position, &Owner, &Building), Without<Dead>>,
     units: Query<(&Position, &Owner, &UnitType, Option<&HeroIdentity>, Option<&Look>), Without<Dead>>,
     mut camera: Single<(&mut Transform, &Projection), With<Camera2d>>,
@@ -74,8 +75,10 @@ pub fn tell_of_attacks(
     let Projection::Orthographic(lens) = projection else {
         return;
     };
-    let half = Vec2::new(window.width(), window.height()) * lens.scale * 0.45;
-    let here = eye.translation.truncate();
+    let free = fit.free(&window);
+    let half = free.size * lens.scale * 0.45;
+    let middle_off = free.middle * lens.scale;
+    let here = eye.translation.truncate() + middle_off;
     let out_of_view = |at: WorldPos| (on_ground(&map.map, at) - here).abs().cmpgt(half).any();
     let scene = explore.is_some_and(|e| e.is_scene);
 
@@ -113,9 +116,10 @@ pub fn tell_of_attacks(
 
     let (vis, touch) = &mut *notice;
     let told = alarm.at.filter(|at| alarm.left > 0.0 && !scene && out_of_view(*at));
-    kit::show(vis, told.is_some());
+    // In a scene nobody can go there.
+    kit::show(vis, told.is_some() && !curtain.0);
     if let Some(at) = told.filter(|_| touch.is_changed() && **touch == Interaction::Pressed) {
-        eye.translation = on_ground(&map.map, at).extend(eye.translation.z);
+        eye.translation = (on_ground(&map.map, at) - middle_off).extend(eye.translation.z);
         alarm.left = 0.0;
     }
 }
