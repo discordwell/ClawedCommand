@@ -99,7 +99,47 @@ def roots():
     return s
 
 
-SCENERY = {"lily_pad": lily_pad, "memory_light": memory_light, "glow_moss": glow_moss, "shells": shells, "roots": roots}
+def heron_stone():
+    """A standing stone, and the heron who owns it."""
+    return ['<ellipse cx="124" cy="234" rx="58" ry="14" fill="#000" fill-opacity="0.25"/>',
+            poly([(86, 232), (78, 120), (104, 86), (124, 240)], "#9aa79f", 6),
+            poly([(124, 240), (104, 86), (150, 98), (164, 226)], "#6c7a75", 6),
+            path("M78 124 Q92 138 88 160 Q100 148 104 88 L92 98 Z", "#5f8f4e", 3),
+            path("M120 222 Q138 206 150 228 Z", "#5f8f4e", 3),
+            # The heron: two legs, a grey back, a neck like a question mark.
+            line([(126, 92), (126, 58)], INK, 7), line([(138, 94), (136, 58)], INK, 7),
+            path("M92 52 Q112 28 146 38 Q158 48 146 60 Q118 70 92 52 Z", "#c9d6de", 5),
+            path("M94 52 Q112 40 138 46 Q128 60 104 58 Z", "#7f93a3", 3),
+            '<path d="M144 42 Q172 36 160 16 Q156 4 168 6" fill="none" stroke="#14171f" stroke-width="15" stroke-linecap="round"/>',
+            '<path d="M144 42 Q172 36 160 16 Q156 4 168 6" fill="none" stroke="#e6eef2" stroke-width="7" stroke-linecap="round"/>',
+            path("M168 2 L204 12 L170 14 Z", "#f0b23c", 3.5), '<circle cx="170" cy="7" r="2.4" fill="#14171f"/>']
+
+
+def reeds():
+    """Reeds and cattails at the water's edge."""
+    s = ['<ellipse cx="128" cy="226" rx="74" ry="18" fill="#1d5a5f" fill-opacity="0.5"/>']
+    blades = ((70, -26, 120), (86, -10, 150), (102, 8, 172), (118, -6, 196), (134, 10, 184), (150, -8, 160), (166, 16, 176), (182, 26, 128))
+    for i, (x, lean, h) in enumerate(blades):
+        green = "#7fae4f" if i % 2 else "#5c8f45"
+        s.append(path(f"M{x - 5} 226 Q{x + lean * 0.2:.0f} {226 - h * 0.6:.0f} {x + lean} {226 - h} Q{x + lean * 0.5 + 6:.0f} {226 - h * 0.5:.0f} {x + 6} 226 Z", green, 4))
+    for x, top in ((96, 52), (142, 36), (172, 70)):
+        s.append(line([(x, 222), (x, top)], INK, 9) + line([(x, 222), (x, top)], "#8aa04a", 4))
+        s.append(f'<rect x="{x - 9}" y="{top + 4}" width="18" height="46" rx="9" fill="#7a4d2a" stroke="{INK}" stroke-width="5"/>')
+    return s
+
+
+def signpost():
+    """Somebody once thought people would want to know where they are going."""
+    return ['<ellipse cx="128" cy="234" rx="40" ry="11" fill="#000" fill-opacity="0.25"/>',
+            line([(128, 232), (128, 34)], INK, 24), line([(128, 232), (128, 34)], "#8a6238", 13),
+            poly([(48, 60), (176, 50), (196, 68), (178, 88), (50, 94)], "#c99a58", 6),
+            poly([(84, 112), (212, 106), (210, 142), (80, 146), (60, 130)], "#b5854a", 6),
+            line([(66, 76), (158, 69)], "#7a5226", 5), line([(94, 128), (190, 124)], "#7a5226", 5),
+            path("M110 226 Q118 206 128 222 Q140 202 148 228 Z", "#5f8f4e", 4)]
+
+
+SCENERY = {"lily_pad": lily_pad, "memory_light": memory_light, "glow_moss": glow_moss, "shells": shells,
+           "roots": roots, "heron_stone": heron_stone, "reeds": reeds, "signpost": signpost}
 
 # Who, from which large picture, which square of it, and the light behind them.
 FACES = {"the_ponderer": ("ponderer_raw.png", (190, 170, 810, 790), "#1f6f6a"),
