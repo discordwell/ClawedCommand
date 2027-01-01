@@ -15,6 +15,7 @@ use crate::renderer::ground::relief::{on_ground, pick, tile_at};
 use crate::renderer::minimap::MinimapClickConsumed;
 
 use super::pick::{Hovered, body_height};
+use crate::explore::pointer::Spot;
 use super::{DoubleClickState, DragSelectState, InputMode, PlacementPreview};
 use crate::renderer::selection::Side;
 use crate::renderer::tweens::TweenState;
@@ -113,10 +114,18 @@ pub fn handle_mouse_input(
     let iso_world = far.unwrap_or_else(|| pick(&map_res.map, world_pos));
     let cursor_grid = tile_at(iso_world);
 
-    // --- Explore scenes: left-click walks the hero; no RTS mouse at all ---
+    // --- Explore scenes: a click walks the hero, with either button, since the missions
+    // taught the right one; no RTS mouse at all ---
     if let Some(mut explore) = explore.filter(|e| e.is_scene) {
-        if mouse_button.just_pressed(MouseButton::Left) && explore.player_can_move() {
-            explore.clicked = Some(cursor_grid);
+        let on_button = state.hud.iter().any(|i| *i != Interaction::None);
+        let talks = state.talk.as_ref().is_some_and(|t| t.speaking);
+        if on_button || talks || !explore.player_can_move() {
+            return;
+        }
+        let spot = Spot { tile: cursor_grid, at: far.is_none().then_some(world_pos) };
+        explore.pointer = Some(spot);
+        if mouse_button.any_just_pressed([MouseButton::Left, MouseButton::Right]) {
+            explore.clicked = Some(spot);
         }
         return;
     }

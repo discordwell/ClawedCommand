@@ -12,6 +12,10 @@
     walk_speed: 3.5,
     portrait: Some("portrait_lorraine"),
     clock: Some((start_hour: 10.0, start_day: 15, tint: true)),
+    hud_lines: [
+        (when: FlagSet("chosen"), text: "Go home and sit in the sun.", at: Some((x: 7, y: 11))),
+        (when: Always, text: "Two boats, at the end of Pier 14.", at: Some((x: 93, y: 20))),
+    ],
     speakers: {
         "Lorraine": "portrait_lorraine",
         "Le Chat": "portrait_le_chat",

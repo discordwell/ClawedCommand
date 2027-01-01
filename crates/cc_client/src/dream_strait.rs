@@ -122,6 +122,10 @@ struct PreludeBeats {
 #[derive(Component)]
 struct StraitUi;
 
+/// What Rex has said so far. The talk stands in the same place and goes first.
+#[derive(Component)]
+struct StraitTips;
+
 /// A button that does what its key does.
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
 struct StraitButton(KeyCode);
@@ -586,7 +590,7 @@ fn spawn_hud(world: &mut World, scenario: StraitScenario) {
             });
             // What Rex has told Kell on the wakes so far, under the controls.
             if let Some(tips) = tips {
-                p.spawn((Text::new(tips), TextFont { font_size: 13.0, ..default() }, TextColor(WARNING_AMBER)));
+                p.spawn((StraitTips, Text::new(tips), TextFont { font_size: 13.0, ..default() }, TextColor(WARNING_AMBER)));
             }
         });
 }
@@ -645,8 +649,13 @@ fn strait_hud(
     input: Res<StraitInput>,
     drones: Query<(&StraitDrone, Has<AlliedDrone>)>,
     tankers: Query<&StraitTanker>,
+    talk: Option<Res<crate::ui::dialogue::DialogueState>>,
+    mut tips: Query<&mut Visibility, With<StraitTips>>,
     mut lines: Query<(&HudLine, &mut Text, &mut TextColor, Option<&mut BackgroundColor>)>,
 ) {
+    for mut vis in tips.iter_mut() {
+        crate::ui::kit::show(&mut vis, talk.as_ref().is_none_or(|t| !t.active));
+    }
     let at_sea = tankers.iter().filter(|t| !t.arrived && !t.destroyed).count();
     let (mine, allies) = drones.iter().filter(|(d, _)| d.alive).fold((0, 0), |(m, a), (_, allied)| {
         if allied { (m, a + 1) } else { (m + 1, a) }

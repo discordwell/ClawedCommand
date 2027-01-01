@@ -12,6 +12,10 @@
     walk_speed: 3.5,
     portrait: Some("portrait_lorraine"),
     clock: Some((start_hour: 10.0, start_day: 12, tint: true)),
+    hud_lines: [
+        (when: FlagSet("has_key"), text: "Go home. There is sun on the stoop.", at: Some((x: 8, y: 15))),
+        (when: Always, text: "Go see Felix. His door is open.", at: Some((x: 74, y: 5))),
+    ],
     speakers: {
         "Lorraine": "portrait_lorraine",
         "Felix": "portrait_felix_human",

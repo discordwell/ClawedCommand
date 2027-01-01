@@ -322,7 +322,8 @@ pub fn spawn_dialogue(mut commands: Commands) {
     });
 }
 
-/// Let the talk go on: by time, by a click on the box, by Space.
+/// Let the talk go on: by time, by a click on the box, by Space. In a scene one
+/// walks through a click anywhere will do.
 pub fn update_dialogue(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
@@ -332,15 +333,25 @@ pub fn update_dialogue(
     mut state: ResMut<DialogueState>,
     mut heard: ResMut<HeardLines>,
     clicked: Query<&Interaction, (With<DialogueRoot>, Changed<Interaction>)>,
+    others: Query<&Interaction, Without<DialogueRoot>>,
+    mouse: Option<ResMut<ButtonInput<MouseButton>>>,
 ) {
     if !state.active {
         return;
     }
     let typing = mode.is_some_and(|m| *m == InputMode::Prompt);
+    let scene = explore.as_ref().is_some_and(|e| e.is_scene && e.choice.is_none());
+    let mut mouse = mouse.filter(|_| scene && !typing && others.iter().all(|i| *i == Interaction::None));
+    let anywhere = mouse.as_ref().is_some_and(|m| m.just_pressed(MouseButton::Left));
     let go_on = clicked.iter().any(|i| *i == Interaction::Pressed)
+        || anywhere
         || !typing && keys.just_pressed(KeyCode::Space);
     if go_on {
         state.go_on();
+    }
+    // The click that ends the talk sends nobody anywhere.
+    if anywhere && let Some(mouse) = mouse.as_mut() {
+        mouse.clear_just_pressed(MouseButton::Left);
     }
     state.pass_time(time.delta_secs(), !read_by_hand(&campaign, explore.as_deref()));
     if let Some(line) = state.line()
@@ -447,12 +458,13 @@ pub fn draw_dialogue(
             node.display = display;
         }
         let last = state.current_index + 1 >= state.queue.len();
+        let way = if kit::by_finger() { "Tap" } else { "Click or Space" };
         let text = match (by_hand && later.is_empty(), last) {
-            (true, true) => "[Space] Close",
-            (true, false) => "[Space] Continue",
-            _ => "",
+            (true, true) => format!("{way}: close"),
+            (true, false) => format!("{way}: next"),
+            _ => String::new(),
         };
-        kit::put(&mut prompt, text);
+        kit::put(&mut prompt, &text);
     }
 
     let speaks_left = state.left_speaker.as_deref() == Some(&line.speaker);

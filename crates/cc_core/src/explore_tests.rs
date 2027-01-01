@@ -139,7 +139,10 @@ const GRIND: &str = r#"(
     hero: KellFisher,
     clock: Some((start_hour: 8.0)),
     hud: Some("SESSION {counter:work}/3  |  Day {day}  |  {time}"),
-    hud_lines: [(when: FlagSet("need_drink"), text: "Kell needs an energy drink.")],
+    hud_lines: [
+        (when: FlagSet("need_drink"), text: "Kell needs an energy drink."),
+        (when: FlagSet("need_drink"), text: "Get a drink.", at: Some((x: 6, y: 1))),
+    ],
     interactables: [
         (
             id: "desk",
@@ -196,6 +199,8 @@ fn busy_blocks_then_applies_effects_and_forces_the_next_action() {
         rt.hud_text(&store).unwrap(),
         "SESSION 1/3  |  Day 1  |  12:00\nKell needs an energy drink."
     );
+    // A line with a place is the next thing to do, not one of the HUD's.
+    assert_eq!(rt.goal(&store), Some(("Get a drink.".to_string(), GridPos::new(6, 1))));
     // The desk now shows a disabled prompt and does nothing.
     let f = rt.focus(&store, GridPos::new(1, 1), &npcs).unwrap();
     assert_eq!((f.id.as_str(), f.style), ("desk", PromptStyle::Disabled));

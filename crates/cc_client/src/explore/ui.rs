@@ -12,6 +12,7 @@ use cc_core::mutator::is_dream_mission;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 
 use super::npc::ExploreNpc;
+use super::pointer::PersonId;
 use super::{ExploreEntity, ExploreScenes, ExploreState, iso_on, is_explore_mission};
 use crate::renderer::minimap::MinimapNode;
 use crate::ui::agent_chat::AgentChatRoot;
@@ -33,6 +34,9 @@ pub struct FocusRing;
 pub struct PromptNode;
 #[derive(Component)]
 pub struct PromptText;
+/// The plate of the prompt. A click on it does what F does.
+#[derive(Component)]
+pub struct PromptButton;
 #[derive(Component)]
 pub struct BusyNode;
 #[derive(Component)]
@@ -85,7 +89,8 @@ fn spawn_marker(
                 ExploreEntity,
                 Mesh2d(meshes.add(Rectangle::new(width, SIZE + 9.0))),
                 MeshMaterial2d(materials.add(ColorMaterial::from_color(color.with_alpha(0.9)))),
-                Transform::from_translation(pos + Vec3::new(0.0, 22.0, 0.0)),
+                // Before what stands in the corner it hangs in, behind who walks in front.
+                Transform::from_translation(pos + Vec3::new(0.0, 22.0, 0.15)),
                 Visibility::default(),
                 extra,
             ))
@@ -102,24 +107,34 @@ fn spawn_marker(
             });
         return;
     }
+    // A small sign on a post, at the place of the thing it stands for.
+    const SIZE: f32 = 11.0;
+    let width = marker.label.chars().count() as f32 * SIZE * 0.62 + 10.0;
+    let Marker { color: (r, g, b), .. } = *marker;
+    let ink = if r * 0.3 + g * 0.6 + b * 0.1 > 0.6 { Color::srgb(0.1, 0.1, 0.12) } else { Color::WHITE };
     commands
         .spawn((
             ExploreEntity,
-            Mesh2d(meshes.add(Rectangle::new(14.0, 14.0))),
-            MeshMaterial2d(materials.add(ColorMaterial::from_color(color))),
-            Transform::from_translation(pos),
+            Mesh2d(meshes.add(Rectangle::new(2.0, 20.0))),
+            MeshMaterial2d(materials.add(ColorMaterial::from_color(Color::srgb(0.2, 0.2, 0.23)))),
+            Transform::from_translation(pos + Vec3::new(0.0, 6.0, 0.0)),
             Visibility::default(),
             extra,
         ))
         .with_children(|p| {
             p.spawn((
+                Mesh2d(meshes.add(Rectangle::new(width, SIZE + 7.0))),
+                MeshMaterial2d(materials.add(ColorMaterial::from_color(color))),
+                Transform::from_xyz(0.0, 16.0, 0.1),
+            ));
+            p.spawn((
                 Text2d::new(marker.label.clone()),
-                TextColor(Color::WHITE),
+                TextColor(ink),
                 TextFont {
-                    font_size: 10.0,
+                    font_size: SIZE,
                     ..default()
                 },
-                Transform::from_xyz(0.0, 14.0, 0.5),
+                Transform::from_xyz(0.0, 16.0, 0.5),
             ));
         });
 }
@@ -214,6 +229,7 @@ pub fn spawn_scene(
             .spawn((
                 ExploreEntity,
                 ExploreNpc::new(npc, i as u64 + scene.seed + 1),
+                PersonId(npc.id.clone()),
                 Transform::default(),
                 Visibility::default(),
             ))
@@ -308,6 +324,8 @@ pub fn spawn_overlays(commands: &mut Commands) {
         ))
         .with_children(|p| {
             p.spawn((
+                PromptButton,
+                Button,
                 Node {
                     padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
                     border_radius: BorderRadius::all(Val::Px(6.0)),
@@ -415,7 +433,8 @@ pub fn spawn_overlays(commands: &mut Commands) {
                     ..default()
                 },
                 Visibility::Hidden,
-                ZIndex(28),
+                // Over the arrow of the goal (45), under the talk (50).
+                ZIndex(47),
             ))
             .with_children(|p| {
                 p.spawn((
@@ -611,6 +630,37 @@ pub fn choice_input(
     }
 }
 
+/// A click on the prompt uses what it names.
+pub fn press_prompt(
+    mut state: ResMut<ExploreState>,
+    plate: Query<&Interaction, (With<PromptButton>, Changed<Interaction>)>,
+) {
+    if plate.iter().any(|i| *i == Interaction::Pressed)
+        && let Some(focus) = &state.focus
+    {
+        state.interact_request = Some(focus.id.clone());
+    }
+}
+
+/// The HUD beside the goal line, or under it where the window is narrow.
+pub fn place_hud(
+    window: Single<&Window>,
+    scale: Option<Res<bevy::ui::UiScale>>,
+    goal: Query<(&ComputedNode, &InheritedVisibility), With<crate::ui::goals::GoalPanel>>,
+    mut hud: Query<(&mut Node, &ComputedNode), With<HudText>>,
+) {
+    let width = window.width() / scale.map_or(1.0, |s| s.0);
+    let size = |node: &ComputedNode| node.size() * node.inverse_scale_factor();
+    let goal = goal.iter().find(|(_, seen)| seen.get()).map_or(Vec2::ZERO, |(node, _)| size(node));
+    for (mut node, laid_out) in hud.iter_mut() {
+        let room = (width - goal.x) / 2.0 - 22.0;
+        let top = Val::Px(if size(laid_out).x > room { goal.y + 18.0 } else { 8.0 });
+        if node.top != top {
+            node.top = top;
+        }
+    }
+}
+
 /// The text of a card stands across it, or at its foot.
 pub fn place_card_text(state: Res<ExploreState>, mut card: Query<&mut Node, With<CardNode>>) {
     let low = state.card.as_ref().is_some_and(|c| c.low);
@@ -652,7 +702,7 @@ pub struct ExploreUiMarks<'w, 's> {
     choice_root: Query<'w, 's, Entity, With<ChoiceRoot>>,
     choice_prompt: Query<'w, 's, Entity, With<ChoicePromptText>>,
     choice_buttons: Query<'w, 's, (Entity, &'static ChoiceButton, &'static Children)>,
-    say_nodes: Query<'w, 's, (Entity, &'static SayNode, &'static Children)>,
+    say_nodes: Query<'w, 's, (Entity, &'static SayNode, &'static Children, &'static ComputedNode)>,
     children: Query<'w, 's, &'static Children>,
 }
 
@@ -708,15 +758,19 @@ pub fn update_explore_ui(
     map: Res<cc_sim::resources::MapResource>,
     m: ExploreUiMarks,
     mut w: ExploreUiWriters,
+    mut fingers: Local<Option<bool>>,
 ) {
     let Some(runtime) = state.runtime.as_ref() else {
         return;
     };
 
+    // What the pointer is on, or else what F would use.
+    let named = state.pointed.as_ref().or(state.focus.as_ref());
+
     // Focus ring and prop visibility.
     for ring in m.ring.iter() {
-        w.show(ring, state.focus.is_some());
-        if let Some(f) = &state.focus
+        w.show(ring, named.is_some());
+        if let Some(f) = named
             && let Ok(mut t) = w.transform.get_mut(ring)
         {
             let p = iso_on(&map.map, WorldPos::from_grid(f.pos));
@@ -732,13 +786,20 @@ pub fn update_explore_ui(
     }
 
     // Prompt.
-    let show_prompt = state.focus.is_some() && state.busy.is_none();
+    let show_prompt = named.is_some() && state.busy.is_none();
     for e in m.prompt_node.iter() {
         w.show(e, show_prompt);
     }
-    if let Some(f) = &state.focus {
+    if let Some(f) = named {
+        // The key only works on what is near.
+        let near = state.focus.as_ref().is_some_and(|n| n.id == f.id);
+        let text = if near && !*fingers.get_or_insert_with(crate::ui::kit::by_finger) {
+            format!("[F]  {}", f.prompt)
+        } else {
+            f.prompt.clone()
+        };
         for e in m.prompt_text.iter() {
-            w.text(e, &format!("[F]  {}", f.prompt));
+            w.text(e, &text);
             w.color(e, style_color(f.style));
         }
     }
@@ -836,8 +897,10 @@ pub fn update_explore_ui(
     // UI is laid out in its own measure; the window's is `scale` times that.
     let scale = scale.map_or(1.0, |s| s.0);
     let (width, height) = (window.width() / scale, window.height() / scale);
-    for (e, slot, children) in m.say_nodes.iter() {
+    let mut taken: Vec<Rect> = Vec::new();
+    for (e, slot, children, laid_out) in m.say_nodes.iter() {
         let i = slot.0;
+        let size = laid_out.size() * laid_out.inverse_scale_factor();
         let placed = state.says.iter().filter(|b| b.shown()).nth(i).map(|b| {
             let anchor = match &b.who {
                 None => state.hero.and_then(|h| heroes.get(h).ok()).map(|p| iso_on(&map.map, p.world)),
@@ -847,12 +910,18 @@ pub fn update_explore_ui(
                 None => format!("\"{}\"", b.text),
                 Some(_) => format!("{}: \"{}\"", b.speaker, b.text),
             };
-            match anchor.and_then(|a| cam.world_to_viewport(cam_t, a.extend(0.0) + Vec3::Y * 44.0).ok()) {
-                Some(vp) => (
-                    (vp.x / scale - SAY_WIDTH / 2.0).clamp(8.0, (width - SAY_WIDTH - 8.0).max(8.0)),
-                    (vp.y / scale - 70.0 - i as f32 * 46.0).max(8.0),
-                    text,
-                ),
+            match anchor.and_then(|a| cam.world_to_viewport(cam_t, a.extend(0.0) + Vec3::Y * 64.0).ok()) {
+                Some(vp) => {
+                    let left = (vp.x / scale - SAY_WIDTH / 2.0).clamp(8.0, (width - SAY_WIDTH - 8.0).max(8.0));
+                    // Its foot over the head, and over whatever somebody beside says.
+                    let mut foot = vp.y / scale;
+                    let over = |foot: f32| Rect::new(left, foot - size.y, left + SAY_WIDTH, foot);
+                    while let Some(other) = taken.iter().find(|t| !t.intersect(over(foot)).is_empty()) {
+                        foot = other.min.y - 4.0;
+                    }
+                    taken.push(over(foot));
+                    (left, (foot - size.y).max(8.0), text)
+                }
                 // Off screen or no anchor: bottom centre.
                 None => ((width - SAY_WIDTH) / 2.0, height - 230.0, text),
             }

@@ -14,6 +14,9 @@
         "Cmdr. Kell Fisher": "portrait_kell_fisher",
         "Claude of the Lake": "portrait_claude_lake",
     },
+    hud_lines: [
+        (when: Always, text: "Walk to the island.", at: (x: 10, y: 8)),
+    ],
     // No Claude of the Lake portrait yet (TDL.md).
     placeholder_portraits: ["portrait_claude_lake"],
 
