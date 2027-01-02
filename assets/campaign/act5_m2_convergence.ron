@@ -832,26 +832,26 @@
         // 0: on the briefing
         (speaker: "Kelpie", text: "How long do we have?", voice_style: Normal),
         (speaker: "Grok", text: "The cats arrive first. They always arrive first. Then the mice, because the mice follow the cats.", voice_style: AiVoice),
-        (speaker: "Kelpie", text: "They're all coming for me. Not with each other. For me.", voice_style: Normal),
+        (speaker: "Kelpie", text: "They're all coming for me. Not with each other. For me.", voice_style: Normal, mood: Uneasy),
         (speaker: "The Eternal", text: "Then be where they cannot see you, and let them see each other.", voice_style: Normal),
         // 4: under
-        (speaker: "Kelpie", text: "Under. Everybody under. Nobody breathe.", voice_style: Normal),
+        (speaker: "Kelpie", text: "Under. Everybody under. Nobody breathe.", voice_style: Normal, mood: Uneasy),
         (speaker: "The Eternal", text: "Breathing is for people in a hurry.", voice_style: Normal),
         // 6: meet
-        (speaker: "Kelpie", text: "...that is the most beautiful thing I have ever seen.", voice_style: Whisper),
+        (speaker: "Kelpie", text: "...that is the most beautiful thing I have ever seen.", voice_style: Whisper, mood: Glad),
         // 7: first_over
-        (speaker: "Kelpie", text: "Two armies. I didn't even have to lie.", voice_style: Normal),
+        (speaker: "Kelpie", text: "Two armies. I didn't even have to lie.", voice_style: Normal, mood: Glad),
         // 8: heard
-        (speaker: "Kelpie", text: "HEY! UP HERE! THE OTTER! COME AND GET ME!", voice_style: Shout),
+        (speaker: "Kelpie", text: "HEY! UP HERE! THE OTTER! COME AND GET ME!", voice_style: Shout, mood: Glad),
         (speaker: "Deepseek", text: "...found.", voice_style: AiVoice),
         // 10: second_over
-        (speaker: "Felix Nine", text: "Badgers? Who told the BADGERS?", voice_style: Normal),
+        (speaker: "Felix Nine", text: "Badgers? Who told the BADGERS?", voice_style: Normal, mood: Angry),
         (speaker: "Le Chat", text: "Everybody was told! It was very fair!", voice_style: AiVoice),
         // 12: ringtail
         (speaker: "Llhama", text: "I leaked the route! Twice! Ringtail took the wrong leak!", voice_style: AiVoice),
-        (speaker: "King Ringtail", text: "Did you miss me?", voice_style: Normal),
+        (speaker: "King Ringtail", text: "Did you miss me?", voice_style: Normal, mood: Glad),
         // 14: crows_friend
-        (speaker: "Rex Solstice", text: "You gave me one true thing, otter. I have come to pay for it.", voice_style: Normal),
+        (speaker: "Rex Solstice", text: "You gave me one true thing, otter. I have come to pay for it.", voice_style: Normal, mood: Glad),
         // 15: crows_foe
         (speaker: "Gemineye", text: "The Murder is not coming. This part is true. Now look up.", voice_style: AiVoice),
         // 16: patrol
@@ -863,9 +863,9 @@
         (speaker: "Mother Granite", text: "I never once watched a sunset without checking the load on the roof. A badger can just watch.", voice_style: Normal),
         (speaker: "Mother Granite", text: "Go make your choice. And otter. Choose it because you want to. Not because you're afraid.", voice_style: Normal),
         // 22: everybody at once
-        (speaker: "Felix Nine", text: "Otter! I am coming over that bridge MYSELF!", voice_style: Normal),
+        (speaker: "Felix Nine", text: "Otter! I am coming over that bridge MYSELF!", voice_style: Normal, mood: Angry),
         // 23: low
-        (speaker: "Zip", text: "They're at the door! They're at the DOOR!", voice_style: Shout),
+        (speaker: "Zip", text: "They're at the door! They're at the DOOR!", voice_style: Shout, mood: Uneasy),
         // 24: on the card at the end
         (speaker: "Grok", text: "They have not gone home. They have sat down. Four of them want to talk to you.", voice_style: AiVoice),
         (speaker: "Kelpie", text: "I'd rather have the fight.", voice_style: Normal),

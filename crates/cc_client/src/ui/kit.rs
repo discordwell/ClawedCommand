@@ -267,6 +267,19 @@ pub fn put(text: &mut Text, new: &str) {
     }
 }
 
+/// As much of a text as fits into one line of so many letters. Those of the
+/// game's font are all [`LETTER`] wide.
+pub fn cut(text: &str, room: usize) -> String {
+    if text.chars().count() <= room {
+        return text.into();
+    }
+    let kept: String = text.chars().take(room.saturating_sub(1)).collect();
+    format!("{}\u{2026}", kept.trim_end())
+}
+
+/// How wide a letter is, in parts of its height.
+pub const LETTER: f32 = 0.6;
+
 /// Whether the player points with a finger, as on a phone.
 pub fn by_finger() -> bool {
     #[cfg(target_arch = "wasm32")]
@@ -394,6 +407,13 @@ pub fn fit_new(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_text_ends_in_dots() {
+        assert_eq!(cut("Towers first", 12), "Towers first");
+        assert_eq!(cut("Towers first, then the pond", 14), "Towers first,\u{2026}");
+        assert_eq!(cut("Towers first, then the pond", 8), "Towers\u{2026}");
+    }
 
     /// Every hint of the missions, for who has no keys and no mouse.
     #[test]

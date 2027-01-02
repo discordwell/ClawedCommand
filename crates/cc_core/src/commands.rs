@@ -6,7 +6,7 @@ use crate::coords::GridPos;
 /// Unique identifier for entities in commands.
 /// In Bevy this maps to bevy::ecs::entity::Entity, but cc_core
 /// stays engine-agnostic so we use a simple u64 wrapper.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct EntityId(pub u64);
 
 #[cfg(feature = "bevy")]
@@ -34,7 +34,7 @@ pub enum CommandSource {
 
 /// All commands that can be issued to the game simulation.
 /// Both player input and AI agents produce these.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum GameCommand {
     /// Move units to a grid position (pathfinding will resolve the route).
     Move {
@@ -141,8 +141,39 @@ impl GameCommand {
     }
 }
 
+impl GameCommand {
+    /// Give everybody in this order another name. Whoever has none leaves it;
+    /// `false` when nobody is left, or the one it is about.
+    pub fn rename(&mut self, name: impl Fn(EntityId) -> Option<EntityId>) -> bool {
+        let set = |id: &mut EntityId| name(*id).map(|new| *id = new).is_some();
+        let about = match self {
+            GameCommand::Attack { target: one, .. }
+            | GameCommand::GatherResource { deposit: one, .. }
+            | GameCommand::Build { builder: one, .. }
+            | GameCommand::TrainUnit { building: one, .. }
+            | GameCommand::SetRallyPoint { building: one, .. }
+            | GameCommand::CancelQueue { building: one }
+            | GameCommand::Research { building: one, .. }
+            | GameCommand::CancelResearch { building: one } => set(one),
+            GameCommand::ActivateAbility { unit_id, target, .. } => {
+                let aimed = match target {
+                    AbilityTarget::Entity(one) => set(one),
+                    _ => true,
+                };
+                aimed && set(unit_id)
+            }
+            _ => true,
+        };
+        about
+            && self.unit_ids_mut().is_none_or(|ids| {
+                *ids = ids.iter().filter_map(|id| name(*id)).collect();
+                !ids.is_empty()
+            })
+    }
+}
+
 /// Target for an ability activation.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub enum AbilityTarget {
     /// Ability targets self (no external target).
     SelfCast,

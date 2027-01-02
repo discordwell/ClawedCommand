@@ -224,31 +224,31 @@ pub fn build_voice_demo_mission() -> MissionDefinition {
             speaker: "Le Chat".into(),
             text: "Hissers, fall back. Get behind the Chonks.".into(),
             voice_style: VoiceStyle::AiVoice,
-            portrait: "portrait_le_chat".into(),
+            ..default()
         },
         DialogueLine {
             speaker: "Le Chat".into(),
             text: "Clawed incoming. All mice, charge the line.".into(),
             voice_style: VoiceStyle::AiVoice,
-            portrait: "portrait_le_chat".into(),
+            ..default()
         },
         DialogueLine {
             speaker: "Le Chat".into(),
             text: "All cats, attack. Push them back.".into(),
             voice_style: VoiceStyle::AiVoice,
-            portrait: "portrait_le_chat".into(),
+            ..default()
         },
         DialogueLine {
             speaker: "Le Chat".into(),
             text: "Hold the line! Don't let them through.".into(),
             voice_style: VoiceStyle::AiVoice,
-            portrait: "portrait_le_chat".into(),
+            ..default()
         },
         DialogueLine {
             speaker: "Le Chat".into(),
             text: "Pull back! Regroup at the tree line.".into(),
             voice_style: VoiceStyle::AiVoice,
-            portrait: "portrait_le_chat".into(),
+            ..default()
         },
     ];
 

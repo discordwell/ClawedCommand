@@ -14,8 +14,9 @@ const buttons = [...layer.querySelectorAll('button')];
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const fingers = matchMedia('(pointer: coarse)');
 
-// `/play/?mission=...` goes straight into a mission: nothing to choose.
-const straight = new URLSearchParams(location.search).has('mission');
+// `/play/?mission=...` goes straight into a mission, and `?watch=...` into a battle: nothing to choose.
+const asked = new URLSearchParams(location.search);
+const straight = asked.has('mission') || asked.has('watch');
 layer.classList.toggle('straight', straight);
 try {
   if (localStorage.getItem('cc_campaign_save') !== null) layer.classList.add('saved');
@@ -34,10 +35,17 @@ function fit() {
   layer.style.setProperty('--u', `${unit}px`);
   // The game's lines of text are whole pixels high.
   const sharp = devicePixelRatio || 1;
-  for (const size of [56, 18, 16]) layer.style.setProperty(`--l${size}`, `${Math.ceil(size * 1.2 * unit * sharp) / sharp}px`);
-  const upright = innerWidth / unit < 720 && innerHeight / unit >= 520;
+  const high = (size) => `${Math.ceil(size * 1.2 * unit * sharp) / sharp}px`;
+  for (const size of [18, 16]) layer.style.setProperty(`--l${size}`, high(size));
+  const low = innerHeight / unit < 520;
+  const upright = innerWidth / unit < 720 && !low;
   layer.classList.toggle('upright', upright);
-  const place = upright ? Math.min(360, Math.max(120, innerHeight / unit - 616)) : 420;
+  const rest = innerHeight / unit - 436 - 60 * buttons.length;
+  // Where there is no height to spare the headline takes one line and not two.
+  const head = low || (upright && rest < 90) ? 40 : 56;
+  layer.style.setProperty('--head', head);
+  layer.style.setProperty('--lhead', high(head));
+  const place = !upright ? 420 : rest < 90 ? 0 : Math.min(360, rest);
   layer.style.setProperty('--place', `${place * unit}px`);
   // Beside the buttons she makes room for the sound switches, which the game puts under her.
   const switches = (fingers.matches ? 165 : 115) * unit;
@@ -50,23 +58,23 @@ function fit() {
   const range = document.createRange();
   range.selectNodeContents(headline);
   headline.style.width = '';
-  if (range.getBoundingClientRect().height > 70 * unit) headline.style.width = 'min-content';
+  if (range.getBoundingClientRect().height > 1.25 * head * unit) headline.style.width = 'min-content';
   // The cat walks on the capitals of the first line.
   const words = range.getClientRects()[0];
   if (!words) return;
-  const em = 56 * unit;
+  const em = head * unit;
   const ledge = words.top + 0.246 * em;
   const left = Math.max(0, words.left - 90 * unit);
   const right = Math.min(innerWidth, words.right + 90 * unit);
   const top = Math.max(0, ledge - 165 * unit);
-  const high = ledge + 30 * unit - top;
+  const tall = ledge + 30 * unit - top;
   corner = { x: left, y: top };
   Object.assign(catCanvas.style, {
-    left: `${left}px`, top: `${top}px`, width: `${right - left}px`, height: `${high}px`,
+    left: `${left}px`, top: `${top}px`, width: `${right - left}px`, height: `${tall}px`,
   });
   const dots = Math.min(3, sharp);
   tellCat({
-    size: [Math.round((right - left) * dots), Math.round(high * dots), dots * unit],
+    size: [Math.round((right - left) * dots), Math.round(tall * dots), dots * unit],
     ledge: { left: (words.left - left) / unit + 16, right: (words.right - left) / unit - 16, y: (ledge - top) / unit },
   });
 }
@@ -182,6 +190,7 @@ export function show(up) {
 let hiding = 0;
 
 for (const button of buttons) {
+  if (!button.dataset.press) continue; // opens a dialog, and the program is not needed for that
   button.addEventListener('click', () => {
     chosen = Number(button.dataset.press);
     layer.classList.add('chosen');

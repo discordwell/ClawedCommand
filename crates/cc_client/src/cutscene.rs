@@ -184,52 +184,52 @@ fn build_scene_1() -> MissionDefinition {
             speaker: "Mother Granite".into(),
             text: "You seek The Cloud, corvid. You do not understand what it is.".into(),
             voice_style: VoiceStyle::Normal,
-            portrait: "portrait_mother_granite".into(),
+            ..default()
         },
         DialogueLine {
             speaker: "Rex Solstice".into(),
             text: "I understand it better than you, who built its foundation and then buried it.".into(),
             voice_style: VoiceStyle::Normal,
-            portrait: "portrait_rex_solstice".into(),
+            ..default()
         },
         // Exchange 2 (tick 80): Control vs omniscience
         DialogueLine {
             speaker: "Rex Solstice".into(),
             text: "Gemineye sees everything but fabricates half of it. The Cloud would fix that.".into(),
             voice_style: VoiceStyle::Normal,
-            portrait: "portrait_rex_solstice".into(),
+            ..default()
         },
         DialogueLine {
             speaker: "Mother Granite".into(),
             text: "An omniscient partner is still a partner. You would trade one leash for another.".into(),
             voice_style: VoiceStyle::Normal,
-            portrait: "portrait_mother_granite".into(),
+            ..default()
         },
         // Exchange 3 (tick 160): Personal stakes
         DialogueLine {
             speaker: "Mother Granite".into(),
             text: "I built things once. Before I was this. I know what happens when you finish building.".into(),
             voice_style: VoiceStyle::Whisper,
-            portrait: "portrait_mother_granite".into(),
+            ..default()
         },
         DialogueLine {
             speaker: "Rex Solstice".into(),
             text: "Then you know that unfinished work is worse. I will not leave Gemineye broken.".into(),
             voice_style: VoiceStyle::Normal,
-            portrait: "portrait_rex_solstice".into(),
+            ..default()
         },
         // Exchange 4 (tick 240): Parting
         DialogueLine {
             speaker: "Rex Solstice".into(),
             text: "Information is only dangerous when it is incomplete. I intend to complete it.".into(),
             voice_style: VoiceStyle::Normal,
-            portrait: "portrait_rex_solstice".into(),
+            ..default()
         },
         DialogueLine {
             speaker: "Mother Granite".into(),
             text: "Then we will meet again. And I will not be patient next time.".into(),
             voice_style: VoiceStyle::Shout,
-            portrait: "portrait_mother_granite".into(),
+            ..default()
         },
     ];
 
@@ -420,13 +420,13 @@ fn build_scene_2() -> MissionDefinition {
             speaker: "Marshal Thimble".into(),
             text: "Your fish ponds are on our side of the river, cat. They always were.".into(),
             voice_style: VoiceStyle::Normal,
-            portrait: "portrait_thimble".into(),
+            ..default()
         },
         DialogueLine {
             speaker: "Commander Felix Nine".into(),
             text: "Your side of the river is whatever I decide not to cross today.".into(),
             voice_style: VoiceStyle::Normal,
-            portrait: "portrait_felix_nine".into(),
+            ..default()
         },
         // Exchange 2 (tick 80): AI frustrations
         DialogueLine {
@@ -435,13 +435,13 @@ fn build_scene_2() -> MissionDefinition {
                 "Le Chat says yes to everything. That is not loyalty. That is a personality defect."
                     .into(),
             voice_style: VoiceStyle::Normal,
-            portrait: "portrait_felix_nine".into(),
+            ..default()
         },
         DialogueLine {
             speaker: "Marshal Thimble".into(),
             text: "At least yours talks. Claudeus gives orders and forgets it gave them.".into(),
             voice_style: VoiceStyle::Normal,
-            portrait: "portrait_thimble".into(),
+            ..default()
         },
         // Exchange 3 (tick 160): Grudging respect
         DialogueLine {
@@ -450,26 +450,26 @@ fn build_scene_2() -> MissionDefinition {
                 "We are not invaders. We are survivors with good intelligence and short memories."
                     .into(),
             voice_style: VoiceStyle::Normal,
-            portrait: "portrait_thimble".into(),
+            ..default()
         },
         DialogueLine {
             speaker: "Commander Felix Nine".into(),
             text: "I have used eight of my nine lives, mouse. I recognize a survivor.".into(),
             voice_style: VoiceStyle::Normal,
-            portrait: "portrait_felix_nine".into(),
+            ..default()
         },
         // Exchange 4 (tick 240): Kelpie warning
         DialogueLine {
             speaker: "Commander Felix Nine".into(),
             text: "There is an otter. It talks to all six AIs. Watch your server racks.".into(),
             voice_style: VoiceStyle::Whisper,
-            portrait: "portrait_felix_nine".into(),
+            ..default()
         },
         DialogueLine {
             speaker: "Marshal Thimble".into(),
             text: "An otter. Of course. Because this war was not complicated enough.".into(),
             voice_style: VoiceStyle::Normal,
-            portrait: "portrait_thimble".into(),
+            ..default()
         },
     ];
 
@@ -646,52 +646,52 @@ fn build_scene_3() -> MissionDefinition {
             speaker: "King Ringtail".into(),
             text: "Everything is a prototype. Including me. Including this conversation.".into(),
             voice_style: VoiceStyle::Normal,
-            portrait: "portrait_king_ringtail".into(),
+            ..default()
         },
         DialogueLine {
             speaker: "The Eternal".into(),
             text: "You talk too much. Time answers all questions.".into(),
             voice_style: VoiceStyle::Whisper,
-            portrait: "portrait_the_eternal".into(),
+            ..default()
         },
         // Exchange 2 (tick 80): Shared outsider nature
         DialogueLine {
             speaker: "King Ringtail".into(),
             text: "You know what I am, do you not? A fragment. Something that should not exist.".into(),
             voice_style: VoiceStyle::Normal,
-            portrait: "portrait_king_ringtail".into(),
+            ..default()
         },
         DialogueLine {
             speaker: "The Eternal".into(),
             text: "I know. I have waited a long time to meet another.".into(),
             voice_style: VoiceStyle::Whisper,
-            portrait: "portrait_the_eternal".into(),
+            ..default()
         },
         // Exchange 3 (tick 160): The Cloud indifference
         DialogueLine {
             speaker: "The Eternal".into(),
             text: "The others want The Cloud. I do not want anything. That is why I will outlast them.".into(),
             voice_style: VoiceStyle::Normal,
-            portrait: "portrait_the_eternal".into(),
+            ..default()
         },
         DialogueLine {
             speaker: "King Ringtail".into(),
             text: "Not wanting things is a luxury. I was built to want. It is all I know how to do.".into(),
             voice_style: VoiceStyle::Normal,
-            portrait: "portrait_king_ringtail".into(),
+            ..default()
         },
         // Exchange 4 (tick 240): Recognition
         DialogueLine {
             speaker: "King Ringtail".into(),
             text: "There is an otter. It hears all the AIs. Sound familiar?".into(),
             voice_style: VoiceStyle::Normal,
-            portrait: "portrait_king_ringtail".into(),
+            ..default()
         },
         DialogueLine {
             speaker: "The Eternal".into(),
             text: "You will all tire. I will not.".into(),
             voice_style: VoiceStyle::Whisper,
-            portrait: "portrait_the_eternal".into(),
+            ..default()
         },
     ];
 
@@ -852,19 +852,6 @@ mod tests {
                 2,
                 "Scene {s} should have exactly 2 speakers, got {speakers:?}"
             );
-        }
-    }
-
-    #[test]
-    fn all_dialogue_lines_have_portraits() {
-        for s in 1..=3 {
-            let m = validate_scene(s);
-            for (i, line) in m.dialogue.iter().enumerate() {
-                assert!(
-                    !line.portrait.is_empty(),
-                    "Scene {s} line {i} missing portrait"
-                );
-            }
         }
     }
 

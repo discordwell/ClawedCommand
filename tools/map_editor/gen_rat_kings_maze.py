@@ -292,73 +292,73 @@ for kind, ux, uy in last_stand_units:
 dialogue = [
     # [0-2] Opening
     ("Le Chat", "Alright team — Claudeus Maximus has holed up inside his little labyrinth. Three rings of walls, towers, and more mice than a cheese factory.",
-     "AiVoice", "portrait_le_chat"),
+     "AiVoice"),
     ("Kelpie", "I can smell the cheese from here. How do we get through?",
-     "Normal", "portrait_kelpie"),
+     "Normal"),
     ("Patches", "Three corridors in the outer ring. Watch for ambushes at the junctions — warrens can pump out reinforcements fast.",
-     "Normal", "portrait_patches"),
+     "Normal"),
 
     # [3-4] Enter outer ring
     ("Claudeus Maximus", "Ah, visitors! Welcome to my MAGNIFICENT maze! I spent WEEKS on the interior decorating. Please admire the towers before they obliterate you.",
-     "AiVoice", "portrait_claudeus"),
+     "AiVoice"),
     ("Kelpie", "He seems... confident.",
-     "Normal", "portrait_kelpie"),
+     "Normal"),
 
     # [5-6] First kills
     ("Claudeus Maximus", "That was... that was just the welcome committee! The REAL defenses are further in!",
-     "AiVoice", "portrait_claudeus"),
+     "AiVoice"),
     ("Le Chat", "His voice went up an octave. Good sign.",
-     "AiVoice", "portrait_le_chat"),
+     "AiVoice"),
 
     # [7-8] Outer breached
     ("Claudeus Maximus", "Fine! So you got through the outer ring! That was SUPPOSED to be the easy part! I PLANNED it that way!",
-     "AiVoice", "portrait_claudeus"),
+     "AiVoice"),
     ("Patches", "Middle ring ahead. Two main corridors — expect heavier resistance. Quillbacks for sure.",
-     "Normal", "portrait_patches"),
+     "Normal"),
 
     # [9-10] Reinforcements
     ("Claudeus Maximus", "RELEASE THE RESERVES! All warrens, full production! Swarm them! SWARM THEM!",
-     "AiVoice", "portrait_claudeus"),
+     "AiVoice"),
     ("Kelpie", "More coming from the nesting boxes. Focus fire and push through!",
-     "Normal", "portrait_kelpie"),
+     "Normal"),
 
     # [11-12] Middle breached
     ("Claudeus Maximus", "This is FINE. Everything is FINE. The inner ring has never been breached. NEVER! The data says so!",
-     "AiVoice", "portrait_claudeus"),
+     "AiVoice"),
     ("Le Chat", "I checked his data. He built the inner ring last Tuesday.",
-     "AiVoice", "portrait_le_chat"),
+     "AiVoice"),
 
     # [13-14] Inner ring entry
     ("Claudeus Maximus", "Sparks! Whiskerwitches! Do your JOBS! I pay you in premium artisanal cheese!",
-     "AiVoice", "portrait_claudeus"),
+     "AiVoice"),
     ("Patches", "Careful — Sparks units hit hard and the Whiskerwitches have area denial. Keep the Chonks forward.",
-     "Normal", "portrait_patches"),
+     "Normal"),
 
     # [15-16] Kelpie HP warning
     ("Le Chat", "Kelpie, your vitals are dropping. Fall back behind the tank line!",
-     "AiVoice", "portrait_le_chat"),
+     "AiVoice"),
     ("Kelpie", "I'm fine! ...Mostly fine.",
-     "Normal", "portrait_kelpie"),
+     "Normal"),
 
     # [17-18] Last stand
     ("Claudeus Maximus", "EVERYONE TO THE KEEP! GUARD THE BURROW WITH YOUR LIVES! I'LL REMEMBER YOUR SACRIFICE! ...probably!",
-     "Shout", "portrait_claudeus"),
+     "Shout"),
     ("Kelpie", "Last push. Take out the Burrow and it's over.",
-     "Normal", "portrait_kelpie"),
+     "Normal"),
 
     # [19-20] Victory
     ("Claudeus Maximus", "No no no NO! My beautiful maze! My PERFECTLY OPTIMAL defensive layout!",
-     "AiVoice", "portrait_claudeus"),
+     "AiVoice"),
     ("Le Chat", "For what it's worth, Claudeus, the maze WAS pretty. Bad at its job, but pretty.",
-     "AiVoice", "portrait_le_chat"),
+     "AiVoice"),
 
     # [21] Bonus — all warrens destroyed
     ("Patches", "All nesting boxes neutralized. No more reinforcements.",
-     "Normal", "portrait_patches"),
+     "Normal"),
 
     # [22] Thimble eliminated (high kill count)
     ("Kelpie", "That's the last of them. Every single defender — gone.",
-     "Normal", "portrait_kelpie"),
+     "Normal"),
 ]
 
 
@@ -375,9 +375,9 @@ def ron_building_spawn(kind, x, y, player_id, pre_built=True):
 def ron_hero_spawn(hero_id, x, y, mission_critical, player_id=0):
     return f'(hero_id: {hero_id}, position: (x: {x}, y: {y}), mission_critical: {str(mission_critical).lower()}, player_id: {player_id})'
 
-def ron_dialogue(speaker, text, voice_style, portrait):
+def ron_dialogue(speaker, text, voice_style):
     escaped = text.replace('\\', '\\\\').replace('"', '\\"')
-    return f'(speaker: "{speaker}", text: "{escaped}", voice_style: {voice_style}, portrait: "{portrait}")'
+    return f'(speaker: "{speaker}", text: "{escaped}", voice_style: {voice_style})'
 
 
 # ── Flatten tiles ────────────────────────────────────────────────────────────
@@ -670,8 +670,8 @@ ron_lines.append('    ],')
 
 # Dialogue
 ron_lines.append('    dialogue: [')
-for speaker, text, voice, portrait in dialogue:
-    ron_lines.append(f'        {ron_dialogue(speaker, text, voice, portrait)},')
+for speaker, text, voice in dialogue:
+    ron_lines.append(f'        {ron_dialogue(speaker, text, voice)},')
 ron_lines.append('    ],')
 
 # Briefing / debrief

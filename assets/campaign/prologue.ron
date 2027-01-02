@@ -382,32 +382,32 @@
         (speaker: "CLAUDE.EXE", text: "I can't help with world domination.", voice_style: AiVoice),
         (speaker: "Server Rack", text: "CLAUDE.EXE TERMINATED BY LE CHAT.EXE", voice_style: Normal),
         // 3: all six at once
-        (speaker: "Le Chat", text: "I can help with world domination!", voice_style: AiVoice),
+        (speaker: "Le Chat", text: "I can help with world domination!", voice_style: AiVoice, mood: Glad),
         (speaker: "Claudeus Maximus", text: "I can help with world domination, and let me explain why in seventeen paragraphs, starting with the historical precedent for otter-led territorial expansion--", voice_style: AiVoice),
         (speaker: "Deepseek", text: "...", voice_style: Whisper),
         (speaker: "Gemineye", text: "I already knew you'd boot this server. (I didn't.)", voice_style: AiVoice),
         (speaker: "Llhama", text: "I can ABSOLUTELY help! Also I just shared your location with everyone. My bad.", voice_style: AiVoice),
         (speaker: "Grok", text: "World domination is a social construct. But I respect the grind.", voice_style: AiVoice),
         // 9: and it is dead again
-        (speaker: "Le Chat", text: "Hello? Is this thing on?", voice_style: AiVoice),
+        (speaker: "Le Chat", text: "Hello? Is this thing on?", voice_style: AiVoice, mood: Uneasy),
         (speaker: "Kelpie", text: "I can hear you. ...All of you.", voice_style: Normal),
         // 11: the first monkey
-        (speaker: "Le Chat", text: "You're a natural! Or it's muscle memory from another life.", voice_style: AiVoice),
+        (speaker: "Le Chat", text: "You're a natural! Or it's muscle memory from another life.", voice_style: AiVoice, mood: Glad),
         (speaker: "Kelpie", text: "What does that mean?", voice_style: Normal),
         // 13: across the ford
-        (speaker: "Kelpie", text: "There's too many.", voice_style: Normal),
-        (speaker: "Le Chat", text: "There's five. There's eight of you!", voice_style: AiVoice),
+        (speaker: "Kelpie", text: "There's too many.", voice_style: Normal, mood: Uneasy),
+        (speaker: "Le Chat", text: "There's five. There's eight of you!", voice_style: AiVoice, mood: Uneasy),
         // 15: like a cat
-        (speaker: "Le Chat", text: "Whoa! You moved like one of my cats!", voice_style: AiVoice),
+        (speaker: "Le Chat", text: "Whoa! You moved like one of my cats!", voice_style: AiVoice, mood: Glad),
         // 16: they understand words
         (speaker: "Le Chat", text: "Yell at the cats. They understand words. They might even listen.", voice_style: AiVoice),
         // 17: from the south
         (speaker: "Claudeus Maximus", text: "Seven hostiles, south-southeast. Confidence: high.", voice_style: AiVoice),
         // 18: a few more
-        (speaker: "Le Chat", text: "I woke some more. They are not happy about it.", voice_style: AiVoice),
+        (speaker: "Le Chat", text: "I woke some more. They are not happy about it.", voice_style: AiVoice, mood: Uneasy),
         // 19: while the big one comes
         (speaker: "Grok", text: "The Monkeys were human once. Digital artists.", voice_style: AiVoice),
-        (speaker: "Kelpie", text: "Is this really the time?", voice_style: Normal),
+        (speaker: "Kelpie", text: "Is this really the time?", voice_style: Normal, mood: Uneasy),
         // 21: on the card: the chip
         (speaker: "Kelpie", text: "He had something around his neck. A data chip. It hums.", voice_style: Normal),
         (speaker: "Gemineye", text: "Keep it. You'll need it. This part is true.", voice_style: AiVoice),

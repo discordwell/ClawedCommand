@@ -238,10 +238,9 @@ fn grind_reaches_the_passout_cutscene_and_ends_the_mission() {
 const CUTSCENE: &str = r#"(
     hero: KellFisher,
     npcs: [
-        (id: "rex", name: "Lt. Rex Harmon", portrait: "portrait_rex_human", home: (x: 3, y: 3),
+        (id: "rex", name: "Lt. Rex Harmon", home: (x: 3, y: 3),
          talk: [(effects: [Dialogue([(speaker: "Lt. Rex Harmon", text: "Hey.")])])]),
     ],
-    speakers: {"Cmdr. Kell Fisher": "portrait_kell_fisher"},
     cutscenes: [
         (id: "intro", steps: [
             Say("one"),
@@ -270,9 +269,6 @@ fn cutscene_steps_run_in_order_and_wait_for_time_dialogue_and_arrival() {
     let ExploreOutput::Dialogue(lines) = &outs[0] else {
         panic!("{outs:?}")
     };
-    // Portraits come from the speakers table and the NPC.
-    assert_eq!(lines[0].portrait, "portrait_kell_fisher");
-    assert_eq!(lines[1].portrait, "portrait_rex_human");
     assert_eq!(lines[0].voice_style, VoiceStyle::Normal);
     rt.tick(5.0, &mut c);
     assert!(rt.take_outputs().is_empty(), "waits for the dialogue to close");
@@ -382,7 +378,7 @@ fn focus_on_finds_the_asked_for_target_under_another_focus() {
         r#"(hero: KellFisher, interact_radius: 2, interactables: [
             (id: "desk", pos: (x: 0, y: 0), prompt: "Desk", priority: 1, responses: [(effects: [Say("d")])]),
         ], npcs: [
-            (id: "rex", name: "Rex", portrait: "portrait_missing", home: (x: 9, y: 9),
+            (id: "rex", name: "Rex", home: (x: 9, y: 9),
              talk: [(effects: [Say("hey")])]),
         ])"#,
     ));
@@ -451,7 +447,6 @@ fn templates_and_clock_format() {
 fn dialogue_lines_parse_with_defaults() {
     let l: DialogueLine = ron::from_str(r#"(speaker: "A", text: "b")"#).unwrap();
     assert_eq!(l.voice_style, VoiceStyle::Normal);
-    assert!(l.portrait.is_empty());
 }
 
 fn tiny_mission(hero_at: (i32, i32)) -> MissionDefinition {
@@ -475,7 +470,7 @@ fn tiny_mission(hero_at: (i32, i32)) -> MissionDefinition {
 }
 
 #[test]
-fn validation_reports_unreachable_unknown_ids_overlaps_and_portraits() {
+fn validation_reports_unreachable_unknown_ids_and_overlaps() {
     let mission = tiny_mission((0, 1));
     let map = inline_map(&mission).unwrap();
     let s = scene(
@@ -484,24 +479,23 @@ fn validation_reports_unreachable_unknown_ids_overlaps_and_portraits() {
             (id: "close", pos: (x: 2, y: 2), prompt: "x", responses: [(effects: [CompleteObjective("o")])]),
             (id: "far", pos: (x: 5, y: 1), prompt: "x", responses: [(when: Some(AtTick(3)), effects: [])]),
         ], npcs: [
-            (id: "n", name: "N", portrait: "portrait_missing", home: (x: 4, y: 0)),
+            (id: "n", name: "N", home: (x: 4, y: 0)),
         ])"#,
     );
-    let errors = validate_scene(&s, &mission, &map, &|p| p == "portraits/portrait_kell_fisher.png");
+    let errors = validate_scene(&s, &mission, &map, &|_| false);
     let has = |needle: &str| errors.iter().any(|e| e.contains(needle));
     assert!(has("unknown cutscene 'nope'"), "{errors:#?}");
     assert!(has("unknown id 'ghost'"), "{errors:#?}");
     assert!(has("'far' at (5, 1) cannot be reached"), "{errors:#?}");
     assert!(has("npc 'n' home (4, 0) cannot be reached"), "{errors:#?}");
     assert!(has("interactable 'near' and interactable 'close'"), "{errors:#?}");
-    assert!(has("portrait 'portrait_missing'"), "{errors:#?}");
     assert!(has("does not work in explore scenes"), "{errors:#?}");
     assert!(!has("unknown objective"), "{errors:#?}");
 
     let ok = scene(
-        r#"(hero: KellFisher, placeholder_portraits: ["portrait_missing"], interactables: [
+        r#"(hero: KellFisher, interactables: [
             (id: "near", pos: (x: 1, y: 1), prompt: "x", responses: [(effects: [Say("hi")])]),
-        ], npcs: [(id: "n", name: "N", portrait: "portrait_missing", home: (x: 2, y: 0))])"#,
+        ], npcs: [(id: "n", name: "N", home: (x: 2, y: 0))])"#,
     );
     assert_eq!(validate_scene(&ok, &mission, &map, &|_| false), Vec::<String>::new());
 }

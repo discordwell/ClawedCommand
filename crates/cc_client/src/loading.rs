@@ -52,12 +52,12 @@ fn track_loading_system(asset_server: Res<AssetServer>, mut tracker: ResMut<Load
 #[cfg(target_arch = "wasm32")]
 fn first_screen(
     campaign: Res<cc_sim::campaign::state::CampaignState>,
-    skirmish: Res<crate::skirmish::SkirmishMenuOpen>,
+    (skirmish, watch): (Res<crate::skirmish::SkirmishMenuOpen>, Res<crate::watch::Watch>),
     mut drawn: Local<u32>,
 ) {
     use cc_sim::campaign::state::CampaignPhase;
     let title = campaign.phase == CampaignPhase::MainMenu;
-    crate::web::show_title(title && !skirmish.0);
+    crate::web::show_title(title && !skirmish.0 && !watch.covers_title());
     *drawn = drawn.saturating_add(1);
     // This is the end of the second picture. The shaders are made for the first.
     if *drawn == 2 {

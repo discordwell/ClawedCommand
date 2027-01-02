@@ -3,6 +3,7 @@
 //! Runs headless simulations with two AI bots, capturing snapshots and minimaps,
 //! checking invariants every tick, and producing a JSON report.
 
+pub mod battle;
 pub mod invariants;
 pub mod minimap;
 pub mod report;
@@ -405,13 +406,19 @@ pub fn headless_sim_app(map: GameMap, seed: u64) -> App {
                 .after(cleanup_system)
                 // The mission rules read the dead before they are gone.
                 .after(crate::campaign::state::mission_objective_system)
-                .before(victory_system),
+                .before(victory_system)
+                .run_if(not(resource_exists::<TheDeadStay>)),
         )
         .edit_schedule(FixedUpdate, |schedule| {
             schedule.set_executor_kind(bevy::ecs::schedule::ExecutorKind::SingleThreaded);
         });
     app
 }
+
+/// The dead lie there until somebody despawns them, as long as they fade in the
+/// page.
+#[derive(Resource)]
+pub struct TheDeadStay;
 
 /// The map of a mission, drawn in its file or generated from its seed.
 pub fn mission_map(map: &cc_core::mission::MissionMap) -> GameMap {

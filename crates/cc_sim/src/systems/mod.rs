@@ -30,6 +30,7 @@ use crate::resources::{
     SimRng, SpawnPositions, VoiceOverride,
 };
 use crate::tricks;
+use cc_core::components::Births;
 use cc_core::map::GameMap;
 
 pub struct SimSystemsPlugin;
@@ -75,6 +76,7 @@ impl Plugin for SimSystemsPlugin {
             .init_resource::<SimRng>()
             .init_resource::<CombatStats>()
             .init_resource::<VoiceOverride>()
+            .init_resource::<Births>()
             .insert_resource(MapResource {
                 map: GameMap::new(64, 64),
             })

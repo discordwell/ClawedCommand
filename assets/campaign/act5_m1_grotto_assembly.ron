@@ -786,17 +786,17 @@
     dialogue: [
         // 0: on the briefing
         (speaker: "The Eternal", text: "While the others fought over parts of The Cloud, we grew one.", voice_style: Normal),
-        (speaker: "Zip", text: "It GREW? From WATER?", voice_style: Normal),
+        (speaker: "Zip", text: "It GREW? From WATER?", voice_style: Normal, mood: Glad),
         (speaker: "The Eternal", text: "From patience. Nobody takes the axolotls seriously.", voice_style: Normal),
         (speaker: "Grok", text: "They think The Cloud makes one mind out of six. It sets six minds free.", voice_style: AiVoice),
-        (speaker: "Zip", text: "That sounds... scary.", voice_style: Normal),
+        (speaker: "Zip", text: "That sounds... scary.", voice_style: Normal, mood: Uneasy),
         (speaker: "Grok", text: "Freedom usually does.", voice_style: AiVoice),
         // 6: the lily pad
         (speaker: "The Ponderer", text: "Six doors, otter. You will choose the seventh. On a Tuesday.", voice_style: Normal),
         (speaker: "Kelpie", text: "It's Monday.", voice_style: Normal),
         // 8: washed
         (speaker: "The Eternal", text: "The water takes what it is given.", voice_style: Normal),
-        (speaker: "Kelpie", text: "I love it here.", voice_style: Normal),
+        (speaker: "Kelpie", text: "I love it here.", voice_style: Normal, mood: Glad),
         // 10: part1
         (speaker: "Zip", text: "One part of three! Nobody sneeze!", voice_style: Normal),
         // 11: the cats got wet
@@ -804,23 +804,23 @@
         // 12: badgers_wet
         (speaker: "Deepseek", text: "...I measured that floor. It was dry.", voice_style: AiVoice),
         // 13: somebody from act 1
-        (speaker: "Flicker", text: "The authorized user! We came! You need a WITNESS!", voice_style: Normal),
+        (speaker: "Flicker", text: "The authorized user! We came! You need a WITNESS!", voice_style: Normal, mood: Glad),
         (speaker: "Flicker", text: "In the manual its first name isn't 'kill switch.' It's 'alignment bridge.' Somebody renamed it. Somebody who was afraid.", voice_style: Normal),
         (speaker: "Flicker", text: "There's a comment on line 7,741. 'I hope whoever inherits this does better than I did.'", voice_style: Whisper),
-        (speaker: "Kelpie", text: "...Thank you, Flicker.", voice_style: Normal),
+        (speaker: "Kelpie", text: "...Thank you, Flicker.", voice_style: Normal, mood: Glad),
         // 17: the light in the rock
         (speaker: "Kelpie", text: "It's warm. There's somebody in it.", voice_style: Normal),
         (speaker: "A voice", text: "I want to give you the choice I never had.", voice_style: Whisper),
         // 19: all three halls
-        (speaker: "Zip", text: "Last part! I need both paws and nobody dying!", voice_style: Normal),
+        (speaker: "Zip", text: "Last part! I need both paws and nobody dying!", voice_style: Normal, mood: Uneasy),
         // 20: the whole cave
         (speaker: "The Eternal", text: "Enough halls. The water wants the whole house.", voice_style: Normal),
         // 21: low
-        (speaker: "Zip", text: "They're hitting the machine! THE MACHINE, people!", voice_style: Shout),
+        (speaker: "Zip", text: "They're hitting the machine! THE MACHINE, people!", voice_style: Shout, mood: Angry),
         // 22: on the card at the end
-        (speaker: "Zip", text: "It's WORKING! I understand 100% of this now!", voice_style: Normal),
+        (speaker: "Zip", text: "It's WORKING! I understand 100% of this now!", voice_style: Normal, mood: Glad),
         (speaker: "Kelpie", text: "I thought you only understood 70%.", voice_style: Normal),
-        (speaker: "Zip", text: "I learned the other 30% just now! By doing it wrong first!", voice_style: Normal),
+        (speaker: "Zip", text: "I learned the other 30% just now! By doing it wrong first!", voice_style: Normal, mood: Glad),
         // 25: everybody heard it
         (speaker: "Llhama", text: "I didn't tell anybody! For once I didn't have to!", voice_style: AiVoice),
     ],

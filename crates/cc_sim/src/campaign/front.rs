@@ -12,7 +12,7 @@ use bevy::prelude::*;
 use cc_core::building_stats::building_stats;
 use cc_core::commands::{CommandSource, EntityId, GameCommand};
 use cc_core::components::{
-    AttackMoveTarget, AttackStats, AttackTarget, Backdrop, Building, ChasingTarget, Dead, Downed, Health,
+    AttackMoveTarget, AttackStats, AttackTarget, Backdrop, Born, Building, ChasingTarget, Dead, Downed, Health,
     HeroIdentity, MoveTarget, Owner, Path, Position, Swims, UnderWater, UnitType,
 };
 use cc_core::coords::{GridPos, WorldPos};
@@ -207,8 +207,8 @@ pub fn start_marches_system(
     mut marches: ResMut<Marches>,
     mut queue: ResMut<CommandQueue>,
     restrictions: Option<Res<ControlRestrictions>>,
-    marchers: Query<&Marcher>,
-    fighters: Query<(&Position, &Owner, &UnitType, Has<Swims>, Has<AttackTarget>), (Without<Dead>, Without<Downed>)>,
+    marchers: Query<&Marcher, Without<Dead>>,
+    fighters: Query<(&Position, &Owner, &UnitType, Has<Swims>, Has<AttackTarget>, &Born), (Without<Dead>, Without<Downed>)>,
     targets: Query<(&Position, &Owner), Without<Dead>>,
     mine: Query<(Entity, &Position, &Owner), (Or<(With<Building>, With<AttackTarget>)>, Without<Dead>)>,
     dangers: Dangers,
@@ -258,25 +258,25 @@ pub fn start_marches_system(
         for id in ids.iter().filter(|id| marchers.contains(entity(id))) {
             commands.entity(entity(id)).remove::<OnAMarch>();
         }
-        let mut army: Vec<(EntityId, GridPos, bool)> = ids
+        let mut army: Vec<(EntityId, GridPos, bool, Born)> = ids
             .iter()
             .filter_map(|id| Some((*id, fighters.get(entity(id)).ok()?)))
             .filter(|(_, (_, o, unit, ..))| o.player_id == player && !unit.kind.is_worker())
-            .map(|(id, (at, .., swims, _))| (id, at.world.to_grid(), swims))
+            .map(|(id, (at, .., swims, _, born))| (id, at.world.to_grid(), swims, *born))
             .collect();
         let Some(goal) = goal.filter(|_| army.len() >= MANY) else {
             queue.commands.push(order);
             continue;
         };
-        let walker = FactionId::of_walker(player, army.iter().all(|(.., swims)| *swims));
+        let walker = FactionId::of_walker(player, army.iter().all(|(.., swims, _)| *swims));
         let goal = open_tile_near(&map.map, goal, walker);
         let needed = mine.iter().any(|(unit, at, o)| {
             o.player_id == player
                 && apart(at.world.to_grid(), goal) <= HELP
                 && !ids.contains(&EntityId::from_entity(unit))
         });
-        army.sort_by_key(|(unit, at, _)| (apart(*at, goal), unit.0));
-        let eyes: Vec<GridPos> = army.iter().map(|(_, at, _)| *at).collect();
+        army.sort_by_key(|(_, at, _, born)| (apart(*at, goal), *born));
+        let eyes: Vec<GridPos> = army.iter().map(|(_, at, ..)| *at).collect();
         // One scout far ahead does not make it a short way for the others.
         let way = pathfinding::find_way(&map.map, eyes[eyes.len() / 2], goal, walker).unwrap_or_default();
         let known = dangers.known(player, &eyes);
@@ -315,6 +315,7 @@ enum Line {
 #[derive(Clone)]
 struct Member {
     unit: Entity,
+    born: Born,
     at: GridPos,
     line: Line,
     thick: Fixed,
@@ -346,7 +347,7 @@ pub fn march_system(
     mut marches: ResMut<Marches>,
     units: Query<
         (
-            Entity,
+            (Entity, &Born),
             &Marcher,
             (&Position, &Owner, &Health, &AttackStats, Option<&HeroIdentity>),
             (Option<&Path>, Has<MoveTarget>, Has<AttackTarget>, Option<&AttackMoveTarget>),
@@ -364,8 +365,9 @@ pub fn march_system(
         let mut army: Vec<Member> = units
             .iter()
             .filter(|(_, marcher, ..)| marcher.0 == march.id)
-            .map(|(unit, _, (at, owner, health, stats, hero), (path, moving, fights, sent), (place, swims, on_foot))| Member {
+            .map(|((unit, born), _, (at, owner, health, stats, hero), (path, moving, fights, sent), (place, swims, on_foot))| Member {
                 unit,
+                born: *born,
                 at: at.world.to_grid(),
                 line: line_of(stats, health, hero),
                 thick: health.max,
@@ -378,7 +380,7 @@ pub fn march_system(
                 walker: FactionId::of_walker(owner.player_id, swims && !on_foot),
             })
             .collect();
-        army.sort_by_key(|m| (m.line, std::cmp::Reverse(m.thick), m.unit));
+        army.sort_by_key(|m| (m.line, std::cmp::Reverse(m.thick), m.born));
         let now = (army.len(), army.iter().map(|m| m.health).fold(FIXED_ZERO, Fixed::saturating_add));
         let before = std::mem::replace(&mut march.before, now);
         // Who was sent elsewhere is not hit.
@@ -632,7 +634,7 @@ pub fn keep_behind_system(
         (Entity, &Position, &AttackStats, &AttackTarget, Option<&Marcher>),
         (With<MoveTarget>, Without<Dead>),
     >,
-    targets: Query<&Position>,
+    targets: Query<&Position, Without<Dead>>,
 ) {
     let skirmish = campaign.current_mission.is_none();
     for (unit, pos, stats, target, marcher) in shooters.iter() {

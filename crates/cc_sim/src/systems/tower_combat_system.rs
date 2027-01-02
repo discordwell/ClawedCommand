@@ -3,7 +3,7 @@ use bevy::prelude::*;
 use crate::resources::MapResource;
 use cc_core::commands::EntityId;
 use cc_core::components::{
-    AttackStats, AttackTypeMarker, Building, Dead, Owner, Position, Projectile, ProjectileKind,
+    AttackStats, AttackTypeMarker, Born, Building, Dead, Owner, Position, Projectile, ProjectileKind,
     ProjectileTarget, StatModifiers, UnderConstruction, UnitType, Velocity,
 };
 use cc_core::math::{FIXED_ONE, Fixed};
@@ -25,7 +25,7 @@ pub fn tower_combat_system(
         (With<Building>, Without<Dead>, Without<UnderConstruction>),
     >,
     potential_targets: Query<
-        (Entity, &Position, &Owner, Option<&StatModifiers>),
+        (Entity, &Position, &Owner, Option<&StatModifiers>, &Born),
         (With<UnitType>, Without<Dead>),
     >,
 ) {
@@ -37,10 +37,10 @@ pub fn tower_combat_system(
         }
 
         // Find nearest enemy in range
-        let mut best_target: Option<(Entity, Fixed)> = None;
+        let mut best_target: Option<(Entity, (Fixed, &Born))> = None;
         let range_sq = stats.range * stats.range;
 
-        for (target_entity, target_pos, target_owner, target_mods) in potential_targets.iter() {
+        for (target_entity, target_pos, target_owner, target_mods, born) in potential_targets.iter() {
             // Skip allies
             if target_owner.player_id == tower_owner.player_id {
                 continue;
@@ -52,8 +52,8 @@ pub fn tower_combat_system(
             }
 
             let dist_sq = tower_pos.world.distance_squared(target_pos.world);
-            if dist_sq <= range_sq && (best_target.is_none() || dist_sq < best_target.unwrap().1) {
-                best_target = Some((target_entity, dist_sq));
+            if dist_sq <= range_sq && best_target.is_none_or(|(_, best)| (dist_sq, born) < best) {
+                best_target = Some((target_entity, (dist_sq, born)));
             }
         }
 
@@ -61,7 +61,7 @@ pub fn tower_combat_system(
             continue;
         };
 
-        let Ok((_, target_pos, _, target_mods)) = potential_targets.get(target_entity) else {
+        let Ok((_, target_pos, _, target_mods, _)) = potential_targets.get(target_entity) else {
             continue;
         };
 

@@ -274,7 +274,7 @@ pub fn line(speaker: &str, text: impl Into<String>) -> DialogueLine {
         speaker: speaker.into(),
         text: text.into(),
         voice_style: VoiceStyle::AiVoice,
-        portrait: String::new(),
+        ..default()
     }
 }
 

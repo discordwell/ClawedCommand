@@ -924,17 +924,17 @@
         (speaker: "Grok", text: "This is not mercy. This is interrogation. What will you tell them?", voice_style: AiVoice),
         (speaker: "Kelpie", text: "I've never answered honestly in my life. How hard can it be?", voice_style: Normal),
         // 2: swarm
-        (speaker: "Thimble", text: "Nobody lets the otter through! NOBODY!", voice_style: Shout),
+        (speaker: "Thimble", text: "Nobody lets the otter through! NOBODY!", voice_style: Shout, mood: Angry),
         // 3: one talk
-        (speaker: "Thimble", text: "I don't care about your kill switch. My people are dying.", voice_style: Normal),
+        (speaker: "Thimble", text: "I don't care about your kill switch. My people are dying.", voice_style: Normal, mood: Angry),
         // 4: thimble_end
         (speaker: "Thimble", text: "Take six of mine. They don't sleep anyway.", voice_style: Normal),
         // 5: thimble_home
-        (speaker: "Thimble", text: "Wait for the winner to come for us next? DEFEND yourself!", voice_style: Normal),
+        (speaker: "Thimble", text: "Wait for the winner to come for us next? DEFEND yourself!", voice_style: Normal, mood: Angry),
         // 6: thimble_walked
-        (speaker: "Thimble", text: "Stop. ...STOP, I said! You hold back. So do I.", voice_style: Normal),
+        (speaker: "Thimble", text: "Stop. ...STOP, I said! You hold back. So do I.", voice_style: Normal, mood: Angry),
         // 7: thimble_fought
-        (speaker: "Thimble", text: "Enough! You don't hold back, do you? Good. Then end this.", voice_style: Normal),
+        (speaker: "Thimble", text: "Enough! You don't hold back, do you? Good. Then end this.", voice_style: Normal, mood: Angry),
         // 8: thimble_gone
         (speaker: "The mice", text: "Is that the otter? It's smaller than on the posters.", voice_style: Normal),
         // 9: two at one fire, on the briefing
@@ -948,21 +948,21 @@
         // 15: felix_no
         (speaker: "Felix Nine", text: "Good. Now we find out what it's worth. You and me.", voice_style: Normal),
         // 16: felix_yes
-        (speaker: "Felix Nine", text: "There it is. I already HAVE one of you. EVERYBODY UP!", voice_style: Normal),
+        (speaker: "Felix Nine", text: "There it is. I already HAVE one of you. EVERYBODY UP!", voice_style: Normal, mood: Angry),
         // 17: felix_over
         (speaker: "Felix Nine", text: "Don't be like Le Chat. Some things deserve a no.", voice_style: Normal),
-        (speaker: "Le Chat", text: "He's right! Also, hi! Also, I miss you!", voice_style: AiVoice),
+        (speaker: "Le Chat", text: "He's right! Also, hi! Also, I miss you!", voice_style: AiVoice, mood: Glad),
         // 19: remnants
         (speaker: "Grok", text: "Leftovers. Nobody has told them that it is evening.", voice_style: AiVoice),
         // 20: granite
         (speaker: "Mother Granite", text: "He would have wanted you to let go. The man you used to be.", voice_style: Normal),
-        (speaker: "Mother Granite", text: "He was brilliant, and he was terrified.", voice_style: Normal),
+        (speaker: "Mother Granite", text: "He was brilliant, and he was terrified.", voice_style: Normal, mood: Uneasy),
         (speaker: "Mother Granite", text: "He never learned to tell protecting from controlling.", voice_style: Normal),
         // 23: granite_forgot
-        (speaker: "Mother Granite", text: "No. ...No, that is the kind part. Be an otter.", voice_style: Normal),
+        (speaker: "Mother Granite", text: "No. ...No, that is the kind part. Be an otter.", voice_style: Normal, mood: Uneasy),
         // 24: granite_desk
         (speaker: "Kelpie", text: "Somebody left a drawing on it. Two chairs, under a mountain.", voice_style: Normal),
-        (speaker: "Mother Granite", text: "...He kept it.", voice_style: Whisper),
+        (speaker: "Mother Granite", text: "...He kept it.", voice_style: Whisper, mood: Uneasy),
         // 26: granite_go
         (speaker: "Grok", text: "The Wardenmother does not say please. Not in forty years.", voice_style: AiVoice),
         // 27: lake_friend
@@ -974,15 +974,15 @@
         (speaker: "Kelpie", text: "What do you want me to do with it?", voice_style: Normal),
         (speaker: "Rex Solstice", text: "What you think is right. That changes every hour.", voice_style: Normal),
         // 32: rex_me
-        (speaker: "Rex Solstice", text: "I said that, once. I was very good at it.", voice_style: Normal),
+        (speaker: "Rex Solstice", text: "I said that, once. I was very good at it.", voice_style: Normal, mood: Uneasy),
         // 33: rex_nobody
         (speaker: "Rex Solstice", text: "That is also somebody's decision. Yours, it seems.", voice_style: Normal),
         // 34: rex_go
-        (speaker: "Rex Solstice", text: "Choose well, otter. I have never said that to anyone before. I have never needed to.", voice_style: Normal),
+        (speaker: "Rex Solstice", text: "Choose well, otter. I have never said that to anyone before. I have never needed to.", voice_style: Normal, mood: Glad),
         // 35: end
         (speaker: "Kelpie", text: "It's Tuesday. It's nearly over. The frog said Tuesday.", voice_style: Normal),
         (speaker: "Grok", text: "The frog is always wrong about the day.", voice_style: AiVoice),
-        (speaker: "Kelpie", text: "...Tomorrow, then.", voice_style: Normal),
+        (speaker: "Kelpie", text: "...Tomorrow, then.", voice_style: Normal, mood: Uneasy),
         // 38: rescue
         (speaker: "The Eternal", text: "Get up. The pond has more of us than the night has crows.", voice_style: Normal),
     ],

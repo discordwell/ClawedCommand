@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/cc_core", "crates/cc_puppet", "crates/cc_sim", "crates/cc_client", "crates/cc_voice", "crates/cc_agent", "crates/cc_harness"]
+members = ["crates/cc_core", "crates/cc_puppet", "crates/cc_sim", "crates/cc_lua", "crates/cc_client", "crates/cc_voice", "crates/cc_agent", "crates/cc_harness"]
 resolver = "2"
 
 [workspace.dependencies]
@@ -35,6 +35,14 @@ lto = "fat"
 codegen-units = 1
 strip = true
 
+# Lua's machine for the browser (tools/build_luau.sh). Errors in scripts unwind.
+[profile.luau]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+strip = true
+
 # Dev builds: optimize dependencies so the game runs at full frame rate, and keep
 # debug info small. Full debug info for Bevy's dependency tree filled the disk.
 [profile.dev]
@@ -52,4 +60,7 @@ opt-level = 2
 opt-level = 2
 
 [profile.dev.package.cc_puppet]
+opt-level = 2
+
+[profile.dev.package.cc_lua]
 opt-level = 2

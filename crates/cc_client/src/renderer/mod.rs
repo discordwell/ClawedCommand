@@ -46,7 +46,7 @@ impl Plugin for RenderPlugin {
             selection::GroundMarksPlugin,
             highlight::HighlightPlugin,
             figures::FiguresPlugin,
-            order_marks::OrderMarksPlugin,
+            (crate::orders_given::OrdersGivenPlugin, order_marks::OrderMarksPlugin),
             hits::HitsPlugin,
             cursor::CursorPlugin,
             trick_view::TrickViewPlugin,

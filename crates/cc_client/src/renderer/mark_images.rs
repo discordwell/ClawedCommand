@@ -29,6 +29,8 @@ pub struct MarkImages {
     pub burst: Handle<Image>,
     /// Ring that runs out over the ground: bright at its edge, faint within.
     pub wave: Handle<Image>,
+    /// Claude's sign: a paw whose toes fly off like sparks.
+    pub paw: Handle<Image>,
 }
 
 const N: u32 = 128;
@@ -62,6 +64,21 @@ fn star(p: Vec2, points: f32, outer: f32, inner: f32) -> f32 {
     let edge = (tip - notch).normalize();
     let to = q - notch;
     to.x * edge.y - to.y * edge.x
+}
+
+/// Distance to a toe: a drop from the ball of the paw outwards, wider there.
+fn toe(p: Vec2, angle: f32) -> f32 {
+    let way = Vec2::new(angle.sin(), angle.cos());
+    let (from, to) = (way * 0.5, way * 0.98);
+    let along = ((p - from).dot(to - from) / (to - from).length_squared()).clamp(0.0, 1.0);
+    p.distance(from.lerp(to, along)) - (0.06 + 0.11 * along)
+}
+
+/// Distance to the sign of Claude.
+fn paw(p: Vec2) -> f32 {
+    let p = p + Vec2::new(0.0, 0.34);
+    let ball = (p * Vec2::new(1.0, 1.18)).length() - 0.36;
+    [-1.28, -0.44, 0.44, 1.28].iter().map(|angle| toe(p, *angle)).fold(ball, f32::min)
 }
 
 fn paint(ink: impl Fn(Vec2) -> Ink) -> Image {
@@ -148,6 +165,7 @@ pub fn make_mark_images(mut commands: Commands, mut images: ResMut<Assets<Image>
             let r = p.length();
             (1.0, cover(r - 0.96) * (0.1 + 0.9 * (r / 0.96).powi(9)))
         }),
+        paw: add(&|p| rimmed(paw(p), 0.1)),
     };
     commands.insert_resource(marks);
 }

@@ -35,22 +35,23 @@
   #title.upright { flex-direction: column-reverse; justify-content: flex-end; }
   #back { position: absolute; inset: 0; background: #090d14; transition: opacity .25s; }
   #words { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: calc(14 * var(--u)); transition: opacity .25s; }
-  #words h1 { margin: 0; font-size: calc(56 * var(--u)); line-height: var(--l56, 1.2); font-weight: 500; color: #edf2f7; }
+  #words h1 { margin: 0; font-size: calc(var(--head, 56) * var(--u)); line-height: var(--lhead, 1.2); font-weight: 500; color: #edf2f7; }
   #words p { position: relative; margin: 0 0 calc(28 * var(--u)); font-size: calc(16 * var(--u)); line-height: var(--l16, 1.2); color: #73d9c7; }
   #words button {
-    position: relative; box-sizing: border-box; width: calc(260 * var(--u)); padding: calc(12 * var(--u)) calc(20 * var(--u)); border: 0;
+    position: relative; box-sizing: border-box; width: calc(300 * var(--u)); padding: calc(12 * var(--u)) calc(20 * var(--u)); border: 0;
     border-left: calc(3 * var(--u)) solid #73d9c7; border-radius: calc(4 * var(--u)); background: #1d2736; color: #ebf0f5; text-align: left;
     font: inherit; font-size: calc(18 * var(--u)); line-height: var(--l18, 1.2); overflow: hidden; cursor: pointer; touch-action: manipulation;
     transition: opacity .2s, background .1s;
   }
   #words button:focus-visible { background: #2c4a59; outline: none; }
   @media (hover: hover) { #words button:hover { background: #2c4a59; } }
+  @media (pointer: coarse) { #words button { min-height: calc(48 * var(--u)); } }
   #words button span { position: relative; }
   #words #continue { visibility: hidden; }
   #title.saved #continue { visibility: visible; }
   #title.straight #words button { visibility: hidden; }
   /* How far the program is: a line under the motto, or the button that was pressed. */
-  #bar { position: absolute; left: 0; top: calc(100% + 16 * var(--u)); width: calc(260 * var(--u)); height: calc(3 * var(--u)); border-radius: 2px; background: #1d2736; overflow: hidden; }
+  #bar { position: absolute; left: 0; top: calc(100% + 16 * var(--u)); width: calc(300 * var(--u)); height: calc(3 * var(--u)); border-radius: 2px; background: #1d2736; overflow: hidden; }
   #bar::after, #words button::before {
     content: ''; position: absolute; inset: 0; background: #73d9c7; transform-origin: 0 0; transform: scaleX(var(--part)); transition: transform .2s linear;
   }
@@ -83,6 +84,7 @@
     box-shadow: 0 0 4px 3px #ff3b30, 0 0 18px 8px rgba(255, 59, 48, .45); transition: opacity .25s;
   }
   #light.on { opacity: 1; }
+  body:has(dialog[open]) #light { opacity: 0; }
   @media (prefers-reduced-motion: reduce) { #kelpie, #kelpie .lamp { animation: none; } #light { display: none; } }
 
   /* The field for orders on a phone. Letters of 16px or more, or an iPhone zooms in on it. */
@@ -106,6 +108,34 @@
   #ideas:empty { display: none; }
   #ideas button { flex: 0 0 auto; white-space: nowrap; }
   @media (orientation: portrait) { #ideas { flex-wrap: wrap; } }
+  /* The text of a lieutenant (script.js). */
+  #script {
+    position: fixed; z-index: 1; margin: auto; inset: 0; width: min(720px, 100vw - 24px); height: min(560px, 100dvh - 24px); box-sizing: border-box;
+    padding: 14px; display: flex; flex-direction: column; gap: 10px; background: rgba(9, 13, 20, .96); border-left: 4px solid #a85cff; border-radius: 10px;
+  }
+  #script[hidden] { display: none; }
+  #script input, #script textarea {
+    box-sizing: border-box; width: 100%; padding: 8px 10px; color: #edf2f7; background: #141c27; border: 1px solid #3a5560; border-radius: 6px;
+    outline: none; font: 16px ui-monospace, Menlo, Consolas, monospace; -webkit-user-select: text; user-select: text;
+  }
+  #script input:read-only { padding: 0; background: none; border-color: transparent; font-weight: 600; }
+  #script textarea { flex: 1; min-height: 0; resize: none; line-height: 1.45; white-space: pre; overflow: auto; tab-size: 2; }
+  @media (hover: hover) { #script textarea { font-size: 13px; } }
+  #script :focus:not(:read-only) { border-color: #73d9c7; }
+  #script p { margin: 0; font-size: 14px; color: #ff6b5c; }
+  #script p:empty { display: none; }
+  #script div { display: flex; gap: 8px; justify-content: flex-end; }
+  #script-dismiss { margin-right: auto; }
+  #script button {
+    min-height: 40px; padding: 0 18px; font: 15px ui-monospace, Menlo, Consolas, monospace; color: #edf2f7; background: #1f2938; border: 0;
+    border-radius: 6px; cursor: pointer; touch-action: manipulation;
+  }
+  #script button[type=submit] { background: #21786b; }
+  #script button:active { background: #34616e; }
+  /* A phone's keyboard covers the lower half. */
+  @media (pointer: coarse) { #script { inset: 12px 12px auto; } #script div, #script p { order: -1; } }
+  @media (hover: hover) { #script button:hover { background: #2c4a59; } #script button[type=submit]:hover { background: #2e9987; } }
+
   /* The poster on the end card (moment.js), where the game has left room for it. */
   #moment { position: fixed; left: 0; right: 0; z-index: 1; overflow: hidden; pointer-events: none; }
   #moment[hidden] { display: none; }
@@ -134,6 +164,12 @@
   <button type="button" id="tell-close" aria-label="Close">&#x2715;</button>
   <div id="ideas"></div>
 </form>
+<form id="script" hidden>
+  <input type="text" aria-label="Name" placeholder="Name" maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false">
+  <textarea aria-label="Lua" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></textarea>
+  <p role="alert"></p>
+  <div><button type="button" id="script-dismiss">Dismiss</button><button type="button">Cancel</button><button type="submit">Keep</button></div>
+</form>
 <div id="moment" hidden><figure><canvas></canvas><img alt=""><p><button type="button" disabled></button><button type="button" disabled></button></p></figure></div>
 <div id="title">
   <div id="back"></div>
@@ -143,6 +179,8 @@
     <button type="button" id="continue" data-press="0"><span>CONTINUE</span></button>
     <button type="button" data-press="1"><span>NEW CAMPAIGN</span></button>
     <button type="button" data-press="2"><span>SKIRMISH</span></button>
+    <button type="button" id="let-claude"><span>LET YOUR CLAUDE COMMAND</span></button>
+    <button type="button" data-press="3"><span>WATCH CLAUDE PLAY</span></button>
     <div id="status" role="status"></div>
   </div>
   <div id="place"><div id="kelpie">

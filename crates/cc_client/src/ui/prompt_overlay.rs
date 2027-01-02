@@ -285,9 +285,7 @@ pub fn prompt_text_input(
     mut library: ResMut<ScriptLibrary>,
     mut sidebar_expanded: ResMut<ScriptManagerExpanded>,
     mut undo: ResMut<UndoScriptActivation>,
-    #[cfg(not(target_arch = "wasm32"))] mut manual_triggers: ResMut<
-        cc_agent::runner::ManualScriptTriggers,
-    >,
+    mut manual_triggers: ResMut<cc_agent::runner::ManualScriptTriggers>,
 ) {
     if *input_mode != InputMode::Prompt {
         // Drain events so they don't accumulate
@@ -343,7 +341,6 @@ pub fn prompt_text_input(
                     if let Some(script) = registry.find(name) {
                         if script.activation_mode == ActivationMode::Manual {
                             // Manual scripts: fire once
-                            #[cfg(not(target_arch = "wasm32"))]
                             manual_triggers.triggered.push(name.clone());
                         } else {
                             // Auto scripts: toggle enabled
@@ -401,7 +398,6 @@ pub fn prompt_text_input(
             // T — test script (only when not typing and a script exists)
             Key::Character(c) if c.as_str() == "t" && construct_state.chat_input.is_empty() => {
                 if !construct_state.editable_source.is_empty() {
-                    #[cfg(not(target_arch = "wasm32"))]
                     match cc_agent::lua_runtime::execute_script(
                         &construct_state.editable_source,
                         local_player.0,

@@ -3,7 +3,9 @@
 //! asked the presentation layer to do.
 
 use bevy::prelude::*;
+use cc_core::components::Faction;
 use cc_core::coords::GridPos;
+use cc_sim::ai::fsm::AiDifficulty;
 use serde::Serialize;
 
 /// How game time runs for a commander session.
@@ -28,6 +30,9 @@ pub struct CommanderSession {
     pub speed: f32,
     /// In paused mode, the tick the sim runs to before pausing again.
     pub run_until: Option<u64>,
+    /// A battle that waits for nobody: somebody watches it, or plays too. The
+    /// commander may neither pause it nor change its speed.
+    pub waits_for_nobody: bool,
 }
 
 impl Default for CommanderSession {
@@ -37,6 +42,7 @@ impl Default for CommanderSession {
             mode: TimeMode::Realtime,
             speed: 1.0,
             run_until: None,
+            waits_for_nobody: false,
         }
     }
 }
@@ -131,8 +137,17 @@ pub enum StoryAction {
     Choose(usize),
     /// Start a mission by id.
     Start(String),
-    /// Restart the current mission.
+    /// Restart the current mission or skirmish.
     Retry,
+    /// A base each against the computer. What is not named stays as it was
+    /// picked last.
+    Skirmish {
+        /// "ford", "terraces" or "woods".
+        map: Option<String>,
+        mine: Option<Faction>,
+        enemy: Option<Faction>,
+        level: Option<AiDifficulty>,
+    },
 }
 
 /// An explore action the commander asked for.
@@ -151,6 +166,51 @@ pub struct CommanderInbox {
     pub explore: Vec<ExploreAction>,
 }
 
+/// What the commander says it is up to, in one short line for whoever watches.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct Plan {
+    pub text: String,
+    /// When it was said.
+    pub tick: u64,
+    /// How many there were.
+    pub number: u64,
+}
+
+/// The way to a commander outside.
+#[derive(Resource, Default)]
+pub struct CommanderLink {
+    /// It is open: an MCP server is up, or the page has its line.
+    pub serving: bool,
+    /// A Claude has come over it. What the player says and the game does not
+    /// understand goes there. On a desk nobody can tell, and it counts as here.
+    pub here: bool,
+}
+
+/// Pictures of the screen that somebody waits for, as PNG. Only a game with a
+/// screen has this.
+#[derive(Resource, Default)]
+pub struct ScreenshotRequests(pub Vec<std::sync::mpsc::SyncSender<Result<Vec<u8>, String>>>);
+
+/// Another battle begins: nobody of the last one is there any more. Notes,
+/// squads, orders that wait and what was seen are forgotten, and the lieutenants
+/// of the last battle go, since they knew its houses and its enemy.
+pub fn begin_battle(world: &mut World) {
+    use crate::runner;
+    fn anew<R: Resource + Default>(world: &mut World) {
+        if world.contains_resource::<R>() {
+            world.insert_resource(R::default());
+        }
+    }
+    anew::<runner::PlayerScriptState>(world);
+    anew::<runner::PreviousSnapshots>(world);
+    anew::<runner::ManualScriptTriggers>(world);
+    anew::<Plan>(world);
+    super::events::reset_watch(world);
+    if let Some(mut registry) = world.get_resource_mut::<crate::script_registry::ScriptRegistry>() {
+        registry.scripts.retain(|script| !script.honest_fog);
+    }
+}
+
 /// Make sure every commander resource exists in `world`.
 pub fn ensure_resources(world: &mut World) {
     if !world.contains_resource::<CommanderSession>() {
@@ -162,6 +222,10 @@ pub fn ensure_resources(world: &mut World) {
     if !world.contains_resource::<CommanderInbox>() {
         world.insert_resource(CommanderInbox::default());
     }
+    world.init_resource::<cc_core::components::Births>();
+    world.init_resource::<Plan>();
+    world.init_resource::<super::orders::Wishes>();
+    world.init_resource::<super::events::LastSeen>();
     if !world.contains_resource::<super::events::CommanderEvents>() {
         world.insert_resource(super::events::CommanderEvents::default());
     }

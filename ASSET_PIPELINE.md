@@ -17,9 +17,10 @@ Some art comes from no image model. A script draws it as SVG and rsvg-convert re
 change is an edit and a rerun:
 
 - `tools/draw_cast.py`: the heroes, the feral monkeys and the shots. Figures are jointed parts
-  (`tools/cast/rig.py`) that poses move; the heroes wear the head of their own portrait. All look
+  (`tools/cast/rig.py`) that poses move; the heroes wear the head of their large picture in `tools/asset_pipeline/originals/portraits/`. All look
   right, the game mirrors them.
-- `tools/draw_ai_portraits.py`: Le Chat, Claudeus Maximus, Deepseek, Grok.
+- `tools/draw_faces.py`: everybody's face beside what they say, with their moods; one file for each
+  company in `tools/faces/`. Whose face it is stands in `assets/portraits/portraits.ron`.
 - `tools/draw_people.py`: the people of the dreams and the city.
 - `tools/draw_mended.py`: no new drawings. It mends unit pictures that came out poorly: takes a whole
   figure from an older sheet, or clears scraps of paper, fills holes and inks faded feet.

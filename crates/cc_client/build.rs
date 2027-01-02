@@ -1,6 +1,6 @@
 //! The web build has no disk. So it carries the missions and maps (every `.ron`
-//! under `assets/campaign`, `assets/data` and `assets/skirmish`, as a table of
-//! path and text) and the
+//! under `assets/campaign`, `assets/data`, `assets/skirmish` and the list in
+//! `assets/battles`, as a table of path and text) and the
 //! list of pictures that exist, with a number made from what each holds, both
 //! for `src/content.rs`.
 
@@ -14,7 +14,7 @@ fn main() {
     let web = std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("wasm32");
     let mut files = Vec::new();
     if web {
-        for dir in ["campaign", "campaign/scenes", "data", "skirmish"] {
+        for dir in ["campaign", "campaign/scenes", "data", "skirmish", "battles"] {
             println!("cargo:rerun-if-changed={}", assets.join(dir).display());
             files.extend(ron_files(&assets, dir));
         }
@@ -34,7 +34,7 @@ fn main() {
 
     let mut art = Vec::new();
     if web {
-        for dir in ["sprites", "portraits", "audio"] {
+        for dir in ["sprites", "portraits", "audio", "battles"] {
             println!("cargo:rerun-if-changed={}", assets.join(dir).display());
             list_files(&assets, dir, &mut art);
         }

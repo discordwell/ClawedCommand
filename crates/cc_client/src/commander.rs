@@ -1,30 +1,38 @@
-//! The live game as a commander host: `--mcp [--mcp-port N] [--mcp-profile
-//! frontier|local]` serves the tool core over Streamable HTTP on 127.0.0.1.
-//! How to connect: docs/PLAY_WITH_CLAUDE.md.
+//! The live game as a commander host. [`CommanderPlugin`] keeps the
+//! commander's view of what the screen shows (scene, dialogue, choices, the
+//! explore scene), carries out its story and explore requests and runs time.
 //!
+//! In the page a Claude comes over the page's own line ([`tab`]). On a desk
+//! [`CommanderServer`] is there: `--mcp [--mcp-port N] [--mcp-profile
+//! frontier|local]` serves the tool core over Streamable HTTP on 127.0.0.1.
 //! Tool calls arrive on server threads and reach the ECS world as jobs over
 //! a channel ([`cc_agent::commander::host::run_host_jobs`]); the frame never
-//! waits for a model. This module also keeps the commander's view of what
-//! the screen shows (scene, dialogue, choices, the explore scene), carries
-//! out its story and explore requests, takes screenshots, runs time, and
-//! hands free speech to the commander.
+//! waits for a model. How to connect: docs/PLAY_WITH_CLAUDE.md.
 
+#[cfg(target_arch = "wasm32")]
+pub mod tab;
+
+#[cfg(feature = "native")]
 use std::sync::Arc;
 
 use bevy::prelude::*;
+#[cfg(feature = "native")]
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 
+#[cfg(feature = "native")]
 use cc_agent::commander::assistant::{AssistantLink, ClaudeAssistant};
 use cc_agent::commander::events::{CommanderEvents, reset_watch};
-use cc_agent::commander::host::{ChannelHost, ScreenshotRequests, run_host_jobs};
-use cc_agent::commander::mcp;
+#[cfg(feature = "native")]
+use cc_agent::commander::host::{ChannelHost, run_host_jobs};
+#[cfg(feature = "native")]
+use cc_agent::commander::serve;
 use cc_agent::commander::session::{
-    ChoiceView, CommanderInbox, CommanderSession, CommanderView, DialogueView, ExploreAction,
-    ExploreThing, ExploreView, StoryAction, TimeMode,
+    ChoiceView, CommanderInbox, CommanderLink, CommanderSession, CommanderView, DialogueView, ExploreAction,
+    ExploreThing, ExploreView, ScreenshotRequests, StoryAction, TimeMode,
 };
+#[cfg(feature = "native")]
 use cc_agent::commander::{Commander, Profile};
-use cc_agent::runner::{ManualScriptTriggers, ScriptRegistry};
-use cc_core::components::Position;
+use cc_core::components::{Faction, Position};
 use cc_core::coords::GridPos;
 use cc_sim::campaign::air::Air;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
@@ -37,6 +45,7 @@ use crate::mission_loader::{MissionEntry, MissionRequest, MissionSource, Pending
 use crate::ui::dialogue::DialogueState;
 
 /// `--mcp` and its options.
+#[cfg(feature = "native")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct McpArgs {
     pub port: u16,
@@ -44,6 +53,7 @@ pub struct McpArgs {
 }
 
 /// Parse `--mcp [--mcp-port N] [--mcp-profile frontier|local]`.
+#[cfg(feature = "native")]
 pub fn parse_mcp_args(args: &[String]) -> Result<Option<McpArgs>, String> {
     if !args.iter().any(|a| a == "--mcp") {
         return Ok(None);
@@ -66,13 +76,14 @@ pub fn parse_mcp_args(args: &[String]) -> Result<Option<McpArgs>, String> {
 }
 
 /// The game's own handle to its tool core (for the in-game assistant).
+#[cfg(feature = "native")]
 #[derive(Resource, Clone)]
 pub struct CommanderHost(pub Arc<ChannelHost>);
 
-/// Set while an MCP server is up: free speech goes to the commander.
-#[derive(Resource, Default)]
-pub struct CommanderLink {
-    pub serving: bool,
+/// On a desk the commander's side always runs: the in-game assistant uses it
+/// too. In the page it costs nothing until somebody wants a Claude.
+fn wanted(link: Res<CommanderLink>) -> bool {
+    link.serving || cfg!(not(target_arch = "wasm32"))
 }
 
 /// An interact the commander asked for, being walked to.
@@ -85,27 +96,34 @@ struct PendingInteract {
     npc: Option<(GridPos, i32)>,
 }
 
-pub struct CommanderPlugin {
-    pub mcp: Option<McpArgs>,
-}
+pub struct CommanderPlugin;
 
 impl Plugin for CommanderPlugin {
     fn build(&self, app: &mut App) {
-        let (host, jobs) = ChannelHost::new();
-        let host = Arc::new(host);
-        app.insert_resource(jobs)
-            .insert_resource(CommanderHost(host.clone()))
-            .insert_resource(CommanderSession {
-                player_id: LOCAL_PLAYER,
-                ..default()
-            })
+        app.insert_resource(CommanderSession { player_id: LOCAL_PLAYER, ..default() })
             .init_resource::<CommanderView>()
             .init_resource::<CommanderInbox>()
             .init_resource::<CommanderEvents>()
             .init_resource::<ScreenshotRequests>()
             .init_resource::<CommanderLink>()
             .init_resource::<PendingInteract>()
-            .add_systems(First, run_host_jobs)
+            .add_systems(
+                FixedUpdate,
+                (
+                    cc_agent::commander::strait::strait_lieutenants_system,
+                    cc_agent::commander::strait::strait_watch_system,
+                )
+                    .chain()
+                    .after(cc_sim::strait_sim::StraitSimSet)
+                    .run_if(wanted),
+            )
+            .add_systems(
+                FixedUpdate,
+                cc_agent::commander::orders::grant_wishes_system
+                    .before(cc_sim::systems::command_system::process_commands)
+                    .run_if(cc_sim::systems::sim_advances)
+                    .run_if(wanted),
+            )
             .add_systems(
                 Update,
                 (
@@ -113,16 +131,31 @@ impl Plugin for CommanderPlugin {
                     mirror_view,
                     apply_story_requests,
                     apply_explore_requests,
+                    #[cfg(feature = "native")]
                     take_screenshots,
                     cc_agent::commander::events::commander_watch_system,
                 )
-                    .chain(),
+                    .chain()
+                    .run_if(wanted),
             );
-        #[cfg(feature = "native")]
-        app.add_systems(
-            Update,
-            voice_to_commander.after(cc_voice::pipeline::record_outcomes),
-        );
+    }
+}
+
+/// The ways to the commander that only a desk has: the MCP server, the in-game
+/// assistant and the microphone.
+#[cfg(feature = "native")]
+pub struct CommanderServer {
+    pub mcp: Option<McpArgs>,
+}
+
+#[cfg(feature = "native")]
+impl Plugin for CommanderServer {
+    fn build(&self, app: &mut App) {
+        let (host, jobs) = ChannelHost::new();
+        let host = Arc::new(host);
+        app.insert_resource(jobs)
+            .insert_resource(CommanderHost(host.clone()))
+            .add_systems(First, run_host_jobs);
 
         if let Some(assistant) = claude_assistant(&host) {
             app.insert_resource(assistant);
@@ -144,11 +177,11 @@ impl Plugin for CommanderPlugin {
             let token = std::env::var("CC_MCP_TOKEN")
                 .ok()
                 .filter(|t| t.len() >= 16)
-                .unwrap_or_else(mcp::new_token);
-            match mcp::serve_http(commander, args.port, token) {
+                .unwrap_or_else(serve::new_token);
+            match serve::serve_http(commander, args.port, token) {
                 Ok(ep) => {
-                    app.insert_resource(CommanderLink { serving: true });
-                    let file = mcp::write_endpoint_file(&ep, args.profile.as_str());
+                    app.insert_resource(CommanderLink { serving: true, here: true });
+                    let file = serve::write_endpoint_file(&ep, args.profile.as_str());
                     println!(
                         "MCP ({} profile): {}  token {}",
                         args.profile.as_str(),
@@ -176,6 +209,7 @@ impl Plugin for CommanderPlugin {
 /// `CLAWED_LLM_BACKEND=claude`: the in-game AI agent runs on Claude through
 /// this tool core, by API key (`CLAWED_API_KEY` or `ANTHROPIC_API_KEY`) or,
 /// with no key, by `claude -p` against a private MCP endpoint of the game.
+#[cfg(feature = "native")]
 fn claude_assistant(host: &Arc<ChannelHost>) -> Option<ClaudeAssistant> {
     let backend = std::env::var("CLAWED_LLM_BACKEND").ok()?;
     if !backend.eq_ignore_ascii_case("claude") {
@@ -191,7 +225,7 @@ fn claude_assistant(host: &Arc<ChannelHost>) -> Option<ClaudeAssistant> {
             model: std::env::var("CLAWED_LLM_MODEL")
                 .unwrap_or_else(|_| cc_agent::commander::assistant::DEFAULT_MODEL.into()),
         },
-        None => match mcp::serve_http(commander.clone(), 0, mcp::new_token()) {
+        None => match serve::serve_http(commander.clone(), 0, serve::new_token()) {
             Ok(ep) => AssistantLink::Cli {
                 mcp_config: json!({"mcpServers": {"clawed-command": {
                     "type": "http",
@@ -393,6 +427,7 @@ fn apply_story_requests(
     mut campaign: ResMut<CampaignState>,
     mut explore: ResMut<ExploreState>,
     mut requests: ResMut<PendingMissionRequest>,
+    mut setup: ResMut<crate::skirmish::SkirmishSetup>,
 ) {
     for action in std::mem::take(&mut inbox.story) {
         match action {
@@ -425,7 +460,20 @@ fn apply_story_requests(
                 source: MissionSource::Id(id),
                 entry: MissionEntry::Briefing,
             }),
+            StoryAction::Retry if campaign.current_mission.is_none() => requests.set(MissionRequest::Skirmish),
             StoryAction::Retry => requests.set(MissionRequest::Restart),
+            StoryAction::Skirmish { map, mine, enemy, level } => {
+                let maps = crate::content::ron_names("skirmish");
+                setup.map = map.and_then(|m| maps.iter().position(|n| *n == m)).unwrap_or(setup.map);
+                setup.mine = mine.unwrap_or(setup.mine);
+                setup.enemy = enemy.unwrap_or(setup.enemy);
+                setup.difficulty = level.unwrap_or(setup.difficulty);
+                // Nobody fights their own, as in the picker.
+                if setup.enemy == setup.mine {
+                    setup.enemy = if setup.mine == Faction::CatGpt { Faction::TheClawed } else { Faction::CatGpt };
+                }
+                requests.set(MissionRequest::Skirmish);
+            }
         }
     }
 }
@@ -508,7 +556,9 @@ fn apply_explore_requests(
     }
 }
 
-/// Capture the window for every pending `screenshot` call.
+/// Capture the window for every pending `screenshot` call. In the page the
+/// browser does it ([`tab`]).
+#[cfg(feature = "native")]
 fn take_screenshots(mut commands: Commands, mut requests: ResMut<ScreenshotRequests>) {
     if requests.0.is_empty() {
         return;
@@ -525,6 +575,7 @@ fn take_screenshots(mut commands: Commands, mut requests: ResMut<ScreenshotReque
 }
 
 /// A captured frame as PNG, at most 1024 pixels wide.
+#[cfg(feature = "native")]
 fn encode_png(image: &Image) -> Result<Vec<u8>, String> {
     let rgb = image
         .clone()
@@ -543,151 +594,12 @@ fn encode_png(image: &Image) -> Result<Vec<u8>, String> {
     Ok(out.into_inner())
 }
 
-/// Voice: unit orders the grammar understood already acted, and orders it
-/// refused stay refused. Words with no order in them run any lieutenant that
-/// lists a phrase in them among its intents. Those words, and orders the
-/// grammar could not finish ("claude please attack the left flank"), reach a
-/// connected outside commander as "player said".
-#[cfg(feature = "native")]
-fn voice_to_commander(
-    mut outcomes: MessageReader<cc_voice::events::VoiceOutcome>,
-    link: Res<CommanderLink>,
-    clock: Res<SimClock>,
-    registry: Res<ScriptRegistry>,
-    mut triggers: ResMut<ManualScriptTriggers>,
-    mut events: ResMut<CommanderEvents>,
-    mut status: ResMut<cc_voice::status::VoiceStatus>,
-) {
-    use cc_voice::events::Heard;
-    for outcome in outcomes.read() {
-        let text = outcome.text.trim();
-        if text.is_empty() {
-            continue;
-        }
-        if let Ok(did) = &outcome.result {
-            events.push(clock.tick, "voice_order", json!({"said": text, "did": did}));
-            continue;
-        }
-        // A refused order ("no hissers to command", "voice is off in this
-        // mission") stays refused: it must not fall through to scripts.
-        // Unparsed orders go only to the commander: "claude please attack
-        // the left flank" must not fire a lieutenant whose intent is "attack".
-        let fired = match outcome.heard {
-            Heard::Order => continue,
-            Heard::Talk => scripts_for_speech(&registry, text),
-            Heard::Unparsed => Vec::new(),
-        };
-        let mut heard = Vec::new();
-        if !fired.is_empty() {
-            for name in &fired {
-                events.push(clock.tick, "script_triggered", json!({"script": name, "said": text}));
-            }
-            heard.push(format!("ran {}", fired.join(", ")));
-            triggers.triggered.extend(fired);
-        }
-        if link.serving {
-            events.push(clock.tick, "player_said", json!({"text": text}));
-            heard.push("told your commander".to_string());
-        }
-        if !heard.is_empty()
-            && let Some(last) = status.last.as_mut()
-            && last.text == outcome.text
-        {
-            last.result = Ok(heard.join("; "));
-        }
-    }
-}
-
-/// The player's lieutenants with an intent phrase in `said`.
-fn scripts_for_speech(registry: &ScriptRegistry, said: &str) -> Vec<String> {
-    let said = format!(" {} ", said.to_lowercase().replace(|c: char| !c.is_alphanumeric(), " "));
-    registry
-        .scripts
-        .iter()
-        .filter(|s| s.player_id == LOCAL_PLAYER && s.enabled)
-        .filter(|s| s.intents.iter().any(|i| said.contains(&format!(" {i} "))))
-        .map(|s| s.name.clone())
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn args(s: &str) -> Vec<String> {
         s.split_whitespace().map(String::from).collect()
-    }
-
-    #[test]
-    fn speech_runs_lieutenants_by_whole_phrase() {
-        let mut registry = ScriptRegistry::default();
-        let mut reg = cc_agent::events::ScriptRegistration::from_source(
-            "-- Intents: fall back, rally_up\n",
-            "regroup",
-            LOCAL_PLAYER,
-        );
-        reg.name = "regroup".into();
-        registry.register(reg);
-        assert_eq!(scripts_for_speech(&registry, "Rally up, cats!"), vec!["regroup"]);
-        assert_eq!(scripts_for_speech(&registry, "everyone FALL BACK"), vec!["regroup"]);
-        assert!(scripts_for_speech(&registry, "fallback").is_empty(), "whole words only");
-        assert!(scripts_for_speech(&registry, "rally").is_empty());
-    }
-
-    /// Found by the commander verifier: "selected attack" with nothing
-    /// selected was refused by the grammar, fell through as free speech, and
-    /// the starter basic_attack (intent "attack") sent the whole army.
-    /// Found by the second verifier: an order the grammar could not finish
-    /// ("claude please attack the left flank") never reached the commander.
-    #[cfg(feature = "native")]
-    #[test]
-    fn refused_voice_orders_run_no_scripts() {
-        use cc_voice::events::{Heard, VoiceOutcome};
-        let mut world = World::new();
-        let mut registry = ScriptRegistry::default();
-        registry.register(cc_agent::events::library_registration(
-            include_str!("../../../assets/scripts/basic_attack.lua"),
-            "basic_attack",
-            LOCAL_PLAYER,
-        ));
-        world.insert_resource(registry);
-        world.insert_resource(CommanderLink { serving: true });
-        world.insert_resource(SimClock::default());
-        world.init_resource::<ManualScriptTriggers>();
-        world.init_resource::<CommanderEvents>();
-        world.init_resource::<cc_voice::status::VoiceStatus>();
-        world.init_resource::<Messages<VoiceOutcome>>();
-        let mut schedule = Schedule::default();
-        schedule.add_systems(voice_to_commander);
-
-        let mut say = |world: &mut World, outcome: VoiceOutcome| {
-            world.resource_mut::<Messages<VoiceOutcome>>().write(outcome);
-            schedule.run(world);
-            let fired = std::mem::take(&mut world.resource_mut::<ManualScriptTriggers>().triggered);
-            let (events, _) = world.resource::<CommanderEvents>().since(0, 100);
-            let kinds: Vec<String> = events.iter().map(|e| e.kind.clone()).collect();
-            *world.resource_mut::<CommanderEvents>() = CommanderEvents::default();
-            (fired, kinds)
-        };
-
-        let refused = VoiceOutcome::refused("selected attack", "no selected to command");
-        assert_eq!(say(&mut world, refused), (vec![], vec![]));
-        let voice_off = VoiceOutcome::refused("attack", "voice is off in this mission");
-        assert_eq!(say(&mut world, voice_off), (vec![], vec![]));
-        let talk = VoiceOutcome::not_caught("we attack at dawn");
-        assert_eq!(
-            say(&mut world, talk),
-            (
-                vec!["basic_attack".to_string()],
-                vec!["script_triggered".to_string(), "player_said".to_string()]
-            )
-        );
-        let unparsed = VoiceOutcome::heard(
-            "claude please attack the left flank",
-            "didn't catch \"claude\"",
-            Heard::Unparsed,
-        );
-        assert_eq!(say(&mut world, unparsed), (vec![], vec!["player_said".to_string()]));
     }
 
     #[test]

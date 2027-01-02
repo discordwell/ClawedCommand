@@ -2,9 +2,9 @@
 
 ## From Dream Sequence Implementation
 
-- [ ] Generate Kell Fisher portrait (`assets/portraits/portrait_kell_fisher.png`) — Human USMC officer, stern
-- [ ] Generate Rex Harmon portrait (`assets/portraits/portrait_rex_human.png`) — Rex Solstice's pre-singularity human form
-- [x] Generate Claude of the Lake portrait (`assets/portraits/portrait_claude_lake.png`) — Ethereal, code-themed figure in water
+- [x] Generate Kell Fisher portrait (`tools/draw_faces.py`) — Human USMC officer, stern
+- [x] Generate Rex Harmon portrait (`tools/draw_faces.py`) — Rex Solstice's pre-singularity human form
+- [x] Generate Claude of the Lake portrait (`tools/draw_faces.py`) — Ethereal, code-themed figure in water
 - [ ] Generate Kell Fisher hero sprite (`assets/sprites/heroes/kell_fisher_idle.png`) — Isometric human in military uniform
 - [x] Generate Claude of the Lake sprite (`assets/sprites/people/claude_lake.png`) — Figure standing on island
 - [ ] Generate code sword sprite (`assets/sprites/dream/code_sword.png`) — Sword made of glowing code lines
@@ -22,7 +22,7 @@ Everything below ships as procedural placeholders drawn by `tools/gen_city_sprit
 initial tiles for portraits. Generate the real art and drop it at the same paths.
 
 - [x] Lorraine hero sprite: replace the procedural `assets/sprites/heroes/lorraine_idle.png` and `_walk.png` (camel coat, teal scarf, long auburn hair) — drawn by `tools/draw_people.py`
-- [ ] Portraits (show an initials tile now, e.g. L for Lorraine, LC for Le Chat): `portrait_lorraine`, `portrait_felix_human` (badge 009, left arm in a brace), `portrait_bao`, `portrait_dev` (STRIVER lanyard), `portrait_roberto`, `portrait_marguerite`, `portrait_juno`, `portrait_okafor`, `portrait_pete`
+- [x] Portraits: drawn by `tools/draw_faces.py`
 - [ ] San Francisco terrain art for Asphalt, Steps and Facade (patterns in `renderer/ground/ground.wgsl` now)
 - [ ] City props in `assets/sprites/city/`: painted ladies, shopfronts, the vet storefront (green paw), palms, robotaxi, delivery bot, billboard, planters, protest canopy, ferries, rockets and smoke trail, velvet rope, folding table, cat tree, the grey cat
 - [ ] Card pictures in `assets/sprites/city/cards/`: the three video fragments, the Perch match cut (grey cat in the window, Felix's mech passing), the MERITOCRACY smoke trail, the MEDIOCRACY ferry, the striver ad, the bay map, the 009 mug on the Enter key

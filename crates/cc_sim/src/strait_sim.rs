@@ -260,6 +260,9 @@ pub struct StraitState {
     /// So many of all the allies, and of each lance, stay up for now: nobody falls
     /// before the voices have told of those before.
     pub allies_up: (usize, [usize; 3]),
+    /// The enemy's clocks stand still: nothing takes off and nobody fires while the
+    /// player is still being told what is what.
+    pub enemy_waits: bool,
 
     // Drone rebuilding
     pub drone_rebuilding: bool,
@@ -310,6 +313,7 @@ impl StraitState {
             mark: (config.scenario == StraitScenario::Prelude).then_some(config.prelude_mark),
             push_at: config.prelude_push_tick,
             allies_up: (0, [0; 3]),
+            enemy_waits: false,
             drone_rebuilding: false,
             drone_rebuild_timer: 0,
             pending_airstrikes: Vec::new(),
@@ -1031,7 +1035,7 @@ fn strait_launcher_fsm(
     mut state: ResMut<StraitState>,
     config: Res<StraitConfigRes>,
 ) {
-    if state.mission_complete { return; }
+    if state.mission_complete || state.enemy_waits { return; }
     let max_x = config.map_width as i32 - 2;
 
     for (mut launcher, mut pos) in launchers.iter_mut() {
@@ -1341,7 +1345,7 @@ fn strait_shaheed_ai(
     mut state: ResMut<StraitState>,
     config: Res<StraitConfigRes>,
 ) {
-    if state.mission_complete { return; }
+    if state.mission_complete || state.enemy_waits { return; }
 
     for (entity, mut shaheed, mut pos) in shaheeds.iter_mut() {
         if !shaheed.alive { continue; }
@@ -1727,6 +1731,25 @@ mod tests {
         let mut q = world.query::<&StraitShaheed>();
         assert_eq!(q.iter(&world).count(), 3);
         assert!(q.iter(&world).all(|s| s.target == ShaheedTarget::Base));
+    }
+
+    /// Regression: the first cheap drones took off ten seconds in, while Kell and
+    /// Rex still spoke, and two or three of fourteen Patriots were gone before
+    /// anybody could give an order.
+    #[test]
+    fn no_patriot_is_spent_while_the_enemy_waits() {
+        let (mut world, mut schedule) = build_headless_world(StraitConfig::default());
+        world.resource_mut::<StraitState>().enemy_waits = true;
+        let all = world.resource::<StraitState>().patriot_count;
+        for _ in 0..500 {
+            schedule.run(&mut world);
+        }
+        assert_eq!(world.resource::<StraitState>().patriot_count, all);
+        world.resource_mut::<StraitState>().enemy_waits = false;
+        for _ in 0..500 {
+            schedule.run(&mut world);
+        }
+        assert!(world.resource::<StraitState>().patriot_count < all, "then they come");
     }
 
     #[test]

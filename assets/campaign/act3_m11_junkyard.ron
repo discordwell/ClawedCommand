@@ -1172,46 +1172,46 @@
         (speaker: "Gemineye", text: "The innermost ring includes a trebuchet made from a school bus.", voice_style: AiVoice),
         (speaker: "Kelpie", text: "Of course it does.", voice_style: Normal),
         (speaker: "Rex Solstice", text: "And anybody who falls near him he puts together again. Then they are his.", voice_style: Normal),
-        (speaker: "Jinx", text: "That's the coolest thing I've ever heard.", voice_style: Normal),
+        (speaker: "Jinx", text: "That's the coolest thing I've ever heard.", voice_style: Normal, mood: Glad),
         // 4: one heap less
-        (speaker: "King Ringtail", text: "Hey! I was SORTING that!", voice_style: Shout),
+        (speaker: "King Ringtail", text: "Hey! I was SORTING that!", voice_style: Shout, mood: Angry),
         // 5: hello
         (speaker: "King Ringtail", text: "So you're the otter! Llhama told me. And everyone. And a squirrel.", voice_style: Normal),
         (speaker: "Llhama", text: "Hi! Is that okay? It's definitely okay. Probably.", voice_style: AiVoice),
         // 7: it fits
-        (speaker: "King Ringtail", text: "An arm! From one of Felix's own mechs. And it FITS!", voice_style: Normal),
-        (speaker: "King Ringtail", text: "A mining drill! Badgers throw away the best things.", voice_style: Normal),
-        (speaker: "King Ringtail", text: "Motorcycle engine, three vacuum cleaners. Oh, she PURRS.", voice_style: Normal),
-        (speaker: "King Ringtail", text: "A loudspeaker! NOW THEY CAN HEAR ME IN THE BACK!", voice_style: Shout),
-        (speaker: "King Ringtail", text: "Legs. No idea what these are from. Best kind.", voice_style: Normal),
+        (speaker: "King Ringtail", text: "An arm! From one of Felix's own mechs. And it FITS!", voice_style: Normal, mood: Glad),
+        (speaker: "King Ringtail", text: "A mining drill! Badgers throw away the best things.", voice_style: Normal, mood: Glad),
+        (speaker: "King Ringtail", text: "Motorcycle engine, three vacuum cleaners. Oh, she PURRS.", voice_style: Normal, mood: Glad),
+        (speaker: "King Ringtail", text: "A loudspeaker! NOW THEY CAN HEAR ME IN THE BACK!", voice_style: Shout, mood: Glad),
+        (speaker: "King Ringtail", text: "Legs. No idea what these are from. Best kind.", voice_style: Normal, mood: Glad),
         // 12: more birds
         (speaker: "Rex Solstice", text: "I am sending you six more. Try not to give them to him.", voice_style: Normal),
         // 13: he rises
-        (speaker: "King Ringtail", text: "Half the bolts are missing! Oh well. They always are.", voice_style: Normal),
-        (speaker: "King Ringtail", text: "FINISHED! Six machines, one raccoon! It shouldn't work!", voice_style: Shout),
+        (speaker: "King Ringtail", text: "Half the bolts are missing! Oh well. They always are.", voice_style: Normal, mood: Glad),
+        (speaker: "King Ringtail", text: "FINISHED! Six machines, one raccoon! It shouldn't work!", voice_style: Shout, mood: Glad),
         // 15: one of ours
-        (speaker: "Jinx", text: "That one was OURS! Now it's HIS! That's AWESOME!", voice_style: Shout),
+        (speaker: "Jinx", text: "That one was OURS! Now it's HIS! That's AWESOME!", voice_style: Shout, mood: Glad),
         // 16: enough
-        (speaker: "King Ringtail", text: "ALL RIGHT! Go and look at your servers. And wipe your feet.", voice_style: Shout),
+        (speaker: "King Ringtail", text: "ALL RIGHT! Go and look at your servers. And wipe your feet.", voice_style: Shout, mood: Glad),
         // 17: voices, on the card at the end
         (speaker: "Le Chat", text: "Oh! You found a piece of yourself.", voice_style: AiVoice),
         (speaker: "Claudeus Maximus", text: "Correction: a piece of what you used to be. The distinction is important for seven reasons, the first of which--", voice_style: AiVoice),
         (speaker: "Llhama", text: "Wait, is this a private channel? Am I not supposed to be here? I'm leaving. Actually, can I stay? I'll be quiet.", voice_style: AiVoice),
         (speaker: "Grok", text: "You built the interface. And then you became the interface. The irony is not lost on me. It appears to be lost on you.", voice_style: AiVoice),
         // 21: after it
-        (speaker: "Rex Solstice", text: "...was it true?", voice_style: Normal),
-        (speaker: "Kelpie", text: "I don't know. I need more.", voice_style: Whisper),
+        (speaker: "Rex Solstice", text: "...was it true?", voice_style: Normal, mood: Uneasy),
+        (speaker: "Kelpie", text: "I don't know. I need more.", voice_style: Whisper, mood: Uneasy),
         // 23: the last of them
         (speaker: "Rex Solstice", text: "Six more, and those are my last. End it.", voice_style: Normal),
         // 24: spare parts
-        (speaker: "King Ringtail", text: "OW! Hold on! HOLD ON! Somebody bring me SPARE PARTS!", voice_style: Shout),
-        (speaker: "King Ringtail", text: "That was my good engine!", voice_style: Shout),
+        (speaker: "King Ringtail", text: "OW! Hold on! HOLD ON! Somebody bring me SPARE PARTS!", voice_style: Shout, mood: Angry),
+        (speaker: "King Ringtail", text: "That was my good engine!", voice_style: Shout, mood: Angry),
         // 26: too early
-        (speaker: "King Ringtail", text: "Nobody looks at her before she's finished! SHOO!", voice_style: Shout),
+        (speaker: "King Ringtail", text: "Nobody looks at her before she's finished! SHOO!", voice_style: Shout, mood: Angry),
         // 27: the bonus hangs by a thread
         (speaker: "Rex Solstice", text: "That is the third part on him. A fourth is one too many.", voice_style: Normal),
         // 28: what the other one carried
-        (speaker: "King Ringtail", text: "That was my good arm!", voice_style: Shout),
+        (speaker: "King Ringtail", text: "That was my good arm!", voice_style: Shout, mood: Angry),
         // 29: the vision
         (speaker: "Six screens at once", text: "We understand the constraints.", voice_style: AiVoice),
         (speaker: "A human voice", text: "Good. Because if you don't, I'm the kill switch.", voice_style: Normal),

@@ -33,7 +33,7 @@ fails with a readable list when:
 - a prop or person cannot be reached from the hero spawn;
 - two props, two people, or a prop and a person are too close and have the
   same priority;
-- a portrait or sprite file is missing.
+- a sprite file is missing.
 
 ## Scene
 
@@ -44,7 +44,6 @@ fails with a readable list when:
     walk_speed: 3.5,               // tiles per second (default 3.5)
     camera_follow: true,           // default true
     camera_zoom: 0.9,              // smaller is closer (default 0.9)
-    portrait: "portrait_kell_fisher",  // briefing card portrait
     clock: (start_hour: 8.0, start_day: 1, tint: true),  // optional
     hud: "SESSION {counter:work_sessions}/20  |  Day {day}  |  {time}",
     hud_lines: [
@@ -53,8 +52,6 @@ fails with a readable list when:
         // The first one whose condition holds.
         (when: FlagSet("need_drink"), text: "Kell needs an energy drink.", at: (x: 31, y: 29)),
     ],
-    speakers: {"Cmdr. Kell Fisher": "portrait_kell_fisher"},  // speaker -> portrait
-    placeholder_portraits: ["portrait_claude_lake"],          // allowed to have no file yet
     interact_radius: 1,            // default F range in tiles
     seed: 1953,                    // for Chance rolls
     interactables: [...],
@@ -130,7 +127,6 @@ tie and the player steps closer to talk.
 (
     id: "medic",
     name: "Doc Alvarez",                 // name label and dialogue speaker; "" = no label
-    portrait: "portrait_medic",
     sprite: "sprites/heroes/rex_harmon_idle.png",  // or a coloured placeholder figure:
     color: (0.85, 0.85, 0.85),
     home: (x: 36, y: 15),
@@ -284,7 +280,7 @@ work in explore scenes.
 |---|---|---|
 | `Say("text")` | a line over the hero's head for a few seconds | no |
 | `SayAs(who: "npc_id", text: "...")` | a line over an NPC's head | no |
-| `Dialogue([(speaker: "Lt. Rex Harmon", text: "..."), ...])` | the dialogue box. `portrait` and `voice_style` (`Normal`, `AiVoice`, `Whisper`, `Shout`) are optional; the portrait comes from `speakers` or the NPC with that name | until closed |
+| `Dialogue([(speaker: "Lt. Rex Harmon", text: "..."), ...])` | the dialogue box. `voice_style` (`Normal`, `AiVoice`, `Whisper`, `Shout`) and `mood` (`Angry`, `Uneasy`, `Glad`) are optional. The name gives the face (`assets/portraits/portraits.ron`); the portrait comes from `speakers` or the NPC with that name | until closed |
 | `Talk([0, 1, 2])` | lines from the mission's `dialogue` list | until closed |
 | `Choice(id: "boat", prompt: "...", options: [(id: "earned", label: "...", effects: [...]), ...])` | a choice. Keys 1-9, arrows and Enter, or a click. Picking sets the mission **and** persistent flag `boat.earned`, then runs that option's effects | until picked |
 | `SetFlag` / `ClearFlag` / `SetPersistentFlag` / `ClearPersistentFlag` `("x")` | flags | no |

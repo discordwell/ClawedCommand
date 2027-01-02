@@ -7,6 +7,7 @@ pub mod campaign;
 #[cfg(feature = "harness")]
 pub mod harness;
 pub mod pathfinding;
+pub mod record;
 pub mod resources;
 pub mod strait_sim;
 pub mod systems;

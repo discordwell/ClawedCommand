@@ -4,7 +4,7 @@ use cc_core::abilities::AbilityId;
 use cc_core::building_stats::building_stats;
 use cc_core::commands::EntityId;
 use cc_core::components::{
-    AbilitySlots, Building, Dead, Health, NineLivesTracker, Overridden, Owner, UnitType,
+    AbilitySlots, Born, Building, Dead, Health, NineLivesTracker, Overridden, Owner, UnitType,
     VisibleThroughFog,
 };
 use cc_core::math::FIXED_ZERO;
@@ -31,6 +31,7 @@ pub fn cleanup_system(
             Option<&AbilitySlots>,
             Option<&mut NineLivesTracker>,
             Option<&Overridden>,
+            &Born,
         ),
         Without<Dead>,
     >,
@@ -38,8 +39,8 @@ pub fn cleanup_system(
     clock: Res<SimClock>,
     mut vis_fog: Query<(Entity, &mut VisibleThroughFog)>,
 ) {
-    for (entity, mut health, owner, unit_type, building, slots, nine_lives, overridden) in
-        newly_dead.iter_mut()
+    for (entity, mut health, owner, unit_type, building, slots, nine_lives, overridden, _) in
+        newly_dead.iter_mut().sort::<&Born>()
     {
         if health.current <= FIXED_ZERO {
             // Check NineLives passive for Chonk revive

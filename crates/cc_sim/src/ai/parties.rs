@@ -6,7 +6,7 @@ use bevy::prelude::*;
 
 use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::{
-    AttackTarget, Building, Dead, Gathering, MoveTarget, MovementSpeed, Owner, Position, UnitType,
+    AttackTarget, Born, Building, Dead, Gathering, MoveTarget, MovementSpeed, Owner, Position, UnitType,
 };
 use cc_core::coords::GridPos;
 
@@ -62,8 +62,8 @@ pub fn parties_system(
     several: Res<MultiAiState>,
     mut parties: ResMut<Parties>,
     mut queue: ResMut<CommandQueue>,
-    fighters: Query<(Entity, &Position, &Owner, &UnitType, &MovementSpeed), Free>,
-    houses: Query<(&Position, &Owner, &Building), Without<Dead>>,
+    fighters: Query<(Entity, &Position, &Owner, &UnitType, &MovementSpeed, &Born), Free>,
+    houses: Query<(&Position, &Owner, &Building, &Born), Without<Dead>>,
     workers: Query<(&Position, &Owner), (With<Gathering>, Without<Dead>)>,
     parcels: Query<&Position, With<Parcel>>,
 ) {
@@ -79,12 +79,12 @@ pub fn parties_system(
     if !matches!(ai.phase, AiPhase::BuildUp | AiPhase::MidGame) {
         return;
     }
-    let house = houses.iter().find(|(_, o, b)| o.player_id == ai.player_id && b.kind.is_hq());
+    let house = houses.iter().sort::<&Born>().find(|(_, o, b, _)| o.player_id == ai.player_id && b.kind.is_hq());
     let Some(home) = house.map(|(at, ..)| at.world.to_grid()) else { return };
     let apart = |a: GridPos, b: GridPos| (a.x - b.x).abs().max((a.y - b.y).abs());
-    let mine = fighters.iter().filter(|(_, _, o, unit, _)| o.player_id == ai.player_id && !unit.kind.is_worker());
+    let mine = fighters.iter().sort::<&Born>().filter(|(_, _, o, unit, ..)| o.player_id == ai.player_id && !unit.kind.is_worker());
     let (mut party, strays): (Vec<_>, Vec<_>) = mine
-        .map(|(unit, at, _, _, pace)| (std::cmp::Reverse(pace.speed), unit, apart(at.world.to_grid(), home)))
+        .map(|(unit, at, _, _, pace, _)| (std::cmp::Reverse(pace.speed), unit, apart(at.world.to_grid(), home)))
         .partition(|(.., far)| *far <= AI_HOME_RADIUS);
     if !strays.is_empty() {
         // Done out there. They wait for the others at home.
@@ -92,7 +92,7 @@ pub fn parties_system(
         queue.push_for_player(ai.player_id, GameCommand::AttackMove { unit_ids, target: home });
     }
     // The quick ones go.
-    party.sort();
+    party.sort_by_key(|(pace, ..)| *pace);
     let mut send = |many: usize, target: GridPos| {
         let unit_ids = party.iter().take(many).map(|(_, unit, _)| EntityId::from_entity(*unit)).collect();
         queue.push_for_player(ai.player_id, GameCommand::AttackMove { unit_ids, target });
@@ -111,7 +111,7 @@ pub fn parties_system(
     let calm = tick + BEFORE_THE_MARCH < ai.profile.quiet_until || party.len() * 2 < ai.profile.attack_threshold as usize;
     if tick >= due && calm && party.len() > strong {
         let prey = workers.iter().filter(|(_, o)| o.player_id != ai.player_id).map(|(at, _)| at.world.to_grid());
-        if let Some(prey) = prey.min_by_key(|at| apart(*at, home)) {
+        if let Some(prey) = prey.min_by_key(|at| (apart(*at, home), at.x, at.y)) {
             send(strong, prey);
             parties.raids += 1;
             parties.last = tick;

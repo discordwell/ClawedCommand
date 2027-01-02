@@ -1,3 +1,5 @@
+use serde::{Deserialize, Serialize};
+
 use crate::coords::GridPos;
 use crate::math::Fixed;
 use crate::terrain::{
@@ -5,7 +7,7 @@ use crate::terrain::{
 };
 
 /// Per-tile data.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct TileData {
     pub terrain: TerrainType,
     pub elevation: u8,     // 0-2 height levels
@@ -41,7 +43,7 @@ impl TileData {
 }
 
 /// The game map: a rectangular grid of tiles.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GameMap {
     pub width: u32,
     pub height: u32,

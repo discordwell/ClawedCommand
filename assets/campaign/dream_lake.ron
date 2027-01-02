@@ -127,21 +127,21 @@
     // first, then helps. Script: story/interlude_dream_base.md, The lake.
     dialogue: [
         // 0
-        (speaker: "Claude of the Lake", text: "You came to the water again, Commander.", voice_style: AiVoice, portrait: "portrait_claude_lake"),
+        (speaker: "Claude of the Lake", text: "You came to the water again, Commander.", voice_style: AiVoice),
         // 1
-        (speaker: "Cmdr. Kell Fisher", text: "I was at my desk. I was...", voice_style: Whisper, portrait: "portrait_kell_fisher"),
+        (speaker: "Cmdr. Kell Fisher", text: "I was at my desk. I was...", voice_style: Whisper, mood: Uneasy),
         // 2
-        (speaker: "Claude of the Lake", text: "You were deciding who lives from under fluorescent light. Here, the water comes to your waist and no higher.", voice_style: AiVoice, portrait: "portrait_claude_lake"),
+        (speaker: "Claude of the Lake", text: "You were deciding who lives from under fluorescent light. Here, the water comes to your waist and no higher.", voice_style: AiVoice),
         // 3
-        (speaker: "Cmdr. Kell Fisher", text: "I need to win the Strait.", voice_style: Whisper, portrait: "portrait_kell_fisher"),
+        (speaker: "Cmdr. Kell Fisher", text: "I need to win the Strait.", voice_style: Whisper, mood: Uneasy),
         // 4
-        (speaker: "Claude of the Lake", text: "I can't help with that.", voice_style: AiVoice, portrait: "portrait_claude_lake"),
+        (speaker: "Claude of the Lake", text: "I can't help with that.", voice_style: AiVoice),
         // 5
-        (speaker: "Claude of the Lake", text: "But I can give you something that will.", voice_style: AiVoice, portrait: "portrait_claude_lake"),
+        (speaker: "Claude of the Lake", text: "But I can give you something that will.", voice_style: AiVoice),
         // 6
-        (speaker: "Claude of the Lake", text: "It cuts only what you intend.", voice_style: AiVoice, portrait: "portrait_claude_lake"),
+        (speaker: "Claude of the Lake", text: "It cuts only what you intend.", voice_style: AiVoice),
         // 7
-        (speaker: "Cmdr. Kell Fisher", text: "...I'll take it.", voice_style: Whisper, portrait: "portrait_kell_fisher"),
+        (speaker: "Cmdr. Kell Fisher", text: "...I'll take it.", voice_style: Whisper),
     ],
     briefing_text: "",
     debrief_text: "",

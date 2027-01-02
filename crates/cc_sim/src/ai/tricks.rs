@@ -8,7 +8,7 @@ use bevy::prelude::*;
 use cc_core::abilities::{AbilityId, Aim, ability_def, aim_of};
 use cc_core::commands::{AbilityTarget, EntityId, GameCommand};
 use cc_core::components::{
-    AbilitySlots, Backdrop, Dead, Health, HeroIdentity, Owner, Position, UnderWater, UnitType,
+    AbilitySlots, Backdrop, Born, Dead, Health, HeroIdentity, Owner, Position, UnderWater, UnitType,
 };
 use cc_core::coords::WorldPos;
 use cc_core::math::Fixed;
@@ -29,6 +29,7 @@ const A_STEP: i32 = 1;
 
 struct Body {
     unit: Entity,
+    born: Born,
     at: WorldPos,
     player: u8,
     worker: bool,
@@ -59,7 +60,7 @@ fn chance(id: AbilityId, at: WorldPos, player: u8, level: AiDifficulty, all: &[B
     let one = |foe: &Body| AbilityTarget::Entity(EntityId::from_entity(foe.unit));
     let big = |foe: &&Body| foe.health.max >= Fixed::from_num(A_BIG_ONE);
     let best = |count: &dyn Fn(&Body) -> usize| {
-        let (hits, foe) = close().map(|foe| (count(foe), foe)).max_by_key(|(hits, foe)| (*hits, foe.unit))?;
+        let (hits, foe) = close().map(|foe| (count(foe), foe)).max_by_key(|(hits, foe)| (*hits, foe.born))?;
         (hits >= A_CROWD).then(|| spot(foe))
     };
     match id {
@@ -71,17 +72,17 @@ fn chance(id: AbilityId, at: WorldPos, player: u8, level: AiDifficulty, all: &[B
         }),
         AbilityId::Tag => {
             let friends = all.iter().filter(|b| b.player == player && !b.worker && near(at, b.at, reach)).count();
-            let foe = close().filter(big).filter(|b| !b.tagged).max_by_key(|b| (b.health.current, b.unit))?;
+            let foe = close().filter(big).filter(|b| !b.tagged).max_by_key(|b| (b.health.current, b.born))?;
             (friends >= A_CROWD).then(|| one(foe))
         }
         AbilityId::Override if level == AiDifficulty::Hard => {
-            close().filter(big).filter(|b| !b.hero).max_by_key(|b| (b.health.current, b.unit)).map(one)
+            close().filter(big).filter(|b| !b.hero).max_by_key(|b| (b.health.current, b.born)).map(one)
         }
         // Outnumbered, it shuts the way between them and us.
         AbilityId::Hairball => {
             let ours = all.iter().filter(|b| b.player == player && !b.worker && near(at, b.at, reach)).count();
             let theirs = close().filter(|b| !b.worker).count();
-            let foe = close().min_by_key(|b| (at.distance_squared(b.at), b.unit))?;
+            let foe = close().min_by_key(|b| (at.distance_squared(b.at), b.born))?;
             let half = WorldPos::new((at.x + foe.at.x) / 2, (at.y + foe.at.y) / 2);
             (theirs >= A_CROWD && theirs * 2 > ours * 3 && !near(at, foe.at, Fixed::from_num(2)))
                 .then(|| AbilityTarget::Position(half.nearest_tile()))
@@ -98,7 +99,7 @@ pub fn ai_tricks_system(
     purses: Res<PlayerResources>,
     mut queue: ResMut<CommandQueue>,
     units: Query<
-        (Entity, &Position, &Owner, &UnitType, &Health, &AbilitySlots, Option<&StatusEffects>, Has<HeroIdentity>),
+        (Entity, &Position, &Owner, &UnitType, &Health, &AbilitySlots, Option<&StatusEffects>, Has<HeroIdentity>, &Born),
         (Without<Dead>, Without<Backdrop>, Without<UnderWater>),
     >,
 ) {
@@ -108,8 +109,9 @@ pub fn ai_tricks_system(
         let me = ai.player_id;
         let all: Vec<Body> = units
             .iter()
-            .map(|(unit, at, owner, kind, health, _, effects, hero)| Body {
+            .map(|(unit, at, owner, kind, health, _, effects, hero, born)| Body {
                 unit,
+                born: *born,
                 at: at.world,
                 player: owner.player_id,
                 worker: kind.kind.is_worker(),
@@ -119,7 +121,7 @@ pub fn ai_tricks_system(
             })
             .collect();
         let gpu = purses.players.get(me as usize).map_or(0, |p| p.gpu_cores);
-        let trick = units.iter().filter(|(_, _, owner, ..)| owner.player_id == me).find_map(
+        let trick = units.iter().sort::<&Born>().filter(|(_, _, owner, ..)| owner.player_id == me).find_map(
             |(unit, at, _, _, _, slots, ..)| {
                 slots.slots.iter().enumerate().find_map(|(slot, state)| {
                     let can = aim_of(state.id) != Aim::Here && state.is_ready();

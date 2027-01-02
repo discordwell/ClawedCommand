@@ -86,7 +86,7 @@ fn mission_ron(id: &str, objectives: &str, triggers: &str, extra: &str) -> Missi
     ],
     objectives: [{objectives}],
     triggers: [{triggers}],
-    dialogue: [(speaker: "A", text: "hi", voice_style: Normal, portrait: "")],
+    dialogue: [(speaker: "A", text: "hi", voice_style: Normal)],
     briefing_text: "",
     debrief_text: "",
     {extra}

@@ -238,91 +238,78 @@ def main():
             speaker: "Cmdr. Kell Fisher",
             text: "...dreamt about a sword. Made of code. Weird. Doesn\\'t matter. What\\'s on the board?",
             voice_style: Normal,
-            portrait: "portrait_kell_fisher",
         ),
         // 1: Rex briefs — Hormuz specifics
         (
             speaker: "Lt. Rex Harmon",
             text: "Twelve tankers queued for strait transit. Iranian coast is hot — mobile launchers in the islands, AA screen covering the narrows. Three hundred klicks of hostile coastline.",
             voice_style: Normal,
-            portrait: "portrait_rex_human",
         ),
         // 2: Kell takes charge
         (
             speaker: "Cmdr. Kell Fisher",
             text: "Compute allocation: sixty percent drone vision, twenty satellite reserve, twenty to the zero-day pipeline. Deploy drones from Dubai station.",
             voice_style: Normal,
-            portrait: "portrait_kell_fisher",
         ),
         // 3: Rex confirms
         (
             speaker: "Lt. Rex Harmon",
             text: "Sixteen drones standing by at Dubai. Deploy them to patrol positions, then give the all-clear to launch the convoy. Press Enter when ready.",
             voice_style: Normal,
-            portrait: "portrait_rex_human",
         ),
         // 4: Deployment tutorial
         (
             speaker: "Lt. Rex Harmon",
             text: "Click drones to select, right-click to deploy. Or activate the coverage script from the terminal. When your screen is covered, press Enter to launch the convoy.",
             voice_style: Normal,
-            portrait: "portrait_rex_human",
         ),
         // 5: Script hint
         (
             speaker: "Cmdr. Kell Fisher",
             text: "Three hundred klicks is too much to micro by hand. Load the coverage script — let the code do the watching.",
             voice_style: Normal,
-            portrait: "portrait_kell_fisher",
         ),
         // 6: Escalation
         (
             speaker: "Lt. Rex Harmon",
             text: "Multiple contacts on the Iranian coast. They\\'re setting up in the Qeshm island shadow. AA drones inbound — they\\'re hunting our birds.",
             voice_style: Normal,
-            portrait: "portrait_rex_human",
         ),
         // 7: Kell adapts
         (
             speaker: "Cmdr. Kell Fisher",
             text: "They\\'re adapting. Good. So are we. If they knock out a drone in the narrows, switch to satellite. V key, click the gap.",
             voice_style: Normal,
-            portrait: "portrait_kell_fisher",
         ),
         // 8: Rex check-in
         (
             speaker: "Lt. Rex Harmon",
             text: "Halfway through. Interceptor count is thin, Kell. Blind spots opening up east of Qeshm.",
             voice_style: Normal,
-            portrait: "portrait_rex_human",
         ),
         // 9: Late game
         (
             speaker: "Cmdr. Kell Fisher",
             text: "Last batch coming through the narrows. They\\'ll throw everything. Stay clinical.",
             voice_style: Normal,
-            portrait: "portrait_kell_fisher",
         ),
         // 10: Rex humanity
         (
             speaker: "Lt. Rex Harmon",
             text: "Those tankers have crew, Kell. Just... keeping that in mind.",
             voice_style: Whisper,
-            portrait: "portrait_rex_human",
         ),
         // 11: Zero-day hint
         (
             speaker: "Cmdr. Kell Fisher",
             text: "Zero-day pipeline should be cooking. When it\\'s ready, brick their launchers on Qeshm. That\\'s where the real threat is.",
             voice_style: Normal,
-            portrait: "portrait_kell_fisher",
         ),
         // 12: Rex on zero-days
         (
             speaker: "Lt. Rex Harmon",
             text: "Build exploits during lulls. Deploy when you\\'ve got a confirmed launcher. Don\\'t waste them on decoys.",
             voice_style: Normal,
-            portrait: "portrait_rex_human",
         ),
     ],
     briefing_text: "You dream of who you were — and what you did with it.",

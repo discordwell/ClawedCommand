@@ -14,16 +14,17 @@ use crate::renderer::building_gen::{
 };
 use crate::renderer::health_bars::fill_color;
 use crate::renderer::selection::{Side, side_color, side_of};
-use crate::ui::dialogue::PortraitHandles;
+use crate::ui::portraits::PortraitHandles;
 use crate::ui::kit::{self, Fit, KeyName, Letters};
-use crate::ui::portraits::{Portrait, portrait_image, resolve};
+use crate::ui::portraits;
 use crate::who::Who;
 use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::{
     AttackStats, AttackType, AttackTypeMarker, Building, Health, Owner, ProductionQueue, Selected,
     UnderConstruction,
 };
-use cc_core::hero::hero_slug;
+use cc_core::hero::hero_name;
+use cc_core::mission::Mood;
 use cc_sim::campaign::levers::{Lever, Turning};
 
 /// Holds the panel's place; hidden in scenes without an army.
@@ -406,7 +407,7 @@ pub fn update_unit_panel(
     units: Query<SelectedUnit, With<Selected>>,
     buildings: Query<SelectedBuilding, With<Selected>>,
     building_sprites: Option<Res<BuildingSprites>>,
-    mut portraits: ResMut<PortraitHandles>,
+    mut faces: ResMut<PortraitHandles>,
     server: Res<AssetServer>,
     mut shown: ResMut<ShownKinds>,
     mut nodes: ParamSet<(
@@ -437,10 +438,7 @@ pub fn update_unit_panel(
     if let Some(facts) = facts.as_mut()
         && let Some((Who::Hero(hero), _, _)) = facts.kinds.first()
     {
-        let key = format!("portrait_{}", hero_slug(*hero));
-        if matches!(resolve(&key), Portrait::File(_)) {
-            facts.picture = portrait_image(&key, &mut portraits, &server);
-        }
+        facts.picture = portraits::face(hero_name(*hero), Mood::Calm, &mut faces, &server);
     }
 
     let show = |on: bool| if on { Display::Flex } else { Display::None };

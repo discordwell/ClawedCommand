@@ -318,7 +318,7 @@ mod tests {
                     speaker: "Kell".into(),
                     text: text.into(),
                     voice_style: cc_core::mission::VoiceStyle::Normal,
-                    portrait: String::new(),
+                    ..default()
                 });
             }
             d.current_index = 1;

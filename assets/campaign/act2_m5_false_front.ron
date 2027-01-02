@@ -575,32 +575,32 @@
     ],
     dialogue: [
         // 0: under the briefing
-        (speaker: "Deepseek", text: "Four hundred signatures. Real, or made up. Estimated completion time: six hours.", voice_style: Whisper, portrait: "portrait_deepseek"),
-        (speaker: "Kelpie", text: "Being right slowly is still being slow.", portrait: "portrait_kelpie"),
-        (speaker: "Mother Granite", text: "Then go and look. If it is real, you will report. If it is false, you will confirm.", portrait: "portrait_mother_granite"),
-        (speaker: "Ironjaw", text: "She is furious. She paused before she spoke.", portrait: "portrait_ironjaw"),
+        (speaker: "Deepseek", text: "Four hundred signatures. Real, or made up. Estimated completion time: six hours.", voice_style: Whisper),
+        (speaker: "Kelpie", text: "Being right slowly is still being slow."),
+        (speaker: "Mother Granite", text: "Then go and look. If it is real, you will report. If it is false, you will confirm."),
+        (speaker: "Ironjaw", text: "She is furious. She paused before she spoke."),
         // 4: nobody
-        (speaker: "Ironjaw", text: "Where are they?", portrait: "portrait_ironjaw"),
-        (speaker: "Gemineye", text: "Four hundred. Correction: two hundred. Correction: six hundred.", voice_style: AiVoice, portrait: "portrait_gemineye"),
+        (speaker: "Ironjaw", text: "Where are they?"),
+        (speaker: "Gemineye", text: "Four hundred. Correction: two hundred. Correction: six hundred.", voice_style: AiVoice),
         // 6: somebody
-        (speaker: "Ironjaw", text: "THESE are real!", voice_style: Shout, portrait: "portrait_ironjaw"),
+        (speaker: "Ironjaw", text: "THESE are real!", voice_style: Shout, mood: Angry),
         // 7: from behind
-        (speaker: "Le Chat", text: "Kelpie! Everyone looked north, and they went for the Core Tap!", voice_style: AiVoice, portrait: "portrait_le_chat"),
+        (speaker: "Le Chat", text: "Kelpie! Everyone looked north, and they went for the Core Tap!", voice_style: AiVoice, mood: Uneasy),
         // 8: they come in runs
-        (speaker: "Ironjaw", text: "A badger who stands still is part of the mountain.", portrait: "portrait_ironjaw"),
+        (speaker: "Ironjaw", text: "A badger who stands still is part of the mountain."),
         // 9: two at once
-        (speaker: "Deepseek", text: "Two contacts. One of them may be true. I need six hours.", voice_style: Whisper, portrait: "portrait_deepseek"),
-        (speaker: "Kelpie", text: "North is nobody! Watch the east!", portrait: "portrait_kelpie"),
+        (speaker: "Deepseek", text: "Two contacts. One of them may be true. I need six hours.", voice_style: Whisper),
+        (speaker: "Kelpie", text: "North is nobody! Watch the east!", mood: Angry),
         // 11: three at once
-        (speaker: "Le Chat", text: "North! East! South! West would be nice, but west is a river!", voice_style: AiVoice, portrait: "portrait_le_chat"),
-        (speaker: "Kelpie", text: "There were real ones behind the lie!", portrait: "portrait_kelpie"),
+        (speaker: "Le Chat", text: "North! East! South! West would be nice, but west is a river!", voice_style: AiVoice, mood: Uneasy),
+        (speaker: "Kelpie", text: "There were real ones behind the lie!", mood: Uneasy),
         // 13: the card at the end
-        (speaker: "Ironjaw", text: "The last ones turn back. Pursuit?", portrait: "portrait_ironjaw"),
-        (speaker: "Kelpie", text: "No. That's what they want. They'll lead us into another empty valley.", portrait: "portrait_kelpie"),
-        (speaker: "Ironjaw", text: "You think like a defender.", portrait: "portrait_ironjaw"),
-        (speaker: "Kelpie", text: "I think like someone who's been watching them.", portrait: "portrait_kelpie"),
+        (speaker: "Ironjaw", text: "The last ones turn back. Pursuit?"),
+        (speaker: "Kelpie", text: "No. That's what they want. They'll lead us into another empty valley."),
+        (speaker: "Ironjaw", text: "You think like a defender.", mood: Glad),
+        (speaker: "Kelpie", text: "I think like someone who's been watching them."),
         // 17: low
-        (speaker: "Ironjaw", text: "The Core Tap is breaking! Everybody to me!", voice_style: Shout, portrait: "portrait_ironjaw"),
+        (speaker: "Ironjaw", text: "The Core Tap is breaking! Everybody to me!", voice_style: Shout, mood: Angry),
     ],
     briefing_text: "The Wardenmother lets you stay. Ironjaw, who never broke an oath, swore his life for yours. Now four hundred crows stand in her northern passes. Or nobody does. Go and look, and leave somebody at the Core Tap.",
     briefing_talk: [0, 1, 2, 3],

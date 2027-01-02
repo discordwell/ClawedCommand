@@ -8,6 +8,10 @@ name = "cc_harness"
 path = "src/main.rs"
 
 [[bin]]
+name = "record"
+path = "src/bin/record.rs"
+
+[[bin]]
 name = "strait_harness"
 path = "src/bin/strait_harness.rs"
 
@@ -15,12 +19,17 @@ path = "src/bin/strait_harness.rs"
 name = "strait_ladder"
 path = "src/bin/strait_ladder.rs"
 
+[[bin]]
+name = "lua_trial"
+path = "src/bin/lua_trial.rs"
+
 [dependencies]
 cc_core = { path = "../cc_core", features = ["bevy"] }
-cc_sim = { path = "../cc_sim" }
-cc_agent = { path = "../cc_agent" }
+cc_sim = { path = "../cc_sim", features = ["harness"] }
+cc_agent = { path = "../cc_agent", features = ["trial"] }
 bevy = { workspace = true }
 serde = { workspace = true }
 serde_json = "1"
+ron = { workspace = true }
 log = { workspace = true }
 env_logger = "0.11"

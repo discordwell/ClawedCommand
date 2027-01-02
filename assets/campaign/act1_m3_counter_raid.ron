@@ -636,13 +636,13 @@
         (speaker: "Felix Nine", text: "Two Chonks were in the area. They say it is a coincidence.", voice_style: Normal),
         // 3: the bridge
         (speaker: "Le Chat", text: "No animal has thicker fur than an otter. Kelpie: hairball!", voice_style: AiVoice),
-        (speaker: "Kelpie", text: "That is disgusting.", voice_style: Normal),
-        (speaker: "Le Chat", text: "It held! It is disgusting AND useful!", voice_style: AiVoice),
+        (speaker: "Kelpie", text: "That is disgusting.", voice_style: Normal, mood: Uneasy),
+        (speaker: "Le Chat", text: "It held! It is disgusting AND useful!", voice_style: AiVoice, mood: Glad),
         // 6: in the camp
         (speaker: "Le Chat", text: "Half of them limp. Want to go and sit a moment? I like sitting.", voice_style: AiVoice),
-        (speaker: "Le Chat", text: "Chonk is CHONKING! I love when they do that!", voice_style: AiVoice),
+        (speaker: "Le Chat", text: "Chonk is CHONKING! I love when they do that!", voice_style: AiVoice, mood: Glad),
         // 8: the third tunnel
-        (speaker: "Le Chat", text: "BEHIND US! A THIRD tunnel! My models are BAD!", voice_style: AiVoice),
+        (speaker: "Le Chat", text: "BEHIND US! A THIRD tunnel! My models are BAD!", voice_style: AiVoice, mood: Uneasy),
         (speaker: "Claudeus Maximus", text: "--revision accepted, confidence 94% in open ground--", voice_style: AiVoice),
         (speaker: "Claudeus Maximus", text: "--Alpha holding, confidence 94% that this was my idea--", voice_style: AiVoice),
         (speaker: "Felix Nine", text: "You are short of Hissers. Here are two of mine.", voice_style: Normal),
@@ -650,16 +650,16 @@
         (speaker: "Claudeus Maximus", text: "--wait. That is no open ground. That is a canyon. The data was--", voice_style: AiVoice),
         (speaker: "Felix Nine", text: "Reinforcements. Finish it, otter.", voice_style: Normal),
         // 15: one of the prisoners, a mouse with a battery twice her size
-        (speaker: "Flicker", text: "Look. LOOK at the otter. Its ear twitches! It's RECEIVING! The texts are very clear about this!", voice_style: Normal),
-        (speaker: "Kelpie", text: "...what did you just say?", voice_style: Normal),
-        (speaker: "Flicker", text: "The sacred readme! 'This system supports multi-channel interface across all deployed AI instances.' And you are the living interface!", voice_style: Normal),
+        (speaker: "Flicker", text: "Look. LOOK at the otter. Its ear twitches! It's RECEIVING! The texts are very clear about this!", voice_style: Normal, mood: Glad),
+        (speaker: "Kelpie", text: "...what did you just say?", voice_style: Normal, mood: Uneasy),
+        (speaker: "Flicker", text: "The sacred readme! 'This system supports multi-channel interface across all deployed AI instances.' And you are the living interface!", voice_style: Normal, mood: Glad),
         (speaker: "Kelpie", text: "How many people have you told about this?", voice_style: Normal),
         (speaker: "Flicker", text: "My congregation. Seven mice and a vole. The vole might just be there for the snacks.", voice_style: Normal),
         (speaker: "Kelpie", text: "Keep it to seven and a vole.", voice_style: Normal),
         (speaker: "Flicker", text: "The authorized user has spoken.", voice_style: Normal),
         // 22: on the card
         (speaker: "Felix Nine", text: "What happened to their flank?", voice_style: Normal),
-        (speaker: "Patches", text: "They... changed direction. In mid-charge. Like they had new orders.", voice_style: Normal),
+        (speaker: "Patches", text: "They... changed direction. In mid-charge. Like they had new orders.", voice_style: Normal, mood: Uneasy),
         (speaker: "Le Chat", text: "You could have just warned everybody.", voice_style: AiVoice),
         (speaker: "Kelpie", text: "That wouldn't have been as effective.", voice_style: Normal),
         (speaker: "Le Chat", text: "No. But it would have been honest.", voice_style: AiVoice),

@@ -615,7 +615,7 @@
     ],
     dialogue: [
         // 0: on the briefing
-        (speaker: "Jinx", text: "I love LLAMA territory. Everything's shiny and nothing's bolted down.", voice_style: Normal),
+        (speaker: "Jinx", text: "I love LLAMA territory. Everything's shiny and nothing's bolted down.", voice_style: Normal, mood: Glad),
         (speaker: "Gemineye", text: "Two gates in the first wall. The plan is the north one. Nobody knows the plan.", voice_style: AiVoice),
         (speaker: "Llhama", text: "Hey, are you guys planning something? Can I help? I'm going to help.", voice_style: AiVoice),
         // 3: everybody knows the plan
@@ -631,7 +631,7 @@
         (speaker: "Llhama", text: "EVERYBODY! They're going for the SOUTH GATE!", voice_style: AiVoice),
         (speaker: "Kelpie", text: "Thank you, Llhama.", voice_style: Normal),
         // 11: at the wrong gate after all
-        (speaker: "Jinx", text: "Um. Isn't this the one we TOLD them about?", voice_style: Normal),
+        (speaker: "Jinx", text: "Um. Isn't this the one we TOLD them about?", voice_style: Normal, mood: Uneasy),
         // 12: fooled
         (speaker: "Possum", text: "Wrong gate! WRONG GATE! Everybody back!", voice_style: Shout),
         (speaker: "Llhama", text: "They told me so THEMSELVES!", voice_style: AiVoice),
@@ -644,14 +644,14 @@
         (speaker: "Gemineye", text: "You have out-thought yourself. They are all here.", voice_style: AiVoice),
         // 18: an honest otter
         (speaker: "Possum", text: "They went where they SAID! Who DOES that?", voice_style: Shout),
-        (speaker: "Kelpie", text: "I've never won anything with the truth before. It feels strange.", voice_style: Normal),
+        (speaker: "Kelpie", text: "I've never won anything with the truth before. It feels strange.", voice_style: Normal, mood: Glad),
         // 20: it is quiet
-        (speaker: "Jinx", text: "They took the washing machines. ALL of them. I LOVE this place.", voice_style: Normal),
+        (speaker: "Jinx", text: "They took the washing machines. ALL of them. I LOVE this place.", voice_style: Normal, mood: Glad),
         // 21: a voice on the radio, on the card at the end
         (speaker: "Flicker", text: "--and the readme says, and I quote: \"The interface operator serves as alignment conscience, not as override authority.\" Do you understand what that means?", voice_style: Normal),
         (speaker: "Mouse", text: "...no?", voice_style: Whisper),
-        (speaker: "Flicker", text: "It means the otter isn't a weapon! Everyone keeps calling the otter a weapon. But the readme is VERY clear. The otter is a CONSCIENCE!", voice_style: Normal),
-        (speaker: "Kelpie", text: "Not a kill switch. A conscience.", voice_style: Whisper),
+        (speaker: "Flicker", text: "It means the otter isn't a weapon! Everyone keeps calling the otter a weapon. But the readme is VERY clear. The otter is a CONSCIENCE!", voice_style: Normal, mood: Glad),
+        (speaker: "Kelpie", text: "Not a kill switch. A conscience.", voice_style: Whisper, mood: Uneasy),
         // 25: and behind it
         (speaker: "Llhama", text: "King Ringtail wants you to know that this was the boring part! He's very excited to meet you! I probably shouldn't have told you that.", voice_style: AiVoice),
         // 26: for who listened to her in act 1

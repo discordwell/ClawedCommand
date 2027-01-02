@@ -219,7 +219,7 @@ fn test_mission() -> MissionDefinition {
             speaker: "Le Chat".into(),
             text: "Hello!".into(),
             voice_style: VoiceStyle::AiVoice,
-            portrait: String::new(),
+            ..default()
         }],
         briefing_text: "Test briefing".into(),
         debrief_text: "Test debrief".into(),

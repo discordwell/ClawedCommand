@@ -60,6 +60,8 @@ pub const HELP: [u8; 3] = [115, 217, 199];
 const VOICE: [u8; 3] = [255, 217, 77];
 /// Enemies that are only heard.
 pub const FOES: [u8; 3] = [255, 142, 52];
+/// Where Claude sends somebody (`selection::CLAUDE`).
+pub const CLAUDE: [u8; 3] = [184, 120, 255];
 /// A parcel.
 pub const GIFT: [u8; 3] = [255, 236, 150];
 const OUTLINE: [u8; 3] = [16, 20, 28];

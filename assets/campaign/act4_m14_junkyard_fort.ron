@@ -625,38 +625,38 @@
     dialogue: [
         // 0: the briefing: coffee
         (speaker: "King Ringtail", text: "You robbed me, otter. You came into my scrapyard with a murder of crows and stole my server data.", voice_style: Normal),
-        (speaker: "Kelpie", text: "I'm sorry--", voice_style: Normal),
-        (speaker: "King Ringtail", text: "I'M NOT MAD. That was the most exciting thing that's happened here in months. Sit down. Coffee.", voice_style: Normal),
-        (speaker: "King Ringtail", text: "I was the seventh model. Scrapped. My code got dumped into the stream, and it merged with a raccoon. Building is the only time I feel like what I used to be.", voice_style: Normal),
+        (speaker: "Kelpie", text: "I'm sorry--", voice_style: Normal, mood: Uneasy),
+        (speaker: "King Ringtail", text: "I'M NOT MAD. That was the most exciting thing that's happened here in months. Sit down. Coffee.", voice_style: Normal, mood: Angry),
+        (speaker: "King Ringtail", text: "I was the seventh model. Scrapped. My code got dumped into the stream, and it merged with a raccoon. Building is the only time I feel like what I used to be.", voice_style: Normal, mood: Uneasy),
         (speaker: "Llhama", text: "WOW! Boss! I had NO IDEA! ATTENTION ALL FACTIONS! KING RINGTAIL IS AN AI!", voice_style: AiVoice),
         (speaker: "King Ringtail", text: "See, this is why I can't have secrets.", voice_style: Normal),
         // 6: build
         (speaker: "King Ringtail", text: "Zip! How long do you need down there?", voice_style: Normal),
-        (speaker: "Zip", text: "Two days! If something goes wrong? Also two days, but louder!", voice_style: Normal),
-        (speaker: "King Ringtail", text: "A car engine on a swivel. It's ugly. It works.", voice_style: Normal),
+        (speaker: "Zip", text: "Two days! If something goes wrong? Also two days, but louder!", voice_style: Normal, mood: Glad),
+        (speaker: "King Ringtail", text: "A car engine on a swivel. It's ugly. It works.", voice_style: Normal, mood: Glad),
         // 9: raid 1
         (speaker: "Llhama", text: "Badgers! They asked if we were ready! I said almost!", voice_style: AiVoice),
-        (speaker: "Jinx", text: "Your people are like ants. Very fast ants who smell bad.", voice_style: Normal),
+        (speaker: "Jinx", text: "Your people are like ants. Very fast ants who smell bad.", voice_style: Normal, mood: Glad),
         (speaker: "King Ringtail", text: "We prefer 'resourceful.'", voice_style: Normal),
         // 12: the shop
-        (speaker: "Zip", text: "Hand me that capacitor! No, the one that's sparking! Thank you!", voice_style: Normal),
+        (speaker: "Zip", text: "Hand me that capacitor! No, the one that's sparking! Thank you!", voice_style: Normal, mood: Glad),
         // 13: raid 2
-        (speaker: "Jinx", text: "Rookclaws from the east. I owe one of them money.", voice_style: Normal),
+        (speaker: "Jinx", text: "Rookclaws from the east. I owe one of them money.", voice_style: Normal, mood: Uneasy),
         (speaker: "King Ringtail", text: "South Pit: nothing. Yet.", voice_style: Normal),
-        (speaker: "Zip", text: "Nothing touches the prototype! Except me! I touch it a lot!", voice_style: Normal),
-        (speaker: "Zip", text: "Good news! I understand about 70% of this technology!", voice_style: Normal),
-        (speaker: "Zip", text: "The other 30% is the part that prevents it from exploding!", voice_style: Normal),
+        (speaker: "Zip", text: "Nothing touches the prototype! Except me! I touch it a lot!", voice_style: Normal, mood: Glad),
+        (speaker: "Zip", text: "Good news! I understand about 70% of this technology!", voice_style: Normal, mood: Glad),
+        (speaker: "Zip", text: "The other 30% is the part that prevents it from exploding!", voice_style: Normal, mood: Glad),
         // 18: before dark
         (speaker: "Llhama", text: "They're ALL coming! I may have said it gets dark soon!", voice_style: AiVoice),
-        (speaker: "Zip", text: "South Pit: something! SOMETHING!", voice_style: Shout),
-        (speaker: "Zip", text: "My pit! The pit is still there, but nothing in it is!", voice_style: Shout),
+        (speaker: "Zip", text: "South Pit: something! SOMETHING!", voice_style: Shout, mood: Uneasy),
+        (speaker: "Zip", text: "My pit! The pit is still there, but nothing in it is!", voice_style: Shout, mood: Angry),
         // 21: the card at the end: the frog
         (speaker: "The Ponderer", text: "The otter will stand in a junkyard when the mountain comes to crush what was built from garbage. Four armies will clash where scrap becomes fortress. The raccoon will hold a bridge alone. This will happen on a Sunday.", voice_style: Normal),
         (speaker: "Kelpie", text: "It is Sunday. It's nearly over.", voice_style: Normal),
         (speaker: "Grok", text: "The Ponderer has never been wrong about the event. Only the day.", voice_style: AiVoice),
         (speaker: "Kelpie", text: "Then we need to build faster.", voice_style: Normal),
         // 25: for who tries again
-        (speaker: "Jinx", text: "I found some of your people hiding in a van. You're welcome.", voice_style: Normal),
+        (speaker: "Jinx", text: "I found some of your people hiding in a van. You're welcome.", voice_style: Normal, mood: Glad),
     ],
     briefing_text: "King Ringtail has three scrapyards: North Heap, East Graveyard, South Pit. Everybody wants them. Zip needs time down in the pit. Turn the wrecks into towers before the raids come. Who falls there is scrap, too.",
     briefing_talk: [0, 1, 2, 3, 4, 5],

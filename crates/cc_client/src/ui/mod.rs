@@ -31,6 +31,10 @@ pub mod agent_chat;
 #[cfg(any(feature = "native", feature = "wasm-agent"))]
 pub mod construct_mode;
 #[cfg(any(feature = "native", feature = "wasm-agent"))]
+pub mod lieutenants;
+#[cfg(any(feature = "native", feature = "wasm-agent"))]
+pub mod plan_line;
+#[cfg(any(feature = "native", feature = "wasm-agent"))]
 pub mod prompt_overlay;
 pub mod voice_hud;
 
@@ -58,7 +62,7 @@ impl Plugin for UiPlugin {
             .init_resource::<under_attack::Losses>()
             .init_resource::<crate::yard_view::LookAt>()
             .init_resource::<dialogue::DialogueState>()
-            .init_resource::<dialogue::PortraitHandles>()
+            .init_resource::<portraits::PortraitHandles>()
             .init_resource::<goals::GoalLine>()
             .init_resource::<stage::InScene>()
             .init_resource::<stage::Stage>()
@@ -132,6 +136,7 @@ impl Plugin for UiPlugin {
                     .after(dialogue::update_dialogue),
                 questions::show_questions,
                 air_line::draw_air_line,
+                portraits::fetch_cast,
                 (stage::draw_bars, everybody::show_everybody, everybody::place_corner).chain(),
                 voices::babble,
                 goals::update_goals,
@@ -171,7 +176,11 @@ impl Plugin for UiPlugin {
                     crate::lever_view::draw_stations,
                 ),
                 (crate::mission_view::place_scenery, crate::mission_view::hold_the_rod).chain(),
-                (crate::mission_view::ring_there, crate::mission_view::look_there, crate::mission_view::come_along)
+                (
+                    crate::mission_view::ring_there,
+                    crate::mission_view::look_there,
+                    crate::mission_view::come_along.run_if(not(crate::watch::follows)),
+                )
                     .chain()
                     .after(crate::renderer::camera::camera_system),
             ),
@@ -195,7 +204,25 @@ impl Plugin for UiPlugin {
                         agent_chat::spawn_agent_chat,
                         construct_mode::spawn_construct_mode,
                         prompt_overlay::spawn_prompt_overlay,
+                        (plan_line::spawn_plan_line, lieutenants::spawn_panel),
                     ),
+                )
+                .init_resource::<cc_agent::commander::session::CommanderLink>()
+                .init_resource::<lieutenants::Works>()
+                .init_resource::<lieutenants::Folded>()
+                .init_resource::<lieutenants::own::OwnLieutenants>()
+                .add_systems(Update, plan_line::draw_plan_line.after(goals::place_goal))
+                .add_systems(
+                    Update,
+                    (
+                        lieutenants::press_panel,
+                        #[cfg(target_arch = "wasm32")]
+                        lieutenants::keep_texts,
+                        lieutenants::watch_them_work.after(crate::orders_given::look_at_orders),
+                        lieutenants::lay_out_panel.after(goals::place_goal),
+                        lieutenants::draw_rows,
+                    )
+                        .chain(),
                 )
                 .add_systems(
                     Update,
@@ -232,7 +259,7 @@ pub fn add_hud_input_systems(app: &mut App) {
             .in_set(pause_menu::GameHotkeys),
     );
     // Not a hotkey: it also takes its notice away when the battle is over.
-    app.add_systems(Update, under_attack::tell_of_attacks.run_if(any_with_component::<under_attack::Notice>));
+    app.add_systems(Update, under_attack::tell_of_attacks.run_if(any_with_component::<under_attack::Notice>).run_if(crate::watch::nobody_watches));
 }
 
 /// Load every campaign mission (demos excluded) for the world map, through the

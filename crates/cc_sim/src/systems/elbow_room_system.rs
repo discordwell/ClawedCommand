@@ -5,7 +5,7 @@
 use bevy::prelude::*;
 
 use cc_core::components::{
-    AttackStats, AttackTarget, Backdrop, BuildOrder, Building, ChasingTarget, Dead, Downed, Gathering, HoldPosition,
+    AttackStats, AttackTarget, Backdrop, Born, BuildOrder, Building, ChasingTarget, Dead, Downed, Gathering, HoldPosition,
     MoveTarget,
     Owner, Position, StatModifiers, Swims, UnderWater, UnitKind, UnitType, Velocity,
 };
@@ -58,6 +58,7 @@ fn is_mouse(kind: UnitKind) -> bool {
 
 struct Body {
     entity: Entity,
+    born: Born,
     side: u8,
     mouse: bool,
     flies: bool,
@@ -92,7 +93,7 @@ pub fn elbow_room_system(
             Option<&AttackTarget>,
             (Option<&MoveTarget>, Option<&Velocity>, Has<ChasingTarget>),
             (Option<&StatModifiers>, Option<&AttackStats>),
-            (Has<Swims>, Has<Flies>),
+            (Has<Swims>, Has<Flies>, &Born),
         ),
         (
             Without<Dead>,
@@ -114,8 +115,9 @@ pub fn elbow_room_system(
     };
     let mut bodies: Vec<Body> = units
         .iter()
-        .map(|(entity, at, (owner, kind), still, target, (walks, pace, chases), (mods, stats), (swims, flies))| Body {
+        .map(|(entity, at, (owner, kind), still, target, (walks, pace, chases), (mods, stats), (swims, flies, born))| Body {
             entity,
+            born: *born,
             side: owner.player_id,
             mouse: is_mouse(kind.kind),
             flies,
@@ -133,7 +135,7 @@ pub fn elbow_room_system(
         .collect();
     let (behind, around) = (Fixed::from_num(BEHIND_A_FRIEND), Fixed::from_num(AROUND));
     // From west to east, so that each looks only at its neighbours.
-    bodies.sort_by_key(|b| (b.at.x, b.at.y, b.entity));
+    bodies.sort_by_key(|b| (b.at.x, b.at.y, b.born));
     for i in 0..bodies.len() {
         for j in i + 1..bodies.len() {
             let (dx, dy) = (bodies[j].at.x - bodies[i].at.x, bodies[j].at.y - bodies[i].at.y);

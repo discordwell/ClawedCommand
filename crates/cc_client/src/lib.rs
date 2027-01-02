@@ -11,7 +11,7 @@ pub mod automation;
 pub mod background;
 #[cfg(target_arch = "wasm32")]
 pub mod browser_ear;
-#[cfg(feature = "native")]
+#[cfg(any(feature = "native", feature = "wasm-agent"))]
 pub mod commander;
 pub mod content;
 pub mod cutscene;
@@ -27,8 +27,11 @@ pub mod help_view;
 pub mod stage_view;
 pub mod mission_view;
 pub mod moments;
+pub mod orders_given;
 pub mod probe;
 pub mod renderer;
+#[cfg(any(feature = "native", feature = "wasm-agent"))]
+pub mod said_to_claude;
 pub mod setup;
 pub mod showcase;
 pub mod skirmish;
@@ -39,6 +42,7 @@ pub mod voice_scenes;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
 pub mod lever_view;
+pub mod watch;
 pub mod water_view;
 pub mod who;
 pub mod yard_view;

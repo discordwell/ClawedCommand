@@ -2,7 +2,7 @@ use bevy::prelude::*;
 use std::collections::VecDeque;
 
 use cc_core::components::{
-    Building, BuildingKind, Dead, GatherState, Gathering, MoveTarget, Owner, Path, Position,
+    Born, Building, BuildingKind, Dead, GatherState, Gathering, MoveTarget, Owner, Path, Position,
     ResourceDeposit, StatModifiers,
 };
 use cc_core::coords::WorldPos;
@@ -33,18 +33,19 @@ pub fn gathering_system(
             &mut Gathering,
             Option<&MoveTarget>,
             Option<&StatModifiers>,
+            &Born,
         ),
         Without<Dead>,
     >,
     mut deposits: Query<(Entity, &Position, &mut ResourceDeposit)>,
-    drop_offs: Query<(Entity, &Position, &Owner, &Building)>,
+    drop_offs: Query<(Entity, &Position, &Owner, &Building), Without<Dead>>,
     mut player_resources: ResMut<PlayerResources>,
     carry: Option<Res<Carry>>,
 ) {
     let carry = carry.map_or(CARRY_AMOUNT, |c| c.0);
     let dropoff_proximity_sq = Fixed::from_num(DROPOFF_PROXIMITY_SQ);
 
-    for (entity, pos, owner, mut gathering, move_target, stat_mods) in gatherers.iter_mut() {
+    for (entity, pos, owner, mut gathering, move_target, stat_mods, _) in gatherers.iter_mut().sort::<&Born>() {
         // --- Staleness detection (Bug 1 fix) ---
         // For movement states (MovingToDeposit, ReturningToBase) with an active
         // MoveTarget, check whether the worker has made positional progress.
@@ -258,10 +259,9 @@ fn is_dropoff_building(kind: BuildingKind) -> bool {
 fn find_nearest_dropoff(
     from: WorldPos,
     player_id: u8,
-    drop_offs: &Query<(Entity, &Position, &Owner, &Building)>,
+    drop_offs: &Query<(Entity, &Position, &Owner, &Building), Without<Dead>>,
 ) -> Option<WorldPos> {
-    let mut best_dist = Fixed::MAX;
-    let mut best_pos = None;
+    let mut best: Option<(Fixed, WorldPos)> = None;
 
     for (_, bpos, bowner, building) in drop_offs.iter() {
         if bowner.player_id != player_id {
@@ -272,13 +272,13 @@ fn find_nearest_dropoff(
         }
 
         let dist = from.distance_squared(bpos.world);
-        if dist < best_dist {
-            best_dist = dist;
-            best_pos = Some(bpos.world);
+        let nearer = |(far, at): (Fixed, WorldPos)| (dist, bpos.world.x, bpos.world.y) < (far, at.x, at.y);
+        if best.is_none_or(nearer) {
+            best = Some((dist, bpos.world));
         }
     }
 
-    best_pos
+    best.map(|(_, at)| at)
 }
 
 /// Check if the worker is within `max_dist_sq` of any friendly drop-off building.
@@ -286,7 +286,7 @@ fn is_near_dropoff(
     from: WorldPos,
     player_id: u8,
     max_dist_sq: Fixed,
-    drop_offs: &Query<(Entity, &Position, &Owner, &Building)>,
+    drop_offs: &Query<(Entity, &Position, &Owner, &Building), Without<Dead>>,
 ) -> bool {
     for (_, bpos, bowner, building) in drop_offs.iter() {
         if bowner.player_id != player_id {

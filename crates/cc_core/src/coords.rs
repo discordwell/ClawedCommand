@@ -22,7 +22,7 @@ impl GridPos {
 }
 
 /// Sub-tile world position used in the deterministic simulation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldPos {
     pub x: Fixed,
     pub y: Fixed,

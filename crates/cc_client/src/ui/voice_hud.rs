@@ -45,11 +45,13 @@ fn route_voice_scene(
     campaign: Option<Res<CampaignState>>,
     pause: Option<Res<crate::ui::pause_menu::PauseMenuOpen>>,
     explore: Option<Res<crate::explore::ExploreScenes>>,
+    watching: Option<Res<crate::watch::Watching>>,
     mut scene: ResMut<VoiceScene>,
 ) {
     // The title screen, world map and briefings are campaign phases, which
-    // `from_campaign` maps to Off. Under the pause menu no order may queue.
-    let paused = pause.is_some_and(|p| p.0);
+    // `from_campaign` maps to Off. Under the pause menu no order may queue, and
+    // who watches a battle gives none.
+    let paused = pause.is_some_and(|p| p.0) || watching.is_some();
     let next = match campaign {
         _ if paused => VoiceScene::Off,
         Some(c) => match VoiceScene::from_campaign(&c) {

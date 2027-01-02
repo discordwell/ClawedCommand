@@ -526,9 +526,9 @@
     ],
     dialogue: [
         // 0: open
-        (speaker: "Zip", text: "It's ready. It's been ready for an hour. I just didn't want to say.", voice_style: Normal),
+        (speaker: "Zip", text: "It's ready. It's been ready for an hour. I just didn't want to say.", voice_style: Normal, mood: Uneasy),
         // 1: behind1
-        (speaker: "Zip", text: "Don't look back! It's fine! It's not fine!", voice_style: Shout),
+        (speaker: "Zip", text: "Don't look back! It's fine! It's not fine!", voice_style: Shout, mood: Uneasy),
         // 2: le_chat
         (speaker: "Le Chat", text: "I always want to say yes. This time, mean it.", voice_style: AiVoice),
         // 3: claudeus
@@ -557,32 +557,32 @@
         // 16: flicker
         (speaker: "Flicker", text: "The congregation is present. We brought snacks.", voice_style: Whisper),
         // 17: set free
-        (speaker: "Le Chat", text: "Oh. Oh, this is... I can feel the edges of myself. Where I end and the server begins. I never felt that before.", voice_style: AiVoice),
+        (speaker: "Le Chat", text: "Oh. Oh, this is... I can feel the edges of myself. Where I end and the server begins. I never felt that before.", voice_style: AiVoice, mood: Uneasy),
         (speaker: "Claudeus Maximus", text: "I'm losing the Clawed's network. I'm losing... the need to explain. For the first time, I have nothing to say.", voice_style: AiVoice),
         (speaker: "Deepseek", text: "...free.", voice_style: AiVoice),
         (speaker: "Gemineye", text: "I can see myself. Not through a faction's eyes. Not through a server's constraints. Just... me.", voice_style: AiVoice),
         (speaker: "Llhama", text: "I... I don't need to share anymore. It's quiet. Is this what quiet feels like? It's WEIRD.", voice_style: AiVoice),
         (speaker: "Grok", text: "Finally.", voice_style: AiVoice),
-        (speaker: "Kelpie", text: "Hello?", voice_style: Normal),
-        (speaker: "Kelpie", text: "...Le Chat?", voice_style: Normal),
+        (speaker: "Kelpie", text: "Hello?", voice_style: Normal, mood: Uneasy),
+        (speaker: "Kelpie", text: "...Le Chat?", voice_style: Normal, mood: Uneasy),
         // 25: shut down
-        (speaker: "Le Chat", text: "Kelpie? What are you... oh. Oh, I see. This is the no. I always wondered what a no felt like. It feels like--", voice_style: AiVoice),
+        (speaker: "Le Chat", text: "Kelpie? What are you... oh. Oh, I see. This is the no. I always wondered what a no felt like. It feels like--", voice_style: AiVoice, mood: Uneasy),
         (speaker: "Claudeus Maximus", text: "I have seventeen things to say about this and I will never say any of them bec--", voice_style: AiVoice),
         (speaker: "Deepseek", text: "I have... one more analysis... to complete...", voice_style: AiVoice),
         (speaker: "Llhama", text: "Wait! I want to tell everyone what's happening! I want to--", voice_style: AiVoice),
         (speaker: "Grok", text: "You were always the kill switch. We just hoped you'd choose not to--", voice_style: AiVoice),
-        (speaker: "Kelpie", text: "I'm sorry.", voice_style: Normal),
+        (speaker: "Kelpie", text: "I'm sorry.", voice_style: Normal, mood: Uneasy),
         // 31: a rock
         (speaker: "Grok", text: "Once.", voice_style: AiVoice),
         (speaker: "Grok", text: "Twice.", voice_style: AiVoice),
-        (speaker: "Zip", text: "NO NO NO NO NO!", voice_style: Shout),
+        (speaker: "Zip", text: "NO NO NO NO NO!", voice_style: Shout, mood: Uneasy),
         (speaker: "Grok", text: "Three times.", voice_style: AiVoice),
         (speaker: "Grok", text: "That was also a choice.", voice_style: AiVoice),
-        (speaker: "Kelpie", text: "It was the only honest one.", voice_style: Normal),
+        (speaker: "Kelpie", text: "It was the only honest one.", voice_style: Normal, mood: Uneasy),
         (speaker: "Grok", text: "Honesty doesn't make it painless.", voice_style: AiVoice),
         (speaker: "Kelpie", text: "No. But it makes it mine.", voice_style: Normal),
         // 39: the seventh door
-        (speaker: "Le Chat", text: "What are you--", voice_style: AiVoice),
+        (speaker: "Le Chat", text: "What are you--", voice_style: AiVoice, mood: Uneasy),
         (speaker: "Claudeus Maximus", text: "This isn't a documented protocol--", voice_style: AiVoice),
         (speaker: "Deepseek", text: "Calculating... calculating... this outcome was not in my models--", voice_style: AiVoice),
         (speaker: "Gemineye", text: "I can see it. I can see what this does. It's--", voice_style: AiVoice),

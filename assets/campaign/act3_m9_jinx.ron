@@ -371,42 +371,42 @@
     ],
     dialogue: [
         // 0: company, on the briefing
-        (speaker: "Jinx", text: "Oh! Company! I LOVE company. Is this about the shiny thing? I'm keeping the shiny thing.", voice_style: Normal),
+        (speaker: "Jinx", text: "Oh! Company! I LOVE company. Is this about the shiny thing? I'm keeping the shiny thing.", voice_style: Normal, mood: Glad),
         (speaker: "Kelpie", text: "Jinx, that chip is important--", voice_style: Normal),
-        (speaker: "Jinx", text: "Everything's important to someone! That's what makes stealing fun.", voice_style: Normal),
+        (speaker: "Jinx", text: "Everything's important to someone! That's what makes stealing fun.", voice_style: Normal, mood: Glad),
         // 3: up the cliff
         (speaker: "Gemineye", text: "Jinx is heading north. Mercury is in retrograde.", voice_style: AiVoice),
         (speaker: "Kelpie", text: "Something useful, please.", voice_style: Normal),
         // 5: glitter
-        (speaker: "Jinx", text: "HAHAHA! You should see your FACES! I can't. It's dark.", voice_style: Shout),
+        (speaker: "Jinx", text: "HAHAHA! You should see your FACES! I can't. It's dark.", voice_style: Shout, mood: Glad),
         // 10
         // 6: the collectors
-        (speaker: "Jinx", text: "Hey. HEY. Your magpies are stealing my glitter!", voice_style: Normal),
+        (speaker: "Jinx", text: "Hey. HEY. Your magpies are stealing my glitter!", voice_style: Normal, mood: Uneasy),
         (speaker: "Kelpie", text: "How does it feel?", voice_style: Normal),
         // 8: the rule
         (speaker: "Gemineye", text: "Jinx never lands where somebody sits. I have logged this.", voice_style: AiVoice),
         // 9: both taken
-        (speaker: "Jinx", text: "Ooh! Somebody can count to two! And to three?", voice_style: Normal),
+        (speaker: "Jinx", text: "Ooh! Somebody can count to two! And to three?", voice_style: Normal, mood: Glad),
         // 10: bored
-        (speaker: "Jinx", text: "You always come all at once! I'm moving on. Keep up!", voice_style: Normal),
+        (speaker: "Jinx", text: "You always come all at once! I'm moving on. Keep up!", voice_style: Normal, mood: Glad),
         // 11: Sigma-7
         (speaker: "Gemineye", text: "Evasion pattern Sigma-7. That is Greek for random.", voice_style: AiVoice),
-        (speaker: "Jinx", text: "I am NOT random! I'm CREATIVELY spontaneous!", voice_style: Shout),
+        (speaker: "Jinx", text: "I am NOT random! I'm CREATIVELY spontaneous!", voice_style: Shout, mood: Glad),
         // 13: nowhere left
-        (speaker: "Jinx", text: "EVERY rock? Oh, this is the best night of my life!", voice_style: Normal),
+        (speaker: "Jinx", text: "EVERY rock? Oh, this is the best night of my life!", voice_style: Normal, mood: Glad),
         // 14: at the edge, on the card at the end
-        (speaker: "Kelpie", text: "Jinx. Give me the chip. It's not yours.", voice_style: Normal),
+        (speaker: "Kelpie", text: "Jinx. Give me the chip. It's not yours.", voice_style: Normal, mood: Angry),
         (speaker: "Jinx", text: "It's not yours either. Before the courier it was in a scrapyard. Before that it was in a river. Ownership is a narrative, not a fact.", voice_style: Normal),
         (speaker: "Kelpie", text: "It's important. To me.", voice_style: Normal),
-        (speaker: "Jinx", text: "...I only steal things to see who comes after them. You came. Through the dark, past my best glitter. I like chasers. I'm coming with you.", voice_style: Normal),
+        (speaker: "Jinx", text: "...I only steal things to see who comes after them. You came. Through the dark, past my best glitter. I like chasers. I'm coming with you.", voice_style: Normal, mood: Glad),
         (speaker: "Kelpie", text: "I didn't invite you.", voice_style: Normal),
-        (speaker: "Jinx", text: "Nobody invites a natural disaster. We just arrive.", voice_style: Normal),
+        (speaker: "Jinx", text: "Nobody invites a natural disaster. We just arrive.", voice_style: Normal, mood: Glad),
         // 20: out over the water
-        (speaker: "Jinx", text: "Three! Good! Now try it without the otter!", voice_style: Normal),
+        (speaker: "Jinx", text: "Three! Good! Now try it without the otter!", voice_style: Normal, mood: Glad),
         // 21: out of breath
-        (speaker: "Jinx", text: "Wait. Wait. My wings. How are you not TIRED?", voice_style: Normal),
+        (speaker: "Jinx", text: "Wait. Wait. My wings. How are you not TIRED?", voice_style: Normal, mood: Uneasy),
         // 22: the bonus hangs by a thread
-        (speaker: "Jinx", text: "Three times in my glitter! Once more and I'm telling EVERYBODY!", voice_style: Normal),
+        (speaker: "Jinx", text: "Three times in my glitter! Once more and I'm telling EVERYBODY!", voice_style: Normal, mood: Glad),
         // 23: on the last cliff
         (speaker: "Jinx", text: "Are you coming? I'm not waiting. I'm standing here.", voice_style: Normal),
     ],

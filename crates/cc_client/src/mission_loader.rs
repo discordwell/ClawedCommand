@@ -9,7 +9,7 @@
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 
-use cc_core::components::{Backdrop, Owner, Position, Selected, UnitType};
+use cc_core::components::{Backdrop, Births, Owner, Position, Selected, UnitType};
 use cc_core::coords::{GridPos, WorldPos, world_to_screen};
 use cc_core::map::GameMap;
 use cc_core::map_format::MapDefinition;
@@ -18,6 +18,7 @@ use cc_core::mission::{MissionCategory, MissionDefinition, MissionMap};
 use cc_sim::ai::MultiAiState;
 use cc_sim::ai::fsm::AiState;
 use cc_sim::ai::parties::Parties;
+use cc_sim::campaign::front::Marches;
 use cc_sim::campaign::mutator_state::{ControlRestrictions, FogState, MutatorState};
 use cc_sim::campaign::mutator_systems::mutator_init;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
@@ -118,11 +119,8 @@ impl Plugin for MissionLoaderPlugin {
 /// Read, parse and validate `assets/campaign/<id>.ron`.
 pub fn load_mission_definition(id: &str) -> Result<MissionDefinition, String> {
     let text = content::read(&format!("campaign/{id}.ron"))?;
-    let mut mission: MissionDefinition =
+    let mission: MissionDefinition =
         ron::from_str(&text).map_err(|e| format!("failed to parse {id}.ron: {e}"))?;
-    for line in mission.dialogue.iter_mut().filter(|l| l.portrait.is_empty()) {
-        line.portrait = crate::ui::portraits::key_of_speaker(&line.speaker).unwrap_or_default();
-    }
     if mission.id != id {
         return Err(format!("{id}.ron declares id '{}'", mission.id));
     }
@@ -231,6 +229,7 @@ pub fn start_mission(world: &mut World, mission: MissionDefinition, entry: Missi
     let (map, generated) = build_mission_map(&mission.map);
     world.resource_mut::<MapResource>().map = map;
     reset_session_resources(world, mission.skirmish_ai_player);
+    change_the_lieutenants(world);
     world.insert_resource(mission_player_resources(&mission));
 
     let camera_focus = camera_focus_for(&mission, world.resource::<CampaignState>());
@@ -318,6 +317,7 @@ pub fn start_skirmish(world: &mut World) {
     });
     world.resource_mut::<MapResource>().map = def.to_game_map();
     reset_session_resources(world, Some(1));
+    change_the_lieutenants(world);
     world.insert_resource(PlayerResources::default());
     world.insert_resource(ControlRestrictions::default());
     world.insert_resource(MutatorState::default());
@@ -486,6 +486,8 @@ fn reset_session_resources(world: &mut World, ai_player: Option<u8>) {
     world.insert_resource(CombatStats::default());
     world.insert_resource(WaveTracker::default());
     world.insert_resource(MissionStarted::default());
+    world.insert_resource(Births::default());
+    world.insert_resource(Marches::default());
     // What only a skirmish has; `give_head_start` brings it back.
     world.remove_resource::<Parcels>();
     world.remove_resource::<Parties>();
@@ -506,6 +508,17 @@ fn reset_session_resources(world: &mut World, ai_player: Option<u8>) {
     reset_if_present::<InputMode>(world);
     reset_if_present::<crate::ui::pause_menu::PauseMenuOpen>(world);
 }
+
+/// Nobody of the last battle commands in this one, but what the player has
+/// written comes along.
+#[cfg(any(feature = "native", feature = "wasm-agent"))]
+fn change_the_lieutenants(world: &mut World) {
+    cc_agent::commander::session::begin_battle(world);
+    crate::ui::lieutenants::own::come_along(world);
+}
+
+#[cfg(not(any(feature = "native", feature = "wasm-agent")))]
+fn change_the_lieutenants(_world: &mut World) {}
 
 /// Whoever tries a mission `again` has heard what was said in it.
 fn begin_to_talk(world: &mut World, again: bool) {
@@ -811,6 +824,7 @@ mod tests {
             ))
             .id();
         app.world_mut().init_resource::<crate::skirmish::SkirmishMenuOpen>();
+        app.world_mut().init_resource::<crate::watch::Watch>();
         app.world_mut().run_system_once(update_campaign_menu).unwrap();
         app.world_mut().despawn(button);
     }

@@ -5,11 +5,10 @@
 use bevy::prelude::*;
 use serde_json::{Value, json};
 
-use cc_core::commands::CommandSource;
-use cc_sim::resources::{CommandQueue, MapResource};
+use cc_sim::resources::MapResource;
 
+use super::call::Call;
 use super::frontier::{self, EventCursor};
-use super::host::{GameHost, with_world};
 use super::session::{CommanderSession, ensure_resources};
 use super::{ToolOutput, ToolSpec};
 use crate::mcp_tools;
@@ -117,66 +116,46 @@ fn check_args(spec: &ToolSpec, args: &Value) -> Result<(), String> {
     ))
 }
 
-pub fn call(host: &dyn GameHost, cursor: &EventCursor, name: &str, args: &Value) -> ToolOutput {
+pub fn call(world: &mut World, now: f64, cursor: &EventCursor, name: &str, args: &Value) -> Call {
+    ensure_resources(world);
     match name {
         "get_situation" => {
-            return match with_world(host, |w| {
-                ensure_resources(w);
-                let player = w.resource::<CommanderSession>().player_id;
-                situation(&visible_snapshot(w, player))
-            }) {
-                Ok(text) => ToolOutput::text(text),
-                Err(e) => ToolOutput::error(e),
-            };
+            let player = world.resource::<CommanderSession>().player_id;
+            return Call::Done(ToolOutput::text(situation(&visible_snapshot(world, player))));
         }
         "wait" => {
             let ticks = args.get("ticks").and_then(Value::as_u64).unwrap_or(30).clamp(1, 300);
             // A steady cadence suits a small model: run the whole wait unless
             // the mission ends (or a hero who must survive is hit).
-            let advanced = frontier::call(
-                host,
-                cursor,
-                false,
-                "time",
-                &json!({"action": "advance", "ticks": ticks, "until": ["mission_over"]}),
-            );
-            if advanced.is_error {
-                return advanced;
-            }
-            let events = frontier::call(host, cursor, false, "events", &json!({"max": 10}));
-            return match events.first_json() {
-                Some(v) => {
-                    let lines: Vec<String> = v["events"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .map(|e| e["kind"].as_str().unwrap_or("?").replace('_', " "))
-                        .collect();
-                    if lines.is_empty() {
-                        ToolOutput::text("Time passed. Nothing new happened.")
-                    } else {
-                        ToolOutput::text(format!("Time passed. Happened: {}.", lines.join(", ")))
-                    }
+            let advance = json!({"action": "advance", "ticks": ticks, "until": ["mission_over"]});
+            let (cursor, began) = (cursor.clone(), now);
+            return frontier::call(world, now, &cursor.clone(), false, "time", &advance).then(world, move |world, advanced| {
+                if advanced.is_error {
+                    return advanced;
                 }
-                None => events,
-            };
+                let Call::Done(events) = frontier::call(world, began, &cursor, false, "events", &json!({"max": 10})) else {
+                    return advanced;
+                };
+                let events = events.first_json().unwrap_or_default();
+                let kinds: Vec<String> = events["events"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|e| e["kind"].as_str().unwrap_or("?").replace('_', " "))
+                    .collect();
+                ToolOutput::text(if kinds.is_empty() {
+                    "Time passed. Nothing new happened.".to_string()
+                } else {
+                    format!("Time passed. Happened: {}.", kinds.join(", "))
+                })
+            });
         }
         _ => {}
     }
     let Some(spec) = tools().into_iter().find(|t| t.name == name) else {
-        return ToolOutput::error(format!(
-            "there is no tool '{name}'. Start with get_situation."
-        ));
+        return Call::error(format!("there is no tool '{name}'. Start with get_situation."));
     };
-    if let Err(e) = check_args(&spec, args) {
-        return ToolOutput::error(e);
-    }
-    let name = name.to_string();
-    let args = args.clone();
-    match with_world(host, move |w| run_registry_tool(w, &name, &args)) {
-        Ok(Ok(v)) => ToolOutput::json(v),
-        Ok(Err(e)) | Err(e) => ToolOutput::error(e),
-    }
+    check_args(&spec, args).and_then(|()| run_registry_tool(world, name, args)).into()
 }
 
 fn run_registry_tool(world: &mut World, name: &str, args: &Value) -> Result<Value, String> {
@@ -199,10 +178,7 @@ fn run_registry_tool(world: &mut World, name: &str, args: &Value) -> Result<Valu
         ));
     }
     let n = cmds.len();
-    let mut queue = world.resource_mut::<CommandQueue>();
-    for cmd in cmds {
-        queue.push_sourced(Some(player), CommandSource::AiAgent, cmd);
-    }
+    super::orders::push_orders(world, player, cmds);
     Ok(match result {
         Value::Object(_) if n > 0 => {
             let mut r = result;

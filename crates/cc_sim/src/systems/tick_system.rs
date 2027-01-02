@@ -1,8 +1,8 @@
 use bevy::prelude::*;
 
-use crate::resources::{SimClock, VoiceOverride};
+use crate::resources::{SimClock, Holds};
 
-pub fn tick_system(mut clock: ResMut<SimClock>, mut voice_override: ResMut<VoiceOverride>) {
+pub fn tick_system(mut clock: ResMut<SimClock>, mut holds: ResMut<Holds>) {
     clock.tick += 1;
-    voice_override.tick();
+    holds.tick();
 }

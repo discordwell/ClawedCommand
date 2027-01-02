@@ -2,15 +2,15 @@
 
 use bevy::prelude::*;
 
-use cc_core::mission::{MissionCategory, ObjectiveCondition};
+use cc_core::mission::{MissionCategory, Mood, ObjectiveCondition};
 use cc_core::mutator::MissionMutator;
 use cc_sim::campaign::air::Chatter;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState, MissionResult};
 use cc_sim::campaign::triggers::Facts;
 
 use super::campaign_menu::AvailableMissions;
-use super::cinematic::{act_display_name, faction_accent_color, faction_hero_portrait};
-use super::dialogue::PortraitHandles;
+use super::cinematic::{act_display_name, faction_accent_color, face_of_act};
+use super::portraits::PortraitHandles;
 use super::{kit, portraits};
 use super::talk_log::{LogButton, LogPage};
 use crate::moments;
@@ -304,12 +304,7 @@ pub fn update_debrief(
         node.display = if named.is_some() { Display::Flex } else { Display::None };
     }
     if let (Ok((mut image, _)), Some(next)) = (portrait.single_mut(), next) {
-        let key = faction_hero_portrait(next.act);
-        image.image = faces
-            .handles
-            .entry(key.to_string())
-            .or_insert_with(|| asset_server.load(format!("portraits/{key}.png")))
-            .clone();
+        image.image = portraits::face(face_of_act(next.act), Mood::Calm, &mut faces, &asset_server);
     }
     for (button, mut node) in buttons.iter_mut() {
         let there = match button.action {

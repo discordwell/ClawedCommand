@@ -2,7 +2,7 @@ use bevy::prelude::*;
 use std::collections::VecDeque;
 
 use crate::pathfinding;
-use crate::resources::{CommandQueue, ControlGroups, MapResource, PlayerResources, VoiceOverride};
+use crate::resources::{CommandQueue, ControlGroups, Hand, Holds, MapResource, PlayerResources};
 use cc_core::abilities::{AbilityActivation, AbilityId, Aim, ability_def, aim_of, sits_down};
 use cc_core::building_stats::building_stats;
 use cc_core::commands::{AbilityTarget, CommandSource, EntityId, GameCommand};
@@ -78,7 +78,7 @@ pub fn process_commands(
         Option<&Owner>,
         Option<&mut MoveTarget>,
         Option<&mut Path>,
-    )>,
+    ), Without<Dead>>,
     mut control_groups: ResMut<ControlGroups>,
     mut player_resources: ResMut<PlayerResources>,
     buildings: Query<(
@@ -87,7 +87,7 @@ pub fn process_commands(
         &Owner,
         Option<&Producer>,
         Option<&UnderConstruction>,
-    )>,
+    ), Without<Dead>>,
     mut prod_queues: Query<&mut ProductionQueue>,
     (deposits, kinds, foes, marches): (
         Query<&Position, With<ResourceDeposit>>,
@@ -98,16 +98,17 @@ pub fn process_commands(
         >,
         Query<&AttackMoveTarget>,
     ),
-    mut ability_query: Query<(&mut AbilitySlots, Option<&StatModifiers>)>,
-    mut research_queues: Query<(&Owner, &mut ResearchQueue), With<Researcher>>,
+    mut ability_query: Query<(&mut AbilitySlots, Option<&StatModifiers>), Without<Dead>>,
+    mut research_queues: Query<(&Owner, &mut ResearchQueue), (With<Researcher>, Without<Dead>)>,
     build_orders: Query<(&BuildOrder, &Owner)>,
     restrictions: Option<Res<crate::campaign::mutator_state::ControlRestrictions>>,
-    unit_owners: Query<&Owner, Without<Building>>,
-    mut voice_override: ResMut<VoiceOverride>,
+    unit_owners: Query<&Owner, (Without<Building>, Without<Dead>)>,
+    mut holds: ResMut<Holds>,
 ) {
     let pending = cmd_queue.drain_interleaved(sim_clock.tick);
 
     for queued in pending {
+        let hand = Hand::of(&queued);
         let issuer_player_id = queued.player_id;
         let source = queued.source;
         let cmd = queued.command;
@@ -119,25 +120,13 @@ pub fn process_commands(
             }
         }
 
-        // Voice override: strip overridden entity IDs from Script/AiAgent
-        // movement commands.  If all IDs are stripped the command is skipped.
-        // VoiceCommand source is allowed through (resets the timer in intent.rs).
-        let cmd = if matches!(source, CommandSource::Script | CommandSource::AiAgent) {
-            match voice_override.filter_command(cmd) {
-                Some(c) => c,
+        // Who touched a unit last has it for a while.
+        let cmd = match hand {
+            Some(hand) => match holds.let_through(hand, cmd) {
+                Some(cmd) => cmd,
                 None => continue,
-            }
-        } else {
-            // Player input clears voice override for affected units so manual
-            // commands take immediate effect.
-            if source == CommandSource::PlayerInput
-                && let Some(ids) = cmd.unit_ids()
-            {
-                for id in ids {
-                    voice_override.overrides.remove(id);
-                }
-            }
-            cmd
+            },
+            None => cmd,
         };
         // Who sits gets up when a person says march. A script says so itself.
         if let (CommandSource::PlayerInput | CommandSource::VoiceCommand, GameCommand::Move { unit_ids, .. } | GameCommand::AttackMove { unit_ids, .. }) =

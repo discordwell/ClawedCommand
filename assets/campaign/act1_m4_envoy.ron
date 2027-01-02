@@ -419,15 +419,15 @@
         (speaker: "Kelpie", text: "Sounds boring.", voice_style: Normal),
         (speaker: "Patches", text: "Sounds safe.", voice_style: Normal),
         // 3: the town
-        (speaker: "Kelpie", text: "COVER! Both sides! NOW!", voice_style: Normal),
+        (speaker: "Kelpie", text: "COVER! Both sides! NOW!", voice_style: Normal, mood: Angry),
         // 4: the hills
         (speaker: "Le Chat", text: "I know those two! They went out for a nap in April!", voice_style: AiVoice),
         (speaker: "Le Chat", text: "I would like to file a complaint about the woods.", voice_style: AiVoice),
         // 6: the pass
         (speaker: "Claudeus Maximus", text: "--revision accepted: the envoy takes the northern ridge--", voice_style: AiVoice),
-        (speaker: "Le Chat", text: "Yes! With pleasure! And Kelpie? Thank you.", voice_style: AiVoice),
-        (speaker: "Le Chat", text: "Behind you too! Forward is good! Forward is my recommendation!", voice_style: AiVoice),
-        (speaker: "Le Chat", text: "Felix's outpost heard you! Or they heard ME. I was loud.", voice_style: AiVoice),
+        (speaker: "Le Chat", text: "Yes! With pleasure! And Kelpie? Thank you.", voice_style: AiVoice, mood: Glad),
+        (speaker: "Le Chat", text: "Behind you too! Forward is good! Forward is my recommendation!", voice_style: AiVoice, mood: Uneasy),
+        (speaker: "Le Chat", text: "Felix's outpost heard you! Or they heard ME. I was loud.", voice_style: AiVoice, mood: Uneasy),
         // 10: at the pillar
         (speaker: "Deepseek", text: "You are at the border of the Seekers of the Deep. The envoy is expected. The Clawed are not. You have twelve seconds to make this choice.", voice_style: Whisper),
         // 11: the two at the pillar
@@ -436,7 +436,7 @@
         (speaker: "Ironjaw", text: "You are an otter.", voice_style: Normal),
         (speaker: "Kelpie", text: "Also me.", voice_style: Normal),
         (speaker: "Ironjaw", text: "The Wardenmother expected a cat.", voice_style: Normal),
-        (speaker: "Le Chat", text: "You're doing great! Also, Felix is scared of you. He's right to be.", voice_style: AiVoice),
+        (speaker: "Le Chat", text: "You're doing great! Also, Felix is scared of you. He's right to be.", voice_style: AiVoice, mood: Glad),
     ],
     briefing_text: "The Seekers of the Deep want to talk. Their whole letter: \"Send someone. We'll talk.\" Felix sends you. Bring Kelpie to the stone pillar on their border.",
     briefing_talk: [0, 1, 2],

@@ -481,7 +481,7 @@ mod tests {
             speaker: "Cmdr. Kell Fisher".into(),
             text: "What's on the board?".into(),
             voice_style: Default::default(),
-            portrait: String::new(),
+            ..default()
         }]);
         let (_, did) = say(&mut world, &mut schedule, "Next.");
         assert_eq!(did, Ok("Close".into()));

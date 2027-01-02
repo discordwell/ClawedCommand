@@ -10,17 +10,11 @@
 (
     hero: KellFisher,
     walk_speed: 3.5,
-    portrait: Some("portrait_kell_fisher"),
     clock: Some((start_hour: 2.1666667, start_day: 3, tint: true)),
     hud: Some("SESSION {counter:session}/20  |  Day {day}  |  {time}"),
     hud_lines: [
         (when: All([FlagSet("tv_switch"), FlagSet("tv_on")]), text: "Turn off the TV.", at: Some((x: 9, y: 3))),
     ],
-    speakers: {
-        "Cmdr. Kell Fisher": "portrait_kell_fisher",
-        "Pete": "portrait_pete",
-    },
-    placeholder_portraits: ["portrait_pete"],
     interact_radius: 1,
     seed: 1953,
 
@@ -51,12 +45,12 @@
             Card(text: "", seconds: 4.0, image: "sprites/city/cards/striver_ad.png"),
             Dialogue([
                 (speaker: "TV", text: "STRIVERS: FIRST COHORT. By invitation. Most people won't get in."),
-                (speaker: "Cmdr. Kell Fisher", text: "What the fuck?"), // human-requested text (2026-12-05)
+                (speaker: "Cmdr. Kell Fisher", text: "What the fuck?", mood: Uneasy), // human-requested text (2026-12-05)
             ]),
             Busy(seconds: 2.5, label: "Your spot is being held"),
             Dialogue([
-                (speaker: "Cmdr. Kell Fisher", text: "Who the fuck is this supposed to be for?"), // human-requested text (2026-12-05)
-                (speaker: "Cmdr. Kell Fisher", text: "Is this all the people who didn't get fired from every fucking corporate job and had to go into the military because there's nothing else?"), // human-requested text (2026-12-05)
+                (speaker: "Cmdr. Kell Fisher", text: "Who the fuck is this supposed to be for?", mood: Angry), // human-requested text (2026-12-05)
+                (speaker: "Cmdr. Kell Fisher", text: "Is this all the people who didn't get fired from every fucking corporate job and had to go into the military because there's nothing else?", mood: Angry), // human-requested text (2026-12-05)
             ]),
             // Pete comes in from the corridor, towel around his neck, shaker bottle.
             Show("pete"),
@@ -69,11 +63,11 @@
             // Pete looks at the screen. The man is thrilled to announce again. Three seconds.
             Wait(3.0),
             Dialogue([
-                (speaker: "Pete", text: "Man, I told you we made first contact in 1953, 'cause there's some aliens among us right now."), // human-requested text (2026-12-05)
+                (speaker: "Pete", text: "Man, I told you we made first contact in 1953, 'cause there's some aliens among us right now.", mood: Glad), // human-requested text (2026-12-05)
                 (speaker: "Cmdr. Kell Fisher", text: "That's a guy on a roof."),
-                (speaker: "Pete", text: "That's what they want you to think a guy on a roof looks like. Look at his teeth."),
+                (speaker: "Pete", text: "That's what they want you to think a guy on a roof looks like. Look at his teeth.", mood: Uneasy),
                 (speaker: "TV", text: "Kell. Applications close Friday."),
-                (speaker: "Pete", text: "It knows your name, sir."),
+                (speaker: "Pete", text: "It knows your name, sir.", mood: Uneasy),
                 (speaker: "Cmdr. Kell Fisher", text: "Everything knows my name. I'm in a database."),
             ]),
             // Only now can he turn it off.
@@ -88,14 +82,14 @@
             CameraFocus(Hero),
             Dialogue([
                 (speaker: "Pete", text: "Who's flying it?"),
-                (speaker: "Cmdr. Kell Fisher", text: "Nobody. That's the selling point."),
+                (speaker: "Cmdr. Kell Fisher", text: "Nobody. That's the selling point.", mood: Glad),
                 (speaker: "Pete", text: "Who's on it?"),
                 (speaker: "Cmdr. Kell Fisher", text: "People with references."),
             ]),
             Wait(2.0),
             Dialogue([
-                (speaker: "Pete", text: "I got references."),
-                (speaker: "Cmdr. Kell Fisher", text: "Not those ones."),
+                (speaker: "Pete", text: "I got references.", mood: Glad),
+                (speaker: "Cmdr. Kell Fisher", text: "Not those ones.", mood: Glad),
             ]),
             PlayCutscene("back_to_the_desk"),
         ]),
@@ -127,7 +121,7 @@
 
     npcs: [
         // Pete: Army, attached to the base, did all that PT. No "after" (canon bible).
-        (id: "pete", name: "Pete", sprite: Some("sprites/people/pete.png"), sprite_scale: 0.44, portrait: "portrait_pete", color: Some((0.36, 0.4, 0.3)),
+        (id: "pete", name: "Pete", sprite: Some("sprites/people/pete.png"), sprite_scale: 0.44, color: Some((0.36, 0.4, 0.3)),
          home: (x: 19, y: 7), hidden: true, priority: -1),
     ],
 

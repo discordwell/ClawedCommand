@@ -42,7 +42,7 @@ done
 
 # The program, and what else the page starts with.
 build=$(mktemp -d)
-cp site/play/*.js site/play/*.webp "$build/"
+cp site/play/*.js site/play/*.webp site/play/luau.wasm "$build/"
 wasm-bindgen "$target_dir/wasm32-unknown-unknown/$out/cc_client.wasm" \
   --out-dir "$build" --target web --no-typescript
 if [ "$out" = wasm-release ]; then
@@ -67,7 +67,7 @@ git describe --always --dirty > dist/play/version.txt 2>/dev/null || true
 
 # The art the game loads. Missions and the UI font are inside the program.
 mkdir -p dist/play/assets
-cp -r assets/sprites assets/portraits dist/play/assets/
+cp -r assets/sprites assets/portraits assets/battles dist/play/assets/
 [ -d assets/audio ] && cp -r assets/audio dist/play/assets/
 find dist -name '.gitkeep' -delete
 # 256 colours of its own per picture are plenty for this art; pngquant leaves the few alone where
@@ -80,7 +80,7 @@ fi
 # A server that finds x.br beside x sends it as it is, without packing it anew
 # for every visitor (Caddy: `file_server { precompressed br gzip }`).
 if [ "$out" = wasm-release ]; then
-  find dist -type f \( -name '*.wasm' -o -name '*.js' -o -name '*.html' -o -name '*.css' \) -print0 \
+  find dist -type f \( -name '*.wasm' -o -name '*.js' -o -name '*.html' -o -name '*.css' -o -name '*.json' \) -print0 \
     | xargs -0 -P 4 -n 1 sh -c 'brotli -kf -q 11 "$0"; gzip -kf -9 "$0"'
 fi
 du -sh dist dist/play/build-*/cc_client_bg.wasm* | sed 's/^/  /'

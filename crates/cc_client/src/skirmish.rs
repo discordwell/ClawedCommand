@@ -17,7 +17,7 @@ use cc_core::unit_stats::base_stats;
 use cc_sim::ai::fsm::{AiDifficulty, AiState, faction_map};
 use cc_sim::ai::head_start::{army_to_beat, room_for_one, temper, who_begins};
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
-use cc_core::commands::{EntityId, GameCommand};
+use cc_core::commands::{CommandSource, EntityId, GameCommand};
 use cc_core::math::Fixed;
 use cc_sim::resources::{CommandQueue, GameState, MapResource, PlayerResources, SimClock, SpawnPositions};
 use cc_sim::systems::production_system::spawn_unit;
@@ -30,7 +30,7 @@ use crate::mission_loader::{MissionRequest, PendingMissionRequest};
 use crate::moments;
 use crate::renderer::minimap::{picture_of, to_minimap};
 use crate::ui::goals::{FreeGoal, FreeStep};
-use crate::ui::kit;
+use crate::ui::{kit, portraits};
 use crate::ui::under_attack::{Loss, Losses};
 
 /// The skirmish the player picked last; PLAY AGAIN starts it anew.
@@ -60,7 +60,8 @@ pub struct SkirmishMenuOpen(pub bool);
 
 struct Army {
     faction: Faction,
-    portrait: &'static str,
+    /// Whose face stands for it.
+    host: &'static str,
     name: &'static str,
     line: &'static str,
 }
@@ -68,37 +69,37 @@ struct Army {
 const ARMIES: [Army; 6] = [
     Army {
         faction: Faction::CatGpt,
-        portrait: "hero_felix_nine",
+        host: "Felix Nine",
         name: "CATGPT",
         line: "Cats. They said yes.",
     },
     Army {
         faction: Faction::TheClawed,
-        portrait: "hero_thimble",
+        host: "Thimble",
         name: "THE CLAWED",
         line: "Mice. So many mice.",
     },
     Army {
         faction: Faction::SeekersOfTheDeep,
-        portrait: "hero_mother_granite",
+        host: "Mother Granite",
         name: "THE SEEKERS",
         line: "Badgers. Slow, then sudden.",
     },
     Army {
         faction: Faction::TheMurder,
-        portrait: "hero_rex_solstice",
+        host: "Rex Solstice",
         name: "THE MURDER",
         line: "Crows. They saw this coming.",
     },
     Army {
         faction: Faction::Llama,
-        portrait: "hero_king_ringtail",
+        host: "King Ringtail",
         name: "LLAMA",
         line: "Raccoons. Hide your bins.",
     },
     Army {
         faction: Faction::Croak,
-        portrait: "hero_the_eternal",
+        host: "The Eternal",
         name: "CROAK",
         line: "Frogs. They grow back.",
     },
@@ -107,6 +108,16 @@ const ARMIES: [Army; 6] = [
 /// As the picker writes it.
 pub fn army_name(faction: Faction) -> &'static str {
     ARMIES.iter().find(|a| a.faction == faction).map_or("?", |a| a.name)
+}
+
+/// The one whose face stands for an army.
+pub fn army_host(faction: Faction) -> &'static str {
+    ARMIES.iter().find(|a| a.faction == faction).map_or("?", |a| a.host)
+}
+
+/// In the middle of a sentence.
+pub fn level_name(level: AiDifficulty) -> String {
+    LEVELS.iter().find(|(_, l)| *l == level).map_or(String::new(), |(name, _)| name.to_lowercase())
 }
 
 const LEVELS: [(&str, AiDifficulty); 3] = [
@@ -153,8 +164,6 @@ impl Plugin for SkirmishPlugin {
                     (watch_the_base, foes_come::hear_them_come, name_the_next_step).chain(),
                     (parcels::draw_parcels, parcels::tell_of_parcels),
                     (count_people, count_fallen, tell_what_is_empty, tell_the_army_is_gone),
-                    back_to_work,
-                    where_needed,
                 ),
             );
     }
@@ -263,110 +272,14 @@ pub fn spawn_bases(
         let food = deposits
             .iter()
             .filter(|(.., d)| d.resource_type == ResourceType::Food)
-            .min_by_key(|(_, at, _)| at.world.distance_squared(home));
+            .min_by_key(|(_, at, _)| (at.world.distance_squared(home), at.world.x, at.world.y));
         if let Some((food, ..)) = food.filter(|_| spawn.player == LOCAL_PLAYER) {
-            queue.push(GameCommand::GatherResource {
-                unit_ids: workers,
-                deposit: EntityId::from_entity(food),
-            });
+            let order = GameCommand::GatherResource { unit_ids: workers, deposit: EntityId::from_entity(food) };
+            queue.push_sourced(Some(LOCAL_PLAYER), CommandSource::Script, order);
         }
         if let Some(player) = resources.players.get_mut(spawn.player as usize) {
             player.supply_cap += hq.supply_provided;
             player.supply = supply;
-        }
-    }
-}
-
-/// A worker of the player with nothing to do for a few seconds, as after it
-/// placed a house, goes for the nearest food.
-fn back_to_work(
-    time: Res<Time>,
-    game: Res<GameState>,
-    campaign: Res<CampaignState>,
-    idle: Query<
-        (Entity, &UnitType, &Owner, &Position),
-        (
-            Without<MoveTarget>,
-            Without<Gathering>,
-            Without<BuildOrder>,
-            Without<AttackTarget>,
-            Without<HoldPosition>,
-            Without<Dead>,
-        ),
-    >,
-    deposits: Query<(Entity, &Position, &ResourceDeposit)>,
-    houses: Query<(&Position, &Owner), (With<Building>, Without<Dead>)>,
-    mut queue: ResMut<CommandQueue>,
-    mut next_look: Local<f32>,
-    mut before: Local<Vec<Entity>>,
-) {
-    let plays = *game == GameState::Playing && campaign.phase == CampaignPhase::Inactive;
-    *next_look -= time.delta_secs();
-    if !plays || *next_look > 0.0 {
-        return;
-    }
-    *next_look = 2.0;
-    let mut now = Vec::new();
-    for (worker, unit, owner, at) in &idle {
-        if owner.player_id != LOCAL_PLAYER || !unit.kind.is_worker() {
-            continue;
-        }
-        now.push(worker);
-        let food = deposits
-            .iter()
-            .filter(|(_, pond, d)| {
-                d.resource_type == ResourceType::Food && d.remaining > 0 && on_our_side(pond.world, &houses)
-            })
-            .min_by_key(|(_, pond, _)| pond.world.distance_squared(at.world));
-        if let Some((food, ..)) = food.filter(|_| before.contains(&worker)) {
-            queue.push(GameCommand::GatherResource {
-                unit_ids: vec![EntityId::from_entity(worker)],
-                deposit: EntityId::from_entity(food),
-            });
-        }
-    }
-    *before = now;
-}
-
-/// Nobody walks to the enemy's pond without being told.
-fn on_our_side(at: WorldPos, houses: &Query<(&Position, &Owner), (With<Building>, Without<Dead>)>) -> bool {
-    let nearest = |ours: bool| {
-        let of_side = houses.iter().filter(|(_, o)| (o.player_id == LOCAL_PLAYER) == ours);
-        of_side.map(|(house, _)| house.world.distance_squared(at)).min()
-    };
-    nearest(false).is_none_or(|theirs| nearest(true).is_some_and(|ours| ours <= theirs))
-}
-
-/// A new worker of the player goes for fish, or for chips once there is fish
-/// enough. By itself it would take the nearest heap, and a newcomer ends up
-/// with chips and no fish.
-fn where_needed(
-    campaign: Res<CampaignState>,
-    purses: Res<PlayerResources>,
-    new: Query<(Entity, &UnitType, &Owner, &Position, &Gathering), Added<Gathering>>,
-    mut known: Local<HashSet<Entity>>,
-    deposits: Query<(Entity, &Position, &ResourceDeposit)>,
-    mut queue: ResMut<CommandQueue>,
-) {
-    if campaign.phase != CampaignPhase::Inactive {
-        known.clear();
-        return;
-    }
-    for (worker, unit, owner, at, job) in &new {
-        // Only when it is trained: later the player may have sent it there.
-        let first = owner.player_id == LOCAL_PLAYER && unit.kind.is_worker() && known.insert(worker);
-        let Some(purse) = purses.players.get(LOCAL_PLAYER as usize).filter(|_| first) else { continue };
-        let rich = purse.food > 400 && purse.gpu_cores < 100;
-        let needed = if rich { ResourceType::GpuCores } else { ResourceType::Food };
-        let nearest = deposits
-            .iter()
-            .filter(|(.., d)| d.resource_type == needed && d.remaining > 0)
-            .min_by_key(|(_, pile, _)| pile.world.distance_squared(at.world));
-        if let Some((pile, ..)) = nearest.filter(|_| job.carried_type != needed) {
-            queue.push(GameCommand::GatherResource {
-                unit_ids: vec![EntityId::from_entity(worker)],
-                deposit: EntityId::from_entity(pile),
-            });
         }
     }
 }
@@ -779,11 +692,16 @@ fn squeeze_menu(fit: Res<kit::Fit>, mut parts: Query<(&Squeezed, &mut Node)>) {
     }
 }
 
+/// Says that a Claude has joined, for who came here because of that.
+#[derive(Component)]
+pub struct ClaudeIsHere;
+
 /// Which army is the player's.
 #[derive(Component)]
 struct MyArmy;
 
 fn spawn_choices(root: &mut ChildSpawnerCommands, assets: &AssetServer, images: &mut Assets<Image>) {
+    root.spawn((ClaudeIsHere, label("Claude has joined", 18.0, ACCENT), Node { display: Display::None, ..default() }));
     root.spawn(Node {
         column_gap: Val::Px(8.0),
         align_items: AlignItems::Center,
@@ -810,7 +728,7 @@ fn spawn_choices(root: &mut ChildSpawnerCommands, assets: &AssetServer, images: 
                 BorderColor::all(Color::NONE),
             ))
             .with_child((
-                ImageNode::new(assets.load(format!("portraits/{}.png", army.portrait))),
+                ImageNode::new(portraits::load(army.host, assets)),
                 Node { width: Val::Px(54.0), height: Val::Px(54.0), ..default() },
             ));
         }
@@ -849,7 +767,7 @@ fn spawn_choices(root: &mut ChildSpawnerCommands, assets: &AssetServer, images: 
             ))
             .with_children(|card| {
                 card.spawn((
-                    ImageNode::new(assets.load(format!("portraits/{}.png", foe.portrait))),
+                    ImageNode::new(portraits::load(foe.host, assets)),
                     Squeezed::Picture,
                     Node::default(),
                 ));
@@ -1245,38 +1163,3 @@ fn press_end_screen(
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Regression: when their pond was empty, the workers walked to the one in
-    /// the enemy's base and died there.
-    #[test]
-    fn nobody_walks_to_the_enemys_pond_by_themselves() {
-        let send_idle_worker = |full: i32| {
-            let mut world = World::new();
-            world.init_resource::<Time>();
-            world.insert_resource(GameState::Playing);
-            world.init_resource::<CampaignState>();
-            world.init_resource::<CommandQueue>();
-            let at = |x: i32| Position { world: WorldPos::from_grid(GridPos::new(x, 5)) };
-            let house = |kind| Building { kind };
-            world.spawn((at(5), Owner { player_id: LOCAL_PLAYER }, house(BuildingKind::TheBox)));
-            world.spawn((at(50), Owner { player_id: 1 }, house(BuildingKind::TheGrotto)));
-            world.spawn((at(6), Owner { player_id: LOCAL_PLAYER }, UnitType { kind: UnitKind::Pawdler }));
-            for x in [8, 48] {
-                let remaining = if x == full { 100 } else { 0 };
-                world.spawn((at(x), ResourceDeposit { resource_type: ResourceType::Food, remaining }));
-            }
-            let mut schedule = Schedule::default();
-            schedule.add_systems(back_to_work);
-            for _ in 0..3 {
-                world.resource_mut::<Time>().advance_by(std::time::Duration::from_secs(3));
-                schedule.run(&mut world);
-            }
-            !world.resource::<CommandQueue>().commands.is_empty()
-        };
-        assert!(send_idle_worker(8), "the pond at home is fished");
-        assert!(!send_idle_worker(48), "the enemy's pond is left alone");
-    }
-}

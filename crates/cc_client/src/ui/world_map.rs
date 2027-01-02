@@ -9,7 +9,7 @@ use crate::mission_loader::{MissionRequest, PendingMissionRequest};
 
 use super::campaign_menu::AvailableMissions;
 use super::cinematic::{act_display_name, faction_accent_color};
-use super::kit;
+use super::{kit, portraits};
 
 /// Marker for the world map root overlay.
 #[derive(Component)]
@@ -359,7 +359,7 @@ pub fn update_world_map(
         let done = column.nodes.iter().filter(|n| n.completed).count();
         let face = match &server {
             Some(server) => ImageNode {
-                image: server.load(format!("portraits/{}.png", host(column.accent_act))),
+                image: portraits::load(host(column.accent_act), server),
                 // Who is still to come is only a shape.
                 color: if open { Color::WHITE } else { Color::srgb(0.22, 0.26, 0.34) },
                 ..default()
@@ -429,12 +429,12 @@ pub fn update_world_map(
 /// Who stands for an act: its host.
 fn host(act: u32) -> &'static str {
     match act {
-        1 => "hero_felix_nine",
-        2 => "hero_mother_granite",
-        3 => "hero_rex_solstice",
-        4 => "hero_king_ringtail",
-        5 => "hero_the_eternal",
-        _ => "hero_flicker",
+        1 => "Felix Nine",
+        2 => "Mother Granite",
+        3 => "Rex Solstice",
+        4 => "King Ringtail",
+        5 => "The Eternal",
+        _ => "Flicker",
     }
 }
 

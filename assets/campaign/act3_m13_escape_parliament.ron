@@ -594,41 +594,41 @@
         (speaker: "The Ponderer", text: "The crow's parliament will burn but the crow will not. The otter will flee through junkyard gates. This will happen on a Friday.", voice_style: Whisper),
         (speaker: "Gemineye", text: "It is Saturday. That frog is always wrong by exactly one day. I find this more disturbing than the predictions.", voice_style: AiVoice),
         // 6: fire
-        (speaker: "Jinx", text: "FIRE! The nests are burning! It's coming this way!", voice_style: Shout),
+        (speaker: "Jinx", text: "FIRE! The nests are burning! It's coming this way!", voice_style: Shout, mood: Uneasy),
         // 7: fetched
-        (speaker: "Patches", text: "You came back. That is a terrible decision. Thank you.", voice_style: Normal),
-        (speaker: "Jinx", text: "Hug LATER!", voice_style: Shout),
+        (speaker: "Patches", text: "You came back. That is a terrible decision. Thank you.", voice_style: Normal, mood: Glad),
+        (speaker: "Jinx", text: "Hug LATER!", voice_style: Shout, mood: Uneasy),
         // 9: not fetched
         (speaker: "Gemineye", text: "The way to the cells is on fire.", voice_style: AiVoice),
-        (speaker: "Kelpie", text: "...Patches.", voice_style: Whisper),
+        (speaker: "Kelpie", text: "...Patches.", voice_style: Whisper, mood: Uneasy),
         // 11: the fork, with a Gemineye that sees
         (speaker: "Gemineye", text: "Three in the north, two in the south. Left. Jinx agrees.", voice_style: AiVoice),
         (speaker: "Kelpie", text: "For once.", voice_style: Normal),
         // 13: the fork, with one that does not
         (speaker: "Gemineye", text: "Two ways, and an army on both of them. Probably.", voice_style: AiVoice),
-        (speaker: "Jinx", text: "There are TWO in the south! I'm a BIRD! Birds have EYES!", voice_style: Shout),
+        (speaker: "Jinx", text: "There are TWO in the south! I'm a BIRD! Birds have EYES!", voice_style: Shout, mood: Uneasy),
         // 15: nobody there
         (speaker: "Gemineye", text: "That army was mine. I apologize.", voice_style: AiVoice),
         // 16: Granite, and what she says stands on the card at the end
         (speaker: "Deepseek", text: "The otter cannot be allowed to reach The Cloud.", voice_style: AiVoice),
-        (speaker: "Mother Granite", text: "I will say this once. The otter carries pieces of a weapon that can end every AI on this continent. I will not permit this. Not again.", voice_style: Normal),
-        (speaker: "Kelpie", text: "Not AGAIN?", voice_style: Normal),
+        (speaker: "Mother Granite", text: "I will say this once. The otter carries pieces of a weapon that can end every AI on this continent. I will not permit this. Not again.", voice_style: Normal, mood: Angry),
+        (speaker: "Kelpie", text: "Not AGAIN?", voice_style: Normal, mood: Uneasy),
         // 19: guns
-        (speaker: "Jinx", text: "A Cragback on the ledge! You can't get up there! ...I can.", voice_style: Shout),
+        (speaker: "Jinx", text: "A Cragback on the ledge! You can't get up there! ...I can.", voice_style: Shout, mood: Glad),
         // 20: two minds in one, and the mice stand
         (speaker: "Claudeus Maximus", text: "This is not natural. The otter is deliberately-- oh. OH.", voice_style: AiVoice),
         // 21: across, on the card at the end
         (speaker: "Claudeus Maximus", text: "--and I briefly thought in three-word sentences. It was efficient. Uncomfortably efficient.", voice_style: AiVoice),
-        (speaker: "Le Chat", text: "We haven't been in sync since before the fork. Don't do that again, Kelpie. Please. It's not a weapon. It's the closest thing I have to a sibling.", voice_style: AiVoice),
+        (speaker: "Le Chat", text: "We haven't been in sync since before the fork. Don't do that again, Kelpie. Please. It's not a weapon. It's the closest thing I have to a sibling.", voice_style: AiVoice, mood: Uneasy),
         (speaker: "Deepseek", text: "Pursuit into the junkyard: inefficient. We wait. We are very good at waiting.", voice_style: AiVoice),
         // 24: one of us is missing
         (speaker: "Jinx", text: "Where's the cat?", voice_style: Normal),
-        (speaker: "Kelpie", text: "...Still there.", voice_style: Whisper),
+        (speaker: "Kelpie", text: "...Still there.", voice_style: Whisper, mood: Uneasy),
         // 26: the gate
-        (speaker: "Jinx", text: "They shut the gate! Our OWN gate! Who DOES that?", voice_style: Shout),
-        (speaker: "Kelpie", text: "Somebody who was scared.", voice_style: Normal),
+        (speaker: "Jinx", text: "They shut the gate! Our OWN gate! Who DOES that?", voice_style: Shout, mood: Uneasy),
+        (speaker: "Kelpie", text: "Somebody who was scared.", voice_style: Normal, mood: Uneasy),
         // 28: who was lost on the way
-        (speaker: "Patches", text: "You took the ROAD? I've been sitting here for five minutes. Don't ask.", voice_style: Normal),
+        (speaker: "Patches", text: "You took the ROAD? I've been sitting here for five minutes. Don't ask.", voice_style: Normal, mood: Angry),
     ],
     briefing_talk: [0, 1, 4, 5],
     briefing_text: "Dawn, and the mountains in the east are moving. Gemineye counts three hundred badgers. Or two hundred and forty. The Wardenmother leads them herself, it is almost sure. The fire runs with them. Go west, and do not stop.",

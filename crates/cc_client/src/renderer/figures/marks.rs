@@ -8,13 +8,14 @@
 use bevy::prelude::*;
 
 use cc_core::components::Health;
+use cc_sim::resources::Hand;
 
 use super::draw::{Piece, Shape, Troupe, corner};
 use crate::renderer::health_bars::{FILL_Z, FRAME_Z, GAP, RIM, fill_color, health_ratio};
 use crate::renderer::signs::{Sign, Signs};
 use crate::renderer::trick_view::ON_THE_GROUND;
 use crate::renderer::selection::{
-    BYSTANDER, FLASH_SECS, RING_Z, SELECT_Z, SHADOW_Z, STAR_Z, Side, side_color,
+    BYSTANDER, CLAUDE, FLASH_SECS, RING_Z, SELECT_Z, SHADOW_Z, STAR_Z, Side, side_color,
 };
 
 /// Where the pictures of the marks are on the sheet, in parts of it.
@@ -25,6 +26,8 @@ pub struct MarkPlaces {
     pub select: Rect,
     pub star: Rect,
     pub wave: Rect,
+    pub paw: Rect,
+    pub dot: Rect,
     pub signs: [Rect; Sign::PICTURES],
     /// The middle of something white.
     pub white: Vec2,
@@ -39,6 +42,8 @@ pub struct Standing<'a> {
     /// Only there to be seen: nobody's enemy.
     pub only_seen: bool,
     pub leader: bool,
+    /// Who leads it, while a Claude commands beside the player.
+    pub hand: Option<Hand>,
     /// Nobody takes sides here, or this one does not.
     pub peaceful: bool,
     pub dead: bool,
@@ -53,6 +58,8 @@ pub struct Standing<'a> {
     pub clock: f32,
 }
 
+/// On the ring, before the feet.
+const HAND_Z: f32 = -0.002;
 /// Over all units, under the fog.
 const SIGN_Z: f32 = 91.0;
 /// Half a sign, in map pixels; the two that say whom to hit, or whom not.
@@ -103,6 +110,15 @@ pub fn lay(
             let glow = if s.selected { side.mix(&Color::WHITE, 0.75) } else { Color::srgb(1.0, 0.85, 0.3) };
             let half = (round + Vec2::new(6.0, 3.0)) * (1.0 + 0.6 * flash * flash);
             put(under, half, SELECT_Z, places.select, glow);
+        }
+        // Small, at the front edge of the ring, where no neighbour behind hides it.
+        let front = under - Vec2::Y * round.y * if s.far { 1.35 } else { 1.0 };
+        match s.hand {
+            Some(Hand::Lieutenant) => {
+                put(front, Vec2::splat(if s.far { 13.0 } else { 8.5 }), HAND_Z, places.paw, CLAUDE);
+            }
+            Some(Hand::Person) if !s.far => put(front, Vec2::splat(3.5), HAND_Z, places.dot, Color::WHITE),
+            _ => {}
         }
         if s.leader {
             let half = Vec2::splat(if s.far { 13.0 } else { 7.5 });

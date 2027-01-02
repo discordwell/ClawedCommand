@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use cc_core::components::{
     Backdrop, Building, Dead, Downed, Faction, HeroIdentity, Look, Owner, Position, UnitType,
 };
+use cc_core::mission::Mood;
 use cc_sim::campaign::air::Air;
 use cc_sim::resources::{MapResource, SimClock};
 use cc_voice::VoiceScene;
@@ -71,7 +72,7 @@ pub struct Order {
 #[derive(Clone, Debug)]
 pub struct Spoken {
     pub speaker: String,
-    pub portrait: String,
+    pub mood: Mood,
     pub text: String,
 }
 
@@ -132,7 +133,7 @@ pub fn hear_talk(air: Res<Air>, mut battle: ResMut<Battle>, mut read: Local<usiz
     for said in air.log[*read..].iter().filter(|s| s.heard && !s.order) {
         battle.spoken.push(Spoken {
             speaker: said.line.speaker.clone(),
-            portrait: said.line.portrait.clone(),
+            mood: said.line.look(),
             text: said.line.text.clone(),
         });
     }

@@ -862,7 +862,7 @@ mod tests {
             speaker: "Rex".into(),
             text: text.into(),
             voice_style: Default::default(),
-            portrait: String::new(),
+            ..default()
         };
         world.resource_mut::<DialogueState>().push_lines(&[line("One."), line("Two.")]);
         assert_eq!(say(&mut world, &mut schedule, "next"), Ok("Next line".into()));

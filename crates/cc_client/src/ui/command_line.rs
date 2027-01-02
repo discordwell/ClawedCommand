@@ -20,7 +20,7 @@ use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 use bevy::time::{Real, Virtual};
 
-use cc_core::mission::DialogueLine;
+use cc_core::mission::{DialogueLine, Mood};
 use cc_sim::campaign::air::{self, Air};
 use cc_sim::resources::{GameState, SimClock};
 use cc_voice::events::{VoiceCommandEvent, VoiceOutcome};
@@ -34,7 +34,7 @@ use cc_voice::{VoiceConfig, VoiceScene, VoiceSet, VoiceStatus};
 use crate::audio::{PlaySound, Sound};
 use crate::input::InputMode;
 use crate::renderer::fog::FogOfWar;
-use crate::ui::dialogue::PortraitHandles;
+use crate::ui::portraits::PortraitHandles;
 use crate::ui::kit::{self, Fit, KeyName};
 use crate::ui::talk_log::LogButton;
 use crate::ui::{portraits, voices};
@@ -795,18 +795,18 @@ fn draw_face(
         let first = texts.iter().find(|(t, _)| **t == BarText::First).map(|(_, text)| text.0.trim_end());
         le_chat.line.is_some() && first == Some("Le Chat")
     };
-    let key = match air.line() {
+    let speaks = match air.line() {
         _ if line.open => None,
-        Some(said) => portraits::key_of(said),
-        None if answers() => portraits::key_of_speaker("Le Chat"),
+        Some(said) => Some((said.speaker.as_str(), said.look())),
+        None if answers() => Some(("Le Chat", Mood::Calm)),
         None => None,
     };
-    let display = if key.is_some() { Display::Flex } else { Display::None };
+    let display = if speaks.is_some() { Display::Flex } else { Display::None };
     if node.display != display {
         node.display = display;
     }
-    if let Some(key) = key {
-        let picture = portraits::portrait_image(&key, &mut faces, &server);
+    if let Some((name, mood)) = speaks {
+        let picture = portraits::face(name, mood, &mut faces, &server);
         if image.image != picture {
             image.image = picture;
         }

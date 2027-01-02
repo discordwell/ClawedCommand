@@ -9,17 +9,12 @@
 (
     hero: KellFisher,
     walk_speed: 3.5,
-    portrait: Some("portrait_kell_fisher"),
     clock: Some((start_hour: 8.0, start_day: 1, tint: true)),
     hud: Some("SESSION {counter:work_sessions}/20  |  Day {day}  |  {time}"),
     hud_lines: [
         (when: FlagSet("need_drink"), text: "Kell needs an energy drink."),
         (when: FlagSet("need_workout"), text: "Kell needs to work out."),
     ],
-    speakers: {
-        "Cmdr. Kell Fisher": "portrait_kell_fisher",
-        "Lt. Rex Harmon": "portrait_rex_human",
-    },
     interact_radius: 1,
     seed: 1953,
 
@@ -260,7 +255,7 @@
     npcs: [
         // Rex stands at Kell's desk for the opening conversation, then walks to
         // the break room and stays. He is a person here, never a unit.
-        (id: "rex", name: "Lt. Rex Harmon", portrait: "portrait_rex_human",
+        (id: "rex", name: "Lt. Rex Harmon",
          sprite: Some("sprites/heroes/rex_harmon_idle.png"), sprite_scale: 0.4,
          home: (x: 49, y: 31), radius: 2,
          talk: [

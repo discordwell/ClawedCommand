@@ -1,31 +1,35 @@
 //! The frontier profile: about a dozen broad tools for a strong model.
 
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Mutex};
 
 use bevy::prelude::*;
 use serde_json::{Value, json};
 
-use cc_core::commands::{AbilityTarget, CommandSource, EntityId, GameCommand};
-use cc_core::components::{BuildingKind, HeroIdentity, UnitKind, UpgradeType};
+use cc_core::commands::GameCommand;
+use cc_core::components::{Faction, UnitKind};
 use cc_core::coords::GridPos;
-use cc_core::terrain::{FactionId, TerrainType};
-use cc_sim::campaign::state::CampaignState;
-use cc_sim::resources::{CommandQueue, MapResource, SimClock};
+use cc_core::terrain::FactionId;
+use cc_sim::ai::fsm::AiDifficulty;
+use cc_sim::resources::{MapResource, SimClock};
+use cc_sim::strait_sim::StraitCommands;
 
+use super::call::Call;
 use super::events::CommanderEvents;
-use super::host::{GameHost, with_world};
+use super::look::observe;
+use super::orders::{held_by_the_person, note_plan, push_orders, take_orders};
+use super::ready::{self, READY};
+use super::strait;
 use super::session::{
-    CommanderInbox, CommanderSession, CommanderView, ExploreAction, StoryAction, TimeMode,
+    CommanderInbox, CommanderSession, CommanderView, ExploreAction, ScreenshotRequests, StoryAction, TimeMode,
     ensure_resources,
 };
 use super::{ToolOutput, ToolSpec, require};
 use crate::events::{ActivationMode, ScriptRegistration};
-use crate::lua_runtime;
+use crate::lua_runtime::{self, LuaState};
 use crate::runner::{ManualScriptTriggers, PlayerScriptState};
 use crate::script_context::{ComputeBudget, ScriptContext};
 use crate::script_registry::ScriptRegistry;
-use crate::snapshot::{GameStateSnapshot, UnitSnapshot, visible_snapshot};
+use crate::snapshot::visible_snapshot;
 use crate::tool_tier::ToolTier;
 
 /// Query budget for one `query` call (a lieutenant gets 500 per run).
@@ -37,29 +41,45 @@ pub const QUERY_INSTRUCTIONS: u32 = 500_000;
 /// Lua instructions per run of a commander-installed lieutenant.
 pub const LIEUTENANT_INSTRUCTIONS: u32 = 100_000;
 
-pub const INSTRUCTIONS: &str = "You command one side of ClawedCommand, a real-time strategy game of cats. \
-You are the commander; Lua scripts you install are your lieutenants and run inside the game every few ticks. \
-Loop: observe -> decide -> command (direct orders) or install_script (standing orders) -> time(advance) or events(wait_ms) -> observe. \
-The sim runs at 10 ticks per second. Positions are grid tiles (x, y). Unit, building and deposit ids come from observe. \
-observe shows only what your units can see. Read cc://lua-api before writing Lua and cc://units for stats and costs. \
-Outside battles, story advances dialogue and picks choices, and explore walks the hero and interacts.";
+pub const INSTRUCTIONS: &str = "You command one side of ClawedCommand, a real-time strategy game of cats and other animals. \
+The battle runs while you think, ten ticks a second, and waits for nobody. You are the commander: you decide every few seconds. \
+Lua scripts are your lieutenants: they run inside the game several times a second and fight while you think.\n\n\
+How a good commander plays:\n\
+1. observe (its first answer also lists what everything costs). Then at once one command with the whole opening: \
+workers on food, more workers, a barracks, fighters. What you cannot pay yet waits its turn and is carried out as soon as there is food, \
+so order far ahead in one call and do not order the same again. waiting_orders shows what still waits.\n\
+2. In the first minute install lieutenants (install_script): one that gathers, builds and trains without you, one that leads the fighters: \
+all at the same enemy, home to the towers when they are too many, at the enemy's base when you set a flag. \
+ready in list_scripts names some that stand ready: install_script {name, ready} takes one in a second, and you can read and change it. \
+Read cc://lua-api before you write your own.\n\
+3. Then again and again: observe {wait: 10}. It waits until something happens, and new says what happened since your last look. \
+Steer the lieutenants with flags (command lua: ctx:blackboard_set), change their text when they do something stupid, and give direct orders \
+where it matters: a direct order stands for 5 seconds against your lieutenants.\n\n\
+Say in plan, in a few words, what you are up to: a person watches and reads it. That person may give orders too: \
+units they touched are theirs for 15 seconds, and what they say to you comes as player_said. Do what they ask.\n\
+next_step is the line at the top of the player's screen: what this mission wants now, and where. enemy_base is where the enemy lives. \
+You see only what your units see. The battle is over when over is there: then say one last sentence and stop. \
+Positions are tiles (x, y). Ids come from observe. On the title screen no battle runs yet: start one with story {action: start, skirmish: {}}. \
+Outside battles, story moves the talk on and picks choices, and explore walks the hero.";
 
 /// Where a session's `events` continues from when the caller gives no cursor.
-pub type EventCursor = Mutex<Option<u64>>;
+pub type EventCursor = Arc<Mutex<Option<u64>>>;
 
 pub fn tools() -> Vec<ToolSpec> {
     vec![
         ToolSpec::new(
             "observe",
-            "What you can see now: time, scene, objectives, resources, your units and buildings, visible enemies, \
-             deposits, open dialogue or choice, the explore scene. Unit rows are [id, kind, x, y, hp%, state, hero]. \
-             Sight: 8 tiles around each of your units and 6 around buildings (square; the same as ctx:is_visible), \
-             less in a mission's dense fog. That is wider than the fog drawn on the player's screen. \
-             States: idle, moving, attack_moving, fighting, gathering. The hero column names heroes and \
-             says which must survive. lieutenants lists the scripts running for you. \
-             map=true adds a terrain map (one char per tile or block; legend included).",
+            "What you can see and have to know: time, resources, your units and buildings, enemies in sight, deposits, objectives, \
+             next_step, an open dialogue or choice, and new: what happened since your last look (fights, losses, who is ready, what the player said). \
+             wait: first wait up to so many seconds (max 30) until something happens; this is how you watch a battle. \
+             Rows are [id, kind, x, y, hp%, state, hero]; empty cells at the end are left out. States: idle, moving, attack_moving, fighting, gathering; \
+             \"the player has it\": the person gave it an order. \
+             Sight: 8 tiles around each of your units and 6 around buildings (square; the same as ctx:is_visible), less in a mission's dense fog. \
+             map adds the terrain, one char per tile. costs lists what you can train, build and research (the first observe does).",
             json!({"type": "object", "properties": {
-                "map": {"type": "boolean", "description": "Add an ASCII terrain map."}
+                "wait": {"type": "number", "description": "Seconds to wait for something to happen, 0 to 30."},
+                "map": {"type": "boolean"},
+                "costs": {"type": "boolean"}
             }}),
         ),
         ToolSpec::new(
@@ -73,37 +93,47 @@ pub fn tools() -> Vec<ToolSpec> {
         ),
         ToolSpec::new(
             "command",
-            "Give orders now. orders is a list; each has 'do' plus fields: \
-             move|attack_move {units, x, y}; attack {units, target: a visible enemy}; stop|hold {units}; gather {units, deposit}; \
-             build {unit, building, x, y}; train {building, unit, count?}; ability {unit, slot, x?, y?, target?}; \
-             research {building, upgrade}; rally {building, x, y}; cancel {building}; \
-             run_script {script} (run a lieutenant once now). \
-             units is a list of ids or a selector: \"all\", \"army\" (non-workers), \"workers\", \"idle\", or a kind (\"Hisser\"). \
-             Optional lua: a one-shot Lua chunk whose ctx orders are applied (budget 2000). \
-             Returns issued (orders from the list) and lua_orders (orders the chunk gave). \
-             Example: {\"orders\":[{\"do\":\"attack_move\",\"units\":\"army\",\"x\":40,\"y\":12}]}",
+            "Give orders now, as many as you like in one call. Each has 'do' plus fields: \
+             move|attack_move {units, x, y}; attack {units, target}; stop|hold {units}; gather {units, deposit: id, \"Food\" or \"GpuCores\"}; \
+             build {building, x?, y?, unit?}: a free spot near your base and the nearest worker unless you say; \
+             train {unit, count?, building?}; research {upgrade}; ability {unit, ability, x?, y?, target?}; \
+             rally {building, x, y}; cancel {building}; squad {name, units}: a name for some units, which orders and lieutenants then know; \
+             run_script {script}; cancel_waiting: forget every order that waits. \
+             What cannot be paid yet waits and is carried out in its turn. \
+             units is a list of ids, or names: \"all\", \"army\" (who is no worker), \"workers\", \"idle\", a kind (\"Hisser\") or a squad. \
+             Six or more that attack_move far gather before the fight and go in as a front. \
+             plan: what you are up to, in a few words, for the person who watches. \
+             lua: a one-shot Lua chunk whose ctx orders are applied too (budget 2000). \
+             The answer says what was issued, what waits and why, and what cannot be. \
+             Example: {\"plan\":\"Two more workers, then a barracks\",\"orders\":[{\"do\":\"train\",\"unit\":\"Pawdler\",\"count\":2},{\"do\":\"build\",\"building\":\"CatTree\"},{\"do\":\"train\",\"unit\":\"Hisser\",\"count\":4}]}",
             json!({"type": "object", "properties": {
+                "plan": {"type": "string"},
                 "orders": {"type": "array", "items": {"type": "object"}},
                 "lua": {"type": "string"}
             }}),
         ),
         ToolSpec::new(
             "install_script",
-            "Install (or replace) a Lua lieutenant that runs inside the game: every `every` ticks (default 5) \
+            "Install (or replace) a Lua lieutenant that runs inside the game: every `every` ticks (default 5; 10 = 1 s) \
              and/or on events (on_enemy_spotted, on_unit_attacked, on_unit_idle, on_unit_died). \
-             It sees the same ctx API and the same fog as query (only enemies you can see), at Advanced tier, budget 2000 per run. \
-             intents are phrases the human player may say aloud (voice) that run it at once; you can run it \
-             yourself with command run_script. units limits it to some kinds. \
-             Lieutenants, command lua and query share one blackboard (ctx:blackboard_get/set): set a flag \
-             from command to steer a lieutenant. The script is checked once against the current state before it is installed.",
+             ready takes one that stands ready, without lua: \"quartermaster\" runs the base and trains, \"captain\" leads the fighters; \
+             both work at once and for every army. They follow flags (ctx:blackboard_set in command lua): \
+             quartermaster workers, chips, barracks, towers, train, save; captain mode (\"defend\", \"attack\", \"hold\"), rally_x, rally_y, goal_x, goal_y. \
+             list_scripts {name} shows its text, so that you can install a better one under the same name. \
+             Your own lua sees the same ctx API and the same fog as query (only enemies you can see), at Advanced tier, budget 2000 per run. \
+             intents are phrases the person may say that run it at once; you can run it yourself with command run_script. units limits it to some kinds. \
+             Lieutenants, command lua and query share one blackboard: set a flag from command to steer one. \
+             Your direct orders stand for 5 seconds against lieutenants. The script is checked once against the current state before it is installed.",
             json!({"type": "object", "properties": {
                 "name": {"type": "string"},
+                "ready": {"type": "string", "enum": ["quartermaster", "captain"]},
                 "lua": {"type": "string"},
                 "every": {"type": "integer", "description": "Run every N ticks (10 = 1 s). 0 = events only."},
                 "on": {"type": "array", "items": {"type": "string"}},
                 "intents": {"type": "array", "items": {"type": "string"}},
-                "units": {"type": "array", "items": {"type": "string"}}
-            }, "required": ["name", "lua"]}),
+                "units": {"type": "array", "items": {"type": "string"}},
+                "plan": {"type": "string", "description": "What it is for, in a few words, for the person who watches."}
+            }, "required": ["name"]}),
         ),
         ToolSpec::new(
             "remove_script",
@@ -121,7 +151,8 @@ pub fn tools() -> Vec<ToolSpec> {
             "events",
             "What happened since a cursor: under_attack, units_lost, units_ready, enemy_spotted, enemies_killed, \
              building_done, building_lost, objective_done, mission_over, dialogue, choice, scene, \
-             player_said (the human said something aloud that was not a unit order: it is meant for you), \
+             player_said (the human said or typed something that was not a unit order: it is meant for you), \
+             player_order (what the human ordered with the mouse, whom, and where: reckon with it), \
              hero_under_attack (a hero who must survive was hit), voice_order, script_triggered, script_error, said (a line over someone's head), interacted, \
              interact_failed. Without since, continues from your last call (the first call starts at the beginning of the log). wait_ms (max 30000) waits \
              for the first new event.",
@@ -141,11 +172,13 @@ pub fn tools() -> Vec<ToolSpec> {
             "Move the story on. action: advance (next dialogue line; on a briefing, start the mission; \
              on a debrief, go on; on the last line, close it), skip (close the dialogue at once and return every \
              line it skipped: the fast way through a long conversation), choose {option: 0-based index}, \
-             start {mission: id}, retry (restart this mission).",
+             start {mission: id} or start {skirmish: {map?: ford|terraces|woods, mine?: cats|mice|badgers|crows|raccoons|frogs, enemy?, level?: easy|normal|hard}} \
+             (a base each; what you leave out stays as the person picked it), retry (the same again).",
             json!({"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["advance", "skip", "choose", "start", "retry"]},
                 "option": {"type": "integer"},
-                "mission": {"type": "string"}
+                "mission": {"type": "string"},
+                "skirmish": {"type": "object"}
             }, "required": ["action"]}),
         ),
         ToolSpec::new(
@@ -161,7 +194,8 @@ pub fn tools() -> Vec<ToolSpec> {
         ),
         ToolSpec::new(
             "time",
-            "Control time. action: status; realtime (the game runs on its own clock, fair against a human); \
+            "Only for a battle that nobody watches. In a live battle time cannot be paused or sped up, and you watch it with observe {wait}. \
+             Control time. action: status; realtime (the game runs on its own clock, fair against a human); \
              pause (commander's pause: the sim waits for you); advance {ticks, default 50, max 600, until} \
              (in pause mode the sim runs that far and stops; in realtime you wait that long). It stops early on \
              any event kind listed in until (default: hero_under_attack, under_attack, enemy_spotted, units_lost, \
@@ -179,313 +213,53 @@ pub fn tools() -> Vec<ToolSpec> {
     ]
 }
 
-pub fn call(
-    host: &dyn GameHost,
-    cursor: &EventCursor,
-    campaign_tiers: bool,
-    name: &str,
-    args: &Value,
-) -> ToolOutput {
-    let result = match name {
-        "observe" => {
-            let map = args.get("map").and_then(Value::as_bool).unwrap_or(false);
-            with_world(host, move |w| Ok(observe(w, map)))
-        }
-        "query" => match require(args, "lua", "{\"lua\": \"return ctx:my_units()\"}") {
-            Ok(lua) => {
-                let lua = lua.as_str().unwrap_or_default().to_string();
-                with_world(host, move |w| query(w, &lua))
-            }
-            Err(e) => return ToolOutput::error(e),
-        },
-        "command" => {
-            let args = args.clone();
-            with_world(host, move |w| command(w, &args))
-        }
-        "install_script" => {
-            let args = args.clone();
-            with_world(host, move |w| install_script(w, &args, campaign_tiers))
-        }
-        "remove_script" => match require(args, "name", "{\"name\": \"focus_fire\"}") {
-            Ok(n) => {
-                let n = n.as_str().unwrap_or_default().to_string();
-                with_world(host, move |w| remove_script(w, &n))
-            }
-            Err(e) => return ToolOutput::error(e),
-        },
-        "list_scripts" => {
-            let name = args.get("name").and_then(Value::as_str).map(String::from);
-            with_world(host, move |w| list_scripts(w, name.as_deref()))
-        }
-        "events" => return events(host, cursor, args),
-        "screenshot" => {
-            return match host.screenshot() {
-                Ok(png) => ToolOutput::png(png),
-                Err(e) => ToolOutput::error(e),
-            };
-        }
-        "story" => return story(host, args),
-        "explore" => return explore(host, args),
-        "time" => return time(host, cursor, args),
-        other => {
-            return ToolOutput::error(format!(
-                "unknown tool '{other}'. Tools: observe, query, command, install_script, remove_script, \
-                 list_scripts, events, screenshot, story, explore, time"
-            ));
-        }
-    };
-    match result {
-        Ok(Ok(v)) => ToolOutput::json(v),
-        Ok(Err(e)) | Err(e) => ToolOutput::error(e),
-    }
-}
+/// So long a call waits for Lua, which the page fetches for the first one that
+/// needs it, in seconds.
+const LUA_COMES: f64 = 30.0;
 
-// ---------------------------------------------------------------------------
-// observe
-// ---------------------------------------------------------------------------
-
-fn player(world: &mut World) -> u8 {
+pub fn call(world: &mut World, now: f64, cursor: &EventCursor, campaign_tiers: bool, name: &str, args: &Value) -> Call {
     ensure_resources(world);
-    world.resource::<CommanderSession>().player_id
-}
-
-fn hp_pct(u: &UnitSnapshot) -> i64 {
-    let max = u.health_max.to_num::<f64>().max(1.0);
-    (u.health_current.to_num::<f64>() / max * 100.0).round() as i64
-}
-
-fn state_of(u: &UnitSnapshot) -> &'static str {
-    if u.is_gathering {
-        "gathering"
-    } else if u.in_combat {
-        "fighting"
-    } else if u.is_attacking {
-        "attack_moving"
-    } else if u.is_moving {
-        "moving"
-    } else {
-        "idle"
+    let needs_lua = matches!(name, "query" | "install_script") || name == "command" && args.get("lua").is_some();
+    if needs_lua && lua_runtime::state() != LuaState::Ready {
+        lua_runtime::load();
+        let (cursor, name, args) = (cursor.clone(), name.to_string(), args.clone());
+        return Call::until(world, now, move |world, later| match lua_runtime::state() {
+            LuaState::Loading | LuaState::NotLoaded if later - now < LUA_COMES => None,
+            LuaState::Ready => match call(world, later, &cursor, campaign_tiers, &name, &args) {
+                Call::Done(out) => Some(out),
+                Call::Waits(_) => None,
+            },
+            LuaState::Failed(why) => Some(ToolOutput::error(format!("Lua did not load: {why}. Command with orders"))),
+            _ => Some(ToolOutput::error("Lua did not come within 30 s. Command with orders, and try again later")),
+        });
+    }
+    let text = |key: &str, example: &str| {
+        require(args, key, example).map(|v| v.as_str().unwrap_or_default().to_string())
+    };
+    match name {
+        "observe" => observe(world, now, cursor, args),
+        "query" => text("lua", "{\"lua\": \"return ctx:my_units()\"}").and_then(|lua| query(world, &lua)).into(),
+        "command" => command(world, args).into(),
+        "install_script" => install_script(world, args, campaign_tiers).into(),
+        "remove_script" => {
+            text("name", "{\"name\": \"focus_fire\"}").and_then(|name| remove_script(world, &name)).into()
+        }
+        "list_scripts" => list_scripts(world, args.get("name").and_then(Value::as_str)).into(),
+        "events" => events(world, now, cursor, args),
+        "screenshot" => screenshot(world, now),
+        "story" => story(world, now, args),
+        "explore" => explore(world, now, args),
+        "time" => time(world, now, cursor, args),
+        other => Call::error(format!(
+            "unknown tool '{other}'. Tools: observe, query, command, install_script, remove_script, \
+             list_scripts, events, screenshot, story, explore, time"
+        )),
     }
 }
 
-fn clock(tick: u64) -> String {
+pub fn clock(tick: u64) -> String {
     let s = tick / 10;
     format!("{}:{:02}", s / 60, s % 60)
-}
-
-/// What the commander's player can see, compact.
-pub fn observe(world: &mut World, with_map: bool) -> Value {
-    let player = player(world);
-    let snap = visible_snapshot(world, player);
-    let heroes = hero_tags(world);
-    let tag = |id: u64| heroes.iter().find(|(h, _)| *h == id).map(|(_, t)| t.clone());
-    let session = world.resource::<CommanderSession>().clone();
-    let view = world.resource::<CommanderView>().clone();
-    let cursor = world.resource::<CommanderEvents>().cursor();
-
-    let units: Vec<Value> = snap
-        .my_units
-        .iter()
-        .filter(|u| !u.is_dead)
-        .map(|u| json!([u.id.0, u.kind.to_string(), u.pos.x, u.pos.y, hp_pct(u), state_of(u), tag(u.id.0)]))
-        .collect();
-    let buildings: Vec<Value> = snap
-        .my_buildings
-        .iter()
-        .map(|b| {
-            let state = if b.under_construction {
-                format!("building {}%", (b.construction_progress * 100.0).round())
-            } else if !b.production_queue.is_empty() {
-                format!(
-                    "training {}",
-                    b.production_queue
-                        .iter()
-                        .map(|k| k.to_string())
-                        .collect::<Vec<_>>()
-                        .join(",")
-                )
-            } else if !b.research_queue.is_empty() {
-                format!("researching {}", b.research_queue.join(","))
-            } else {
-                "ready".into()
-            };
-            let hp = (b.health_current.to_num::<f64>() / b.health_max.to_num::<f64>().max(1.0)
-                * 100.0)
-                .round() as i64;
-            json!([b.id.0, b.kind.to_string(), b.pos.x, b.pos.y, hp, state])
-        })
-        .collect();
-    let enemies: Vec<Value> = snap
-        .enemy_units
-        .iter()
-        .filter(|u| !u.is_dead)
-        .map(|u| json!([u.id.0, u.kind.to_string(), u.pos.x, u.pos.y, hp_pct(u), u.owner, tag(u.id.0)]))
-        .collect();
-    let enemy_buildings: Vec<Value> = snap
-        .enemy_buildings
-        .iter()
-        .map(|b| json!([b.id.0, b.kind.to_string(), b.pos.x, b.pos.y, b.owner]))
-        .collect();
-    let deposits: Vec<Value> = snap
-        .resource_deposits
-        .iter()
-        .filter(|d| d.remaining > 0)
-        .map(|d| json!([d.id.0, d.resource_type.to_string(), d.pos.x, d.pos.y, d.remaining]))
-        .collect();
-
-    let mut out = json!({
-        "time": {"tick": snap.tick, "clock": clock(snap.tick), "mode": session.mode, "speed": session.speed},
-        "you": {"player": player, "faction": format!("{:?}", FactionId::for_player(player))},
-        "map": {"width": snap.map_width, "height": snap.map_height},
-        "resources": {
-            "food": snap.my_resources.food,
-            "gpu_cores": snap.my_resources.gpu_cores,
-            "nfts": snap.my_resources.nfts,
-            "supply": format!("{}/{}", snap.my_resources.supply, snap.my_resources.supply_cap),
-        },
-        "units": {"cols": ["id", "kind", "x", "y", "hp%", "state", "hero"], "rows": units},
-        "buildings": {"cols": ["id", "kind", "x", "y", "hp%", "state"], "rows": buildings},
-        "enemies": {"cols": ["id", "kind", "x", "y", "hp%", "player", "hero"], "rows": enemies},
-        "enemy_buildings": {"cols": ["id", "kind", "x", "y", "player"], "rows": enemy_buildings},
-        "deposits": {"cols": ["id", "type", "x", "y", "left"], "rows": deposits},
-        "events_cursor": cursor,
-    });
-
-    let scene = if view.scene.is_empty() { "rts".to_string() } else { view.scene.clone() };
-    out["scene"] = json!(scene);
-    if let Some(m) = &view.mission {
-        out["mission"] = json!(m);
-    }
-    let lieutenants: Vec<String> = world
-        .resource::<ScriptRegistry>()
-        .scripts_for_player(player)
-        .iter()
-        .map(|s| s.name.clone())
-        .collect();
-    out["lieutenants"] = json!(lieutenants);
-    if let Some(campaign) = world.get_resource::<CampaignState>()
-        && let Some(mission) = &campaign.current_mission
-    {
-        out["mission"] = json!(mission.id);
-        if let Some(result) = campaign.last_mission_result {
-            out["result"] = json!({
-                "result": format!("{result:?}").to_lowercase(),
-                "reason": campaign.last_failure_reason,
-            });
-        }
-        out["objectives"] = mission
-            .objectives
-            .iter()
-            .map(|o| {
-                let done = campaign
-                    .objective_status
-                    .iter()
-                    .any(|s| s.id == o.id && s.completed);
-                json!({"id": o.id, "text": o.description, "primary": o.primary, "done": done})
-            })
-            .collect();
-    }
-    if scene == "briefing"
-        && let Some(b) = &view.briefing
-    {
-        out["briefing"] = json!(b);
-    }
-    if let Some(d) = &view.dialogue {
-        out["dialogue"] = json!(d);
-    }
-    if let Some(c) = &view.choice {
-        out["choice"] = json!(c);
-    }
-    if let Some(e) = &view.explore {
-        out["explore"] = json!(e);
-    }
-    if with_map {
-        out["terrain"] = ascii_map(world, &snap);
-    }
-    out
-}
-
-/// Named heroes by unit id: "Kelpie, must survive, 24/120 HP". A hero's
-/// stats differ from its base kind's row in cc://units.
-fn hero_tags(world: &mut World) -> Vec<(u64, String)> {
-    let mut q = world.query::<(Entity, &HeroIdentity, &cc_core::components::Health)>();
-    q.iter(world)
-        .map(|(e, h, hp)| {
-            let mut tag = format!("{:?}", h.hero_id);
-            if h.mission_critical {
-                tag.push_str(", must survive");
-            }
-            tag.push_str(&format!(
-                ", {}/{} HP",
-                hp.current.to_num::<f64>().round(),
-                hp.max.to_num::<f64>().round()
-            ));
-            (EntityId::from_entity(e).0, tag)
-        })
-        .collect()
-}
-
-fn terrain_char(t: TerrainType) -> char {
-    match t {
-        TerrainType::Water => '~',
-        TerrainType::Shallows => ',',
-        TerrainType::Rock => '#',
-        TerrainType::Forest => 'f',
-        TerrainType::Ramp => '/',
-        TerrainType::Road => '=',
-        TerrainType::TechRuins => 't',
-        _ => '.',
-    }
-}
-
-/// The map as rows of characters, at most 64 wide; units and buildings drawn
-/// over terrain.
-fn ascii_map(world: &World, snap: &GameStateSnapshot) -> Value {
-    let map = &world.resource::<MapResource>().map;
-    let step = (map.width.max(map.height) as i32 + 63) / 64;
-    let step = step.max(1);
-    let cols = (map.width as i32 + step - 1) / step;
-    let rows = (map.height as i32 + step - 1) / step;
-    let mut grid: Vec<Vec<char>> = (0..rows)
-        .map(|ry| {
-            (0..cols)
-                .map(|rx| {
-                    let pos = GridPos::new(rx * step, ry * step);
-                    match map.get(pos) {
-                        Some(tile) if !map.is_passable(pos) && tile.effective_terrain() != TerrainType::Water => '#',
-                        Some(tile) => terrain_char(tile.effective_terrain()),
-                        None => ' ',
-                    }
-                })
-                .collect()
-        })
-        .collect();
-    let mut put = |pos: GridPos, c: char| {
-        let (cx, cy) = (pos.x / step, pos.y / step);
-        if cy >= 0 && cy < rows && cx >= 0 && cx < cols {
-            grid[cy as usize][cx as usize] = c;
-        }
-    };
-    for d in &snap.resource_deposits {
-        put(d.pos, '$');
-    }
-    for b in &snap.my_buildings {
-        put(b.pos, 'B');
-    }
-    for b in &snap.enemy_buildings {
-        put(b.pos, 'E');
-    }
-    for u in snap.my_units.iter().filter(|u| !u.is_dead) {
-        put(u.pos, 'o');
-    }
-    for u in snap.enemy_units.iter().filter(|u| !u.is_dead) {
-        put(u.pos, 'x');
-    }
-    json!({
-        "tiles_per_char": step,
-        "legend": ". open  f forest  ~ water  , shallows  # blocked  / ramp  = road  t tech ruins  $ deposit  o your unit  B your building  x enemy  E enemy building",
-        "rows": grid.into_iter().map(|r| r.into_iter().collect::<String>()).collect::<Vec<_>>(),
-    })
 }
 
 // ---------------------------------------------------------------------------
@@ -502,7 +276,7 @@ fn run_lua(
     budget: u32,
     keep: bool,
 ) -> Result<(Vec<GameCommand>, Value, u32), String> {
-    let player = player(world);
+    let player = world.resource::<CommanderSession>().player_id;
     let snap = visible_snapshot(world, player);
     let sight_loss = crate::snapshot::sight_loss(world);
     let mut state = world.remove_resource::<PlayerScriptState>();
@@ -543,6 +317,10 @@ fn run_lua(
 }
 
 fn query(world: &mut World, lua: &str) -> Result<Value, String> {
+    if strait::running(world) {
+        let (orders, value) = strait::run_lua(world, "query", lua, QUERY_BUDGET, QUERY_INSTRUCTIONS)?;
+        return Ok(json!({"result": value, "orders_dropped": orders.len()}));
+    }
     let (cmds, value, left) = run_lua(world, "query", lua, QUERY_BUDGET, false)?;
     let mut out = json!({"result": value, "budget_left": left});
     if !cmds.is_empty() {
@@ -554,220 +332,65 @@ fn query(world: &mut World, lua: &str) -> Result<Value, String> {
     Ok(out)
 }
 
-/// Which own, living units a selector names.
-fn select_units(snap: &GameStateSnapshot, sel: &Value) -> Result<Vec<EntityId>, String> {
-    let alive = || snap.my_units.iter().filter(|u| !u.is_dead);
-    match sel {
-        Value::Array(ids) => {
-            let mut out = Vec::new();
-            for id in ids {
-                let Some(id) = id.as_u64() else {
-                    return Err(format!("unit id {id} is not a number"));
-                };
-                if !alive().any(|u| u.id.0 == id) {
-                    return Err(format!(
-                        "unit {id} is not one of your living units (ids come from observe)"
-                    ));
-                }
-                out.push(EntityId(id));
-            }
-            Ok(out)
-        }
-        Value::Number(n) => select_units(snap, &json!([n])),
-        Value::String(s) => {
-            let picked: Vec<EntityId> = match s.as_str() {
-                "all" => alive().map(|u| u.id).collect(),
-                "army" => alive().filter(|u| !u.kind.is_worker()).map(|u| u.id).collect(),
-                "workers" => alive().filter(|u| u.kind.is_worker()).map(|u| u.id).collect(),
-                "idle" => alive().filter(|u| u.is_idle).map(|u| u.id).collect(),
-                kind => {
-                    let kind: UnitKind = kind.parse().map_err(|_| {
-                        format!(
-                            "'{kind}' is not a selector: use a list of ids, \"all\", \"army\", \"workers\", \"idle\" or a unit kind"
-                        )
-                    })?;
-                    alive().filter(|u| u.kind == kind).map(|u| u.id).collect()
-                }
-            };
-            if picked.is_empty() {
-                Err(format!("selector \"{s}\" matches none of your units"))
-            } else {
-                Ok(picked)
-            }
-        }
-        _ => Err("units must be a list of ids or a selector string".into()),
-    }
-}
-
-fn int(order: &Value, key: &str) -> Result<i32, String> {
-    order
-        .get(key)
-        .and_then(Value::as_i64)
-        .map(|v| v as i32)
-        .ok_or_else(|| format!("'{key}' must be a whole number"))
-}
-
-fn id(order: &Value, key: &str) -> Result<EntityId, String> {
-    order
-        .get(key)
-        .and_then(Value::as_u64)
-        .map(EntityId)
-        .ok_or_else(|| format!("'{key}' must be an id from observe"))
-}
-
-fn own_building(snap: &GameStateSnapshot, id: EntityId) -> Result<EntityId, String> {
-    if snap.my_buildings.iter().any(|b| b.id == id) {
-        Ok(id)
-    } else {
-        Err(format!("building {} is not yours", id.0))
-    }
-}
-
-fn parse_order(snap: &GameStateSnapshot, order: &Value) -> Result<Vec<GameCommand>, String> {
-    let what = order
-        .get("do")
-        .and_then(Value::as_str)
-        .ok_or("each order needs 'do' (move, attack_move, attack, stop, hold, gather, build, train, ability, research, rally, cancel)")?;
-    let units = || {
-        select_units(
-            snap,
-            order.get("units").ok_or("this order needs 'units'")?,
-        )
-    };
-    let pos = || Ok::<_, String>(GridPos::new(int(order, "x")?, int(order, "y")?));
-    Ok(match what {
-        "move" => vec![GameCommand::Move { unit_ids: units()?, target: pos()? }],
-        "attack_move" => vec![GameCommand::AttackMove { unit_ids: units()?, target: pos()? }],
-        "attack" => {
-            let target = id(order, "target")?;
-            let seen = snap.enemy_units.iter().filter(|u| !u.is_dead).map(|u| u.id)
-                .chain(snap.enemy_buildings.iter().map(|b| b.id))
-                .any(|e| e == target);
-            if !seen {
-                return Err(format!("target {} is not an enemy you can see now (see observe); attack_move toward it instead", target.0));
-            }
-            vec![GameCommand::Attack { unit_ids: units()?, target }]
-        }
-        "stop" => vec![GameCommand::Stop { unit_ids: units()? }],
-        "hold" => vec![GameCommand::HoldPosition { unit_ids: units()? }],
-        "gather" => vec![GameCommand::GatherResource { unit_ids: units()?, deposit: id(order, "deposit")? }],
-        "build" => {
-            let builder = select_units(snap, order.get("unit").ok_or("build needs 'unit' (a worker id)")?)?;
-            let kind: BuildingKind = order
-                .get("building")
-                .and_then(Value::as_str)
-                .ok_or("build needs 'building' (a kind such as CatTree)")?
-                .parse()
-                .map_err(|_| "unknown building kind; see cc://units".to_string())?;
-            vec![GameCommand::Build { builder: builder[0], building_kind: kind, position: pos()? }]
-        }
-        "train" => {
-            let building = own_building(snap, id(order, "building")?)?;
-            let kind: UnitKind = order
-                .get("unit")
-                .and_then(Value::as_str)
-                .ok_or("train needs 'unit' (a kind such as Hisser)")?
-                .parse()
-                .map_err(|_| "unknown unit kind; see cc://units".to_string())?;
-            let count = order.get("count").and_then(Value::as_u64).unwrap_or(1).clamp(1, 10);
-            (0..count)
-                .map(|_| GameCommand::TrainUnit { building, unit_kind: kind })
-                .collect()
-        }
-        "ability" => {
-            let unit = select_units(snap, order.get("unit").ok_or("ability needs 'unit'")?)?[0];
-            let slot = int(order, "slot")? as u8;
-            let target = if let Some(t) = order.get("target").and_then(Value::as_u64) {
-                AbilityTarget::Entity(EntityId(t))
-            } else if order.get("x").is_some() {
-                AbilityTarget::Position(pos()?)
-            } else {
-                AbilityTarget::SelfCast
-            };
-            vec![GameCommand::ActivateAbility { unit_id: unit, slot, target }]
-        }
-        "research" => {
-            let building = own_building(snap, id(order, "building")?)?;
-            let upgrade: UpgradeType = order
-                .get("upgrade")
-                .and_then(Value::as_str)
-                .ok_or("research needs 'upgrade' (such as SharperClaws)")?
-                .parse()
-                .map_err(|_| "unknown upgrade".to_string())?;
-            vec![GameCommand::Research { building, upgrade }]
-        }
-        "rally" => vec![GameCommand::SetRallyPoint { building: own_building(snap, id(order, "building")?)?, target: pos()? }],
-        "cancel" => vec![GameCommand::CancelQueue { building: own_building(snap, id(order, "building")?)? }],
-        "run_script" => return Err("run_script is handled before parsing".into()),
-        other => return Err(format!("unknown order '{other}'")),
-    })
-}
-
-fn push_orders(world: &mut World, player: u8, cmds: Vec<GameCommand>) {
-    let mut queue = world.resource_mut::<CommandQueue>();
-    for cmd in cmds {
-        queue.push_sourced(Some(player), CommandSource::AiAgent, cmd);
-    }
-}
-
 fn command(world: &mut World, args: &Value) -> Result<Value, String> {
-    let player = player(world);
-    // Fog honest: an attack can name only an enemy you can see.
-    let snap = visible_snapshot(world, player);
-    let mut issued = 0usize;
-    let mut errors = Vec::new();
-    let mut cmds = Vec::new();
-    let mut run_now = Vec::new();
-    if let Some(orders) = args.get("orders").and_then(Value::as_array) {
-        for (i, order) in orders.iter().enumerate() {
-            if order.get("do").and_then(Value::as_str) == Some("run_script") {
-                match order.get("script").and_then(Value::as_str) {
-                    Some(name) if world.resource::<ScriptRegistry>().find_for(player, name).is_some() => {
-                        run_now.push(name.to_string());
-                        issued += 1;
-                    }
-                    Some(name) => errors.push(json!({"order": i, "error": format!("no script '{name}' (see list_scripts)")})),
-                    None => errors.push(json!({"order": i, "error": "run_script needs 'script', a lieutenant's name"})),
-                }
-                continue;
-            }
-            match parse_order(&snap, order) {
-                Ok(c) => {
-                    issued += c.len();
-                    cmds.extend(c);
-                }
-                Err(e) => errors.push(json!({"order": i, "error": e})),
-            }
-        }
+    let player = world.resource::<CommanderSession>().player_id;
+    let orders = args.get("orders").and_then(Value::as_array);
+    let lua = args.get("lua").and_then(Value::as_str);
+    if orders.is_none() && lua.is_none() && args.get("plan").is_none() {
+        return Err("give 'orders' (a list) or 'lua'. Example: {\"orders\":[{\"do\":\"attack_move\",\"units\":\"army\",\"x\":40,\"y\":12}]}".into());
     }
-    let mut out = json!({"issued": issued});
+    let mut out = json!({"clock": clock(tick_of(world))});
+    if strait::running(world) {
+        note_plan(world, args);
+        if let Some(lua) = lua {
+            let (given, value) = strait::run_lua(world, "command", lua, LIEUTENANT_BUDGET, QUERY_INSTRUCTIONS)?;
+            (out["lua_orders"], out["lua_result"]) = (json!(given.len()), value);
+            world.resource_mut::<StraitCommands>().0.extend(given);
+        }
+        let (issued, errors) = strait::take_orders(world, orders.map_or(&[][..], Vec::as_slice));
+        out["issued"] = json!(issued);
+        if !errors.is_empty() {
+            out["errors"] = json!(errors);
+        }
+        return Ok(out);
+    }
     // The Lua chunk runs first: if it fails, nothing in the call is issued.
-    if let Some(lua) = args.get("lua").and_then(Value::as_str) {
-        let (mut lua_cmds, value, left) = run_lua(world, "command", lua, LIEUTENANT_BUDGET, true)
+    let mut from_lua = Vec::new();
+    if let Some(lua) = lua {
+        let (mut orders, value, left) = run_lua(world, "command", lua, LIEUTENANT_BUDGET, true)
             .map_err(|e| format!("{e} Nothing was issued, orders included."))?;
         // The same ownership rule as the orders list: the sim would drop
         // these silently, so say which ids were not yours.
-        let skipped = super::keep_own_units(&snap, &mut lua_cmds);
-        out["lua_orders"] = json!(lua_cmds.len());
+        let snap = visible_snapshot(world, player);
+        let skipped = super::keep_own_units(&snap, &mut orders);
+        out["lua_orders"] = json!(orders.len());
         if !skipped.is_empty() {
             out["lua_skipped_units"] = json!(skipped);
             out["lua_note"] = json!("those ids are not your living units (ids come from observe); orders naming only them were dropped");
         }
         out["lua_result"] = value;
         out["budget_left"] = json!(left);
-        cmds.extend(lua_cmds);
-    } else if args.get("orders").is_none() {
-        return Err("give 'orders' (a list) or 'lua'. Example: {\"orders\":[{\"do\":\"attack_move\",\"units\":\"army\",\"x\":40,\"y\":12}]}".into());
+        from_lua = orders;
     }
-    push_orders(world, player, cmds);
-    if !run_now.is_empty() {
-        world
-            .get_resource_or_insert_with(ManualScriptTriggers::default)
-            .triggered
-            .extend(run_now);
+    note_plan(world, args);
+    let mut outcome = take_orders(world, player, orders.map_or(&[][..], Vec::as_slice));
+    out["issued"] = json!(outcome.go.len() + outcome.run.len());
+    if outcome.wait > 0 {
+        out["wait_for_food_or_room"] = json!(outcome.wait);
     }
-    if !errors.is_empty() {
-        out["errors"] = json!(errors);
+    for (key, rows) in [("notes", outcome.notes), ("errors", outcome.errors)] {
+        if !rows.is_empty() {
+            out[key] = json!(rows);
+        }
+    }
+    outcome.go.extend(from_lua);
+    let held = held_by_the_person(world, &outcome.go);
+    if held > 0 {
+        out["player_has"] = json!(format!("{held} of these units: the player gave them an order just now"));
+    }
+    push_orders(world, player, outcome.go);
+    if !outcome.run.is_empty() {
+        world.get_resource_or_insert_with(ManualScriptTriggers::default).triggered.extend(outcome.run);
     }
     Ok(out)
 }
@@ -777,19 +400,21 @@ fn command(world: &mut World, args: &Value) -> Result<Value, String> {
 // ---------------------------------------------------------------------------
 
 fn install_script(world: &mut World, args: &Value, campaign_tiers: bool) -> Result<Value, String> {
-    let name = require(args, "name", "{\"name\":\"micro\",\"lua\":\"...\",\"every\":3}")?
-        .as_str()
-        .ok_or("name must be a string")?
-        .to_string();
-    let lua = require(args, "lua", "{\"name\":\"micro\",\"lua\":\"...\",\"every\":3}")?
-        .as_str()
-        .ok_or("lua must be a string")?
-        .to_string();
-    let player = player(world);
+    let player = world.resource::<CommanderSession>().player_id;
+    let text = |key: &str| args.get(key).and_then(Value::as_str).filter(|t| !t.trim().is_empty()).map(String::from);
+    let (ready, lua) = (text("ready"), text("lua"));
+    let name = text("name").or(ready.clone()).ok_or("install_script needs 'name'")?;
+    let lua = match (lua, ready) {
+        (Some(lua), _) => lua,
+        (None, Some(ready)) => {
+            let snap = visible_snapshot(world, player);
+            ready::text(world, &snap, &ready)
+                .ok_or_else(|| format!("no lieutenant '{ready}' stands ready: {:?}", READY.map(|(n, ..)| n)))?
+        }
+        _ => return Err("install_script needs 'lua', its text, or 'ready', one that stands ready (see list_scripts)".into()),
+    };
 
-    // Check it once against the world as it is; its orders are dropped.
-    run_lua(world, &name, &lua, LIEUTENANT_BUDGET, false)
-        .map_err(|e| format!("not installed: {e}"))?;
+    try_out(world, &name, &lua).map_err(|e| format!("not installed: {e}"))?;
 
     let mut reg = ScriptRegistration::from_source(&lua, &name, player);
     reg.name = name.clone();
@@ -827,16 +452,87 @@ fn install_script(world: &mut World, args: &Value, campaign_tiers: bool) -> Resu
             .collect();
     }
     if !campaign_tiers {
-        reg.tier = Some(ToolTier::Advanced);
-        reg.budget = Some(LIEUTENANT_BUDGET);
-        reg.instruction_limit = Some(LIEUTENANT_INSTRUCTIONS);
+        of_a_commander(&mut reg);
     }
+    note_plan(world, args);
     let summary = script_summary(&reg);
     let mut registry = world.resource_mut::<ScriptRegistry>();
     let replaced = registry.find_for(player, &name).is_some();
     registry.scripts.retain(|s| !(s.player_id == player && s.name == name));
     registry.register(reg);
     Ok(json!({"installed": summary, "replaced": replaced}))
+}
+
+/// Run a text once against the world as it is; its orders are dropped.
+fn try_out(world: &mut World, name: &str, lua: &str) -> Result<(), String> {
+    if strait::running(world) {
+        strait::run_lua(world, name, lua, LIEUTENANT_BUDGET, LIEUTENANT_INSTRUCTIONS).map(|_| ())
+    } else {
+        run_lua(world, name, lua, LIEUTENANT_BUDGET, false).map(|_| ())
+    }
+}
+
+/// A lieutenant gets another text from the person who plays, tried out like any
+/// other: if it fails, the old one stays. What its commander has set beside the
+/// text stays too, but for what the person changed in the notes at its top
+/// (`@interval` and so on). Whoever is not there yet is installed.
+pub fn rewrite_script(world: &mut World, name: &str, lua: &str) -> Result<(), String> {
+    ensure_resources(world);
+    let player = world.resource::<CommanderSession>().player_id;
+    let wrong = |why: String| super::what_is_wrong(&why);
+    if world.resource::<ScriptRegistry>().find_for(player, name).is_none() {
+        return install_script(world, &json!({"name": name, "lua": lua}), false).map(|_| ()).map_err(wrong);
+    }
+    try_out(world, name, lua).map_err(wrong)?;
+    let mut registry = world.resource_mut::<ScriptRegistry>();
+    let Some(script) = registry.scripts.iter_mut().find(|s| s.player_id == player && s.name == name) else {
+        return Ok(());
+    };
+    let was = ScriptRegistration::from_source(&script.source, name, player);
+    let is = ScriptRegistration::from_source(lua, name, player);
+    script.source = lua.to_string();
+    if is.tick_interval != was.tick_interval {
+        script.tick_interval = is.tick_interval;
+    }
+    if is.events != was.events {
+        script.events = is.events;
+    }
+    if is.unit_filter != was.unit_filter {
+        script.unit_filter = is.unit_filter;
+    }
+    if is.squad_filter != was.squad_filter {
+        script.squad_filter = is.squad_filter;
+    }
+    if is.when_condition != was.when_condition {
+        script.when_condition = is.when_condition;
+    }
+    if is.activation_mode != was.activation_mode {
+        script.activation_mode = is.activation_mode;
+    }
+    if is.intents != was.intents {
+        script.intents = is.intents;
+    }
+    Ok(())
+}
+
+/// A lieutenant that somebody wrote for an earlier battle comes along into this
+/// one, without being tried out: there is nobody here yet.
+pub fn bring_along(world: &mut World, name: &str, lua: &str, enabled: bool) {
+    ensure_resources(world);
+    let player = world.resource::<CommanderSession>().player_id;
+    let mut script = ScriptRegistration::from_source(lua, name, player);
+    script.name = name.to_string();
+    script.enabled = enabled;
+    script.honest_fog = true;
+    of_a_commander(&mut script);
+    world.resource_mut::<ScriptRegistry>().register(script);
+}
+
+/// What a commander's lieutenant may use.
+fn of_a_commander(script: &mut ScriptRegistration) {
+    script.tier = Some(ToolTier::Advanced);
+    script.budget = Some(LIEUTENANT_BUDGET);
+    script.instruction_limit = Some(LIEUTENANT_INSTRUCTIONS);
 }
 
 /// The script event a name means: `on_enemy_spotted`, or `enemy_spotted`.
@@ -868,7 +564,7 @@ fn script_summary(s: &ScriptRegistration) -> Value {
 }
 
 fn remove_script(world: &mut World, name: &str) -> Result<Value, String> {
-    let player = player(world);
+    let player = world.resource::<CommanderSession>().player_id;
     let mut registry = world.resource_mut::<ScriptRegistry>();
     if registry.find_for(player, name).is_none() {
         let names: Vec<String> = registry
@@ -883,7 +579,7 @@ fn remove_script(world: &mut World, name: &str) -> Result<Value, String> {
 }
 
 fn list_scripts(world: &mut World, name: Option<&str>) -> Result<Value, String> {
-    let player = player(world);
+    let player = world.resource::<CommanderSession>().player_id;
     let registry = world.resource::<ScriptRegistry>();
     if let Some(name) = name {
         let script = registry
@@ -893,280 +589,276 @@ fn list_scripts(world: &mut World, name: Option<&str>) -> Result<Value, String> 
         out["source"] = json!(script.source);
         return Ok(out);
     }
-    Ok(json!({"scripts": registry.scripts_for_player(player).iter().map(|s| script_summary(s)).collect::<Vec<_>>()}))
+    let stand_ready: Vec<Value> = READY.iter().map(|(name, what, ..)| json!({"ready": name, "does": what})).collect();
+    Ok(json!({
+        "scripts": registry.scripts_for_player(player).iter().map(|s| script_summary(s)).collect::<Vec<_>>(),
+        "stand_ready": stand_ready,
+    }))
 }
 
 // ---------------------------------------------------------------------------
 // events, story, explore, time
 // ---------------------------------------------------------------------------
 
-fn events(host: &dyn GameHost, cursor: &EventCursor, args: &Value) -> ToolOutput {
+/// The longest `events` waits, in milliseconds.
+const LONGEST_WAIT: u64 = 30_000;
+
+fn events(world: &mut World, now: f64, cursor: &EventCursor, args: &Value) -> Call {
     let max = args.get("max").and_then(Value::as_u64).unwrap_or(50).clamp(1, 200) as usize;
-    let wait = Duration::from_millis(args.get("wait_ms").and_then(Value::as_u64).unwrap_or(0).min(30_000));
-    let since = match args.get("since").and_then(Value::as_u64) {
-        Some(s) => Some(s),
-        None => *cursor.lock().unwrap(),
-    };
-    let deadline = Instant::now() + wait;
-    loop {
-        let read = with_world(host, move |w| {
-            ensure_resources(w);
-            let log = w.resource::<CommanderEvents>();
-            // A session's first call starts at the top of the log, as
-            // time(advance)'s unread counts.
-            let since = since.unwrap_or(0);
-            let (events, dropped) = log.since(since, max);
-            let next = events.last().map_or(since, |e| e.seq + 1);
-            (events, dropped, next)
-        });
-        let (events, dropped, next) = match read {
-            Ok(r) => r,
-            Err(e) => return ToolOutput::error(e),
-        };
-        if !events.is_empty() || Instant::now() >= deadline {
-            *cursor.lock().unwrap() = Some(next);
-            let rows: Vec<Value> = events
-                .into_iter()
-                .map(|e| {
-                    let mut row = json!({"seq": e.seq, "tick": e.tick, "kind": e.kind});
-                    if let Value::Object(data) = e.data {
-                        for (k, v) in data {
-                            row[k] = v;
-                        }
+    let wait = args.get("wait_ms").and_then(Value::as_u64).unwrap_or(0).min(LONGEST_WAIT);
+    // A session's first call starts at the top of the log, as
+    // time(advance)'s unread counts.
+    let since = args.get("since").and_then(Value::as_u64).or(*cursor.lock().unwrap()).unwrap_or(0);
+    let (cursor, deadline) = (cursor.clone(), now + wait as f64 / 1000.0);
+    Call::until(world, now, move |world, now| {
+        let (events, dropped) = world.resource::<CommanderEvents>().since(since, max);
+        if events.is_empty() && now < deadline {
+            return None;
+        }
+        let next = events.last().map_or(since, |e| e.seq + 1);
+        *cursor.lock().unwrap() = Some(next);
+        let rows: Vec<Value> = events
+            .into_iter()
+            .map(|e| {
+                let mut row = json!({"seq": e.seq, "tick": e.tick, "kind": e.kind});
+                if let Value::Object(data) = e.data {
+                    for (k, v) in data {
+                        row[k] = v;
                     }
-                    row
-                })
-                .collect();
-            let mut out = json!({"events": rows, "next": next});
-            if dropped {
-                out["dropped"] = json!(true);
-            }
-            return ToolOutput::json(out);
+                }
+                row
+            })
+            .collect();
+        let mut out = json!({"events": rows, "next": next});
+        if dropped {
+            out["dropped"] = json!(true);
         }
-        std::thread::sleep(Duration::from_millis(100));
-    }
-}
-
-/// Wait until the presentation layer has taken every queued request.
-fn wait_for_inbox(host: &dyn GameHost) {
-    let deadline = Instant::now() + Duration::from_secs(3);
-    while Instant::now() < deadline {
-        let empty = with_world(host, |w| {
-            let inbox = w.resource::<CommanderInbox>();
-            inbox.story.is_empty() && inbox.explore.is_empty()
-        })
-        .unwrap_or(true);
-        if empty {
-            // One more frame for the effect to show.
-            std::thread::sleep(Duration::from_millis(150));
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-}
-
-fn has_presentation(host: &dyn GameHost) -> bool {
-    with_world(host, |w| {
-        ensure_resources(w);
-        !w.resource::<CommanderView>().scene.is_empty()
+        Some(ToolOutput::json(out))
     })
-    .unwrap_or(false)
 }
 
-fn story(host: &dyn GameHost, args: &Value) -> ToolOutput {
+fn screenshot(world: &mut World, now: f64) -> Call {
+    let Some(mut requests) = world.get_resource_mut::<ScreenshotRequests>() else {
+        return Call::error("this game has no screen (headless sim): use observe");
+    };
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    requests.0.push(tx);
+    let rx = Mutex::new(rx);
+    Call::until(world, now, move |_, later| match rx.lock().unwrap().try_recv() {
+        Ok(Ok(png)) => Some(ToolOutput::png(png)),
+        Ok(Err(why)) => Some(ToolOutput::error(why)),
+        Err(_) if later - now > 10.0 => Some(ToolOutput::error("no frame was captured within 10 s")),
+        Err(_) => None,
+    })
+}
+
+/// The presentation layer has taken every request, and has had a picture or
+/// two to show what came of it.
+struct Taken {
+    since: f64,
+    empty_since: Option<f64>,
+}
+
+impl Taken {
+    fn new(now: f64) -> Self {
+        Self { since: now, empty_since: None }
+    }
+
+    fn look(&mut self, world: &World, now: f64) -> bool {
+        let inbox = world.resource::<CommanderInbox>();
+        if inbox.story.is_empty() && inbox.explore.is_empty() {
+            self.empty_since.get_or_insert(now);
+        }
+        self.empty_since.is_some_and(|at| now - at > 0.15) || now - self.since > 3.0
+    }
+}
+
+fn story(world: &mut World, now: f64, args: &Value) -> Call {
     let action = match args.get("action").and_then(Value::as_str) {
         Some("advance") => StoryAction::Advance,
         Some("skip") => StoryAction::Skip,
         Some("choose") => match args.get("option").and_then(Value::as_u64) {
             Some(n) => StoryAction::Choose(n as usize),
-            None => return ToolOutput::error("choose needs 'option', the 0-based index of a choice from observe"),
+            None => return Call::error("choose needs 'option', the 0-based index of a choice from observe"),
         },
-        Some("start") => match args.get("mission").and_then(Value::as_str) {
-            Some(m) => StoryAction::Start(m.to_string()),
-            None => return ToolOutput::error("start needs 'mission', a mission id such as \"prologue\""),
+        Some("start") => match (args.get("mission").and_then(Value::as_str), args.get("skirmish")) {
+            (Some(m), _) => StoryAction::Start(m.to_string()),
+            (None, Some(wanted)) => match skirmish(wanted) {
+                Ok(action) => action,
+                Err(why) => return Call::error(why),
+            },
+            _ => return Call::error("start needs 'skirmish': {} or 'mission', such as \"prologue\""),
         },
         Some("retry") => StoryAction::Retry,
-        _ => return ToolOutput::error("action must be advance, skip, choose, start or retry"),
+        _ => return Call::error("action must be advance, skip, choose, start or retry"),
     };
-    if !has_presentation(host) {
-        return ToolOutput::error("this is a bare sim with no story; story works in the live game");
+    let view = world.resource::<CommanderView>().clone();
+    if view.scene.is_empty() {
+        return Call::error("this is a bare sim with no story; story works in the live game");
     }
-    let skipping = action == StoryAction::Skip;
-    let skipped = match with_world(host, move |w| {
-        let view = w.resource::<CommanderView>().clone();
-        w.resource_mut::<CommanderInbox>().story.push(action);
-        view.dialogue
-            .map(|d| {
-                std::iter::once(format!("{}: {}", d.speaker, d.text))
-                    .chain(d.upcoming)
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default()
-    }) {
-        Ok(lines) => lines,
-        Err(e) => return ToolOutput::error(e),
-    };
-    wait_for_inbox(host);
-    let out = scene_view(host);
-    match (skipping, out.first_json()) {
-        (true, Some(mut v)) => {
-            v["skipped"] = json!(skipped);
-            ToolOutput::json(v)
-        }
-        _ => out,
-    }
-}
-
-/// The scene after an action: dialogue, choice, and the explore scene
-/// without its list of things (`explore look` and `observe` carry that).
-fn scene_view(host: &dyn GameHost) -> ToolOutput {
-    scene_view_with(host, false)
-}
-
-fn scene_view_with(host: &dyn GameHost, things: bool) -> ToolOutput {
-    match with_world(host, move |w| {
-        let view = w.resource::<CommanderView>().clone();
-        let mut explore = json!(view.explore);
-        if !things && let Some(e) = explore.as_object_mut() {
-            e.remove("things");
-        }
-        json!({
-            "scene": view.scene, "mission": view.mission, "dialogue": view.dialogue,
-            "choice": view.choice, "explore": explore,
+    let skipped = view.dialogue.filter(|_| action == StoryAction::Skip).map(|d| {
+        std::iter::once(format!("{}: {}", d.speaker, d.text)).chain(d.upcoming).collect::<Vec<_>>()
+    });
+    world.resource_mut::<CommanderInbox>().story.push(action);
+    let mut taken = Taken::new(now);
+    Call::until(world, now, move |world, now| {
+        taken.look(world, now).then(|| {
+            let mut out = scene_view(world, false);
+            if let Some(skipped) = &skipped {
+                out["skipped"] = json!(skipped);
+            }
+            ToolOutput::json(out)
         })
-    }) {
-        Ok(v) => ToolOutput::json(v),
-        Err(e) => ToolOutput::error(e),
-    }
+    })
 }
 
-fn explore(host: &dyn GameHost, args: &Value) -> ToolOutput {
+/// Six armies and three levels, by the names a person calls them.
+fn skirmish(wanted: &Value) -> Result<StoryAction, String> {
+    let text = |key: &str| wanted.get(key).and_then(Value::as_str).map(str::to_lowercase);
+    let army = |key: &str| {
+        text(key)
+            .map(|name| {
+                Ok(match name.as_str() {
+                    "cats" => Faction::CatGpt,
+                    "mice" => Faction::TheClawed,
+                    "badgers" => Faction::SeekersOfTheDeep,
+                    "crows" => Faction::TheMurder,
+                    "raccoons" => Faction::Llama,
+                    "frogs" => Faction::Croak,
+                    other => return Err(format!("'{other}' is no army: cats, mice, badgers, crows, raccoons, frogs")),
+                })
+            })
+            .transpose()
+    };
+    let level = match text("level").as_deref() {
+        None => None,
+        Some("easy") => Some(AiDifficulty::Easy),
+        Some("normal") => Some(AiDifficulty::Medium),
+        Some("hard") => Some(AiDifficulty::Hard),
+        Some(other) => return Err(format!("'{other}' is no level: easy, normal, hard")),
+    };
+    let map = text("map");
+    if map.as_ref().is_some_and(|m| !["ford", "terraces", "woods"].contains(&m.as_str())) {
+        return Err("map is ford, terraces or woods".into());
+    }
+    Ok(StoryAction::Skirmish { map, mine: army("mine")?, enemy: army("enemy")?, level })
+}
+
+/// The scene after an action: dialogue, choice, and the explore scene. Its
+/// list of things only when asked: `explore look` and `observe` carry that.
+fn scene_view(world: &World, things: bool) -> Value {
+    let view = world.resource::<CommanderView>();
+    let mut explore = json!(view.explore);
+    if !things && let Some(e) = explore.as_object_mut() {
+        e.remove("things");
+    }
+    json!({
+        "scene": view.scene, "mission": view.mission, "dialogue": view.dialogue,
+        "choice": view.choice, "explore": explore,
+    })
+}
+
+/// So long the hero may take to walk up to something, and what it does there
+/// may last, in seconds.
+const WALK_UP: f64 = 20.0;
+const LONGEST_DEED: f64 = 30.0;
+
+fn explore(world: &mut World, now: f64, args: &Value) -> Call {
     let action = match args.get("action").and_then(Value::as_str) {
         Some("look") => None,
         Some("walk") => match (args.get("x").and_then(Value::as_i64), args.get("y").and_then(Value::as_i64)) {
             (Some(x), Some(y)) => Some(ExploreAction::Walk(GridPos::new(x as i32, y as i32))),
-            _ => return ToolOutput::error("walk needs x and y, a tile from explore look"),
+            _ => return Call::error("walk needs x and y, a tile from explore look"),
         },
         Some("interact") => match args.get("id").and_then(Value::as_str) {
             Some(id) => Some(ExploreAction::Interact(id.to_string())),
-            None => return ToolOutput::error("interact needs 'id', a thing or NPC id from explore look"),
+            None => return Call::error("interact needs 'id', a thing or NPC id from explore look"),
         },
-        _ => return ToolOutput::error("action must be walk, interact or look"),
+        _ => return Call::error("action must be walk, interact or look"),
     };
-    let in_scene = with_world(host, |w| {
-        ensure_resources(w);
-        w.resource::<CommanderView>().explore.is_some()
-    })
-    .unwrap_or(false);
-    if !in_scene {
-        return ToolOutput::error("not in an explore scene right now (see observe.scene)");
+    if world.resource::<CommanderView>().explore.is_none() {
+        return Call::error("not in an explore scene right now (see observe.scene)");
     }
     let Some(action) = action else {
-        return scene_view_with(host, true);
+        return Ok(scene_view(world, true)).into();
     };
     let interact = matches!(action, ExploreAction::Interact(_));
-    let cursor = with_world(host, move |w| {
-        w.resource_mut::<CommanderInbox>().explore.push(action);
-        w.resource::<CommanderEvents>().cursor()
-    });
-    let Ok(cursor) = cursor else {
-        return ToolOutput::error("the game did not answer");
-    };
-    if interact {
-        // Walking up takes a while: wait for the press (or a refusal).
-        let deadline = Instant::now() + Duration::from_secs(20);
-        while Instant::now() < deadline {
-            let done = with_world(host, move |w| {
-                w.resource::<CommanderEvents>()
-                    .since(cursor, 50)
-                    .0
-                    .into_iter()
-                    .find(|e| e.kind == "interacted" || e.kind == "interact_failed")
-            })
-            .ok()
-            .flatten();
-            if let Some(e) = done {
-                if e.kind == "interact_failed" {
-                    return ToolOutput::error(e.data["reason"].as_str().unwrap_or("could not interact").to_string());
-                }
-                // A timed action (working, a workout) keeps the scene busy:
-                // wait for it to end, up to 30 s, and report what it said.
-                let until = Instant::now() + Duration::from_secs(30);
-                std::thread::sleep(Duration::from_millis(300));
-                while Instant::now() < until {
-                    let busy = with_world(host, |w| {
-                        w.resource::<CommanderView>().explore.as_ref().is_some_and(|e| e.busy)
-                            && w.resource::<CommanderView>().dialogue.is_none()
-                    })
-                    .unwrap_or(false);
-                    if !busy {
-                        break;
-                    }
-                    std::thread::sleep(Duration::from_millis(100));
-                }
-                let said: Vec<String> = with_world(host, move |w| {
-                    w.resource::<CommanderEvents>()
-                        .since(cursor, 100)
-                        .0
-                        .into_iter()
-                        .filter(|e| e.kind == "said" || e.kind == "dialogue")
-                        .map(|e| match e.data.get("line") {
-                            Some(l) => l.as_str().unwrap_or_default().to_string(),
-                            None => format!(
-                                "{}: {}",
-                                e.data["speaker"].as_str().unwrap_or_default(),
-                                e.data["text"].as_str().unwrap_or_default()
-                            ),
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-                let out = scene_view(host);
-                return match out.first_json() {
-                    Some(mut v) => {
-                        v["said"] = json!(said);
-                        ToolOutput::json(v)
-                    }
-                    None => out,
-                };
-            }
-            std::thread::sleep(Duration::from_millis(100));
-        }
-        return ToolOutput::error("the hero did not get there within 20 s; walk closer or check explore look");
+    let cursor = world.resource::<CommanderEvents>().cursor();
+    world.resource_mut::<CommanderInbox>().explore.push(action);
+    if !interact {
+        let mut taken = Taken::new(now);
+        return Call::until(world, now, move |world, now| {
+            taken.look(world, now).then(|| ToolOutput::json(scene_view(world, false)))
+        });
     }
-    wait_for_inbox(host);
-    scene_view(host)
+    // Walking up takes a while: wait for the press, or a refusal. A timed
+    // action (working, a workout) then keeps the scene busy: wait for it to
+    // end as well, and report what was said.
+    let mut pressed: Option<f64> = None;
+    Call::until(world, now, move |world, later| {
+        let (log, _) = world.resource::<CommanderEvents>().since(cursor, 100);
+        let Some(at) = pressed else {
+            if let Some(failed) = log.iter().find(|e| e.kind == "interact_failed") {
+                let why = failed.data["reason"].as_str().unwrap_or("could not interact");
+                return Some(ToolOutput::error(why));
+            }
+            if log.iter().any(|e| e.kind == "interacted") {
+                pressed = Some(later);
+            } else if later - now > WALK_UP {
+                return Some(ToolOutput::error(
+                    "the hero did not get there within 20 s; walk closer or check explore look",
+                ));
+            }
+            return None;
+        };
+        let view = world.resource::<CommanderView>();
+        let busy = view.explore.as_ref().is_some_and(|e| e.busy) && view.dialogue.is_none();
+        if later - at < 0.3 || busy && later - at < LONGEST_DEED {
+            return None;
+        }
+        let said: Vec<String> = log
+            .iter()
+            .filter(|e| e.kind == "said" || e.kind == "dialogue")
+            .map(|e| match e.data.get("line") {
+                Some(l) => l.as_str().unwrap_or_default().to_string(),
+                None => format!(
+                    "{}: {}",
+                    e.data["speaker"].as_str().unwrap_or_default(),
+                    e.data["text"].as_str().unwrap_or_default()
+                ),
+            })
+            .collect();
+        let mut out = scene_view(world, false);
+        out["said"] = json!(said);
+        Some(ToolOutput::json(out))
+    })
 }
 
-fn time(host: &dyn GameHost, cursor: &EventCursor, args: &Value) -> ToolOutput {
+fn time(world: &mut World, now: f64, cursor: &EventCursor, args: &Value) -> Call {
     let action = args.get("action").and_then(Value::as_str).unwrap_or("status");
-    let status = |w: &mut World| {
-        ensure_resources(w);
-        let s = w.resource::<CommanderSession>().clone();
-        let tick = w.get_resource::<SimClock>().map_or(0, |c| c.tick);
-        json!({"tick": tick, "clock": clock(tick), "mode": s.mode, "speed": s.speed})
-    };
-    let result = match action {
-        "status" => with_world(host, status),
+    let session = world.resource::<CommanderSession>();
+    if matches!(action, "pause" | "speed") && session.waits_for_nobody {
+        return Call::error(
+            "this battle runs in real time and waits for nobody. Let lieutenants (install_script) act while you think",
+        );
+    }
+    match action {
+        "status" => {}
         "realtime" | "pause" => {
-            let mode = if action == "pause" { TimeMode::Paused } else { TimeMode::Realtime };
-            with_world(host, move |w| {
-                ensure_resources(w);
-                let mut s = w.resource_mut::<CommanderSession>();
-                s.mode = mode;
-                s.run_until = None;
-                status(w)
-            })
+            let mut s = world.resource_mut::<CommanderSession>();
+            s.mode = if action == "pause" { TimeMode::Paused } else { TimeMode::Realtime };
+            s.run_until = None;
         }
         "speed" => {
             let Some(speed) = args.get("speed").and_then(Value::as_f64) else {
-                return ToolOutput::error("speed needs 'speed', for example 2.0");
+                return Call::error("speed needs 'speed', for example 2.0");
             };
-            with_world(host, move |w| {
-                ensure_resources(w);
-                w.resource_mut::<CommanderSession>().speed = speed.clamp(0.25, 8.0) as f32;
-                status(w)
-            })
+            world.resource_mut::<CommanderSession>().speed = speed.clamp(0.25, 8.0) as f32;
+        }
+        // A battle in real time goes on by itself: whoever waits wants to see.
+        "advance" if session.waits_for_nobody => {
+            let ticks = args.get("ticks").and_then(Value::as_u64).unwrap_or(50);
+            return observe(world, now, cursor, &json!({"wait": ticks as f64 / 10.0}));
         }
         "advance" => {
             let ticks = args.get("ticks").and_then(Value::as_u64).unwrap_or(50).clamp(1, 600);
@@ -1174,14 +866,19 @@ fn time(host: &dyn GameHost, cursor: &EventCursor, args: &Value) -> ToolOutput {
                 Some(kinds) => kinds.iter().filter_map(Value::as_str).map(String::from).collect(),
                 None => DEFAULT_STOPS.iter().map(|s| s.to_string()).collect(),
             };
-            return advance(host, cursor, ticks, &until);
+            return advance(world, now, cursor, ticks, until);
         }
-        other => return ToolOutput::error(format!("unknown time action '{other}': status, realtime, pause, advance, speed")),
-    };
-    match result {
-        Ok(v) => ToolOutput::json(v),
-        Err(e) => ToolOutput::error(e),
+        other => {
+            return Call::error(format!("unknown time action '{other}': status, realtime, pause, advance, speed"));
+        }
     }
+    let tick = tick_of(world);
+    let s = world.resource::<CommanderSession>();
+    Ok(json!({"tick": tick, "clock": clock(tick), "mode": s.mode, "speed": s.speed})).into()
+}
+
+pub fn tick_of(world: &World) -> u64 {
+    world.get_resource::<SimClock>().map_or(0, |c| c.tick)
 }
 
 /// Event kinds that stop `time(advance)` early unless the caller says otherwise.
@@ -1197,105 +894,48 @@ pub const DEFAULT_STOPS: [&str; 9] = [
     "player_said",
 ];
 
-fn advance(host: &dyn GameHost, cursor: &EventCursor, ticks: u64, until: &[String]) -> ToolOutput {
-    let read = |w: &mut World| {
-        ensure_resources(w);
-        let tick = w.get_resource::<SimClock>().map_or(0, |c| c.tick);
-        let cursor = w.resource::<CommanderEvents>().cursor();
-        (tick, cursor)
-    };
-    let Ok((start, start_cursor)) = with_world(host, read) else {
-        return ToolOutput::error("the game did not answer");
-    };
-    let target = start + ticks;
-    let mut until: Vec<String> = until.to_vec();
+/// Wait until so many ticks have passed, or something happens. In the
+/// commander's pause the sim runs so far and no further (`run_until`): whoever
+/// owns its clock steps it.
+fn advance(world: &mut World, now: f64, cursor: &EventCursor, ticks: u64, mut until: Vec<String>) -> Call {
+    let target = tick_of(world) + ticks;
+    let first_new = world.resource::<CommanderEvents>().cursor();
+    let unread_since = cursor.lock().unwrap().unwrap_or(0);
     // A hero the mission needs alive being hit always stops time, unless
     // the caller asked never to stop (`until: []`).
     if !until.is_empty() && !until.iter().any(|k| k == "hero_under_attack") {
         until.push("hero_under_attack".into());
     }
-    // The first event since the start that stops the advance.
-    let stopper = move |w: &mut World| {
-        w.resource::<CommanderEvents>()
-            .since(start_cursor, 512)
-            .0
-            .into_iter()
-            .find(|e| until.contains(&e.kind))
-            .map(|e| e.kind)
-    };
-    let mut note = None;
-    let mut stopped_by = None;
-    if host.step(0).is_some() {
-        // A host that owns its clock: step a look at a time.
-        let mut tick = start;
-        while tick < target {
-            let n = (target - tick).min(super::events::WATCH_INTERVAL) as u32;
-            if let Some(Err(e)) = host.step(n) {
-                return ToolOutput::error(e);
-            }
-            tick += n as u64;
-            stopped_by = with_world(host, stopper.clone()).ok().flatten();
-            if stopped_by.is_some() {
-                break;
-            }
-        }
-    } else {
-        let speed = with_world(host, move |w| {
-            let mut s = w.resource_mut::<CommanderSession>();
-            if s.mode == TimeMode::Paused {
-                s.run_until = Some(target);
-            }
-            s.sim_speed()
-        })
-        .unwrap_or(1.0);
-        let deadline = Instant::now()
-            + Duration::from_secs_f64(ticks as f64 / 10.0 / speed as f64 * 2.0 + 5.0);
-        loop {
-            let Ok(((tick, _), stop)) = with_world(host, {
-                let stopper = stopper.clone();
-                move |w| (read(w), stopper(w))
-            }) else {
-                return ToolOutput::error("the game did not answer");
-            };
-            if stop.is_some() {
-                stopped_by = stop;
-                let _ = with_world(host, |w| w.resource_mut::<CommanderSession>().run_until = None);
-                break;
-            }
-            if tick >= target {
-                break;
-            }
-            if Instant::now() >= deadline {
-                note = Some("time stopped short: the game is not simulating (a menu, briefing, dialogue pause or the end screen)");
-                let _ = with_world(host, |w| w.resource_mut::<CommanderSession>().run_until = None);
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        }
+    let mut session = world.resource_mut::<CommanderSession>();
+    if session.mode == TimeMode::Paused {
+        session.run_until = Some(target);
     }
-    let since = (*cursor.lock().unwrap()).unwrap_or(0);
-    match with_world(host, move |w| {
-        let (tick, next) = read(w);
-        let s = w.resource::<CommanderSession>().clone();
+    let deadline = now + ticks as f64 / 10.0 / session.sim_speed() as f64 * 2.0 + 5.0;
+    Call::until(world, now, move |world, now| {
+        let tick = tick_of(world);
+        let log = world.resource::<CommanderEvents>();
+        let stopped_by = log.since(first_new, 512).0.into_iter().find(|e| until.contains(&e.kind)).map(|e| e.kind);
+        let short = tick < target && stopped_by.is_none();
+        if short && now < deadline {
+            return None;
+        }
+        let next = log.cursor();
+        let mut session = world.resource_mut::<CommanderSession>();
+        session.run_until = None;
         // new_events: what this advance logged. unread: what an events call
         // without since returns (everything since your last events call).
-        json!({
+        let mut out = json!({
             "tick": tick,
             "clock": clock(tick),
-            "mode": s.mode,
-            "new_events": next.saturating_sub(start_cursor),
-            "unread": next.saturating_sub(since),
-        })
-    }) {
-        Ok(mut v) => {
-            if let Some(kind) = stopped_by {
-                v["stopped_by"] = json!(kind);
-            }
-            if let Some(n) = note {
-                v["note"] = json!(n);
-            }
-            ToolOutput::json(v)
+            "mode": session.mode,
+            "new_events": next.saturating_sub(first_new),
+            "unread": next.saturating_sub(unread_since),
+        });
+        if let Some(kind) = stopped_by {
+            out["stopped_by"] = json!(kind);
+        } else if short {
+            out["note"] = json!("time stopped short: the game is not simulating (a menu, briefing, dialogue pause or the end screen)");
         }
-        Err(e) => ToolOutput::error(e),
-    }
+        Some(ToolOutput::json(out))
+    })
 }

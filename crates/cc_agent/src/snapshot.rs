@@ -12,9 +12,10 @@ use cc_core::coords::{GridPos, WorldPos};
 use cc_core::math::Fixed;
 use cc_core::status_effects::StatusEffects;
 use cc_sim::resources::{PlayerResourceState, PlayerResources};
+use serde::{Deserialize, Serialize};
 
 /// Read-only snapshot of a status effect on a unit.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StatusEffectSnapshot {
     pub effect_type: String,
     pub remaining_ticks: u32,
@@ -22,7 +23,7 @@ pub struct StatusEffectSnapshot {
 }
 
 /// Read-only snapshot of an ability slot on a unit.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AbilitySnapshot {
     pub slot: u8,
     pub id: String,
@@ -31,7 +32,7 @@ pub struct AbilitySnapshot {
 }
 
 /// Read-only snapshot of a unit's state. Pure data, no ECS references.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UnitSnapshot {
     pub id: EntityId,
     pub kind: UnitKind,
@@ -56,7 +57,7 @@ pub struct UnitSnapshot {
 }
 
 /// Read-only snapshot of a building's state.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BuildingSnapshot {
     pub id: EntityId,
     pub kind: BuildingKind,
@@ -71,7 +72,7 @@ pub struct BuildingSnapshot {
 }
 
 /// Read-only snapshot of a resource deposit.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ResourceSnapshot {
     pub id: EntityId,
     pub resource_type: ResourceType,
@@ -80,7 +81,7 @@ pub struct ResourceSnapshot {
 }
 
 /// Complete game state snapshot for a specific player's perspective.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GameStateSnapshot {
     pub tick: u64,
     pub map_width: u32,
@@ -344,6 +345,7 @@ pub fn build_snapshot(
 /// Build a snapshot for `player_id` straight from a `World` (the live client's,
 /// or a headless sim's). Omniscient: it holds every unit; see
 /// [`GameStateSnapshot::fog_filtered`] for what a player could see.
+/// Everybody in it goes by their number (`crate::numbers`).
 pub fn snapshot_from_world(world: &mut World, player_id: u8) -> GameStateSnapshot {
     let tick = world
         .get_resource::<cc_sim::resources::SimClock>()
@@ -398,7 +400,7 @@ pub fn snapshot_from_world(world: &mut World, player_id: u8) -> GameStateSnapsho
         .collect();
     let building_data: Vec<_> = buildings.iter(world).collect();
     let deposit_data: Vec<_> = deposits.iter(world).collect();
-    build_snapshot(
+    let mut snap = build_snapshot(
         tick,
         width,
         height,
@@ -407,7 +409,9 @@ pub fn snapshot_from_world(world: &mut World, player_id: u8) -> GameStateSnapsho
         &unit_data,
         &building_data,
         &deposit_data,
-    )
+    );
+    crate::numbers::give_numbers(&mut snap, |e| world.get(e));
+    snap
 }
 
 /// Chebyshev sight radius of a unit and of a building, in tiles: the script

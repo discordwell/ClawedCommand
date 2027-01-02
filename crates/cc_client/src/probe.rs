@@ -296,6 +296,7 @@ pub fn snapshot(world: &mut World) -> Value {
         "objectives": objectives,
         "game": world.get_resource::<GameState>().map(|s| format!("{s:?}")),
         "tick": world.get_resource::<SimClock>().map(|c| c.tick),
+        "watch": world.get_resource::<cc_sim::record::Replay>().map(|r| json!({"agreed": r.agreed, "off": r.off, "end": r.record.end.tick})),
         "resources": resources,
         "dialogue": dialogue,
         "texts": texts,

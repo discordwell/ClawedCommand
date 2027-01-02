@@ -4,11 +4,8 @@
 // dialogue. Also uses the Lorraine hero and the Sidewalk/Boardwalk terrains.
 (
     hero: Lorraine,
-    portrait: Some("portrait_kell_fisher"),
     clock: Some((start_hour: 11.0, tint: true)),
     hud: Some("Tuesday  |  {time}  |  naps {counter:naps}"),
-    speakers: {"Lorraine": "portrait_lorraine", "Marguerite": "portrait_marguerite"},
-    placeholder_portraits: ["portrait_lorraine", "portrait_marguerite"],
     interact_radius: 1,
     interactables: [
         (id: "phone", pos: (x: 6, y: 5), prompt: "Answer the Phone",
@@ -32,7 +29,7 @@
          responses: [(effects: [Busy(seconds: 2.0, label: "Napping"), AdvanceClock(1.0), AddCounter("naps", 1)])]),
     ],
     npcs: [
-        (id: "marguerite", name: "Marguerite", portrait: "portrait_marguerite", color: Some((0.6, 0.3, 0.5)),
+        (id: "marguerite", name: "Marguerite", color: Some((0.6, 0.3, 0.5)),
          home: (x: 10, y: 9), movement: Wander(radius: 2), priority: -1,
          talk: [
             (when: Some(FlagSet("boat.daly")), effects: [Dialogue([

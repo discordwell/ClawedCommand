@@ -2806,7 +2806,7 @@ pub fn goods_word(what: ResourceType) -> &'static str {
     }
 }
 
-fn animal_word(faction: Faction) -> &'static str {
+pub fn animal_word(faction: Faction) -> &'static str {
     match faction {
         Faction::CatGpt | Faction::Neutral => "cats",
         Faction::TheClawed => "mice",

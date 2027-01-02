@@ -10,17 +10,11 @@
 (
     hero: Lorraine,
     walk_speed: 3.5,
-    portrait: Some("portrait_lorraine"),
     clock: Some((start_hour: 10.0, start_day: 15, tint: true)),
     hud_lines: [
         (when: FlagSet("chosen"), text: "Go home and sit in the sun.", at: Some((x: 7, y: 11))),
         (when: Always, text: "Two boats, at the end of Pier 14.", at: Some((x: 93, y: 20))),
     ],
-    speakers: {
-        "Lorraine": "portrait_lorraine",
-        "Le Chat": "portrait_le_chat",
-    },
-    placeholder_portraits: ["portrait_lorraine", "portrait_le_chat", "portrait_dev", "portrait_marguerite"],
     interact_radius: 1,
     seed: 2015,
 
@@ -78,7 +72,7 @@
             MoveHero(to: (x: 90, y: 19), wait: true),
             Dialogue([
                 (speaker: "Dev", text: "You're doing the right thing. You know how I know? It's hard."),
-                (speaker: "Dev", text: "Your seat..."),
+                (speaker: "Dev", text: "Your seat...", mood: Uneasy),
                 (speaker: "Lorraine", text: "Give it to someone who applied."),
             ]),
             // Cats don't get in carriers. The left ferry leaves.
@@ -112,19 +106,19 @@
                 (speaker: "Lorraine", text: "To be up there. Make me another one. Just for them."),
                 (speaker: "Le Chat", text: "Sure! Who's it for?", voice_style: AiVoice),
                 (speaker: "Lorraine", text: "Everyone who's winning."),
-                (speaker: "Le Chat", text: "That's a much smaller render!", voice_style: AiVoice),
-                (speaker: "Lorraine", text: "This one gets a logo. And a deadline. Tell them most people won't get in."),
+                (speaker: "Le Chat", text: "That's a much smaller render!", voice_style: AiVoice, mood: Glad),
+                (speaker: "Lorraine", text: "This one gets a logo. And a deadline. Tell them most people won't get in.", mood: Glad),
                 (speaker: "Le Chat", text: "How do I find them?", voice_style: AiVoice),
                 (speaker: "Lorraine", text: "Long hours. No hobbies. Gym before dawn."),
                 (speaker: "Le Chat", text: "Sent! That's going to include some people who are just like that!", voice_style: AiVoice),
-                (speaker: "Lorraine", text: "Strays."),
+                (speaker: "Lorraine", text: "Strays.", mood: Glad),
             ]),
             // Forty phones chime at once behind the velvet rope.
             CameraFocus(Npc("dev")),
             Wait(1.2),
             Dialogue([
-                (speaker: "Dev", text: "Did you get... it says first cohort. It says by invitation."),
-                (speaker: "Dev", text: "Lorraine, I'm so sorry, this is once in a... can you hold my seat?"),
+                (speaker: "Dev", text: "Did you get... it says first cohort. It says by invitation.", mood: Uneasy),
+                (speaker: "Dev", text: "Lorraine, I'm so sorry, this is once in a... can you hold my seat?", mood: Uneasy),
                 (speaker: "Lorraine", text: "Sure."),
             ]),
             // Across the Embarcadero a vet has grown its own velvet rope. The quarter-zips queue
@@ -161,7 +155,7 @@
             Card(text: "", seconds: 5.0, image: "sprites/city/cards/perch.png"),
             Wait(1.0),
             Dialogue([
-                (speaker: "Le Chat", text: "That's how it happened! Want to hear it the other way? It's also true!", voice_style: AiVoice),
+                (speaker: "Le Chat", text: "That's how it happened! Want to hear it the other way? It's also true!", voice_style: AiVoice, mood: Glad),
             ]),
             CompleteObjective("two_boats"),
             EndMission(result: Victory),
@@ -215,7 +209,7 @@
     npcs: [
         // === Pier 14 ===
         // Left gangway: a velvet rope, a check-in tablet, quarter-zips and STRIVER lanyards.
-        (id: "dev", name: "Dev", sprite: Some("sprites/people/dev.png"), sprite_scale: 0.44, portrait: "portrait_dev",
+        (id: "dev", name: "Dev", sprite: Some("sprites/people/dev.png"), sprite_scale: 0.44,
          color: Some((0.3, 0.36, 0.52)), home: (x: 89, y: 19), priority: -1,
          talk: [
             (when: TimesSeen(id: "dev", op: Ge, value: 1),
@@ -228,7 +222,7 @@
         (id: "rope_4", name: "", sprite: Some("sprites/people/folk_e.png"), sprite_scale: 0.44, color: Some((0.34, 0.26, 0.3)), home: (x: 93, y: 18)),
         (id: "rope_5", name: "", sprite: Some("sprites/people/folk_h.png"), sprite_scale: 0.44, color: Some((0.2, 0.28, 0.4)), home: (x: 94, y: 18)),
         // Right gangway: a folding table, a coffee urn, people who look like a jury pool.
-        (id: "marguerite", name: "Marguerite", sprite: Some("sprites/people/marguerite.png"), sprite_scale: 0.44, portrait: "portrait_marguerite",
+        (id: "marguerite", name: "Marguerite", sprite: Some("sprites/people/marguerite.png"), sprite_scale: 0.44,
          color: Some((0.55, 0.3, 0.45)), home: (x: 89, y: 22), priority: -1,
          talk: [
             (when: TimesSeen(id: "marguerite", op: Ge, value: 1),

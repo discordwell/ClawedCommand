@@ -5,27 +5,38 @@
 //! commander (strategy, every few seconds, through these tools) -> Lua scripts
 //! as lieutenants (tactics, every tick, inside the game) -> the simulation.
 //!
-//! - [`host::GameHost`] is the one seam to a game: the live client (jobs sent
-//!   to the frame loop over a channel) or a headless sim (a mutex).
+//! - [`Seat`] is who commands: its tools, as plain functions over `&mut World`
+//!   that never block ([`call::Call`]). The page has one and looks at its calls
+//!   between two pictures.
 //! - [`frontier`] is the tight profile for strong models; [`local`] is the
-//!   narrow, hand-holding profile for small local models. Both are plain
-//!   functions over `&mut World`.
-//! - [`mcp`] speaks JSON-RPC MCP over stdio or Streamable HTTP.
+//!   narrow, hand-holding profile for small local models.
+//! - [`mcp`] answers MCP messages. Natively [`serve`] brings them, over stdio or
+//!   Streamable HTTP, and [`host::GameHost`] is the way to the game's thread.
 
+#[cfg(not(target_arch = "wasm32"))]
 pub mod assistant;
+pub mod call;
 pub mod docs;
 pub mod events;
 pub mod frontier;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod host;
 pub mod local;
+pub mod look;
 pub mod mcp;
+pub mod orders;
+pub mod ready;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod serve;
 pub mod session;
+pub mod strait;
 
-use std::sync::Arc;
-
+use bevy::prelude::World;
 use serde_json::Value;
 
-pub use host::GameHost;
+use call::Call;
+#[cfg(not(target_arch = "wasm32"))]
+pub use host::{Commander, GameHost};
 
 /// Strip every unit that is not one of the snapshot's own living units from
 /// `cmds`, drop orders left with no unit, and return the ids stripped. The sim
@@ -168,72 +179,60 @@ pub struct ResourceSpec {
     pub mime_type: &'static str,
 }
 
-/// One commander session: a profile bound to a game.
+/// Who commands: which tools it has, and how far it has read the log.
 #[derive(Clone)]
-pub struct Commander {
-    pub host: Arc<dyn GameHost>,
+pub struct Seat {
     pub profile: Profile,
     /// Lieutenants this commander installs follow the player's campaign
     /// tool tier (the in-game assistant) instead of running at Advanced
     /// (an outside commander).
     pub campaign_tiers: bool,
-    cursor: Arc<frontier::EventCursor>,
+    cursor: frontier::EventCursor,
 }
 
-impl Commander {
-    pub fn new(host: Arc<dyn GameHost>, profile: Profile) -> Self {
-        Self {
-            host,
-            profile,
-            campaign_tiers: false,
-            cursor: Arc::new(std::sync::Mutex::new(None)),
-        }
-    }
-
-    /// The in-game assistant's commander: its lieutenants unlock behaviors
-    /// with the campaign, as the player's own scripts do.
-    pub fn with_campaign_tiers(mut self) -> Self {
-        self.campaign_tiers = true;
-        self
+impl Seat {
+    pub fn new(profile: Profile) -> Self {
+        Self { profile, campaign_tiers: false, cursor: Default::default() }
     }
 
     pub fn tools(&self) -> Vec<ToolSpec> {
-        let mut tools = match self.profile {
+        match self.profile {
             Profile::Frontier => frontier::tools(),
             Profile::Local => local::tools(),
-        };
-        if self.host.has_sandbox() {
-            tools.push(host::sandbox_spec());
         }
-        tools
     }
 
-    /// Run one tool call to completion. Blocks the calling thread (never the
-    /// game's frame loop).
-    pub fn call(&self, name: &str, args: &Value) -> ToolOutput {
-        if name == "sandbox" && self.host.has_sandbox() {
-            return self.host.sandbox(args);
-        }
+    /// Begin a tool call. `now` in real seconds, from whatever clock.
+    pub fn call(&self, world: &mut World, now: f64, name: &str, args: &Value) -> Call {
         match self.profile {
-            Profile::Frontier => frontier::call(&*self.host, &self.cursor, self.campaign_tiers, name, args),
-            Profile::Local => local::call(&*self.host, &self.cursor, name, args),
+            Profile::Frontier => frontier::call(world, now, &self.cursor, self.campaign_tiers, name, args),
+            Profile::Local => local::call(world, now, &self.cursor, name, args),
         }
     }
 
-    pub fn resources(&self) -> Vec<ResourceSpec> {
-        docs::resources()
-    }
-
-    pub fn read_resource(&self, uri: &str) -> Result<String, String> {
-        docs::read(&*self.host, uri)
-    }
-
-    /// What the server tells a client about itself on `initialize`.
+    /// What the server tells a client about itself. Claude Code cuts it at
+    /// 4,096 characters.
     pub fn instructions(&self) -> &'static str {
         match self.profile {
             Profile::Frontier => frontier::INSTRUCTIONS,
             Profile::Local => local::INSTRUCTIONS,
         }
+    }
+}
+
+/// What is wrong with a text, for whoever wrote it: the line, and the reason
+/// without where it came from. "line 3: attempt to index nil with 'x'".
+pub fn what_is_wrong(error: &str) -> String {
+    let first = error.lines().next().unwrap_or_default();
+    // What only Claude can look up.
+    let first = first.split(". The ctx API is in resource").next().unwrap_or(first);
+    let after = |text: &str, mark: &str| text.rfind(mark).map(|at| text[at + mark.len()..].to_string());
+    let bare = after(first, "error: ").unwrap_or_else(|| first.to_string());
+    // `[string "captain"]:3: ...` or `captain:3: ...`
+    let parts: Vec<&str> = bare.splitn(3, ':').collect();
+    match parts[..] {
+        [_, line, why] if line.trim().parse::<u32>().is_ok() => format!("line {}: {}", line.trim(), why.trim()),
+        _ => bare.trim().to_string(),
     }
 }
 

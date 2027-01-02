@@ -1,6 +1,7 @@
 pub mod air;
 pub mod barriers;
 pub mod birds;
+pub mod chores;
 pub mod contacts;
 pub mod front;
 pub mod instincts;
@@ -21,7 +22,7 @@ pub mod yard;
 use bevy::prelude::*;
 
 use crate::systems::{
-    cleanup_system, combat_system, command_system, grid_sync_system, movement_system,
+    cleanup_system, combat_system, command_system, grid_sync_system, movement_system, target_acquisition_system,
 };
 
 /// Campaign plugin — registers resources, messages, and systems for mission play.
@@ -114,7 +115,12 @@ impl Plugin for CampaignPlugin {
             )
             .add_systems(
                 FixedUpdate,
-                (instincts::fight_back_system, instincts::come_back_system)
+                (
+                    instincts::fight_back_system,
+                    instincts::come_back_system,
+                    chores::back_to_work_system,
+                    chores::where_needed_system,
+                )
                     .chain()
                     .after(mutator_systems::mutator_tick_system)
                     .run_if(crate::systems::sim_advances)
@@ -199,13 +205,14 @@ impl Plugin for CampaignPlugin {
                 (
                     (front::start_marches_system, instincts::spread_orders_system)
                         .chain()
+                        .after(crate::tricks::errand_system)
                         .before(command_system::process_commands),
                     front::march_system
                         .after(grid_sync_system::grid_sync_system)
                         .before(cleanup_system::cleanup_system),
                     front::keep_behind_system
                         .after(combat_system::combat_system)
-                        .before(movement_system::movement_system),
+                        .before(target_acquisition_system::carry_on_system),
                     instincts::break_step_system.after(instincts::hunt_system),
                 )
                     .run_if(crate::systems::sim_advances)

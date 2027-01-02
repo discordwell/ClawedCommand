@@ -26,7 +26,8 @@ use cc_agent::snapshot::GameStateSnapshot;
 /// Script control replaces bot AI.
 pub struct HeadlessSim {
     world: World,
-    schedule: Schedule,
+    /// The small schedule of a bare sim. `None`: the world has the game's own.
+    schedule: Option<Schedule>,
 }
 
 impl HeadlessSim {
@@ -34,13 +35,52 @@ impl HeadlessSim {
     pub fn new(width: u32, height: u32) -> Self {
         let map = GameMap::new(width, height);
         let (world, schedule) = Self::build_world_and_schedule(map);
-        Self { world, schedule }
+        Self { world, schedule: Some(schedule) }
+    }
+
+    /// One of the game's own battles (`cc_sim::harness::battle`), with
+    /// lieutenants and the commander's event log on top.
+    pub fn of_battle(mut app: App) -> Self {
+        app.init_resource::<cc_agent::tool_tier::FactionToolStates>()
+            .add_plugins(cc_agent::runner::ScriptRunnerPlugin)
+            .add_systems(
+                FixedUpdate,
+                (
+                    cc_agent::commander::events::commander_watch_system,
+                    cc_agent::commander::orders::grant_wishes_system,
+                )
+                    .chain()
+                    .after(cc_agent::runner::script_runner_system)
+                    .after(cc_sim::campaign::state::mission_objective_system),
+            );
+        cc_agent::commander::session::ensure_resources(app.world_mut());
+        Self { world: std::mem::take(app.world_mut()), schedule: None }
+    }
+
+    /// The Strait, without the prelude.
+    pub fn of_the_strait(seed: u64) -> Self {
+        let mut sim = Self::new(8, 8);
+        let config = cc_core::strait::StraitConfig { seed, ..Default::default() };
+        cc_sim::strait_sim::start_strait(&mut sim.world, config);
+        let mut schedule = Schedule::new(FixedUpdate);
+        schedule.add_systems(
+            (
+                tick_system::tick_system,
+                cc_sim::strait_sim::strait_systems(),
+                cc_agent::commander::strait::strait_lieutenants_system,
+                cc_agent::commander::strait::strait_watch_system,
+            )
+                .chain(),
+        );
+        sim.schedule = Some(schedule);
+        sim
     }
 
     fn build_world_and_schedule(map: GameMap) -> (World, Schedule) {
         let mut world = World::new();
 
         world.insert_resource(CommandQueue::default());
+        world.insert_resource(Births::default());
         world.insert_resource(SimClock::default());
         world.insert_resource(ControlGroups::default());
         world.insert_resource(GameState::Playing);
@@ -93,6 +133,7 @@ impl HeadlessSim {
             (
                 cc_agent::runner::script_runner_system,
                 cc_agent::commander::events::commander_watch_system,
+                cc_agent::commander::orders::grant_wishes_system,
             )
                 .chain()
                 .after(victory_system::victory_system),
@@ -101,7 +142,7 @@ impl HeadlessSim {
         (world, schedule)
     }
 
-    /// Spawn a unit at a grid position and return its entity bits as u64.
+    /// Spawn a unit at a grid position and return its number.
     pub fn spawn_unit(&mut self, kind: UnitKind, pos: GridPos, player_id: u8) -> u64 {
         let stats = base_stats(kind);
         let entity = self
@@ -141,10 +182,10 @@ impl HeadlessSim {
             pres.supply += stats.supply_cost;
         }
 
-        entity.to_bits()
+        self.number(entity)
     }
 
-    /// Spawn a building at a grid position and return its entity bits as u64.
+    /// Spawn a building at a grid position and return its number.
     pub fn spawn_building(&mut self, kind: BuildingKind, pos: GridPos, player_id: u8) -> u64 {
         let stats = building_stats(kind);
         let entity = self
@@ -175,10 +216,10 @@ impl HeadlessSim {
             pres.supply_cap += stats.supply_provided;
         }
 
-        entity.to_bits()
+        self.number(entity)
     }
 
-    /// Spawn a resource deposit at a grid position and return its entity bits as u64.
+    /// Spawn a resource deposit at a grid position and return its number.
     pub fn spawn_deposit(&mut self, resource_type: ResourceType, pos: GridPos, amount: u32) -> u64 {
         let entity = self
             .world
@@ -193,19 +234,35 @@ impl HeadlessSim {
                 },
             ))
             .id();
-        entity.to_bits()
+        self.number(entity)
+    }
+
+    /// Who has this number.
+    pub fn entity(&self, number: u64) -> Entity {
+        self.world.resource::<Births>().entity(Born(number as u32)).expect("nobody has this number")
+    }
+
+    fn number(&self, entity: Entity) -> u64 {
+        cc_agent::numbers::number(self.world.get(entity), entity).0
     }
 
     /// Advance the simulation by N ticks.
     pub fn advance(&mut self, n_ticks: u32) {
         for _ in 0..n_ticks {
-            self.schedule.run(&mut self.world);
+            match &mut self.schedule {
+                Some(schedule) => schedule.run(&mut self.world),
+                None => self.world.run_schedule(FixedUpdate),
+            }
         }
     }
 
     /// Push a command into the queue for the next tick.
     pub fn inject_command(&mut self, cmd: GameCommand) {
-        self.world.resource_mut::<CommandQueue>().push(cmd);
+        let mut cmds = vec![cmd];
+        cc_agent::numbers::to_entities(self.world.resource::<Births>(), &mut cmds);
+        for cmd in cmds {
+            self.world.resource_mut::<CommandQueue>().push(cmd);
+        }
     }
 
     /// Build a game state snapshot for a given player.
@@ -249,7 +306,7 @@ impl HeadlessSim {
         let map = GameMap::new(width, height);
         let (world, schedule) = Self::build_world_and_schedule(map);
         self.world = world;
-        self.schedule = schedule;
+        self.schedule = Some(schedule);
     }
 
     /// Get map dimensions.
@@ -389,7 +446,7 @@ mod tests {
         assert_eq!(queue.commands.len(), 1);
         assert!(matches!(
             &queue.commands[0].command,
-            GameCommand::CancelQueue { building } if building.0 == building_bits
+            GameCommand::CancelQueue { building } if building.0 == sim.entity(building_bits).to_bits()
         ));
     }
 
@@ -407,7 +464,7 @@ mod tests {
         assert_eq!(queue.commands.len(), 1);
         assert!(matches!(
             &queue.commands[0].command,
-            GameCommand::CancelResearch { building } if building.0 == building_bits
+            GameCommand::CancelResearch { building } if building.0 == sim.entity(building_bits).to_bits()
         ));
     }
 
@@ -425,7 +482,7 @@ mod tests {
         assert_eq!(queue.commands.len(), 1);
         match &queue.commands[0].command {
             GameCommand::SetRallyPoint { building, target } => {
-                assert_eq!(building.0, building_bits);
+                assert_eq!(building.0, sim.entity(building_bits).to_bits());
                 assert_eq!(*target, GridPos::new(15, 20));
             }
             other => panic!("Expected SetRallyPoint, got {:?}", other),
@@ -510,7 +567,7 @@ mod tests {
         let entity_bits = sim.spawn_unit(UnitKind::Hisser, GridPos::new(5, 5), 0);
 
         // Manually add StatusEffects component to the entity
-        let entity = Entity::from_bits(entity_bits);
+        let entity = sim.entity(entity_bits);
         let mut se = StatusEffects::default();
         se.effects.push(StatusInstance {
             effect: StatusEffectId::Corroded,
@@ -561,7 +618,7 @@ mod tests {
         let entity_bits = sim.spawn_unit(UnitKind::Hisser, GridPos::new(5, 5), 0);
 
         // Add AbilitySlots component
-        let entity = Entity::from_bits(entity_bits);
+        let entity = sim.entity(entity_bits);
         let mut ability_slots =
             AbilitySlots::from_abilities(cc_core::abilities::unit_abilities(UnitKind::Hisser));
         // Put slot 1 on cooldown
@@ -607,7 +664,7 @@ mod tests {
             sim.spawn_building(BuildingKind::ScratchingPost, GridPos::new(10, 10), 0);
 
         // Add ResearchQueue to the building
-        let entity = Entity::from_bits(building_bits);
+        let entity = sim.entity(building_bits);
         let mut rq = ResearchQueue::default();
         rq.queue.push_back((UpgradeType::SharperClaws, 100));
         rq.queue.push_back((UpgradeType::ThickerFur, 150));
@@ -639,7 +696,7 @@ mod tests {
         let entity_bits = sim.spawn_unit(UnitKind::Chonk, GridPos::new(8, 8), 0);
 
         // Add status effects and ability slots
-        let entity = Entity::from_bits(entity_bits);
+        let entity = sim.entity(entity_bits);
         let mut se = StatusEffects::default();
         se.effects.push(StatusInstance {
             effect: StatusEffectId::LoafModeActive,

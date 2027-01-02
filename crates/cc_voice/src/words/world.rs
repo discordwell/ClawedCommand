@@ -426,6 +426,23 @@ impl Hands<'_, '_> {
     }
 }
 
+/// A Claude commands beside the player. What the game cannot carry out goes to
+/// it, and whatever is said to it by name.
+#[derive(Resource, Default)]
+pub struct ClaudeListens(pub bool);
+
+const CLAUDE_HEARD: &str = "Claude heard you.";
+
+/// Whether somebody speaks to Claude: "Claude, hold the ford", "hey claude". The
+/// microphone writes the name in ways of its own.
+fn to_claude(event: &VoiceCommandEvent) -> bool {
+    let text = event.text.to_lowercase();
+    let mut words = text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty());
+    let first = words.next();
+    let name = if matches!(first, Some("hey" | "ok" | "okay" | "hello" | "hi")) { words.next() } else { first };
+    matches!(name, Some("claude")) || !event.typed && matches!(name, Some("claud" | "cloud" | "clawd"))
+}
+
 /// Read what was typed or said and do it, while an RTS mission listens.
 pub fn hear_words(
     mut events: MessageReader<VoiceCommandEvent>,
@@ -434,9 +451,11 @@ pub fn hear_words(
     mut hands: Hands,
     clock: Option<Res<SimClock>>,
     mut le_chat: ResMut<LeChat>,
+    claude: Option<Res<ClaudeListens>>,
     mut outcomes: MessageWriter<VoiceOutcome>,
     mut late: Local<Option<(u64, VoiceCommandEvent)>>,
 ) {
+    let claude = claude.is_some_and(|c| c.0);
     let now = clock.as_ref().map_or(0, |c| c.tick);
     // Enter was pressed in the moment a scene began: the order waits for its end,
     // but not for another mission.
@@ -446,6 +465,12 @@ pub fn hear_words(
             if *scene == VoiceScene::Off && event.typed {
                 *late = Some((now, event.clone()));
             }
+            continue;
+        }
+        if claude && to_claude(event) {
+            le_chat.say(Answer::new(true, CLAUDE_HEARD), Some(&event.text));
+            let (text, result) = (event.text.clone(), Ok(CLAUDE_HEARD.into()));
+            outcomes.write(VoiceOutcome { text, result, heard: Heard::Unparsed, told: true });
             continue;
         }
         if eyes.restrictions.as_ref().is_some_and(|r| !r.voice_enabled) {
@@ -491,10 +516,11 @@ pub fn hear_words(
                 (answer, if verb { Heard::Unparsed } else { Heard::Talk })
             }
         };
-        let answer = answer.in_words_of(field.faction);
+        let told = claude && heard != Heard::Order && !answer.ok;
+        let answer = if told { Answer::new(true, CLAUDE_HEARD) } else { answer.in_words_of(field.faction) };
         info!("Words: \"{}\" -> {}", event.text, answer.text);
         let result = if answer.ok { Ok(answer.text.clone()) } else { Err(answer.text.clone()) };
-        outcomes.write(VoiceOutcome { text: event.text.clone(), result, heard });
+        outcomes.write(VoiceOutcome { text: event.text.clone(), result, heard, told });
         le_chat.say(answer, Some(&event.text));
     }
 }

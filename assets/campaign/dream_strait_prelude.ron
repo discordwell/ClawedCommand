@@ -64,84 +64,79 @@
             speaker: "Lt. Park",
             text: "Bravo airborne. Pushing to the centerline — gonna get eyes on Qeshm before they do.",
             voice_style: Normal,
-            portrait: "portrait_rex_human",
         ),
         // 1: Kell tries to slow them down
         (
             speaker: "Cmdr. Kell Fisher",
             text: "Negative, Bravo. Hold the centerline. Do not push past the median.",
             voice_style: Normal,
-            portrait: "portrait_kell_fisher",
         ),
         // 2: Ortiz ignores it
         (
             speaker: "Lt. Ortiz",
             text: "Charlie\'s got a thermal hit on the north shore. Going in for confirm.",
             voice_style: Normal,
-            portrait: "portrait_rex_human",
         ),
         // 3: Rex flags the problem
         (
             speaker: "Lt. Rex Harmon",
             text: "Kell — Bravo, Charlie, Delta are all crossing the median. They\'re strung out in singles, no overlap. AA screen is going to eat them.",
             voice_style: Normal,
-            portrait: "portrait_rex_human",
+            mood: Uneasy,
         ),
         // 4: Kell calls it
         (
             speaker: "Cmdr. Kell Fisher",
             text: "All lances, fall back to median. Now. Acknowledge.",
             voice_style: Shout,
-            portrait: "portrait_kell_fisher",
+            mood: Angry,
         ),
         // 5: Vance (Delta) panics
         (
             speaker: "Lt. Vance",
             text: "Delta\'s taking fire — multiple AA — I\'m losing two — three — where is everybody —",
             voice_style: Shout,
-            portrait: "portrait_rex_human",
+            mood: Uneasy,
         ),
         // 6: Park concedes
         (
             speaker: "Lt. Park",
             text: "Bravo\'s combat-ineffective. We\'re down to two birds. Pulling back south.",
             voice_style: Normal,
-            portrait: "portrait_rex_human",
+            mood: Uneasy,
         ),
         // 7: Rex on the count
         (
             speaker: "Lt. Rex Harmon",
             text: "Eleven down. Twelve. They went in singles, Kell. They went in singles.",
             voice_style: Whisper,
-            portrait: "portrait_rex_human",
+            mood: Uneasy,
         ),
         // 8: Kell, watching the screens
         (
             speaker: "Cmdr. Kell Fisher",
             text: "I see it.",
             voice_style: Whisper,
-            portrait: "portrait_kell_fisher",
+            mood: Uneasy,
         ),
         // 9: Convoy CO scrubs
         (
             speaker: "Lt. Rex Harmon",
             text: "Convoy CO just scrubbed the transit. He won\'t sail through that. Tankers are turning around.",
             voice_style: Normal,
-            portrait: "portrait_rex_human",
+            mood: Uneasy,
         ),
         // 10: Kell, deciding
         (
             speaker: "Cmdr. Kell Fisher",
             text: "We\'re going to do this again. And we\'re going to do it right.",
             voice_style: Normal,
-            portrait: "portrait_kell_fisher",
         ),
         // 11: The first order. Somebody has to say it.
         (
             speaker: "Lt. Rex Harmon",
             text: "Alpha, that\'s your four. Put them on the mark and hold there.",
             voice_style: Normal,
-            portrait: "portrait_rex_human",
         ),
     ],
     // It begins in the middle: no page, no title, nobody who explains. What the hand needs is on the board.

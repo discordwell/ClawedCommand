@@ -332,6 +332,44 @@ pub enum GatherState {
     ReturningToBase,
 }
 
+/// The how-manieth unit, house or heap this is that came into the world in this
+/// battle. It is the same wherever the battle is played, also where pictures
+/// hang on everybody and Bevy hands them out in another order. So a system that
+/// takes turns or breaks a tie goes by it: `iter().sort::<&Born>()`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component), component(on_add = Born::number))]
+pub struct Born(pub u32);
+
+/// Everybody who was born in this battle, the dead too. The first is number 1.
+#[cfg(feature = "bevy")]
+#[derive(Default, bevy_ecs::resource::Resource)]
+pub struct Births(Vec<bevy_ecs::entity::Entity>);
+
+#[cfg(feature = "bevy")]
+impl Births {
+    /// Whoever has this number. They may be gone by now.
+    pub fn entity(&self, born: Born) -> Option<bevy_ecs::entity::Entity> {
+        self.0.get((born.0 as usize).checked_sub(1)?).copied()
+    }
+
+    /// Everybody in the order of their numbers.
+    pub fn all(&self) -> &[bevy_ecs::entity::Entity] {
+        &self.0
+    }
+}
+
+#[cfg(feature = "bevy")]
+impl Born {
+    fn number(mut world: bevy_ecs::world::DeferredWorld, new: bevy_ecs::lifecycle::HookContext) {
+        let Some(mut births) = world.get_resource_mut::<Births>() else { return };
+        births.0.push(new.entity);
+        let number = births.0.len() as u32;
+        if let Some(mut born) = world.get_mut::<Born>(new.entity) {
+            born.0 = number;
+        }
+    }
+}
+
 /// World-space position of an entity.
 #[derive(Debug, Clone, Copy)]
 #[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]
@@ -537,7 +575,7 @@ impl std::str::FromStr for UnitKind {
 
 /// Identifies what type of unit this entity is.
 #[derive(Debug, Clone, Copy)]
-#[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]
+#[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component), require(Born))]
 pub struct UnitType {
     pub kind: UnitKind,
 }
@@ -749,7 +787,7 @@ pub struct BuildOrder {
 
 /// A resource deposit on the map (fish pond, berry bush, GPU deposit, monkey mine).
 #[derive(Debug, Clone, Copy)]
-#[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]
+#[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component), require(Born))]
 pub struct ResourceDeposit {
     pub resource_type: ResourceType,
     pub remaining: u32,
@@ -762,7 +800,7 @@ pub struct Berries;
 
 /// Marker: this entity is a building.
 #[derive(Debug, Clone, Copy)]
-#[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]
+#[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component), require(Born))]
 pub struct Building {
     pub kind: BuildingKind,
 }

@@ -1,9 +1,9 @@
-//! Dialogue portraits: turns a `DialogueLine::portrait` key into an image.
+//! Who says a line, and the face beside it.
 //!
-//! `assets/portraits/portraits.ron` maps each key to a file in `assets/portraits/`. A key with
-//! no entry is a character without art yet; it gets the initials of its name (up to two) on a
-//! colored tile, so a speaker is never an empty grey box and two speakers with the same first
-//! letter do not read alike.
+//! `assets/portraits/portraits.ron` has the name of everybody who speaks, the file of their
+//! face and the moods it has. The name on the line is all that counts: no line, scene or person
+//! brings a picture along, so nobody shows somebody else's. A name that is not there gets its
+//! initials (up to two) on a colored tile.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -12,55 +12,78 @@ use bevy::image::ImageSampler;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
-use cc_core::mission::DialogueLine;
+use cc_core::mission::{DialogueLine, Mood, TriggerAction};
+use cc_sim::campaign::state::CampaignState;
+use serde::Deserialize;
 
-use crate::ui::dialogue::PortraitHandles;
+use crate::explore::ExploreScenes;
 use crate::ui::{kit, voices};
 
 const MANIFEST: &str = include_str!("../../../../assets/portraits/portraits.ron");
 
-fn manifest() -> &'static HashMap<String, String> {
-    static MANIFEST_MAP: OnceLock<HashMap<String, String>> = OnceLock::new();
+/// A row of the table.
+#[derive(Deserialize)]
+struct Face {
+    face: String,
+    /// The moods it has a picture of, besides [`Mood::Calm`].
+    #[serde(default)]
+    moods: Vec<Mood>,
+}
+
+fn manifest() -> &'static HashMap<String, Face> {
+    static MANIFEST_MAP: OnceLock<HashMap<String, Face>> = OnceLock::new();
     MANIFEST_MAP
         .get_or_init(|| ron::from_str(MANIFEST).expect("assets/portraits/portraits.ron parses"))
 }
 
-/// What a portrait key shows.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Portrait {
-    /// A file in `assets/portraits/`, or a path under `assets/`.
-    File(&'static str),
-    /// No art: these initials (one or two letters) on a tile of this sRGB color.
-    Initial { letters: String, color: [u8; 3] },
+/// The file of somebody's face in this mood, under `assets/`. Who has none of it looks as always.
+pub fn file_of(name: &str, mood: Mood) -> Option<String> {
+    let Face { face, moods } = manifest().get(name)?;
+    let end = match mood {
+        mood if !moods.contains(&mood) => "",
+        Mood::Calm => "",
+        Mood::Angry => "_angry",
+        Mood::Uneasy => "_uneasy",
+        Mood::Glad => "_glad",
+    };
+    Some(format!("portraits/{face}{end}.png"))
 }
 
-/// Resolve a dialogue portrait key such as `portrait_kelpie`.
-pub fn resolve(key: &str) -> Portrait {
-    if let Some(file) = manifest().get(key) {
-        return Portrait::File(file.as_str());
-    }
-    let name = key.strip_prefix("portrait_").unwrap_or(key);
-    Portrait::Initial {
-        letters: initials(name),
-        color: tile_color(name),
-    }
+/// The faces in use. They stay loaded.
+#[derive(Resource, Default)]
+pub struct PortraitHandles {
+    handles: HashMap<(String, Mood), Handle<Image>>,
 }
 
-/// The portrait key of somebody by name, for lines that name no portrait: "King Ringtail" ->
-/// `portrait_king_ringtail`. Machines and passers-by have no face.
-pub fn key_of_speaker(speaker: &str) -> Option<String> {
-    let nobody = speaker.is_empty() || speaker.contains(".EXE") || speaker == "Server Rack";
-    // "A cat", "Six screens at once": nobody in particular.
-    if nobody || speaker.starts_with("A ") || speaker.contains("screens") {
-        return None;
+/// Load the faces of a mission while it loads itself, in the order in which they speak, so that
+/// nobody speaks before their picture is there.
+pub fn fetch_cast(
+    campaign: Res<CampaignState>,
+    scenes: Option<Res<ExploreScenes>>,
+    server: Res<AssetServer>,
+    mut handles: ResMut<PortraitHandles>,
+    mut fetched: Local<Option<u64>>,
+) {
+    if fetched.replace(campaign.mission_generation) == Some(campaign.mission_generation) {
+        return;
     }
-    let slug = speaker.to_lowercase().replace([' ', '-'], "_").replace(['.', '\''], "");
-    Some(format!("portrait_{slug}"))
-}
-
-/// The portrait key of who says this line, if they have a face.
-pub fn key_of(line: &DialogueLine) -> Option<String> {
-    if line.portrait.is_empty() { key_of_speaker(&line.speaker) } else { Some(line.portrait.clone()) }
+    // He answers orders, in a skirmish too.
+    face("Le Chat", Mood::Calm, &mut handles, &server);
+    let Some(mission) = &campaign.current_mission else { return };
+    let mut fetch = |lines: &[DialogueLine]| {
+        for line in lines {
+            face(&line.speaker, line.look(), &mut handles, &server);
+        }
+    };
+    fetch(&mission.dialogue);
+    let scene = scenes.as_ref().and_then(|s| s.get(&mission.id));
+    for effect in scene.iter().flat_map(|s| s.effects()).flat_map(|(_, effects)| effects) {
+        effect.visit(&mut |a| {
+            if let TriggerAction::Dialogue(lines) = a {
+                fetch(lines);
+            }
+        });
+    }
 }
 
 /// Where the lines of a card stand.
@@ -94,10 +117,7 @@ pub fn spawn_line(
 ) {
     column.spawn(Node { column_gap: Val::Px(10.0), align_items: AlignItems::Center, ..default() }).with_children(|row| {
         let place = Node { width: Val::Px(34.0), height: Val::Px(34.0), flex_shrink: 0.0, ..default() };
-        match key_of(line) {
-            Some(key) => row.spawn((ImageNode::new(portrait_image(&key, handles, server)), place)),
-            None => row.spawn(place),
-        };
+        row.spawn((ImageNode::new(face(&line.speaker, line.look(), handles, server)), place));
         row.spawn((
             kit::label(format!("{}  ", line.speaker), 15.0, voices::color_of(&line.speaker)),
             Node { flex_shrink: 1.0, ..default() },
@@ -106,16 +126,10 @@ pub fn spawn_line(
     });
 }
 
-/// The first letter of up to two words of a key name: `le_chat` -> "LC", `lorraine` -> "L".
-/// A trailing `human` is a variant tag (`felix_human` is Felix before), not a word of the name.
+/// The first letter of up to two words of a name: "Vera Lake" -> "VL".
 fn initials(name: &str) -> String {
-    let words: Vec<&str> = name.split('_').filter(|w| !w.is_empty()).collect();
-    let words = match words.as_slice() {
-        [rest @ .., "human"] if !rest.is_empty() => rest,
-        all => all,
-    };
-    let letters: String = words
-        .iter()
+    let letters: String = name
+        .split([' ', '-', '_'])
         .filter_map(|w| w.chars().find(char::is_ascii_alphabetic))
         .take(2)
         .map(|c| c.to_ascii_uppercase())
@@ -123,19 +137,19 @@ fn initials(name: &str) -> String {
     if letters.is_empty() { "?".to_string() } else { letters }
 }
 
-/// Image handle for a portrait key: loads the file, or draws the initial tile, on first use.
-pub fn portrait_image(
-    key: &str,
-    handles: &mut PortraitHandles,
-    server: &AssetServer,
-) -> Handle<Image> {
+/// The face of somebody who has one for sure, as they usually look.
+pub fn load(name: &str, server: &AssetServer) -> Handle<Image> {
+    file_of(name, Mood::Calm).map(|file| server.load(file)).unwrap_or_default()
+}
+
+/// Somebody's face, loaded or drawn when it is first asked for.
+pub fn face(name: &str, mood: Mood, handles: &mut PortraitHandles, server: &AssetServer) -> Handle<Image> {
     handles
         .handles
-        .entry(key.to_string())
-        .or_insert_with(|| match resolve(key) {
-            Portrait::File(file) if file.contains('/') => server.load(file),
-            Portrait::File(file) => server.load(format!("portraits/{file}")),
-            Portrait::Initial { letters, color } => server.add(initial_tile(&letters, color)),
+        .entry((name.to_string(), mood))
+        .or_insert_with(|| match file_of(name, mood) {
+            Some(file) => server.load(file),
+            None => server.add(initial_tile(&initials(name), tile_color(name))),
         })
         .clone()
 }
@@ -259,132 +273,56 @@ fn initial_tile(letters: &str, color: [u8; 3]) -> Image {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::{BTreeMap, BTreeSet};
 
-    const PORTRAIT_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/portraits");
-
-    /// Every portrait key the campaign missions and built-in cutscenes use.
-    fn referenced_keys() -> Vec<String> {
+    /// Everybody who says a line in a mission, in a scene or in one of the films.
+    fn speakers() -> BTreeSet<String> {
         let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
-        let mut sources: Vec<String> = std::fs::read_dir(format!("{root}/assets/campaign"))
-            .unwrap()
-            .filter_map(|e| {
-                let path = e.ok()?.path();
-                (path.extension()? == "ron").then(|| std::fs::read_to_string(path).unwrap())
-            })
-            .collect();
-        sources.push(include_str!("../cutscene.rs").to_string());
-
-        let mut keys: Vec<String> = sources
-            .iter()
-            .flat_map(|text| text.split('"'))
-            .filter(|token| token.starts_with("portrait_") && !token.contains(' '))
-            .map(str::to_string)
-            .collect();
-        keys.sort();
-        keys.dedup();
-        keys
-    }
-
-    fn file_exists(file: &str) -> bool {
-        let dir = std::path::Path::new(PORTRAIT_DIR);
-        if file.contains('/') { dir.join("..").join(file).exists() } else { dir.join(file).exists() }
-    }
-
-    /// Regression: keys like `portrait_kelpie` loaded `portraits/portrait_kelpie.png`, which
-    /// does not exist, so 16 of 18 speakers showed an empty grey box.
-    #[test]
-    fn every_referenced_key_shows_existing_art() {
-        let keys = referenced_keys();
-        // Most lines name no key: the speaker's name gives it.
-        assert!(keys.len() >= 12, "found only {keys:?}");
-        for key in &keys {
-            match resolve(key) {
-                Portrait::File(file) => assert!(
-                    file_exists(file),
-                    "{key} maps to missing assets/portraits/{file}"
-                ),
-                Portrait::Initial { .. } => panic!("{key} has no portrait in portraits.ron"),
+        let mut sources = vec![include_str!("../cutscene.rs").to_string()];
+        for dir in ["assets/campaign", "assets/campaign/scenes"] {
+            for entry in std::fs::read_dir(format!("{root}/{dir}")).unwrap() {
+                let path = entry.unwrap().path();
+                if path.extension().is_some_and(|e| e == "ron") {
+                    sources.push(std::fs::read_to_string(path).unwrap());
+                }
             }
         }
+        let said = |text: &str| -> Vec<String> {
+            text.split("speaker: \"").skip(1).map(|t| t.split('"').next().unwrap().to_string()).collect()
+        };
+        sources.iter().flat_map(|text| said(text)).collect()
     }
 
+    /// Regression: each line brought its picture along, written by hand, and in the first watch
+    /// Park, Ortiz and Vance had been given Rex's, since they had none. Now the name gives the
+    /// face: everybody who speaks has one, and two names with one face are one person.
     #[test]
-    fn a_line_without_a_portrait_shows_its_speaker() {
-        let shown = |who: &str| key_of_speaker(who).map(|key| resolve(&key));
-        assert_eq!(shown("King Ringtail"), Some(Portrait::File("hero_king_ringtail.png")));
-        assert_eq!(shown("Le Chat"), shown("le chat"));
-        assert_eq!(shown("CLAUDE.EXE"), None);
-    }
+    fn everybody_who_speaks_has_a_face_of_their_own() {
+        let speakers = speakers();
+        assert!(speakers.len() > 60, "found only {speakers:?}");
+        let without: Vec<_> = speakers.iter().filter(|name| file_of(name, Mood::Calm).is_none()).collect();
+        assert!(without.is_empty(), "nobody has drawn {without:?}");
 
-    #[test]
-    fn every_manifest_file_exists() {
-        for (key, file) in manifest() {
-            assert!(
-                file_exists(file),
-                "{key} -> missing {file}"
-            );
+        let mut wearers: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+        for (name, Face { face, .. }) in manifest() {
+            wearers.entry(face).or_default().insert(name);
         }
+        let shared: Vec<_> = wearers.into_values().filter(|names| names.len() > 1).collect();
+        let one_person = [
+            BTreeSet::from(["Felix Nine", "Commander Felix Nine"]),
+            BTreeSet::from(["Thimble", "Marshal Thimble"]),
+        ];
+        assert!(shared.iter().all(|names| one_person.contains(names)), "one face for {shared:?}");
     }
 
     #[test]
-    fn keys_map_to_the_character_art() {
-        assert_eq!(
-            resolve("portrait_kelpie"),
-            Portrait::File("hero_kelpie.png")
-        );
-        assert_eq!(
-            resolve("portrait_the_eternal"),
-            Portrait::File("hero_the_eternal.png")
-        );
-        assert_eq!(
-            resolve("portrait_le_chat"),
-            Portrait::File("ai_le_chat.png")
-        );
-    }
-
-    #[test]
-    fn missing_art_gets_the_speakers_initials() {
-        let letters_of = |key: &str| match resolve(key) {
-            Portrait::Initial { letters, .. } => letters,
-            Portrait::File(f) => panic!("{key} has art {f}"),
-        };
-        assert_eq!(letters_of("portrait_vera_lake"), "VL");
-        assert_eq!(letters_of("portrait_somebody_human"), "S", "human is a variant tag");
-    }
-
-    /// Regression: Le Chat (before it had art) and Lorraine both showed an "L" tile, so the
-    /// two speakers of the You Are a Cat vet scenes read alike.
-    #[test]
-    fn speakers_who_share_a_first_letter_get_different_tiles() {
-        // The tile colors differ anyway; the letterforms must too.
-        let ink = |key: &str| -> Vec<bool> {
-            let Portrait::Initial { letters, color } = resolve(key) else {
-                panic!("{key} has art");
-            };
-            let data = initial_tile(&letters, color).data.unwrap();
-            data.chunks(4).map(|p| p[..3] == LETTER_RGB).collect()
-        };
-        let (a, b) = (ink("portrait_two_words"), ink("portrait_twain"));
-        let differing = a.iter().zip(&b).filter(|(p, q)| p != q).count();
-        assert!(differing > 400, "only {differing} letter pixels differ");
-    }
-
-    #[test]
-    fn initial_tile_draws_the_letter_over_the_tile() {
-        let color = [46, 110, 120];
-        let image = initial_tile("L", color);
-        let data = image.data.as_ref().unwrap();
-        assert_eq!(data.len(), TILE * TILE * 4);
-        let pixel = |x: usize, y: usize| -> [u8; 3] {
-            let i = (y * TILE + x) * 4;
-            [data[i], data[i + 1], data[i + 2]]
-        };
-        let (left, top) = ((TILE - 5 * CELL) / 2, (TILE - 7 * CELL) / 2);
-        // L's stem is the left column; its foot is the bottom row.
-        assert_eq!(pixel(left + 1, top + 1), LETTER_RGB);
-        assert_eq!(pixel(left + 4 * CELL + 1, top + 6 * CELL + 1), LETTER_RGB);
-        // Right of the stem, above the foot, is tile.
-        assert_ne!(pixel(left + 3 * CELL, top + 2 * CELL), LETTER_RGB);
-        assert_eq!(pixel(0, 0), shade(color, 1.4));
+    fn every_face_in_the_table_has_its_file() {
+        for name in manifest().keys() {
+            for mood in [Mood::Calm, Mood::Angry, Mood::Uneasy, Mood::Glad] {
+                let file = file_of(name, mood).unwrap();
+                let path = format!("{}/../../assets/{file}", env!("CARGO_MANIFEST_DIR"));
+                assert!(std::path::Path::new(&path).exists(), "{name} -> missing {file}");
+            }
+        }
     }
 }

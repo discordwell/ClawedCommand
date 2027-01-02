@@ -1,5 +1,7 @@
 use bevy::prelude::*;
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use cc_core::commands::{CommandSource, EntityId, GameCommand};
 use cc_core::components::UpgradeType;
@@ -12,6 +14,9 @@ pub struct QueuedCommand {
     pub player_id: Option<u8>,
     pub source: CommandSource,
     pub command: GameCommand,
+    /// The lieutenant that gave it, by name. Habits of the simulation are
+    /// [`CommandSource::Script`] too and have none.
+    pub by: Option<Arc<str>>,
 }
 
 /// Queue of commands to process each simulation tick.
@@ -38,11 +43,17 @@ impl CommandQueue {
 
     /// Push a command with explicit source and player ID.
     pub fn push_sourced(&mut self, player_id: Option<u8>, source: CommandSource, cmd: GameCommand) {
-        self.commands.push(QueuedCommand {
-            player_id,
-            source,
-            command: cmd,
-        });
+        self.put(QueuedCommand { player_id, source, command: cmd, by: None });
+    }
+
+    /// Push what a player's lieutenant orders.
+    pub fn push_by(&mut self, player_id: u8, lieutenant: &Arc<str>, cmd: GameCommand) {
+        let by = Some(lieutenant.clone());
+        self.put(QueuedCommand { player_id: Some(player_id), source: CommandSource::Script, command: cmd, by });
+    }
+
+    fn put(&mut self, order: QueuedCommand) {
+        self.commands.push(order);
         self.pushed += 1;
     }
 
@@ -133,7 +144,7 @@ pub struct SpawnPositions {
 }
 
 /// Per-player resource state.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlayerResourceState {
     pub food: u32,
     pub gpu_cores: u32,
@@ -207,118 +218,100 @@ impl Default for PlayerResources {
     }
 }
 
-/// Tracks units whose commands were issued by voice and should not be
-/// overridden by Script or AiAgent sources until the override expires.
-///
-/// When a voice command targets a set of units, their entity IDs are stored
-/// here with a remaining-tick counter.  The command system skips movement-
-/// related Script/AiAgent commands for these units until the counter reaches 0.
-#[derive(Resource, Default, Debug, Clone)]
-pub struct VoiceOverride {
-    /// Map from entity id → remaining ticks of override.
-    pub overrides: HashMap<EntityId, u32>,
+/// Who gives a unit orders, the weakest first. A lieutenant is a script; the
+/// commander is the Claude above it; the person has the mouse and the voice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Hand {
+    Lieutenant,
+    Commander,
+    Person,
 }
 
-impl VoiceOverride {
-    /// Duration (in sim ticks) that a voice command suppresses script commands.
-    /// At 10 Hz sim rate this is ~10 seconds — long enough that the player's
-    /// intent sticks until combat resolves or they issue a new command.
-    pub const DURATION_TICKS: u32 = 100;
-
-    /// Register a set of entities as voice-overridden.
-    pub fn set(&mut self, entities: &[EntityId]) {
-        for &eid in entities {
-            self.overrides.insert(eid, Self::DURATION_TICKS);
+impl Hand {
+    /// `None`: the computer player, and whoever else plays fair with itself.
+    pub fn of(order: &QueuedCommand) -> Option<Self> {
+        match order.source {
+            CommandSource::VoiceCommand => Some(Self::Person),
+            CommandSource::PlayerInput => order.player_id.is_none().then_some(Self::Person),
+            CommandSource::AiAgent => Some(Self::Commander),
+            CommandSource::Script => Some(Self::Lieutenant),
         }
     }
 
-    /// Tick down all overrides; remove any that have expired.
+    /// So many ticks an order stands against weaker hands: a person's until the
+    /// fight it was about is over, a commander's until its next one.
+    fn keeps(self) -> u32 {
+        match self {
+            Self::Person => 150,
+            Self::Commander => 50,
+            Self::Lieutenant => 0,
+        }
+    }
+}
+
+/// Nobody fights over a unit: who gave it its last order has it for a while,
+/// and orders of weaker hands pass it by.
+#[derive(Resource, Default, Debug, Clone)]
+pub struct Holds(HashMap<EntityId, (Hand, u32)>);
+
+/// The name from when only the voice had this.
+pub type VoiceOverride = Holds;
+
+impl Holds {
+    /// A person has these now.
+    pub fn set(&mut self, units: &[EntityId]) {
+        self.take(Hand::Person, units);
+    }
+
+    fn take(&mut self, hand: Hand, units: &[EntityId]) {
+        if hand.keeps() > 0 {
+            self.0.extend(units.iter().map(|unit| (*unit, (hand, hand.keeps()))));
+        }
+    }
+
     pub fn tick(&mut self) {
-        self.overrides.retain(|_, remaining| {
-            *remaining = remaining.saturating_sub(1);
-            *remaining > 0
+        self.0.retain(|_, (_, left)| {
+            *left -= 1;
+            *left > 0
         });
     }
 
-    /// Returns true if this entity is currently voice-overridden.
-    pub fn is_overridden(&self, eid: &EntityId) -> bool {
-        self.overrides.contains_key(eid)
+    pub fn holder(&self, unit: &EntityId) -> Option<Hand> {
+        self.0.get(unit).map(|(hand, _)| *hand)
     }
 
-    /// Filter overridden entity IDs out of a movement command.
-    /// Returns `None` if all IDs were stripped (command should be skipped).
-    /// Non-movement commands pass through unchanged.
-    pub fn filter_command(&self, cmd: GameCommand) -> Option<GameCommand> {
-        if self.overrides.is_empty() {
-            return Some(cmd);
+    /// What is left of an order when those are gone that a stronger hand has.
+    pub fn what_passes(&self, hand: Hand, mut order: GameCommand) -> Option<GameCommand> {
+        if matches!(order, GameCommand::Select { .. } | GameCommand::SetControlGroup { .. }) {
+            return Some(order);
         }
-        match cmd {
-            GameCommand::Move { unit_ids, target } => {
-                let filtered: Vec<EntityId> = unit_ids
-                    .into_iter()
-                    .filter(|id| !self.is_overridden(id))
-                    .collect();
-                if filtered.is_empty() {
-                    None
-                } else {
-                    Some(GameCommand::Move {
-                        unit_ids: filtered,
-                        target,
-                    })
-                }
-            }
-            GameCommand::AttackMove { unit_ids, target } => {
-                let filtered: Vec<EntityId> = unit_ids
-                    .into_iter()
-                    .filter(|id| !self.is_overridden(id))
-                    .collect();
-                if filtered.is_empty() {
-                    None
-                } else {
-                    Some(GameCommand::AttackMove {
-                        unit_ids: filtered,
-                        target,
-                    })
-                }
-            }
-            GameCommand::Attack { unit_ids, target } => {
-                let filtered: Vec<EntityId> = unit_ids
-                    .into_iter()
-                    .filter(|id| !self.is_overridden(id))
-                    .collect();
-                if filtered.is_empty() {
-                    None
-                } else {
-                    Some(GameCommand::Attack {
-                        unit_ids: filtered,
-                        target,
-                    })
-                }
-            }
-            GameCommand::Stop { unit_ids } => {
-                let filtered: Vec<EntityId> = unit_ids
-                    .into_iter()
-                    .filter(|id| !self.is_overridden(id))
-                    .collect();
-                if filtered.is_empty() {
-                    None
-                } else {
-                    Some(GameCommand::Stop { unit_ids: filtered })
-                }
-            }
-            GameCommand::HoldPosition { unit_ids } => {
-                let filtered: Vec<EntityId> = unit_ids
-                    .into_iter()
-                    .filter(|id| !self.is_overridden(id))
-                    .collect();
-                if filtered.is_empty() {
-                    None
-                } else {
-                    Some(GameCommand::HoldPosition { unit_ids: filtered })
-                }
-            }
-            other => Some(other),
+        let free = |unit: &EntityId| self.holder(unit).is_none_or(|holder| holder <= hand);
+        let goes = match &mut order {
+            GameCommand::Build { builder: unit, .. } | GameCommand::ActivateAbility { unit_id: unit, .. } => free(unit),
+            order => order.unit_ids_mut().is_none_or(|units| {
+                units.retain(free);
+                !units.is_empty()
+            }),
+        };
+        goes.then_some(order)
+    }
+
+    /// The same, and those who go are this hand's from now on.
+    pub fn let_through(&mut self, hand: Hand, order: GameCommand) -> Option<GameCommand> {
+        let order = self.what_passes(hand, order)?;
+        self.take(hand, sent_by(&order));
+        Some(order)
+    }
+}
+
+/// Whom an order sends somewhere. Picking somebody sends nobody.
+pub fn sent_by(order: &GameCommand) -> &[EntityId] {
+    match order {
+        GameCommand::Select { .. } | GameCommand::SetControlGroup { .. } => &[],
+        GameCommand::Build { builder: unit, .. } | GameCommand::ActivateAbility { unit_id: unit, .. } => {
+            std::slice::from_ref(unit)
         }
+        order => order.unit_ids().map_or(&[], Vec::as_slice),
     }
 }
 
@@ -336,75 +329,34 @@ mod tests {
     use super::*;
     use cc_core::coords::GridPos;
 
-    #[test]
-    fn voice_override_filters_script_commands() {
-        let mut vo = VoiceOverride::default();
-        let e1 = EntityId(100);
-        let e2 = EntityId(200);
-        vo.set(&[e1, e2]);
+    fn go(units: &[u64]) -> GameCommand {
+        GameCommand::Move { unit_ids: units.iter().map(|u| EntityId(*u)).collect(), target: GridPos::new(5, 5) }
+    }
 
-        // All overridden → command fully suppressed (None)
-        let cmd = GameCommand::AttackMove {
-            unit_ids: vec![e1, e2],
-            target: GridPos::new(10, 10),
-        };
-        assert!(vo.filter_command(cmd).is_none());
-
-        // Mixed: overridden e1 stripped, non-overridden 999 remains
-        let cmd_mixed = GameCommand::Move {
-            unit_ids: vec![e1, EntityId(999)],
-            target: GridPos::new(5, 5),
-        };
-        let filtered = vo.filter_command(cmd_mixed).unwrap();
-        match filtered {
-            GameCommand::Move { unit_ids, .. } => {
-                assert_eq!(unit_ids, vec![EntityId(999)]);
-            }
-            _ => panic!("Expected Move command"),
-        }
-
-        // Non-movement command → passes through unchanged
-        let cmd_train = GameCommand::TrainUnit {
-            building: EntityId(50),
-            unit_kind: cc_core::components::UnitKind::Chonk,
-        };
-        assert!(vo.filter_command(cmd_train).is_some());
+    fn who_goes(order: Option<GameCommand>) -> Vec<u64> {
+        order.and_then(|o| o.unit_ids().map(|ids| ids.iter().map(|id| id.0).collect())).unwrap_or_default()
     }
 
     #[test]
-    fn voice_override_expires_after_ticks() {
-        let mut vo = VoiceOverride::default();
-        let e1 = EntityId(100);
-        vo.set(&[e1]);
-
-        assert!(vo.is_overridden(&e1));
-
-        // Tick down to 1 remaining
-        for _ in 0..VoiceOverride::DURATION_TICKS - 1 {
-            vo.tick();
-        }
-        assert!(vo.is_overridden(&e1));
-
-        // One more tick → expired
-        vo.tick();
-        assert!(!vo.is_overridden(&e1));
+    fn who_touched_a_unit_last_has_it_for_a_while() {
+        let mut holds = Holds::default();
+        assert_eq!(who_goes(holds.let_through(Hand::Person, go(&[1]))), [1]);
+        assert_eq!(who_goes(holds.let_through(Hand::Commander, go(&[1, 2]))), [2], "the person has 1");
+        assert_eq!(who_goes(holds.let_through(Hand::Lieutenant, go(&[1, 2, 3]))), [3], "the commander has 2");
+        assert_eq!(who_goes(holds.let_through(Hand::Person, go(&[2]))), [2], "a person always may");
+        assert!(holds.let_through(Hand::Lieutenant, go(&[1, 2])).is_none(), "nobody is left to go");
+        let train = GameCommand::TrainUnit { building: EntityId(1), unit_kind: cc_core::components::UnitKind::Chonk };
+        assert!(holds.let_through(Hand::Lieutenant, train).is_some(), "a house belongs to nobody");
     }
 
     #[test]
-    fn voice_override_reset_extends_duration() {
-        let mut vo = VoiceOverride::default();
-        let e1 = EntityId(100);
-        vo.set(&[e1]);
-
-        // Tick halfway
-        for _ in 0..50 {
-            vo.tick();
+    fn a_hold_ends() {
+        let mut holds = Holds::default();
+        holds.let_through(Hand::Commander, go(&[1]));
+        for _ in 0..Hand::Commander.keeps() {
+            assert_eq!(holds.holder(&EntityId(1)), Some(Hand::Commander));
+            holds.tick();
         }
-        assert!(vo.is_overridden(&e1));
-        assert_eq!(vo.overrides[&e1], VoiceOverride::DURATION_TICKS - 50);
-
-        // Re-set resets the timer
-        vo.set(&[e1]);
-        assert_eq!(vo.overrides[&e1], VoiceOverride::DURATION_TICKS);
+        assert_eq!(holds.holder(&EntityId(1)), None);
     }
 }

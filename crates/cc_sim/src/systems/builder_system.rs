@@ -3,7 +3,7 @@ use bevy::prelude::*;
 use crate::resources::PlayerResources;
 use cc_core::building_stats::building_stats;
 use cc_core::components::{
-    BuildOrder, Building, Dead, GridCell, Health, Owner, Position, Producer, ProductionQueue,
+    Born, BuildOrder, Building, Dead, GridCell, Health, Owner, Position, Producer, ProductionQueue,
     UnderConstruction, Velocity,
 };
 use cc_core::coords::WorldPos;
@@ -18,10 +18,10 @@ use cc_core::tuning::BUILDER_PROXIMITY;
 /// synced after movement_system runs this tick.
 pub fn builder_system(
     mut commands: Commands,
-    builders: Query<(Entity, &Position, &BuildOrder, &Owner), Without<Dead>>,
+    builders: Query<(Entity, &Position, &BuildOrder, &Owner, &Born), Without<Dead>>,
     mut player_resources: ResMut<PlayerResources>,
 ) {
-    for (entity, pos, build_order, owner) in builders.iter() {
+    for (entity, pos, build_order, owner, _) in builders.iter().sort::<&Born>() {
         let builder_grid = pos.world.to_grid();
         let dx = (builder_grid.x - build_order.position.x).abs();
         let dy = (builder_grid.y - build_order.position.y).abs();

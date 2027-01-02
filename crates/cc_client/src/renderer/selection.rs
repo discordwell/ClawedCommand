@@ -38,6 +38,11 @@ pub fn side_color(side: Side) -> Color {
     }
 }
 
+/// Claude's, and its lieutenants': on the map, in the small map, on the screen. Of
+/// all that is far from the colours of the sides and of the player's marks, also
+/// for who does not see red and green, this is the furthest.
+pub const CLAUDE: Color = Color::srgb(0.66, 0.36, 1.0);
+
 /// Under people of the story whom one cannot fight.
 pub const BYSTANDER: Color = Color::srgb(0.86, 0.84, 0.74);
 

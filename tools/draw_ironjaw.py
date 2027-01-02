@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ironjaw's portrait: the head and shield of the Ironhide's own large picture,
+"""Ironjaw's head for the map: the head and shield of the Ironhide's own large picture,
 turned to face like the other heroes. draw_cast.py
 takes his head for the map from it.
 
@@ -12,7 +12,6 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "tools/asset_pipeline/raw/units/ironhide_raw.png"
 LARGE = ROOT / "tools/asset_pipeline/originals/portraits/hero_ironjaw.png"
-SMALL = ROOT / "assets/portraits/hero_ironjaw.png"
 # The square around head, collar and shield in the 1024-pixel original.
 CUT = (268, 262, 688, 682)
 RED = (214, 52, 44)
@@ -37,7 +36,6 @@ def main():
     dyed(img, [(430, 318), (486, 380), (438, 440), (374, 396)], RED)
     LARGE.parent.mkdir(parents=True, exist_ok=True)
     img.save(LARGE)
-    img.resize((512, 512), Image.LANCZOS).save(SMALL)
 
 
 if __name__ == "__main__":

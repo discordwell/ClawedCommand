@@ -3,7 +3,7 @@
 
     python3 tools/game_art.py
 
-Reads tools/asset_pipeline/originals/{buildings,portraits}/ and writes the same
+Reads tools/asset_pipeline/originals/buildings/ and writes the same
 names to assets/. A building is drawn about 100 pixels wide, so its frame is 256
 pixels here and 1024 there. Needs Pillow and pngquant.
 """
@@ -20,7 +20,6 @@ ORIGINALS = ROOT / "tools/asset_pipeline/originals"
 JOBS = [
     # (originals, game folder, longest edge of the original -> size here)
     ("buildings", ROOT / "assets/sprites/buildings", 1024 / 256),
-    ("portraits", ROOT / "assets/portraits", 1024 / 512),
 ]
 
 

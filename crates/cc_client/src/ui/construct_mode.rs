@@ -392,8 +392,7 @@ pub fn construct_mode_keys(
         }
     }
 
-    // T = test script (native only)
-    #[cfg(not(target_arch = "wasm32"))]
+    // T = test script
     if keys.just_pressed(KeyCode::KeyT) && !state.editable_source.is_empty() {
         match cc_agent::lua_runtime::execute_script(&state.editable_source, local_player.0) {
             Ok(commands) => {

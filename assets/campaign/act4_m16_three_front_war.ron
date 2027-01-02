@@ -900,22 +900,22 @@
     ],
     dialogue: [
         // 0: the briefing: in the north
-        (speaker: "Le Chat", text: "Felix, I want to say for the record that I don't love this.", voice_style: AiVoice),
+        (speaker: "Le Chat", text: "Felix, I want to say for the record that I don't love this.", voice_style: AiVoice, mood: Uneasy),
         (speaker: "Felix Nine", text: "Noted.", voice_style: Normal),
-        (speaker: "Le Chat", text: "I like Kelpie. But I also said yes when you asked if the otter was dangerous. Can't you say something other than 'noted'?", voice_style: AiVoice),
+        (speaker: "Le Chat", text: "I like Kelpie. But I also said yes when you asked if the otter was dangerous. Can't you say something other than 'noted'?", voice_style: AiVoice, mood: Uneasy),
         (speaker: "Felix Nine", text: "Noted.", voice_style: Normal),
         // 4: in play
-        (speaker: "Zip", text: "92%! I have not slept! Everything is going great!", voice_style: Normal),
-        (speaker: "King Ringtail", text: "Three armies at once. Llhama, DO NOT broadcast--", voice_style: Shout),
+        (speaker: "Zip", text: "92%! I have not slept! Everything is going great!", voice_style: Normal, mood: Glad),
+        (speaker: "King Ringtail", text: "Three armies at once. Llhama, DO NOT broadcast--", voice_style: Shout, mood: Angry),
         (speaker: "Llhama", text: "Done! You're welcome! Or... I'm sorry? One of those!", voice_style: AiVoice),
         // 7: helped Rex, and refused him
         (speaker: "Gemineye", text: "LLAMA layout mapped. Probability of breach: 94%.", voice_style: AiVoice),
         (speaker: "Gemineye", text: "Probability of breach: maybe 70%? Possibly 50%.", voice_style: AiVoice),
         // 9: whose voice
-        (speaker: "Le Chat", text: "Me? You picked me? Okay. OKAY! Everybody: GO!", voice_style: AiVoice),
+        (speaker: "Le Chat", text: "Me? You picked me? Okay. OKAY! Everybody: GO!", voice_style: AiVoice, mood: Glad),
         (speaker: "Deepseek", text: "...Stand still. Breathe. Let it break on you.", voice_style: AiVoice),
         (speaker: "Gemineye", text: "There are forty of you behind that hill. This part is not true.", voice_style: AiVoice),
-        (speaker: "Zip", text: "96%! It's humming! I'm deciding that it's supposed to hum!", voice_style: Normal),
+        (speaker: "Zip", text: "96%! It's humming! I'm deciding that it's supposed to hum!", voice_style: Normal, mood: Uneasy),
         (speaker: "Le Chat", text: "Felix is here because I told him you're dangerous, Kelpie.", voice_style: AiVoice),
         (speaker: "Kelpie", text: "And for once, he agrees with you.", voice_style: Normal),
         // 15: the button
@@ -923,14 +923,14 @@
         (speaker: "King Ringtail", text: "There goes the Graveyard. It always wanted to be one.", voice_style: Normal),
         (speaker: "King Ringtail", text: "They cut the wires at the North Heap. Too late. No button.", voice_style: Normal),
         (speaker: "King Ringtail", text: "The Graveyard is gone, and no bang. Waste of a good fuse.", voice_style: Normal),
-        (speaker: "Zip", text: "IT'S DONE! IT WORKS! IT WORKS IF WE DON'T DROP IT!", voice_style: Shout),
+        (speaker: "Zip", text: "IT'S DONE! IT WORKS! IT WORKS IF WE DON'T DROP IT!", voice_style: Shout, mood: Glad),
         // 20: the card at the end
         (speaker: "King Ringtail", text: "Third button.", voice_style: Normal),
-        (speaker: "King Ringtail", text: "There was a third button. Ours were still too near.", voice_style: Normal),
+        (speaker: "King Ringtail", text: "There was a third button. Ours were still too near.", voice_style: Normal, mood: Uneasy),
         (speaker: "Jinx", text: "You rigged the pit, too? With Zip IN it?", voice_style: Normal),
         (speaker: "King Ringtail", text: "Zip knew. Zip drew the wires.", voice_style: Normal),
         // 24: for who tries again
-        (speaker: "Jinx", text: "I found some of your people hiding in a van. You're welcome.", voice_style: Normal),
+        (speaker: "Jinx", text: "I found some of your people hiding in a van. You're welcome.", voice_style: Normal, mood: Glad),
     ],
     briefing_text: "Three armies are on their way to three yards, and you have one. Zip needs a few minutes more. Nobody can hold everything, so Ringtail has wired the two outer yards to blow: hold them while it is cheap, then walk out and let everybody in.",
     briefing_talk: [0, 1, 2, 3],

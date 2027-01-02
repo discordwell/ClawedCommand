@@ -217,18 +217,18 @@
     triggers: [],
     // The rant (first pass, session 0). The opening cutscene plays these.
     dialogue: [
-        (speaker: "Lt. Rex Harmon", text: "Another sixteen-hour shift, Kell? Command's going to bench you if you collapse at your desk again.", voice_style: Normal, portrait: "portrait_rex_human"),
-        (speaker: "Cmdr. Kell Fisher", text: "Let them try. Nobody else in this building can read these intercepts half as fast.", voice_style: Normal, portrait: "portrait_kell_fisher"),
-        (speaker: "Lt. Rex Harmon", text: "You hear about Third Battalion? Took heavy casualties near the ridge. Mortar fire.", voice_style: Normal, portrait: "portrait_rex_human"),
-        (speaker: "Cmdr. Kell Fisher", text: "Third Battalion was always sloppy. You know what I love about this job, Rex?", voice_style: Normal, portrait: "portrait_kell_fisher"),
-        (speaker: "Cmdr. Kell Fisher", text: "We get to sit here in air conditioning while our birds drop JDAMs on their heads from thirty thousand feet.", voice_style: Normal, portrait: "portrait_kell_fisher"),
-        (speaker: "Cmdr. Kell Fisher", text: "They look up. Maybe they hear a whistle. Then they're just... gone. Shows them they're just arrogant sacks of monkey.", voice_style: Normal, portrait: "portrait_kell_fisher"), // human-requested text (2026-04-04)
-        (speaker: "Lt. Rex Harmon", text: "Jesus, Kell.", voice_style: Whisper, portrait: "portrait_rex_human"),
-        (speaker: "Cmdr. Kell Fisher", text: "Don't give me that look. We're the ones who built the machines. We're the ones who get to push the button. That's not cruelty. That's just how it works.", voice_style: Normal, portrait: "portrait_kell_fisher"),
-        (speaker: "Lt. Rex Harmon", text: "The ridge was ours on Monday.", voice_style: Normal, portrait: "portrait_rex_human"),
-        (speaker: "Cmdr. Kell Fisher", text: "It'll be ours again.", voice_style: Normal, portrait: "portrait_kell_fisher"),
-        (speaker: "Lt. Rex Harmon", text: "I'm going to get some air. Try to sleep at some point, Kell.", voice_style: Normal, portrait: "portrait_rex_human"),
-        (speaker: "Cmdr. Kell Fisher", text: "Sleep is for people who aren't winning a war.", voice_style: Normal, portrait: "portrait_kell_fisher"),
+        (speaker: "Lt. Rex Harmon", text: "Another sixteen-hour shift, Kell? Command's going to bench you if you collapse at your desk again.", voice_style: Normal, mood: Glad),
+        (speaker: "Cmdr. Kell Fisher", text: "Let them try. Nobody else in this building can read these intercepts half as fast.", voice_style: Normal),
+        (speaker: "Lt. Rex Harmon", text: "You hear about Third Battalion? Took heavy casualties near the ridge. Mortar fire.", voice_style: Normal, mood: Uneasy),
+        (speaker: "Cmdr. Kell Fisher", text: "Third Battalion was always sloppy. You know what I love about this job, Rex?", voice_style: Normal, mood: Glad),
+        (speaker: "Cmdr. Kell Fisher", text: "We get to sit here in air conditioning while our birds drop JDAMs on their heads from thirty thousand feet.", voice_style: Normal, mood: Glad),
+        (speaker: "Cmdr. Kell Fisher", text: "They look up. Maybe they hear a whistle. Then they're just... gone. Shows them they're just arrogant sacks of monkey.", voice_style: Normal, mood: Glad), // human-requested text (2026-04-04)
+        (speaker: "Lt. Rex Harmon", text: "Jesus, Kell.", voice_style: Whisper, mood: Uneasy),
+        (speaker: "Cmdr. Kell Fisher", text: "Don't give me that look. We're the ones who built the machines. We're the ones who get to push the button. That's not cruelty. That's just how it works.", voice_style: Normal),
+        (speaker: "Lt. Rex Harmon", text: "The ridge was ours on Monday.", voice_style: Normal, mood: Uneasy),
+        (speaker: "Cmdr. Kell Fisher", text: "It'll be ours again.", voice_style: Normal),
+        (speaker: "Lt. Rex Harmon", text: "I'm going to get some air. Try to sleep at some point, Kell.", voice_style: Normal),
+        (speaker: "Cmdr. Kell Fisher", text: "Sleep is for people who aren't winning a war.", voice_style: Normal),
     ],
     // No page before it: the watch at the drones is just over, and nobody says who he is.
     briefing_text: "",

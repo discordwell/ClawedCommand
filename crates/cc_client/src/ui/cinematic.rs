@@ -13,16 +13,16 @@ pub fn faction_accent_color(act: u32) -> Color {
     }
 }
 
-/// Returns the hero portrait asset key for a given act number.
-pub fn faction_hero_portrait(act: u32) -> &'static str {
+/// Whose face stands for an act.
+pub fn face_of_act(act: u32) -> &'static str {
     match act {
-        0 => "hero_kelpie",
-        1 => "hero_felix_nine",
-        2 => "hero_mother_granite",
-        3 => "hero_rex_solstice",
-        4 => "hero_king_ringtail",
-        5 => "hero_the_eternal",
-        _ => "hero_kelpie",
+        0 => "Kelpie",
+        1 => "Felix Nine",
+        2 => "Mother Granite",
+        3 => "Rex Solstice",
+        4 => "King Ringtail",
+        5 => "The Eternal",
+        _ => "Kelpie",
     }
 }
 
@@ -61,8 +61,7 @@ mod tests {
     }
 
     #[test]
-    fn hero_portraits_all_acts() {
-        assert_eq!(faction_hero_portrait(0), "hero_kelpie");
-        assert_eq!(faction_hero_portrait(4), "hero_king_ringtail");
+    fn every_act_has_a_face() {
+        assert!((0..=5).all(|act| crate::ui::portraits::file_of(face_of_act(act), cc_core::mission::Mood::Calm).is_some()));
     }
 }

@@ -18,8 +18,10 @@ use bevy::transform::TransformSystems;
 use cc_core::components::{Backdrop, Dead, Health, Owner, Selected, VoiceBuffed};
 use cc_puppet::motion::{Moment, pose};
 use cc_puppet::puppet::{Cast, Puppet, TO_THE_LEFT, read};
+use cc_sim::resources::Holds;
 
 use crate::explore::ExploreState;
+use crate::orders_given::Led;
 use crate::renderer::health_bars::FEW;
 use crate::renderer::mark_images::MarkImages;
 use crate::renderer::mips::{LEVELS, add_mips, clear};
@@ -216,6 +218,8 @@ pub fn load(
         select: parts(place(2, &marks.select)),
         star: parts(place(3, &marks.star)),
         wave: parts(place(5, &marks.wave)),
+        paw: parts(place(6, &marks.paw)),
+        dot: parts(dot),
         signs: std::array::from_fn(|i| {
             let corner = strip + UVec2::new(i as u32 * (MARK + MARK_GAP) + MARK_GAP / 2, MARK_GAP / 2);
             parts(Rect::from_corners(corner.as_vec2(), (corner + MARK).as_vec2()))
@@ -282,7 +286,7 @@ fn copy_into(all: &mut Image, part: &Image, at: UVec2) {
 
 type Unit<'a> = (
     (&'a mut Figure, &'a Facing, &'a TweenState, &'a Transform, &'a InheritedVisibility),
-    (&'a Who, &'a Owner, Option<&'a Health>),
+    (Entity, &'a Who, &'a Owner, Option<&'a Health>),
     (Option<Ref<'static, Selected>>, Has<LookedAfter>, Has<VoiceBuffed>, Has<Backdrop>, Has<Dead>),
 );
 
@@ -292,6 +296,7 @@ fn lay_out(
     figures: Option<Res<Figures>>,
     tier: Res<ZoomTier>,
     explore: Option<Res<ExploreState>>,
+    (led, holds): (Res<Led>, Res<Holds>),
     mut troupe: ResMut<Troupe>,
     camera: Query<(&Transform, &Projection), With<Camera2d>>,
     mut units: Query<Unit, (With<UnitMesh>, Without<Camera2d>)>,
@@ -318,7 +323,7 @@ fn lay_out(
     let far = *tier == ZoomTier::Strategic;
     let few = units.iter().filter(|(_, _, (selected, ..))| selected.is_some()).count() <= FEW;
     let turn = time.delta_secs() * 2.0 / TURN_SECS;
-    for (body, (who, owner, health), (selected, looked_after, heard, only_seen, dead)) in units.iter_mut() {
+    for (body, (unit, who, owner, health), (selected, looked_after, heard, only_seen, dead)) in units.iter_mut() {
         let (mut figure, facing, stance, at, seen) = body;
         let figure = &mut *figure;
         figure.face(*facing, &figures, turn);
@@ -344,6 +349,7 @@ fn lay_out(
             heard,
             only_seen,
             leader: who.is_leader(),
+            hand: led.hand_on(unit, &holds),
             peaceful: peaceful || person,
             dead,
             far,

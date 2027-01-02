@@ -32,16 +32,21 @@ impl Plugin for AiPlugin {
             .init_resource::<MultiAiState>()
             .add_systems(
                 FixedUpdate,
+                // One after the other and at one place: whatever else the page
+                // runs, they give their orders in the same order.
                 (
+                    parties::parties_system.run_if(resource_exists::<parties::Parties>),
+                    tricks::ai_tricks_system.run_if(somebody_thinks),
+                    fsm::multi_ai_decision_system
+                        .run_if(|multi: Res<MultiAiState>| !multi.players.is_empty()),
                     fsm::ai_decision_system
                         .run_if(|multi: Res<MultiAiState>| multi.players.is_empty())
                         .run_if(skirmish_ai_enabled),
-                    fsm::multi_ai_decision_system
-                        .run_if(|multi: Res<MultiAiState>| !multi.players.is_empty()),
-                    tricks::ai_tricks_system.run_if(somebody_thinks),
-                    parties::parties_system.run_if(resource_exists::<parties::Parties>),
                 )
+                    .chain()
                     .after(crate::systems::cleanup_system::cleanup_system)
+                    .after(crate::campaign::instincts::stand_up_system)
+                    .before(crate::campaign::wave_spawner::wave_spawner_system)
                     .run_if(game_is_playing),
             );
     }

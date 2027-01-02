@@ -8,6 +8,7 @@
 
 use bevy::prelude::*;
 use cc_core::strait::{ComputeAllocation, DroneMode, MissileState, PatriotMode, ShaheedTarget, ZeroDayState, ZeroDayType};
+use serde::{Deserialize, Serialize};
 use cc_sim::strait_sim::{
     AlliedDrone, StraitAaDrone, StraitConfigRes, StraitDrone, StraitLauncher, StraitMissile, StraitPos,
     StraitShaheed, StraitSoldier, StraitState, StraitTanker, StraitVision,
@@ -15,7 +16,7 @@ use cc_sim::strait_sim::{
 
 /// Strait-specific state snapshot passed into Lua closures.
 /// Captures the current state at the time of script execution.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StraitSnapshot {
     // -- Map --
     pub map_width: u32,
@@ -63,7 +64,7 @@ pub struct StraitSnapshot {
     pub incoming_missiles: Vec<MissileInfo>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DroneInfo {
     pub id: u32,
     pub x: f32,
@@ -74,7 +75,7 @@ pub struct DroneInfo {
     pub bomb_ready: bool,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TankerInfo {
     pub index: u32,
     pub x: f32,
@@ -84,14 +85,14 @@ pub struct TankerInfo {
     pub destroyed: bool,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EnemyInfo {
     pub kind: String,
     pub x: f32,
     pub y: f32,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ShaheedInfo {
     pub entity_id: u32,
     pub x: f32,
@@ -99,7 +100,7 @@ pub struct ShaheedInfo {
     pub target: String,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MissileInfo {
     pub x: f32,
     pub y: f32,

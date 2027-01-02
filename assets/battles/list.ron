@@ -1,0 +1,24 @@
+// The battles to watch, in this order. The tool `record` adds to it.
+[
+    (
+        name: "cats-mice",
+        setup: (map: "ford", mine: CatGpt, enemy: TheClawed, level: Hard),
+        who: "Claude Opus 5.6",
+        end: (tick: 4558, won: true),
+        words: "Huge Swarmer wave: everyone, workers too, stands at the tower",
+    ),
+    (
+        name: "mice-cats",
+        setup: (map: "woods", mine: TheClawed, enemy: CatGpt, level: Hard),
+        who: "Claude Opus 5.6",
+        end: (tick: 2875, won: true),
+        words: "We are winning at the crossroads: everybody in",
+    ),
+    (
+        name: "cats-crows",
+        setup: (map: "woods", mine: CatGpt, enemy: TheMurder, level: Hard),
+        who: "Claude Opus 5.6",
+        end: (tick: 2175, won: false),
+        words: "Everyone to the tower: the workers fight too",
+    ),
+]

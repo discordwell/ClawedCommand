@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Draw what stands in the swamp and the Grotto of act 5, and the faces of three
-who had none of their own: the Ponderer, Zip and Flicker.
+"""Draw what stands in the swamp and the Grotto of act 5.
 
-    python3 tools/draw_swamp.py     # writes assets/sprites/scenery, assets/portraits
+    python3 tools/draw_swamp.py     # writes assets/sprites/scenery
 
-Needs rsvg-convert, pngquant and Pillow. Same hand as tools/draw_scenery.py.
+Needs rsvg-convert and Pillow. Same hand as tools/draw_scenery.py.
 """
 import io
 import math
@@ -15,7 +14,10 @@ import sys
 from PIL import Image
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / "faces"))
+import machines  # noqa: E402
 from draw_scenery import INK, OUT, line, poly  # noqa: E402
+from ink import raster  # noqa: E402
 
 ROOT = OUT.parent.parent.parent
 RAW = ROOT / "tools/asset_pipeline/raw/units"
@@ -267,12 +269,6 @@ SCENERY = {"lily_pad": lily_pad, "memory_light": memory_light, "glow_moss": glow
            "banner_badgers": banner_badgers, "flat_stone": flat_stone, "wheel_stand": wheel_stand, "wheel": wheel,
            "old_wall": old_wall, "loose_rock": loose_rock, "seventh_door": seventh_door}
 
-# Who, from which large picture, which square of it, and the light behind them.
-FACES = {"the_ponderer": ("ponderer_raw.png", (190, 170, 810, 790), "#1f6f6a"),
-         "zip": ("glitch_rat_idle_raw.png", (360, 180, 900, 720), "#8a5a22"),
-         "flicker": ("sparks_raw.png", (150, 100, 750, 700), "#3b4f9a")}
-
-
 # Whose voice is behind which door, and the light that falls out of it.
 DOORS = {"le_chat": "#59c6ff", "claudeus": "#63f08a", "deepseek": "#f4e6c0", "gemineye": "#b27bff", "llhama": "#ffae45", "grok": "#ff5fb0"}
 
@@ -281,6 +277,11 @@ def picture_of(parts, size=256, box=256):
     svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {box} {box}" width="{size}" height="{size}">{"".join(parts)}</svg>'
     png = subprocess.run(["rsvg-convert", "/dev/stdin"], input=svg.encode(), check=True, capture_output=True).stdout
     return Image.open(io.BytesIO(png)).convert("RGBA")
+
+
+def mind(name):
+    """The face of an AI as the radio line shows it."""
+    return raster(machines.FACES["claudeus_maximus" if name == "claudeus" else name]["calm"](), 512).convert("RGBA")
 
 
 def door(name, light):
@@ -292,10 +293,9 @@ def door(name, light):
                         for a in (math.radians(d) for d in (8, 40, 72, 108, 140, 172))],
                       *[line([(x, y), (x + w, y)], "#4b535e", 5) for x, y, w in ((46, 150, 22), (44, 186, 24), (188, 150, 22), (188, 186, 24))]])
     mask = picture_of([f'<path d="{arch}" fill="#fff"/>']).split()[3]
-    someone = Image.open(ROOT / f"assets/portraits/ai_{'claudeus_maximus' if name == 'claudeus' else name}.png").convert("RGBA")
-    someone = someone.crop((56, 20, 456, 500)).resize((150, 180), Image.LANCZOS)
+    someone = mind(name).resize((170, 170), Image.LANCZOS)
     inside = Image.new("RGBA", (256, 256), "#0b0e14")
-    inside.alpha_composite(someone, (53, 44))
+    inside.alpha_composite(someone, (43, 48))
     out.paste(inside, (0, 0), mask)
     out.alpha_composite(picture_of([f'<path d="{arch}" fill="none" stroke="{INK}" stroke-width="8"/><path d="{arch}" fill="none" stroke="{light}" stroke-width="3"/>',
                                     path("M40 224 Q60 206 84 222 Q130 236 172 222 Q196 206 216 224 Q196 246 128 246 Q60 246 40 224 Z", "#4a4d58")]))
@@ -304,19 +304,11 @@ def door(name, light):
 
 def voice(name, light):
     """Somebody who is only a voice: a face in a light that floats."""
-    someone = Image.open(ROOT / f"assets/portraits/ai_{'claudeus_maximus' if name == 'claudeus' else name}.png").convert("RGBA")
-    someone = someone.crop((66, 50, 446, 430)).resize((120, 120), Image.LANCZOS)
+    someone = mind(name).crop((20, 10, 492, 482)).resize((120, 120), Image.LANCZOS)
     out = picture_of([*glow(128, 228, 60, 18, light, 1.2), *glow(128, 104, 112, 104, light, 1.3)])
     mask = picture_of(['<circle cx="60" cy="60" r="58" fill="#fff"/>'], 120, 120).split()[3]
     out.paste(someone, (68, 44), mask)
     out.alpha_composite(picture_of([f'<circle cx="128" cy="104" r="58" fill="none" stroke="{INK}" stroke-width="9"/><circle cx="128" cy="104" r="58" fill="none" stroke="{light}" stroke-width="4"/>']))
-    return out
-
-
-def face(raw, box, light):
-    size = 512
-    out = picture_of([f'<rect width="{size}" height="{size}" fill="#141b26"/>', *glow(256, 250, 300, 300, light, 1.4)], size, size)
-    out.alpha_composite(Image.open(RAW / raw).convert("RGBA").crop(box).resize((size, size), Image.LANCZOS))
     return out
 
 
@@ -331,10 +323,6 @@ def main():
     sitting = Image.open(RAW / "ponderer_raw.png").convert("RGBA").resize((470, 470), Image.LANCZOS)
     leaf.alpha_composite(sitting, (2, 0), (0, 64))
     leaf.resize((256, 256), Image.LANCZOS).save(OUT / "lily_pad.png")
-    for name, (raw, box, light) in FACES.items():
-        out = ROOT / f"assets/portraits/hero_{name}.png"
-        face(raw, box, light).save(out)
-        subprocess.run(["pngquant", "--force", "--output", out, "128", out], check=True)
 
 
 if __name__ == "__main__":

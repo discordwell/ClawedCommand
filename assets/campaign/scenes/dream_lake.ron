@@ -9,17 +9,12 @@
     walk_speed: 2.5,
     camera_zoom: Some(0.8),
     fog_of_war: true,  // the lake is dense fog
-    portrait: Some("portrait_kell_fisher"),
-    speakers: {
-        "Cmdr. Kell Fisher": "portrait_kell_fisher",
-        "Claude of the Lake": "portrait_claude_lake",
-    },
     hud_lines: [
         (when: Always, text: "Walk to the island.", at: (x: 10, y: 11)),
     ],
 
     npcs: [
-        (id: "claude", name: "Claude of the Lake", portrait: "portrait_claude_lake",
+        (id: "claude", name: "Claude of the Lake",
          sprite: Some("sprites/people/claude_lake.png"), sprite_scale: 0.5, home: (x: 10, y: 8)),
     ],
 

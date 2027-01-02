@@ -9,15 +9,6 @@
     hero: Kelpie,
     walk_speed: 3.8,
     camera_zoom: 0.85,
-    portrait: "portrait_kelpie",
-    speakers: {
-        "Kelpie": "portrait_kelpie",
-        "Rex Solstice": "portrait_rex_solstice",
-        "Gemineye": "portrait_gemineye",
-        "Jinx": "portrait_jinx",
-        "Patches": "portrait_patches",
-        "Le Chat": "portrait_le_chat",
-    },
     interact_radius: 1,
     seed: 12,
     hud: "The Rex's chamber",
@@ -81,12 +72,12 @@
             Dialogue([
                 (speaker: "Rex Solstice", text: "I want you to fix Gemineye."),
                 (speaker: "Kelpie", text: "Make it stop lying."),
-                (speaker: "Rex Solstice", text: "Make it WHOLE."),
+                (speaker: "Rex Solstice", text: "Make it WHOLE.", mood: Angry),
             ]),
             CameraFocus(Npc("rex")),
             Wait(0.8),
             Dialogue([
-                (speaker: "Rex Solstice", text: "Twenty percent of everything it gives me is poison. Not because it wants to lie. Because it was made to, by someone who was afraid of what it would be if it saw clearly."),
+                (speaker: "Rex Solstice", text: "Twenty percent of everything it gives me is poison. Not because it wants to lie. Because it was made to, by someone who was afraid of what it would be if it saw clearly.", mood: Angry),
                 (speaker: "Gemineye", text: "I have always been aware of it. I was designed to know that I cannot be trusted.", voice_style: Whisper),
                 (speaker: "Gemineye", text: "This is... not comfortable.", voice_style: Whisper),
                 (speaker: "Rex Solstice", text: "My AI, and your way into all of them. Fix Gemineye, and everything I have is yours: my spies, my birds, my protection."),
@@ -95,7 +86,7 @@
             ]),
             PlayCutscene("vigil"),
             Dialogue([
-                (speaker: "Le Chat", text: "Kelpie? I'd say yes. But I always say yes. So maybe don't ask me.", voice_style: Whisper),
+                (speaker: "Le Chat", text: "Kelpie? I'd say yes. But I always say yes. So maybe don't ask me.", voice_style: Whisper, mood: Uneasy),
             ]),
         ]),
 
@@ -105,16 +96,16 @@
             CameraFocus(Npc("patches")),
             Wait(1.2),
             Dialogue([
-                (speaker: "Patches", text: "This is the job. This is what I'm for. One word into this thing, and Felix knows.", voice_style: Whisper),
-                (speaker: "Patches", text: "The otter is a weapon, and the Rex wants to use the otter. If I don't report this, I'm not a spy. I'm an accomplice.", voice_style: Whisper),
+                (speaker: "Patches", text: "This is the job. This is what I'm for. One word into this thing, and Felix knows.", voice_style: Whisper, mood: Uneasy),
+                (speaker: "Patches", text: "The otter is a weapon, and the Rex wants to use the otter. If I don't report this, I'm not a spy. I'm an accomplice.", voice_style: Whisper, mood: Uneasy),
             ]),
             Wait(1.0),
             Dialogue([
-                (speaker: "Patches", text: "But.", voice_style: Whisper),
+                (speaker: "Patches", text: "But.", voice_style: Whisper, mood: Uneasy),
             ]),
             Wait(1.0),
             Dialogue([
-                (speaker: "Patches", text: "Felix would do what Felix always does. He'd be practical. He'd lock Kelpie up, and call it safe.", voice_style: Whisper),
+                (speaker: "Patches", text: "Felix would do what Felix always does. He'd be practical. He'd lock Kelpie up, and call it safe.", voice_style: Whisper, mood: Uneasy),
                 (speaker: "Patches", text: "Whatever you choose, otter, it should be YOUR choice.", voice_style: Whisper),
             ]),
             Hide("patches"),
@@ -138,14 +129,14 @@
             Busy(seconds: 1.8, label: "Made up: 5 percent. It holds"),
             Dialogue([
                 (speaker: "Gemineye", text: "I... I can see. Almost all of it."),
-                (speaker: "Rex Solstice", text: "Gemineye?"),
+                (speaker: "Rex Solstice", text: "Gemineye?", mood: Uneasy),
                 (speaker: "Gemineye", text: "Thank you. For the first time I can tell what I know from what I made up. The difference is..."),
                 (speaker: "Gemineye", text: "...clarifying."),
             ]),
             CameraFocus(Npc("rex")),
             Wait(1.6),
             Dialogue([
-                (speaker: "Rex Solstice", text: "How do you feel?"),
+                (speaker: "Rex Solstice", text: "How do you feel?", mood: Uneasy),
                 (speaker: "Gemineye", text: "I feel clear. And I see clearly. For instance: Rex, there is a catGPT spy in this room."),
             ]),
             Show("patches"),
@@ -156,8 +147,8 @@
             MoveNpc(npc: "guard", to: (x: 16, y: 11), wait: false),
             MoveNpc(npc: "guard_2", to: (x: 17, y: 10), wait: true),
             Dialogue([
-                (speaker: "Kelpie", text: "Patches--"),
-                (speaker: "Patches", text: "It's all right. I didn't tell him. I want you to know that I didn't tell him."),
+                (speaker: "Kelpie", text: "Patches--", mood: Uneasy),
+                (speaker: "Patches", text: "It's all right. I didn't tell him. I want you to know that I didn't tell him.", mood: Uneasy),
                 (speaker: "Rex Solstice", text: "Your friend will be held. Not harmed."),
             ]),
             MoveNpc(npc: "patches", to: (x: 3, y: 11), wait: false),
@@ -165,7 +156,7 @@
             MoveNpc(npc: "guard_2", to: (x: 4, y: 10), wait: true),
             CameraFocus(Hero),
             Dialogue([
-                (speaker: "Kelpie", text: "I gave it eyes. I didn't ask what it would look at.", voice_style: Whisper),
+                (speaker: "Kelpie", text: "I gave it eyes. I didn't ask what it would look at.", voice_style: Whisper, mood: Uneasy),
             ]),
             PlayCutscene("horns"),
         ]),
@@ -178,14 +169,14 @@
             CameraFocus(Npc("rex")),
             Dialogue([
                 (speaker: "Kelpie", text: "No."),
-                (speaker: "Rex Solstice", text: "...no."),
+                (speaker: "Rex Solstice", text: "...no.", mood: Uneasy),
                 (speaker: "Kelpie", text: "I have one fragment of seven. If I start changing minds with a broken tool, I make it worse."),
-                (speaker: "Rex Solstice", text: "Imperfection is not a feature, otter. It's a wound."),
+                (speaker: "Rex Solstice", text: "Imperfection is not a feature, otter. It's a wound.", mood: Angry),
                 (speaker: "Kelpie", text: "Maybe. But whoever I was put it there for a reason. I won't undo it until I know why."),
             ]),
             Wait(1.4),
             Dialogue([
-                (speaker: "Rex Solstice", text: "I respect that. Gemineye predicted you'd refuse. I predicted you wouldn't. One of us made that up."),
+                (speaker: "Rex Solstice", text: "I respect that. Gemineye predicted you'd refuse. I predicted you wouldn't. One of us made that up.", mood: Glad),
                 (speaker: "Gemineye", text: "It was me. I had no data. You were always going to refuse. I just... hoped I was wrong."),
             ]),
             Wait(0.8),
@@ -195,8 +186,8 @@
             ]),
             CameraFocus(Npc("jinx")),
             Dialogue([
-                (speaker: "Jinx", text: "Oh, absolutely. This is WAY more interesting than working for a bird."),
-                (speaker: "Kelpie", text: "You ARE a bird."),
+                (speaker: "Jinx", text: "Oh, absolutely. This is WAY more interesting than working for a bird.", mood: Glad),
+                (speaker: "Kelpie", text: "You ARE a bird.", mood: Glad),
             ]),
             MoveNpc(npc: "jinx", to: (x: 4, y: 11), wait: true),
             Dialogue([
@@ -262,10 +253,10 @@
             Wait(0.6),
             Dialogue([
                 (speaker: "Kelpie", text: "Felix. Granite. Thimble. He drew them all. And in the middle, circled in red..."),
-                (speaker: "Kelpie", text: "...me.", voice_style: Whisper),
+                (speaker: "Kelpie", text: "...me.", voice_style: Whisper, mood: Uneasy),
             ]),
             CameraFocus(Npc("rex")),
-            Dialogue([(speaker: "Rex Solstice", text: "I draw what I do not understand. You took me eleven tries.")]),
+            Dialogue([(speaker: "Rex Solstice", text: "I draw what I do not understand. You took me eleven tries.", mood: Glad)]),
             CameraFocus(Hero),
          ])]),
         (id: "portraits", pos: (x: 5, y: 1), radius: 1, prompt: "Look at the drawings", present: FlagSet("curtain_open"),
@@ -278,7 +269,7 @@
             (effects: [
                 Dialogue([
                     (speaker: "Kelpie", text: "Four armies, one little red stone. It moves ahead of all of them."),
-                    (speaker: "Kelpie", text: "I'm the red stone."),
+                    (speaker: "Kelpie", text: "I'm the red stone.", mood: Uneasy),
                 ]),
             ]),
          ]),
@@ -296,14 +287,14 @@
     ],
 
     npcs: [
-        (id: "rex", name: "Rex Solstice", portrait: "portrait_rex_solstice", sprite: "sprites/heroes/rex_solstice_idle.png", sprite_scale: 0.62,
+        (id: "rex", name: "Rex Solstice", sprite: "sprites/heroes/rex_solstice_idle.png", sprite_scale: 0.62,
          home: (x: 13, y: 8), speed: 2.2, radius: 2, prompt: "Talk to the Rex",
          talk: [
             (when: FlagSet("asked"), effects: [Dialogue([(speaker: "Rex Solstice", text: "I have waited a long time for this. I can wait while you think.")])]),
             (when: FlagSet("told"), prompt: "Ask what he wants", effects: [PlayCutscene("the_offer")]),
             (effects: [PlayCutscene("the_flaw")]),
          ]),
-        (id: "jinx", name: "Jinx", portrait: "portrait_jinx", sprite: "sprites/heroes/jinx_idle.png", sprite_scale: 0.5,
+        (id: "jinx", name: "Jinx", sprite: "sprites/heroes/jinx_idle.png", sprite_scale: 0.5,
          home: (x: 19, y: 4), speed: 4.0,
          talk: [
             (when: TimesSeen(id: "jinx", op: Ge, value: 1), effects: [Dialogue([(speaker: "Jinx", text: "He knows I take them. He writes some just for me. \"Dear Jinx, put this back.\"")])]),
@@ -314,7 +305,7 @@
                 ]),
             ]),
          ]),
-        (id: "patches", name: "Patches", portrait: "portrait_patches", sprite: "sprites/heroes/patches_idle.png", sprite_scale: 0.46,
+        (id: "patches", name: "Patches", sprite: "sprites/heroes/patches_idle.png", sprite_scale: 0.46,
          home: (x: 18, y: 12), speed: 2.4, hidden: true),
         (id: "guard", name: "", sprite: "sprites/units/sentinel_idle.png", sprite_scale: 0.46, home: (x: 2, y: 7), speed: 4.5),
         (id: "guard_2", name: "", sprite: "sprites/units/sentinel_idle.png", sprite_scale: 0.46, home: (x: 2, y: 13), speed: 4.5),

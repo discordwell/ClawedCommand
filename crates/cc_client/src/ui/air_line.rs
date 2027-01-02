@@ -9,7 +9,7 @@ use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_voice::VoiceScene;
 
 use crate::dream_strait::keys_to_buttons;
-use super::dialogue::PortraitHandles;
+use super::portraits::PortraitHandles;
 use super::stage::InScene;
 use super::{kit, portraits, voices};
 
@@ -64,8 +64,8 @@ pub fn draw_air_line(
     (bar, scene, fit): (Res<VoiceScene>, Res<InScene>, Res<kit::Fit>),
     server: Res<AssetServer>,
     mut faces: ResMut<PortraitHandles>,
-    strip: Single<(&mut Visibility, &mut Node), (With<AirStrip>, Without<AirFace>)>,
-    face: Single<(&mut ImageNode, &mut Node), With<AirFace>>,
+    strip: Single<(&mut Visibility, &mut Node), With<AirStrip>>,
+    mut face: Single<&mut ImageNode, With<AirFace>>,
     name: Single<(&mut Text, &mut TextColor), With<AirName>>,
     mut text: Single<&mut TextSpan, With<AirText>>,
 ) {
@@ -90,16 +90,8 @@ pub fn draw_air_line(
     if text.0 != said {
         text.0 = said;
     }
-    let (mut image, mut node) = face.into_inner();
-    let key = portraits::key_of(line);
-    let display = if key.is_some() { Display::Flex } else { Display::None };
-    if node.display != display {
-        node.display = display;
-    }
-    if let Some(key) = key {
-        let picture = portraits::portrait_image(&key, &mut faces, &server);
-        if image.image != picture {
-            image.image = picture;
-        }
+    let picture = portraits::face(&line.speaker, line.look(), &mut faces, &server);
+    if face.image != picture {
+        face.image = picture;
     }
 }

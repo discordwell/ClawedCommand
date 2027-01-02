@@ -3,11 +3,12 @@
 
 use bevy::prelude::*;
 
+use cc_core::mission::Mood;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 
-use super::cinematic::{act_display_name, faction_accent_color, faction_hero_portrait};
-use super::dialogue::PortraitHandles;
-use super::kit;
+use super::cinematic::{act_display_name, faction_accent_color, face_of_act};
+use super::portraits::PortraitHandles;
+use super::{kit, portraits};
 
 /// Auto-advance timer for the act title card.
 #[derive(Resource)]
@@ -63,7 +64,7 @@ pub fn update_act_title_card(
     mut title: Query<(&mut Text, &mut TextColor), With<ActTitleText>>,
     mut portrait: Query<&mut ImageNode, With<ActTitlePortrait>>,
     asset_server: Res<AssetServer>,
-    mut portraits: ResMut<PortraitHandles>,
+    mut faces: ResMut<PortraitHandles>,
 ) {
     let up = campaign.phase == CampaignPhase::ActTitleCard;
     let act = campaign.entering_act.unwrap_or(0);
@@ -83,12 +84,7 @@ pub fn update_act_title_card(
         color.0 = accent.with_alpha((timer.0.elapsed_secs() / 0.6).min(1.0));
     }
     if let Ok(mut img) = portrait.single_mut() {
-        let key = faction_hero_portrait(act);
-        img.image = portraits
-            .handles
-            .entry(key.to_string())
-            .or_insert_with(|| asset_server.load(format!("portraits/{key}.png")))
-            .clone();
+        img.image = portraits::face(face_of_act(act), Mood::Calm, &mut faces, &asset_server);
     }
 }
 

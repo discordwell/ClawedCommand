@@ -2,16 +2,21 @@
 //! events (under attack, units lost, enemy spotted, objective done, dialogue,
 //! a choice, "player said ...") that `events(since)` long-polls.
 
-use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 use bevy::prelude::*;
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use cc_core::abilities::unit_abilities;
+use cc_core::commands::{AbilityTarget, CommandSource, EntityId, GameCommand};
+use cc_core::components::{Born, Building, Position, ResourceDeposit, UnitType};
+use cc_core::coords::GridPos;
 use cc_sim::campaign::state::CampaignState;
-use cc_sim::resources::{GameState, SimClock};
+use cc_sim::resources::{CommandQueue, GameState, Hand, SimClock, sent_by};
 
 use super::session::CommanderSession;
+use crate::numbers::number;
 use crate::snapshot::{GameStateSnapshot, UnitSnapshot, snapshot_from_world};
 
 /// Events kept for late readers; older ones are dropped.
@@ -72,9 +77,35 @@ impl CommanderEvents {
     }
 }
 
+/// Where each enemy was when the commander's side saw it last, by its id. The
+/// dead stay in it: whoever was sent at one goes on to where it fell.
+#[derive(Resource, Debug, Default)]
+pub struct LastSeen(pub HashMap<u64, GridPos>);
+
+/// A fight is over when nobody was hurt for so long, in ticks.
+const CALM: u64 = 50;
+
+/// Blows that fall one after the other, as one thing.
+#[derive(Default)]
+struct Fight {
+    since: u64,
+    last: u64,
+    lost: BTreeMap<String, u64>,
+    killed: BTreeMap<String, u64>,
+}
+
+impl Fight {
+    fn count(into: &mut BTreeMap<String, u64>, data: &Value) {
+        for (kind, n) in data["kinds"].as_object().into_iter().flatten() {
+            *into.entry(kind.clone()).or_default() += n.as_u64().unwrap_or(0);
+        }
+    }
+}
+
 /// What the watcher remembers between looks.
 #[derive(Resource, Default)]
 pub struct WatchState {
+    fight: Option<Fight>,
     prev: Option<GameStateSnapshot>,
     /// The tick of the last world comparison.
     looked_at: Option<u64>,
@@ -254,12 +285,15 @@ pub fn commander_watch_system(world: &mut World) {
         .map(|u| u.id.0)
         .collect();
     let now = full.fog_filtered(loss);
+    let seen = now.enemy_units.iter().filter(|u| !u.is_dead).map(|u| (u.id.0, u.pos));
+    let houses = now.enemy_buildings.iter().map(|b| (b.id.0, b.pos));
+    world.resource_mut::<LastSeen>().0.extend(seen.chain(houses));
 
     let must_survive: Vec<(u64, String)> = {
-        let mut q = world.query::<(Entity, &cc_core::components::HeroIdentity)>();
+        let mut q = world.query::<(Entity, &cc_core::components::HeroIdentity, Option<&cc_core::components::Born>)>();
         q.iter(world)
-            .filter(|(_, h)| h.mission_critical)
-            .map(|(e, h)| (cc_core::commands::EntityId::from_entity(e).0, format!("{:?}", h.hero_id)))
+            .filter(|(_, h, _)| h.mission_critical)
+            .map(|(e, h, born)| (crate::numbers::number(born, e).0, format!("{:?}", h.hero_id)))
             .collect()
     };
     let mut found: Vec<(&'static str, Value)> = Vec::new();
@@ -290,9 +324,35 @@ pub fn commander_watch_system(world: &mut World) {
             }
         }
         watch.prev = Some(now);
+        one_fight(&mut watch.fight, tick, &mut found);
     }
     push_all(world, tick, found);
     report_campaign(world, tick);
+}
+
+/// Of the blows of a fight only the first is told, and at its end what it cost.
+fn one_fight(fight: &mut Option<Fight>, tick: u64, found: &mut Vec<(&'static str, Value)>) {
+    if found.iter().any(|(kind, _)| *kind == "under_attack") {
+        match fight {
+            Some(goes_on) => {
+                goes_on.last = tick;
+                found.retain(|(kind, _)| *kind != "under_attack");
+            }
+            None => *fight = Some(Fight { since: tick, last: tick, ..Default::default() }),
+        }
+    }
+    let Some(now) = fight else { return };
+    for (kind, data) in found.iter() {
+        match *kind {
+            "units_lost" => Fight::count(&mut now.lost, data),
+            "enemies_killed" => Fight::count(&mut now.killed, data),
+            _ => {}
+        }
+    }
+    if tick > now.last + CALM {
+        found.push(("fight_over", json!({"secs": (now.last - now.since) / 10, "lost": now.lost, "killed": now.killed})));
+        *fight = None;
+    }
 }
 
 fn push_all(world: &mut World, tick: u64, found: Vec<(&'static str, Value)>) {
@@ -302,9 +362,157 @@ fn push_all(world: &mut World, tick: u64, found: Vec<(&'static str, Value)>) {
     }
 }
 
+/// A hand that clicks again this soon has changed its mind, in ticks.
+const SAME_HAND: u64 = 8;
+
+/// An order of the person's, until the hand rests.
+struct Click {
+    order: &'static str,
+    /// What is trained, built or done.
+    what: Option<String>,
+    who: Vec<EntityId>,
+    target: Option<EntityId>,
+    at: Option<GridPos>,
+    times: u32,
+}
+
+/// What the person ordered last, and how much of the queue was looked at.
+#[derive(Default)]
+pub struct Clicks {
+    looked: u64,
+    last: Option<Click>,
+    tick: u64,
+}
+
+/// Tell what the person orders with the mouse: what, how many of which kind, and
+/// where. Of several clicks for the same units in a row the last one counts, and
+/// three Hissers are one order. Runs once a picture, after the player's hands.
+pub fn player_order_system(
+    queue: Res<CommandQueue>,
+    clock: Res<SimClock>,
+    units: Query<&UnitType>,
+    houses: Query<&Building>,
+    heaps: Query<&ResourceDeposit>,
+    places: Query<(&Position, Option<&Born>)>,
+    mut log: ResMut<CommanderEvents>,
+    mut clicks: Local<Clicks>,
+) {
+    let tick = clock.tick;
+    let kind_of = |id: &EntityId| {
+        let thing = Entity::try_from_bits(id.0)?;
+        let unit = units.get(thing).ok().map(|unit| unit.kind.to_string());
+        let house = || houses.get(thing).ok().map(|house| house.kind.to_string());
+        unit.or_else(house).or_else(|| heaps.get(thing).ok().map(|heap| heap.resource_type.to_string()))
+    };
+    let tell = |click: Click, log: &mut CommanderEvents| {
+        let mut told = json!({"do": click.order});
+        if let Some(what) = click.what {
+            told["what"] = json!(what);
+        }
+        if click.times > 1 {
+            told["count"] = json!(click.times);
+        }
+        let mut kinds: BTreeMap<String, u32> = BTreeMap::new();
+        for kind in click.who.iter().filter_map(kind_of) {
+            *kinds.entry(kind).or_default() += 1;
+        }
+        if !kinds.is_empty() {
+            told["units"] = json!(kinds);
+        }
+        let target = click.target.and_then(|id| Entity::try_from_bits(id.0));
+        let stands = target.and_then(|thing| places.get(thing).ok().map(|(at, born)| (number(born, thing), at.world.to_grid())));
+        if let Some((id, _)) = stands {
+            told["target"] = json!({"id": id.0, "kind": click.target.as_ref().and_then(kind_of)});
+        }
+        if let Some(at) = click.at.or(stands.map(|(_, at)| at)) {
+            told["at"] = json!([at.x, at.y]);
+        }
+        log.push(tick, "player_order", told);
+    };
+    let fresh = (queue.pushed.saturating_sub(clicks.looked) as usize).min(queue.commands.len());
+    clicks.looked = queue.pushed;
+    for order in &queue.commands[queue.commands.len() - fresh..] {
+        if order.source != CommandSource::PlayerInput || Hand::of(order) != Some(Hand::Person) {
+            continue;
+        }
+        let Some(mut now) = read_click(&order.command, &units) else { continue };
+        if let Some(last) = clicks.last.take() {
+            let again = last.order == now.order && last.what == now.what;
+            match now.order {
+                "train" if again => now.times += last.times,
+                // Everybody who can does it, each by an order of their own.
+                "ability" if again => now.who.extend(last.who),
+                _ if !now.who.is_empty() && last.who == now.who => {}
+                _ => tell(last, &mut log),
+            }
+        }
+        (clicks.last, clicks.tick) = (Some(now), tick);
+    }
+    if !(clicks.tick..=clicks.tick + SAME_HAND).contains(&tick)
+        && let Some(last) = clicks.last.take()
+    {
+        tell(last, &mut log);
+    }
+}
+
+/// `None`: it is about the player's eyes, as picking somebody is.
+fn read_click(order: &GameCommand, units: &Query<&UnitType>) -> Option<Click> {
+    let (mut what, mut target, mut at) = (None, None, None);
+    let name = match order {
+        GameCommand::Move { target: place, .. } => {
+            at = Some(*place);
+            "move"
+        }
+        GameCommand::AttackMove { target: place, .. } => {
+            at = Some(*place);
+            "attack_move"
+        }
+        GameCommand::Attack { target: foe, .. } => {
+            target = Some(*foe);
+            "attack"
+        }
+        GameCommand::GatherResource { deposit, .. } => {
+            target = Some(*deposit);
+            "gather"
+        }
+        GameCommand::Stop { .. } => "stop",
+        GameCommand::HoldPosition { .. } => "hold",
+        GameCommand::SetRallyPoint { target: place, .. } => {
+            at = Some(*place);
+            "rally"
+        }
+        GameCommand::Build { building_kind, position, .. } => {
+            (what, at) = (Some(building_kind.to_string()), Some(*position));
+            "build"
+        }
+        GameCommand::TrainUnit { unit_kind, .. } => {
+            what = Some(unit_kind.to_string());
+            "train"
+        }
+        GameCommand::Research { upgrade, .. } => {
+            what = Some(format!("{upgrade:?}"));
+            "research"
+        }
+        GameCommand::ActivateAbility { unit_id, slot, target: aim } => {
+            let unit = units.get(Entity::try_from_bits(unit_id.0)?).ok()?;
+            what = unit_abilities(unit.kind).get(*slot as usize).map(|trick| format!("{trick:?}"));
+            match aim {
+                AbilityTarget::Position(place) => at = Some(*place),
+                AbilityTarget::Entity(foe) => target = Some(*foe),
+                AbilityTarget::SelfCast => {}
+            }
+            "ability"
+        }
+        _ => return None,
+    };
+    Some(Click { order: name, what, who: sent_by(order).to_vec(), target, at, times: 1 })
+}
+
 /// Forget the last look (a new mission started).
 pub fn reset_watch(world: &mut World) {
     world.insert_resource(WatchState::default());
+    world.insert_resource(LastSeen::default());
+    world.insert_resource(super::orders::Wishes::default());
 }
 
 /// Objectives done and the mission's end, checked on every call.

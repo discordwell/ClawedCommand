@@ -2,7 +2,7 @@ use bevy::prelude::*;
 
 use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::{
-    BuildOrder, Building, BuildingKind, Faction, Gathering, Health, MoveTarget, Owner, Position,
+    Born, BuildOrder, Building, BuildingKind, Dead, Faction, Gathering, Health, MoveTarget, Owner, Position,
     Producer, ProductionQueue, ResourceDeposit, UnitKind, UnitType, UpgradeType,
 };
 use cc_core::coords::GridPos;
@@ -143,7 +143,7 @@ pub fn faction_map(faction: Faction) -> FactionMap {
 }
 
 /// AI difficulty level — controls decision frequency.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum AiDifficulty {
     Easy,   // Evaluates every 30 ticks (3s)
     Medium, // Evaluates every 15 ticks (1.5s)
@@ -468,6 +468,37 @@ pub struct BotConfig {
     pub faction: Faction,
 }
 
+type Units<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static Position,
+        &'static Owner,
+        &'static UnitType,
+        Option<&'static Gathering>,
+        Option<&'static MoveTarget>,
+        Option<&'static BuildOrder>,
+        &'static Born,
+    ),
+    Without<Dead>,
+>;
+
+type Houses<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static Building,
+        &'static Owner,
+        &'static Position,
+        Option<&'static Producer>,
+        Option<&'static ProductionQueue>,
+        &'static Born,
+    ),
+    Without<Dead>,
+>;
+
 /// Main AI decision system — runs in FixedUpdate after cleanup.
 /// Controls the single-player AI (player 1) for normal games.
 pub fn ai_decision_system(
@@ -476,23 +507,8 @@ pub fn ai_decision_system(
     mut cmd_queue: ResMut<CommandQueue>,
     player_resources: Res<PlayerResources>,
     map_res: Res<MapResource>,
-    units: Query<(
-        Entity,
-        &Position,
-        &Owner,
-        &UnitType,
-        Option<&Gathering>,
-        Option<&MoveTarget>,
-        Option<&BuildOrder>,
-    )>,
-    buildings: Query<(
-        Entity,
-        &Building,
-        &Owner,
-        &Position,
-        Option<&Producer>,
-        Option<&ProductionQueue>,
-    )>,
+    units: Units,
+    buildings: Houses,
     deposits: Query<(Entity, &Position, &ResourceDeposit)>,
     health_query: Query<&Health>,
 ) {
@@ -517,23 +533,8 @@ pub fn multi_ai_decision_system(
     mut cmd_queue: ResMut<CommandQueue>,
     player_resources: Res<PlayerResources>,
     map_res: Res<MapResource>,
-    units: Query<(
-        Entity,
-        &Position,
-        &Owner,
-        &UnitType,
-        Option<&Gathering>,
-        Option<&MoveTarget>,
-        Option<&BuildOrder>,
-    )>,
-    buildings: Query<(
-        Entity,
-        &Building,
-        &Owner,
-        &Position,
-        Option<&Producer>,
-        Option<&ProductionQueue>,
-    )>,
+    units: Units,
+    buildings: Houses,
     deposits: Query<(Entity, &Position, &ResourceDeposit)>,
     health_query: Query<&Health>,
 ) {
@@ -595,15 +596,7 @@ struct BuildingCensus {
 /// Scan all units and classify them as workers, army, or enemy army.
 fn take_unit_census(
     ai_player: u8,
-    units: &Query<(
-        Entity,
-        &Position,
-        &Owner,
-        &UnitType,
-        Option<&Gathering>,
-        Option<&MoveTarget>,
-        Option<&BuildOrder>,
-    )>,
+    units: &Units,
 ) -> UnitCensus {
     let mut census = UnitCensus {
         worker_count: 0,
@@ -614,7 +607,7 @@ fn take_unit_census(
         army_entities: Vec::new(),
         pending_builds: Vec::new(),
     };
-    for (entity, _, owner, unit_type, gathering, move_target, build_order) in units.iter() {
+    for (entity, _, owner, unit_type, gathering, move_target, build_order, _) in units.iter().sort::<&Born>() {
         if owner.player_id != ai_player {
             if !is_worker(unit_type.kind) {
                 census.enemy_army_count += 1;
@@ -646,14 +639,7 @@ fn take_unit_census(
 fn take_building_census(
     ai_player: u8,
     fmap: &FactionMap,
-    buildings: &Query<(
-        Entity,
-        &Building,
-        &Owner,
-        &Position,
-        Option<&Producer>,
-        Option<&ProductionQueue>,
-    )>,
+    buildings: &Houses,
 ) -> BuildingCensus {
     let mut census = BuildingCensus {
         has_hq: false,
@@ -674,7 +660,7 @@ fn take_building_census(
         pending_supply_count: 0,
         tech_count: 0,
     };
-    for (entity, building, owner, pos, producer, prod_queue) in buildings.iter() {
+    for (entity, building, owner, pos, producer, prod_queue, _) in buildings.iter().sort::<&Born>() {
         if owner.player_id != ai_player {
             continue;
         }
@@ -744,26 +730,11 @@ fn map_center(map: &GameMap) -> GridPos {
 /// Discover the enemy base position. Prefers enemy HQ building, falls back to any enemy unit.
 fn discover_enemy_spawn(
     ai_player: u8,
-    units: &Query<(
-        Entity,
-        &Position,
-        &Owner,
-        &UnitType,
-        Option<&Gathering>,
-        Option<&MoveTarget>,
-        Option<&BuildOrder>,
-    )>,
-    buildings: &Query<(
-        Entity,
-        &Building,
-        &Owner,
-        &Position,
-        Option<&Producer>,
-        Option<&ProductionQueue>,
-    )>,
+    units: &Units,
+    buildings: &Houses,
 ) -> Option<GridPos> {
     // First: look for enemy command center (any faction HQ)
-    for (_, building, owner, pos, _, _) in buildings.iter() {
+    for (_, building, owner, pos, ..) in buildings.iter().sort::<&Born>() {
         if owner.player_id != ai_player
             && matches!(
                 building.kind,
@@ -779,7 +750,7 @@ fn discover_enemy_spawn(
         }
     }
     // Fallback: any enemy unit
-    for (_, pos, owner, _, _, _, _) in units.iter() {
+    for (_, pos, owner, ..) in units.iter().sort::<&Born>() {
         if owner.player_id != ai_player {
             return Some(pos.world.to_grid());
         }
@@ -830,23 +801,8 @@ fn run_ai_fsm(
     cmd_queue: &mut CommandQueue,
     player_resources: &PlayerResources,
     map: &GameMap,
-    units: &Query<(
-        Entity,
-        &Position,
-        &Owner,
-        &UnitType,
-        Option<&Gathering>,
-        Option<&MoveTarget>,
-        Option<&BuildOrder>,
-    )>,
-    buildings: &Query<(
-        Entity,
-        &Building,
-        &Owner,
-        &Position,
-        Option<&Producer>,
-        Option<&ProductionQueue>,
-    )>,
+    units: &Units,
+    buildings: &Houses,
     deposits: &Query<(Entity, &Position, &ResourceDeposit)>,
     health_query: &Query<&Health>,
 ) {
@@ -1473,33 +1429,24 @@ fn try_build(
 /// Find nearest resource deposit to a worker (skips depleted deposits).
 fn find_nearest_deposit(
     worker: Entity,
-    units: &Query<(
-        Entity,
-        &Position,
-        &Owner,
-        &UnitType,
-        Option<&Gathering>,
-        Option<&MoveTarget>,
-        Option<&BuildOrder>,
-    )>,
+    units: &Units,
     deposits: &Query<(Entity, &Position, &ResourceDeposit)>,
 ) -> Option<(Entity, GridPos)> {
     let worker_pos = units.get(worker).ok()?.1.world;
-    let mut best = None;
-    let mut best_dist = cc_core::math::Fixed::MAX;
+    let mut best: Option<(Entity, GridPos, Fixed)> = None;
 
     for (deposit_entity, deposit_pos, deposit) in deposits.iter() {
         if deposit.remaining == 0 {
             continue; // Skip depleted deposits
         }
         let dist = worker_pos.distance_squared(deposit_pos.world);
-        if dist < best_dist {
-            best_dist = dist;
-            best = Some((deposit_entity, deposit_pos.world.to_grid()));
+        let at = deposit_pos.world.to_grid();
+        if best.is_none_or(|(_, b, far)| (dist, at.x, at.y) < (far, b.x, b.y)) {
+            best = Some((deposit_entity, at, dist));
         }
     }
 
-    best
+    best.map(|(entity, at, _)| (entity, at))
 }
 
 /// Try to build a supply building when nearing cap.
@@ -1619,23 +1566,8 @@ struct Intruder {
 fn find_intruder(
     ai_player: u8,
     hq_pos: Option<GridPos>,
-    units: &Query<(
-        Entity,
-        &Position,
-        &Owner,
-        &UnitType,
-        Option<&Gathering>,
-        Option<&MoveTarget>,
-        Option<&BuildOrder>,
-    )>,
-    buildings: &Query<(
-        Entity,
-        &Building,
-        &Owner,
-        &Position,
-        Option<&Producer>,
-        Option<&ProductionQueue>,
-    )>,
+    units: &Units,
+    buildings: &Houses,
 ) -> Option<Intruder> {
     let apart = |a: GridPos, b: GridPos| (a.x - b.x).abs().max((a.y - b.y).abs());
     let houses = || buildings.iter().map(|(_, _, owner, pos, ..)| (pos.world.to_grid(), owner.player_id));
@@ -1677,19 +1609,11 @@ fn find_weakest_enemy_near(
     centroid: GridPos,
     radius: i32,
     ai_player: u8,
-    units: &Query<(
-        Entity,
-        &Position,
-        &Owner,
-        &UnitType,
-        Option<&Gathering>,
-        Option<&MoveTarget>,
-        Option<&BuildOrder>,
-    )>,
+    units: &Units,
     health_query: &Query<&Health>,
 ) -> Option<(Entity, GridPos)> {
     let mut best: Option<(Entity, GridPos, Fixed)> = None;
-    for (entity, pos, owner, unit_type, _, _, _) in units.iter() {
+    for (entity, pos, owner, unit_type, ..) in units.iter().sort::<&Born>() {
         if owner.player_id == ai_player || is_worker(unit_type.kind) {
             continue;
         }
@@ -1748,15 +1672,7 @@ fn is_wounded(health: &Health, threshold_pct: u32) -> bool {
 /// Compute the centroid (average position) of a set of army entities.
 fn army_centroid(
     army: &[Entity],
-    units: &Query<(
-        Entity,
-        &Position,
-        &Owner,
-        &UnitType,
-        Option<&Gathering>,
-        Option<&MoveTarget>,
-        Option<&BuildOrder>,
-    )>,
+    units: &Units,
 ) -> Option<GridPos> {
     if army.is_empty() {
         return None;
@@ -1765,7 +1681,7 @@ fn army_centroid(
     let mut sum_y: i64 = 0;
     let mut count: i64 = 0;
     for &e in army {
-        if let Ok((_, pos, _, _, _, _, _)) = units.get(e) {
+        if let Ok((_, pos, ..)) = units.get(e) {
             let g = pos.world.to_grid();
             sum_x += g.x as i64;
             sum_y += g.y as i64;
@@ -1796,15 +1712,7 @@ fn issue_attack_commands(
     army: &[Entity],
     ai_player: u8,
     retreat_threshold: u32,
-    units: &Query<(
-        Entity,
-        &Position,
-        &Owner,
-        &UnitType,
-        Option<&Gathering>,
-        Option<&MoveTarget>,
-        Option<&BuildOrder>,
-    )>,
+    units: &Units,
     health_query: &Query<&Health>,
     cmd_queue: &mut CommandQueue,
     hq_pos: Option<GridPos>,
@@ -1994,15 +1902,7 @@ fn issue_defend_commands(
     army: &[Entity],
     ai_player: u8,
     rally_pos: GridPos,
-    units: &Query<(
-        Entity,
-        &Position,
-        &Owner,
-        &UnitType,
-        Option<&Gathering>,
-        Option<&MoveTarget>,
-        Option<&BuildOrder>,
-    )>,
+    units: &Units,
     cmd_queue: &mut CommandQueue,
     map: &GameMap,
 ) {
@@ -2022,7 +1922,7 @@ fn issue_defend_commands(
             let mut melee = Vec::new();
             let mut ranged = Vec::new();
             for &e in army {
-                if let Ok((_, _, _, ut, _, _, _)) = units.get(e) {
+                if let Ok((_, _, _, ut, ..)) = units.get(e) {
                     if is_ranged_unit(ut.kind) {
                         ranged.push(e);
                     } else {

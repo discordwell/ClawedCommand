@@ -4,7 +4,7 @@ use bevy::prelude::*;
 
 use cc_core::commands::EntityId;
 use cc_core::components::{
-    AbilityErrand, AttackMoveTarget, AttackStats, AttackTarget, Building, ChasingTarget, Dead, Downed, HoldPosition,
+    AbilityErrand, AttackMoveTarget, AttackStats, AttackTarget, Born, Building, ChasingTarget, Dead, Downed, HoldPosition,
     MoveTarget, OutOfReach, Owner, Path, Position, StatModifiers, Swims, UnderWater, UnitType,
 };
 use cc_core::coords::WorldPos;
@@ -79,10 +79,11 @@ pub fn target_acquisition_system(
         (With<UnitType>, Without<Dead>, Without<UnderWater>, Without<AbilityErrand>),
     >,
     potential_targets: Query<
-        (Entity, &Position, &Owner, Option<&StatModifiers>, Has<Bars>, Has<Lookout>),
+        (Entity, &Position, &Owner, Option<&StatModifiers>, Has<Bars>, Has<Lookout>, &Born),
         (Or<(With<UnitType>, With<Building>)>, Without<Dead>, Without<UnderWater>),
     >,
 ) {
+    let candidates: Vec<_> = potential_targets.iter().sort::<&Born>().collect();
     for (
         entity,
         pos,
@@ -169,9 +170,7 @@ pub fn target_acquisition_system(
                 path.and_then(|p| p.waypoints.back()).is_some_and(|end| *end != a.target)
             });
 
-        for (candidate, candidate_pos, candidate_owner, candidate_mods, bars, looks_out) in
-            potential_targets.iter()
-        {
+        for &(candidate, candidate_pos, candidate_owner, candidate_mods, bars, looks_out, _) in &candidates {
             if bars && !wants_in {
                 continue;
             }

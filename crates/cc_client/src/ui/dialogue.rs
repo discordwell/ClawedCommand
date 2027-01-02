@@ -5,23 +5,16 @@
 //! scenes one walks through, where they wait for the reader. In play what is
 //! said stands in the bar ([`super::air_line`]).
 
-use std::collections::HashMap;
-
 use bevy::prelude::*;
 
-use cc_core::mission::{DialogueLine, VoiceStyle};
+use cc_core::mission::{DialogueLine, Mood, VoiceStyle};
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 
 use super::kit;
+use super::portraits::{self, PortraitHandles};
 use super::stage::Stage;
 use crate::explore::ExploreState;
 use crate::input::InputMode;
-
-/// Lazy-loaded portrait image handles, keyed by portrait asset key.
-#[derive(Resource, Default)]
-pub struct PortraitHandles {
-    pub handles: HashMap<String, Handle<Image>>,
-}
 
 /// The lines waiting and the one on show.
 #[derive(Resource, Default)]
@@ -33,14 +26,17 @@ pub struct DialogueState {
     pub active: bool,
     /// How long the line on show has been fully there, in seconds.
     read_for: f32,
-    /// First unique speaker detected in queue → left portrait.
-    pub left_speaker: Option<String>,
-    /// Second unique speaker detected in queue → right portrait.
-    pub right_speaker: Option<String>,
-    /// Portrait key for left speaker.
-    pub left_portrait: Option<String>,
-    /// Portrait key for right speaker.
-    pub right_portrait: Option<String>,
+    /// To the left of the text: whoever speaks first.
+    left: Option<Seat>,
+    /// And to the right: whoever answers.
+    right: Option<Seat>,
+}
+
+/// Somebody beside the text. Who listens keeps the face they made when they last spoke.
+#[derive(Clone, Debug, PartialEq)]
+struct Seat {
+    name: String,
+    mood: Mood,
 }
 
 const LETTERS_A_SECOND: f32 = 60.0;
@@ -59,39 +55,6 @@ pub fn time_of(line: &DialogueLine) -> f32 {
     letters as f32 / LETTERS_A_SECOND + reading_time(letters)
 }
 
-/// Scan dialogue lines to assign speakers to left/right positions.
-/// First unique speaker → left, second unique speaker → right.
-pub fn detect_speakers(
-    lines: &[DialogueLine],
-) -> (
-    Option<String>,
-    Option<String>,
-    Option<String>,
-    Option<String>,
-) {
-    let mut left_speaker: Option<String> = None;
-    let mut right_speaker: Option<String> = None;
-    let mut left_portrait: Option<String> = None;
-    let mut right_portrait: Option<String> = None;
-
-    for line in lines {
-        if left_speaker.is_none() {
-            left_speaker = Some(line.speaker.clone());
-            if !line.portrait.is_empty() {
-                left_portrait = Some(line.portrait.clone());
-            }
-        } else if left_speaker.as_deref() != Some(&line.speaker) && right_speaker.is_none() {
-            right_speaker = Some(line.speaker.clone());
-            if !line.portrait.is_empty() {
-                right_portrait = Some(line.portrait.clone());
-            }
-            break;
-        }
-    }
-
-    (left_speaker, right_speaker, left_portrait, right_portrait)
-}
-
 impl DialogueState {
     /// Show lines now, or append them to the open conversation.
     pub fn push_lines(&mut self, lines: &[DialogueLine]) {
@@ -107,12 +70,10 @@ impl DialogueState {
         if self.active {
             self.queue.extend(lines);
         } else {
-            *self = Self { queue: lines, active: true, ..default() };
-            let (ls, rs, lp, rp) = detect_speakers(&self.queue);
-            self.left_speaker = ls;
-            self.right_speaker = rs;
-            self.left_portrait = lp;
-            self.right_portrait = rp;
+            let seat = |l: &DialogueLine| Seat { name: l.speaker.clone(), mood: Mood::Calm };
+            let left = lines.first().map(seat);
+            let right = lines.iter().find(|l| l.speaker != lines[0].speaker).map(seat);
+            *self = Self { queue: lines, active: true, left, right, ..default() };
         }
         self.seat_current_speaker();
     }
@@ -168,41 +129,18 @@ impl DialogueState {
         }
     }
 
-    /// Put the current line's speaker in a portrait slot. A third speaker
-    /// takes the slot of whoever did not speak the previous line, so the
-    /// highlighted portrait always belongs to the person talking.
+    /// Seat whoever speaks the line on show. A third one takes the seat of who did not
+    /// speak the line before, so the bright face is always that of the person talking.
     pub fn seat_current_speaker(&mut self) {
         let Some(line) = self.queue.get(self.current_index) else {
             return;
         };
-        let speaker = line.speaker.clone();
-        let portrait = (!line.portrait.is_empty()).then(|| line.portrait.clone());
-        if self.left_speaker.as_deref() == Some(&speaker) {
-            if portrait.is_some() {
-                self.left_portrait = portrait;
-            }
-            return;
-        }
-        if self.right_speaker.as_deref() == Some(&speaker) {
-            if portrait.is_some() {
-                self.right_portrait = portrait;
-            }
-            return;
-        }
-        let previous = self
-            .current_index
-            .checked_sub(1)
-            .and_then(|i| self.queue.get(i))
-            .map(|l| l.speaker.clone());
-        let take_left = self.left_speaker.is_none()
-            || (self.right_speaker.is_some() && previous.as_deref() == self.right_speaker.as_deref());
-        if take_left {
-            self.left_speaker = Some(speaker);
-            self.left_portrait = portrait;
-        } else {
-            self.right_speaker = Some(speaker);
-            self.right_portrait = portrait;
-        }
+        let now = Seat { name: line.speaker.clone(), mood: line.look() };
+        let sits = |seat: &Option<Seat>, name: &str| seat.as_ref().is_some_and(|s| s.name == name);
+        let before = self.current_index.checked_sub(1).and_then(|i| self.queue.get(i));
+        let left = sits(&self.left, &now.name)
+            || !sits(&self.right, &now.name) && before.is_some_and(|l| sits(&self.right, &l.speaker));
+        *(if left { &mut self.left } else { &mut self.right }) = Some(now);
     }
 }
 
@@ -342,7 +280,7 @@ pub fn draw_dialogue(
     campaign: Res<CampaignState>,
     explore: Option<Res<ExploreState>>,
     asset_server: Res<AssetServer>,
-    mut portraits: ResMut<PortraitHandles>,
+    mut faces: ResMut<PortraitHandles>,
     (fit, stage): (Res<kit::Fit>, Option<Res<Stage>>),
     mut strip: Query<&mut Node, (With<DialogueStrip>, Without<DialogueRoot>)>,
     mut root: Query<(&mut Visibility, &mut Node), With<DialogueRoot>>,
@@ -434,25 +372,26 @@ pub fn draw_dialogue(
         kit::put(&mut prompt, &text);
     }
 
-    let speaks_left = state.left_speaker.as_deref() == Some(&line.speaker);
     for (side, mut image, mut node, mut back) in portrait_q.iter_mut() {
-        let (key, speaks) = match side {
-            DialoguePortrait::Left => (&state.left_portrait, speaks_left),
-            DialoguePortrait::Right => (&state.right_portrait, !speaks_left),
+        let seat = match side {
+            DialoguePortrait::Left => &state.left,
+            DialoguePortrait::Right => &state.right,
         };
-        let display = if key.is_some() { Display::Flex } else { Display::None };
+        let display = if seat.is_some() { Display::Flex } else { Display::None };
         let size = Val::Px(if small { 72.0 } else { 96.0 });
         if node.display != display || node.width != size {
             node.display = display;
             node.width = size;
             node.height = size;
         }
-        if let Some(key) = key {
-            let alpha = if speaks { 1.0 } else { 0.4 };
-            let handle = super::portraits::portrait_image(key, &mut portraits, &asset_server);
-            if image.image != handle {
-                image.image = handle;
+        if let Some(Seat { name, mood }) = seat {
+            let alpha = if *name == line.speaker { 1.0 } else { 0.4 };
+            let picture = portraits::face(name, *mood, &mut faces, &asset_server);
+            if image.image != picture {
+                image.image = picture;
             }
+            // They are drawn looking to the right: two who talk look at each other.
+            image.flip_x = *side == DialoguePortrait::Right;
             image.color = Color::srgba(1.0, 1.0, 1.0, alpha);
             back.0 = Color::srgba(0.2, 0.2, 0.3, 0.5 * alpha);
         }
@@ -470,38 +409,8 @@ pub(crate) mod tests {
         }
     }
 
-    fn make_line(speaker: &str, portrait: &str) -> DialogueLine {
-        DialogueLine {
-            speaker: speaker.into(),
-            text: "Test".into(),
-            voice_style: VoiceStyle::Normal,
-            portrait: portrait.into(),
-        }
-    }
-
-    #[test]
-    fn detect_speakers_two_speakers() {
-        let lines = vec![
-            make_line("Alice", "portrait_alice"),
-            make_line("Bob", "portrait_bob"),
-            make_line("Alice", "portrait_alice"),
-        ];
-        let (ls, rs, lp, rp) = detect_speakers(&lines);
-        assert_eq!(ls.as_deref(), Some("Alice"));
-        assert_eq!(rs.as_deref(), Some("Bob"));
-        assert_eq!(lp.as_deref(), Some("portrait_alice"));
-        assert_eq!(rp.as_deref(), Some("portrait_bob"));
-    }
-
-    #[test]
-    fn detect_speakers_one_speaker() {
-        let lines = vec![
-            make_line("Alice", "portrait_alice"),
-            make_line("Alice", "portrait_alice"),
-        ];
-        let (ls, rs, _, _) = detect_speakers(&lines);
-        assert_eq!(ls.as_deref(), Some("Alice"));
-        assert!(rs.is_none());
+    fn make_line(speaker: &str) -> DialogueLine {
+        DialogueLine { speaker: speaker.into(), text: "Test".into(), ..default() }
     }
 
     #[test]
@@ -509,34 +418,16 @@ pub(crate) mod tests {
         // Regression: a third speaker's lines used to highlight the second
         // speaker's portrait (a sergeant shown for Kell's line).
         let mut state = DialogueState::default();
-        state.push_lines(&[
-            make_line("Kell", "portrait_kell"),
-            make_line("Sgt", "portrait_sgt"),
-            make_line("Kell", "portrait_kell"),
-            make_line("Pete", "portrait_pete"),
-            make_line("Kell", "portrait_kell"),
-        ]);
-        let mut speaking = Vec::new();
-        loop {
-            let line = &state.queue[state.current_index];
-            let (slot_speaker, slot_portrait) = if state.left_speaker.as_deref() == Some(&line.speaker) {
-                (state.left_speaker.clone(), state.left_portrait.clone())
-            } else {
-                (state.right_speaker.clone(), state.right_portrait.clone())
-            };
-            assert_eq!(slot_speaker.as_deref(), Some(line.speaker.as_str()));
-            assert_eq!(slot_portrait.as_deref(), Some(line.portrait.as_str()));
-            speaking.push(line.speaker.clone());
-            if state.current_index + 1 >= state.queue.len() {
-                break;
-            }
-            state.current_index += 1;
-            state.seat_current_speaker();
+        state.push_lines(&["Kell", "Sgt", "Kell", "Pete", "Kell"].map(make_line));
+        let mut seats = Vec::new();
+        while let Some(line) = state.line() {
+            let seated = (state.left.clone().unwrap().name, state.right.clone().unwrap().name);
+            assert!(line.speaker == seated.0 || line.speaker == seated.1);
+            seats.push(seated.1);
+            state.next_line();
         }
-        assert_eq!(speaking.len(), 5);
         // Kell keeps his slot; Pete replaced the sergeant.
-        assert_eq!(state.left_speaker.as_deref(), Some("Kell"));
-        assert_eq!(state.right_speaker.as_deref(), Some("Pete"));
+        assert_eq!(seats, ["Sgt", "Sgt", "Sgt", "Pete", "Pete"]);
     }
 
     /// Regression: only the space bar moved the talk on, so by mouse alone the
@@ -544,7 +435,7 @@ pub(crate) mod tests {
     #[test]
     fn talk_in_a_mission_goes_on_by_itself() {
         let mut state = DialogueState::default();
-        state.push_lines(&[make_line("A", ""), make_line("B", "")]);
+        state.push_lines(&["A", "B"].map(make_line));
         for _ in 0..100 {
             state.pass_time(0.1, false);
         }

@@ -22,6 +22,7 @@ use cc_sim::resources::GameState;
 use crate::LOCAL_PLAYER;
 use crate::ui::debrief::{DebriefBody, DebriefCard, skips_debrief};
 use crate::ui::kit::{self, Fit};
+use crate::watch::nobody_watches;
 
 pub struct MomentsPlugin;
 
@@ -31,8 +32,9 @@ impl Plugin for MomentsPlugin {
             .init_resource::<album::Album>()
             .init_resource::<replay::Tape>()
             .init_resource::<replay::Stage>()
-            .add_systems(FixedPostUpdate, (replay::record, album::keep_clips).chain())
-            .add_systems(FixedUpdate, replay::act.run_if(replay::still_over))
+            // A battle that is only watched leaves nothing of one's own to show.
+            .add_systems(FixedPostUpdate, (replay::record, album::keep_clips).chain().run_if(nobody_watches))
+            .add_systems(FixedUpdate, replay::act.run_if(replay::still_over).run_if(nobody_watches))
             .add_systems(First, album::put_the_eye_away)
             .add_systems(
                 Update,
@@ -43,11 +45,12 @@ impl Plugin for MomentsPlugin {
                     watch::see_them_lie,
                     watch::see_them_fall,
                 )
-                    .chain(),
+                    .chain()
+                    .run_if(nobody_watches),
             )
             .add_systems(Update, fit_poster.run_if(resource_exists::<Fit>))
             // After everything has moved and before anything is drawn.
-            .add_systems(SpawnScene, album::take);
+            .add_systems(SpawnScene, album::take.run_if(nobody_watches));
         #[cfg(target_arch = "wasm32")]
         page::register(app);
     }

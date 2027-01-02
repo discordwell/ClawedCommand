@@ -877,11 +877,6 @@ fn explore_tick(
                     .as_ref()
                     .map(|m| indices.iter().filter_map(|i| m.dialogue.get(*i).cloned()).collect())
                     .unwrap_or_default();
-                let lines = state
-                    .runtime
-                    .as_ref()
-                    .map(|r| r.resolve_portraits(&lines))
-                    .unwrap_or(lines);
                 state.says.clear();
                 dialogue.push_lines(&lines);
                 state.dialogue_open = true;
@@ -898,7 +893,6 @@ fn explore_tick(
                 let mission = campaign.current_mission.as_ref();
                 let lines: Vec<_> = way.iter().filter_map(|s| mission?.dialogue.get(s.says).cloned()).collect();
                 let seconds = lines.iter().map(crate::ui::dialogue::time_of).collect();
-                let lines = state.runtime.as_ref().map_or(lines.clone(), |r| r.resolve_portraits(&lines));
                 state.says.clear();
                 dialogue.push_lines(&lines);
                 state.together = Some(stroll::Together::new(Stroll::new(from, side, way, seconds), with, zoom));

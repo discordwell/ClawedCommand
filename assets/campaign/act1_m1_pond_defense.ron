@@ -551,8 +551,8 @@
         (speaker: "Kelpie", text: "Then we don't split. We pick a pond and react.", voice_style: Normal),
         (speaker: "Le Chat", text: "My money is on North! My accuracy rate is... a number. Definitely a number.", voice_style: AiVoice),
         // 3: the first raid
-        (speaker: "Le Chat", text: "Seven Swarmers! Exciting! Well, for me.", voice_style: AiVoice),
-        (speaker: "Kelpie", text: "You're good at this.", voice_style: Normal),
+        (speaker: "Le Chat", text: "Seven Swarmers! Exciting! Well, for me.", voice_style: AiVoice, mood: Glad),
+        (speaker: "Kelpie", text: "You're good at this.", voice_style: Normal, mood: Glad),
         (speaker: "Patches", text: "Don't mistake desperation for skill.", voice_style: Normal),
         // 6: help from Felix
         (speaker: "Felix Nine", text: "Do not lose them. I count them every night.", voice_style: Normal),
@@ -560,16 +560,16 @@
         (speaker: "Claudeus Maximus", text: "--next raid: East and Lily at once, confidence 97%--", voice_style: AiVoice),
         (speaker: "Kelpie", text: "East and Lily. Both at once. Call it a hunch.", voice_style: Normal),
         // 9: the second raid
-        (speaker: "Patches", text: "I still have fur, in case anyone is asking!", voice_style: Normal),
+        (speaker: "Patches", text: "I still have fur, in case anyone is asking!", voice_style: Normal, mood: Angry),
         (speaker: "Patches", text: "Both at once. I'm a spy. I know what a real hunch looks like.", voice_style: Normal),
         (speaker: "Patches", text: "We lost a pond. But I'm a spy. I know what a real hunch is.", voice_style: Normal),
-        (speaker: "Felix Nine", text: "I am sending the kitchen staff. That is everybody I have.", voice_style: Normal),
+        (speaker: "Felix Nine", text: "I am sending the kitchen staff. That is everybody I have.", voice_style: Normal, mood: Uneasy),
         // 13: the third
-        (speaker: "Patches", text: "Mice in formation! That is a Warren Marshal. At Lily!", voice_style: Normal),
-        (speaker: "Le Chat", text: "The Marshal is down! They have no idea! I know the feeling!", voice_style: AiVoice),
+        (speaker: "Patches", text: "Mice in formation! That is a Warren Marshal. At Lily!", voice_style: Normal, mood: Uneasy),
+        (speaker: "Le Chat", text: "The Marshal is down! They have no idea! I know the feeling!", voice_style: AiVoice, mood: Glad),
         (speaker: "Le Chat", text: "Lily is gone! The fish are fine. They were never on our side.", voice_style: AiVoice),
         // 16: on the card
-        (speaker: "Le Chat", text: "All of them are running! Felix is going to be SO pleased. Well. Felix does not do pleased.", voice_style: AiVoice),
+        (speaker: "Le Chat", text: "All of them are running! Felix is going to be SO pleased. Well. Felix does not do pleased.", voice_style: AiVoice, mood: Glad),
         (speaker: "Felix Nine", text: "Ponds held. Casualties?", voice_style: Normal),
         (speaker: "Felix Nine", text: "Not every pond. I have seen worse. Casualties?", voice_style: Normal),
         (speaker: "Kelpie", text: "Patches got scratched.", voice_style: Normal),

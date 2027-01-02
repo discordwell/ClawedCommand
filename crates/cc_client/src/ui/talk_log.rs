@@ -8,7 +8,7 @@ use cc_sim::campaign::air::Air;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::resources::GameState;
 
-use super::dialogue::PortraitHandles;
+use super::portraits::PortraitHandles;
 use super::pause_menu::{PauseMenuOpen, close_pause_menu, is_playing, open_pause_menu};
 use super::stage::Stage;
 use super::{chatter, kit, portraits};

@@ -1,6 +1,6 @@
 //! Every explore scene in assets/campaign/scenes is checked against its
 //! mission: ids resolve, everything is reachable from the hero spawn,
-//! overlapping prompts have priorities, portraits and sprites exist.
+//! overlapping prompts have priorities, sprites exist.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -16,18 +16,8 @@ fn assets() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets")
 }
 
-/// Whether an asset exists. A portrait key with an entry in `assets/portraits/portraits.ron`
-/// counts when the file that entry names exists (the client resolves keys through it).
 fn asset_exists(path: &str) -> bool {
-    if assets().join(path).exists() {
-        return true;
-    }
-    let Some(key) = path.strip_prefix("portraits/").and_then(|p| p.strip_suffix(".png")) else {
-        return false;
-    };
-    let manifest: HashMap<String, String> =
-        ron::from_str(&std::fs::read_to_string(assets().join("portraits/portraits.ron")).unwrap()).unwrap();
-    manifest.get(key).is_some_and(|file| assets().join("portraits").join(file).exists())
+    assets().join(path).exists()
 }
 
 fn scenes() -> Vec<(String, ExploreScene, MissionDefinition)> {

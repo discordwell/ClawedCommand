@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Jinx: the Magpike's own large picture in Jinx's colours, with goggles, a
-scarf and the stolen chip in the beak. Writes the portrait and the sprites; in
+scarf and the stolen chip in the beak. Writes the sprite; in
 the walk sheet the wings are out, because Jinx flies.
 
     python3 tools/draw_jinx.py
@@ -20,8 +20,6 @@ sys.path.insert(0, str(ROOT / "tools"))
 from cast.rig import INK, save, sheet  # noqa: E402
 
 RAW = ROOT / "tools/asset_pipeline/raw/units/magpike_raw.png"
-# The square around head and breast in the 1024-pixel original.
-HEAD = (462, 272, 862, 672)
 
 
 def svg(parts, size=1024):
@@ -107,8 +105,6 @@ def small(img, tilt=0, up=0):
 
 def main():
     bird = dressed(recoloured())
-    portrait = bird.crop(HEAD).resize((512, 512), Image.LANCZOS)
-    portrait.save(ROOT / "assets/portraits/hero_jinx.png")
     heroes = ROOT / "assets/sprites/heroes"
     save(sheet([small(bird)]), heroes / "jinx_idle.png")
 

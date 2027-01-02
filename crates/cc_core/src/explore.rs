@@ -67,9 +67,6 @@ pub struct ExploreScene {
     /// Keep the RTS fog of war. Off by default: the player sees the whole place.
     #[serde(default)]
     pub fog_of_war: bool,
-    /// Portrait key for the briefing card.
-    #[serde(default)]
-    pub portrait: Option<String>,
     /// Optional time of day.
     #[serde(default)]
     pub clock: Option<ExploreClock>,
@@ -80,12 +77,6 @@ pub struct ExploreScene {
     /// Extra HUD lines shown while their condition holds.
     #[serde(default)]
     pub hud_lines: Vec<HudLine>,
-    /// Speaker name -> portrait key, used for dialogue lines with no portrait.
-    #[serde(default)]
-    pub speakers: HashMap<String, String>,
-    /// Portrait keys allowed to have no image file yet.
-    #[serde(default)]
-    pub placeholder_portraits: Vec<String>,
     /// Default interact radius in tiles (Chebyshev).
     #[serde(default = "default_radius")]
     pub interact_radius: i32,
@@ -287,8 +278,6 @@ pub struct Npc {
     pub id: String,
     /// Shown on the name label and used as the dialogue speaker.
     pub name: String,
-    #[serde(default)]
-    pub portrait: String,
     #[serde(default)]
     pub sprite: Option<String>,
     #[serde(default = "default_sprite_scale")]
@@ -797,12 +786,9 @@ impl ExploreRuntime {
             camera_follow: false,
             camera_zoom: None,
             fog_of_war: false,
-            portrait: None,
             clock: None,
             hud: None,
             hud_lines: Vec::new(),
-            speakers: HashMap::new(),
-            placeholder_portraits: Vec::new(),
             interact_radius: default_radius(),
             interactables: Vec::new(),
             npcs: Vec::new(),
@@ -1285,32 +1271,6 @@ impl ExploreRuntime {
         }
     }
 
-    /// Fill empty portraits from the speakers table and NPC portraits.
-    pub fn resolve_portraits(&self, lines: &[DialogueLine]) -> Vec<DialogueLine> {
-        lines
-            .iter()
-            .map(|l| {
-                let mut l = l.clone();
-                if l.portrait.is_empty() {
-                    if let Some(p) = self.portrait_for(&l.speaker) {
-                        l.portrait = p;
-                    }
-                }
-                l
-            })
-            .collect()
-    }
-
-    fn portrait_for(&self, speaker: &str) -> Option<String> {
-        self.scene.speakers.get(speaker).cloned().or_else(|| {
-            self.scene
-                .npcs
-                .iter()
-                .find(|n| n.name == speaker && !n.portrait.is_empty())
-                .map(|n| n.portrait.clone())
-        })
-    }
-
     fn step(&mut self, action: &TriggerAction, ctx: &mut Ctx) {
         if apply_store_effect(action, ctx.store) {
             return;
@@ -1338,7 +1298,7 @@ impl ExploreRuntime {
             TriggerAction::Dialogue(lines) => {
                 if !lines.is_empty() {
                     self.outputs
-                        .push(ExploreOutput::Dialogue(self.resolve_portraits(lines)));
+                        .push(ExploreOutput::Dialogue(lines.clone()));
                     self.set_wait(Wait::Dialogue);
                 }
             }
@@ -1690,8 +1650,32 @@ pub fn reachable_tiles(map: &GameMap, start: GridPos) -> HashSet<GridPos> {
     seen
 }
 
+impl ExploreScene {
+    /// Every list of effects in it, and whose it is.
+    pub fn effects(&self) -> Vec<(String, &Vec<TriggerAction>)> {
+        let mut lists: Vec<(String, &Vec<TriggerAction>)> = Vec::new();
+        for it in &self.interactables {
+            for r in &it.responses {
+                lists.push((format!("interactable '{}'", it.id), &r.effects));
+            }
+        }
+        for n in &self.npcs {
+            for r in &n.talk {
+                lists.push((format!("npc '{}'", n.id), &r.effects));
+            }
+        }
+        for c in &self.cutscenes {
+            lists.push((format!("cutscene '{}'", c.id), &c.steps));
+        }
+        for r in &self.rules {
+            lists.push((format!("rule '{}'", r.id), &r.effects));
+        }
+        lists
+    }
+}
+
 /// Check a scene against its mission and map. `asset_exists` takes a path
-/// under `assets/` ("portraits/x.png", "sprites/dream/tv_set.png").
+/// under `assets/` ("sprites/dream/tv_set.png").
 pub fn validate_scene(
     scene: &ExploreScene,
     mission: &MissionDefinition,
@@ -1870,35 +1854,7 @@ pub fn validate_scene(
         }
     }
 
-    // Portraits.
-    let portrait_ok = |key: &str| {
-        key.is_empty()
-            || scene.placeholder_portraits.iter().any(|p| p == key)
-            || asset_exists(&format!("portraits/{key}.png"))
-    };
-    let mut portraits: Vec<String> = Vec::new();
-    portraits.extend(scene.portrait.clone());
-    portraits.extend(scene.speakers.values().cloned());
-    portraits.extend(scene.npcs.iter().map(|n| n.portrait.clone()));
-
-    // Walk every effect list.
-    let mut lists: Vec<(String, &Vec<TriggerAction>)> = Vec::new();
-    for it in &scene.interactables {
-        for r in &it.responses {
-            lists.push((format!("interactable '{}'", it.id), &r.effects));
-        }
-    }
-    for n in &scene.npcs {
-        for r in &n.talk {
-            lists.push((format!("npc '{}'", n.id), &r.effects));
-        }
-    }
-    for c in &scene.cutscenes {
-        lists.push((format!("cutscene '{}'", c.id), &c.steps));
-    }
-    for r in &scene.rules {
-        lists.push((format!("rule '{}'", r.id), &r.effects));
-    }
+    let lists = scene.effects();
 
     let mut conditions: Vec<(String, &TriggerCondition)> = Vec::new();
     for it in &scene.interactables {
@@ -2019,27 +1975,6 @@ pub fn validate_scene(
                     TriggerAction::CompleteObjective(id) if !objective_ids.contains(id.as_str()) => {
                         errors.push(format!("{owner}: unknown objective '{id}'"));
                     }
-                    TriggerAction::Dialogue(lines) => {
-                        for l in lines {
-                            let key = if l.portrait.is_empty() {
-                                scene
-                                    .speakers
-                                    .get(&l.speaker)
-                                    .cloned()
-                                    .or_else(|| {
-                                        scene
-                                            .npcs
-                                            .iter()
-                                            .find(|n| n.name == l.speaker)
-                                            .map(|n| n.portrait.clone())
-                                    })
-                                    .unwrap_or_default()
-                            } else {
-                                l.portrait.clone()
-                            };
-                            portraits.push(key);
-                        }
-                    }
                     TriggerAction::Sound(name) if !asset_exists(&format!("audio/{name}_1.mp3")) => {
                         errors.push(format!("{owner}: no sound '{name}'"));
                     }
@@ -2067,16 +2002,6 @@ pub fn validate_scene(
                 errors.push(format!("{owner}: TimesSeen of unknown id '{id}'"));
             }
         });
-    }
-
-    portraits.sort();
-    portraits.dedup();
-    for key in portraits {
-        if !portrait_ok(&key) {
-            errors.push(format!(
-                "portrait '{key}' has no file in assets/portraits and is not in placeholder_portraits"
-            ));
-        }
     }
 
     errors

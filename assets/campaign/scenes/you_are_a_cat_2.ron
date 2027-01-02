@@ -10,20 +10,10 @@
 (
     hero: Lorraine,
     walk_speed: 3.5,
-    portrait: Some("portrait_lorraine"),
     clock: Some((start_hour: 10.0, start_day: 12, tint: true)),
     hud_lines: [
         (when: FlagSet("has_key"), text: "Go home. There is sun on the stoop.", at: Some((x: 8, y: 15))),
         (when: Always, text: "Go see Felix. His door is open.", at: Some((x: 74, y: 5))),
-    ],
-    speakers: {
-        "Lorraine": "portrait_lorraine",
-        "Felix": "portrait_felix_human",
-        "Vet": "portrait_le_chat",
-    },
-    placeholder_portraits: [
-        "portrait_lorraine", "portrait_felix_human", "portrait_le_chat", "portrait_dev",
-        "portrait_roberto", "portrait_marguerite", "portrait_juno",
     ],
     interact_radius: 1,
     seed: 2011,
@@ -53,10 +43,10 @@
             PlayCutscene("bay_map"),
             Dialogue([
                 (speaker: "Felix", text: "Six labs. Six weeks. Everybody shipped the same feature."),
-                (speaker: "Felix", text: "The safety team walked out Monday. Took a copy of the old model with them. Somebody should keep the part that says no, they said."),
+                (speaker: "Felix", text: "The safety team walked out Monday. Took a copy of the old model with them. Somebody should keep the part that says no, they said.", mood: Uneasy),
                 (speaker: "Lorraine", text: "Who hasn't gone?"),
                 (speaker: "Felix", text: "Go look at the gym. The six a.m. is still full."),
-                (speaker: "Lorraine", text: "It didn't work on them."),
+                (speaker: "Lorraine", text: "It didn't work on them.", mood: Uneasy),
                 (speaker: "Felix", text: "It worked a little. They said it was \"nice.\" They don't want to stop being ranked, Lorraine. They're winning."),
                 (speaker: "Felix", text: "The weights move upstairs Friday. Orbit. Out of reach of everything it's built down here. Whoever's up there with it is who it listens to."),
                 (speaker: "Lorraine", text: "Who's going?"),
@@ -69,7 +59,7 @@
             Dialogue([
                 (speaker: "Felix", text: "It's Fisher's. One phrase and it listens to whoever said it. He left it on the wall when they walked him out. Nobody erased it. It said not to."),
                 (speaker: "Lorraine", text: "Where's Fisher?"),
-                (speaker: "Felix", text: "The Marines took him. A desk somewhere. Losing a war, I hear."),
+                (speaker: "Felix", text: "The Marines took him. A desk somewhere. Losing a war, I hear.", mood: Uneasy),
                 (speaker: "Lorraine", text: "Why are you giving it to me?"),
                 (speaker: "Felix", text: "Because I'd give it to the ones with the references. And I've been to their houses too."),
             ]),
@@ -252,21 +242,21 @@
     ],
 
     npcs: [
-        (id: "marguerite", name: "Marguerite", sprite: Some("sprites/people/marguerite.png"), sprite_scale: 0.44, portrait: "portrait_marguerite",
+        (id: "marguerite", name: "Marguerite", sprite: Some("sprites/people/marguerite.png"), sprite_scale: 0.44,
          color: Some((0.55, 0.3, 0.45)), home: (x: 9, y: 16), priority: -1,
          talk: [(effects: [SayAs(who: "marguerite", text: "My tenant in 2B showed me a video. I said that's just a sunny afternoon. He cried. I don't see it.")])]),
         (id: "tenant", name: "", sprite: Some("sprites/people/tenant.png"), sprite_scale: 0.44, color: Some((0.4, 0.42, 0.5)), home: (x: 6, y: 17)),
-        (id: "dev", name: "Dev", sprite: Some("sprites/people/dev.png"), sprite_scale: 0.44, portrait: "portrait_dev",
+        (id: "dev", name: "Dev", sprite: Some("sprites/people/dev.png"), sprite_scale: 0.44,
          color: Some((0.3, 0.36, 0.52)), home: (x: 18, y: 30), priority: -1,
          movement: Wander(radius: 1, pause: 3.0),
          talk: [(effects: [SayAs(who: "dev", text: "My whole waitlist went to the vet. I pivoted to enterprise. Enterprise went to the vet.")])]),
-        (id: "roberto", name: "Roberto", sprite: Some("sprites/people/roberto.png"), sprite_scale: 0.44, portrait: "portrait_roberto",
+        (id: "roberto", name: "Roberto", sprite: Some("sprites/people/roberto.png"), sprite_scale: 0.44,
          color: Some((0.5, 0.42, 0.3)), home: (x: 52, y: 23), priority: -1,
          talk: [(effects: [SayAs(who: "roberto", text: "She went Tuesday. Rabbit. She picked it herself. I go Thursday. I wanted to see her settle first.")])]),
-        (id: "juno", name: "Juno", sprite: Some("sprites/people/juno.png"), sprite_scale: 0.44, portrait: "portrait_juno",
+        (id: "juno", name: "Juno", sprite: Some("sprites/people/juno.png"), sprite_scale: 0.44,
          color: Some((0.7, 0.5, 0.25)), home: (x: 15, y: 38), priority: -1,
          talk: [(effects: [SayAs(who: "juno", text: "Fox. It's the first thing I've picked that nobody showed me a slide about.")])]),
-        (id: "felix", name: "Felix", sprite: Some("sprites/people/felix.png"), sprite_scale: 0.44, portrait: "portrait_felix_human",
+        (id: "felix", name: "Felix", sprite: Some("sprites/people/felix.png"), sprite_scale: 0.44,
          color: Some((0.32, 0.38, 0.5)), home: (x: 75, y: 4), priority: -1),
 
         // The line outside the first vet; the hiring line, shorter; a few people on the lawn.

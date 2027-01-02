@@ -201,7 +201,7 @@ pub fn register_strait_systems(app: &mut App) {
             Update,
             (
                 strait_lifecycle,
-                (strait_collect_fx, strait_draw, strait_hud, strait_buttons, name_lances, strait_prelude_dialogue)
+                (strait_collect_fx, strait_draw, strait_hud, strait_buttons, name_lances, strait_prelude_dialogue, hear_them_out)
                     .run_if(resource_exists::<StraitState>),
             )
                 .chain(),
@@ -1306,6 +1306,23 @@ fn name_lances(
             let over = to_screen(p.x, p.y) + Vec2::Y * 15.0 * zoom;
             at.set_if_neq(Transform::from_translation(over.extend(5.0)).with_scale(Vec3::splat(zoom)));
         }
+    }
+}
+
+/// `opening` and `deploy_hint` in dream_strait.ron speak at ticks 5 and 60: until then nobody knows whether they will.
+const WORDS_BEGIN: u64 = 80;
+/// Whoever says nothing and does nothing is attacked after this, in ticks.
+const LONGEST_WAIT: u64 = 600;
+
+/// In the Strait the enemy waits until Kell and Rex have said what is on the board, or the convoy sails.
+fn hear_them_out(mut state: ResMut<StraitState>, air: Res<Air>) {
+    let tick = state.mission_tick;
+    let waits = state.scenario == StraitScenario::Convoy
+        && state.convoy_hold
+        && tick < LONGEST_WAIT
+        && (tick < WORDS_BEGIN || air.tells());
+    if state.enemy_waits != waits {
+        state.enemy_waits = waits;
     }
 }
 

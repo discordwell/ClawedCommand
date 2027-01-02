@@ -26,6 +26,8 @@ python3 -m http.server -d dist  # then open http://localhost:8000/play/
 
 `/play/?mission=act1_m1_pond_defense` opens a mission directly, `&no-briefing` straight into play.
 
+`/play/?watch=cats-mice` shows a battle that Claude played, `?watch` the list of them.
+
 `node --test site/test/*.mjs` tests the page's own scripts.
 
 Page scripts can ask the game what is on the screen: `cc.cc_state()` returns JSON with every text,
@@ -37,13 +39,66 @@ button and unit and where it is, as of the previous call. Tests drive the real p
    whole play page unseen, and PLAY shows it as far as it is.
 2. The play page draws the title itself (`play/title.js`), measure for measure as the game does
    (`crates/cc_client/src/ui/campaign_menu.rs`). Who changes one changes the other. Its buttons work at once:
-   the one that was pressed fills up, and the game begins with it.
+   the one that was pressed fills up, and the game begins with it. The dialog for a Claude needs no game yet.
 3. The game draws the same title under it, and the page's letters go. Kelpie and the cat (`play/cat.js`) stay
    the page's for as long as the title is up. The cat runs in a worker, so it does not freeze while the
    program starts. With reduced motion it sits still.
 4. Only then come the pictures, what a player meets first before the rest (`crates/cc_client/src/loading.rs`).
 
 `tools/title_art.py` makes `play/kelpie.webp` and `play/title.woff2`.
+
+## A Claude that commands
+
+`play/claude.js` has the dialog, the sign at the edge and the connection, and is fetched when somebody wants
+it. It opens a WebSocket to `/claude/tab` on the page's own host, where `server/relay.mjs` has to run
+(`server/README.md`). Messages go into `crates/cc_client/src/commander/tab.rs`, which answers them between two
+pictures, four milliseconds of work at most before it waits for the next one.
+
+To try it here:
+
+```sh
+PORT=8790 PUBLIC_URL=http://127.0.0.1:8790 node server/relay.mjs
+# then http://localhost:8000/play/?relay=ws://localhost:8790
+```
+
+A browser makes no pictures in a hidden tab, and the game moves on only with a picture. `play/beat.js` makes
+them while the line is open, with a worker's clock, and nothing is drawn then except a screenshot for Claude.
+Measured on 2 January 2027 with the unoptimized build on a busy machine without a graphics card, as steps of the
+simulation a second (it wants 10):
+
+| | In front | Hidden |
+|---|---|---|
+| Chromium 161 | 4 to 5.5, the drawing is too slow there | 9.8 to 10, for seven minutes |
+| Firefox 162 | 10 | 10 |
+
+The open line, with or without a Claude, makes no difference to the work per picture that could be measured
+(14 to 15 ms in that build). One call costs 0.5 to 2 ms with 17 to 50 units on the map. Safari was not tried.
+Where a hidden tab sleeps all the same, its title says "Bring this tab to the front".
+
+## Battles to watch
+
+"Watch Claude play" runs a battle in the game itself, from the orders that Claude and its lieutenants gave
+(`assets/battles`, 10 to 20 KB each as brotli, fetched when somebody watches). The same orders give the same
+battle, so nothing else is needed. Every five seconds the file also says how everybody stood: when the armies
+have been balanced anew since, the battle follows that, and still ends as it did.
+
+```sh
+# Claude plays against the headless game, which keeps a diary. Skirmishes only.
+cargo run -p cc_harness -- --skirmish ford --as cats --against mice --level hard --port 7777 --log RUN/diary.jsonl
+# Make a file of it. RUN may also hold what `claude --output-format stream-json` wrote, as claude.jsonl.
+cargo run -p cc_harness --bin record -- RUN assets/battles/NAME.json "a few words of the line for the list"
+# Which of them still come out by themselves?
+cargo run -p cc_harness --bin record -- --check
+```
+
+`assets/battles/list.ron` is the list, in its order; `record` adds to it. The page's part is
+`crates/cc_client/src/watch`, the file's `crates/cc_sim/src/record.rs`.
+
+## Lua
+
+Scripts in the game run in `play/luau.wasm`, a program of its own beside the game. `play/luau.js` fetches it when the
+first script wants to run, and nobody else does. It is checked in; `tools/build_luau.sh` makes it from `crates/cc_lua`.
+More in `docs/design/lua_in_the_browser.md`.
 
 ## The poster on the end card
 
@@ -61,6 +116,7 @@ Measured on 1 January 2027 with the real build, in Chrome, on a shared machine w
 | `dist/` on the server | 41 MB with the packed copies |
 | The program | 18.1 MB, 3.9 MB as brotli, 5.8 MB as gzip |
 | From the click on PLAY until the title answers | 4.4 MB in 20 files |
+| Lua, when the first script runs | 211 KB as brotli, 261 KB as gzip |
 | Computing until the title answers | 0.7 s |
 | The game's own work per picture, with drawing switched off | 4 to 12 ms, at a steady 60 pictures a second |
 

@@ -6,10 +6,13 @@ edition = "2024"
 [features]
 default = []
 harness = ["cc_sim/harness", "dep:clap", "dep:image"]
+# Scripts on recorded battles, natively and in a browser (src/trial.rs).
+trial = []
 
 [dependencies]
 cc_core = { path = "../cc_core", features = ["bevy"] }
 cc_sim = { path = "../cc_sim" }
+cc_lua = { path = "../cc_lua" }
 bevy = { workspace = true }
 reqwest = { version = "0.12", features = ["json", "stream"] }
 futures-util = "0.3"
@@ -19,16 +22,15 @@ async-trait = "0.1"
 async-channel = "2"
 log = { workspace = true }
 thiserror = "2"
+base64 = "0.22"
 # Harness-only deps (optional)
 clap = { version = "4", features = ["derive"], optional = true }
 image = { version = "0.25", optional = true, default-features = false, features = ["png"] }
 
 # Native-only deps (not available on wasm32)
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-mlua = { version = "0.10", features = ["luau", "vendored", "serialize"] }
 tokio = { version = "1", features = ["rt", "macros"] }
 crossbeam-channel = { workspace = true }
-base64 = "0.22"
 
 # WASM-only deps
 [target.'cfg(target_arch = "wasm32")'.dependencies]
@@ -37,6 +39,7 @@ wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
 web-sys = { version = "0.3", features = ["console", "Window", "Storage"] }
 serde-wasm-bindgen = "0.6"
+getrandom = { version = "0.2", features = ["js"] }
 
 [dev-dependencies]
 # Enables `harness` for this crate's own tests, so `cargo test --workspace`
@@ -45,6 +48,12 @@ cc_agent = { path = ".", features = ["harness"] }
 tempfile = "3"
 ron = { workspace = true }
 tokio = { version = "1", features = ["rt", "macros"] }
+
+# For a browser only: tools/lua_trial.mjs.
+[[bin]]
+name = "trial_page"
+path = "src/bin/trial_page.rs"
+required-features = ["trial"]
 
 [[bin]]
 name = "arena"

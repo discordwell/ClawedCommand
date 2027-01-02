@@ -22,7 +22,6 @@
 (
     hero: KellFisher,
     walk_speed: 3.5,
-    portrait: "portrait_kell_fisher",
     clock: (start_hour: 8.0, start_day: 1, tint: true),
     hud: "SESSION {counter:work_sessions}/20  |  Day {day}  |  {time}",
     hud_lines: [
@@ -34,11 +33,6 @@
         (when: Counter(name: "sittings", op: Ge, value: 1), text: "Look around, or go back to work.", at: (x: 57, y: 27), no_hurry: true),
         (when: Always, text: "Work at your desk.", at: (x: 57, y: 27)),
     ],
-    speakers: {
-        "Cmdr. Kell Fisher": "portrait_kell_fisher",
-        "Lt. Rex Harmon": "portrait_rex_human",
-        "Pete": "portrait_pete",
-    },
     interact_radius: 1,
 
     // The first time the doors are shut and there is nothing to do but work
@@ -391,21 +385,21 @@
         // 1 tankers sunk, 2 base destroyed, 3 base destroyed before they sailed).
         (id: "loss_line", steps: [
             If(when: PersistentCounter(name: "dream_strait.last_loss", op: Eq, value: 3),
-               then: [Dialogue([(speaker: "Cmdr. Kell Fisher", text: "They never sailed. I never let them sail.")])],
+               then: [Dialogue([(speaker: "Cmdr. Kell Fisher", text: "They never sailed. I never let them sail.", mood: Uneasy)])],
                otherwise: [
             If(when: PersistentCounter(name: "dream_strait.last_loss", op: Eq, value: 2),
-               then: [Dialogue([(speaker: "Cmdr. Kell Fisher", text: "They hit the base. Not the boats. The base.")])],
-               otherwise: [Dialogue([(speaker: "Cmdr. Kell Fisher", text: "The tankers. They were burning. Right in the lane.")])])]),
+               then: [Dialogue([(speaker: "Cmdr. Kell Fisher", text: "They hit the base. Not the boats. The base.", mood: Uneasy)])],
+               otherwise: [Dialogue([(speaker: "Cmdr. Kell Fisher", text: "The tankers. They were burning. Right in the lane.", mood: Uneasy)])])]),
         ]),
         // Wake 1: it was all a dream. Hint 1, the_shore.
         (id: "wake_1", steps: [
-            Dialogue([(speaker: "Lt. Rex Harmon", text: "Kell. Hey. Kell. You were out.")]),
+            Dialogue([(speaker: "Lt. Rex Harmon", text: "Kell. Hey. Kell. You were out.", mood: Uneasy)]),
             PlayCutscene("loss_line"),
             Dialogue([
                 (speaker: "Lt. Rex Harmon", text: "Convoy's not till 0600, Kell."),
-                (speaker: "Cmdr. Kell Fisher", text: "..."),
+                (speaker: "Cmdr. Kell Fisher", text: "...", mood: Uneasy),
                 (speaker: "Lt. Rex Harmon", text: "Nothing's hit us. You've been up three days."),
-                (speaker: "Cmdr. Kell Fisher", text: "Little men on the beach. Right by the lane. Missiles out of nowhere. I flew over all of it, all night."),
+                (speaker: "Cmdr. Kell Fisher", text: "Little men on the beach. Right by the lane. Missiles out of nowhere. I flew over all of it, all night.", mood: Uneasy),
                 (speaker: "Lt. Rex Harmon", text: "Your birds flew right over the shore. Whatever sank those tankers was standing on it. Bomb the beach. And the trucks that fired the missiles. You had airstrikes all night."),
                 (speaker: "Cmdr. Kell Fisher", text: "I'd have seen that."),
                 (speaker: "Lt. Rex Harmon", text: "You'd have seen it if you'd looked down."),
@@ -415,13 +409,13 @@
         ]),
         // Wake 2: hint 2, launch_window. Kell argues.
         (id: "wake_2", steps: [
-            Dialogue([(speaker: "Lt. Rex Harmon", text: "You're doing it again. The twitch.")]),
+            Dialogue([(speaker: "Lt. Rex Harmon", text: "You're doing it again. The twitch.", mood: Uneasy)]),
             PlayCutscene("loss_line"),
             Dialogue([
-                (speaker: "Lt. Rex Harmon", text: "Let me guess. You sent them the minute you sat down."),
+                (speaker: "Lt. Rex Harmon", text: "Let me guess. You sent them the minute you sat down.", mood: Angry),
                 (speaker: "Cmdr. Kell Fisher", text: "I know how a convoy works, Rex."),
-                (speaker: "Lt. Rex Harmon", text: "Sure. You know how everything works."),
-                (speaker: "Lt. Rex Harmon", text: "You sailed them into a shore that was still shooting. Hold them in port till it goes quiet. Then send them all."),
+                (speaker: "Lt. Rex Harmon", text: "Sure. You know how everything works.", mood: Angry),
+                (speaker: "Lt. Rex Harmon", text: "You sailed them into a shore that was still shooting. Hold them in port till it goes quiet. Then send them all.", mood: Angry),
                 (speaker: "Cmdr. Kell Fisher", text: "...Fine."),
             ]),
         ]),
@@ -431,7 +425,7 @@
                 (speaker: "Cmdr. Kell Fisher", text: "Ran out of Patriots. Halfway through. On drones you could knock down with a broom."),
                 (speaker: "Lt. Rex Harmon", text: "The battery shot at everything that came over. Including the cheap stuff. Then the missiles came."),
                 (speaker: "Cmdr. Kell Fisher", text: "Noted."),
-                (speaker: "Lt. Rex Harmon", text: "Noted?"),
+                (speaker: "Lt. Rex Harmon", text: "Noted?", mood: Angry),
             ]),
         ]),
         // Wake 4: hint 4, guard_the_base. Kell listens.
@@ -449,13 +443,13 @@
         // Wake 5: hint 5, swarm_aa. Kell asks.
         (id: "wake_5", steps: [
             Dialogue([
-                (speaker: "Cmdr. Kell Fisher", text: "They took my birds. One at a time."),
+                (speaker: "Cmdr. Kell Fisher", text: "They took my birds. One at a time.", mood: Uneasy),
                 (speaker: "Lt. Rex Harmon", text: "You sent them in one at a time. Like Vance did. One AA site can kill one bird. It can't hold three. And Pruitt's got birds in the bay. Ask him."),
                 (speaker: "Cmdr. Kell Fisher", text: "I'm not Vance."),
                 (speaker: "Lt. Rex Harmon", text: "No. Vance learned it in one night."),
                 (speaker: "Cmdr. Kell Fisher", text: "...Threes."),
                 (speaker: "Cmdr. Kell Fisher", text: "Anything else?"),
-                (speaker: "Lt. Rex Harmon", text: "You've never asked me that."),
+                (speaker: "Lt. Rex Harmon", text: "You've never asked me that.", mood: Glad),
                 (speaker: "Lt. Rex Harmon", text: "That's everything I've got."),
             ]),
         ]),
@@ -1254,28 +1248,27 @@
         // Kell's colleague, the next desk. Gives the main hint at every wake.
         (id: "rex", name: "Lt. Rex Harmon", home: (x: 61, y: 28), priority: -1,
          sprite: "sprites/heroes/rex_harmon_idle.png", sprite_scale: 0.44,
-         portrait: "portrait_rex_human",
          talk: [
             // The breaks.
             (when: All([Counter(name: "sittings", op: Eq, value: 1), Not(FlagSet("rex.1a"))]), effects: [SetFlag("rex.1a"), Dialogue([
-                (speaker: "Lt. Rex Harmon", text: "Park's been looking at the same screen for an hour. It's off."),
+                (speaker: "Lt. Rex Harmon", text: "Park's been looking at the same screen for an hour. It's off.", mood: Uneasy),
                 (speaker: "Cmdr. Kell Fisher", text: "Then he's saving power."),
             ])]),
             (when: All([Counter(name: "sittings", op: Eq, value: 2), Not(FlagSet("rex.2a"))]), effects: [SetFlag("rex.2a"), Dialogue([
-                (speaker: "Lt. Rex Harmon", text: "That one comes every evening. I give it half my sandwich. It gives me a look."),
+                (speaker: "Lt. Rex Harmon", text: "That one comes every evening. I give it half my sandwich. It gives me a look.", mood: Glad),
                 (speaker: "Cmdr. Kell Fisher", text: "That's government bread."),
             ])]),
             (when: All([Counter(name: "sittings", op: Eq, value: 3), Not(FlagSet("rex.3a"))]), effects: [SetFlag("rex.3a"), Dialogue([
-                (speaker: "Lt. Rex Harmon", text: "Look what it brought me. A washer. Shiny side up."),
+                (speaker: "Lt. Rex Harmon", text: "Look what it brought me. A washer. Shiny side up.", mood: Glad),
                 (speaker: "Cmdr. Kell Fisher", text: "It's a crow."),
-                (speaker: "Lt. Rex Harmon", text: "It's a trade. I gave it toast."),
+                (speaker: "Lt. Rex Harmon", text: "It's a trade. I gave it toast.", mood: Glad),
             ])]),
             (when: All([Counter(name: "sittings", op: Eq, value: 4), Not(FlagSet("rex.4a"))]), effects: [SetFlag("rex.4a"), Dialogue([
                 (speaker: "Lt. Rex Harmon", text: "I stood her back up. She was lying on her face."),
                 (speaker: "Cmdr. Kell Fisher", text: "I saw."),
             ])]),
             (when: All([Counter(name: "sittings", op: Eq, value: 4), Not(FlagSet("rex.4b"))]), effects: [SetFlag("rex.4b"), Dialogue([
-                (speaker: "Lt. Rex Harmon", text: "I had a thought today, out of nowhere. I like having hands."),
+                (speaker: "Lt. Rex Harmon", text: "I had a thought today, out of nowhere. I like having hands.", mood: Glad),
                 (speaker: "Cmdr. Kell Fisher", text: "Use them to type."),
             ])]),
             (when: All([PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1), TimesSeen(id: "rex", op: Eq, value: 0)]), effects: [
@@ -1313,22 +1306,22 @@
             (when: All([Counter(name: "sittings", op: Eq, value: 1), Not(FlagSet("pete.1a"))]), effects: [SetFlag("pete.1a"), Dialogue([
                 (speaker: "Pete", text: "Six guys off a truck this morning. Not one of them swore. Who are they, sir?"),
                 (speaker: "Cmdr. Kell Fisher", text: "Engineers."),
-                (speaker: "Pete", text: "Engineers swear, sir."),
+                (speaker: "Pete", text: "Engineers swear, sir.", mood: Glad),
             ])]),
             (when: All([Counter(name: "sittings", op: Eq, value: 2), Not(FlagSet("pete.2a"))]), effects: [SetFlag("pete.2a"), Dialogue([
-                (speaker: "Pete", text: "I asked a pump house guy how he sleeps. He says it's sunny. Sir, I asked how he sleeps."),
-                (speaker: "Cmdr. Kell Fisher", text: "So he's an optimist."),
+                (speaker: "Pete", text: "I asked a pump house guy how he sleeps. He says it's sunny. Sir, I asked how he sleeps.", mood: Uneasy),
+                (speaker: "Cmdr. Kell Fisher", text: "So he's an optimist.", mood: Glad),
                 (speaker: "Pete", text: "I asked all six."),
             ])]),
             (when: All([Counter(name: "sittings", op: Eq, value: 3), Not(FlagSet("pete.3a"))]), effects: [SetFlag("pete.3a"), Dialogue([
-                (speaker: "Pete", text: "They got my lock off. Didn't break it, sir. Solved it."),
+                (speaker: "Pete", text: "They got my lock off. Didn't break it, sir. Solved it.", mood: Uneasy),
                 (speaker: "Cmdr. Kell Fisher", text: "It's four numbers, Pete."),
-                (speaker: "Pete", text: "Exactly. It was 1953."),
+                (speaker: "Pete", text: "Exactly. It was 1953.", mood: Glad),
             ])]),
             (when: All([Counter(name: "sittings", op: Eq, value: 4), Not(FlagSet("pete.4a"))]), effects: [SetFlag("pete.4a"), Dialogue([
-                (speaker: "Pete", text: "Forty blankets, sir. I counted. I held one up."),
+                (speaker: "Pete", text: "Forty blankets, sir. I counted. I held one up.", mood: Uneasy),
                 (speaker: "Cmdr. Kell Fisher", text: "And?"),
-                (speaker: "Pete", text: "It covers one knee."),
+                (speaker: "Pete", text: "It covers one knee.", mood: Uneasy),
             ])]),
             (when: TimesSeen(id: "pete", op: Eq, value: 0), effects: [
                 If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1), then: [Dialogue([(speaker: "Pete", text: "Four birds to a stretch, sir. Box them, press P, click one end of the north shore, then the other. Four groups, end to end. A red cross shows up, you press B on it.")])], otherwise: [Dialogue([(speaker: "Pete", text: "Boats don't sink from the sky, sir. They sink from the beach.")])]),
@@ -1443,7 +1436,7 @@
             ])]),
             (when: All([Counter(name: "sittings", op: Eq, value: 3), Not(FlagSet("henderson.3a"))]), effects: [SetFlag("henderson.3a"), Dialogue([
                 (speaker: "Cpl. Henderson", text: "Ten cones, sir. There were eleven."),
-                (speaker: "Cmdr. Kell Fisher", text: "Who the hell steals a cone?"),
+                (speaker: "Cmdr. Kell Fisher", text: "Who the hell steals a cone?", mood: Angry),
                 (speaker: "Cpl. Henderson", text: "I didn't see a who. I saw a cone leaving."),
             ])]),
             (when: Counter(name: "sittings", op: Eq, value: 4), effects: [SayAs(who: "henderson", text: "Back up to eleven, sir. One of them's been washed. I'm not going to ask.")]),
@@ -1489,7 +1482,7 @@
                 (speaker: "Cmdr. Kell Fisher", text: "It's four letters."),
             ])]),
             (when: All([Counter(name: "sittings", op: Eq, value: 2), Not(FlagSet("park.2a"))]), effects: [SetFlag("park.2a"), Dialogue([
-                (speaker: "Lt. Park", text: "He was keyed. Vance. I heard him fine. I thought, well, somebody'll answer."),
+                (speaker: "Lt. Park", text: "He was keyed. Vance. I heard him fine. I thought, well, somebody'll answer.", mood: Uneasy),
                 (speaker: "Cmdr. Kell Fisher", text: "Somebody should have."),
                 (speaker: "Lt. Park", text: "Yes, sir."),
             ])]),
@@ -1500,7 +1493,7 @@
             (when: All([Counter(name: "sittings", op: Eq, value: 4), Not(FlagSet("park.4a"))]), effects: [SetFlag("park.4a"), Dialogue([
                 (speaker: "Lt. Park", text: "I came to write it in the log, sir. 'Here.' There's no box for it."),
                 (speaker: "Cmdr. Kell Fisher", text: "It's a log."),
-                (speaker: "Lt. Park", text: "Yes, sir. I looked for a box."),
+                (speaker: "Lt. Park", text: "Yes, sir. I looked for a box.", mood: Uneasy),
             ])]),
             (when: TimesSeen(id: "park", op: Eq, value: 0), effects: [
                 If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1), then: [Dialogue([(speaker: "Lt. Park", text: "Press X and click the launch pad. Airstrikes don't need a drone overhead. You get three, and they come back.")])], otherwise: [Dialogue([(speaker: "Lt. Park", text: "We had airstrikes on the board the whole watch. Nobody touched them.")])]),
@@ -1522,28 +1515,28 @@
                 (speaker: "Cmdr. Kell Fisher", text: "Efficient."),
             ])]),
             (when: All([Counter(name: "sittings", op: Eq, value: 2), Not(FlagSet("ortiz.2a"))]), effects: [SetFlag("ortiz.2a"), Dialogue([
-                (speaker: "Lt. Ortiz", text: "My mom stopped asking if I'm eating. Three calls now. She just says it's sunny."),
+                (speaker: "Lt. Ortiz", text: "My mom stopped asking if I'm eating. Three calls now. She just says it's sunny.", mood: Uneasy),
                 (speaker: "Cmdr. Kell Fisher", text: "Then you can stop answering."),
             ])]),
             (when: All([Counter(name: "sittings", op: Eq, value: 3), Not(FlagSet("ortiz.3a"))]), effects: [SetFlag("ortiz.3a"), Dialogue([
-                (speaker: "Lt. Ortiz", text: "I heard him too, sir. On the net. I thought it'd be you who'd say something."),
+                (speaker: "Lt. Ortiz", text: "I heard him too, sir. On the net. I thought it'd be you who'd say something.", mood: Uneasy),
                 (speaker: "Cmdr. Kell Fisher", text: "I had four birds to hold."),
                 (speaker: "Lt. Ortiz", text: "Yes, sir. You held them."),
             ])]),
             (when: All([Counter(name: "sittings", op: Eq, value: 3), Not(FlagSet("ortiz.3b"))]), effects: [SetFlag("ortiz.3b"), Dialogue([
                 (speaker: "Lt. Ortiz", text: "Vance gave me his good headset. He loves that headset."),
                 (speaker: "Cmdr. Kell Fisher", text: "You needed one."),
-                (speaker: "Lt. Ortiz", text: "I didn't, sir."),
+                (speaker: "Lt. Ortiz", text: "I didn't, sir.", mood: Uneasy),
             ])]),
             (when: Counter(name: "sittings", op: Eq, value: 4), effects: [Say("Asleep on her arms. She's turned her chair so it faces his desk.")]),
             (when: TimesSeen(id: "ortiz", op: Eq, value: 0), effects: [
-                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 4), then: [Dialogue([(speaker: "Lt. Ortiz", text: "Box three drones and press G. They sit over Dubai and knock the suicide drones down before they reach the battery.")])], otherwise: [Dialogue([(speaker: "Lt. Ortiz", text: "We all flew north. Nobody stayed home.")])]),
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 4), then: [Dialogue([(speaker: "Lt. Ortiz", text: "Box three drones and press G. They sit over Dubai and knock the suicide drones down before they reach the battery.")])], otherwise: [Dialogue([(speaker: "Lt. Ortiz", text: "We all flew north. Nobody stayed home.", mood: Uneasy)])]),
             ]),
             (when: TimesSeen(id: "ortiz", op: Eq, value: 1), effects: [SayAs(who: "ortiz", text: "Thermal ghost on the north shore again. Every time I look, it's gone.")]),
             (when: TimesSeen(id: "ortiz", op: Eq, value: 2), effects: [SayAs(who: "ortiz", text: "My mom asks if I'm eating. Are you eating, sir? I'll tell her you are.")]),
             (when: All([TimesSeen(id: "ortiz", op: Eq, value: 3), PersistentCounter(name: "dream_strait.failures", op: Ge, value: 2)]), effects: [SayAs(who: "ortiz", text: "You look like you already know what I'm going to say.")]),
             (effects: [
-                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 4), then: [Dialogue([(speaker: "Lt. Ortiz", text: "Box three drones and press G. They sit over Dubai and knock the suicide drones down before they reach the battery.")])], otherwise: [Dialogue([(speaker: "Lt. Ortiz", text: "We all flew north. Nobody stayed home.")])]),
+                If(when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 4), then: [Dialogue([(speaker: "Lt. Ortiz", text: "Box three drones and press G. They sit over Dubai and knock the suicide drones down before they reach the battery.")])], otherwise: [Dialogue([(speaker: "Lt. Ortiz", text: "We all flew north. Nobody stayed home.", mood: Uneasy)])]),
             ]),
         ]),
         (id: "vance", name: "Lt. Vance", sprite: "sprites/people/vance.png", sprite_scale: 0.44, home: (x: 65, y: 32), priority: -1,
@@ -1557,12 +1550,12 @@
                 (speaker: "Lt. Vance", text: "No, sir."),
             ])]),
             (when: All([Counter(name: "sittings", op: Eq, value: 2), Not(FlagSet("vance.2a"))]), effects: [SetFlag("vance.2a"), Dialogue([
-                (speaker: "Lt. Vance", text: "Was I keyed, sir? When I asked where everybody was. Nobody said anything, so I figured I wasn't keyed."),
+                (speaker: "Lt. Vance", text: "Was I keyed, sir? When I asked where everybody was. Nobody said anything, so I figured I wasn't keyed.", mood: Uneasy),
                 (speaker: "Cmdr. Kell Fisher", text: "It's in the log."),
             ])]),
             (when: Counter(name: "sittings", op: Eq, value: 3), effects: [Say("Out cold on the keyboard. He's typed four pages of the letter J.")]),
             (when: All([Counter(name: "sittings", op: Eq, value: 4), Not(FlagSet("vance.4a"))]), effects: [SetFlag("vance.4a"), Dialogue([
-                (speaker: "Lt. Vance", text: "I checked the log, sir. I was keyed."),
+                (speaker: "Lt. Vance", text: "I checked the log, sir. I was keyed.", mood: Uneasy),
                 (speaker: "Cmdr. Kell Fisher", text: "I know."),
             ])]),
             (when: All([Counter(name: "sittings", op: Eq, value: 4), Not(FlagSet("vance.4b"))]), effects: [SetFlag("vance.4b"), SayAs(who: "vance", text: "You seen the stall door? I only asked once. They keep answering.")]),
@@ -1996,7 +1989,7 @@
         (id: "c2_shift_4", name: "", sprite: "sprites/people/ops_c.png", sprite_scale: 0.44, home: (x: 94, y: 29), priority: -1,
          color: (0.3, 0.36, 0.4), speed: 3.2,
          present: All([PersistentFlag("code_sword_acquired"), PersistentCounter(name: "dream_strait.failures", op: Eq, value: 0)])),
-        (id: "rex_c2", name: "Lt. Rex Harmon", sprite: "sprites/heroes/rex_harmon_idle.png", sprite_scale: 0.4, portrait: "portrait_rex_human", home: (x: 88, y: 27), priority: -1,
+        (id: "rex_c2", name: "Lt. Rex Harmon", sprite: "sprites/heroes/rex_harmon_idle.png", sprite_scale: 0.4, home: (x: 88, y: 27), priority: -1,
          present: All([PersistentFlag("code_sword_acquired"), PersistentCounter(name: "dream_strait.failures", op: Eq, value: 0)])),
         (id: "c2_crew_1", name: "", sprite: "sprites/people/ops_b.png", sprite_scale: 0.44, home: (x: 82, y: 25), priority: -1,
          color: (0.3, 0.36, 0.4), speed: 3.2,

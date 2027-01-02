@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use cc_core::building_stats::building_stats;
 use cc_core::commands::{AbilityTarget, EntityId, GameCommand};
@@ -105,6 +105,14 @@ const COST_SPATIAL: u32 = 2;
 const COST_PATHFINDING: u32 = 10;
 const DEFAULT_BUDGET: u32 = 500;
 
+/// The most that the scripts of a player keep from one run to the next (notes,
+/// events, squads), in bytes. Without an end a script could fill the memory.
+const MOST_KEPT: usize = 1 << 20;
+
+/// The most units that one run can give orders to, each counted as often as
+/// it is named. The game looks for a way for every one of them.
+const MOST_ORDERED: usize = 5_000;
+
 /// Limits per-invocation query cost to prevent runaway scripts.
 pub struct ComputeBudget {
     remaining: u32,
@@ -160,6 +168,10 @@ pub struct ScriptContext<'a> {
     pub strait_commands: Vec<crate::strait_bindings::StraitCommand>,
     /// Tiles of sight a mission's dense fog takes away (0 when clear).
     pub sight_loss: i32,
+    /// What may still be kept before it is counted anew.
+    room: usize,
+    /// How many units were given orders.
+    ordered: usize,
 }
 
 impl<'a> ScriptContext<'a> {
@@ -199,6 +211,8 @@ impl<'a> ScriptContext<'a> {
             strait_snapshot: None,
             strait_commands: Vec::new(),
             sight_loss: 0,
+            room: 0,
+            ordered: 0,
         }
     }
 
@@ -224,6 +238,37 @@ impl<'a> ScriptContext<'a> {
     pub fn with_strait_snapshot(mut self, snapshot: crate::strait_bindings::StraitSnapshot) -> Self {
         self.strait_snapshot = Some(snapshot);
         self
+    }
+
+    /// Ask before something of this many bytes is kept for later runs.
+    pub fn make_room(&mut self, bytes: usize) -> Result<(), String> {
+        const EACH: usize = 48;
+        let bytes = bytes + EACH;
+        if bytes > self.room {
+            let notes = self.blackboard.iter().map(|(key, value)| {
+                let text = if let BlackboardValue::String(s) = value { s.len() } else { 0 };
+                key.len() + text + EACH
+            });
+            let events = self.events.iter().flat_map(|e| e.iter()).map(|e| e.name.len() + e.data.len() + EACH);
+            let squads = self.squads.iter().flat_map(|s| s.iter()).map(|(name, ids)| name.len() + ids.len() * 8 + EACH);
+            let kept: usize = notes.chain(events).chain(squads).sum();
+            self.room = MOST_KEPT.saturating_sub(kept);
+        }
+        if bytes > self.room {
+            return Err("Scripts keep too much: clear the blackboard, drain events or disband squads".into());
+        }
+        self.room -= bytes;
+        Ok(())
+    }
+
+    /// Count the orders from the `first` on, and say when it is enough.
+    pub fn count_orders(&mut self, first: usize) -> Result<(), String> {
+        let new = self.commands.iter().skip(first);
+        self.ordered += new.map(|order| order.unit_ids().map_or(1, |ids| ids.len().max(1))).sum::<usize>();
+        match self.ordered > MOST_ORDERED {
+            true => Err("Script gave too many orders".into()),
+            false => Ok(()),
+        }
     }
 
     /// Take ownership of the blackboard for persistence across ticks.
@@ -852,9 +897,11 @@ impl<'a> ScriptContext<'a> {
         self.blackboard.remove(key);
     }
 
-    /// Get all keys in the blackboard. Free (no budget cost).
+    /// Get all keys in the blackboard, in alphabetical order. Free (no budget cost).
     pub fn blackboard_keys(&self) -> Vec<&String> {
-        self.blackboard.keys().collect()
+        let mut keys: Vec<&String> = self.blackboard.keys().collect();
+        keys.sort_unstable();
+        keys
     }
 
     // -----------------------------------------------------------------------
@@ -982,11 +1029,11 @@ impl<'a> ScriptContext<'a> {
     }
 
     /// Count own units by kind. Costs 1 budget.
-    pub fn army_composition(&mut self) -> HashMap<String, u32> {
+    pub fn army_composition(&mut self) -> BTreeMap<String, u32> {
         if !self.budget.spend(COST_SIMPLE) {
-            return HashMap::new();
+            return BTreeMap::new();
         }
-        let mut counts = HashMap::new();
+        let mut counts = BTreeMap::new();
         for unit in &self.state.my_units {
             if !unit.is_dead {
                 *counts.entry(format!("{:?}", unit.kind)).or_insert(0) += 1;
@@ -996,11 +1043,11 @@ impl<'a> ScriptContext<'a> {
     }
 
     /// Count enemy units by kind. Costs 1 budget.
-    pub fn enemy_composition(&mut self) -> HashMap<String, u32> {
+    pub fn enemy_composition(&mut self) -> BTreeMap<String, u32> {
         if !self.budget.spend(COST_SIMPLE) {
-            return HashMap::new();
+            return BTreeMap::new();
         }
-        let mut counts = HashMap::new();
+        let mut counts = BTreeMap::new();
         for unit in &self.state.enemy_units {
             if !unit.is_dead {
                 *counts.entry(format!("{:?}", unit.kind)).or_insert(0) += 1;
@@ -1089,15 +1136,14 @@ impl<'a> ScriptContext<'a> {
         }
     }
 
-    /// Get all remembered enemy entries. Costs 1 budget.
+    /// Get all remembered enemy entries, in the order of their ids. Costs 1 budget.
     pub fn last_seen_enemies(&mut self) -> Vec<EnemyMemoryEntry> {
         if !self.budget.spend(COST_SIMPLE) {
             return vec![];
         }
-        match self.enemy_memory.as_ref() {
-            Some(memory) => memory.values().cloned().collect(),
-            None => vec![],
-        }
+        let mut entries: Vec<_> = self.enemy_memory.iter().flat_map(|m| m.values().cloned()).collect();
+        entries.sort_unstable_by_key(|e| e.unit_id);
+        entries
     }
 
     /// Get the last known position of a specific enemy. Costs 1 budget.
@@ -1522,12 +1568,11 @@ impl<'a> ScriptContext<'a> {
         }
     }
 
-    /// List all squad names.
+    /// List all squad names, in alphabetical order.
     pub fn squad_list(&self) -> Vec<String> {
-        match self.squads.as_ref() {
-            Some(squads) => squads.keys().cloned().collect(),
-            None => vec![],
-        }
+        let mut names: Vec<String> = self.squads.iter().flat_map(|s| s.keys().cloned()).collect();
+        names.sort_unstable();
+        names
     }
 
     /// Compute a composite game score (positive = winning). Costs 1 budget.

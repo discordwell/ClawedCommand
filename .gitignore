@@ -1,6 +1,8 @@
 /target
 **/*.rs.bk
 *.wasm
+# Made by tools/build_luau.sh, so that building the page needs no C++ compiler.
+!site/play/luau.wasm
 *.pdb
 .DS_Store
 __pycache__/

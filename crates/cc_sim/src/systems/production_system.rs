@@ -8,8 +8,8 @@ use cc_core::building_stats::building_stats;
 use cc_core::commands::EntityId;
 use cc_core::components::{
     AbilitySlots, Aerial, AttackStats, AttackType, AttackTypeMarker, Aura, AuraType,
-    BloodgreedTracker, BogPatchCounter, Building, BuildingKind, ContagionCloudOnDeath,
-    CorrodedApplicator, DreamSiegeTimer, FeignDeathTracker, FrankensteinTracker, FrenzyStacks,
+    BloodgreedTracker, BogPatchCounter, Born, Building, BuildingKind, ContagionCloudOnDeath,
+    CorrodedApplicator, Dead, DreamSiegeTimer, FeignDeathTracker, FrankensteinTracker, FrenzyStacks,
     GatherState, Gathering, GridCell, Health, HeavyUnit, JunkLauncherState, LimbTracker,
     MoveTarget, MovementSpeed, NineLivesTracker, Owner, Path,
     PocketStashInventory, Position, Producer, ProductionQueue, RallyPoint, ResearchQueue,
@@ -43,16 +43,17 @@ pub fn production_system(
         Option<&mut ProductionQueue>,
         Option<&RallyPoint>,
         &mut Health,
-    )>,
+        &Born,
+    ), Without<Dead>>,
     _player_resources: ResMut<PlayerResources>,
     deposits: Query<(Entity, &Position, &ResourceDeposit), Without<Building>>,
-    standing: Query<&Position, (With<UnitType>, Without<Building>)>,
+    standing: Query<&Position, (With<UnitType>, Without<Building>, Without<Dead>)>,
 ) {
     let houses: Vec<GridPos> = buildings.iter().map(|b| b.3.world.to_grid()).collect();
     let homes: HashMap<u8, GridPos> =
-        buildings.iter().filter(|b| b.1.kind.is_hq()).map(|b| (b.2.player_id, b.3.world.to_grid())).collect();
-    for (entity, building, owner, pos, under_construction, prod_queue, rally, mut health) in
-        buildings.iter_mut()
+        buildings.iter().sort::<&Born>().filter(|b| b.1.kind.is_hq()).map(|b| (b.2.player_id, b.3.world.to_grid())).collect();
+    for (entity, building, owner, pos, under_construction, prod_queue, rally, mut health, _) in
+        buildings.iter_mut().sort::<&Born>()
     {
         // Phase 1: Tick construction countdown
         if let Some(mut uc) = under_construction {
@@ -267,7 +268,7 @@ pub fn production_system(
                 } else if kind.is_worker() {
                     // Auto-gather: send newly produced workers to nearest deposit
                     let spawn_pos = spawn_world;
-                    let mut best_dist_sq = i64::MAX;
+                    let mut nearest = (i64::MAX, GridPos::new(0, 0));
                     let mut best_deposit: Option<(Entity, WorldPos, ResourceType)> = None;
 
                     for (dep_entity, dep_pos, dep) in deposits.iter() {
@@ -276,9 +277,9 @@ pub fn production_system(
                         }
                         let dx = spawn_pos.x.to_bits() as i64 - dep_pos.world.x.to_bits() as i64;
                         let dy = spawn_pos.y.to_bits() as i64 - dep_pos.world.y.to_bits() as i64;
-                        let dist_sq = dx * dx + dy * dy;
-                        if dist_sq < best_dist_sq {
-                            best_dist_sq = dist_sq;
+                        let this = (dx * dx + dy * dy, dep_pos.world.to_grid());
+                        if (this.0, this.1.x, this.1.y) < (nearest.0, nearest.1.x, nearest.1.y) {
+                            nearest = this;
                             best_deposit = Some((dep_entity, dep_pos.world, dep.resource_type));
                         }
                     }
@@ -319,7 +320,7 @@ pub fn production_system(
 /// the very middle they would stand in a file.
 fn out_of_the_door(
     house: WorldPos,
-    standing: &Query<&Position, (With<UnitType>, Without<Building>)>,
+    standing: &Query<&Position, (With<UnitType>, Without<Building>, Without<Dead>)>,
 ) -> WorldPos {
     const FRONT: [(f32, f32); 5] = [(0.7, 0.7), (1.0, 0.3), (0.3, 1.0), (1.0, -0.2), (-0.2, 1.0)];
     let step = |(x, y): (f32, f32), tiles: f32| {

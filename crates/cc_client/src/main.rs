@@ -213,6 +213,7 @@ fn main() {
         .add_plugins(explore::ExplorePlugin)
         .add_plugins(loading::LoadingPlugin)
         .add_plugins(skirmish::SkirmishPlugin)
+        .add_plugins(cc_client::watch::WatchPlugin)
         .add_plugins(audio::SoundPlugin)
         .add_systems(
             PreStartup,
@@ -221,13 +222,13 @@ fn main() {
         );
 
     #[cfg(any(feature = "native", feature = "wasm-agent"))]
-    app.add_plugins(AgentPlugin);
+    app.add_plugins((AgentPlugin, cc_client::said_to_claude::SaidToClaudePlugin));
 
     // `--mcp`: serve the game to an outside commander (Claude) over MCP.
     #[cfg(feature = "native")]
     match cc_client::commander::parse_mcp_args(&launch.args) {
         Ok(mcp) => {
-            app.add_plugins(cc_client::commander::CommanderPlugin { mcp });
+            app.add_plugins((cc_client::commander::CommanderPlugin, cc_client::commander::CommanderServer { mcp }));
         }
         Err(e) => {
             eprintln!("{e}");
@@ -243,11 +244,23 @@ fn main() {
     ));
     #[cfg(target_arch = "wasm32")]
     app.add_plugins((cc_client::browser_ear::BrowserEarPlugin, cc_client::moments::MomentsPlugin));
+    // A Claude may command from the page.
+    #[cfg(all(target_arch = "wasm32", feature = "wasm-agent"))]
+    app.add_plugins((cc_client::commander::CommanderPlugin, cc_client::commander::tab::TabPlugin));
 
     #[cfg(not(target_arch = "wasm32"))]
     launch.install(&mut app);
     #[cfg(target_arch = "wasm32")]
     app.add_systems(Last, cc_client::web::answer_state_request);
+    // `/play/?watch=<name>` shows a battle that Claude played, `?watch` the list.
+    #[cfg(target_arch = "wasm32")]
+    if let Some(name) = cc_client::web::query_value("watch") {
+        let mut watch = app.world_mut().resource_mut::<cc_client::watch::Watch>();
+        watch.list = name.is_empty();
+        watch.wanted = Some(name).filter(|name| !name.is_empty());
+    }
+    #[cfg(all(target_arch = "wasm32", feature = "wasm-agent", debug_assertions))]
+    app.add_systems(First, cc_client::web::play_claude);
 
     let exit = app.run();
     #[cfg(not(target_arch = "wasm32"))]

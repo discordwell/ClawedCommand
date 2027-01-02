@@ -57,6 +57,8 @@ pub enum PauseButton {
     Resume,
     Restart,
     Log,
+    /// The page's dialog with the line to copy. It stands over the menu.
+    Claude,
     QuitToWorldMap,
     QuitToTitle,
 }
@@ -144,16 +146,21 @@ pub fn spawn_pause_menu(mut commands: Commands) {
                     for (button, label) in [
                         (PauseButton::Resume, "RESUME"),
                         (PauseButton::Log, "WHAT WAS SAID"),
+                        (PauseButton::Claude, "LET YOUR CLAUDE COMMAND"),
                         (PauseButton::Restart, "RESTART MISSION"),
                         (PauseButton::QuitToWorldMap, "QUIT TO WORLD MAP"),
                         (PauseButton::QuitToTitle, "QUIT TO TITLE"),
                     ] {
+                        // Natively Claude comes with `--mcp`.
+                        if button == PauseButton::Claude && cfg!(not(target_arch = "wasm32")) {
+                            continue;
+                        }
                         panel
                             .spawn((
                                 button,
                                 Button,
                                 Node {
-                                    width: Val::Px(240.0),
+                                    width: Val::Px(250.0),
                                     padding: UiRect::axes(Val::Px(16.0), Val::Px(10.0)),
                                     justify_content: JustifyContent::Center,
                                     border_radius: BorderRadius::all(Val::Px(6.0)),
@@ -204,7 +211,7 @@ pub fn spawn_pause_menu(mut commands: Commands) {
 pub fn register_pause_systems(app: &mut App) {
     app.add_systems(
         PreUpdate,
-        pause_menu_toggle.after(bevy::input::InputSystems),
+        pause_menu_toggle.after(bevy::input::InputSystems).run_if(crate::watch::nobody_watches),
     )
     .add_systems(Update, ((press_menu_button, update_pause_menu).chain(), hud_visibility, fold_pause_menu.run_if(resource_exists::<super::kit::Fit>)))
     .configure_sets(
@@ -262,8 +269,9 @@ pub fn pause_menu_toggle(
 pub fn pause_menu_closed(
     open: Option<Res<PauseMenuOpen>>,
     campaign: Option<Res<CampaignState>>,
+    watching: Option<Res<crate::watch::Watching>>,
 ) -> bool {
-    !open.is_some_and(|open| open.0) && campaign.is_none_or(|c| is_playing(&c))
+    watching.is_none() && !open.is_some_and(|open| open.0) && campaign.is_none_or(|c| is_playing(&c))
 }
 
 /// Open the menu and pause the game, as Esc does ("pause" by voice).
@@ -349,10 +357,15 @@ pub fn update_pause_menu(
         }
         return;
     }
+    if button == PauseButton::Claude {
+        #[cfg(all(target_arch = "wasm32", feature = "wasm-agent"))]
+        crate::commander::tab::open_dialog();
+        return;
+    }
     open.0 = false;
     set_paused(&mut game_state, false);
     match button {
-        PauseButton::Resume | PauseButton::Log => {}
+        PauseButton::Resume | PauseButton::Log | PauseButton::Claude => {}
         PauseButton::Restart => requests.set(MissionRequest::Restart),
         PauseButton::QuitToWorldMap => requests.set(MissionRequest::QuitToWorldMap),
         PauseButton::QuitToTitle => requests.set(MissionRequest::QuitToTitle),
@@ -694,7 +707,7 @@ mod tests {
         let mut app = native_app();
         app.add_plugins(AssetPlugin::default())
             .init_resource::<crate::ui::dialogue::DialogueState>()
-            .init_resource::<crate::ui::dialogue::PortraitHandles>();
+            .init_resource::<crate::ui::portraits::PortraitHandles>();
         crate::ui::add_hud_input_systems(&mut app);
         let world = app.world_mut();
         let purse = &mut world.resource_mut::<cc_sim::resources::PlayerResources>().players[0];
@@ -736,7 +749,7 @@ mod tests {
                 speaker: "Rex".into(),
                 text: text.into(),
                 voice_style: Default::default(),
-                portrait: String::new(),
+                ..default()
             }));
         app.world_mut()
             .resource_mut::<crate::ui::dialogue::DialogueState>()

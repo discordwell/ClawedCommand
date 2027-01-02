@@ -8,7 +8,7 @@ use std::collections::VecDeque;
 
 use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::{
-    AbilityErrand, AttackMoveTarget, AttackStats, AttackTarget, Backdrop, Building, ChasingTarget, Dead, Downed,
+    AbilityErrand, AttackMoveTarget, AttackStats, AttackTarget, Backdrop, Born, Building, ChasingTarget, Dead, Downed,
     Gathering, GroupPace, Health, HeroIdentity, HoldPosition, Look, MoveTarget, MovementSpeed, OutOfReach,
     Owner, Path, PatrolWaypoints, Position, StatModifiers, StationaryTimer, Swims, UnderWater, UnitKind,
     UnitType,
@@ -341,7 +341,7 @@ pub fn fight_back_system(
                 *d <= square(*guards) && stays.is_none_or(|post| apart(post, *at) <= leash)
             })
             .map(|(d, at, _)| (d, at))
-            .min_by_key(|(d, _)| *d);
+            .min_by_key(|(d, at)| (*d, at.x, at.y));
         match nearest {
             Some((_, at)) => {
                 // Not through a hedge, and not all around the mountain.
@@ -444,7 +444,7 @@ pub fn turn_round_system(
     // A tower that shoots is a fighter like any other.
     houses: Query<Entity, (With<Building>, Without<AttackStats>, Without<Dead>)>,
     foes: Query<
-        (Entity, &Position, &Owner, Option<&StatModifiers>),
+        (Entity, &Position, &Owner, Option<&StatModifiers>, &Born),
         (With<UnitType>, Without<Dead>, Without<Downed>, Without<Backdrop>, Without<Lookout>, Without<Unproven>),
     >,
 ) {
@@ -459,13 +459,13 @@ pub fn turn_round_system(
         let reach = if far { stats.range.max(Fixed::from_num(BITTEN_RADIUS)) } else { Fixed::from_num(BITTEN_RADIUS) };
         let biter = foes
             .iter()
-            .filter(|(_, _, o, mods)| o.player_id != 0 && !mods.is_some_and(|m| m.invulnerable))
-            .map(|(e, p, ..)| (pos.world.distance_squared(p.world), e))
-            .filter(|(d, _)| *d <= reach * reach)
-            .min_by_key(|(d, e)| (*d, e.to_bits()));
+            .filter(|(_, _, o, mods, _)| o.player_id != 0 && !mods.is_some_and(|m| m.invulnerable))
+            .map(|(e, p, .., born)| (pos.world.distance_squared(p.world), e, born))
+            .filter(|(d, ..)| *d <= reach * reach)
+            .min_by_key(|(d, _, born)| (*d, *born));
         let back = interrupted.map(|i| i.0).filter(|id| house(*id));
         let next = match (biter, back) {
-            (Some((_, foe)), _) => EntityId::from_entity(foe),
+            (Some((_, foe, _)), _) => EntityId::from_entity(foe),
             (None, Some(back)) if target.as_ref().is_none_or(|t| t.target != back) => back,
             _ => {
                 if interrupted.is_some() {
@@ -494,7 +494,7 @@ pub fn sent_among_foes_system(
     campaign: Res<CampaignState>,
     map: Res<MapResource>,
     mut queue: ResMut<CommandQueue>,
-    places: Query<&Position>,
+    places: Query<&Position, Without<Dead>>,
     foes: Query<
         (&Position, &Owner),
         (With<UnitType>, Without<Dead>, Without<Downed>, Without<Backdrop>, Without<Lookout>, Without<Unproven>),
@@ -565,7 +565,7 @@ pub fn stop_within_reach_system(
         (Entity, &Position, &AttackStats, &AttackTarget),
         (With<UnitType>, With<MoveTarget>, Without<Dead>),
     >,
-    targets: Query<&Position>,
+    targets: Query<&Position, Without<Dead>>,
 ) {
     for (unit, pos, stats, target) in shooters.iter() {
         if stats.range < Fixed::from_num(ARTILLERY_REACH) {
@@ -612,7 +612,7 @@ pub fn hunt_system(
             .iter()
             .filter(|(_, o)| o.player_id != owner.player_id)
             .map(|(p, _)| (pos.world.distance_squared(p.world), p.world.to_grid()))
-            .min_by_key(|(d, _)| *d);
+            .min_by_key(|(d, at)| (*d, at.x, at.y));
         if let Some((_, at)) = nearest {
             let (from, walker) = (pos.world.to_grid(), FactionId::of_walker(owner.player_id, swims));
             send_as(&mut commands, &map.map, unit, from, at, walker, true);
@@ -646,16 +646,16 @@ pub fn wave_order_system(
     mut commands: Commands,
     map: Res<MapResource>,
     mut campaign: ResMut<CampaignState>,
-    members: Query<(Entity, &WaveMember, &Position, &Owner, Has<Swims>, Option<&Look>, Has<Backdrop>), Without<Dead>>,
+    members: Query<(Entity, &WaveMember, &Position, &Owner, Has<Swims>, Option<&Look>, Has<Backdrop>, &Born), Without<Dead>>,
 ) {
     if campaign.wave_orders.is_empty() {
         return;
     }
     for order in std::mem::take(&mut campaign.wave_orders) {
         // Nobody keeps apart who is only looked at: each gets a tile of their own.
-        let crowd = members.iter().filter(|(_, m, .., watches)| *watches && m.wave_id == order.wave).count();
+        let crowd = members.iter().filter(|(_, m, .., watches, _)| *watches && m.wave_id == order.wave).count();
         let mut tiles = tiles_around(&map.map, order.to, crowd, FactionId::for_player(1)).into_iter();
-        for (unit, member, pos, owner, swims, look, watches) in members.iter() {
+        for (unit, member, pos, owner, swims, look, watches, _) in members.iter().sort::<&Born>() {
             if member.wave_id == order.wave {
                 commands.entity(unit).remove::<(Hunting, Lookout)>();
                 let from = pos.world.to_grid();
@@ -732,15 +732,15 @@ pub fn spread_orders_system(
     mut commands: Commands,
     map: Res<MapResource>,
     mut queue: ResMut<CommandQueue>,
-    speeds: Query<&MovementSpeed>,
-    fighters: Query<(&Position, &AttackStats)>,
+    speeds: Query<&MovementSpeed, Without<Dead>>,
+    fighters: Query<(&Position, &AttackStats, &Born), Without<Dead>>,
     // Everybody goes for a building: half of a crowd sent at one door must not
     // end up at the next.
-    targets: Query<(&Position, &Health), Without<Building>>,
+    targets: Query<(&Position, &Health), (Without<Building>, Without<Dead>)>,
     swimmers: Query<(), With<Swims>>,
-    heroes: Query<&Health, With<HeroIdentity>>,
+    heroes: Query<&Health, (With<HeroIdentity>, Without<Dead>)>,
     marches: Res<Marches>,
-    marchers: Query<&Marcher>,
+    marchers: Query<&Marcher, Without<Dead>>,
 ) {
     let entity = |id: &EntityId| Entity::from_bits(id.0);
     let frail = |id: &EntityId| heroes.get(entity(id)).is_ok_and(|h| h.max < Fixed::from_num(FRAIL));
@@ -804,17 +804,17 @@ pub fn spread_orders_system(
                 if ids.len() > 1 && order.player_id.unwrap_or(0) == 0 =>
             {
                 if let Ok((at, health)) = targets.get(entity(&target)) {
-                    let mut near: Vec<(Fixed, Fixed, EntityId)> = ids
+                    let mut near: Vec<(Fixed, Born, Fixed, EntityId)> = ids
                         .iter()
                         .filter_map(|id| {
-                            let (pos, stats) = fighters.get(entity(id)).ok()?;
-                            Some((pos.world.distance_squared(at.world), stats.damage, *id))
+                            let (pos, stats, born) = fighters.get(entity(id)).ok()?;
+                            Some((pos.world.distance_squared(at.world), *born, stats.damage, *id))
                         })
                         .collect();
-                    near.sort_by_key(|(distance, _, id)| (*distance, id.0));
+                    near.sort_by_key(|(distance, born, ..)| (*distance, *born));
                     let mut enough = FIXED_ZERO;
                     let (mut hunters, mut others) = (Vec::new(), Vec::new());
-                    for (_, damage, id) in near {
+                    for (.., damage, id) in near {
                         let list = if enough < health.current { &mut hunters } else { &mut others };
                         list.push(id);
                         enough += damage * Fixed::from_num(BLOWS_TO_FELL);
@@ -860,7 +860,7 @@ pub fn break_step_system(
         With<GroupPace>,
     >,
     marches: Res<Marches>,
-    positions: Query<&Position>,
+    positions: Query<&Position, Without<Dead>>,
 ) {
     for (unit, pos, health, target, moving, behind, marcher) in marching.iter() {
         // In a front the thick ones are the first at the enemy too.

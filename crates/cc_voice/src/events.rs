@@ -34,6 +34,8 @@ pub struct VoiceOutcome {
     pub result: Result<String, String>,
     /// What kind of speech it was, which decides where the words go next.
     pub heard: Heard,
+    /// The Claude that commands has these words ([`crate::words::world::ClaudeListens`]).
+    pub told: bool,
 }
 
 /// What kind of speech a [`VoiceOutcome`] came from.
@@ -59,6 +61,7 @@ impl VoiceOutcome {
             text: text.to_string(),
             result: Ok(summary.into()),
             heard: Heard::Order,
+            told: false,
         }
     }
 
@@ -77,6 +80,7 @@ impl VoiceOutcome {
             text: text.to_string(),
             result: Err(reason.into()),
             heard,
+            told: false,
         }
     }
 

@@ -1,0 +1,19 @@
+[package]
+name = "cc_lua"
+version = "0.1.0"
+edition = "2024"
+
+# The program for the browser, see tools/build_luau.sh. On other targets it does nothing.
+[[bin]]
+name = "luau"
+path = "src/browser.rs"
+
+# Wherever Luau itself compiles: everywhere but in the game's own wasm, which
+# has the browser's machine beside it.
+[target.'cfg(any(not(target_arch = "wasm32"), target_os = "emscripten"))'.dependencies]
+mlua = { version = "0.10", features = ["luau", "vendored"] }
+
+[target.'cfg(all(target_arch = "wasm32", not(target_os = "emscripten")))'.dependencies]
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"

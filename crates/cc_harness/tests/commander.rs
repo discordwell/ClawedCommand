@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 
-use cc_agent::commander::{Commander, Content, Profile, ToolOutput, mcp};
+use cc_agent::commander::{Commander, Content, Profile, ToolOutput, serve};
 use cc_harness::headless::HeadlessSim;
 use cc_harness::host::{HeadlessHost, skirmish};
 
@@ -83,7 +83,7 @@ fn command_validates_ownership_and_explains_mistakes() {
     assert_eq!(out["issued"], 1, "only the army order is valid: {out}");
     let errors = out["errors"].as_array().unwrap();
     assert_eq!(errors.len(), 2);
-    assert!(errors[0]["error"].as_str().unwrap().contains("not one of your living units"));
+    assert!(errors[0]["error"].as_str().unwrap().contains("none of these are your living units"));
     assert!(err(c.call("command", &json!({}))).contains("Example"));
 }
 
@@ -269,7 +269,7 @@ fn local_profile_hand_holds() {
 }
 
 fn rpc(c: &Commander, msg: Value) -> Value {
-    mcp::handle(c, &msg).expect("a request gets an answer")
+    serve::handle(c, &msg).expect("a request gets an answer")
 }
 
 #[test]
@@ -278,7 +278,7 @@ fn json_rpc_speaks_mcp() {
     let init = rpc(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}}));
     assert_eq!(init["result"]["protocolVersion"], "2025-03-26");
     assert!(init["result"]["capabilities"]["tools"].is_object());
-    assert!(mcp::handle(&c, &json!({"jsonrpc": "2.0", "method": "notifications/initialized"})).is_none());
+    assert!(serve::handle(&c, &json!({"jsonrpc": "2.0", "method": "notifications/initialized"})).is_none());
     let list = rpc(&c, json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}));
     assert!(list["result"]["tools"].as_array().unwrap().iter().any(|t| t["name"] == "observe" && t["inputSchema"]["type"] == "object"));
     let call = rpc(&c, json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "time", "arguments": {"action": "status"}}}));
@@ -295,7 +295,7 @@ fn json_rpc_speaks_mcp() {
 fn http_transport_requires_the_token() {
     use std::io::{Read, Write};
     let c = skirmish_host().commander(Profile::Frontier);
-    let ep = mcp::serve_http(c, 0, "s3cret".into()).unwrap();
+    let ep = serve::serve_http(c, 0, "s3cret".into()).unwrap();
     let post = |auth: &str, body: &str| {
         let mut s = std::net::TcpStream::connect(("127.0.0.1", ep.port)).unwrap();
         write!(
@@ -538,7 +538,7 @@ fn lieutenants_and_query_see_what_observe_sees() {
     let fogged = host.with_sim(|s| s.snapshot(1).my_units.iter().find(|u| u.pos.x == 25).unwrap().id.0);
     let out = ok(c.call("command", &json!({"orders": [{"do": "attack", "units": "all", "target": fogged}]})));
     assert_eq!(out["issued"], 0, "{out}");
-    assert!(out["errors"][0]["error"].as_str().unwrap().contains("can see"), "{out}");
+    assert!(out["errors"][0]["error"].as_str().unwrap().contains("that you have seen"), "{out}");
 }
 
 /// Found by Claude replaying the canyon: advance said new_events 14, then a
@@ -562,15 +562,16 @@ fn the_first_events_call_returns_what_advance_counted() {
 /// earlier advances. new_events counts what the advance itself logged.
 #[test]
 fn new_events_counts_only_what_the_advance_logged() {
-    let c = skirmish_host().commander(Profile::Frontier);
+    let host = skirmish_host();
+    let c = host.commander(Profile::Frontier);
     ok(c.call("command", &json!({"orders": [{"do": "attack_move", "units": "army", "x": 34, "y": 34}]})));
     let first = ok(c.call("time", &json!({"action": "advance", "ticks": 600})));
     assert!(first["new_events"].as_u64().unwrap() > 0, "{first}");
     ok(c.call("command", &json!({"orders": [{"do": "stop", "units": "all"}]})));
-    let obs = |c: &Commander| ok(c.call("observe", &json!({})))["events_cursor"].as_u64().unwrap();
-    let before = obs(&c);
+    let logged = || host.with_sim(|s| s.world_mut().resource::<cc_agent::commander::events::CommanderEvents>().cursor());
+    let before = logged();
     let second = ok(c.call("time", &json!({"action": "advance", "ticks": 1, "until": []})));
-    assert_eq!(second["new_events"].as_u64().unwrap(), obs(&c) - before, "{second}");
+    assert_eq!(second["new_events"].as_u64().unwrap(), logged() - before, "{second}");
     assert!(second["unread"].as_u64().unwrap() >= first["new_events"].as_u64().unwrap(), "{second}");
 }
 
@@ -624,4 +625,104 @@ fn a_paused_advance_after_a_speed_change_runs_its_whole_length() {
     let out = ok(c.call("time", &json!({"action": "advance", "ticks": 100, "until": []})));
     assert!(out.get("note").is_none(), "{out}");
     assert!(out["tick"].as_u64().unwrap() >= start + 100, "{out}");
+}
+
+/// Found by Haiku losing the hard skirmish: half of its training orders said
+/// "issued" and came to nothing, because there was no food for them.
+#[test]
+fn what_cannot_be_paid_waits_and_is_carried_out_later() {
+    let host = skirmish_host();
+    let c = host.commander(Profile::Frontier);
+    let food = |n| {
+        host.with_sim(|s| {
+            let purse = &mut s.world_mut().resource_mut::<cc_sim::resources::PlayerResources>().players[0];
+            (purse.food, purse.supply_cap) = (n, 40);
+        })
+    };
+    let pawdlers = || rows(&ok(c.call("observe", &json!({}))), "units").iter().filter(|r| r[1] == "Pawdler").count();
+    food(60);
+    let out = ok(c.call("command", &json!({"orders": [{"do": "train", "unit": "Pawdler", "count": 3}]})));
+    assert_eq!((&out["issued"], &out["wait_for_food_or_room"]), (&json!(1), &json!(2)), "{out}");
+    assert_eq!(ok(c.call("observe", &json!({})))["waiting_orders"], json!(["train Pawdler x2"]));
+    food(500);
+    ok(c.call("time", &json!({"action": "advance", "ticks": 600, "until": []})));
+    assert_eq!(pawdlers(), 5, "two to begin with, and the three that were ordered");
+    let never = ok(c.call("command", &json!({"orders": [{"do": "train", "unit": "Catnapper", "building": "CatTree"}]})));
+    assert!(never["errors"][0]["error"].as_str().unwrap().contains("trains"), "{never}");
+}
+
+/// Found by both models: a barracks and its first fighters, or a post and what
+/// is to be researched there, in one call. The second half was refused.
+#[test]
+fn an_order_for_a_house_that_is_being_built_waits_for_it() {
+    use cc_harness::battle::{faction, level, open_skirmish};
+    let (mine, enemy, level) = (faction("cats").unwrap(), faction("mice").unwrap(), level("easy").unwrap());
+    let battle = open_skirmish(&cc_sim::record::Setup { map: "ford".into(), mine, enemy, level });
+    let host = HeadlessHost::new(battle.unwrap());
+    let c = host.commander(Profile::Frontier);
+    host.with_sim(|s| {
+        let purse = &mut s.world_mut().resource_mut::<cc_sim::resources::PlayerResources>().players[0];
+        (purse.food, purse.gpu_cores) = (900, 300);
+    });
+    let out = ok(c.call("command", &json!({"orders": [
+        {"do": "build", "building": "ScratchingPost"}, {"do": "research", "upgrade": "SharperClaws"}]})));
+    assert!(out.get("errors").is_none(), "{out}");
+    assert_eq!(out["notes"][1]["why"], "needs a ScratchingPost", "{out}");
+    ok(c.call("time", &json!({"action": "advance", "ticks": 400, "until": []})));
+    assert!(ok(c.call("observe", &json!({})))["waiting_orders"].is_null(), "it has begun or is done");
+}
+
+/// Found by Haiku in the counter-raid: one of ten units had fallen, and the
+/// whole order was refused.
+#[test]
+fn an_order_goes_to_those_who_still_live() {
+    let host = skirmish_host();
+    let c = host.commander(Profile::Frontier);
+    let ids: Vec<u64> = host.with_sim(|s| s.snapshot(0).my_units.iter().map(|u| u.id.0).collect());
+    let gone = ids[6];
+    host.with_sim(|s| {
+        let fallen = s.entity(gone);
+        s.world_mut().despawn(fallen)
+    });
+    let out = ok(c.call("command", &json!({"orders": [{"do": "move", "units": [ids[2], gone, ids[3].to_string()], "x": 20, "y": 20}]})));
+    assert_eq!(out["issued"], 1, "{out}");
+    assert!(out["notes"][0]["note"].as_str().unwrap().contains(&gone.to_string()), "{out}");
+}
+
+/// Found by Haiku, which went on giving orders after its main house had fallen:
+/// nothing it could look at said that the skirmish was lost.
+#[test]
+fn observe_says_when_it_is_over() {
+    let host = skirmish_host();
+    let c = host.commander(Profile::Frontier);
+    assert!(ok(c.call("observe", &json!({})))["over"].is_null());
+    host.with_sim(|s| s.world_mut().insert_resource(cc_sim::resources::GameState::Victory { winner: 1 }));
+    assert_eq!(ok(c.call("observe", &json!({})))["over"], "defeat");
+}
+
+/// A second skirmish in the same tab: its end was never told, because the first
+/// one's was, and the quartermaster went by the clock of the battle before.
+#[test]
+fn a_new_battle_knows_nothing_of_the_last_one() {
+    use cc_agent::commander::events::{CommanderEvents, commander_watch_system};
+    use cc_agent::commander::session::begin_battle;
+    use cc_sim::resources::GameState;
+    let host = skirmish_host();
+    let c = host.commander(Profile::Frontier);
+    ok(c.call("install_script", &json!({"name": "q", "ready": "quartermaster"})));
+    ok(c.call("command", &json!({"lua": "ctx:blackboard_set('built_CatTree', 4000)", "orders": [{"do": "train", "unit": "Pawdler", "count": 20}]})));
+    let end = |s: &mut HeadlessSim| {
+        s.world_mut().insert_resource(GameState::Victory { winner: 0 });
+        commander_watch_system(s.world_mut());
+        s.world_mut().resource::<CommanderEvents>().iter().filter(|e| e.kind == "mission_over").count()
+    };
+    assert_eq!(host.with_sim(end), 1);
+    host.with_sim(|s| {
+        begin_battle(s.world_mut());
+        s.world_mut().insert_resource(GameState::Playing);
+    });
+    let seen = ok(c.call("observe", &json!({})));
+    assert!(seen["lieutenants"].as_array().unwrap().is_empty() && seen["waiting_orders"].is_null(), "{seen}");
+    assert_eq!(ok(c.call("query", &json!({"lua": "return ctx:blackboard_get('built_CatTree')"})))["result"], Value::Null);
+    assert_eq!(host.with_sim(end), 2);
 }

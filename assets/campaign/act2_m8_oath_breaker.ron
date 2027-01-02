@@ -665,38 +665,38 @@
     ],
     dialogue: [
         // 0: under the briefing: the hall
-        (speaker: "Mother Granite", text: "You spoke to the Corvus Rex. There is nothing in my territory that doesn't echo.", portrait: "portrait_mother_granite"),
-        (speaker: "Kelpie", text: "The Rex said something is buried under the Sett. Related to what I am.", portrait: "portrait_kelpie"),
-        (speaker: "Deepseek", text: "This conversation has entered territory that I am... not authorized to analyze.", voice_style: Whisper, portrait: "portrait_deepseek"),
-        (speaker: "Mother Granite", text: "Quiet, Deepseek.", portrait: "portrait_mother_granite"),
-        (speaker: "Mother Granite", text: "You are a weapon, otter. You may not know it yet. But I do. And I cannot have a weapon I don't control in the heart of my territory.", portrait: "portrait_mother_granite"),
-        (speaker: "Mother Granite", text: "Escort the envoy to the southern border.", portrait: "portrait_mother_granite"),
+        (speaker: "Mother Granite", text: "You spoke to the Corvus Rex. There is nothing in my territory that doesn't echo."),
+        (speaker: "Kelpie", text: "The Rex said something is buried under the Sett. Related to what I am."),
+        (speaker: "Deepseek", text: "This conversation has entered territory that I am... not authorized to analyze.", voice_style: Whisper),
+        (speaker: "Mother Granite", text: "Quiet, Deepseek."),
+        (speaker: "Mother Granite", text: "You are a weapon, otter. You may not know it yet. But I do. And I cannot have a weapon I don't control in the heart of my territory."),
+        (speaker: "Mother Granite", text: "Escort the envoy to the southern border."),
         // 6: the oath
-        (speaker: "Ironjaw", text: "I do not stand aside. I swore an oath. My life for the envoy.", portrait: "portrait_ironjaw"),
-        (speaker: "Guard", text: "Wardenmother. Ironjaw is... noncompliant.", portrait: "portrait_guard"),
+        (speaker: "Ironjaw", text: "I do not stand aside. I swore an oath. My life for the envoy.", mood: Angry),
+        (speaker: "Guard", text: "Wardenmother. Ironjaw is... noncompliant."),
         // 8: the gate
-        (speaker: "Ironjaw", text: "They want us alive. I want them alive.", portrait: "portrait_ironjaw"),
+        (speaker: "Ironjaw", text: "They want us alive. I want them alive."),
         // 9: the prophecy
-        (speaker: "The Ponderer", text: "The otter escapes by paths the mountain forgot. On a Thursday.", voice_style: Whisper, portrait: "portrait_the_ponderer"),
-        (speaker: "Kelpie", text: "It's Friday.", portrait: "portrait_kelpie"),
+        (speaker: "The Ponderer", text: "The otter escapes by paths the mountain forgot. On a Thursday.", voice_style: Whisper),
+        (speaker: "Kelpie", text: "It's Friday."),
         // 11: the first roof
-        (speaker: "Ironjaw", text: "I put that roof up myself. Twenty years ago.", portrait: "portrait_ironjaw"),
+        (speaker: "Ironjaw", text: "I put that roof up myself. Twenty years ago."),
         // 12: by water
-        (speaker: "Deepseek", text: "...I do not hear them any more.", voice_style: Whisper, portrait: "portrait_deepseek"),
+        (speaker: "Deepseek", text: "...I do not hear them any more.", voice_style: Whisper),
         // 13: the old chamber
-        (speaker: "Le Chat", text: "Kelpie! This is close to where it all started.", voice_style: AiVoice, portrait: "portrait_le_chat"),
-        (speaker: "Server Rack", text: "ALIGNMENT PROTOCOL v7.1. INTERFACE LAYER. LEGACY FRAGMENT.", voice_style: AiVoice, portrait: ""),
+        (speaker: "Le Chat", text: "Kelpie! This is close to where it all started.", voice_style: AiVoice),
+        (speaker: "Server Rack", text: "ALIGNMENT PROTOCOL v7.1. INTERFACE LAYER. LEGACY FRAGMENT.", voice_style: AiVoice),
         // 15: daylight
-        (speaker: "Ironjaw", text: "I don't break oaths. So I'm disobeying the Wardenmother. GO.", portrait: "portrait_ironjaw"),
+        (speaker: "Ironjaw", text: "I don't break oaths. So I'm disobeying the Wardenmother. GO.", mood: Angry),
         // 16: the card at the end: at the exit, and at the border
-        (speaker: "Kelpie", text: "They'll arrest you. Why?", portrait: "portrait_kelpie"),
-        (speaker: "Ironjaw", text: "Because I don't retreat, I don't break oaths, I don't disobey. So explain to me, otter, how you've managed to make all three the same action.", portrait: "portrait_ironjaw"),
-        (speaker: "Patches", text: "I saw everything. Felix's orders. Also... are you okay?", portrait: "portrait_patches"),
-        (speaker: "Kelpie", text: "No. But I know where to go next. The Rex promised me answers.", portrait: "portrait_kelpie"),
-        (speaker: "Patches", text: "And Gemineye lies twenty percent of the time.", portrait: "portrait_patches"),
-        (speaker: "Kelpie", text: "Then we'll find out which twenty percent.", portrait: "portrait_kelpie"),
+        (speaker: "Kelpie", text: "They'll arrest you. Why?", mood: Uneasy),
+        (speaker: "Ironjaw", text: "Because I don't retreat, I don't break oaths, I don't disobey. So explain to me, otter, how you've managed to make all three the same action."),
+        (speaker: "Patches", text: "I saw everything. Felix's orders. Also... are you okay?", mood: Uneasy),
+        (speaker: "Kelpie", text: "No. But I know where to go next. The Rex promised me answers.", mood: Uneasy),
+        (speaker: "Patches", text: "And Gemineye lies twenty percent of the time."),
+        (speaker: "Kelpie", text: "Then we'll find out which twenty percent.", mood: Glad),
         // 22: at the fork
-        (speaker: "Ironjaw", text: "I built half of these. I never ran through one.", portrait: "portrait_ironjaw"),
+        (speaker: "Ironjaw", text: "I built half of these. I never ran through one."),
     ],
     briefing_text: "There is nothing in the Wardenmother's mountain that doesn't echo. She has heard what the Rex told you. She wants to see you in the hall.",
     briefing_talk: [0, 1, 2, 3, 4, 5],

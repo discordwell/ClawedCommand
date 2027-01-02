@@ -8,10 +8,14 @@ pub mod arena;
 pub mod balance;
 pub mod behaviors;
 pub mod construct_mode;
+pub mod ctx_api;
 pub mod decision;
 pub mod events;
 pub mod llm_client;
+pub mod lua_runtime;
 pub mod mcp_tools;
+pub mod numbers;
+pub mod runner;
 pub mod script_registry;
 pub mod snapshot;
 pub mod spatial;
@@ -20,18 +24,15 @@ pub mod tool_tier;
 pub mod script_context;
 pub mod strait_bindings;
 pub mod strait_policy;
+#[cfg(feature = "trial")]
+pub mod trial;
 
-// Native-only modules (depend on mlua/tokio/crossbeam)
+pub mod commander;
+// Native-only modules (depend on tokio/crossbeam)
 #[cfg(not(target_arch = "wasm32"))]
 pub mod claude_cli;
 #[cfg(not(target_arch = "wasm32"))]
-pub mod commander;
-#[cfg(not(target_arch = "wasm32"))]
 pub mod llm_runner;
-#[cfg(not(target_arch = "wasm32"))]
-pub mod lua_runtime;
-#[cfg(not(target_arch = "wasm32"))]
-pub mod runner;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod script_persistence;
 
@@ -71,11 +72,7 @@ impl Plugin for AgentPlugin {
             app.insert_resource(bridge);
             app.insert_resource(llm_runner::LlmRunnerChannels(Some(channels)));
             app.insert_resource(llm_client::LlmConfig::from_env());
-            app.add_plugins(runner::ScriptRunnerPlugin);
-            app.add_systems(
-                Startup,
-                (llm_runner::startup_llm_runner, auto_register_saved_scripts),
-            );
+            app.add_systems(Startup, llm_runner::startup_llm_runner);
         }
 
         // WASM: dead-channel bridge (wasm_runner handles its own channels)
@@ -85,6 +82,8 @@ impl Plugin for AgentPlugin {
             app.add_systems(Startup, wasm_runner::init_wasm_agent);
         }
 
+        app.add_plugins(runner::ScriptRunnerPlugin);
+        app.add_systems(Startup, auto_register_saved_scripts);
         app.add_systems(
             Update,
             (
@@ -99,18 +98,16 @@ impl Plugin for AgentPlugin {
 
 /// Startup system: auto-register all scripts from ScriptLibrary into the ScriptRegistry.
 /// Runs once at game start, after ScriptLibrary::with_starters() is inserted.
-#[cfg(not(target_arch = "wasm32"))]
 fn auto_register_saved_scripts(
     library: Res<construct_mode::ScriptLibrary>,
     mut registry: ResMut<script_registry::ScriptRegistry>,
 ) {
-    for script in &library.scripts {
+    // It runs by itself and finds no strait here. In a browser it would fetch Lua for nothing.
+    let idle = |name: &str| cfg!(target_arch = "wasm32") && name == "strait_coverage";
+    for script in library.scripts.iter().filter(|s| !idle(&s.name)) {
         registry.register(events::library_registration(&script.source, &script.name, 0));
     }
-    if !library.scripts.is_empty() {
-        info!(
-            "Auto-registered {} scripts from library",
-            library.scripts.len()
-        );
+    if !registry.scripts.is_empty() {
+        info!("Auto-registered {} scripts from library", registry.scripts.len());
     }
 }

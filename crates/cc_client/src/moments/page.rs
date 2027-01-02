@@ -5,6 +5,7 @@ use bevy::render::gpu_readback::{Readback, ReadbackComplete};
 use bevy::ui::{CalculatedClip, UiGlobalTransform, UiSystems};
 use wasm_bindgen::prelude::*;
 
+use cc_core::mission::Mood;
 use cc_sim::ai::fsm::AiDifficulty;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::resources::{GameState, SimClock};
@@ -14,7 +15,7 @@ use super::replay::{Clip, Stage, Tape, clear_the_stage};
 use super::watch::{Battle, SECOND};
 use super::{PosterPlace, fun, over};
 use crate::skirmish::{SkirmishSetup, army_name};
-use crate::ui::portraits::{Portrait, key_of_speaker, resolve};
+use crate::ui::portraits;
 
 /// The functions of `site/play/moment.js`.
 #[wasm_bindgen]
@@ -69,7 +70,7 @@ const READING_STEPS: u32 = 24;
 pub fn register(app: &mut App) {
     app.init_resource::<Poster>()
         .add_systems(First, ask_once)
-        .add_systems(Update, (make_poster, play_it).chain())
+        .add_systems(Update, (make_poster, play_it).chain().run_if(crate::watch::nobody_watches))
         .add_systems(SpawnScene, film_it)
         .add_systems(PostUpdate, place_poster.after(UiSystems::PostLayout))
         .add_observer(hand_over);
@@ -123,7 +124,9 @@ fn make_poster(
             words.won = won;
             let secs = clock.tick / SECOND;
             words.time = format!("{}:{:02}", secs / 60, secs % 60);
-            words.face = face_of(&battle, if words.answered_by.is_empty() { &words.by } else { &words.answered_by });
+            let speaks = if words.answered_by.is_empty() { &words.by } else { &words.answered_by };
+            let line = battle.spoken.iter().find(|s| s.text == words.said);
+            words.face = portraits::file_of(speaks, line.map_or(Mood::Calm, |s| s.mood)).unwrap_or_default();
             words.place = match &campaign.current_mission {
                 Some(mission) if campaign.phase != CampaignPhase::Inactive => mission.name.clone(),
                 _ => {
@@ -141,17 +144,6 @@ fn make_poster(
             *poster = Poster::Reading { ask, words, scene: still.scene.clone(), clip };
         }
         _ => {}
-    }
-}
-
-/// The picture of whoever speaks, if there is one.
-fn face_of(battle: &Battle, speaker: &str) -> String {
-    let known = battle.spoken.iter().find(|s| s.speaker == speaker && !s.portrait.is_empty());
-    let key = known.map(|s| s.portrait.clone()).or_else(|| key_of_speaker(speaker));
-    match key.map(|k| resolve(&k)) {
-        Some(Portrait::File(file)) if file.contains('/') => file.into(),
-        Some(Portrait::File(file)) => format!("portraits/{file}"),
-        _ => String::new(),
     }
 }
 

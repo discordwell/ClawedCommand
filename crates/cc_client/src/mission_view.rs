@@ -87,7 +87,7 @@ const TOGETHER: f32 = 260.0;
 pub fn look_there(
     time: Res<Time<Real>>,
     stage: Res<Stage>,
-    view: Res<View>,
+    (view, follows): (Res<View>, Option<Res<crate::watch::Follows>>),
     map: Res<MapResource>,
     (campaign, dialogue): (Res<CampaignState>, Res<DialogueState>),
     mut explore: ResMut<ExploreState>,
@@ -131,7 +131,9 @@ pub fn look_there(
         there - off
     } else {
         explore.camera_target = None;
-        let over = campaign.won_at.is_some() || campaign.last_order || view.just_moved();
+        // It goes back to nothing when it goes along with a fight by itself.
+        let elsewhere = follows.is_some_and(|f| f.0);
+        let over = campaign.won_at.is_some() || campaign.last_order || view.just_moved() || elsewhere;
         match *home {
             Some(back) if !over && here.distance(back) > 6.0 => back,
             _ => {

@@ -1445,19 +1445,40 @@ pub const LONGEST_TALK: usize = 2;
 pub const FIRST_TICKS: u64 = 5;
 
 /// A single line of dialogue.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct DialogueLine {
-    /// Speaker name (e.g. "Kelpie", "Le Chat").
+    /// Speaker name (e.g. "Kelpie", "Le Chat"). It gives the face too: `assets/portraits/portraits.ron`.
     pub speaker: String,
     /// The dialogue text.
     pub text: String,
     /// Voice style affects rendering.
     #[serde(default)]
     pub voice_style: VoiceStyle,
-    /// Portrait asset key (e.g. "portrait_kelpie"). Empty string = no portrait;
-    /// explore scenes fill it from their `speakers` table.
+    /// The face they make at it.
     #[serde(default)]
-    pub portrait: String,
+    pub mood: Mood,
+}
+
+impl DialogueLine {
+    /// The face to show: who shouts looks angry, unless the line says something else.
+    pub fn look(&self) -> Mood {
+        match (self.mood, self.voice_style) {
+            (Mood::Calm, VoiceStyle::Shout) => Mood::Angry,
+            (mood, _) => mood,
+        }
+    }
+}
+
+/// A face somebody makes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum Mood {
+    /// As they usually look, which for some is a grin.
+    #[default]
+    Calm,
+    Angry,
+    /// Afraid, sad or worried.
+    Uneasy,
+    Glad,
 }
 
 /// How dialogue is rendered/styled.
@@ -1910,7 +1931,7 @@ mod tests {
                 speaker: "Test".into(),
                 text: "Hello".into(),
                 voice_style: VoiceStyle::Normal,
-                portrait: String::new(),
+                ..Default::default()
             }],
             briefing_text: "Test briefing".into(),
             debrief_text: "Test debrief".into(),
@@ -1991,7 +2012,7 @@ mod tests {
             speaker: "Le Chat".into(),
             text: "Hello!".into(),
             voice_style: VoiceStyle::AiVoice,
-            portrait: "portrait_le_chat".into(),
+            ..Default::default()
         };
         let ron_str = ron::to_string(&line).unwrap();
         let parsed: DialogueLine = ron::from_str(&ron_str).unwrap();

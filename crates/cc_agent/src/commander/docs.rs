@@ -3,20 +3,19 @@
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
+use bevy::prelude::*;
+
 use cc_core::building_stats::building_stats;
 use cc_core::components::{BuildingKind, UnitKind};
 use cc_core::unit_stats::base_stats;
 use cc_sim::campaign::state::CampaignState;
 
 use super::ResourceSpec;
-use super::host::{GameHost, with_world};
 use super::session::{CommanderSession, ensure_resources};
+use crate::ctx_api::ctx_functions;
 use crate::snapshot::visible_snapshot;
 
 const LUA_PROMPT: &str = include_str!("../../../../training/data/system_prompt_v2.txt");
-/// The bindings themselves: every `// ctx:` signature comment in the runtime
-/// is listed, so the reference cannot miss a function the game has.
-const LUA_RUNTIME: &str = include_str!("../lua_runtime.rs");
 /// Every unit and building kind, read from their `FromStr` arms, so the
 /// stats table covers enemy factions a player has not met yet.
 const COMPONENTS: &str = include_str!("../../../cc_core/src/components.rs");
@@ -56,10 +55,10 @@ pub fn resources() -> Vec<ResourceSpec> {
     ]
 }
 
-pub fn read(host: &dyn GameHost, uri: &str) -> Result<String, String> {
+pub fn read(w: &mut World, uri: &str) -> Result<String, String> {
     match uri {
         "cc://lua-api" => Ok(lua_api()),
-        "cc://units" => with_world(host, |w| {
+        "cc://units" => {
             ensure_resources(w);
             let player = w.resource::<CommanderSession>().player_id;
             let snap = visible_snapshot(w, player);
@@ -81,9 +80,9 @@ pub fn read(host: &dyn GameHost, uri: &str) -> Result<String, String> {
             units.retain(|k| seen.insert(k.clone()));
             let mut seen = BTreeSet::new();
             buildings.retain(|k| seen.insert(k.clone()));
-            unit_table(&units, &buildings)
-        }),
-        "cc://briefing" => with_world(host, |w| match w.get_resource::<CampaignState>() {
+            Ok(unit_table(&units, &buildings))
+        }
+        "cc://briefing" => Ok(match w.get_resource::<CampaignState>() {
             Some(c) => match &c.current_mission {
                 Some(m) => {
                     let mut s = format!("# {}\n\n{}\n\n## Objectives\n", m.name, m.briefing_text);
@@ -124,11 +123,7 @@ pub fn lua_api() -> String {
         .split_once("### PROVEN PATTERNS")
         .and_then(|(_, rest)| rest.split_once("### KEY RULES").map(|(p, _)| p))
         .unwrap_or("");
-    let all: String = LUA_RUNTIME
-        .lines()
-        .filter_map(|l| l.trim_start().strip_prefix("// ctx:"))
-        .map(|sig| format!("- `ctx:{}`\n", sig.trim()))
-        .collect();
+    let all: String = ctx_functions().iter().map(|f| format!("- `{}`\n", f.signature)).collect();
     format!(
         "# ctx API for query, command(lua) and lieutenants\n\n\
          A chunk sees `ctx`. Queries cost budget points (query: 5000 per call; a commander's lieutenant: 2000 per run). \

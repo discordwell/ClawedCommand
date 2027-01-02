@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 
 use cc_core::components::{
-    AbilitySlots, AttackMoveTarget, AttackStats, AttackTarget, AttackTypeMarker, Building,
+    AbilitySlots, AttackMoveTarget, AttackStats, AttackTarget, AttackTypeMarker, Births, Born, Building,
     ChasingTarget, Dead, Gathering, Health, MoveTarget, MovementSpeed, Owner, Path, Position,
     ProductionQueue, ResearchQueue, ResourceDeposit, UnderConstruction, UnitType,
 };
@@ -9,8 +9,9 @@ use cc_core::status_effects::StatusEffects;
 use cc_core::terrain::FactionId;
 use cc_sim::resources::{CommandQueue, MapResource, PlayerResources, SimClock};
 
-use crate::events::{self, ActivationMode};
-use crate::lua_runtime;
+use crate::events::{self, ActivationMode, ScriptRegistration};
+use crate::lua_runtime::{self, LuaScriptError, LuaState};
+use crate::numbers;
 use crate::script_context::{BlackboardValue, EnemyMemoryEntry, ScriptContext, ScriptEvent};
 pub use crate::script_registry::ScriptRegistry;
 use crate::snapshot::{self, GameStateSnapshot};
@@ -104,7 +105,18 @@ pub fn script_runner_system(
         With<Building>,
     >,
     deposits: Query<(Entity, &Position, &ResourceDeposit)>,
+    (born, births): (Query<&Born>, Res<Births>),
 ) {
+    // In a browser Lua is fetched for the first script that wants to run. Until it is there the scripts
+    // wait, and so do the triggers.
+    if lua_runtime::state() != LuaState::Ready {
+        let scheduled = |s: &ScriptRegistration| s.enabled && s.activation_mode != ActivationMode::Manual;
+        if !manual_triggers.triggered.is_empty() || registry.scripts.iter().any(scheduled) {
+            lua_runtime::load();
+        }
+        return;
+    }
+
     // Collect query results into vecs for snapshot building
     let unit_data: Vec<_> = units
         .iter()
@@ -143,7 +155,7 @@ pub fn script_runner_system(
 
     for player_id in player_ids {
         // Build snapshot for this player
-        let current_snapshot = snapshot::build_snapshot(
+        let mut current_snapshot = snapshot::build_snapshot(
             sim_clock.tick,
             map_res.map.width,
             map_res.map.height,
@@ -153,6 +165,8 @@ pub fn script_runner_system(
             &building_data,
             &deposit_data,
         );
+
+        numbers::give_numbers(&mut current_snapshot, |e| born.get(e).ok());
 
         // Detect events by diffing with this player's previous snapshot
         let fired_events =
@@ -290,25 +304,30 @@ pub fn script_runner_system(
             }
 
             let tier = script.tier.unwrap_or_else(|| tool_states.tier_for(player_id));
-            match lua_runtime::run_script(&script.name, &script.source, &mut ctx, tier, script.instruction_limit.unwrap_or(lua_runtime::INSTRUCTION_LIMIT))
-                .map(|(commands, _)| commands)
-            {
-                Ok(commands) => {
+            let instructions = script.instruction_limit.unwrap_or(lua_runtime::INSTRUCTION_LIMIT);
+            match lua_runtime::run_script(&script.name, &script.source, &mut ctx, tier, instructions) {
+                Ok((mut commands, _)) => {
+                    numbers::to_entities(&births, &mut commands);
+                    let name = script.name.as_str().into();
                     for cmd in commands {
-                        cmd_queue.push_sourced(
-                            Some(player_id),
-                            cc_core::commands::CommandSource::Script,
-                            cmd,
-                        );
+                        cmd_queue.push_by(player_id, &name, cmd);
                     }
                 }
                 Err(e) => {
                     log::warn!("Script '{}' error: {}", script.name, e);
+                    // It would hold up the game again at every run.
+                    if matches!(e, LuaScriptError::TookTooLong(_)) {
+                        script.enabled = false;
+                    }
                     if let Some(log) = commander_events.as_deref_mut() {
                         log.push(
                             sim_clock.tick,
                             "script_error",
-                            serde_json::json!({"script": script.name, "error": e.to_string()}),
+                            serde_json::json!({
+                                "script": script.name,
+                                "error": e.to_string(),
+                                "switched_off": !script.enabled,
+                            }),
                         );
                     }
                     // Capture error for arena reporting if ArenaStats resource exists
@@ -346,15 +365,16 @@ impl Plugin for ScriptRunnerPlugin {
             .init_resource::<ManualScriptTriggers>()
             .add_systems(
                 FixedUpdate,
-                // After the FSM too: for the same unit the later command
-                // wins, so a script always overrides the built-in AI.
+                // After the FSM and the workers' habits too: for the same unit
+                // the later command wins, so a script always overrides them.
                 script_runner_system
                     .after(cc_sim::systems::victory_system::victory_system)
                     .after(cc_sim::ai::fsm::ai_decision_system)
                     .after(cc_sim::ai::fsm::multi_ai_decision_system)
-                    .run_if(|state: Res<cc_sim::resources::GameState>| {
-                        *state == cc_sim::resources::GameState::Playing
-                    }),
+                    .after(cc_sim::campaign::chores::where_needed_system)
+                    .run_if(cc_sim::systems::sim_advances)
+                    // The Strait has its own (`commander::strait`).
+                    .run_if(not(resource_exists::<cc_sim::strait_sim::StraitState>)),
             );
     }
 }
@@ -362,7 +382,6 @@ impl Plugin for ScriptRunnerPlugin {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::events::ScriptRegistration;
 
     #[test]
     fn script_registry_add_remove() {

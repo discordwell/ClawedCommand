@@ -9,6 +9,9 @@ import * as title from './title.js';
 
 import('./sound.js').catch(() => {}); // Without it the game is only silent.
 
+// Lua, for the scripts in the game. It is fetched when the first one wants to run.
+globalThis.ccLua = async (call) => (await import('./luau.js')).open(call);
+
 const canvas = document.getElementById('game-canvas');
 
 // ---------------------------------------------------------------- the program
@@ -49,6 +52,14 @@ touchAsMouse(canvas, {
   openField,
 });
 
+/** The dialog for a player's own Claude, and its connection: fetched when somebody wants one. */
+const claude = () => import('./claude.js');
+const letClaude = () => claude().then((c) => c.open(), console.error);
+document.getElementById('let-claude').addEventListener('click', letClaude);
+try {
+  if (sessionStorage.getItem('cc_claude_on')) claude().then((c) => c.resume(), console.error);
+} catch { /* this browser keeps nothing */ }
+
 async function start() {
   const [module, compiled] = await Promise.all([import('./cc_client.js'), program().then(WebAssembly.compileStreaming)]);
   // The landing page opens this one ahead, unseen, where the browser can. It fetches, and starts when
@@ -71,6 +82,7 @@ function follow() {
     // The program is here but has not started yet.
   }
   if (!ready || title.held()) return;
+  if (game.cc_claude_asked()) letClaude();
   if (!playable) {
     playable = true;
     title.progress(1);
@@ -82,6 +94,9 @@ function follow() {
   const up = game.cc_title_up();
   if (!up || title.choice() === null) title.gamesTurn();
   title.show(up);
+  // A lieutenant's name was pressed: its text.
+  const script = game.cc_script?.();
+  if (script) import('./script.js').then(({ openScript }) => openScript(script));
 }
 let playable = false;
 

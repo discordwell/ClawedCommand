@@ -1,22 +1,32 @@
 //! The headless sim as a commander host: the tool core runs on it under a
 //! mutex, `time(advance)` steps it directly, and `sandbox` sets up fights.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+use cc_agent::commander::events::WATCH_INTERVAL;
 use cc_agent::commander::host::{GameHost, WorldJob};
 use cc_agent::commander::session::{CommanderSession, TimeMode};
-use cc_agent::commander::{Commander, Profile, ToolOutput};
+use cc_agent::commander::{Commander, Content, Profile, ToolOutput};
 use cc_core::components::{BuildingKind, ResourceType, UnitKind};
 use cc_core::coords::GridPos;
 
+use crate::battle::{Diary, Written, write_orders, write_tick};
 use crate::headless::HeadlessSim;
 
 #[derive(Clone)]
 pub struct HeadlessHost {
     sim: Arc<Mutex<HeadlessSim>>,
+    /// The commander has called for the first time.
+    begun: Arc<AtomicBool>,
+    left: Arc<AtomicBool>,
+    over: Arc<AtomicBool>,
+    /// One of the game's own battles: nobody may set up anything in it.
+    battle: bool,
+    diary: Option<Diary>,
 }
 
 impl HeadlessHost {
@@ -29,7 +39,34 @@ impl HeadlessHost {
         });
         Self {
             sim: Arc::new(Mutex::new(sim)),
+            begun: Arc::new(AtomicBool::new(true)),
+            left: Arc::default(),
+            over: Arc::default(),
+            battle: false,
+            diary: None,
         }
+    }
+
+    /// A battle that waits for nobody. It begins with the commander's first call.
+    pub fn battle(sim: HeadlessSim, diary: Option<Diary>) -> Self {
+        let host = Self::new(sim);
+        host.with_sim(|s| {
+            s.world_mut().insert_resource(CommanderSession {
+                mode: TimeMode::Realtime,
+                waits_for_nobody: true,
+                ..Default::default()
+            })
+        });
+        Self { begun: Arc::new(AtomicBool::new(false)), battle: true, diary, ..host }
+    }
+
+    /// Nobody commands any more: what still stands fights it out at once.
+    pub fn hurry(&self) {
+        self.left.store(true, Ordering::Relaxed);
+    }
+
+    pub fn is_over(&self) -> bool {
+        self.over.load(Ordering::Relaxed)
     }
 
     pub fn commander(&self, profile: Profile) -> Commander {
@@ -39,20 +76,36 @@ impl HeadlessHost {
     /// Run the sim at 10 ticks per second (times the session speed) whenever
     /// the session is in real-time mode. Runs until the process exits.
     pub fn start_clock(&self) {
-        let sim = self.sim.clone();
+        let host = self.clone();
         std::thread::spawn(move || {
+            let mut written = Written::default();
+            let mut next = Instant::now();
             loop {
                 let speed = {
-                    let mut sim = sim.lock().unwrap();
+                    let mut sim = host.sim.lock().unwrap();
                     let session = sim.world_mut().resource::<CommanderSession>().clone();
-                    if session.mode == TimeMode::Realtime {
-                        sim.advance(1);
+                    if session.mode == TimeMode::Realtime && host.begun.load(Ordering::Relaxed) {
+                        host.tick(&mut sim, &mut written);
                     }
                     session.sim_speed()
                 };
-                std::thread::sleep(Duration::from_secs_f32(0.1 / speed));
+                if host.left.load(Ordering::Relaxed) {
+                    continue;
+                }
+                // By the clock: the work of a tick does not make the next one late.
+                next = (next + Duration::from_secs_f32(0.1 / speed)).max(Instant::now() - Duration::from_secs(1));
+                std::thread::sleep(next.saturating_duration_since(Instant::now()));
             }
         });
+    }
+
+    /// One tick of a battle, and what the diary says of it.
+    pub fn tick(&self, sim: &mut HeadlessSim, written: &mut Written) {
+        let Some(diary) = &self.diary else { return sim.advance(1) };
+        write_orders(sim, diary);
+        sim.advance(1);
+        write_tick(sim, diary, written);
+        self.over.store(written.over, Ordering::Relaxed);
     }
 
     pub fn with_sim<R>(&self, f: impl FnOnce(&mut HeadlessSim) -> R) -> R {
@@ -66,18 +119,38 @@ impl GameHost for HeadlessHost {
         Ok(())
     }
 
-    fn step(&self, ticks: u32) -> Option<Result<(), String>> {
-        Some(match self.sim.lock() {
-            Ok(mut sim) => {
-                sim.advance(ticks);
-                Ok(())
-            }
-            Err(_) => Err("sim lock poisoned".into()),
-        })
+    /// In the commander's pause the sim runs here, a look at a time, as far as
+    /// the commander lets it.
+    fn rest(&self) {
+        let ran = self.with_sim(|sim| {
+            let session = sim.world_mut().resource::<CommanderSession>().clone();
+            let to = session.run_until.filter(|_| session.mode == TimeMode::Paused).unwrap_or(0);
+            let ticks = to.saturating_sub(sim.tick()).min(WATCH_INTERVAL);
+            sim.advance(ticks as u32);
+            ticks > 0
+        });
+        if !ran {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    fn called(&self, _tool: &str) {
+        self.begun.store(true, Ordering::Relaxed);
+    }
+
+    fn answered(&self, tool: &str, args: &Value, out: &ToolOutput, took: Duration) {
+        let Some(diary) = &self.diary else { return };
+        let reply = match out.content.first() {
+            Some(Content::Text(text)) => text.as_str(),
+            _ => "",
+        };
+        let took = took.as_millis() as u64;
+        diary.line("call", json!({"tick": self.with_sim(|s| s.tick()), "took": took, "tool": tool, "args": args,
+                                  "reply": reply, "error": out.is_error}));
     }
 
     fn has_sandbox(&self) -> bool {
-        true
+        !self.battle
     }
 
     fn sandbox(&self, args: &Value) -> ToolOutput {

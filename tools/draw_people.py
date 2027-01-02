@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Draw the people of the dream base and the city: assets/sprites/people/<id>.png,
-Lorraine who the player walks there, and the portraits of those who talk.
+and Lorraine who the player walks there. Their faces are in tools/faces: who changes here changes there.
 
     python3 tools/draw_people.py            all of them
     python3 tools/draw_people.py --sheet out.png   and one sheet to look at
@@ -501,22 +501,6 @@ PEOPLE = {
 LORRAINE = dict(top="mustard", legs="navy", coat=True, open="cream", scarf="green", skin="pale", hair="long", hair_color="chestnut", mouth="flat", shoes="#e9e7e0", height=-0.03)
 
 
-# Who speaks in the dialogue box: assets/portraits/<name>.png, on a plain card.
-PORTRAITS = {"lorraine": "#31566b", "marguerite": "#5b3f55", "dev": "#3d4a63", "roberto": "#5a4a34",
-             "juno": "#2f4f4a", "felix": "#3f4650", "pete": "#3f4a34", "okafor": "#3a3f49", "bao": "#4b3a30", "claude_lake": "#1f4560"}
-
-
-def portrait(p, card):
-    """Head and shoulders of the same figure, close up."""
-    scale = p.get("height", 0)
-    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="{39 + 2 * scale} {-8 - 100 * scale} 48 48">'
-           f'<rect x="0" y="-60" width="200" height="200" fill="{card}"/><circle cx="60" cy="16" r="30" fill="#ffffff" opacity=".07"/>'
-           + figure(p) + "</svg>")
-    png = subprocess.run(["rsvg-convert", "-f", "png"], input=svg.encode(), capture_output=True, check=True).stdout
-    small = Image.open(io.BytesIO(png)).convert("RGB").resize((256, 256), Image.LANCZOS)
-    return small.quantize(128, dither=Image.Dither.NONE)
-
-
 # The two officers of assets/sprites/heroes, near enough from behind.
 REX = dict(SOLDIER, skin="fair", hair="buzz", hair_color="brown", hat="garrison", sleeves="long")
 KELL = dict(SOLDIER, skin="tan", hair="short", hair_color="black")
@@ -558,10 +542,6 @@ def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     heroes = ROOT / "assets/sprites/heroes"
     draw(LORRAINE).save(heroes / "lorraine_idle.png", optimize=True)
-    for name, card in PORTRAITS.items():
-        who = LORRAINE if name == "lorraine" else PEOPLE[name]
-        where = "portrait" if name == "claude_lake" else "city"
-        portrait(who, card).save(ROOT / f"assets/portraits/{where}_{name}.png", optimize=True)
     for name, person in PEOPLE.items():
         draw(person).save(OUT / f"{name}.png", optimize=True)
     draw_looks()
