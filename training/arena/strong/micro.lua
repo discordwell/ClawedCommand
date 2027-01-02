@@ -13,7 +13,7 @@ local SELF_AOE = {
     Disoriented = 3, SonicSpit = 3,
 }
 -- Targeted abilities and their cast range.
-local TARGETED = { SonicBarrage = 8, DeathOmen = 10 }
+local TARGETED = { SonicBarrage = 7, DeathOmen = 10 }
 -- Self buffs cast as soon as an enemy is in reach.
 local SELF_BUFF = { Inflate = true }
 -- Auras that should simply be on.

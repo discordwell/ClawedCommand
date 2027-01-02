@@ -1,0 +1,17 @@
+(
+    picture: "heroes/kelpie",
+    gait: Stride,
+    blow: Slash,
+    heavy: 0.1,
+    spine: ((63.4, 98.6), (65, 65.8)),
+    joints: [
+        (part: Tail, behind: true, how: Drawn, along: [(53.3, 96.9), (34.8, 106.1), (14.6, 92.7)]),
+        (part: LegFar, behind: true, how: Drawn, along: [(72.6, 94.4), (76, 111.2)]),
+        (part: LegNear, behind: true, how: Drawn, along: [(55.8, 95.2), (59.2, 112.8)]),
+        (part: Weapon, on: ArmFar, how: Drawn, along: [(89.4, 85.1), (112.1, 69.2)]),
+        (part: ArmFar, how: Drawn, along: [(78.5, 70), (89.4, 85.1)]),
+        (part: Head, how: Drawn, along: [(65, 65), (65, 37.2)]),
+        (part: ArmNear, how: Drawn, along: [(49.1, 70), (45.7, 92.7)]),
+        (part: Burst, on: Weapon, how: Drawn, along: [(107, 72.5), (115.4, 67.5)]),
+    ],
+)

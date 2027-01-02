@@ -390,6 +390,12 @@ fn voice_attack_with_no_enemies_sends_nobody_anywhere() {
 // Tests: Retreat command
 // ---------------------------------------------------------------------------
 
+/// Home is a few steps before the house: on top of it an army hides it, and is
+/// clicked for it.
+fn before_the_house(at: GridPos, house: GridPos) -> bool {
+    (2..=7).contains(&(at.x - house.x).abs().max((at.y - house.y).abs()))
+}
+
 #[test]
 fn voice_retreat_targets_player_hq() {
     let (mut world, mut schedule) = make_voice_sim(GameMap::new(64, 64));
@@ -403,7 +409,7 @@ fn voice_retreat_targets_player_hq() {
     assert_eq!(cmds.len(), 1);
     match &cmds[0] {
         GameCommand::Move { target, .. } => {
-            assert_eq!(*target, GridPos::new(5, 5), "should retreat to HQ");
+            assert!(before_the_house(*target, GridPos::new(5, 5)), "should retreat to HQ, not {target:?}");
         }
         other => panic!("expected Move, got: {other:?}"),
     }
@@ -424,10 +430,9 @@ fn voice_retreat_targets_non_catgpt_hq() {
     assert_eq!(cmds.len(), 1);
     match &cmds[0] {
         GameCommand::Move { target, .. } => {
-            assert_eq!(
-                *target,
-                GridPos::new(5, 5),
-                "should retreat to TheGrotto HQ, not CatTree"
+            assert!(
+                before_the_house(*target, GridPos::new(5, 5)),
+                "should retreat to TheGrotto HQ, not CatTree: {target:?}"
             );
         }
         other => panic!("expected Move, got: {other:?}"),
@@ -1094,7 +1099,7 @@ fn retreat_synonyms_retreat() {
         tick(&mut world, &mut schedule);
         let cmds = drain_commands(&mut world);
         assert!(
-            matches!(&cmds[..], [GameCommand::Move { target, .. }] if *target == GridPos::new(10, 12)),
+            matches!(&cmds[..], [GameCommand::Move { target, .. }] if before_the_house(*target, GridPos::new(10, 12))),
             "{text}: {cmds:?}"
         );
     }
@@ -1551,7 +1556,7 @@ fn who_carries_something_for_the_story_goes_its_own_way() {
 #[test]
 fn the_base_of_an_enemy_by_its_animal_is_not_mine() {
     let (mut world, mut schedule) = make_voice_sim(GameMap::new(48, 48));
-    spawn_owned_unit(&mut world, GridPos::new(10, 10), 0, UnitKind::Bandit);
+    spawn_owned_unit(&mut world, GridPos::new(20, 10), 0, UnitKind::Bandit);
     spawn_building(&mut world, GridPos::new(5, 5), 0, BuildingKind::TheDumpster);
     spawn_building(&mut world, GridPos::new(40, 40), 1, BuildingKind::TheSett);
     let mut aims = |text: &str| {

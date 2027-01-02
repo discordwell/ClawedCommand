@@ -221,7 +221,7 @@ def prototype(stage):
 
 def crater():
     """What a Cragback leaves: a hole with a rim, and what flew out of it."""
-    s = ['<g transform="translate(0 62)"><ellipse cx="128" cy="150" rx="112" ry="56" fill="#2b2018" fill-opacity="0.35"/>',
+    s = ['<g transform="translate(0 48)"><ellipse cx="128" cy="150" rx="112" ry="56" fill="#2b2018" fill-opacity="0.35"/>',
          '<ellipse cx="128" cy="146" rx="92" ry="45" fill="#8a6b48" fill-opacity="0.9"/>',
          '<ellipse cx="128" cy="150" rx="80" ry="37" fill="#4a3626"/>',
          '<ellipse cx="132" cy="156" rx="62" ry="26" fill="#2a1e16"/>',

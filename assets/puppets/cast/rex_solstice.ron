@@ -1,0 +1,16 @@
+(
+    picture: "heroes/rex_solstice",
+    gait: Flap,
+    blow: Dive,
+    fall: Drop,
+    heavy: 0.2,
+    spine: ((64.6, 94.5), (65.5, 61.4)),
+    joints: [
+        (part: WingNear, behind: true, how: Drawn, along: [(47.1, 61.4), (4.8, 57.7)]),
+        (part: WingFar, behind: true, how: Drawn, along: [(83.9, 59.6), (126.2, 55.9)]),
+        (part: LegFar, behind: true, how: Drawn, along: [(72.9, 89), (73.8, 103.7)]),
+        (part: LegNear, behind: true, how: Drawn, along: [(60, 90.8), (60, 105.6)]),
+        (part: Head, how: Drawn, along: [(65.5, 59.6), (65.5, 30.1)]),
+        (part: Burst, how: Drawn, along: [(107.8, 63.2), (120.7, 59.6)]),
+    ],
+)

@@ -2,8 +2,8 @@ use bevy::prelude::*;
 
 use cc_core::commands::EntityId;
 use cc_core::coords::WorldPos;
-use cc_core::math::{FIXED_ZERO, Fixed, approx_distance};
-use cc_core::status_effects::{StatusEffectId, StatusEffects, StatusInstance, is_cc};
+use cc_core::math::{FIXED_ZERO, Fixed};
+use cc_core::status_effects::{Passing, StatusEffectId, StatusEffects, StatusInstance, is_cc};
 
 /// Shared command to apply damage, avoiding borrow conflicts between attacker/target queries.
 /// Used by both combat_system (melee) and projectile_system (ranged hits).
@@ -68,6 +68,26 @@ impl Command for ApplyStatusCommand {
     }
 }
 
+/// Puts an effect on a unit. One of a mission gets what it takes to carry it
+/// for as long as it lasts (`give_back_system`).
+pub fn afflict(world: &mut World, unit: Entity, effect: StatusEffectId, ticks: u32, source: EntityId) {
+    use cc_core::components::{StatModifiers, UnitType};
+
+    if let Some(mut effects) = world.get_mut::<StatusEffects>(unit) {
+        if !(is_cc(effect) && effects.is_cc_immune()) {
+            effects.refresh_or_insert(effect, ticks, source);
+        }
+        return;
+    }
+    let untouchable = world.get::<StatModifiers>(unit).is_some_and(|m| m.invulnerable);
+    if untouchable || world.get::<UnitType>(unit).is_none() {
+        return;
+    }
+    let mut effects = StatusEffects::default();
+    effects.refresh_or_insert(effect, ticks, source);
+    world.entity_mut(unit).insert((effects, StatModifiers::default(), Passing));
+}
+
 /// Deferred command to apply AoE CC to enemies within radius.
 pub struct AoeCcCommand {
     pub source_entity: Entity,
@@ -109,16 +129,7 @@ impl Command for AoeCcCommand {
             .collect();
 
         for target in targets {
-            if let Some(mut effects) = world.get_mut::<StatusEffects>(target) {
-                if is_cc(self.effect) && effects.is_cc_immune() {
-                    continue;
-                }
-                effects.refresh_or_insert(
-                    self.effect,
-                    self.duration,
-                    EntityId::from_entity(self.source_entity),
-                );
-            }
+            afflict(world, target, self.effect, self.duration, EntityId::from_entity(self.source_entity));
         }
     }
 }
@@ -310,32 +321,6 @@ impl Command for AoeDamageCommand {
     }
 }
 
-/// Deferred command to spawn a HairballObstacle entity at a position.
-pub struct SpawnHairballCommand {
-    pub position: WorldPos,
-    pub owner_player_id: u8,
-    pub duration_ticks: u32,
-}
-
-impl Command for SpawnHairballCommand {
-    fn apply(self, world: &mut World) {
-        use cc_core::components::{GridCell, HairballObstacle, Position};
-
-        let grid = self.position.to_grid();
-
-        world.spawn((
-            Position {
-                world: self.position,
-            },
-            GridCell { pos: grid },
-            HairballObstacle {
-                remaining_ticks: self.duration_ticks,
-                owner_player_id: self.owner_player_id,
-            },
-        ));
-    }
-}
-
 /// Deferred command to reveal enemies in a radius (Echolocation Pulse).
 pub struct EcholocationRevealCommand {
     pub source_pos: WorldPos,
@@ -414,159 +399,6 @@ impl Command for DeathOmenDamageCommand {
                 if health.current < FIXED_ZERO {
                     health.current = FIXED_ZERO;
                 }
-            }
-        }
-    }
-}
-
-/// Deferred command for line AoE damage (e.g. Sonic Barrage).
-/// Hits enemies within `width` tiles of the line from source toward target, up to `range` tiles.
-pub struct LineAoeDamageCommand {
-    pub source_entity: Entity,
-    pub source_pos: WorldPos,
-    pub target_pos: WorldPos,
-    pub range: Fixed,
-    pub width: Fixed,
-    pub damage: Fixed,
-    pub building_multiplier: Fixed,
-    pub source_owner: u8,
-}
-
-impl Command for LineAoeDamageCommand {
-    fn apply(self, world: &mut World) {
-        let source_pos = if self.source_pos != WorldPos::zero() {
-            self.source_pos
-        } else {
-            world
-                .get::<cc_core::components::Position>(self.source_entity)
-                .map(|p| p.world)
-                .unwrap_or(self.source_pos)
-        };
-
-        let dx = self.target_pos.x - source_pos.x;
-        let dy = self.target_pos.y - source_pos.y;
-        let dir_len = approx_distance(dx, dy);
-        if dir_len <= FIXED_ZERO {
-            return;
-        }
-
-        let dir_x = dx / dir_len;
-        let dir_y = dy / dir_len;
-        let width_sq = self.width * self.width;
-
-        let targets: Vec<(Entity, bool)> = world
-            .query::<(
-                Entity,
-                &cc_core::components::Position,
-                &cc_core::components::Owner,
-                Option<&cc_core::components::Building>,
-            )>()
-            .iter(world)
-            .filter(|(e, pos, owner, _)| {
-                if *e == self.source_entity || owner.player_id == self.source_owner {
-                    return false;
-                }
-                let vx = pos.world.x - source_pos.x;
-                let vy = pos.world.y - source_pos.y;
-                // Projection along line direction
-                let along = vx * dir_x + vy * dir_y;
-                if along < FIXED_ZERO || along > self.range {
-                    return false;
-                }
-                // Perpendicular distance squared
-                let perp_x = vx - along * dir_x;
-                let perp_y = vy - along * dir_y;
-                let perp_sq = perp_x * perp_x + perp_y * perp_y;
-                perp_sq <= width_sq
-            })
-            .map(|(e, _, _, bld)| (e, bld.is_some()))
-            .collect();
-
-        for (target, is_building) in targets {
-            if let Some(mut health) = world.get_mut::<cc_core::components::Health>(target) {
-                let dmg = if is_building {
-                    self.damage * self.building_multiplier
-                } else {
-                    self.damage
-                };
-                health.current -= dmg;
-                if health.current < FIXED_ZERO {
-                    health.current = FIXED_ZERO;
-                }
-            }
-        }
-    }
-}
-
-/// Deferred command for line AoE CC (e.g. Sonic Barrage Rattled debuff).
-pub struct LineAoeCcCommand {
-    pub source_entity: Entity,
-    pub source_pos: WorldPos,
-    pub target_pos: WorldPos,
-    pub range: Fixed,
-    pub width: Fixed,
-    pub effect: StatusEffectId,
-    pub duration: u32,
-    pub source_owner: u8,
-}
-
-impl Command for LineAoeCcCommand {
-    fn apply(self, world: &mut World) {
-        let source_pos = if self.source_pos != WorldPos::zero() {
-            self.source_pos
-        } else {
-            world
-                .get::<cc_core::components::Position>(self.source_entity)
-                .map(|p| p.world)
-                .unwrap_or(self.source_pos)
-        };
-
-        let dx = self.target_pos.x - source_pos.x;
-        let dy = self.target_pos.y - source_pos.y;
-        let dir_len = approx_distance(dx, dy);
-        if dir_len <= FIXED_ZERO {
-            return;
-        }
-
-        let dir_x = dx / dir_len;
-        let dir_y = dy / dir_len;
-        let width_sq = self.width * self.width;
-
-        let targets: Vec<Entity> = world
-            .query::<(
-                Entity,
-                &cc_core::components::Position,
-                &cc_core::components::Owner,
-            )>()
-            .iter(world)
-            .filter(|(e, pos, owner)| {
-                if *e == self.source_entity || owner.player_id == self.source_owner {
-                    return false;
-                }
-                let vx = pos.world.x - source_pos.x;
-                let vy = pos.world.y - source_pos.y;
-                let along = vx * dir_x + vy * dir_y;
-                if along < FIXED_ZERO || along > self.range {
-                    return false;
-                }
-                let perp_x = vx - along * dir_x;
-                let perp_y = vy - along * dir_y;
-                let perp_sq = perp_x * perp_x + perp_y * perp_y;
-                perp_sq <= width_sq
-            })
-            .map(|(e, _, _)| e)
-            .collect();
-
-        for target in targets {
-            if let Some(mut effects) = world.get_mut::<StatusEffects>(target) {
-                if is_cc(self.effect) && effects.is_cc_immune() {
-                    continue;
-                }
-                effects.refresh_or_insert(
-                    self.effect,
-                    self.duration,
-                    EntityId::from_entity(self.source_entity),
-                );
             }
         }
     }

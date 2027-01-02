@@ -8,6 +8,7 @@ use bevy::ecs::entity::EntityHashMap;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
+use cc_core::abilities::{Aim, Strike, aim_of, strikes};
 use cc_core::commands::{CommandSource, EntityId, GameCommand};
 use cc_core::components::{
     AttackStats, AttackType, AttackTypeMarker, Building, Dead, Gathering, Health, HeroIdentity, Look,
@@ -15,13 +16,16 @@ use cc_core::components::{
     UnitKind, UnitType,
 };
 use cc_core::coords::{WorldPos, world_to_screen};
+use cc_core::math::Fixed;
 use cc_core::mission::VoiceStyle;
+use cc_core::status_effects::StatusEffectId;
 use cc_sim::campaign::state::{
     CampaignPhase, CampaignState, MissionResult, TimeLimitWarningEvent,
 };
 use cc_sim::resources::{CommandQueue, GameState, PlayerResources, SimClock};
 use cc_sim::strait_sim::StraitCommands;
 use cc_sim::systems::projectile_system::ProjectileHit;
+use cc_sim::tricks::{Shown, TrickDone, TrickShown};
 
 use super::{Animal, Hear, PlaySound, Sound, Talker, View, Vowel, music::FightHeat, view_of};
 use crate::LOCAL_PLAYER;
@@ -32,6 +36,7 @@ use crate::ui::briefing::BriefingTypewriter;
 use crate::ui::debrief::skips_debrief;
 use crate::ui::dialogue::DialogueState;
 use crate::ui::pause_menu::PauseMenuOpen;
+use crate::ui::under_attack::{A_LOT, NEAR_A_HIT};
 
 pub(super) fn register(app: &mut App) {
     app.init_resource::<OrdersHeard>()
@@ -49,7 +54,7 @@ pub(super) fn register(app: &mut App) {
                 selection,
                 orders,
                 strait_orders,
-                (blows, deaths).run_if(cc_sim::systems::game_is_playing),
+                (blows, deaths, tricks, plain_tricks).run_if(cc_sim::systems::game_is_playing),
                 base,
                 news,
                 dialogue,
@@ -265,7 +270,7 @@ fn blows(
     let view = ears.view();
     let mut now = EntityHashMap::default();
     now.reserve(before.len());
-    let mut attacked_out_of_view = false;
+    let mut attacked_out_of_view = None;
     for (entity, pos, owner, health, unit, attack) in &fighters {
         let cooldown = attack.map_or(0, |(stats, _)| stats.cooldown_remaining);
         let hp = health.current.to_num::<f32>();
@@ -293,7 +298,9 @@ fn blows(
                 let from = ((at - v.centre) / v.half).abs();
                 from.x < 1.05 && from.y < 1.05
             });
-            attacked_out_of_view |= owner.player_id == LOCAL_PLAYER && !seen;
+            if owner.player_id == LOCAL_PLAYER && !seen {
+                attacked_out_of_view = Some(pos.world);
+            }
         }
     }
     *before = now;
@@ -325,11 +332,17 @@ fn blows(
         sounds.write(PlaySound::new(sound).at(drawn_at(hit.position)));
     }
 
-    if attacked_out_of_view {
+    if let Some(at) = attacked_out_of_view {
+        // A lone scout is not worth the same noise as an army.
+        let foes = fighters.iter().filter(|(.., owner, _, unit, _)| {
+            owner.player_id != LOCAL_PLAYER && unit.is_some_and(|u| !u.0.kind.is_worker())
+        });
+        let many = foes.filter(|(_, pos, ..)| pos.world.distance_squared(at) < Fixed::from_num(NEAR_A_HIT * NEAR_A_HIT)).count();
+        let sound = if many >= A_LOT { Sound::Alarm } else { Sound::Warning };
         let t = time.elapsed_secs();
         if t - *last_alarm > 12.0 || *last_alarm == 0.0 {
             *last_alarm = t;
-            sounds.write(PlaySound::new(Sound::Alarm));
+            sounds.write(PlaySound::new(sound));
         }
     }
 }
@@ -349,6 +362,49 @@ fn deaths(
     for pos in &buildings {
         if !ears.fogged(pos.world) {
             sounds.write(PlaySound::new(Sound::Collapse).at(drawn_at(pos.world)));
+        }
+    }
+}
+
+fn tricks(mut sounds: Sounds, ears: Ears, mut events: MessageReader<TrickShown>) {
+    for trick in events.read() {
+        if ears.fogged(trick.at) && ears.fogged(trick.from) {
+            continue;
+        }
+        let (sound, rate) = match trick.what {
+            Shown::FurThrown => (Sound::Hairball, 1.0),
+            Shown::FurGone => (Sound::FurGone, 1.0),
+            Shown::FruitFalls => (Sound::Whistle, 1.0),
+            Shown::FruitLands => (Sound::Melon, 1.0),
+            Shown::Tagged => (Sound::Tag, 1.0),
+            // Nobody hears where the other side buries one.
+            Shown::TrapLaid if trick.by != LOCAL_PLAYER => continue,
+            Shown::TrapLaid => (Sound::Bury, 1.0),
+            Shown::TrapSprung => (Sound::Explosion, 0.9),
+            Shown::Overridden => (Sound::Override, 1.0),
+            Shown::Returned => (Sound::Override, 0.7),
+            Shown::Barrage => (Sound::Barrage, 1.0),
+        };
+        let at = if trick.what == Shown::Barrage { trick.from } else { trick.at };
+        sounds.write(PlaySound::new(sound).at(drawn_at(at)).rate(rate));
+    }
+}
+
+/// Those that are not aimed have no sound of their own: one by what they do to
+/// whoever is near.
+fn plain_tricks(mut sounds: Sounds, ears: Ears, mut done: MessageReader<TrickDone>, places: Query<&Position>) {
+    for trick in done.read().filter(|t| t.on && aim_of(t.trick) == Aim::Here) {
+        let Ok(at) = places.get(trick.by) else { continue };
+        let (sound, rate) = match strikes(trick.trick).first() {
+            Some(Strike::Hurts { .. }) => (Sound::Explosion, 1.35),
+            Some(Strike::Pushes { .. }) => (Sound::Thump, 0.8),
+            Some(Strike::Puts { effect: StatusEffectId::Stunned, .. }) => (Sound::Zap, 0.8),
+            Some(Strike::Puts { .. }) => (Sound::Sonic, 0.75),
+            Some(Strike::Shows { .. }) => (Sound::Sonic, 1.5),
+            None => continue, // whoever does it has answered the order
+        };
+        if !ears.fogged(at.world) {
+            sounds.write(PlaySound::new(sound).at(drawn_at(at.world)).rate(rate));
         }
     }
 }

@@ -1,13 +1,15 @@
 //! Sentences that would work right now. Each one is read and carried out on
 //! the field before it is shown, so a suggestion never fails when clicked.
 
+use cc_core::abilities::AbilityId;
 use cc_core::building_stats::building_stats;
 use cc_core::components::UnitKind;
 use cc_core::unit_stats::base_stats;
 
 use super::act::{Listening, Memory, building_name, carry_out, hero_name, plural};
 use super::field::{Field, Unit, center, dist2};
-use super::read::{Said, read};
+use super::lexicon::buildings_of;
+use super::read::{Act, Clause, House, Said, read};
 use crate::intent::{RTS_EXAMPLES, unit_word};
 use crate::normalize::{closest_phrase, phrase_likeness};
 
@@ -24,6 +26,44 @@ pub fn places(field: &Field) -> Vec<String> {
         }
     }
     names
+}
+
+/// How one asks for that trick here, in more than its name.
+pub fn tricks_of(id: AbilityId, field: &Field) -> Option<String> {
+    let bridge = places(field).iter().any(|p| p.contains("bridge"));
+    let line = match id {
+        AbilityId::Hairball if bridge => "cough a hairball on the bridge",
+        AbilityId::Hairball => "cough a hairball at them",
+        AbilityId::BoobyTrap if bridge => "set a trap on the bridge",
+        AbilityId::BoobyTrap => "set a trap here",
+        AbilityId::Tag => "tag the big one",
+        AbilityId::FruitDrop => "drop the fruit on them",
+        AbilityId::Override => "hack the big one",
+        AbilityId::SonicBarrage => "scream at them",
+        _ => return None,
+    };
+    Some(line.into())
+}
+
+/// What somebody here could do that one may not think of.
+fn tricks(field: &Field, places: &[String], foes: bool) -> Vec<String> {
+    let bridge = places.iter().any(|p| p.contains("bridge"));
+    let can = |id: AbilityId| field.mine.iter().any(|u| u.abilities.iter().any(|a| a.1 == id && a.2));
+    let workers = field.known_foes().iter().any(|u| u.is_worker());
+    [
+        (AbilityId::Hairball, bridge, "cough a hairball on the bridge"),
+        (AbilityId::BoobyTrap, bridge, "set a trap on the bridge"),
+        (AbilityId::Tag, foes, "tag the big one"),
+        (AbilityId::FruitDrop, workers, "drop the fruit on their workers"),
+        (AbilityId::FruitDrop, foes && !workers, "drop the fruit on them"),
+        (AbilityId::Override, foes, "hack the big one"),
+        (AbilityId::SonicBarrage, foes, "scream at them"),
+        (AbilityId::Hairball, foes && !bridge, "cough a hairball at them"),
+    ]
+    .into_iter()
+    .filter(|(id, now, _)| *now && can(*id))
+    .map(|(_, _, line)| line.to_string())
+    .collect()
 }
 
 /// What fits this moment, the most fitting first, in groups that do much the
@@ -75,6 +115,10 @@ fn ideas(field: &Field) -> Vec<Vec<String>> {
         } else {
             vec!["attack!".into(), "where are they?".into()]
         });
+    }
+    let tricks = tricks(field, &places, !seen.is_empty());
+    if !tricks.is_empty() {
+        out.push(tricks);
     }
     if let Some(place) = places.first() {
         let far = places.get(1).unwrap_or(place);
@@ -140,6 +184,17 @@ pub fn works(sentence: &str, field: &Field) -> bool {
     }
 }
 
+/// "Build a cat tree" builds a rookery where crows are told so, but that is no
+/// way to talk to crows.
+fn speaks_of_mine(sentence: &str, field: &Field) -> bool {
+    let mine = buildings_of(&cc_sim::ai::fsm::faction_map(field.faction));
+    let others = |clause: &Clause| match clause.act {
+        Act::Build { house: House::Kind(kind), .. } => !mine.iter().any(|(_, k)| *k == kind),
+        _ => false,
+    };
+    !matches!(read(sentence, field).said, Said::Orders(clauses) if clauses.iter().any(others))
+}
+
 /// Sentences for this moment, best first. `turn` moves them along, so that
 /// the next time shows others.
 pub fn suggest(field: &Field, turn: usize) -> Vec<String> {
@@ -155,7 +210,7 @@ pub fn suggest(field: &Field, turn: usize) -> Vec<String> {
 /// The sentence that works and is most like what was said.
 pub fn closest(said: &str, field: &Field, turn: usize) -> Option<String> {
     // One of the plain commands, nearly said: "full bag" is "fall back".
-    let plain = RTS_EXAMPLES.iter().copied().filter(|s| works(s, field));
+    let plain = RTS_EXAMPLES.iter().copied().filter(|s| speaks_of_mine(s, field) && works(s, field));
     if let Some(near) = closest_phrase(said, plain) {
         return Some(near.to_string());
     }

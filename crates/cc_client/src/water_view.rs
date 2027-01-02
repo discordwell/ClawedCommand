@@ -15,9 +15,10 @@ use crate::audio::{PlaySound, Sound};
 use crate::renderer::fog::FogOfWar;
 use crate::renderer::ground::relief::{on_ground, tile_at};
 use crate::renderer::mark_images::MarkImages;
-use crate::renderer::unit_art::UnitArt;
+use crate::renderer::figures::Figure;
 use crate::renderer::vfx::Particle;
 use crate::setup::UnitMesh;
+use crate::who::Who;
 
 /// Over the fog, under every screen.
 const Z: f32 = 101.4;
@@ -49,7 +50,7 @@ pub fn draw_waterlines(
     fog: Res<FogOfWar>,
     images: Res<MarkImages>,
     campaign: Res<CampaignState>,
-    units: Query<(Entity, &Position, &UnitArt, Has<UnderWater>), (With<UnitType>, Without<Dead>)>,
+    units: Query<(Entity, &Position, &Who, Has<UnderWater>), (With<UnitType>, Without<Dead>)>,
     mut lines: Query<(Entity, &Waterline, &mut Transform, &mut Sprite)>,
 ) {
     if !campaign.current_mission.as_ref().is_some_and(|m| m.swim) {
@@ -81,8 +82,8 @@ pub fn draw_waterlines(
         let strength = if under { 0.5 } else { 1.0 };
         sprite.color = shade.with_alpha(shade.alpha() * strength);
     }
-    for (unit, pos, art, under) in units.iter().filter(|(e, pos, ..)| seen(pos) && !drawn.contains(e)) {
-        let width = art.who.size() * 0.95;
+    for (unit, pos, who, under) in units.iter().filter(|(e, pos, ..)| seen(pos) && !drawn.contains(e)) {
+        let width = who.size() * 0.95;
         for (image, rim, color) in [(&images.dot, false, DEEP), (&images.ring, true, SHEEN)] {
             commands.spawn((
                 Waterline { of: unit, rim },
@@ -105,16 +106,14 @@ pub fn sink_figures(
     map: Res<MapResource>,
     images: Res<MarkImages>,
     mut figures: Query<
-        (Entity, &Position, &mut Sprite, Has<UnderWater>),
+        (Entity, &Position, &mut Figure, Has<UnderWater>),
         (With<UnitMesh>, With<Swims>, Without<Dead>, Without<Backdrop>),
     >,
 ) {
     let before = time.elapsed_secs() - time.delta_secs();
-    for (unit, pos, mut sprite, under) in figures.iter_mut() {
+    for (unit, pos, mut figure, under) in figures.iter_mut() {
         let color = if under { SUNK } else { Color::WHITE };
-        if sprite.color != color && (under || sprite.color == SUNK) {
-            sprite.color = color;
-        }
+        figure.tint = color.to_linear();
         let out_of_step = (unit.index_u32() % 17) as f32 * 0.21;
         let breath = |t: f32| ((t + out_of_step) / 2.6).floor();
         if under && breath(before) != breath(time.elapsed_secs()) {

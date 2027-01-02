@@ -300,7 +300,7 @@
          home: (x: 13, y: 8), speed: 2.2, radius: 2, prompt: "Talk to the Rex",
          talk: [
             (when: FlagSet("asked"), effects: [Dialogue([(speaker: "Rex Solstice", text: "I have waited a long time for this. I can wait while you think.")])]),
-            (when: FlagSet("told"), effects: [Dialogue([(speaker: "Rex Solstice", text: "To the machine.")])]),
+            (when: FlagSet("told"), prompt: "Ask what he wants", effects: [PlayCutscene("the_offer")]),
             (effects: [PlayCutscene("the_flaw")]),
          ]),
         (id: "jinx", name: "Jinx", portrait: "portrait_jinx", sprite: "sprites/heroes/jinx_idle.png", sprite_scale: 0.5,

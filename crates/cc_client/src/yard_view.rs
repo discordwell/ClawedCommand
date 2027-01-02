@@ -14,6 +14,7 @@ use cc_sim::resources::MapResource;
 use crate::LOCAL_PLAYER;
 use crate::audio::{PlaySound, Sound};
 use crate::input::InputMode;
+use crate::renderer::camera::View;
 use crate::renderer::ground::relief::on_ground;
 use crate::renderer::mark_images::MarkImages;
 use crate::renderer::minimap::{ALARM, MinimapPings};
@@ -216,7 +217,10 @@ pub fn tell_of_losses(
     mut planned: Local<Vec<(Entity, BuildingKind, GridPos)>>,
 ) {
     if campaign.phase != CampaignPhase::InMission {
-        losses.0.clear();
+        // A skirmish (`Inactive`) has losses of its own to tell.
+        if campaign.phase != CampaignPhase::Inactive {
+            losses.0.clear();
+        }
         planned.clear();
         turned.clear();
         return;
@@ -346,7 +350,7 @@ pub fn look_at_the_site(
     mut look: ResMut<LookAt>,
     window: Single<&Window>,
     fit: Res<crate::ui::kit::Fit>,
-    mut camera: Single<(&mut Transform, &Projection), With<Camera2d>>,
+    (mut camera, mut whose): (Single<(&mut Transform, &Projection), With<Camera2d>>, ResMut<View>),
     mut placing: Local<bool>,
 ) {
     let now = matches!(*mode, InputMode::BuildPlacement { .. });
@@ -361,5 +365,28 @@ pub fn look_at_the_site(
             _ => Vec2::ZERO,
         };
         camera.translation = (on_ground(&map.map, at) - off).extend(camera.translation.z);
+        whose.hold();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Regression: in a skirmish "The pond is empty" and "The army is gone" were
+    /// wiped away in the same frame and nobody ever read them.
+    #[test]
+    fn a_skirmish_keeps_what_it_has_to_tell() {
+        let mut app = App::new();
+        app.init_resource::<CampaignState>()
+            .init_resource::<Losses>()
+            .add_message::<YardTurned>()
+            .add_message::<PlaySound>()
+            .add_systems(Update, tell_of_losses);
+        app.world_mut().resource_mut::<CampaignState>().phase = CampaignPhase::Inactive;
+        let told = Loss { told: "The pond is empty".into(), at: WorldPos::from_grid(GridPos::new(3, 3)), good: false };
+        app.world_mut().resource_mut::<Losses>().0.push(told);
+        app.update();
+        assert_eq!(app.world().resource::<Losses>().0.len(), 1);
     }
 }

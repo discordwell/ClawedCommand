@@ -18,6 +18,7 @@
 //! | text | `Letter` (a briefing being typed), `Radio` (static before a far voice), `Talk(Talker, Vowel)` |
 //! | a unit | `Select(Animal)`, `Accept(Animal)`, `Death(Animal)` |
 //! | a fight | `Claw` `Spit` `Sonic` `Thump` `Laser` `Shot` `Explosion`, landing as `Hit` `Splat` `Zap` `Splash` |
+//! | a trick | `Hairball` `FurGone` `Whistle` `Melon` `Tag` `Bury` `Override` `Barrage` |
 //! | the base | `Placed` `Built` `Collapse` `UnitReady` `Delivered` `Researched` |
 //! | news | `Alarm` `Warning` `Objective` `Victory` `Defeat` |
 //!
@@ -104,6 +105,15 @@ pub enum Sound {
     Splat,
     Zap,
     Splash,
+    Hairball,
+    FurGone,
+    /// Of a melon that falls.
+    Whistle,
+    Melon,
+    Tag,
+    Bury,
+    Override,
+    Barrage,
     Placed,
     Built,
     Collapse,
@@ -345,6 +355,14 @@ impl Sound {
             Self::Splat => (Fight, 0.32, 0.06),
             Self::Zap => (Fight, 0.26, 0.06),
             Self::Splash => (Fight, 0.4, 0.1),
+            Self::Hairball => (Fight, 0.75, 0.3),
+            Self::FurGone => (Fight, 0.4, 0.2),
+            Self::Whistle => (Fight, 0.4, 0.25),
+            Self::Melon => (Fight, 0.8, 0.1),
+            Self::Tag => (Fight, 0.6, 0.15),
+            Self::Bury => (Fight, 0.55, 0.15),
+            Self::Override => (Fight, 0.6, 0.2),
+            Self::Barrage => (Fight, 0.75, 0.2),
             Self::Placed => (Interface, 0.55, 0.1),
             Self::Built => (Interface, 0.6, 0.3),
             Self::Collapse => (Fight, 0.8, 0.2),
@@ -387,6 +405,14 @@ impl Sound {
             Self::Splat => "splat",
             Self::Zap => "zap",
             Self::Splash => "splash",
+            Self::Hairball => "hairball",
+            Self::FurGone => "fur_gone",
+            Self::Whistle => "whistle",
+            Self::Melon => "melon",
+            Self::Tag => "tag",
+            Self::Bury => "bury",
+            Self::Override => "override",
+            Self::Barrage => "barrage",
             Self::Placed => "place",
             Self::Built => "built",
             Self::Collapse => "collapse",

@@ -21,9 +21,23 @@ change is an edit and a rerun:
   right, the game mirrors them.
 - `tools/draw_ai_portraits.py`: Le Chat, Claudeus Maximus, Deepseek, Grok.
 - `tools/draw_people.py`: the people of the dreams and the city.
+- `tools/draw_mended.py`: no new drawings. It mends unit pictures that came out poorly: takes a whole
+  figure from an older sheet, or clears scraps of paper, fills holes and inks faded feet.
 
-The game measures every unit picture as it loads (`renderer/unit_art.rs`): where the feet are and
-how much figure there is. Its size on the map is set in `who.rs`, not by how full the frame is.
+## Units are puppets
+
+A unit has one picture (`assets/sprites/units/<name>_idle.png`, 128 by 128) and no walk or attack
+sheets. `assets/puppets/<army>/<name>.ron` says where its joints are and how it walks, strikes and
+falls; the game bends the picture there. The format is in `crates/cc_puppet/src/rig.rs`.
+
+```sh
+cargo run -p cc_puppet --features tool -- ruler nuisance hisser -o /tmp/ruler.png   # the picture with a grid, and its joints
+cargo run -p cc_puppet --features tool -- strip nuisance hisser -o /tmp/strip.png   # standing, a round of steps, a blow, a hit, a fall
+cargo run -p cc_puppet --features tool -- bake                                      # what the game loads
+```
+
+Run `bake` after any change to a rig or a unit's picture: it makes `assets/sprites/puppets/*.png` and
+`assets/puppets/puppets.bin`. The size on the map is set in `who.rs`, not by how full the frame is.
 
 ## Directory Layout
 

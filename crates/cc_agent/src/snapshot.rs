@@ -212,7 +212,7 @@ pub fn build_snapshot(
                         slot: i as u8,
                         id: format!("{:?}", state.id),
                         cooldown_remaining: state.cooldown_remaining,
-                        ready: state.cooldown_remaining == 0,
+                        ready: state.is_ready(),
                     })
                     .collect()
             })
@@ -652,20 +652,13 @@ mod tests {
                 cooldown_remaining: 15,
                 ready: false,
             },
-            AbilitySnapshot {
-                slot: 2,
-                id: "Misinformation".into(),
-                cooldown_remaining: 0,
-                ready: true,
-            },
         ];
 
-        assert_eq!(unit.abilities.len(), 3);
+        assert_eq!(unit.abilities.len(), 2);
         assert!(unit.abilities[0].ready);
         assert_eq!(unit.abilities[0].id, "CorrosiveSpit");
         assert!(!unit.abilities[1].ready);
         assert_eq!(unit.abilities[1].cooldown_remaining, 15);
-        assert!(unit.abilities[2].ready);
     }
 
     #[test]

@@ -223,12 +223,12 @@ Order a Pawdler to build. `building_type` is a string: `"TheBox"`, `"CatTree"`, 
 Queue a unit for training. `unit_type` is a string matching UnitKind.
 
 ### ctx:ability(unit_id, slot, target_type, x?, y?, entity_id?)
-Activate an ability. `slot` is 0-2. `target_type`: `"self"`, `"position"`, `"entity"`.
+Activate an ability. `slot` counts from 0; a unit has one to three (`unit.abilities`). `target_type`: `"self"`, `"position"`, `"entity"`. Hairball, FruitDrop, BoobyTrap and SonicBarrage want a position, Tag and Override an enemy unit; who is too far away walks there first.
 
 ```lua
-ctx:ability(unit.id, 0, "self")                    -- self-cast
-ctx:ability(unit.id, 1, "position", 10, 15)        -- ground-target
-ctx:ability(unit.id, 2, "entity", nil, nil, enemy.id) -- unit-target
+ctx:ability(unit.id, 2, "self")                     -- a Nuisance: Zoomies
+ctx:ability(unit.id, 1, "position", 10, 15)         -- a Nuisance: Hairball
+ctx:ability(unit.id, 0, "entity", nil, nil, enemy.id) -- a Mouser: Tag
 ```
 
 ### ctx:research(building_id, upgrade_type)

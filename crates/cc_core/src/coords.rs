@@ -55,6 +55,12 @@ impl WorldPos {
         }
     }
 
+    /// The tile whose middle is nearest: tiles lie around whole numbers.
+    pub fn nearest_tile(self) -> GridPos {
+        let half = Fixed::from_num(0.5);
+        WorldPos::new(self.x + half, self.y + half).to_grid()
+    }
+
     /// Distance squared (avoids sqrt for comparisons).
     pub fn distance_squared(self, other: WorldPos) -> Fixed {
         let dx = self.x - other.x;

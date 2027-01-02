@@ -4,7 +4,7 @@ use bevy::prelude::*;
 
 use cc_core::commands::EntityId;
 use cc_core::components::{
-    AttackMoveTarget, AttackStats, AttackTarget, Building, ChasingTarget, Dead, Downed, HoldPosition,
+    AbilityErrand, AttackMoveTarget, AttackStats, AttackTarget, Building, ChasingTarget, Dead, Downed, HoldPosition,
     MoveTarget, OutOfReach, Owner, Path, Position, StatModifiers, Swims, UnderWater, UnitType,
 };
 use cc_core::coords::WorldPos;
@@ -13,6 +13,7 @@ use cc_core::terrain::FactionId;
 use cc_core::tuning::ATTACK_MOVE_SIGHT_RANGE;
 
 use crate::campaign::barriers::Bars;
+use crate::campaign::front::Place;
 use crate::campaign::instincts::Lookout;
 use crate::pathfinding;
 use crate::resources::MapResource;
@@ -38,6 +39,7 @@ pub fn carry_on_system(
             Without<Path>,
             Without<HoldPosition>,
             Without<OutOfReach>,
+            Without<Place>,
         ),
     >,
 ) {
@@ -74,7 +76,7 @@ pub fn target_acquisition_system(
             Option<&mut OutOfReach>,
             Option<&Path>,
         ),
-        (With<UnitType>, Without<Dead>, Without<UnderWater>),
+        (With<UnitType>, Without<Dead>, Without<UnderWater>, Without<AbilityErrand>),
     >,
     potential_targets: Query<
         (Entity, &Position, &Owner, Option<&StatModifiers>, Has<Bars>, Has<Lookout>),
@@ -106,12 +108,13 @@ pub fn target_acquisition_system(
         // Check if the current target is still alive and engageable.
         if let Some(target) = current_target {
             let target_entity = Entity::from_bits(target.target.0);
-            // Engageable = exists, not dead/despawned, and not invulnerable. An
+            // Engageable = an enemy who exists, not dead/despawned, and not invulnerable. An
             // invulnerable target (e.g. it popped Zoomies) cannot be damaged, so treat it
             // exactly like a dead one and give up the chase.
-            let engageable = potential_targets
-                .get(target_entity)
-                .is_ok_and(|(_, _, _, mods, ..)| !mods.is_some_and(|m| m.invulnerable));
+            // Nor does anybody go on hitting one who has come over to their side.
+            let engageable = potential_targets.get(target_entity).is_ok_and(|(_, _, whose, mods, ..)| {
+                whose.player_id != owner.player_id && !mods.is_some_and(|m| m.invulnerable)
+            });
             if !engageable {
                 // Target is dead, despawned, or now invulnerable — give up the chase
                 // entirely.

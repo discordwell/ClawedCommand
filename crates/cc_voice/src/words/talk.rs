@@ -1,5 +1,6 @@
 //! What people say that is no order: questions, and plain talk.
 
+use cc_core::abilities::AbilityId;
 use cc_core::components::UnitKind;
 
 use super::lexicon::split;
@@ -9,8 +10,14 @@ use super::read::{Spot, Target, Who};
 pub enum Question {
     /// "What can you do", "help".
     CanDo,
-    /// "What can we build".
+    /// "What can we make": houses and units.
     CanMake,
+    CanBuild,
+    CanTrain,
+    /// "What upgrades are there".
+    CanResearch,
+    /// "How much is a chonk".
+    Costs(About),
     /// "What should I do".
     WhatNow,
     HowMany(About),
@@ -26,6 +33,8 @@ pub enum Question {
     WhoAreYou,
     /// "What are you doing": the standing orders.
     WhatDoing,
+    /// A question he has no answer to.
+    Dunno,
 }
 
 /// Whom or what a question speaks of.
@@ -37,12 +46,18 @@ pub struct About {
     pub spot: Option<Spot>,
     /// Every kind that is named, for "a hisser or a chonk?".
     pub kinds: Vec<UnitKind>,
+    /// "What does hairball do?"
+    pub trick: Option<AbilityId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Topic {
     CanDo,
     CanMake,
+    CanBuild,
+    CanTrain,
+    CanResearch,
+    Costs,
     WhatNow,
     HowMany,
     WhereIs,
@@ -52,6 +67,7 @@ pub enum Topic {
     Stores,
     WhoAreYou,
     WhatDoing,
+    Dunno,
 }
 
 impl Topic {
@@ -59,6 +75,10 @@ impl Topic {
         match self {
             Topic::CanDo => Question::CanDo,
             Topic::CanMake => Question::CanMake,
+            Topic::CanBuild => Question::CanBuild,
+            Topic::CanTrain => Question::CanTrain,
+            Topic::CanResearch => Question::CanResearch,
+            Topic::Costs => Question::Costs(about),
             Topic::WhatNow => Question::WhatNow,
             Topic::HowMany => Question::HowMany(about),
             Topic::WhereIs => Question::WhereIs(about),
@@ -68,6 +88,7 @@ impl Topic {
             Topic::Stores => Question::Stores,
             Topic::WhoAreYou => Question::WhoAreYou,
             Topic::WhatDoing => Question::WhatDoing,
+            Topic::Dunno => Question::Dunno,
         }
     }
 }
@@ -76,13 +97,31 @@ impl Topic {
 const QUESTIONS: &[(Topic, &[&str])] = &[
     (Topic::HowToBeat, &[
         "how do i beat", "how do we beat", "how to beat", "how can i beat", "how can we beat", "how do i win against",
-        "how do we win against", "how do i kill", "how do i fight", "how do we fight", "how do i stop", "what beats", "what is good against", "whats good against", "who is good against", "good against",
+        "how do we win against", "how do i kill", "how do i fight", "how do we fight", "how do i stop", "what beats", "what counters", "what works against", "what is strong against", "whats strong against", "who is strong against", "strong against", "what should i build against", "what is good against", "whats good against", "who is good against", "good against",
         "what should i train against", "what should we train against", "what do i need against",
     ]),
-    (Topic::CanMake, &[
-        "what can i build", "what can we build", "what can i train", "what can we train", "what can you build",
-        "what can i make", "what units can", "what buildings", "which units can", "what can be built", "what is there to build",
+    (Topic::CanResearch, &[
+        "what upgrades", "which upgrades", "what can i research", "what can we research", "what can you research",
+        "what can be researched", "what is there to research", "what can i upgrade", "what can we upgrade", "what research",
+        "what can i invent", "what technologies", "what tech", "are there upgrades", "are there any upgrades",
+        "can i research", "can we research", "can i upgrade", "how do i research", "how do i upgrade", "how do we research",
+        "list upgrades", "show upgrades", "which upgrade", "what upgrade", "what should i research", "what should we research",
     ]),
+    (Topic::Costs, &[
+        "how much does", "how much do", "how much is", "how much are", "how much for", "what does it cost", "what costs",
+        "how expensive", "cost of", "price of", "whats the price", "what is the price", "whats the cost", "what is the cost",
+        "how many food", "how much food does", "how much food is", "how much food for", "how much gpu does",
+    ]),
+    (Topic::CanTrain, &[
+        "what can i train", "what can we train", "what can you train", "what units can", "which units can", "what units are there",
+        "what units do we have to train", "what fighters can", "which fighters can", "who can i train", "who can we train",
+        "how do i train", "how do i get more units", "how do i get units", "what should i train", "what should we train",
+    ]),
+    (Topic::CanBuild, &[
+        "what can i build", "what can we build", "what can you build", "what buildings", "which buildings", "what can be built",
+        "what is there to build", "what houses", "how do i build", "how do we build", "what should i build", "what should we build",
+    ]),
+    (Topic::CanMake, &["what can i make", "what can we make", "what can i buy", "what can we buy", "what can we afford", "what can i afford"]),
     (Topic::CanDo, &[
         "what can you do", "what can i do", "what can i say", "what can i type", "what can we do", "what do i say",
         "what do i type", "what do you understand", "what else can", "what are the commands", "list commands",
@@ -102,19 +141,27 @@ const QUESTIONS: &[(Topic, &[&str])] = &[
     ]),
     (Topic::Stores, &[
         "how much food", "how much gpu", "how much money", "how many resources", "how much do we have",
-        "how much supply", "how many gpus", "how much", "can we afford", "can i afford", "are we rich", "are we broke",
+        "how much supply", "how many gpus", "how many beds", "how much room", "do we have enough", "do i have enough", "are there beds", "how much", "can we afford", "can i afford", "are we rich", "are we broke",
     ]),
-    (Topic::HowMany, &["how many", "count", "number of", "do we have", "do we have any", "do i have", "are there any", "what do we have", "what units", "who do we have", "who do i have", "who have we got", "what have we got", "who is left", "whos left", "are any"]),
-    (Topic::WhereIs, &["where is", "where are", "wheres", "where", "do you see", "can you see", "locate", "anyone in sight", "see anyone", "see anything", "what do you see", "which way", "from where", "are they coming", "any enemies"]),
+    (Topic::HowMany, &["how big is", "how big are", "how strong is", "how strong are", "how large is", "how large are", "what does the enemy have", "what do they have", "what have they got", "how many", "count", "number of", "do we have", "do we have any", "do i have", "are there any", "what do we have", "what units", "who do we have", "who do i have", "who have we got", "what have we got", "who is left", "whos left", "are any"]),
+    (Topic::WhereIs, &["where is", "where are", "wheres", "where", "is anyone attacking", "is anybody attacking", "is someone attacking", "is somebody attacking", "are we under attack", "are they attacking", "is anyone coming", "is anybody coming", "do you see", "can you see", "locate", "anyone in sight", "see anyone", "see anything", "what do you see", "which way", "from where", "are they coming", "any enemies"]),
     (Topic::HowAre, &[
-        "how is", "how are", "hows", "is anyone hurt", "is anybody hurt", "who is hurt", "whos hurt", "is everyone ok",
+        "is our base safe", "is the base safe", "is my base safe", "are we safe", "who is winning", "whos winning", "how is", "how are", "hows", "is anyone hurt", "is anybody hurt", "who is hurt", "whos hurt", "is everyone ok",
         "is everyone okay", "is everybody ok", "are you ok", "are you okay", "are we winning", "are we losing", "status report",
         "status", "report", "sitrep", "whats the status", "is kelpie", "are the", "how am i doing", "who is wounded", "health check", "you ok", "you okay", "everyone ok", "everyone okay", "are they winning", "did we win",
     ]),
-    (Topic::WhatDoing, &["what are you waiting for", "what are we waiting for", "what is waiting", "whats waiting", "what are you doing", "what are they doing", "what are you up to", "what is everyone doing", "what are my orders", "current orders", "what orders do"]),
+    (Topic::WhatDoing, &["why is nothing", "why is nobody", "why are you not", "why arent you", "why arent they", "why are they not", "why dont they", "why isnt", "why cant i", "why cant we", "what is missing", "whats missing", "what do we need", "what do you need", "what is holding", "whats holding", "what is the holdup", "whats the holdup", "what are you waiting for", "what are they waiting for", "what do you wait for", "what are you training", "what are you building", "what are we building", "what are we training", "what is being built", "what are we waiting for", "what is waiting", "whats waiting", "what are you doing", "what are they doing", "what are you up to", "what is everyone doing", "what are my orders", "current orders", "what orders do"]),
     (Topic::WhoAreYou, &["who are you", "what are you", "whats your name", "what is your name", "are you an ai", "are you real", "are you alive", "are you human", "are you a robot", "are you le chat", "are you a bot", "are you chatgpt", "are you claude", "is this ai", "is anyone there", "is anybody there"]),
-    (Topic::WhatIs, &["what is", "whats", "what are", "who is", "whos", "what does", "tell me about", "what do", "explain", "describe", "difference between", "whats better", "which is better", "compare"]),
+    (Topic::WhatIs, &["what can a", "what can the", "how does", "how do you use", "how do i use", "what happens when", "what happens if", "what is", "whats", "what are", "who is", "whos", "what does", "tell me about", "what do", "explain", "describe", "difference between", "whats better", "which is better", "compare"]),
 ];
+
+/// What begins like this is no order, whatever else is in it: "is the army
+/// going to attack", "who builds the tower".
+pub fn asks(words: &[String]) -> bool {
+    let says = |i: usize, list: &[&str]| words.get(i).is_some_and(|w| list.contains(&w.as_str()));
+    says(0, &["who", "whos", "why", "is", "are", "does", "did", "which", "how", "was", "were", "has"])
+        || says(0, &["do", "have"]) && says(1, &["we", "you", "they", "i"])
+}
 
 /// The word that asks for help when it is the whole sentence.
 const HELP: &[&str] = &["help", "help please", "please help", "sos", "mayday"];
@@ -130,6 +177,11 @@ pub fn question(words: &[String]) -> Option<Topic> {
             words[..at].iter().all(|w| GREETING.contains(&w.as_str())) && words[at..].starts_with(phrase)
         })
     };
+    // "What does a chonk cost?"
+    let asks = |w: &String| ["what", "whats", "how"].contains(&w.as_str());
+    if words.iter().take(3).any(asks) && words.iter().any(|w| ["cost", "costs", "price"].contains(&w.as_str())) {
+        return Some(Topic::Costs);
+    }
     QUESTIONS.iter().find(|(_, rows)| rows.iter().any(|r| opens(&split(r)))).map(|(topic, _)| *topic)
 }
 
@@ -168,6 +220,7 @@ pub enum Talk {
     Sing,
     Peace,
     Why,
+    Hurry,
 }
 
 const TALK: &[(Talk, &[&str])] = &[
@@ -176,13 +229,13 @@ const TALK: &[(Talk, &[&str])] = &[
     (Talk::Thanks, &["thanks", "thank you", "thx", "ty", "cheers", "much appreciated", "thank you le chat", "merci"]),
     (Talk::Praise, &["good job", "well done", "nice", "nice one", "great", "great job", "awesome", "good work", "nice work", "great work", "excellent", "perfect", "good cats", "good cat", "good kitty", "good boy", "good girl", "amazing", "brilliant", "you did it", "bravo", "cool", "wow", "we did it", "youre the best", "you are the best", "good", "impressive", "fantastic", "lovely", "not bad", "youre great", "you are great", "yay", "woohoo", "hooray", "hurray"]),
     (Talk::Love, &["i love you", "love you", "i like you", "marry me", "be my friend", "i love cats", "i love this", "i love this game", "youre cute", "so cute", "aww", "cute"]),
-    (Talk::Insult, &["you suck", "stupid", "idiot", "idiots", "you idiots", "dumb", "youre dumb", "you are stupid", "youre stupid", "useless", "youre useless", "bad cat", "bad cats", "bad kitty", "this sucks", "you are useless", "i hate you", "terrible", "awful", "worst", "youre bad", "shut up", "be quiet", "silence", "cowards", "traitors", "youre fired", "you are fired", "noob", "moron", "morons", "boring", "this is boring"]),
+    (Talk::Insult, &["you suck", "stupid", "idiot", "idiots", "you idiots", "dumb", "youre dumb", "you are stupid", "youre stupid", "useless", "youre useless", "bad cat", "bad cats", "bad kitty", "this sucks", "you are useless", "i hate you", "terrible", "awful", "worst", "youre bad", "shut up", "be quiet", "quiet", "silence", "cowards", "traitors", "youre fired", "you are fired", "noob", "moron", "morons", "boring", "this is boring"]),
     (Talk::Sorry, &["sorry", "my bad", "i am sorry", "im sorry", "oops", "whoops", "my mistake", "forgive me", "apologies"]),
     (Talk::Swear, &["fuck", "shit", "damn", "damn it", "crap", "hell", "wtf", "what the hell", "what the fuck", "fuck you", "fuck off", "bloody hell", "omg", "oh no", "oh my god", "argh", "aaah", "aaaah", "ahh", "no no no", "noo", "nooo"]),
     (Talk::Laugh, &["lol", "haha", "hahaha", "hehe", "rofl", "lmao", "ha", "funny", "thats funny", "ha ha"]),
     (Talk::Yes, &["yes", "yeah", "yep", "yup", "ok", "okay", "sure", "of course", "right", "alright", "do it", "affirmative", "roger", "aye", "aye aye", "yes please", "k", "got it", "go on", "sounds good", "absolutely"]),
     (Talk::No, &["no", "nope", "nah", "no way", "no thanks", "negative", "not now"]),
-    (Talk::Meow, &["meow", "meow meow", "mew", "miau", "miaow", "purr", "hiss", "nya", "mrow", "mrrp", "meow meow meow", "woof", "bark", "squeak", "quack", "moo", "roar", "ribbit", "caw"]),
+    (Talk::Meow, &["meow", "meow meow", "mew", "miau", "miaow", "purr", "hiss", "nya", "mrow", "mrrp", "meow meow meow", "woof", "bark", "squeak", "quack", "moo", "roar", "ribbit", "caw", "nom", "nom nom", "nom nom nom"]),
     (Talk::Dance, &["dance", "do a dance", "everybody dance", "party", "lets party", "party time", "dance party", "do a barrel roll", "barrel roll", "do a flip", "backflip", "do a trick", "roll over", "sit up", "play dead", "breakdance", "conga", "twerk"]),
     (Talk::Joke, &["tell me a joke", "tell a joke", "joke", "make me laugh", "say something funny", "another joke", "tell me something", "tell me a story", "entertain me", "im bored"]),
     (Talk::Sing, &["sing", "sing a song", "sing for me", "play music", "music"]),
@@ -200,6 +253,7 @@ const TALK: &[(Talk, &[&str])] = &[
     (Talk::Test, &["test", "testing", "test test", "testing testing", "1 2 3", "asdf", "asd", "abc", "foo", "bar", "aaa", "blah", "blah blah", "blah blah blah", "qwerty", "is this thing on", "does this work", "is this working", "hmm", "x"]),
     (Talk::Weather, &["how is the weather", "hows the weather", "whats the weather", "what is the weather like", "what time is it", "what day is it", "nice weather", "is it raining"]),
     (Talk::Peace, &["make peace", "peace", "negotiate", "talk to them", "make friends", "be nice", "make love not war", "cant we all get along", "lets be friends", "say sorry", "apologize", "apologise", "bribe them", "ask them nicely"]),
+    (Talk::Hurry, &["hurry", "hurry up", "faster", "quick", "quickly", "go faster", "move faster", "speed up", "run faster", "wake up", "come on", "chop chop"]),
     (Talk::Why, &["why", "why not", "how", "what", "huh", "who", "when", "really", "are you sure", "what do you mean", "explain yourself", "say again", "repeat", "what did you say", "pardon", "excuse me"]),
 ];
 

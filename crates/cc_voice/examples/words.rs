@@ -28,7 +28,7 @@ use cc_voice::words::answer::{self, Wit};
 use cc_voice::words::duties::{Duties, describe};
 use cc_voice::words::field::{Field, center, dist};
 use cc_voice::words::read::Said;
-use cc_voice::words::world::{Eyes, Sight};
+use cc_voice::words::world::{Eyes, Sight, TrickLines};
 use cc_voice::words::{read, read_heard};
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
@@ -205,21 +205,20 @@ fn field_of(name: &str) -> Field {
     if let Some(kin) = name.strip_prefix("skirmish") {
         return skirmish(kin.trim());
     }
+    // Everybody who has a trick that is aimed came along.
+    let (name, tricks) = name.strip_suffix(" with tricks").map_or((name, false), |n| (n, true));
     let (name, quiet) = name.strip_suffix(" at the start").map_or((name, false), |n| (n, true));
+    // "..., Kelpie and Patches down": they lie there.
+    let (name, down) = match name.strip_suffix(" down").and_then(|n| n.rsplit_once(", ")) {
+        Some((name, who)) => (name, who.to_lowercase()),
+        None => (name, String::new()),
+    };
     // "prologue, step 5": the fifth thing its guide asks for is next.
     let (name, step) = name.split_once(", step ").map_or((name, 1), |(n, s)| (n, s.parse().expect("a number")));
     let path = format!("{ROOT}/assets/campaign/{name}.ron");
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
     let mission: MissionDefinition = ron::from_str(&text).unwrap_or_else(|e| panic!("{path}: {e}"));
-    let MissionMap::Inline { width, height, tiles, elevation } = &mission.map else {
-        panic!("{name} has no drawn map")
-    };
-    let mut map = GameMap::new(*width, *height);
-    for (i, (terrain, up)) in tiles.iter().zip(elevation).enumerate() {
-        let at = GridPos::new(i as i32 % *width as i32, i as i32 / *width as i32);
-        let tile = map.get_mut(at).expect("on the map");
-        (tile.terrain, tile.elevation) = (*terrain, *up);
-    }
+    let map = ground(&mission.map);
     let mut world = world_on(map);
     for hero in &mission.player_setup.heroes {
         let kind = cc_core::hero::hero_data(hero.hero_id).base_kind;
@@ -228,6 +227,9 @@ fn field_of(name: &str) -> Field {
             hero_id: hero.hero_id,
             mission_critical: hero.mission_critical,
         });
+        if down.contains(&cc_core::hero::hero_name(hero.hero_id).to_lowercase()) {
+            world.entity_mut(unit).insert(cc_core::components::Downed { help_needed: 20 });
+        }
     }
     let dress = |world: &mut World, unit: Entity, look: Option<Look>| {
         if let Some(look) = look {
@@ -282,6 +284,12 @@ fn field_of(name: &str) -> Field {
             world.entity_mut(entity).insert(WaveMember { wave_id: wave.wave_id.clone() });
         }
     }
+    if tricks {
+        use UnitKind::*;
+        for (i, kind) in [FlyingFox, FlyingFox, Mouser, FerretSapper, MechCommander, Shrieker].into_iter().enumerate() {
+            spawn(&mut world, kind, GridPos::new(us.x + i as i32 - 3, us.y + 1), 0);
+        }
+    }
     // One of ours has been hurt.
     if !quiet {
         let mut mine = world.query::<(&mut Health, &Owner, &UnitType)>();
@@ -297,42 +305,55 @@ fn field_of(name: &str) -> Field {
     look(&mut world, us)
 }
 
-fn skirmish(kin: &str) -> Field {
-    use cc_core::map_gen::{MapGenParams, MapSize, generate_map};
-    let faction = match kin {
-        "of mice" => cc_core::components::Faction::TheClawed,
-        "of crows" => cc_core::components::Faction::TheMurder,
-        _ => cc_core::components::Faction::CatGpt,
+/// `skirmish of crows against raccoons on the ford, one worker selected`; every part may be left out. Without a
+/// map's name it is a made one.
+fn skirmish(about: &str) -> Field {
+    use cc_core::components::Faction;
+    use cc_core::map_format::ResourceKind;
+    let about = format!(" {about} ");
+    let army = |word: &str| {
+        let armies = [
+            ("cats", Faction::CatGpt),
+            ("mice", Faction::TheClawed),
+            ("crows", Faction::TheMurder),
+            ("badgers", Faction::SeekersOfTheDeep),
+            ("raccoons", Faction::Llama),
+            ("frogs", Faction::Croak),
+        ];
+        armies.into_iter().find(|(name, _)| about.contains(&format!(" {word} {name}"))).map(|a| a.1)
     };
-    let def = generate_map(&MapGenParams { map_size: MapSize::Large, num_players: 2, seed: 42, ..default() });
-    let mut world = world_on(def.to_game_map());
-    for spot in &def.resources {
-        let what = match spot.kind {
-            cc_core::map_format::ResourceKind::GpuDeposit => ResourceType::GpuCores,
-            cc_core::map_format::ResourceKind::MonkeyMine => ResourceType::Nft,
+    let faction = army("of").unwrap_or(Faction::CatGpt);
+    let enemy = army("against").unwrap_or(Faction::TheClawed);
+    let drawn = ["ford", "woods", "terraces"].into_iter().find(|map| about.contains(&format!("on the {map}")));
+    let (map, homes, deposits) = drawn.map_or_else(made_ground, drawn_ground);
+    let mut world = world_on(map);
+    for (kind, at) in deposits {
+        let what = match kind {
+            ResourceKind::GpuDeposit => ResourceType::GpuCores,
+            ResourceKind::MonkeyMine => ResourceType::Nft,
             _ => ResourceType::Food,
         };
-        let at = GridPos::new(spot.pos.0, spot.pos.1);
-        world.spawn((Position { world: WorldPos::from_grid(at) }, ResourceDeposit { resource_type: what, remaining: 500 }));
+        let deposit = world.spawn((Position { world: WorldPos::from_grid(at) }, ResourceDeposit { resource_type: what, remaining: 500 })).id();
+        if kind == ResourceKind::BerryBush {
+            world.entity_mut(deposit).insert(cc_core::components::Berries);
+        }
     }
-    let mut home = GridPos::new(0, 0);
-    for start in &def.spawn_points {
-        let player = start.player;
-        let at = GridPos::new(start.pos.0, start.pos.1);
-        let kin = if player == 0 { faction } else { cc_core::components::Faction::TheClawed };
+    let home = homes[0];
+    for (player, at) in (0..).zip(homes) {
+        let kin = if player == 0 { faction } else { enemy };
         let map = cc_sim::ai::fsm::faction_map(kin);
         let roster = cc_voice::scene::faction_roster(kin);
         for (kind, dx) in [(map.hq, 0), (map.barracks, 4), (map.research, -4)] {
             house(&mut world, kind, GridPos::new(at.x + dx, at.y), player);
         }
         for i in 0..4 {
-            spawn(&mut world, map.worker, GridPos::new(at.x + i, at.y + 2), player);
+            let worker = spawn(&mut world, map.worker, GridPos::new(at.x + i, at.y + 2), player);
+            if player == 0 && i == 0 && about.contains("one worker selected") {
+                world.entity_mut(worker).insert(cc_core::components::Selected);
+            }
         }
         for i in 0..6 {
             spawn(&mut world, roster[1 + i as usize % 3], GridPos::new(at.x + i, at.y + 4), player);
-        }
-        if player == 0 {
-            home = at;
         }
     }
     let mut purses = PlayerResources::default();
@@ -340,6 +361,42 @@ fn skirmish(kin: &str) -> Field {
     (purses.players[0].supply, purses.players[0].supply_cap) = (12, 20);
     world.insert_resource(purses);
     look(&mut world, home)
+}
+
+type Ground = (GameMap, Vec<GridPos>, Vec<(cc_core::map_format::ResourceKind, GridPos)>);
+
+fn made_ground() -> Ground {
+    use cc_core::map_gen::{MapGenParams, MapSize, generate_map};
+    let def = generate_map(&MapGenParams { map_size: MapSize::Large, num_players: 2, seed: 42, ..default() });
+    let tile = |(x, y): (i32, i32)| GridPos::new(x, y);
+    let homes = def.spawn_points.iter().map(|s| tile(s.pos)).collect();
+    let deposits = def.resources.iter().map(|r| (r.kind, tile(r.pos))).collect();
+    (def.to_game_map(), homes, deposits)
+}
+
+/// One of the maps one plays a skirmish on.
+fn drawn_ground(name: &str) -> Ground {
+    #[derive(serde::Deserialize)]
+    struct Drawn {
+        map: MissionMap,
+        homes: Vec<GridPos>,
+        deposits: Vec<(cc_core::map_format::ResourceKind, GridPos)>,
+    }
+    let path = format!("{ROOT}/assets/skirmish/{name}.ron");
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let drawn: Drawn = ron::from_str(&text).unwrap_or_else(|e| panic!("{path}: {e}"));
+    (ground(&drawn.map), drawn.homes, drawn.deposits)
+}
+
+fn ground(map: &MissionMap) -> GameMap {
+    let MissionMap::Inline { width, height, tiles, elevation } = map else { panic!("the map is not drawn") };
+    let mut out = GameMap::new(*width, *height);
+    for (i, (terrain, up)) in tiles.iter().zip(elevation).enumerate() {
+        let at = GridPos::new(i as i32 % *width as i32, i as i32 / *width as i32);
+        let tile = out.get_mut(at).expect("on the map");
+        (tile.terrain, tile.elevation) = (*terrain, *up);
+    }
+    out
 }
 
 fn world_on(map: GameMap) -> World {
@@ -387,5 +444,7 @@ fn look(world: &mut World, start: GridPos) -> Field {
         units.iter(world).filter(|(_, o)| o.player_id == 0).map(|(p, _)| p.world.to_grid()).collect();
     let visible = (0..w * h).map(|i| mine.iter().any(|m| dist(*m, GridPos::new(i % w, i / w)) <= 8.0)).collect();
     world.insert_resource(Sight { width: w as u32, visible, view: Some(start), pointing: false });
+    // The client has them.
+    world.insert_resource(TrickLines(|_| Some("(the line on its button)")));
     world.run_system_once(move |eyes: Eyes| eyes.field(true, Some(start))).expect("the field can be read")
 }

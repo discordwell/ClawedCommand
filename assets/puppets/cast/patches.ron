@@ -1,0 +1,17 @@
+(
+    picture: "heroes/patches",
+    gait: Stride,
+    blow: Swipe,
+    spine: ((63.1, 99.5), (64.7, 70.7)),
+    joints: [
+        (part: Tail, behind: true, how: Drawn, along: [(52.2, 98), (35, 98.7), (25.7, 86.3), (27.2, 69.1)]),
+        (part: LegFar, behind: true, how: Drawn, along: [(70.1, 95.6), (73.3, 112)]),
+        (part: LegNear, behind: true, how: Drawn, along: [(56.1, 96.4), (59.2, 112.8)]),
+        (part: ArmFar, how: Drawn, along: [(75.6, 74.6), (89.6, 84.7)]),
+        (part: Head, how: Drawn, along: [(64.7, 70.7), (64.7, 44.1)]),
+        (part: ArmNear, how: Drawn, along: [(50.6, 74.6), (47.5, 94.1)]),
+        (part: Burst, how: Drawn, along: [(85, 75.3), (103.7, 78.5)]),
+        (part: EarNear, on: Head, along: [(48, 40), (38, 29)], soft: 6, outline: [(28, 24), (46, 24), (58, 36), (50, 46), (38, 46)]),
+        (part: EarFar, on: Head, along: [(82, 36), (92, 22)], soft: 6, outline: [(74, 26), (82, 18), (98, 16), (98, 44), (84, 42)]),
+    ],
+)

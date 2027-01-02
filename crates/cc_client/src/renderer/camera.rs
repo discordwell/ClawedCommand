@@ -16,6 +16,56 @@ const EDGE_SCROLL_MARGIN: f32 = 20.0;
 const EDGE_SCROLL_SPEED: f32 = 800.0;
 const MIN_ZOOM: f32 = 0.5;
 const MAX_ZOOM: f32 = 3.5;
+/// A cat farther away than this is smaller than what a finger can pick.
+const MAX_ZOOM_FINGERS: f32 = 2.0;
+
+/// Whose the view is. It comes along with who is picked until the player moves
+/// it by hand; then it stays where he put it.
+#[derive(Resource, Default, Debug, Clone, Copy, PartialEq)]
+pub enum View {
+    #[default]
+    ComesAlong,
+    /// Moved by hand so many seconds ago. `away`: from who is picked, and they
+    /// have not come into it since.
+    Held { secs: f32, away: bool },
+}
+
+impl View {
+    /// So long it stays where the player put it, though who is picked walks out
+    /// of it. Away from them it stays for good.
+    const KEPT_SECS: f32 = 8.0;
+
+    /// The player moves it, or looks at a place he has chosen.
+    pub fn hold(&mut self) {
+        *self = View::Held { secs: 0.0, away: false };
+    }
+
+    /// He touches the map he holds: he still looks at it.
+    pub fn touch(&mut self) {
+        if let View::Held { secs, .. } = self {
+            *secs = 0.0;
+        }
+    }
+
+    /// Since the last picture.
+    pub fn just_moved(&self) -> bool {
+        matches!(self, View::Held { secs: 0.0, .. })
+    }
+
+    /// Another picture. Whether it may come along with who is picked now.
+    pub fn free(&mut self, secs: f32, picked_in_view: bool) -> bool {
+        let View::Held { secs: held, away } = self else { return true };
+        if *held == 0.0 || picked_in_view {
+            *away = !picked_in_view;
+        }
+        *held += secs;
+        if *held < Self::KEPT_SECS || *away {
+            return false;
+        }
+        *self = View::ComesAlong;
+        true
+    }
+}
 
 pub fn camera_system(
     time: Res<Time>,
@@ -28,6 +78,8 @@ pub fn camera_system(
     map: Option<Res<MapResource>>,
     board: Option<Res<cc_sim::strait_sim::StraitState>>,
     fit: Option<Res<crate::ui::kit::Fit>>,
+    buttons: Query<&Interaction>,
+    mut whose: ResMut<View>,
 ) {
     // Block camera pan/zoom during prompt overlay
     if *input_mode == InputMode::Prompt {
@@ -56,10 +108,13 @@ pub fn camera_system(
         pan = pan.normalize() * PAN_SPEED * dt;
     }
 
-    // Edge scrolling. A finger leaves the pointer where it last touched, and on
-    // a phone the buttons are at the edge.
-    let by_mouse = !fit.is_some_and(|f| f.fingers);
-    if let Some(cursor) = window.cursor_position().filter(|_| by_mouse) {
+    // Edge scrolling. On a phone the buttons are at the edge, and who rests on a
+    // button reads it.
+    let fingers = fit.as_ref().is_some_and(|f| f.fingers);
+    // The board of the Strait has no cats on it, and is wide.
+    let farthest = if fingers && board.is_none() { MAX_ZOOM_FINGERS } else { MAX_ZOOM };
+    let scrolls = !fingers && buttons.iter().all(|i| *i == Interaction::None);
+    if let Some(cursor) = window.cursor_position().filter(|_| scrolls) {
         let w = window.width();
         let h = window.height();
         let mut edge_pan = Vec2::ZERO;
@@ -82,6 +137,7 @@ pub fn camera_system(
         }
     }
 
+    let before = (transform.translation, ortho.scale);
     // Scale pan speed by zoom level so it feels consistent
     transform.translation.x += pan.x * ortho.scale;
     transform.translation.y += pan.y * ortho.scale;
@@ -89,18 +145,18 @@ pub fn camera_system(
     // Keyboard zoom: =/+ zooms in, -/_ zooms out (center-screen)
     if keyboard.pressed(KeyCode::Equal) {
         ortho.scale -= KEY_ZOOM_SPEED * dt;
-        ortho.scale = ortho.scale.clamp(MIN_ZOOM, MAX_ZOOM);
+        ortho.scale = ortho.scale.clamp(MIN_ZOOM, farthest);
     }
     if keyboard.pressed(KeyCode::Minus) {
         ortho.scale += KEY_ZOOM_SPEED * dt;
-        ortho.scale = ortho.scale.clamp(MIN_ZOOM, MAX_ZOOM);
+        ortho.scale = ortho.scale.clamp(MIN_ZOOM, farthest);
     }
 
     let mut scale = ortho.scale;
     // The world point under `at` stays where it is.
     let mut zoom = |eye: &mut Vec3, to: f32, at: Option<Vec2>| {
         let before = ortho.scale;
-        ortho.scale = to.clamp(MIN_ZOOM, MAX_ZOOM);
+        ortho.scale = to.clamp(MIN_ZOOM, farthest);
         if let Some(at) = at {
             let from_middle = Vec2::new(at.x - window.width() / 2.0, window.height() / 2.0 - at.y);
             *eye += (from_middle * (before - ortho.scale)).extend(0.0);
@@ -123,22 +179,39 @@ pub fn camera_system(
         scale = zoom(&mut transform.translation, scale / grip.spread, Some(grip.at));
     }
 
+    if before != (transform.translation, ortho.scale) {
+        whose.hold();
+    }
+
     let eye = transform.translation.truncate();
     let held = match (board, map) {
         // The Strait is played on a board of its own, far from the map.
         (Some(_), _) => crate::dream_strait::keep_on_board(eye),
-        (None, Some(map)) => keep_on_map(eye, map.map.width, map.map.height),
+        // What the panels leave free looks at the map, so the lowest house can
+        // be drawn up from under them.
+        (None, Some(map)) => {
+            let off = fit.map_or(Vec2::ZERO, |fit| fit.free(&window).middle * scale);
+            keep_on_map(eye + off, map.map.width, map.map.height) - off
+        }
         (None, None) => eye,
     };
     transform.translation.x = held.x;
     transform.translation.y = held.y;
 }
 
-/// The nearest point to `eye` that lies over the map.
+/// The view's middle stays so many tiles from the edge, or most of it is black.
+const INSIDE: f32 = 3.0;
+
+/// The nearest point to `eye` that lies well over the map.
 fn keep_on_map(eye: Vec2, width: u32, height: u32) -> Vec2 {
+    let inside = |at: f32, tiles: u32| {
+        let last = tiles as f32 - 1.0;
+        let edge = INSIDE.min(last / 2.0);
+        at.clamp(edge, last - edge)
+    };
     let (across, down) = (eye.x / TILE_HALF_WIDTH, -eye.y / TILE_HALF_HEIGHT);
-    let x = ((down + across) / 2.0).clamp(0.0, width as f32 - 1.0);
-    let y = ((down - across) / 2.0).clamp(0.0, height as f32 - 1.0);
+    let x = inside((down + across) / 2.0, width);
+    let y = inside((down - across) / 2.0, height);
     Vec2::new((x - y) * TILE_HALF_WIDTH, -(x + y) * TILE_HALF_HEIGHT)
 }
 
@@ -182,6 +255,7 @@ mod tests {
             app.init_resource::<Time>()
                 .init_resource::<ButtonInput<KeyCode>>()
                 .init_resource::<InputMode>()
+                .init_resource::<View>()
                 .add_message::<MouseWheel>()
                 .add_systems(Update, camera_system);
             app.world_mut().spawn(Window::default());

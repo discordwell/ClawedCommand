@@ -852,7 +852,7 @@ mod tests {
         world.resource_mut::<ExploreState>().choice = Some(crate::explore::ChoicePrompt {
             prompt: "Which boat?".into(),
             options: vec!["The rope side.".into(), "The folding table.".into()],
-            selected: 0,
+            selected: None,
         });
         assert_eq!(say(&mut world, &mut schedule, "Two."), Ok("Picked: The folding table.".into()));
         assert_eq!(world.resource::<ExploreState>().choice_pick, Some(1));

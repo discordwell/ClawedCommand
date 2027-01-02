@@ -13,6 +13,7 @@ use bevy::transform::TransformSystems;
 
 use crate::input::pick::Hovered;
 use crate::renderer::crowd::Elbow;
+use crate::renderer::figures::Figure;
 use crate::renderer::hits::UnitHit;
 use crate::renderer::mips::{LEVELS, add_mips};
 use crate::renderer::selection::{Side, side_color, side_of};
@@ -220,6 +221,7 @@ fn lay_glows(
         ),
         (Or<(With<UnitMesh>, With<BuildingMesh>)>, Without<Glow>),
     >,
+    mut puppets: Query<(&mut Figure, Option<(&Owner, &Elbow)>, Has<Dead>)>,
     mut glows: Query<(
         Entity,
         &mut Glow,
@@ -233,6 +235,19 @@ fn lay_glows(
         glows.iter_mut()
     {
         let side = hovered.0.filter(|t| t.entity == glow.on).map(|t| t.side);
+        if let Ok((mut puppet, stand, dead)) = puppets.get_mut(glow.on) {
+            // A puppet draws its own shape, bent as it is.
+            let crowd = stand.filter(|_| !dead).map(|(owner, elbow)| (side_of(owner), elbow.tight));
+            let look = glow.kind.look(glow.age, side, crowd);
+            glow.age += time.delta_secs();
+            let Some((color, depth)) = look else {
+                commands.entity(entity).despawn();
+                continue;
+            };
+            let outline = if depth < 0.0 { GROW as f32 } else { 0.0 };
+            puppet.glows.push((color.to_linear(), depth, outline));
+            continue;
+        }
         let figure = figures.get(glow.on).ok();
         let crowd = figure.and_then(|(_, stand, dead)| {
             let (owner, elbow) = stand.filter(|_| !dead)?;

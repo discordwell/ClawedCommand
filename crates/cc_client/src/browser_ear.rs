@@ -99,10 +99,10 @@ fn hold_to_talk(
             // Once, before the first sound leaves this machine.
             if !js_told().unwrap_or(false) {
                 let _ = js_tell();
-                notice.0 = format!("Your voice goes to {maker} to be written down. Fine? Then hold again and talk.");
+                *notice = TalkNotice::Asks(format!("Your voice goes to {maker} to be written down. Fine? Then hold again and talk."));
                 return;
             }
-            notice.0.clear();
+            *notice = TalkNotice::None;
             if js_start().is_ok() {
                 status.activity = Activity::Listening;
                 status.partial = None;
@@ -132,11 +132,11 @@ fn take_news(
                 if !text.is_empty() {
                     said.write(VoiceCommandEvent::heard(text));
                 } else if why == "not-allowed" {
-                    notice.0 = "The browser won't let me use the microphone. Typing works.".into();
+                    *notice = TalkNotice::Failed("No microphone. Typing works.");
                 } else if why == "network" {
-                    notice.0 = "No connection to the people who write speech down. Typing works.".into();
+                    *notice = TalkNotice::Failed("No connection. Typing works.");
                 } else {
-                    notice.0 = "I heard nothing. Hold, talk, let go.".into();
+                    *notice = TalkNotice::Failed("I heard nothing. Hold, talk, let go.");
                 }
             }
         }

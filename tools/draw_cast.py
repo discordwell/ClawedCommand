@@ -3,11 +3,12 @@
 
     python3 tools/draw_cast.py [name ...]
 
-Every figure is a set of jointed parts (tools/cast/rig.py) that a pose moves, so
-its idle picture, walk sheet and attack sheet match. The heroes wear the head of
+Every figure is a set of jointed parts (tools/cast/rig.py): its picture, and its
+pieces for the puppet the game moves (assets/puppets/cast/, `crates/cc_puppet`). The heroes wear the head of
 their own portrait. All look down and to the right, as the older sprites do; the
-game mirrors them. Writes assets/sprites/heroes/, assets/sprites/looks/ and the
-shots in assets/sprites/projectiles/.
+game mirrors them. Writes assets/sprites/heroes/, assets/sprites/looks/, every
+figure in its pieces to assets/puppets/cast/ and the shots in
+assets/sprites/projectiles/.
 Needs rsvg-convert, pngquant, Pillow and numpy.
 """
 
@@ -30,9 +31,9 @@ from cast.rig import (  # noqa: E402
     grain,
     line,
     picture,
+    pieces,
     render,
     save,
-    sheet,
     tufts,
 )
 
@@ -63,43 +64,6 @@ def portrait_head(slug, outline, white=False):
     # Six times the size it is drawn at is plenty.
     img.thumbnail((400, 400), Image.LANCZOS)
     return img
-
-
-# --------------------------------------------------------------------- poses
-
-# Leg swing, lift, and the bob of the body for four steps of a walk.
-WALK = [(24, 0, 0), (4, 4, -2.4), (-24, 0, 0), (-4, 4, -2.4)]
-
-
-def biped_walk():
-    out = []
-    for i, (swing, lift, bob) in enumerate(WALK):
-        near_up = lift if i == 1 else 0
-        far_up = lift if i == 3 else 0
-        out.append(
-            Pose(
-                {
-                    "body": (swing * 0.08, 0, bob),
-                    "near_leg": (-swing, 0, bob - near_up),
-                    "far_leg": (swing, 0, bob - far_up),
-                    "near_arm": (swing * 0.9, 0, 0),
-                    "far_arm": (-swing * 0.7, 0, 0),
-                    "head": (-swing * 0.08, 0, 0.6 if bob else 0),
-                    "tail": (swing * 0.5, 0, 0),
-                }
-            )
-        )
-    return out
-
-
-def thrust(strike_glow=("spark",)):
-    """Draw back, lunge, hold, come back."""
-    return [
-        Pose({"body": (-9, -5, 1), "far_arm": (-34, -6, 2), "near_arm": (22, 0, 0), "head": (5, 0, 0), "tail": (10, 0, 0), "near_leg": (6, -2, 0), "far_leg": (-8, 0, 0)}),
-        Pose({"body": (12, 1, 1), "far_arm": (-22, 3, -1), "near_arm": (34, 0, 0), "head": (-9, 1, 0), "tail": (-16, 0, 0), "near_leg": (24, -5, 0), "far_leg": (-22, 0, 0)}, set(strike_glow), at_x=-9),
-        Pose({"body": (10, 0, 1.5), "far_arm": (-17, 2, 0), "near_arm": (30, 0, 0), "head": (-7, 1, 0), "tail": (-10, 0, 0), "near_leg": (22, -5, 0), "far_leg": (-20, -1, 0)}, {f"{g}2" for g in strike_glow}, at_x=-9),
-        Pose({"body": (3, 2, 0.5), "far_arm": (4, 1, 0), "near_arm": (8, 0, 0), "head": (-2, 0, 0), "tail": (-3, 0, 0), "near_leg": (6, 0, 0), "far_leg": (-6, 1, 0)}),
-    ]
 
 
 # -------------------------------------------------------------------- Kelpie
@@ -173,7 +137,7 @@ def kelpie():
     rod = fill("M89,83L117,65L120,69.5L92,88Z", "#2b313a", 1.8) + line("M93,83L117,67.6", 1.2, "#5a6673") + fill("M89,83L99,76.6L102,81.4L92,88Z", "#a86f3e", 1.5)
     rod += line("M104,75l2.4,4M108.4,72.2l2.4,4M112.8,69.4l2.4,4", 2.2, "#f2c23c")
     rod += line("M118,66l6.5,-6.6M119.4,68.6l8,-3", 4.6) + line("M118,66l6.5,-6.6M119.4,68.6l8,-3", 2, "#d7e1e8") + ellipse(124.8, 59.4, 2.3, 2.3, "#6ff2ff") + ellipse(127, 65.6, 2.3, 2.3, "#6ff2ff")
-    far = rod + arm([(78, 59), (86, 60), (93, 69, 1), (99, 76), (96, 83), (88, 82, 1.2), (80, 72)], 12, (95.5, 80.5))
+    far = arm([(78, 59), (86, 60), (93, 69, 1), (99, 76), (96, 83), (88, 82, 1.2), (80, 72)], 12, (95.5, 80.5))
 
     head = picture(portrait_head("kelpie", KELPIE_CUT), 27, -5, 77, mirror=True)
     return [
@@ -181,11 +145,12 @@ def kelpie():
         Part("far_leg", (75, 92), leg(75, 91, 21)),
         Part("near_leg", (55, 93), leg(55, 93, 22)),
         Part("body", (65, 97), body),
+        Part("weapon", (95, 81), rod, "far_arm"),
         Part("far_arm", (82, 63), far, "body"),
         Part("head", (66, 57), head, "body"),
         Part("near_arm", (47, 63), near, "body"),
-        Part("spark", (122, 62), spark(121, 62, 13, seed=1), "far_arm", glow=True),
-        Part("spark2", (122, 62), spark(121, 62, 9, seed=9), "far_arm", glow=True),
+        Part("spark", (122, 62), spark(121, 62, 13, seed=1), "weapon", glow=True),
+        Part("spark2", (122, 62), spark(121, 62, 9, seed=9), "weapon", glow=True),
     ]
 
 
@@ -305,7 +270,7 @@ def monkey(coat=APE, weapon=pipe_wrench, seed=40, thick=1.0, scar=False, bored=F
 
     # The near arm hangs to the ground, the far one swings the weapon.
     near = arm((46, 63), (38, 84), (43, 105), 7.6, 6)
-    far = weapon() + arm((80, 62), (93, 74), (100, 79), 6.6, 7)
+    far = arm((80, 62), (93, 74), (100, 79), 6.6, 7)
     swing = swoosh("M86,12Q124,24 124,70", "#ffe9bd")
     hit = burst(124, 86, 11)
     if weapon is antenna_spear:
@@ -318,53 +283,12 @@ def monkey(coat=APE, weapon=pipe_wrench, seed=40, thick=1.0, scar=False, bored=F
         Part("far_leg", (70, 88), foot(72, 104, 8)),
         Part("near_leg", (50, 90), foot(52, 106, 9)),
         Part("body", (58, 94), body),
+        Part("weapon", (100, 79), weapon(), "far_arm"),
         Part("far_arm", (80, 62), far, "body"),
         Part("head", (72, 56), f'<g transform="translate(-3,-1)">{ape_head(coat, seed + 10, scar, bored)}</g>', "body"),
         Part("near_arm", (46, 63), near, "body"),
         Part("swing", (100, 79), swing, "body", glow=True),
         Part("hit", (100, 79), hit, "body", glow=True),
-    ]
-
-
-def lope():
-    """Knuckle walk: near fist and far foot together, a rocking back."""
-    out = []
-    for i, (swing, lift, bob) in enumerate(WALK):
-        out.append(
-            Pose(
-                {
-                    "body": (swing * 0.16, 0, bob * 1.2),
-                    "near_leg": (-swing * 0.9, 0, bob - (lift if i == 1 else 0)),
-                    "far_leg": (swing * 0.9, 0, bob - (lift if i == 3 else 0)),
-                    "near_arm": (swing * 0.95 + 4, 0, 0),
-                    "far_arm": (-swing * 0.35, 0, 0),
-                    "head": (-swing * 0.14, 0, 1 if bob else 0),
-                    "tail": (swing * 0.6, 0, 0),
-                }
-            )
-        )
-    return out
-
-
-def smash():
-    """Weapon up, down in front, hold, lift again."""
-    down = {"body": (12, -2, 1), "near_arm": (26, 0, 0), "head": (-8, 0, 1), "tail": (-18, 0, 0), "near_leg": (16, -6, 0), "far_leg": (-18, -2, 0)}
-    return [
-        Pose({"body": (-10, -6, 0), "far_arm": (-38, 2, -10), "near_arm": (-14, 0, 0), "head": (6, -3, 1), "tail": (14, 0, 0), "near_leg": (4, -4, 0), "far_leg": (-6, -4, 0)}, at_x=-6),
-        Pose({**down, "far_arm": (40, -3, 0)}, {"swing"}, at_x=-14),
-        Pose({**down, "far_arm": (52, -4, 1)}, {"hit"}, at_x=-14),
-        Pose({"body": (3, -2, 0.5), "far_arm": (14, 0, 0), "near_arm": (8, 0, 0), "head": (-2, 0, 0), "tail": (-4, 0, 0), "near_leg": (6, -2, 0), "far_leg": (-6, -2, 0)}, at_x=-8),
-    ]
-
-
-def jab():
-    """The spear laid level, drawn back, driven home."""
-    low = {"body": (11, -2, 1), "near_arm": (30, 0, 0), "head": (-8, 0, 1), "tail": (-16, 0, 0), "near_leg": (18, -6, 0), "far_leg": (-20, -2, 0)}
-    return [
-        Pose({"body": (-8, -4, 0), "far_arm": (66, -26, 2), "near_arm": (-12, 0, 0), "head": (6, 0, 0), "tail": (12, 0, 0), "near_leg": (6, -4, 0), "far_leg": (-6, -2, 0)}, at_x=-6),
-        Pose({**low, "far_arm": (56, -8, -3)}, {"swing"}, at_x=-22),
-        Pose({**low, "far_arm": (57, -10, -3)}, {"hit"}, at_x=-22),
-        Pose({"body": (3, -2, 0.5), "far_arm": (24, -4, 0), "near_arm": (8, 0, 0), "head": (-2, 0, 0), "tail": (-4, 0, 0), "near_leg": (6, -2, 0), "far_leg": (-6, -2, 0)}, at_x=-12),
     ]
 
 
@@ -508,16 +432,6 @@ def felix_nine():
     ]
 
 
-def recoil():
-    """A gun arm: aim, fire, kick back, settle."""
-    return [
-        Pose({"far_arm": (4, -2, 0), "body": (2, 0, 0)}, at_x=-6),
-        Pose({"far_arm": (-2, -5, 0), "body": (-4, -2, 0), "head": (2, 0, 0), "tail": (0, -1, 0)}, {"spark"}, at_x=-10),
-        Pose({"far_arm": (-8, -8, -1), "body": (-7, -4, 0.5), "head": (4, 0, 0), "tail": (0, -2, 0)}, {"spark2"}, at_x=-10),
-        Pose({"far_arm": (-3, -3, 0), "body": (-2, -1, 0), "head": (1, 0, 0)}, at_x=-6),
-    ]
-
-
 def thimble():
     coat = OLIVE
     tail = line("M50,98C34,110 16,108 12,94C10,86 16,80 20,84", 6) + line("M50,98C34,110 16,108 12,94C10,86 16,80 20,84", 3, "#d39a8a")
@@ -539,18 +453,19 @@ def thimble():
 
     near = sleeve([(44, 60), (53, 60), (55, 74), (52, 88), (42, 91), (34, 85), (38, 72)], 11, (43, 92)) + line("M35,83L51,87", 1.6, "#f0cd62")
     needle = line("M92,84L124,40", 5.2) + line("M92,84L124,40", 2.8, "#c3ced6") + line("M93.4,82.6L124,40", 1, "#ffffff") + line("M88,77L100,86", 5) + line("M88,77L100,86", 2.6, "#d8b25a")
-    far = needle + sleeve([(78, 60), (86, 62), (94, 72), (97, 80), (90, 86), (82, 80), (78, 72)], 12, (96, 82))
+    far = sleeve([(78, 60), (86, 62), (94, 72), (97, 80), (90, 86), (82, 80), (78, 72)], 12, (96, 82))
     slash = swoosh("M112,18Q138,46 118,86", "#f4f7ff", width=5)
     return [
         Part("tail", (50, 98), tail, "body"),
         Part("far_leg", (74, 94), leg(73, 92, 21)),
         Part("near_leg", (57, 95), leg(56, 93, 22)),
         Part("body", (65, 100), body),
+        Part("weapon", (96, 82), needle, "far_arm"),
         Part("far_arm", (82, 64), far, "body"),
         Part("head", (68, 58), head_of("thimble", 25, -14, 84), "body"),
         Part("near_arm", (48, 64), near, "body"),
         Part("spark", (100, 70), slash, "", glow=True),
-        Part("spark2", (100, 70), burst(126, 70, 9, "#ffe08a"), "", glow=True),
+        Part("hit", (100, 70), burst(126, 70, 9, "#ffe08a"), "", glow=True),
     ]
 
 
@@ -559,18 +474,19 @@ def mother_granite():
     near = suit_arm((32, 62), (30, 94), BRONZE, 15) + lamp(32, 60, 7, 5, amber)
     haft = line("M88,104L112,36", 7) + line("M88,104L112,36", 3.6, "#8a6238")
     maul = haft + plate("M94,16L124,26L118,46L88,36Z", ("#3b3a3c", "#76757a", "#aeb0b6")) + line("M100,18L94,38M118,24L112,44", 1.7) + lamp(106, 31, 7, 7, amber, 18)
-    far = maul + suit_arm((98, 60), (100, 82), BRONZE, 13)
+    far = suit_arm((98, 60), (100, 82), BRONZE, 13)
     boom = burst(120, 92, 14, "#ffb648")
     return [
         Part("tail", (66, 60), plate("M26,44L46,34L90,34L108,44L104,74L30,74Z", BRONZE), "body"),
         Part("far_leg", (80, 92), suit_leg(80, 91, BRONZE, amber)),
         Part("near_leg", (50, 93), suit_leg(50, 93, BRONZE, amber)),
         Part("body", (65, 97), suit_body(BRONZE, amber, 7)),
+        Part("weapon", (100, 82), maul, "far_arm"),
         Part("far_arm", (98, 60), far, "body"),
         Part("head", (66, 60), head_of("mother_granite", 22, -8, 88), "body"),
         Part("near_arm", (32, 62), near, "body"),
         Part("spark", (100, 70), swoosh("M104,2Q142,28 128,80", "#ffd9a0", width=6), "", glow=True),
-        Part("spark2", (100, 70), boom, "", glow=True),
+        Part("hit", (100, 70), boom, "", glow=True),
     ]
 
 
@@ -592,17 +508,7 @@ def ironjaw():
         Part("head", (66, 60), collar + head_of("ironjaw", 26, -4, 82), "body"),
         Part("near_arm", (32, 62), near, "body"),
         Part("spark", (100, 70), swoosh("M104,34Q140,48 134,88", "#ffd9c0", width=6), "", glow=True),
-        Part("spark2", (100, 70), burst(128, 86, 12, "#ff8a5c"), "", glow=True),
-    ]
-
-
-def pound():
-    low = {"body": (9, -2, 1), "near_arm": (20, 0, 0), "head": (-6, 0, 1), "near_leg": (6, -3, 0), "far_leg": (-8, 0, 0)}
-    return [
-        Pose({"body": (-8, -4, 0), "far_arm": (-30, 0, -8), "near_arm": (-10, 0, 0), "head": (5, 0, 0)}, at_x=-6),
-        Pose({**low, "far_arm": (34, -6, 2)}, {"spark"}, at_x=-14),
-        Pose({**low, "far_arm": (44, -8, 3)}, {"spark2"}, at_x=-14),
-        Pose({"body": (2, -1, 0), "far_arm": (10, 0, 0), "near_arm": (6, 0, 0)}, at_x=-8),
+        Part("hit", (100, 70), burst(128, 86, 12, "#ff8a5c"), "", glow=True),
     ]
 
 
@@ -650,22 +556,6 @@ def rex_solstice():
     ]
 
 
-def flap():
-    out = []
-    for up, rise in ((-26, 1), (4, -2), (30, -4), (6, -1)):
-        out.append(Pose({"near_wing": (-up, 0, 0), "far_wing": (up, 0, 0), "body": (6, 0, rise), "head": (-4, 0, 0), "near_leg": (20, 0, -2), "far_leg": (20, 0, -2)}))
-    return out
-
-
-def swoop():
-    return [
-        Pose({"near_wing": (34, 0, 0), "far_wing": (-34, 0, 0), "body": (-6, -4, -3), "near_leg": (6, 0, 0), "far_leg": (6, 0, 0)}, at_x=-6),
-        Pose({"near_wing": (-24, 0, 0), "far_wing": (24, 0, 0), "body": (14, -2, 2), "head": (-6, 1, 0), "near_leg": (-30, 2, -4), "far_leg": (-34, 2, -4)}, {"spark"}, at_x=-10),
-        Pose({"near_wing": (-30, 0, 0), "far_wing": (30, 0, 0), "body": (12, -2, 2), "head": (-6, 0, 0), "near_leg": (-26, 2, -4), "far_leg": (-28, 2, -4)}, {"spark2"}, at_x=-10),
-        Pose({"near_wing": (4, 0, 0), "far_wing": (-4, 0, 0), "body": (3, 0, 0)}, at_x=-4),
-    ]
-
-
 def shots():
     """What flies through the air, pointing right; the middle is at 64, 64."""
     spit = cel(blob([(20, 64), (44, 50), (70, 42), (96, 50), (104, 64), (96, 78), (70, 86), (44, 78)], 1), "#2f7d1c", "#66d233", "#b6f56a", (4, -5), 5) + ellipse(84, 56, 7, 5, "#efffd0") + ellipse(28, 40, 6, 6, "#66d233", 4) + ellipse(20, 86, 5, 5, "#66d233", 4)
@@ -685,26 +575,25 @@ def write_shots():
         save(img, ROOT / f"assets/sprites/projectiles/{slug}.png")
 
 
-def write(folder, slug, parts, walk, attack, size):
+def write(folder, slug, parts, size):
     folder = ROOT / "assets/sprites" / folder
     folder.mkdir(parents=True, exist_ok=True)
-    for kind, poses in (("idle", [Pose()]), ("walk", walk), ("attack", attack)):
-        img = sheet([render(parts, p, size=size) for p in poses])
-        save(img, folder / f"{slug}_{kind}.png")
+    save(render(parts, Pose(), size=size), folder / f"{slug}_idle.png")
+    save(pieces(parts, size=size), ROOT / f"assets/puppets/cast/{slug}.png")
 
 
 def main() -> int:
     cast = {
-        "kelpie": lambda: ("heroes", kelpie(), biped_walk(), thrust(), 0.84),
-        "patches": lambda: ("heroes", patches(), biped_walk(), thrust(), 0.78),
-        "felix_nine": lambda: ("heroes", felix_nine(), biped_walk(), recoil(), 0.92),
-        "thimble": lambda: ("heroes", thimble(), biped_walk(), pound(), 0.78),
-        "mother_granite": lambda: ("heroes", mother_granite(), biped_walk(), pound(), 0.85),
-        "ironjaw": lambda: ("heroes", ironjaw(), biped_walk(), pound(), 0.85),
-        "rex_solstice": lambda: ("heroes", rex_solstice(), flap(), swoop(), 0.92),
-        "feral_monkey": lambda: ("looks", monkey(APE, board_club, 40, 0.86), lope(), smash(), 0.78),
-        "feral_bruiser": lambda: ("looks", monkey(APE, pipe_wrench, 60, 1.12, outfit="hoodie"), lope(), smash(), 0.86),
-        "pack_leader": lambda: ("looks", monkey(OLD_APE, antenna_spear, 80, 1.25, True, True, "chief"), lope(), jab(), 0.92),
+        "kelpie": lambda: ("heroes", kelpie(), 0.84),
+        "patches": lambda: ("heroes", patches(), 0.78),
+        "felix_nine": lambda: ("heroes", felix_nine(), 0.92),
+        "thimble": lambda: ("heroes", thimble(), 0.78),
+        "mother_granite": lambda: ("heroes", mother_granite(), 0.85),
+        "ironjaw": lambda: ("heroes", ironjaw(), 0.85),
+        "rex_solstice": lambda: ("heroes", rex_solstice(), 0.92),
+        "feral_monkey": lambda: ("looks", monkey(APE, board_club, 40, 0.86), 0.78),
+        "feral_bruiser": lambda: ("looks", monkey(APE, pipe_wrench, 60, 1.12, outfit="hoodie"), 0.86),
+        "pack_leader": lambda: ("looks", monkey(OLD_APE, antenna_spear, 80, 1.25, True, True, "chief"), 0.92),
     }
     for name in sys.argv[1:] or cast:
         folder, *rest = cast[name]()

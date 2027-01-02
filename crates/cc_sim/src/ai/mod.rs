@@ -1,5 +1,7 @@
 pub mod fsm;
 pub mod head_start;
+pub mod parties;
+pub mod tricks;
 
 use bevy::prelude::*;
 
@@ -17,6 +19,11 @@ fn skirmish_ai_enabled(campaign: Option<Res<CampaignState>>) -> bool {
     })
 }
 
+/// The computer player thinks: alone, or several of them in a match.
+fn somebody_thinks(several: Res<MultiAiState>, campaign: Option<Res<CampaignState>>) -> bool {
+    !several.players.is_empty() || skirmish_ai_enabled(campaign)
+}
+
 pub struct AiPlugin;
 
 impl Plugin for AiPlugin {
@@ -31,6 +38,8 @@ impl Plugin for AiPlugin {
                         .run_if(skirmish_ai_enabled),
                     fsm::multi_ai_decision_system
                         .run_if(|multi: Res<MultiAiState>| !multi.players.is_empty()),
+                    tricks::ai_tricks_system.run_if(somebody_thinks),
+                    parties::parties_system.run_if(resource_exists::<parties::Parties>),
                 )
                     .after(crate::systems::cleanup_system::cleanup_system)
                     .run_if(game_is_playing),

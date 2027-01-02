@@ -10,6 +10,7 @@ pub mod pathfinding;
 pub mod resources;
 pub mod strait_sim;
 pub mod systems;
+pub mod tricks;
 
 use bevy::prelude::*;
 use systems::SimSystemsPlugin;

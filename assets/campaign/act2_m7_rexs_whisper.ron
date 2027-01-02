@@ -221,6 +221,9 @@
         (
             text: "Up to the second step",
             hint: "Everybody: right-click the arrow",
+            hints: [
+                (when: Tired(60), text: "Rest a moment", hint: "Stand still: who is not bitten heals", mark: Some(Nowhere)),
+            ],
             done: Any([All([HeroAtPos(hero: Kelpie, position: (x: 24, y: 39), radius: 5), UnitsAt(player: 0, position: (x: 24, y: 39), radius: 5, at_least: 5)]), BuildingHpBelow(at: (x: 26, y: 27), percentage: 99)]),
             mark: Some(Pos((x: 24, y: 39))),
         ),
@@ -239,6 +242,9 @@
         (
             text: "Up to the last step",
             hint: "Everybody: right-click the arrow",
+            hints: [
+                (when: Tired(60), text: "Rest a moment", hint: "Stand still: who is not bitten heals", mark: Some(Nowhere)),
+            ],
             done: Any([All([HeroAtPos(hero: Kelpie, position: (x: 27, y: 24), radius: 5), UnitsAt(player: 0, position: (x: 27, y: 24), radius: 5, at_least: 5)]), BuildingHpBelow(at: (x: 23, y: 12), percentage: 99), BuildingHpBelow(at: (x: 31, y: 12), percentage: 99)]),
             mark: Some(Pos((x: 27, y: 24))),
         ),
@@ -588,5 +594,11 @@
     briefing_text: "Every made-up crow comes from one relay, at the top of a ridge called Ravencrag. Three steps lead up, each with hedges and towers. Badgers are slow. The crows know it.",
     debrief_text: "The relay sparks and dies, and the noise in Deepseek's sensors with it. Ironjaw says nothing on the whole way down. Under the Sett, the water goes on whispering.",
     failure_text: "Cragbacks reach further than towers: stop short of the tower and let them shell it. Keep the others close, the crows dive at the Cragbacks.",
+    failure_variants: [
+        (when: All([Not(Has(kinds: [Cragback], at_least: 1)), PersistentCounter(name: "act2_m7_rexs_whisper.failures", op: Ge, value: 2)]), text: "Before you move the Cragbacks, put the others in front of them. The crows always dive at the big guns."),
+        (when: Not(Has(kinds: [Cragback], at_least: 1)), text: "The Cragbacks fell, and nothing else reaches the towers. Keep the others close around them: the crows dive at the guns."),
+        (when: PersistentCounter(name: "act2_m7_rexs_whisper.failures", op: Ge, value: 2), text: "After every step sit down until the bars are green. Nobody comes down the ridge to you."),
+        (when: Always, text: "Cragbacks reach further than towers. Stop short of a tower, and let them shell it while the others stand around them."),
+    ],
     next_mission: Fixed("act2_m8_oath_breaker"),
 )

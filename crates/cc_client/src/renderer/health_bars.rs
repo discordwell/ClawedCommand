@@ -8,15 +8,15 @@ use bevy::prelude::*;
 use bevy::transform::TransformSystems;
 
 use crate::renderer::building_gen::building_width;
-use crate::renderer::selection::{Side, figure_top, fit_to_parent, side_of};
-use crate::renderer::tweens::TweenState;
-use crate::renderer::unit_art::{ArtMeasures, UnitArt};
+use crate::renderer::selection::{Side, fit_to_parent, side_of};
+use crate::renderer::measure::ArtMeasures;
 use crate::renderer::zoom_lod::ZoomTier;
-use crate::setup::{BuildingMesh, UnitMesh};
+use crate::setup::BuildingMesh;
 use crate::yard_view::LookedAfter;
 use cc_core::components::{Building, BuildingKind, Dead, Health, Owner, Selected, UnderConstruction};
 
-/// The two sprites of a unit's or building's bar, as children of it.
+/// The two sprites of a building's bar, as children of it. The bars of units
+/// are drawn with them (`figures::marks`).
 #[derive(Component)]
 pub struct HealthBar {
     frame: Entity,
@@ -29,8 +29,8 @@ pub struct HealthBarFrame;
 #[derive(Component)]
 pub struct HealthBarFill;
 
-/// Bars are children of the unit they track, and that parent's scale changes
-/// every frame, so each frame they are fitted to it after all of Update.
+/// Bars are children of the building they track, whose scale changes while it
+/// rises, so each frame they are fitted to it after all of Update.
 pub struct HealthBarPlugin;
 
 impl Plugin for HealthBarPlugin {
@@ -47,28 +47,21 @@ impl Plugin for HealthBarPlugin {
 }
 
 /// With more than this selected, full bars say nothing and hide the fight.
-const FEW: usize = 6;
+pub const FEW: usize = 6;
 
 /// Dark rim around the fill, in map pixels.
-const RIM: f32 = 1.5;
+pub const RIM: f32 = 1.5;
 /// Between a figure's head and its bar.
-const GAP: f32 = 5.0;
+pub const GAP: f32 = 5.0;
 const WORK_COLOR: Color = Color::srgb(1.0, 0.72, 0.2);
-const FRAME_Z: f32 = 0.02;
-const FILL_Z: f32 = 0.022;
+pub const FRAME_Z: f32 = 0.02;
+pub const FILL_Z: f32 = 0.022;
 
 /// Size of a bar's fill and its height above the owner's origin.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct BarLayout {
     size: Vec2,
     rise: f32,
-}
-
-fn unit_bar(tween: &TweenState, top: f32) -> BarLayout {
-    BarLayout {
-        size: Vec2::new(tween.size * 0.85, 4.5),
-        rise: top + GAP,
-    }
 }
 
 fn building_bar(kind: BuildingKind) -> BarLayout {
@@ -79,7 +72,7 @@ fn building_bar(kind: BuildingKind) -> BarLayout {
     }
 }
 
-fn health_ratio(health: &Health) -> f32 {
+pub fn health_ratio(health: &Health) -> f32 {
     if health.max > cc_core::math::FIXED_ZERO {
         (health.current / health.max)
             .to_num::<f32>()
@@ -102,7 +95,7 @@ fn spawn_health_bars(
     mut commands: Commands,
     owners: Query<
         Entity,
-        (Or<(With<UnitMesh>, With<BuildingMesh>)>, With<Health>, Without<HealthBar>),
+        (With<BuildingMesh>, With<Health>, Without<HealthBar>),
     >,
 ) {
     for entity in owners.iter() {
@@ -120,17 +113,14 @@ fn spawn_health_bars(
 
 fn update_health_bars(
     tier: Res<ZoomTier>,
-    measures: Res<ArtMeasures>,
     owners: Query<
         (
             &HealthBar,
             &Health,
             &Transform,
             &Owner,
-            (Has<Selected>, Has<LookedAfter>),
-            Has<Dead>,
-            Option<(&TweenState, &UnitArt)>,
-            (Option<&Building>, Option<&UnderConstruction>),
+            (Has<Selected>, Has<LookedAfter>, Has<Dead>),
+            (&Building, Option<&UnderConstruction>),
         ),
         (Without<HealthBarFrame>, Without<HealthBarFill>),
     >,
@@ -139,8 +129,7 @@ fn update_health_bars(
         Or<(With<HealthBarFrame>, With<HealthBarFill>)>,
     >,
 ) {
-    let few = owners.iter().filter(|(_, _, _, _, (selected, _), ..)| *selected).count() <= FEW;
-    for (bar, health, parent, owner, (selected, looked_after), dead, unit, (building, work)) in owners.iter() {
+    for (bar, health, parent, owner, (selected, looked_after, dead), (building, work)) in owners.iter() {
         let (ratio, color) = match work {
             Some(work) => (work.progress_f32().clamp(0.0, 1.0), WORK_COLOR),
             None => {
@@ -148,13 +137,8 @@ fn update_health_bars(
                 (ratio, fill_color(side_of(owner), ratio))
             }
         };
-        let person = unit.is_some_and(|(_, art)| art.who.is_person());
-        let show = (ratio < 1.0 || looked_after || selected && few) && !dead && !person && *tier == ZoomTier::Tactical;
-        let layout = match (unit, building) {
-            (Some((tween, art)), _) => unit_bar(tween, figure_top(tween, &measures.get(&art.idle))),
-            (None, Some(building)) => building_bar(building.kind),
-            (None, None) => continue,
-        };
+        let show = (ratio < 1.0 || looked_after || selected) && !dead && *tier == ZoomTier::Tactical;
+        let layout = building_bar(building.kind);
         let fill = layout.size.x * ratio;
         // The fill's left edge stays on the frame's left edge.
         let left = (fill - layout.size.x) / 2.0;
@@ -186,52 +170,41 @@ fn update_health_bars(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::who::Who;
-    use cc_core::components::UnitKind;
     use cc_core::math::fixed_from_i32;
 
     fn app_with_bar(current: i32, scale: f32) -> (App, Entity) {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, TransformPlugin, HealthBarPlugin));
         app.init_resource::<ZoomTier>();
-        let who = Who::Kind(UnitKind::Hisser);
-        let art = UnitArt {
-            who,
-            idle: Handle::default(),
-            walk: None,
-            attack: None,
-        };
         let health = Health {
             current: fixed_from_i32(current),
             max: fixed_from_i32(100),
         };
-        let unit = app
+        let house = app
             .world_mut()
             .spawn((
-                UnitMesh,
+                BuildingMesh,
+                Building { kind: BuildingKind::CatTree },
                 Owner { player_id: 1 },
                 health,
-                TweenState::new(who),
-                art,
                 Transform::from_xyz(100.0, 50.0, 0.0).with_scale(Vec3::splat(scale)),
                 Visibility::default(),
             ))
             .id();
-        (app, unit)
+        (app, house)
     }
 
-    /// Regression: a unit's spawn pop scales it from 0, and bars that baked in
-    /// `1 / parent_scale` at that moment rendered as screen-wide slabs once the
-    /// unit grew to its normal size.
+    /// Regression: bars that baked in `1 / parent_scale` when their parent was
+    /// still at scale 0 rendered as screen-wide slabs once it had grown.
     #[test]
-    fn bar_keeps_its_size_while_the_unit_grows_from_nothing() {
-        let (mut app, unit) = app_with_bar(50, 0.0);
+    fn a_bar_keeps_its_size_while_its_parent_grows_from_nothing() {
+        let (mut app, house) = app_with_bar(50, 0.0);
         app.update();
-        let expected = Who::Kind(UnitKind::Hisser).size() * 0.85 + 2.0 * RIM;
+        let expected = building_bar(BuildingKind::CatTree).size.x + 2.0 * RIM;
         for scale in [0.02, 0.3, 0.5, 0.51] {
-            app.world_mut().get_mut::<Transform>(unit).unwrap().scale = Vec3::splat(scale);
+            app.world_mut().get_mut::<Transform>(house).unwrap().scale = Vec3::splat(scale);
             app.update();
-            let frame = app.world().get::<HealthBar>(unit).unwrap().frame;
+            let frame = app.world().get::<HealthBar>(house).unwrap().frame;
             let global = app.world().get::<GlobalTransform>(frame).unwrap();
             let size = app.world().get::<Sprite>(frame).unwrap().custom_size.unwrap();
             let width = size.x * global.scale().x;
@@ -240,16 +213,16 @@ mod tests {
     }
 
     #[test]
-    fn an_unhurt_unit_shows_no_bar_until_selected() {
-        let (mut app, unit) = app_with_bar(100, 0.3);
+    fn an_unhurt_building_shows_no_bar_until_selected() {
+        let (mut app, house) = app_with_bar(100, 0.3);
         let shown = |app: &App| {
-            let frame = app.world().get::<HealthBar>(unit).unwrap().frame;
+            let frame = app.world().get::<HealthBar>(house).unwrap().frame;
             *app.world().get::<Visibility>(frame).unwrap() != Visibility::Hidden
         };
         app.update();
         app.update();
         assert!(!shown(&app));
-        app.world_mut().entity_mut(unit).insert(Selected);
+        app.world_mut().entity_mut(house).insert(Selected);
         app.update();
         assert!(shown(&app));
     }

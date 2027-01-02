@@ -4,12 +4,13 @@ use bevy::prelude::*;
 
 use cc_core::components::{
     AttackMoveTarget, AttackTarget, Backdrop, ChasingTarget, Dead, Downed, HeroIdentity, HoldPosition, MoveTarget,
-    Owner, Path, Position, Selected, StatModifiers, WaveMember,
+    Overridden, Owner, Path, Position, Selected, StatModifiers, WaveMember,
 };
 use cc_core::mission::Who;
 
 use super::contacts::Unproven;
 use super::instincts::{DugIn, Hunting, send};
+use super::front::OnAMarch;
 use super::state::CampaignState;
 use crate::resources::MapResource;
 
@@ -37,8 +38,8 @@ pub fn change_side_system(
             }
             owner.player_id = player;
             let mut unit = commands.entity(unit);
-            unit.remove::<(AttackTarget, ChasingTarget, AttackMoveTarget, MoveTarget, Path)>();
-            unit.remove::<(Selected, Hunting, HoldPosition)>();
+            unit.remove::<(AttackTarget, ChasingTarget, AttackMoveTarget, MoveTarget, Path)>().remove::<OnAMarch>();
+            unit.remove::<(Selected, Hunting, HoldPosition, Overridden)>();
             if backdrop {
                 unit.remove::<(Backdrop, StatModifiers, DugIn)>();
             }

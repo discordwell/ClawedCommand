@@ -13,11 +13,14 @@ use cc_core::components::{
 };
 use cc_core::coords::WorldPos;
 use cc_sim::campaign::contacts::{Proven, Unproven};
+use cc_sim::campaign::front::Marches;
 use cc_sim::campaign::state::CampaignState;
 use cc_sim::resources::{GameState, MapResource, PlayerResources, SimClock};
 use serde_json::{Value, json};
 
 use crate::LOCAL_PLAYER;
+use crate::moments::album::Eye;
+use crate::renderer::figures::Figure;
 use crate::renderer::ground::relief::on_ground;
 use crate::ui::dialogue::DialogueState;
 use crate::ui::goals::GoalLine;
@@ -77,13 +80,23 @@ fn opaque(color: Option<&TextColor>) -> bool {
 /// reverse.
 pub fn world_to_viewport(world: &mut World, at: WorldPos) -> Result<Vec2, String> {
     let place = on_ground(&world.resource::<MapResource>().map, at).extend(0.0);
-    let mut cameras = world.query_filtered::<(&Camera, &GlobalTransform), With<Camera2d>>();
+    let mut cameras = world.query_filtered::<(&Camera, &GlobalTransform), (With<Camera2d>, Without<Eye>)>();
     let (camera, transform) = cameras
         .single(world)
         .map_err(|e| format!("no single game camera: {e}"))?;
     camera
         .world_to_viewport(transform, place)
         .map_err(|e| format!("cannot project onto the screen: {e:?}"))
+}
+
+/// Where the figure of a unit is drawn right now, in viewport pixels; between
+/// two steps of the simulation that is on the way to its place.
+fn drawn(world: &mut World, unit: Entity) -> Option<[f32; 2]> {
+    let at = world.get::<Transform>(unit)?.translation;
+    let mut cameras = world.query_filtered::<(&Camera, &GlobalTransform), (With<Camera2d>, Without<Eye>)>();
+    let (camera, transform) = cameras.single(world).ok()?;
+    let p = camera.world_to_viewport(transform, at).ok()?;
+    Some([p.x, p.y])
 }
 
 /// The nearest ancestor (or the node itself) that takes clicks.
@@ -184,11 +197,14 @@ pub fn snapshot(world: &mut World) -> Value {
         .into_iter()
         .map(|(e, pos, player, kind, hp, selected, order, sign)| {
             let (sx, sy) = screen(world, pos);
+            let over = world.get::<Figure>(e).map_or(&[][..], |f| &f.signs.over);
+            let over: Vec<String> = over.iter().map(|(sign, _)| format!("{sign:?}")).collect();
             json!({
                 "id": e.to_bits().to_string(), "kind": kind, "player": player,
                 "x": pos.x.to_num::<f32>(), "y": pos.y.to_num::<f32>(), "sx": sx, "sy": sy,
+                "drawn": drawn(world, e),
                 "hp": hp.current.to_num::<f32>().round(), "max": hp.max.to_num::<f32>().round(),
-                "selected": selected, "order": order, "sign": sign,
+                "selected": selected, "order": order, "sign": sign, "over": over,
             })
         })
         .collect();
@@ -247,6 +263,7 @@ pub fn snapshot(world: &mut World) -> Value {
             "x": g.tip.map(|t| t.x.round()), "y": g.tip.map(|t| t.y.round()),
         })
     });
+    let gathering = world.get_resource::<Marches>().and_then(|m| m.gathering(LOCAL_PLAYER).next());
     let choice = world
         .get_resource::<crate::explore::ExploreState>()
         .and_then(|e| e.choice.as_ref())
@@ -254,6 +271,7 @@ pub fn snapshot(world: &mut World) -> Value {
     json!({
         "goal": goal,
         "choice": choice,
+        "gathering": gathering.map(|army| json!({"there": army.there, "of": army.of})),
         "phase": format!("{:?}", campaign.phase),
         "mission": campaign.current_mission.as_ref().map(|m| m.id.clone()),
         "result": campaign.last_mission_result.as_ref().map(|r| format!("{r:?}")),

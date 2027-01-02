@@ -136,26 +136,6 @@ fn give_gpu(world: &mut World, player_id: u8, amount: u32) {
 // The Clawed (Mice) — Toggle abilities
 // ---------------------------------------------------------------------------
 
-/// RallyTheSwarm toggle creates an Aura component.
-#[test]
-fn clawed_rally_the_swarm_creates_aura() {
-    let (mut world, mut schedule) = make_sim();
-    let marshal = spawn_unit(&mut world, GridPos::new(10, 10), 0, UnitKind::WarrenMarshal);
-
-    // Slot 0 = RallyTheSwarm (Toggle, 0 GPU)
-    issue_ability(&mut world, marshal, 0);
-    run_ticks(&mut world, &mut schedule, 1);
-
-    let aura = world.get::<Aura>(marshal);
-    assert!(
-        aura.is_some(),
-        "WarrenMarshal should have Aura after toggle"
-    );
-    let aura = aura.unwrap();
-    assert_eq!(aura.aura_type, AuraType::RallyTheSwarm);
-    assert!(aura.active);
-}
-
 /// ChewThrough toggle applies DamageBuff via ability_effect_system.
 #[test]
 fn clawed_chew_through_gives_damage_buff() {
@@ -361,24 +341,6 @@ fn murder_signal_jam_silences() {
         effects.has(StatusEffectId::Silenced),
         "Enemy should be Silenced by SignalJam"
     );
-}
-
-/// PanopticGaze toggle creates Aura.
-#[test]
-fn murder_panoptic_gaze_creates_aura() {
-    let (mut world, mut schedule) = make_sim();
-    let hootseer = spawn_unit(&mut world, GridPos::new(10, 10), 0, UnitKind::Hootseer);
-
-    // Slot 0 = PanopticGaze (Toggle, 0 GPU)
-    issue_ability(&mut world, hootseer, 0);
-    run_ticks(&mut world, &mut schedule, 1);
-
-    let aura = world.get::<Aura>(hootseer);
-    assert!(
-        aura.is_some(),
-        "Hootseer should have Aura after PanopticGaze toggle"
-    );
-    assert_eq!(aura.unwrap().aura_type, AuraType::PanopticGaze);
 }
 
 // ---------------------------------------------------------------------------
@@ -677,7 +639,7 @@ fn clawed_burrow_undermine_stuns() {
     );
 }
 
-/// Clawed: WhiskernetRelay (WarrenMarshal slot 2) gives DamageBuff.
+/// Clawed: WhiskernetRelay (WarrenMarshal slot 1) gives DamageBuff.
 #[test]
 fn clawed_whiskernet_relay_gives_damage_buff() {
     let (mut world, mut schedule) = make_sim();
@@ -685,7 +647,7 @@ fn clawed_whiskernet_relay_gives_damage_buff() {
 
     give_gpu(&mut world, 0, 100);
     // Slot 2 = WhiskernetRelay
-    issue_ability(&mut world, marshal, 2);
+    issue_ability(&mut world, marshal, 1);
     run_ticks(&mut world, &mut schedule, 1);
 
     let effects = world.get::<StatusEffects>(marshal).unwrap();

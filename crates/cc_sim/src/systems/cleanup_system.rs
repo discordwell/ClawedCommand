@@ -4,7 +4,7 @@ use cc_core::abilities::AbilityId;
 use cc_core::building_stats::building_stats;
 use cc_core::commands::EntityId;
 use cc_core::components::{
-    AbilitySlots, Building, Dead, HairballObstacle, Health, NineLivesTracker, Owner, UnitType,
+    AbilitySlots, Building, Dead, Health, NineLivesTracker, Overridden, Owner, UnitType,
     VisibleThroughFog,
 };
 use cc_core::math::FIXED_ZERO;
@@ -18,7 +18,7 @@ use crate::resources::{PlayerResources, SimClock};
 use crate::systems::damage::ApplyStatusCommand;
 
 /// Mark units with zero health as Dead, with NineLives intercept for Chonk revive.
-/// Also reclaims supply/supply_cap and ticks down hairball/VTF timers.
+/// Also reclaims supply/supply_cap and ticks down VTF timers.
 pub fn cleanup_system(
     mut commands: Commands,
     mut newly_dead: Query<
@@ -30,15 +30,16 @@ pub fn cleanup_system(
             Option<&Building>,
             Option<&AbilitySlots>,
             Option<&mut NineLivesTracker>,
+            Option<&Overridden>,
         ),
         Without<Dead>,
     >,
     mut player_resources: ResMut<PlayerResources>,
     clock: Res<SimClock>,
-    mut hairballs: Query<(Entity, &mut HairballObstacle)>,
     mut vis_fog: Query<(Entity, &mut VisibleThroughFog)>,
 ) {
-    for (entity, mut health, owner, unit_type, building, slots, nine_lives) in newly_dead.iter_mut()
+    for (entity, mut health, owner, unit_type, building, slots, nine_lives, overridden) in
+        newly_dead.iter_mut()
     {
         if health.current <= FIXED_ZERO {
             // Check NineLives passive for Chonk revive
@@ -77,7 +78,8 @@ pub fn cleanup_system(
             if !revived {
                 commands.entity(entity).insert(Dead);
 
-                let player_id = owner.player_id as usize;
+                // Who fought for the other side ate at home.
+                let player_id = overridden.map_or(owner.player_id, |o| o.from) as usize;
                 if let Some(pres) = player_resources.players.get_mut(player_id) {
                     if let Some(ut) = unit_type {
                         let supply_cost = base_stats(ut.kind).supply_cost;
@@ -92,13 +94,6 @@ pub fn cleanup_system(
                     }
                 }
             }
-        }
-    }
-
-    for (entity, mut hairball) in hairballs.iter_mut() {
-        hairball.remaining_ticks = hairball.remaining_ticks.saturating_sub(1);
-        if hairball.remaining_ticks == 0 {
-            commands.entity(entity).despawn();
         }
     }
 

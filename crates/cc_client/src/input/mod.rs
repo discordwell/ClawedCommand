@@ -1,9 +1,11 @@
+pub mod aim;
 pub mod keyboard;
 pub mod mouse;
 pub mod orders;
 pub mod pick;
 
 use bevy::prelude::*;
+use cc_core::abilities::AbilityId;
 use cc_core::components::{BuildingKind, CursorGridPos, UnitKind};
 
 /// Current input mode — changes how left-click behaves.
@@ -14,6 +16,12 @@ pub enum InputMode {
     AttackMove,
     /// M-click explicit move mode.
     Move,
+    /// The next click says where or at whom the nearest of these uses its ability.
+    Aim {
+        kind: UnitKind,
+        slot: u8,
+        ability: AbilityId,
+    },
     /// Waiting for a sub-key to select a building type.
     BuildMenu,
     BuildPlacement {
@@ -63,13 +71,16 @@ pub struct InputPlugin;
 
 impl Plugin for InputPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<InputMode>()
+        app.add_message::<crate::audio::PlaySound>()
+            .init_resource::<InputMode>()
             .init_resource::<DragSelectState>()
             .init_resource::<PlacementPreview>()
             .init_resource::<DoubleClickState>()
             .init_resource::<CursorGridPos>()
             .init_resource::<pick::Hovered>()
             .init_resource::<orders::OrderCard>()
+            .init_resource::<orders::TrickKeys>()
+            .init_resource::<aim::Aimed>()
             .add_systems(
                 Update,
                 (
@@ -77,8 +88,14 @@ impl Plugin for InputPlugin {
                         mouse::update_cursor_grid_pos,
                         pick::find_hovered,
                         orders::update_order_card,
+                        aim::take_aim,
                     ),
-                    (mouse::handle_mouse_input, keyboard::handle_keyboard.run_if(no_scene_runs))
+                    (
+                        mouse::handle_mouse_input,
+                        keyboard::handle_keyboard.run_if(no_scene_runs),
+                        aim::shoot,
+                    )
+                        .chain()
                         .run_if(no_choice_open),
                 )
                     .chain()
@@ -133,7 +150,7 @@ mod tests {
             explore.choice = Some(ChoicePrompt {
                 prompt: "Which?".into(),
                 options: vec!["One".into(), "Two".into()],
-                selected: 0,
+                selected: None,
             });
         }
         app.insert_resource(explore);
@@ -156,6 +173,20 @@ mod tests {
             matches!(made[..], [GameCommand::SetControlGroup { group: 2, .. }]),
             "{made:?}"
         );
+    }
+
+    /// Regression: in a skirmish "Press B, then L" did nothing while fighters
+    /// were selected. They stay selected, and a worker comes by itself.
+    #[test]
+    fn b_opens_the_houses_whoever_is_selected() {
+        let mut app = app_with_key(KeyCode::KeyB);
+        let mine = cc_core::components::Owner { player_id: 0 };
+        let unit = |kind| cc_core::components::UnitType { kind };
+        app.world_mut().spawn((unit(UnitKind::Pawdler), mine));
+        app.world_mut().spawn((unit(UnitKind::Chonk), mine, cc_core::components::Selected));
+        app.update();
+        assert_eq!(*app.world().resource::<InputMode>(), InputMode::BuildMenu);
+        assert!(app.world().resource::<CommandQueue>().commands.is_empty());
     }
 
     #[test]

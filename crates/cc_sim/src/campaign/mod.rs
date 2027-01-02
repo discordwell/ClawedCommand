@@ -1,6 +1,7 @@
 pub mod barriers;
 pub mod birds;
 pub mod contacts;
+pub mod front;
 pub mod instincts;
 pub mod junk;
 pub mod levers;
@@ -33,6 +34,7 @@ impl Plugin for CampaignPlugin {
             .init_resource::<mutator_state::ControlRestrictions>()
             .init_resource::<mutator_state::MutatorState>()
             .init_resource::<mutator_state::FogState>()
+            .init_resource::<front::Marches>()
             .add_message::<triggers::DialogueEvent>()
             .add_message::<triggers::TriggerFiredEvent>()
             .add_message::<triggers::ObjectiveCompleteEvent>()
@@ -50,8 +52,11 @@ impl Plugin for CampaignPlugin {
                 (
                     wave_spawner::wave_tracking_system,
                     (yard::salvage_system, yard::refund_the_fallen_system, yard::yard_system).chain(),
+                    triggers::trick_count_system,
                     triggers::trigger_check_system,
+                    instincts::stand_up_system,
                     wave_spawner::wave_spawner_system,
+                    wave_spawner::sandbox_system,
                     triggers::guide_system,
                     state::mission_objective_system,
                     mutator_systems::environmental_hazard_system,
@@ -83,7 +88,8 @@ impl Plugin for CampaignPlugin {
                     instincts::leave_system,
                     instincts::wave_order_system,
                     instincts::lookout_system,
-                    instincts::fight_back_system,
+                    instincts::turn_round_system,
+                    (instincts::fight_back_system, instincts::come_back_system).chain(),
                     instincts::stop_within_reach_system,
                     instincts::hunt_system,
                     instincts::dig_in_system,
@@ -97,7 +103,8 @@ impl Plugin for CampaignPlugin {
             )
             .add_systems(
                 FixedUpdate,
-                instincts::fight_back_system
+                (instincts::fight_back_system, instincts::come_back_system)
+                    .chain()
                     .after(mutator_systems::mutator_tick_system)
                     .run_if(crate::systems::sim_advances)
                     .run_if(watched.and(not(in_mission))),
@@ -152,9 +159,10 @@ impl Plugin for CampaignPlugin {
             .add_systems(
                 FixedUpdate,
                 (
-                    yard::carriers_take_no_orders_system.before(instincts::spread_orders_system),
-                    levers::lever_orders_system.before(instincts::spread_orders_system),
-                    thief::chase_orders_system.before(instincts::spread_orders_system),
+                    yard::carriers_take_no_orders_system.before(front::start_marches_system),
+                    levers::lever_orders_system.before(front::start_marches_system),
+                    thief::chase_orders_system.before(front::start_marches_system),
+                    instincts::sent_among_foes_system.before(front::start_marches_system),
                     water::swim_orders_system
                         .after(instincts::spread_orders_system)
                         .after(triggers::word_order_system)
@@ -178,7 +186,15 @@ impl Plugin for CampaignPlugin {
             .add_systems(
                 FixedUpdate,
                 (
-                    instincts::spread_orders_system.before(command_system::process_commands),
+                    (front::start_marches_system, instincts::spread_orders_system)
+                        .chain()
+                        .before(command_system::process_commands),
+                    front::march_system
+                        .after(grid_sync_system::grid_sync_system)
+                        .before(cleanup_system::cleanup_system),
+                    front::keep_behind_system
+                        .after(combat_system::combat_system)
+                        .before(movement_system::movement_system),
                     instincts::break_step_system.after(instincts::hunt_system),
                 )
                     .run_if(crate::systems::sim_advances)

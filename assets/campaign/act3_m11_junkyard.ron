@@ -481,6 +481,13 @@
         (id: "kelpie_survives", description: "Kelpie must survive", primary: true, condition: HeroDied(Kelpie)),
     ],
     triggers: [
+        // The bonus allows three.
+        (
+            id: "third_part",
+            condition: Counter(name: "parts", op: Ge, value: 3),
+            actions: [ShowDialogue([45])],
+            once: true,
+        ),
         (
             id: "opening",
             condition: AtTick(5),
@@ -1199,6 +1206,8 @@
         // 43: too early
         (speaker: "King Ringtail", text: "Nobody looks at her before she's finished! SHOO!", voice_style: Shout),
         (speaker: "Rex Solstice", text: "Leave him. The heaps first: what he has not got, he cannot bolt on.", voice_style: Normal),
+        // 45: the bonus hangs by a thread
+        (speaker: "Rex Solstice", text: "That is the third part on him. A fourth is one too many.", voice_style: Normal),
     ],
     briefing_text: "King Ringtail's junkyard. Somewhere behind his throne stands a room with real servers, and in it is the rest of the chip. The King is building a machine out of five heaps of scrap. The longer you let him, the bigger it gets.",
     debrief_text: "The chip glows faintly in your paw. Outside, a raccoon in a dented machine is already sorting what you broke. \"They were good heaps,\" he says to nobody. \"They'll be better heaps.\"",

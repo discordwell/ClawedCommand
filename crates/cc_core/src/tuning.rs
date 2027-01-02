@@ -79,8 +79,31 @@ pub const NINE_LIVES_REVIVE_TICKS: u32 = 30;
 /// NineLives: minimum ticks between triggers.
 pub const NINE_LIVES_COOLDOWN_TICKS: u64 = 600;
 
-/// Hairball obstacle lifetime (ticks).
-pub const HAIRBALL_DURATION_TICKS: u32 = 100;
+/// Hairball: how long the fur holds when nobody claws at it (ticks).
+pub const FUR_TICKS: u32 = 120;
+/// Hairball: a hero's holds so many times as long.
+pub const THICK_FUR: u32 = 2;
+/// Hairball: every so many enemies at the fur take a tick more off it in each tick.
+pub const FUR_CLAWS: u32 = 3;
+/// Hairball: a way up to this wide is shut whole, in tiles.
+pub const FUR_LONGEST: i32 = 5;
+
+/// Fruit Drop: how long the melon falls (ticks).
+pub const FRUIT_FALL_TICKS: u32 = 10;
+/// Fruit Drop: damage where it lands, and how far around (tiles).
+pub const FRUIT_DAMAGE: Fixed = Fixed::from_bits(35 << 16);
+pub const FRUIT_RADIUS: Fixed = Fixed::from_bits(3 << 15); // 1.5
+/// Fruit Drop: how long the juice sticks to them (ticks).
+pub const FRUIT_STICKY_TICKS: u32 = 20;
+
+/// Booby Trap: until it is armed (ticks).
+pub const TRAP_ARMS_TICKS: u32 = 10;
+/// Booby Trap: who steps so near sets it off (tiles).
+pub const TRAP_STEP: Fixed = Fixed::from_bits(58982); // 0.9
+pub const TRAP_DAMAGE: Fixed = Fixed::from_bits(50 << 16);
+pub const TRAP_RADIUS: Fixed = Fixed::from_bits(2 << 16);
+/// Booby Trap: how long those who live see stars (ticks).
+pub const TRAP_STUN_TICKS: u32 = 15;
 
 /// DisgustMortar: AoE damage.
 pub const DISGUST_MORTAR_DAMAGE: Fixed = Fixed::from_bits(15 << 16);
@@ -153,9 +176,20 @@ pub const SONIC_SPIT_STUN_TICKS: u32 = 10;
 /// Was 20; a free 20-damage line on every Shrieker made Shrieker packs beat
 /// every army of equal value (balance 2026-12).
 pub const SONIC_BARRAGE_DAMAGE: Fixed = Fixed::from_bits(6 << 16);
+/// SonicBarrage: how far to both sides of the line it reaches (tiles).
+pub const SONIC_BARRAGE_WIDTH: Fixed = Fixed::from_bits(1 << 16);
+/// SonicBarrage: how many half tiles it blows them back.
+pub const SONIC_BARRAGE_PUSH: u32 = 4;
+/// SonicBarrage: how long their ears ring (ticks).
+pub const SONIC_BARRAGE_RATTLED_TICKS: u32 = 30;
 
 /// DeepBore (SeekerTunneler/Seekers): long-range bore AoE damage.
 pub const DEEP_BORE_DAMAGE: Fixed = Fixed::from_bits(20 << 16);
+
+/// DeathOmen (Hootseer/Murder): damage, twice that on who stands still, and how
+/// long everything hurts them more (ticks).
+pub const DEATH_OMEN_DAMAGE: Fixed = Fixed::from_bits(25 << 16);
+pub const DEATH_OMEN_TICKS: u32 = 60;
 
 /// SilentStrike (Dusktalon/Murder): assassin burst AoE damage.
 pub const SILENT_STRIKE_DAMAGE: Fixed = Fixed::from_bits(25 << 16);

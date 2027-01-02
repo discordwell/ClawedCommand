@@ -311,7 +311,7 @@ pub fn is_passable_for_faction(terrain: TerrainType, faction: FactionId) -> bool
 /// Dynamic terrain overlay effect created by abilities.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OverlayEffect {
-    /// Blocks movement (e.g., Hairball, Loaf Mode).
+    /// Blocks movement.
     Block,
     /// Converts tile to water (e.g., Tidal Gate).
     WaterConvert,
@@ -344,6 +344,9 @@ pub const FLAG_LAVA: u8 = 0b0000_0100;
 pub const FLAG_TOXIC: u8 = 0b0000_1000;
 /// Under water, but one can wade through it.
 pub const FLAG_WADED: u8 = 0b0001_0000;
+
+/// A wall of fur lies here (Hairball).
+pub const FLAG_FUR: u8 = 0b0010_0000;
 
 /// Elevation constants.
 pub const MAX_ELEVATION: u8 = 2;

@@ -111,6 +111,7 @@ fn field() -> Field {
         seen: true,
         selected: false,
         busy: false,
+        fights: false,
         builds: false,
         abilities: vec![],
     };

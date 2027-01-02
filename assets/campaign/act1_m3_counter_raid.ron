@@ -1,6 +1,7 @@
 // Act 1 Mission 3: Counter-raid (story/act1_among_cats.md)
-// Raid. A whole army against a camp: break in, smash the tunnels that pour out mice, and turn the trap from behind.
-// Teaches the order of an army: Chonks in front, Hissers behind, everybody on one target.
+// Raid. Shut the bridge with a hairball while the camp empties itself against it, smash the tunnels that pour out
+// mice, and let the trap from behind run into a canyon.
+// Teaches what a trick is for, that rest heals, and everybody on one target.
 (
     id: "act1_m3_counter_raid",
     name: "Counter-raid",
@@ -42,8 +43,8 @@
             "##..TTTTT.....-~~~-....TTT..........##.................###",
             "##..TTTTT.....-~~~-....TTT..............................##",
             "##..TTTTT.....-~~~-....TTT.............................###",
-            "##..TTTTT.....-~~~-....TTT############.................###",
-            "##...TTT......-~~~-.....T.############.................###",
+            "##..TTTTT.....-~~~-...################.................###",
+            "##...TTT......-~~~-...################.................###",
             "##............-~~~-.......,,,,,,,,,,##..................##",
             "###............-~~~-......,,,,,,,,,,##.................###",
             "##.............-~~~-......,,,,,,,,,,##.................###",
@@ -56,30 +57,32 @@
         ],
     ),
     places: [
-        (name: "the bridge", also: ["bridge"], at: (x: 18, y: 20)),
+        // Before it: who is told to take it stands there, and a hairball aimed there shuts it.
+        (name: "the bridge", also: ["bridge"], at: (x: 14, y: 20)),
         (name: "the first tunnel", also: ["first tunnel", "north tunnel", "tunnel"], at: (x: 42, y: 15)),
         (name: "the second tunnel", also: ["second tunnel", "south tunnel", "other tunnel"], at: (x: 42, y: 26)),
-        (name: "the canyon", also: ["canyon"], at: (x: 31, y: 38)),
+        // Where one looks down into it: "Hissers, to the canyon".
+        (name: "the canyon", also: ["canyon", "the rim", "rim"], at: (x: 33, y: 32)),
         (name: "their camp", also: ["camp", "clawed camp", "mouse camp"], at: (x: 43, y: 20)),
     ],
     player_setup: (
         heroes: [
-            (hero_id: Kelpie, position: (x: 6, y: 20), mission_critical: true),
-            (hero_id: Patches, position: (x: 6, y: 22), mission_critical: false),
+            (hero_id: Kelpie, position: (x: 3, y: 20), mission_critical: true),
+            (hero_id: Patches, position: (x: 3, y: 21), mission_critical: false),
         ],
         units: [
-            (kind: Chonk, position: (x: 10, y: 19), player_id: 0),
-            (kind: Chonk, position: (x: 10, y: 22), player_id: 0),
-            (kind: Nuisance, position: (x: 9, y: 18), player_id: 0),
-            (kind: Nuisance, position: (x: 9, y: 20), player_id: 0),
-            (kind: Nuisance, position: (x: 9, y: 21), player_id: 0),
-            (kind: Nuisance, position: (x: 9, y: 23), player_id: 0),
-            (kind: Nuisance, position: (x: 8, y: 19), player_id: 0),
-            (kind: Nuisance, position: (x: 8, y: 22), player_id: 0),
-            (kind: Hisser, position: (x: 7, y: 18), player_id: 0),
-            (kind: Hisser, position: (x: 7, y: 20), player_id: 0),
-            (kind: Hisser, position: (x: 7, y: 21), player_id: 0),
-            (kind: Hisser, position: (x: 7, y: 23), player_id: 0),
+            (kind: Chonk, position: (x: 7, y: 19), player_id: 0),
+            (kind: Chonk, position: (x: 7, y: 22), player_id: 0),
+            (kind: Nuisance, position: (x: 6, y: 18), player_id: 0),
+            (kind: Nuisance, position: (x: 6, y: 20), player_id: 0),
+            (kind: Nuisance, position: (x: 6, y: 21), player_id: 0),
+            (kind: Nuisance, position: (x: 6, y: 23), player_id: 0),
+            (kind: Nuisance, position: (x: 5, y: 19), player_id: 0),
+            (kind: Nuisance, position: (x: 5, y: 22), player_id: 0),
+            (kind: Hisser, position: (x: 4, y: 18), player_id: 0),
+            (kind: Hisser, position: (x: 4, y: 20), player_id: 0),
+            (kind: Hisser, position: (x: 4, y: 21), player_id: 0),
+            (kind: Hisser, position: (x: 4, y: 23), player_id: 0),
         ],
         buildings: [
             (kind: Mousehole, position: (x: 42, y: 15), player_id: 1, pre_built: true),
@@ -92,14 +95,40 @@
     ),
     guide: [
         (
-            text: "Take the bridge",
-            hint: "Right-click a mouse, or beyond the bridge",
+            text: "Clear the way to the bridge",
+            hint: "Right-click a mouse",
             done: WaveEliminated("picket"),
             mark: Some(Wave("picket")),
+        ),
+        // Who went on over the bridge would have the fur at their back.
+        (
+            text: "Everybody back behind the bridge",
+            hint: "Press V, right-click the arrow",
+            when: TriggerFired("they_come"),
+            done: Any([Not(UnitsAt(player: 0, position: (x: 22, y: 20), radius: 3, at_least: 1)), WaveEliminated("sortie")]),
+            mark: Some(Pos((x: 13, y: 20))),
+        ),
+        (
+            text: "Tell them: \"Kelpie, hairball on the bridge\"",
+            hint: "Or click Kelpie, then Hairball, then the bridge",
+            done: Any([Counter(name: "tricks.Hairball", op: Ge, value: 1), TriggerFired("sortie_goes"), WaveEliminated("sortie")]),
+            mark: Some(Pos((x: 17, y: 20))),
+        ),
+        (
+            text: "Let them come",
+            hint: "Hissers to the bridge: they spit over the fur",
+            hints: [
+                (when: Counter(name: "tricks.Hairball", op: Eq, value: 0), hint: "Chonks in front: the bridge is narrow"),
+            ],
+            done: WaveEliminated("sortie"),
+            mark: Some(Pos((x: 14, y: 20))),
         ),
         (
             text: "Smash the first tunnel",
             hint: "Right-click it. Mice come out as long as it stands",
+            hints: [
+                (when: Tired(65), text: "Rest a moment", hint: "Stand still at the bridge: who is not bitten heals", mark: Some(Pos((x: 13, y: 20)))),
+            ],
             done: Not(BuildingAt((x: 42, y: 15))),
         ),
         (
@@ -108,40 +137,69 @@
             done: TriggerFired("canyon"),
         ),
         (
-            text: "Beat the fourteen",
-            hint: "Right-click them: Hissers spit from afar",
+            text: "Fourteen in a canyon",
+            hint: "Double-click a Hisser, right-click the arrow",
+            hints: [
+                (when: Not(Has(kinds: [Hisser], at_least: 1)), hint: "No Hisser left: rest, then all of you at once", mark: Some(Wave("flank"))),
+            ],
             done: Any([WaveEliminated("flank"), FlagSet("m3.hold")]),
-            mark: Some(Wave("flank")),
+            mark: Some(Pos((x: 33, y: 32))),
         ),
         (
             text: "Smash the second tunnel",
             hint: "Right-click it",
+            hints: [
+                (when: Tired(65), text: "Rest a moment", hint: "Stand still: who is not bitten heals", mark: Some(Pos((x: 36, y: 17)))),
+            ],
             done: Not(BuildingAt((x: 42, y: 26))),
         ),
         (
             text: "Clear the camp",
+            hint: "Press V, right-click the arrow",
             done: WaveEliminated("garrison"),
         ),
         (
             text: "Beat the fourteen, they come now",
-            hint: "Right-click them",
+            hint: "Press V, right-click the arrow",
             when: TriggerFired("no_confirmation"),
             done: WaveEliminated("flank"),
             mark: Some(Wave("flank")),
         ),
     ],
     enemy_waves: [
-        // The picket on the bridge.
+        // The picket before the bridge.
         (
             wave_id: "picket",
             trigger: Immediate,
             units: [
-                (kind: Swarmer, position: (x: 21, y: 18), player_id: 1),
-                (kind: Swarmer, position: (x: 22, y: 19), player_id: 1),
-                (kind: Swarmer, position: (x: 21, y: 20), player_id: 1),
-                (kind: Swarmer, position: (x: 22, y: 21), player_id: 1),
-                (kind: Swarmer, position: (x: 21, y: 22), player_id: 1),
-                (kind: Swarmer, position: (x: 23, y: 20), player_id: 1),
+                (kind: Swarmer, position: (x: 15, y: 20), player_id: 1),
+                (kind: Swarmer, position: (x: 15, y: 21), player_id: 1),
+                (kind: Swarmer, position: (x: 16, y: 20), player_id: 1),
+                (kind: Swarmer, position: (x: 16, y: 21), player_id: 1),
+                (kind: Swarmer, position: (x: 17, y: 20), player_id: 1),
+                (kind: Swarmer, position: (x: 17, y: 21), player_id: 1),
+            ],
+            ai_behavior: Idle,
+        ),
+        // Half the camp, out of breath, at the other end of it.
+        (
+            wave_id: "sortie",
+            trigger: OnTrigger("sortie"),
+            units: [
+                (kind: Swarmer, position: (x: 31, y: 18), player_id: 1),
+                (kind: Swarmer, position: (x: 31, y: 19), player_id: 1),
+                (kind: Swarmer, position: (x: 31, y: 20), player_id: 1),
+                (kind: Swarmer, position: (x: 31, y: 21), player_id: 1),
+                (kind: Swarmer, position: (x: 31, y: 22), player_id: 1),
+                (kind: Swarmer, position: (x: 32, y: 19), player_id: 1),
+                (kind: Swarmer, position: (x: 32, y: 20), player_id: 1),
+                (kind: Swarmer, position: (x: 32, y: 21), player_id: 1),
+                (kind: Swarmer, position: (x: 32, y: 22), player_id: 1),
+                (kind: Swarmer, position: (x: 33, y: 20), player_id: 1),
+                (kind: Swarmer, position: (x: 33, y: 21), player_id: 1),
+                (kind: Swarmer, position: (x: 33, y: 19), player_id: 1),
+                (kind: Gnawer, position: (x: 34, y: 20), player_id: 1),
+                (kind: Gnawer, position: (x: 34, y: 21), player_id: 1),
             ],
             ai_behavior: Idle,
         ),
@@ -153,14 +211,15 @@
                 (kind: Swarmer, position: (x: 38, y: 19), player_id: 1),
                 (kind: Swarmer, position: (x: 38, y: 21), player_id: 1),
                 (kind: Swarmer, position: (x: 38, y: 22), player_id: 1),
+                (kind: Swarmer, position: (x: 39, y: 20), player_id: 1),
                 (kind: Swarmer, position: (x: 40, y: 17), player_id: 1),
                 (kind: Swarmer, position: (x: 40, y: 23), player_id: 1),
-                (kind: Swarmer, position: (x: 39, y: 20), player_id: 1),
-                (kind: Swarmer, position: (x: 39, y: 21), player_id: 1),
                 (kind: Gnawer, position: (x: 39, y: 18), player_id: 1),
                 (kind: Gnawer, position: (x: 39, y: 22), player_id: 1),
                 (kind: Shrieker, position: (x: 41, y: 19), player_id: 1),
                 (kind: Shrieker, position: (x: 41, y: 21), player_id: 1),
+                (kind: Quillback, position: (x: 40, y: 20), player_id: 1),
+                (kind: Shrieker, position: (x: 40, y: 19), player_id: 1),
             ],
             ai_behavior: Idle,
         ),
@@ -195,6 +254,7 @@
                 (kind: Swarmer, position: (x: 43, y: 16), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 16), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 17), player_id: 1),
+                (kind: Swarmer, position: (x: 43, y: 17), player_id: 1),
             ],
             ai_behavior: Hunt,
         ),
@@ -205,6 +265,7 @@
                 (kind: Swarmer, position: (x: 43, y: 16), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 16), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 17), player_id: 1),
+                (kind: Swarmer, position: (x: 43, y: 17), player_id: 1),
             ],
             ai_behavior: Hunt,
         ),
@@ -215,6 +276,7 @@
                 (kind: Swarmer, position: (x: 43, y: 16), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 16), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 17), player_id: 1),
+                (kind: Swarmer, position: (x: 43, y: 17), player_id: 1),
             ],
             ai_behavior: Hunt,
         ),
@@ -225,6 +287,7 @@
                 (kind: Swarmer, position: (x: 43, y: 16), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 16), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 17), player_id: 1),
+                (kind: Swarmer, position: (x: 43, y: 17), player_id: 1),
             ],
             ai_behavior: Hunt,
         ),
@@ -235,6 +298,7 @@
                 (kind: Swarmer, position: (x: 43, y: 25), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 25), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 26), player_id: 1),
+                (kind: Swarmer, position: (x: 43, y: 26), player_id: 1),
             ],
             ai_behavior: Hunt,
         ),
@@ -245,6 +309,7 @@
                 (kind: Swarmer, position: (x: 43, y: 25), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 25), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 26), player_id: 1),
+                (kind: Swarmer, position: (x: 43, y: 26), player_id: 1),
             ],
             ai_behavior: Hunt,
         ),
@@ -255,6 +320,7 @@
                 (kind: Swarmer, position: (x: 43, y: 25), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 25), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 26), player_id: 1),
+                (kind: Swarmer, position: (x: 43, y: 26), player_id: 1),
             ],
             ai_behavior: Hunt,
         ),
@@ -265,6 +331,7 @@
                 (kind: Swarmer, position: (x: 43, y: 25), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 25), player_id: 1),
                 (kind: Swarmer, position: (x: 44, y: 26), player_id: 1),
+                (kind: Swarmer, position: (x: 43, y: 26), player_id: 1),
             ],
             ai_behavior: Hunt,
         ),
@@ -302,6 +369,26 @@
             ],
             ai_behavior: AttackMove((x: 36, y: 21)),
         ),
+        // Nobody looks down into a canyon without somebody who spits.
+        (
+            wave_id: "spitters",
+            trigger: OnTrigger("spitters"),
+            units: [
+                (kind: Hisser, position: (x: 20, y: 20), player_id: 0),
+                (kind: Hisser, position: (x: 20, y: 21), player_id: 0),
+            ],
+            ai_behavior: AttackMove((x: 32, y: 32)),
+        ),
+        // After three defeats.
+        (
+            wave_id: "in_the_area",
+            trigger: OnTrigger("in_the_area"),
+            units: [
+                (kind: Chonk, position: (x: 9, y: 20), player_id: 0),
+                (kind: Chonk, position: (x: 9, y: 21), player_id: 0),
+            ],
+            ai_behavior: Idle,
+        ),
         (
             wave_id: "prisoners",
             trigger: OnTrigger("prisoners"),
@@ -324,15 +411,47 @@
             id: "opening",
             condition: AtTick(5),
             actions: [
-                ShowDialogue([0, 1]),
+                If(
+                    when: PersistentCounter(name: "act1_m3_counter_raid.failures", op: Ge, value: 3),
+                    then: [SpawnWave("in_the_area"), ShowDialogue([0, 39])],
+                    otherwise: [ShowDialogue([0, 1])],
+                ),
+            ],
+            once: true,
+        ),
+        (
+            id: "they_come",
+            condition: WaveEliminated("picket"),
+            actions: [
+                SpawnWave("sortie"),
+                SendWave(wave: "sortie", to: (x: 29, y: 20), how: Run),
+                PanCamera((x: 28, y: 20)),
+                Scene([2, 34, 35, 36, 37]),
+            ],
+            once: true,
+        ),
+        // They wait for the fur, as long as somebody needs to type a sentence.
+        (
+            id: "sortie_goes",
+            condition: Any([All([AfterTrigger(id: "they_come", ticks: 5), Counter(name: "tricks.Hairball", op: Ge, value: 1)]), AfterTrigger(id: "they_come", ticks: 250)]),
+            actions: [
+                SendWave(wave: "sortie", to: (x: 12, y: 20), how: Fight),
+            ],
+            once: true,
+        ),
+        (
+            id: "it_held",
+            condition: WaveEliminated("sortie"),
+            actions: [
+                ShowDialogue([38, 3]),
             ],
             once: true,
         ),
         (
             id: "into_the_camp",
-            condition: Any([WaveEliminated("picket"), UnitsAt(player: 0, position: (x: 30, y: 20), radius: 3, at_least: 4)]),
+            condition: UnitsAt(player: 0, position: (x: 28, y: 20), radius: 4, at_least: 4),
             actions: [
-                ShowDialogue([2, 3]),
+                If(when: Tired(55), then: [SetFlag("limping"), ShowDialogue([40])]),
             ],
             once: true,
         ),
@@ -402,7 +521,7 @@
         ),
         (
             id: "chonk",
-            condition: EnemyKillCount(12),
+            condition: EnemyKillCount(24),
             actions: [
                 ShowDialogue([4, 5, 6]),
             ],
@@ -434,15 +553,24 @@
                 If(
                     when: FlagSet("m3.hold"),
                     then: [SendWave(wave: "flank", to: (x: 11, y: 27), how: Run), ShowDialogue([31, 12, 32])],
-                    otherwise: [SendWave(wave: "flank", to: (x: 31, y: 38), how: Run), ShowDialogue([11, 12, 13])],
+                    otherwise: [SendWave(wave: "flank", to: (x: 34, y: 36), how: Run), ShowDialogue([11, 12, 13])],
                 ),
+            ],
+            once: true,
+        ),
+        (
+            id: "spitters",
+            condition: All([AfterTrigger(id: "canyon", ticks: 60), Not(FlagSet("m3.hold")), Not(WaveEliminated("flank")), Not(Has(kinds: [Hisser], at_least: 2))]),
+            actions: [
+                SpawnWave("spitters"),
+                ShowDialogue([41]),
             ],
             once: true,
         ),
         // Those who wait do not wait for ever.
         (
             id: "no_confirmation",
-            condition: All([FlagSet("m3.hold"), AfterTrigger(id: "canyon", ticks: 250)]),
+            condition: All([FlagSet("m3.hold"), Any([AfterTrigger(id: "canyon", ticks: 600), All([AfterTrigger(id: "canyon", ticks: 100), Not(BuildingAt((x: 42, y: 26)))])])]),
             actions: [
                 SendWave(wave: "flank", to: (x: 30, y: 22), how: Fight),
                 ShowDialogue([33]),
@@ -451,7 +579,7 @@
         ),
         (
             id: "wait_a_moment",
-            condition: All([AfterTrigger(id: "canyon", ticks: 140), Not(FlagSet("m3.hold"))]),
+            condition: All([WaveAt(wave: "flank", position: (x: 34, y: 36), radius: 2), Not(FlagSet("m3.hold"))]),
             actions: [
                 ShowDialogue([14]),
             ],
@@ -552,9 +680,63 @@
         (speaker: "Claudeus Maximus", text: "--flanking force Alpha holding, confidence 94% that this was my idea--", voice_style: AiVoice),
         (speaker: "Kelpie", text: "Later. The second tunnel, while they wait.", voice_style: Normal),
         (speaker: "Claudeus Maximus", text: "--still no confirmation. From whom? Who gave that order? Alpha, GO, go go--", voice_style: AiVoice),
+        // 34: the bridge
+        (speaker: "Kelpie", text: "They want over the bridge. All at once.", voice_style: Normal),
+        (speaker: "Le Chat", text: "Then shut it! No animal has thicker fur than an otter. Kelpie: hairball, on the bridge!", voice_style: AiVoice),
+        (speaker: "Kelpie", text: "That is disgusting.", voice_style: Normal),
+        (speaker: "Le Chat", text: "Nobody gets past it! And the Hissers spit over it! It is disgusting AND useful!", voice_style: AiVoice),
+        // 38: it held
+        (speaker: "Le Chat", text: "It held! For a while! Now lick your paws. Who is not bitten heals. I timed it. It is quick.", voice_style: AiVoice),
+        // 39: after three defeats
+        (speaker: "Felix Nine", text: "Two Chonks were in the area. They say it is a coincidence.", voice_style: Normal),
+        // 40: half an army
+        (speaker: "Le Chat", text: "Half of them limp. Want to go back to the bridge and sit a moment? I like sitting.", voice_style: AiVoice),
+        // 41: hardly a Hisser left
+        (speaker: "Felix Nine", text: "You are short of Hissers. Here are two of mine. They know the canyon.", voice_style: Normal),
     ],
     briefing_text: "We hit the Darkhollow at dawn. Two tunnels there pour out mice faster than we can count them. Smash both before Thimble's army is under our feet.",
     debrief_text: "The Darkhollow burns. catGPT wins. But Felix saw the flankers turn in mid-charge, as if they had new orders. Questions are coming.",
     failure_text: "Smash the tunnels first: as long as they stand, more mice come. Everybody at one target.",
+    failure_variants: [
+        // At the bridge.
+        (
+            when: All([Not(TriggerFired("it_held")), Counter(name: "tricks.Hairball", op: Eq, value: 0), PersistentCounter(name: "act1_m3_counter_raid.failures", op: Ge, value: 2)]),
+            text: "Stay on this side of the bridge. Press Enter, type: Kelpie, hairball on the bridge, and Enter again. The world goes slowly while you type.",
+        ),
+        (
+            when: All([Not(TriggerFired("it_held")), Counter(name: "tricks.Hairball", op: Eq, value: 0)]),
+            text: "Kelpie can shut the bridge. Before they come, type: Kelpie, hairball on the bridge.",
+        ),
+        (
+            when: All([Not(TriggerFired("it_held")), PersistentCounter(name: "act1_m3_counter_raid.failures", op: Ge, value: 2)]),
+            text: "Stand behind the bridge, not on it, and stay there. The fur holds them, and the Hissers spit over it. The nuisances can cough one up too.",
+        ),
+        (
+            when: Not(TriggerFired("it_held")),
+            text: "The fur holds for some seconds. Stand still behind it, so that the Hissers can spit over it.",
+        ),
+        // At the first tunnel.
+        (
+            when: All([BuildingAt((x: 42, y: 15)), FlagSet("limping")]),
+            text: "You went in with half an army. Who is not bitten heals: sit at the bridge until every bar is green, then go.",
+        ),
+        (
+            when: All([BuildingAt((x: 42, y: 15)), PersistentCounter(name: "act1_m3_counter_raid.failures", op: Ge, value: 2)]),
+            text: "Go in all together, and with one order: everybody, smash the first tunnel. When it gets tight, back over the bridge, and a hairball behind you.",
+        ),
+        (
+            when: BuildingAt((x: 42, y: 15)),
+            text: "Mice poured out of the first tunnel the whole time. Everybody at that, and the mice after.",
+        ),
+        // Between the tunnels.
+        (
+            when: All([TriggerFired("canyon"), Not(WaveEliminated("flank")), Not(FlagSet("m3.hold"))]),
+            text: "The fourteen cannot climb out of the canyon. Stay up on the rim with the Hissers, and nobody gets bitten.",
+        ),
+        (
+            when: BuildingAt((x: 42, y: 26)),
+            text: "One tunnel down. Sit a moment where it stood, until every bar is green, and then the second one.",
+        ),
+    ],
     next_mission: Fixed("act1_m4_envoy"),
 )

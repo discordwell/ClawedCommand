@@ -171,7 +171,9 @@ fn tick_says(says: &mut Vec<SayBubble>, dt: f32) {
 pub struct ChoicePrompt {
     pub prompt: String,
     pub options: Vec<String>,
-    pub selected: usize,
+    /// Which one Enter takes. In a mission none, until an arrow key or the
+    /// pointer has been at one: there Enter begins an order in words.
+    pub selected: Option<usize>,
 }
 
 /// A full-screen title card on show.
@@ -274,7 +276,7 @@ impl Plugin for ExplorePlugin {
                     explore_hero_walk.run_if(cc_sim::systems::game_is_playing),
                     explore_tick.run_if(cc_sim::systems::game_is_playing),
                     npc::npc_movement.run_if(cc_sim::systems::game_is_playing),
-                    npc::npc_transforms,
+                    (npc::npc_transforms, npc::npc_steps.after(npc::npc_movement)),
                     ui::choice_input.run_if(cc_sim::systems::game_is_playing),
                     ui::press_prompt.run_if(cc_sim::systems::game_is_playing),
                     ui::update_explore_ui,
@@ -317,6 +319,7 @@ fn explore_lifecycle(
     mut materials: ResMut<Assets<ColorMaterial>>,
     mut fog: Option<ResMut<crate::renderer::fog::FogOfWar>>,
     map: Res<cc_sim::resources::MapResource>,
+    figures: Option<Res<crate::renderer::figures::Figures>>,
 ) {
     let key = mission_key(&campaign);
     if key == state.mission_key {
@@ -342,7 +345,7 @@ fn explore_lifecycle(
             state.runtime = Some(ExploreRuntime::from_arc(Arc::clone(scene)));
             state.is_scene = true;
             state.floor = Some(furnished(&map.map, scene));
-            ui::spawn_scene(&mut commands, scene, &map.map, &asset_server, &mut meshes, &mut materials);
+            ui::spawn_scene(&mut commands, scene, &map.map, &asset_server, &mut meshes, &mut materials, figures.as_deref());
         }
         None => state.runtime = Some(ExploreRuntime::bare()),
     }
@@ -743,7 +746,7 @@ fn explore_tick(
                 state.choice = Some(ChoicePrompt {
                     prompt,
                     options,
-                    selected: 0,
+                    selected: state.is_scene.then_some(0),
                 });
             }
             ExploreOutput::Busy { seconds, label } => state.busy = Some((label, seconds, seconds)),

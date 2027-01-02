@@ -5,10 +5,14 @@
 //!     cargo run --example skirmish_walk --features harness             # every map, enemy and level
 //!     cargo run --example skirmish_walk --features harness -- ford easy
 //!     cargo run --example skirmish_walk --features harness -- as=murder easy
+//!     cargo run --example skirmish_walk --features harness -- as=murder cats hard
 //!
 //! `--slow` plays like a newcomer: looks less often, and sends one full army after the other instead of everybody
-//! as they come. `--log` adds a line every half minute. One line per match: who won and when, when the enemy first came to the
-//! player's house, and how many units each side lost.
+//! as they come; `--every=80` is how many ticks lie between two looks. `--log` adds a line every half minute. One line per match: who won and when, when the enemy first came to the
+//! player's house, how many units each side lost, when the first blow fell and the longest time without one after
+//! 1:30. `--rush` begins with a tower beside the enemy's house.
+
+use std::collections::HashMap;
 
 use bevy::prelude::*;
 
@@ -17,13 +21,16 @@ use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::*;
 use cc_core::coords::{GridPos, WorldPos};
 use cc_core::map_format::ResourceKind;
+use cc_core::math::Fixed;
 use cc_core::mission::MissionMap;
 use cc_core::unit_stats::base_stats;
 use cc_sim::ai::MultiAiState;
 use cc_sim::ai::fsm::{AiDifficulty, AiState, FactionMap, faction_map};
-use cc_sim::ai::head_start::{army_to_beat, give_head_start, room_for_one, temper};
+use cc_sim::ai::head_start::{army_to_beat, as_good_as, give_head_start, room_for_one, temper, who_begins};
+use cc_sim::campaign::front::Marches;
 use cc_sim::harness::{headless_sim_app, mission_map, spawn_combat_unit, step};
 use cc_sim::resources::{CommandQueue, GameState, PlayerResources, SpawnPositions};
+use cc_sim::systems::parcel_system::Parcel;
 
 const MAPS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/skirmish");
 const MAX_TICKS: u64 = 12_000;
@@ -38,10 +45,43 @@ struct Map {
     deposits: Vec<(ResourceKind, GridPos)>,
 }
 
+/// So many of the player's go for a parcel at once: at least, and at most.
+const FETCH: (usize, usize) = (3, 5);
+
+/// When somebody was hit.
+#[derive(Default)]
+struct Blows {
+    health: HashMap<Entity, Fixed>,
+    first: Option<u64>,
+    last: u64,
+    quiet: u64,
+}
+
+/// Before this nobody expects a fight.
+const QUIET_COUNTS: u64 = 900;
+
+impl Blows {
+    fn watch(&mut self, world: &mut World, tick: u64) {
+        let now: HashMap<Entity, Fixed> =
+            world.query::<(Entity, &Health)>().iter(world).map(|(e, h)| (e, h.current)).collect();
+        let hit = now.iter().any(|(e, h)| self.health.get(e).is_some_and(|before| h < before));
+        self.health = now;
+        if hit {
+            self.first.get_or_insert(tick);
+            self.last = tick;
+        }
+        self.quiet = self.quiet.max(tick.saturating_sub(self.last.max(QUIET_COUNTS)));
+    }
+}
+
 struct Walk {
     app: App,
+    /// Still to do: a tower beside the enemy's house.
+    rush: bool,
     built: u32,
     marching: bool,
+    /// Goes for the parcels (not with `--no-parcels`).
+    fetches: bool,
     /// Looks at the base this often (ticks).
     every: u64,
     /// Who marches now, for who sends one army after the other.
@@ -91,24 +131,19 @@ impl Walk {
                 Producer,
                 ProductionQueue::default(),
             ));
-            let fighter = building_stats(side.barracks).can_produce[0];
-            for (dx, dy, kind) in [
-                (2, 0, side.worker),
-                (2, 1, side.worker),
-                (1, 2, side.worker),
-                (0, 2, side.worker),
-                (3, 2, fighter),
-                (2, 3, fighter),
-            ] {
+            let people = who_begins(&side);
+            let room = people.iter().map(|(.., kind)| base_stats(*kind).supply_cost).sum();
+            for (dx, dy, kind) in people {
                 spawn_combat_unit(world, GridPos::new(home.x + dx, home.y + dy), player, kind);
             }
             let purse = &mut world.resource_mut::<PlayerResources>().players[player as usize];
             purse.supply_cap += house.supply_provided;
-            purse.supply = 6;
+            purse.supply = room;
         }
         world.insert_resource(SpawnPositions { positions });
         give_head_start(world, 1, map.homes[1], &faction_map(enemy), difficulty);
-        Self { app, built: 0, marching: false, every: if slow { SLOW_LOOK } else { LOOK }, wave: slow.then(Vec::new), army: army_to_beat(difficulty, &faction_map(mine)), side: faction_map(mine) }
+        let every = std::env::args().find_map(|a| a.strip_prefix("--every=")?.parse().ok());
+        Self { app, rush: std::env::args().any(|a| a == "--rush"), built: 0, marching: false, fetches: !std::env::args().any(|a| a == "--no-parcels"), every: every.unwrap_or(if slow { SLOW_LOOK } else { LOOK }), wave: slow.then(Vec::new), army: army_to_beat(difficulty, &faction_map(mine)), side: faction_map(mine) }
     }
 
     fn push(&mut self, command: GameCommand) {
@@ -191,6 +226,21 @@ impl Walk {
                 });
             }
         }
+        if self.rush {
+            let kind = self.side.defense_tower;
+            let (stands, comes) = self.houses(kind);
+            self.rush = stands.is_none() && !comes;
+            let map = &self.app.world().resource::<cc_sim::resources::MapResource>().map;
+            let (x, y) = ((home.x - nest.x).signum(), (home.y - nest.y).signum());
+            let position = (3..8).map(|n| GridPos::new(nest.x + x * n, nest.y + y * n)).find(|at| map.is_passable(*at));
+            let builder = self.units(0, true).first().copied();
+            if let (Some(position), Some((builder, ..)), true) = (position, builder, self.rush) {
+                if food >= building_stats(kind).food_cost {
+                    self.push(GameCommand::Build { builder: EntityId::from_entity(builder), building_kind: kind, position });
+                }
+                return;
+            }
+        }
         let army = self.units(0, false);
         let (barracks, supply, hq, pawdler) =
             (self.side.barracks, self.side.supply, self.side.hq, self.side.worker);
@@ -213,11 +263,28 @@ impl Walk {
                 } else {
                     building_stats(barracks).can_produce[1]
                 };
-                if food >= base_stats(kind).food_cost {
+                // Mice are ordered by the pair: one is no fighter.
+                let pair = if barracks == BuildingKind::NestingBox { 2 } else { 1 };
+                for _ in 0..pair.min(food / base_stats(kind).food_cost) {
                     self.push(GameCommand::TrainUnit { building: EntityId::from_entity(tree), unit_kind: kind });
                 }
             }
             _ => {}
+        }
+        // A few of those at home go for a parcel.
+        let gone: Vec<Entity> = self.wave.iter().flatten().copied().collect();
+        let world = self.app.world_mut();
+        let parcel = world.query_filtered::<&Position, With<Parcel>>().iter(world).next().map(|at| at.world.to_grid());
+        if let Some(at) = parcel.filter(|_| self.fetches && (self.wave.is_some() || !self.marching)) {
+            let mut free: Vec<_> = army.iter().filter(|(e, _, busy)| !busy && !gone.contains(e)).collect();
+            free.sort_by_key(|(_, p, _)| (p.x - at.x).abs().max((p.y - at.y).abs()));
+            let (least, most) = if self.side.worker == UnitKind::Nibblet { (5, 8) } else { FETCH };
+            free.truncate(most);
+            if free.len() >= least {
+                let unit_ids = free.iter().map(|(e, ..)| EntityId::from_entity(*e)).collect();
+                self.push(GameCommand::AttackMove { unit_ids, target: at });
+                return;
+            }
         }
         if let Some(mut wave) = self.wave.take() {
             wave.retain(|e| army.iter().any(|(a, ..)| a == e));
@@ -271,6 +338,8 @@ fn main() {
         ("murder", Faction::TheMurder),
         ("llama", Faction::Llama),
         ("croak", Faction::Croak),
+        // Only when named: the others are who a newcomer's cats meet.
+        ("cats", Faction::CatGpt),
     ];
     let levels = [
         ("easy", AiDifficulty::Easy),
@@ -288,12 +357,15 @@ fn main() {
     for file in files.into_iter().filter(|f| picked(f, &files)) {
         let text = std::fs::read_to_string(format!("{MAPS}/{file}.ron")).expect("map file");
         let map: Map = ron::from_str(&text).expect("map");
-        for (foe, faction) in foes.iter().filter(|(f, _)| picked(f, &foes.map(|f| f.0))) {
+        for (foe, faction) in foes.iter().filter(|(f, _)| picked(f, &foes.map(|f| f.0)) && (*f != "cats" || wanted.iter().any(|w| w == "cats"))) {
             for (level, difficulty) in levels.iter().filter(|(l, _)| picked(l, &levels.map(|l| l.0))) {
                 let mut walk = Walk::new(&map, mine, *faction, *difficulty, slow);
                 let (home, nest) = (map.homes[0], map.homes[1]);
                 let (mut came, mut marched, mut strongest) = (None, None, 0);
+                let (army, mut army_came) = (as_good_as(5, &faction_map(*faction)), None);
                 let (mut lost, mut killed, mut before) = (0, 0, [0usize; 2]);
+                let mut gathers = [None; 2];
+                let mut blows = Blows::default();
                 let result = loop {
                     step(&mut walk.app);
                     let world = walk.app.world_mut();
@@ -305,6 +377,7 @@ fn main() {
                         break "nobody won in 20 minutes".into();
                     }
                     if tick % 10 == 0 {
+                        blows.watch(walk.app.world_mut(), tick);
                         let theirs = walk.units(1, false);
                         let mine = walk.units(0, false).len();
                         strongest = strongest.max(theirs.len());
@@ -314,6 +387,22 @@ fn main() {
                         let near = |p: &GridPos| (p.x - home.x).abs().max((p.y - home.y).abs()) <= 9;
                         if came.is_none() && theirs.iter().any(|(_, at, _)| near(at)) {
                             came = Some(tick);
+                        }
+                        if army_came.is_none() && theirs.iter().filter(|(_, at, _)| near(at)).count() >= army {
+                            army_came = Some(tick);
+                        }
+                    }
+                    if log {
+                        for player in 0..2 {
+                            let now = walk.app.world().resource::<Marches>().gathering(player).next().map(|g| (g.middle, g.there, g.of));
+                            if now.is_some() != gathers[player as usize].is_some() {
+                                let (what, (at, there, of)) = match now {
+                                    Some(now) => ("gathers", now),
+                                    None => ("goes in", gathers[player as usize].unwrap()),
+                                };
+                                println!("    {} player {player} {what} at {},{}, {there} of {of} there", time(tick), at.x, at.y);
+                            }
+                            gathers[player as usize] = now;
                         }
                     }
                     if log && tick % 300 == 0 {
@@ -340,9 +429,12 @@ fn main() {
                     }
                 };
                 println!(
-                    "{file:9} {foe:8} {level:7} {result:26} marched {:6} they came {:6} lost {lost:3} killed {killed:3} their army up to {strongest}",
+                    "{file:9} {foe:8} {level:7} {result:26} marched {:6} they came {:6} lost {lost:3} killed {killed:3} their army up to {strongest} first blow {} quiet {} army came {}",
                     marched.map_or("never".into(), time),
                     came.map_or("never".into(), time),
+                    blows.first.map_or("never".into(), time),
+                    blows.quiet / 10,
+                    army_came.map_or("never".into(), time),
                 );
             }
         }

@@ -571,7 +571,7 @@ mod tests {
         let snap = sim.snapshot(0);
         assert_eq!(snap.my_units.len(), 1);
         let unit = &snap.my_units[0];
-        assert_eq!(unit.abilities.len(), 3);
+        assert_eq!(unit.abilities.len(), 2);
         // Slot 0: ready
         assert_eq!(unit.abilities[0].slot, 0);
         assert_eq!(unit.abilities[0].id, "CorrosiveSpit");
@@ -582,9 +582,6 @@ mod tests {
         assert_eq!(unit.abilities[1].id, "DisgustMortar");
         assert!(!unit.abilities[1].ready);
         assert_eq!(unit.abilities[1].cooldown_remaining, 25);
-        // Slot 2: ready
-        assert_eq!(unit.abilities[2].slot, 2);
-        assert!(unit.abilities[2].ready);
     }
 
     #[test]
@@ -596,10 +593,9 @@ mod tests {
         assert_eq!(snap.my_units.len(), 1);
         let unit = &snap.my_units[0];
         // Without AbilitySlots component, falls back to unit_abilities lookup
-        assert_eq!(unit.abilities.len(), 3);
+        assert_eq!(unit.abilities.len(), 2);
         assert_eq!(unit.abilities[0].id, "CorrosiveSpit");
         assert_eq!(unit.abilities[1].id, "DisgustMortar");
-        assert_eq!(unit.abilities[2].id, "Misinformation");
         // All should be ready (default)
         assert!(unit.abilities.iter().all(|a| a.ready));
     }

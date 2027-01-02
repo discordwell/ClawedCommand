@@ -1,12 +1,12 @@
 [workspace]
-members = ["crates/cc_core", "crates/cc_sim", "crates/cc_client", "crates/cc_voice", "crates/cc_agent", "crates/cc_harness"]
+members = ["crates/cc_core", "crates/cc_puppet", "crates/cc_sim", "crates/cc_client", "crates/cc_voice", "crates/cc_agent", "crates/cc_harness"]
 resolver = "2"
 
 [workspace.dependencies]
 # Only what a flat game needs; no 3D, scenes, animation graphs or gamepads. That
 # halves the web download. cc_client adds the window system and sound per target.
 bevy = { version = "0.18", default-features = false, features = [
-    "std", "async_executor", "reflect_auto_register", "bevy_log", "bevy_state", "bevy_asset",
+    "std", "async_executor", "bevy_log", "bevy_state", "bevy_asset",
     "bevy_window", "bevy_color", "bevy_image", "png", "bevy_camera", "bevy_mesh", "bevy_shader",
     "bevy_render", "bevy_core_pipeline", "bevy_sprite", "bevy_sprite_render", "bevy_gizmos",
     "bevy_gizmos_render", "bevy_text", "bevy_ui", "bevy_ui_render", "bevy_input_focus",
@@ -22,10 +22,14 @@ cpal = "0.15"
 whisper-rs = "0.15"
 log = "0.4"
 
+# Keeps the reflection of every Bevy type out of the program, see its lib.rs.
+[patch.crates-io]
+inventory = { path = "crates/inventory" }
 
 [profile.wasm-release]
 inherits = "release"
-opt-level = "s"
+# A tenth less to fetch than "s", and the game's work per picture is the same.
+opt-level = "z"
 panic = "abort"
 lto = "fat"
 codegen-units = 1
@@ -45,4 +49,7 @@ debug = false
 opt-level = 2
 
 [profile.dev.package.cc_sim]
+opt-level = 2
+
+[profile.dev.package.cc_puppet]
 opt-level = 2

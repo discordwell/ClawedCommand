@@ -13,10 +13,17 @@ use cc_core::tuning::{
     AI_MELEE_FORWARD_OFFSET, ATTACK_REISSUE_INTERVAL, BASE_THREAT_RADIUS,
 };
 
+use crate::campaign::front;
 use crate::resources::{CommandQueue, MapResource, PlayerResources, SimClock};
 
 /// Maximum number of items in a building's production queue before the AI stops training.
 const AI_MAX_QUEUE_DEPTH: usize = 2;
+
+/// So many pull down a tower that stands beside their house.
+const ENOUGH_FOR_A_TOWER: usize = 4;
+
+/// A unit this near to its house is at home, in tiles.
+pub(super) const AI_HOME_RADIUS: i32 = 10;
 
 /// Faction-aware building/unit mapping so the FSM uses the correct kinds per faction.
 #[derive(Debug, Clone)]
@@ -718,6 +725,17 @@ fn defense_offset(base: GridPos, map: &GameMap) -> GridPos {
     GridPos::new(base.x + dx, base.y + dy)
 }
 
+/// Whoever is trained goes and stands in front of the house.
+fn rally_at_home(ai_player: u8, bc: &BuildingCensus, map: &GameMap, cmd_queue: &mut CommandQueue) {
+    let target = bc.hq_pos.map_or(map_center(map), |p| defense_offset(p, map));
+    for building in [bc.barracks_entity, bc.tech_entity].into_iter().flatten() {
+        cmd_queue.push_for_player(
+            ai_player,
+            GameCommand::SetRallyPoint { building: EntityId::from_entity(building), target },
+        );
+    }
+}
+
 /// Neutral fallback position at the center of the map.
 fn map_center(map: &GameMap) -> GridPos {
     GridPos::new(map.width as i32 / 2, map.height as i32 / 2)
@@ -892,6 +910,20 @@ fn run_ai_fsm(
     let supply_kind = fmap.supply;
     let barracks_kind = fmap.barracks;
 
+    // At home everybody meets whoever comes, all at once and whatever else
+    // there is to do.
+    let intruder = find_intruder(ai_player, bc.hq_pos, units, buildings);
+    if let Some(intruder) = intruder.as_ref().filter(|_| ai_state.phase != AiPhase::Attack) {
+        let mut defenders = uc.army_entities.clone();
+        // While they are few the workers help to tear a tower down.
+        if intruder.house && defenders.len() < ENOUGH_FOR_A_TOWER {
+            defenders.extend(uc.all_workers.iter().take(ENOUGH_FOR_A_TOWER));
+        }
+        if !defenders.is_empty() {
+            issue_defend_commands(tier, &defenders, ai_player, intruder.at, units, cmd_queue, map);
+        }
+    }
+
     // FSM transitions
     let new_phase = match ai_state.phase {
         AiPhase::EarlyGame => {
@@ -1014,23 +1046,11 @@ fn run_ai_fsm(
                 );
             }
 
-            let defense_pos = bc
-                .hq_pos
-                .map(|p| defense_offset(p, map))
-                .unwrap_or(map_center(map));
-            if let Some(ct_e) = bc.barracks_entity {
-                cmd_queue.push_for_player(
-                    ai_player,
-                    GameCommand::SetRallyPoint {
-                        building: EntityId::from_entity(ct_e),
-                        target: defense_pos,
-                    },
-                );
-            }
+            rally_at_home(ai_player, &bc, map, cmd_queue);
 
             // Scale BuildUp length with attack_threshold: higher threshold → more buildup
             let buildup_target = attack_threshold.div_ceil(2).max(3);
-            if uc.army_count >= buildup_target {
+            if bc.has_barracks && uc.army_count >= buildup_target {
                 AiPhase::MidGame
             } else {
                 AiPhase::BuildUp
@@ -1201,32 +1221,15 @@ fn run_ai_fsm(
                 );
             }
 
-            let defense_pos = bc
-                .hq_pos
-                .map(|p| defense_offset(p, map))
-                .unwrap_or(map_center(map));
-            if let Some(ct_e) = bc.barracks_entity {
-                cmd_queue.push_for_player(
-                    ai_player,
-                    GameCommand::SetRallyPoint {
-                        building: EntityId::from_entity(ct_e),
-                        target: defense_pos,
-                    },
-                );
-            }
-            if let Some(sr_e) = bc.tech_entity {
-                cmd_queue.push_for_player(
-                    ai_player,
-                    GameCommand::SetRallyPoint {
-                        building: EntityId::from_entity(sr_e),
-                        target: defense_pos,
-                    },
-                );
-            }
+            rally_at_home(ai_player, &bc, map, cmd_queue);
 
             let enemy_defenseless = uc.enemy_army_count == 0 && uc.army_count >= 2;
             let may_march = tick >= ai_state.profile.quiet_until;
-            if may_march && (uc.army_count >= attack_threshold || enemy_defenseless) {
+            if intruder.is_some() {
+                AiPhase::Defend
+            } else if !bc.has_barracks {
+                AiPhase::BuildUp
+            } else if may_march && (uc.army_count >= attack_threshold || enemy_defenseless) {
                 AiPhase::Attack
             } else {
                 AiPhase::MidGame
@@ -1237,15 +1240,25 @@ fn run_ai_fsm(
             let should_reissue = !ai_state.attack_ordered
                 || tick.saturating_sub(ai_state.last_attack_tick) >= ATTACK_REISSUE_INTERVAL;
 
+            // Who was trained since the army left waits at home for company.
+            let second = attack_threshold.min(front::MANY as u32) as usize;
+            let (home, mut army): (Vec<Entity>, Vec<Entity>) = uc.army_entities.iter().partition(|e| {
+                let at = units.get(**e).map(|u| u.1.world.to_grid());
+                bc.hq_pos.zip(at.ok()).is_some_and(|(hq, at)| (at.x - hq.x).abs().max((at.y - hq.y).abs()) <= AI_HOME_RADIUS)
+            });
+            if !ai_state.attack_ordered || home.len() >= second {
+                army.extend(home);
+            }
+
             if should_reissue
                 && let Some(target) = ai_state.enemy_spawn
-                && !uc.army_entities.is_empty()
+                && !army.is_empty()
             {
                 issue_attack_commands(
                     tier,
                     tick,
                     ai_state,
-                    &uc.army_entities,
+                    &army,
                     ai_player,
                     retreat_threshold,
                     units,
@@ -1292,29 +1305,9 @@ fn run_ai_fsm(
                 builder_used = Some(b);
             }
 
-            if let Some(enemy_pos) = ai_state.enemy_spawn {
-                if let Some(ct_e) = bc.barracks_entity {
-                    cmd_queue.push_for_player(
-                        ai_player,
-                        GameCommand::SetRallyPoint {
-                            building: EntityId::from_entity(ct_e),
-                            target: enemy_pos,
-                        },
-                    );
-                }
-                if let Some(sr_e) = bc.tech_entity {
-                    cmd_queue.push_for_player(
-                        ai_player,
-                        GameCommand::SetRallyPoint {
-                            building: EntityId::from_entity(sr_e),
-                            target: enemy_pos,
-                        },
-                    );
-                }
-            }
+            rally_at_home(ai_player, &bc, map, cmd_queue);
 
-            let base_threatened = is_base_threatened(ai_player, units, buildings);
-            if base_threatened {
+            if intruder.is_some() {
                 AiPhase::Defend
             } else if uc.army_count < 4 {
                 // Gather again, against bare towers too: one by one they only fall.
@@ -1325,19 +1318,6 @@ fn run_ai_fsm(
         }
 
         AiPhase::Defend => {
-            let rally_pos = bc.hq_pos.unwrap_or(map_center(map));
-            if !uc.army_entities.is_empty() {
-                issue_defend_commands(
-                    tier,
-                    &uc.army_entities,
-                    ai_player,
-                    rally_pos,
-                    units,
-                    cmd_queue,
-                    map,
-                );
-            }
-
             if let Some(ct_e) = bc.barracks_entity
                 && pres.supply < pres.supply_cap
                 && bc.barracks_queue_len < AI_MAX_QUEUE_DEPTH
@@ -1373,31 +1353,9 @@ fn run_ai_fsm(
                 builder_used = Some(b);
             }
 
-            let defense_pos = bc
-                .hq_pos
-                .map(|p| defense_offset(p, map))
-                .unwrap_or(map_center(map));
-            if let Some(ct_e) = bc.barracks_entity {
-                cmd_queue.push_for_player(
-                    ai_player,
-                    GameCommand::SetRallyPoint {
-                        building: EntityId::from_entity(ct_e),
-                        target: defense_pos,
-                    },
-                );
-            }
-            if let Some(sr_e) = bc.tech_entity {
-                cmd_queue.push_for_player(
-                    ai_player,
-                    GameCommand::SetRallyPoint {
-                        building: EntityId::from_entity(sr_e),
-                        target: defense_pos,
-                    },
-                );
-            }
+            rally_at_home(ai_player, &bc, map, cmd_queue);
 
-            let base_threatened = is_base_threatened(ai_player, units, buildings);
-            if !base_threatened {
+            if intruder.is_none() {
                 AiPhase::MidGame
             } else {
                 AiPhase::Defend
@@ -1650,9 +1608,17 @@ fn ring_offset(dist: i32, offset: i32) -> (i32, i32) {
     }
 }
 
-/// Check if enemy units are within 8 tiles of any of the AI's buildings.
-fn is_base_threatened(
+/// Somebody of the enemy's at the computer's base, or a house of theirs: a
+/// tower beside its door shoots whoever comes out.
+struct Intruder {
+    at: GridPos,
+    house: bool,
+}
+
+/// The one nearest to the computer's headquarters.
+fn find_intruder(
     ai_player: u8,
+    hq_pos: Option<GridPos>,
     units: &Query<(
         Entity,
         &Position,
@@ -1670,36 +1636,17 @@ fn is_base_threatened(
         Option<&Producer>,
         Option<&ProductionQueue>,
     )>,
-) -> bool {
-    // Collect AI building positions as the actual base locations
-    let mut base_positions: Vec<GridPos> = Vec::new();
-
-    for (_, _, owner, pos, _, _) in buildings.iter() {
-        if owner.player_id == ai_player {
-            base_positions.push(pos.world.to_grid());
-        }
-    }
-
-    if base_positions.is_empty() {
-        return false;
-    }
-
-    // Check if any enemy unit is within 8 tiles of any of our buildings
-    for (_, pos, owner, _, _, _, _) in units.iter() {
-        if owner.player_id == ai_player {
-            continue;
-        }
-        let enemy_grid = pos.world.to_grid();
-        for bp in &base_positions {
-            let dx = (bp.x - enemy_grid.x).abs();
-            let dy = (bp.y - enemy_grid.y).abs();
-            if dx <= BASE_THREAT_RADIUS && dy <= BASE_THREAT_RADIUS {
-                return true;
-            }
-        }
-    }
-
-    false
+) -> Option<Intruder> {
+    let apart = |a: GridPos, b: GridPos| (a.x - b.x).abs().max((a.y - b.y).abs());
+    let houses = || buildings.iter().map(|(_, _, owner, pos, ..)| (pos.world.to_grid(), owner.player_id));
+    let base: Vec<GridPos> = houses().filter(|(_, player)| *player == ai_player).map(|(at, _)| at).collect();
+    let foes = units.iter().map(|(_, pos, owner, ..)| (pos.world.to_grid(), owner.player_id));
+    let foes = foes.map(|(at, player)| (at, player, false)).chain(houses().map(|(at, player)| (at, player, true)));
+    foes.filter(|(at, player, _)| {
+        *player != ai_player && base.iter().any(|house| apart(*house, *at) <= BASE_THREAT_RADIUS)
+    })
+    .map(|(at, _, house)| Intruder { at, house })
+    .min_by_key(|i| (hq_pos.map_or(0, |hq| apart(hq, i.at)), i.at.x, i.at.y))
 }
 
 // ---------------------------------------------------------------------------
@@ -1764,15 +1711,14 @@ fn find_weakest_enemy_near(
     best.map(|(e, g, _)| (e, g))
 }
 
-/// Split army entities into main force (70%) and flank group (30%).
+/// Main force (70%) and flank (30%). A flank too small to come as a front stays
+/// with the others.
 fn split_army_for_assault(army: &[Entity]) -> (Vec<Entity>, Vec<Entity>) {
-    if army.is_empty() {
-        return (Vec::new(), Vec::new());
+    let main = army.len() * 7 / 10;
+    if army.len() - main < front::MANY {
+        return (army.to_vec(), Vec::new());
     }
-    let split_point = (army.len() * 7) / 10;
-    let main_force = army[..split_point.max(1)].to_vec();
-    let flank = army[split_point.max(1)..].to_vec();
-    (main_force, flank)
+    (army[..main].to_vec(), army[main..].to_vec())
 }
 
 /// Collect entities of wounded units (HP below threshold percentage).
@@ -2348,22 +2294,22 @@ mod tests {
 
     #[test]
     fn split_army_70_30() {
-        let entities: Vec<Entity> = (1..=10u64)
+        let entities: Vec<Entity> = (1..=20u64)
             .map(|i| Entity::from_bits((1u64 << 32) | i))
             .collect();
         let (main, flank) = split_army_for_assault(&entities);
-        assert_eq!(main.len(), 7);
-        assert_eq!(flank.len(), 3);
+        assert_eq!(main.len(), 14);
+        assert_eq!(flank.len(), 6);
     }
 
     #[test]
     fn split_army_small() {
-        let entities: Vec<Entity> = (1..=2u64)
+        let entities: Vec<Entity> = (1..=10u64)
             .map(|i| Entity::from_bits((1u64 << 32) | i))
             .collect();
         let (main, flank) = split_army_for_assault(&entities);
-        assert_eq!(main.len(), 1);
-        assert_eq!(flank.len(), 1);
+        assert_eq!(main.len(), 10);
+        assert!(flank.is_empty());
     }
 
     #[test]

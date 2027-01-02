@@ -373,6 +373,7 @@ pub fn press_menu_button(
 /// hiding instead of fighting it.
 pub fn hud_visibility(
     campaign: Res<CampaignState>,
+    game: Res<GameState>,
     scene: Option<Res<super::letterbox::InScene>>,
     mut hud: Query<
         (
@@ -397,7 +398,8 @@ pub fn hud_visibility(
         ),
     >,
 ) {
-    let display = if is_playing(&campaign) {
+    // Under the card at the end they would shine through.
+    let display = if is_playing(&campaign) && crate::moments::over(&game, &campaign).is_none() {
         Display::Flex
     } else {
         Display::None

@@ -1,4 +1,3 @@
-pub mod animation;
 #[cfg(test)]
 mod asset_checks;
 pub mod box_select;
@@ -8,6 +7,7 @@ pub mod camera;
 pub mod crowd;
 pub mod cursor;
 pub mod death;
+pub mod figures;
 pub mod fog;
 pub mod fonts;
 pub mod ground;
@@ -15,6 +15,7 @@ pub mod health_bars;
 pub mod highlight;
 pub mod hits;
 pub mod mark_images;
+pub mod measure;
 pub mod minimap;
 pub mod mips;
 pub mod order_marks;
@@ -22,11 +23,12 @@ pub mod projectile_assets;
 pub mod projectiles;
 pub mod rally_flag;
 pub mod resource_nodes;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod screenshot;
 pub mod selection;
+pub mod signs;
+pub mod trick_view;
 pub mod tweens;
-pub mod unit_art;
-pub mod unit_gen;
 pub mod units;
 pub mod vfx;
 pub mod voice_ping;
@@ -43,27 +45,31 @@ impl Plugin for RenderPlugin {
             health_bars::HealthBarPlugin,
             selection::GroundMarksPlugin,
             highlight::HighlightPlugin,
+            figures::FiguresPlugin,
             order_marks::OrderMarksPlugin,
             hits::HitsPlugin,
             cursor::CursorPlugin,
+            trick_view::TrickViewPlugin,
+            signs::SignsPlugin,
         ));
         // The ground, the fog and the minimap are built per map by `mission_loader`.
         app.add_plugins((ground::GroundPlugin, fog::FogPlugin));
-        app.init_resource::<screenshot::ScreenshotConfig>()
-            .init_resource::<zoom_lod::ZoomTier>()
+        #[cfg(not(target_arch = "wasm32"))]
+        app.init_resource::<screenshot::ScreenshotConfig>();
+        app.init_resource::<zoom_lod::ZoomTier>()
             .init_resource::<minimap::MinimapClickConsumed>()
-            // Generate sprite assets before anything else (PreStartup)
+            .init_resource::<camera::View>()
             .add_systems(
                 PreStartup,
                 (
-                    unit_gen::generate_unit_sprites,
                     resource_nodes::load_resource_sprites,
                     building_gen::generate_building_sprites,
-                    unit_art::load_unit_art.after(unit_gen::generate_unit_sprites),
+                    figures::load.after(mark_images::make_mark_images),
                     mark_images::make_mark_images,
                     projectile_assets::load_projectile_assets,
                 ),
             )
+            .add_systems(FixedPreUpdate, units::remember_places)
             .add_systems(
                 Update,
                 (
@@ -75,7 +81,7 @@ impl Plugin for RenderPlugin {
                     (resource_nodes::draw_deposits, resource_nodes::fade_empty_deposits),
                     buildings::sync_building_sprites,
                     buildings::render_placement_preview,
-                    (death::begin_death, death::fall_apart)
+                    (death::begin_death, death::fall_down)
                         .chain()
                         .after(units::sync_unit_sprites),
                     minimap::minimap_click.after(camera::camera_system),
@@ -117,11 +123,8 @@ impl Plugin for RenderPlugin {
                 Update,
                 (
                     crowd::make_room,
-                    animation::derive_anim_state,
-                    animation::advance_animation,
                     units::turn_units,
-                    tweens::flinch_when_hit,
-                    tweens::apply_unit_tweens,
+                    tweens::move_figures,
                 )
                     .chain()
                     .after(units::sync_unit_sprites),

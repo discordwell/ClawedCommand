@@ -291,17 +291,6 @@ for _, u in ipairs(ctx:my_units("Dusktalon") or {}) do
   end
 end
 
--- Hootseer PanopticGaze: toggle on when enemies within 8 tiles
-for _, u in ipairs(ctx:my_units("Hootseer") or {}) do
-  if u.hp > 0 and cd_ready(u.id, 0, 10) then
-    local nearby = ctx:enemies_in_range(u.x, u.y, 8)
-    if #nearby > 0 then
-      ctx:ability(u.id, 0, "self")
-      mark_cd(u.id, 0)
-    end
-  end
-end
-
 -- Magpike Pilfer: steal buffs from high-value targets
 for _, u in ipairs(ctx:my_units("Magpike") or {}) do
   if u.hp > 0 and cd_ready(u.id, 0, 180) then

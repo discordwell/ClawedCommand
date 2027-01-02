@@ -259,6 +259,9 @@
         (
             text: "The second ring. Which door?",
             hint: "Left: a pit. Middle: nobody. Right: Quillbacks",
+            hints: [
+                (when: Tired(60), text: "Rest a moment", hint: "Stand still: who is not bitten heals. The doors wait"),
+            ],
             when: TriggerFired("doors2"),
             done: Any([UnitsAt(player: 0, position: (x: 14, y: 19), radius: 3, at_least: 3), UnitsAt(player: 0, position: (x: 30, y: 27), radius: 3, at_least: 3), UnitsAt(player: 0, position: (x: 47, y: 21), radius: 3, at_least: 3)]),
             mark: Some(Nowhere),
@@ -266,6 +269,9 @@
         (
             text: "The last ring. Which door?",
             hint: "Left: more maze. Middle: the exit. Right: Sparks",
+            hints: [
+                (when: Tired(60), text: "Rest a moment", hint: "Stand still: who is not bitten heals. The doors wait"),
+            ],
             when: TriggerFired("doors3"),
             done: Any([UnitsAt(player: 0, position: (x: 24, y: 12), radius: 3, at_least: 3), UnitsAt(player: 0, position: (x: 34, y: 15), radius: 3, at_least: 3), UnitsAt(player: 0, position: (x: 43, y: 7), radius: 3, at_least: 3)]),
             mark: Some(Nowhere),
@@ -273,6 +279,9 @@
         (
             text: "Break the Burrow",
             hint: "Right-click the Burrow",
+            hints: [
+                (when: Tired(60), text: "Rest a moment", hint: "Stand still: who is not bitten heals. He stays inside", mark: Some(Nowhere)),
+            ],
             done: Not(BuildingAt((x: 32, y: 4))),
         ),
     ],
@@ -760,4 +769,11 @@
     briefing_text: "Claudeus Maximus, self-proclaimed Rat King, sits in a burrow behind three rings of walls. Every ring has three doors. He will gladly tell you what is behind them, and how sure he is.",
     debrief_text: "The maze has fallen. Claudeus Maximus retreats to a backup server somewhere in the sewers, still muttering about optimal door placement.",
     failure_text: "What he is 97% sure of is true. What he is 94% sure of he made up: behind that door is anything but that. Nests pour mice as long as they stand.",
+    failure_variants: [
+        (when: All([Not(TriggerFired("in2")), PersistentCounter(name: "act2_rat_kings_maze.failures", op: Ge, value: 2)]), text: "The first ring: take the right door. \"Forty Swarmers, 94%\" are two mice, and three of ours behind them."),
+        (when: Not(TriggerFired("in2")), text: "When he says 97%, it is true. When he says 94%, he made it up. So \"nobody at all, 94%\" is a full house."),
+        (when: All([Not(Any([TriggerFired("no_maze"), TriggerFired("no_exit"), TriggerFired("sparks")])), PersistentCounter(name: "act2_rat_kings_maze.failures", op: Ge, value: 2)]), text: "The second ring: take the left door. The pit has no bottom, 94%. It has, and three of ours stand on it."),
+        (when: All([BuildingAt((x: 32, y: 4)), TriggerFired("last_reserve")]), text: "You had him nearly. Rest before the Burrow: nobody comes out until you hit it."),
+        (when: PersistentCounter(name: "act2_rat_kings_maze.failures", op: Ge, value: 2), text: "Rest after every door until the bars are green. He does not come out. He talks."),
+    ],
 )

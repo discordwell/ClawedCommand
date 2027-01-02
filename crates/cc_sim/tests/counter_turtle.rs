@@ -183,30 +183,6 @@ fn catnapper_siege_nap_immobilizes() {
     assert!(modifiers.immobilized, "SiegeNap should immobilize");
 }
 
-/// Shrieker SonicBarrage deals damage in a line toward target.
-#[test]
-fn shrieker_sonic_barrage_range_8() {
-    let (mut world, mut schedule) = make_sim();
-    // Shrieker at (10,10), enemy at (17,10) — 7 tiles away, directly in line (within range 8)
-    let shrieker = spawn_unit(&mut world, GridPos::new(10, 10), 0, UnitKind::Shrieker);
-    let target = spawn_unit(&mut world, GridPos::new(17, 10), 1, UnitKind::Chonk);
-    give_gpu(&mut world, 0, 50);
-
-    let hp_before = world.get::<Health>(target).unwrap().current;
-
-    // Activate SonicBarrage targeting toward the enemy position
-    issue_ability_at(&mut world, shrieker, 2, GridPos::new(17, 10));
-    run_ticks(&mut world, &mut schedule, 5);
-
-    let hp_after = world.get::<Health>(target).unwrap().current;
-    assert!(
-        hp_after < hp_before,
-        "SonicBarrage should deal damage in line: before={:?}, after={:?}",
-        hp_before,
-        hp_after
-    );
-}
-
 /// Cragback Patience of Stone: +50% damage to stationary targets when entrenched.
 #[test]
 fn cragback_patience_bonus_vs_stationary() {
@@ -271,7 +247,7 @@ fn hootseer_death_omen_applies_exposed() {
     let target = spawn_unit(&mut world, GridPos::new(11, 10), 1, UnitKind::Chonk);
     give_gpu(&mut world, 0, 50);
 
-    issue_ability_at(&mut world, hootseer, 2, GridPos::new(11, 10));
+    issue_ability_at(&mut world, hootseer, 1, GridPos::new(11, 10));
     run_ticks(&mut world, &mut schedule, 5);
 
     let effects = world.get::<StatusEffects>(target).unwrap();
@@ -297,7 +273,7 @@ fn hootseer_death_omen_double_vs_stationary() {
 
     let hp_before = world.get::<Health>(target).unwrap().current;
 
-    issue_ability_at(&mut world, hootseer, 2, GridPos::new(11, 10));
+    issue_ability_at(&mut world, hootseer, 1, GridPos::new(11, 10));
     run_ticks(&mut world, &mut schedule, 3);
 
     let hp_after = world.get::<Health>(target).unwrap().current;

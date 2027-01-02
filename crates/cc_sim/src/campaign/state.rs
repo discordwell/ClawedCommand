@@ -4,7 +4,7 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use cc_core::components::{Backdrop, Dead, HeroIdentity, Owner, Position, UnitType};
+use cc_core::components::{Backdrop, Dead, Downed, HeroIdentity, Owner, Position, UnitType};
 use cc_core::coords::GridPos;
 use cc_core::hero::hero_data;
 use cc_core::mission::{Errand, MissionDefinition, ObjectiveCondition, TriggerAction, Who, Voice};
@@ -204,6 +204,8 @@ pub struct CampaignState {
     pub channels: Vec<(Voice, u32)>,
     /// `BowOut`s of this tick's triggers.
     pub bow_outs: Vec<(Who, GridPos)>,
+    /// Who speaks in a scene that begins: nobody does it lying down.
+    pub on_stage: Vec<String>,
     /// `AreaDamage` of this tick's triggers.
     pub blasts: Vec<TriggerAction>,
     /// Status of each objective in the current mission.
@@ -250,6 +252,7 @@ impl Default for CampaignState {
             base_to_remember: None,
             channels: Vec::new(),
             bow_outs: Vec::new(),
+            on_stage: Vec::new(),
             blasts: Vec::new(),
             objective_status: Vec::new(),
             phase: CampaignPhase::Inactive,
@@ -303,6 +306,7 @@ impl CampaignState {
         self.base_to_remember = None;
         self.channels.clear();
         self.bow_outs.clear();
+        self.on_stage.clear();
         self.blasts.clear();
         self.flags.clear();
         self.counters.clear();
@@ -433,6 +437,7 @@ pub fn mission_objective_system(
     mut fail_writer: MessageWriter<MissionFailedEvent>,
     heroes: Query<(&HeroIdentity, &Owner, Has<Dead>, Option<&Position>)>,
     enemies: Query<(&Owner, Has<Dead>), (With<UnitType>, Without<Backdrop>)>,
+    friends: Query<&Owner, (With<UnitType>, Without<Dead>, Without<Downed>, Without<Backdrop>)>,
     wave_tracker: Res<super::wave_spawner::WaveTracker>,
     talk: Option<Res<Talk>>,
 ) {
@@ -462,6 +467,8 @@ pub fn mission_objective_system(
     // Count living enemies for EliminateAll
     let living_enemies =
         count_hostile_units(enemies.iter()) + wave_tracker.on_their_way(&campaign);
+
+    let helpers = friends.iter().any(|owner| owner.player_id == 0);
 
     // Check each objective's condition
     for obj in &mission.objectives {
@@ -511,7 +518,7 @@ pub fn mission_objective_system(
                 // This is a FAIL condition — if the hero is dead, mission fails
                 for (identity, _owner, is_dead, _pos) in heroes.iter() {
                     if identity.hero_id == *hero_id && is_dead {
-                        let reason = fallen(*hero_id, &mission);
+                        let reason = fallen(*hero_id, &mission, helpers);
                         fail_writer.write(MissionFailedEvent {
                             reason: reason.clone(),
                         });
@@ -539,7 +546,7 @@ pub fn mission_objective_system(
     // Check mission-critical heroes
     for (identity, _owner, is_dead, _pos) in heroes.iter() {
         if identity.mission_critical && is_dead {
-            let reason = fallen(identity.hero_id, &mission);
+            let reason = fallen(identity.hero_id, &mission, helpers);
             fail_writer.write(MissionFailedEvent {
                 reason: reason.clone(),
             });
@@ -559,12 +566,14 @@ pub fn mission_objective_system(
     }
 }
 
-/// Why the mission was lost when a hero it needs has died.
-fn fallen(hero: cc_core::hero::HeroId, mission: &MissionDefinition) -> String {
+/// Why the mission was lost when a hero it needs has died. `helpers`: others
+/// of the player's still stand.
+fn fallen(hero: cc_core::hero::HeroId, mission: &MissionDefinition, helpers: bool) -> String {
     let setup = &mission.player_setup;
     let alone = setup.heroes.len() + setup.units.len() <= 1;
-    let end = match (mission.captives, alone) {
+    let end = match (mission.captives, alone || helpers) {
         (true, _) => "was caught.",
+        // In the fire, say, where nobody can stand by.
         (false, true) => "went down.",
         // A fallen hero gets up when a friend stands by.
         (false, false) => "went down, and nobody was left to help.",

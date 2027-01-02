@@ -29,7 +29,7 @@ fn set_cursor(
         || explore.is_some_and(|e| e.pointed.is_some());
     let icon = match (*mode, hovered.0.map(|t| t.side)) {
         _ if on_button => SystemCursorIcon::Pointer,
-        (InputMode::AttackMove | InputMode::Move, _) => SystemCursorIcon::Crosshair,
+        (InputMode::AttackMove | InputMode::Move | InputMode::Aim { .. }, _) => SystemCursorIcon::Crosshair,
         (InputMode::Normal, Some(Side::Enemy)) if !selected.is_empty() => {
             SystemCursorIcon::Crosshair
         }

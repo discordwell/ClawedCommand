@@ -252,12 +252,6 @@ end
 
 -- --- Whiskerwitch abilities ---
 for _, u in ipairs(witches) do
-    -- WhiskerWeave (slot 1, toggle, free, 3-range) — activate once early for ally buff
-    if tick < 4 then
-        ctx:ability(u.id, 1, "self")
-        ability_used[u.id] = true
-    end
-
     -- HexOfMultiplication (slot 0, 25 GPU, 4-range) on largest enemy cluster
     if not ability_used[u.id] and gpu >= 25 then
         local near_count = enemies_near(u.x, u.y, 4)

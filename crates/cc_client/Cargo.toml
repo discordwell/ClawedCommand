@@ -9,11 +9,10 @@ native = ["dep:cc_agent", "cc_voice/voice", "dep:image"]
 wasm-agent = ["dep:cc_agent"]
 # The 3D rendering experiment in examples/.
 poc_3d = ["bevy/3d"]
-# The sprite viewer in examples/.
-unit_viewer = ["bevy/bevy_picking", "bevy/ui_picking", "bevy/experimental_bevy_ui_widgets"]
 
 [dependencies]
 cc_core = { path = "../cc_core", features = ["bevy"] }
+cc_puppet = { path = "../cc_puppet" }
 cc_sim = { path = "../cc_sim" }
 # Orders in words. `native` adds the microphone and Whisper; a browser brings
 # its own speech recognition.
@@ -29,10 +28,6 @@ image = { version = "0.25", default-features = false, features = ["png"], option
 [dev-dependencies]
 # Reads glyph coverage of the bundled UI font in tests.
 ttf-parser = "0.25"
-
-[[example]]
-name = "unit_viewer"
-required-features = ["unit_viewer"]
 
 [[example]]
 name = "poc_3d"

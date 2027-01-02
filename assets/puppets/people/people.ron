@@ -1,0 +1,16 @@
+// Everybody of the office and the city stands alike (tools/draw_people.py), so they share their joints.
+(
+    picture: "people/*",
+    looks_left: true,
+    gait: Stride,
+    blow: Point,
+    step: 0.85,
+    spine: ((64, 84), (62, 50)),
+    joints: [
+        (part: LegFar, along: [(59, 86), (55, 119)], soft: 10, outline: [(44, 84), (64.5, 84), (64.5, 128), (36, 128)]),
+        (part: LegNear, along: [(70, 86), (70, 119)], soft: 10, outline: [(64.5, 84), (86, 84), (90, 128), (64.5, 128)]),
+        (part: ArmFar, along: [(50, 50), (46, 82)], soft: 8, outline: [(40, 44), (53, 46), (52, 64), (48.5, 72), (48.5, 91), (20, 91), (20, 46)]),
+        (part: ArmNear, along: [(78, 50), (81, 82)], soft: 8, outline: [(74, 46), (92, 48), (98, 91), (80, 91), (80, 72), (76, 64)]),
+        (part: Head, along: [(63, 46), (62, 24)], soft: 8, outline: [(40, 42), (38, 0), (92, 0), (92, 46), (76, 46), (52, 46)]),
+    ],
+)

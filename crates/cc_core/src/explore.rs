@@ -490,6 +490,7 @@ pub fn is_rts_only_condition(c: &TriggerCondition) -> bool {
             | TriggerCondition::Built { .. }
             | TriggerCondition::Has { .. }
             | TriggerCondition::Working(_)
+            | TriggerCondition::Tired(_)
     )
 }
 
@@ -559,7 +560,8 @@ impl Eval<'_> {
             | TriggerCondition::WaveHpBelow { .. }
             | TriggerCondition::Built { .. }
             | TriggerCondition::Has { .. }
-            | TriggerCondition::Working(_) => false,
+            | TriggerCondition::Working(_)
+            | TriggerCondition::Tired(_) => false,
         }
     }
 }

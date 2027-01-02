@@ -347,7 +347,7 @@ See [VOICE.md](./VOICE.md) for the full keyword spotting technical details.
 - Atlas: `assets/atlas/atlas_manifest.yaml` → `TextureAtlasLayout::from_grid` in Bevy
 - Catalog: `tools/asset_pipeline/config/asset_catalog.yaml` tracks every asset through `planned → generated → processed → game_ready`
 - Tilemaps: `bevy_ecs_tilemap` (git branch `0.18`)
-- Animations: frame-based sprite animation system using TextureAtlasLayout
+- Animations: units are puppets (`crates/cc_puppet`): a rig per unit says where its joints are, the client bends the one picture on the processor and draws a crowd in one call (`renderer/figures/`)
 
 ### 6. Networking
 

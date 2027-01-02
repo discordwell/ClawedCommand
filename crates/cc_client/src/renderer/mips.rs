@@ -4,22 +4,22 @@
 //! picture gets halved copies of itself when it loads, and the graphics card
 //! blends between them.
 
+use bevy::asset::RenderAssetUsages;
 use bevy::image::{ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::prelude::*;
-use bevy::render::render_resource::TextureFormat;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
-use crate::renderer::unit_art::{ArtMeasures, measure};
+use crate::renderer::measure::{ArtMeasures, measure};
 
 /// Halved copies per picture. Sheets hold 128 pixel frames side by side; more
 /// copies would blend one frame into the next.
 pub(super) const LEVELS: u32 = 4;
 
 /// Folders with pictures that stand on the ground, which are measured as they load.
-const FIGURES: [&str; 4] =
-    ["sprites/units", "sprites/heroes", "sprites/looks", "sprites/buildings"];
+const FIGURES: [&str; 1] = ["sprites/buildings"];
 
 /// Folders with pictures of things.
-const SMOOTH: [&str; 12] = [
+const SMOOTH: [&str; 13] = [
     "sprites/units",
     "sprites/heroes",
     "sprites/looks",
@@ -30,6 +30,7 @@ const SMOOTH: [&str; 12] = [
     "sprites/dream",
     "sprites/city",
     "sprites/people",
+    "sprites/tricks",
     "sprites/ui",
     "portraits",
 ];
@@ -87,6 +88,25 @@ pub(super) fn add_mips(image: &mut Image, levels: u32) {
         data.extend_from_slice(&level);
         count += 1;
     }
+    blend(image, count);
+}
+
+/// A clear picture to copy others into, with room for the halved copies.
+pub(super) fn clear(size: UVec2, levels: u32) -> Image {
+    let bytes: u32 = (0..levels).map(|level| (size.x >> level) * (size.y >> level) * 4).sum();
+    let mut image = Image::new_uninit(
+        Extent3d { width: size.x, height: size.y, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::default(),
+    );
+    image.data = Some(vec![0; bytes as usize]);
+    blend(&mut image, levels);
+    image
+}
+
+/// Have the graphics card blend between the picture and its halved copies.
+fn blend(image: &mut Image, count: u32) {
     image.texture_descriptor.mip_level_count = count;
     image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
         mag_filter: ImageFilterMode::Linear,

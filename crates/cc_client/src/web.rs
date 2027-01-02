@@ -37,6 +37,48 @@ pub fn cc_state() -> String {
 }
 
 // ---------------------------------------------------------------------------
+// The title (site/play/title.js), which the page shows before there is a game
+// ---------------------------------------------------------------------------
+
+thread_local! {
+    static READY: Cell<bool> = const { Cell::new(false) };
+    static TITLE_UP: Cell<bool> = const { Cell::new(false) };
+    static PRESSED: Cell<Option<u8>> = const { Cell::new(None) };
+}
+
+/// For the page: the game draws and listens.
+#[wasm_bindgen]
+pub fn cc_ready() -> bool {
+    READY.get()
+}
+
+/// For the page: nothing but the title is on the screen. Kelpie and the cat
+/// are the page's.
+#[wasm_bindgen]
+pub fn cc_title_up() -> bool {
+    TITLE_UP.get()
+}
+
+/// For the page: this button of the title was pressed before the game was there
+/// (by its place, see [`crate::ui::campaign_menu::TitleButton`]).
+#[wasm_bindgen]
+pub fn cc_press(button: u8) {
+    PRESSED.set(Some(button));
+}
+
+pub fn set_ready() {
+    READY.set(true);
+}
+
+pub fn show_title(up: bool) {
+    TITLE_UP.set(up);
+}
+
+pub fn pressed() -> Option<u8> {
+    PRESSED.take()
+}
+
+// ---------------------------------------------------------------------------
 // Fingers and typing (site/play/touch.js, typing.js)
 // ---------------------------------------------------------------------------
 
@@ -51,6 +93,8 @@ pub enum Place {
     Field = 3,
     /// A screen that may be higher than the window: one finger moves it.
     Scroll = 4,
+    /// A row wider than its place: one finger moves it sideways.
+    Row = 5,
 }
 
 /// Two fingers on the map, since the last picture.

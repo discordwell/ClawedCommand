@@ -1,5 +1,3 @@
-Walk and attack sheets the game does not use: each shows another animal than the unit's idle
-picture (a grey frog for a teal one, a bare cat for one in armor), so a unit changed into
-somebody else when it moved. Without a sheet the game moves the idle picture
-(crates/cc_client/src/renderer/tweens.rs). To use one again, make its idle picture match and
-move it back to assets/sprites/units.
+Walk and attack sheets from the first asset pipeline, four frames each. The game does not use them:
+units are puppets now, one idle picture bent at its joints (`crates/cc_puppet`, `assets/puppets/`),
+and many of these sheets show another animal than that picture.

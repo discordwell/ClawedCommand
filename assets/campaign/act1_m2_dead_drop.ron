@@ -271,6 +271,20 @@
             ],
             ai_behavior: Hunt,
         ),
+        // Who stands there and looks at them has them over the rocks.
+        (
+            wave_id: "over_the_rocks",
+            trigger: OnTrigger("over_the_rocks"),
+            units: [
+                (kind: Swarmer, position: (x: 38, y: 9), player_id: 1),
+                (kind: Swarmer, position: (x: 38, y: 10), player_id: 1),
+                (kind: Swarmer, position: (x: 38, y: 11), player_id: 1),
+                (kind: Swarmer, position: (x: 38, y: 12), player_id: 1),
+                (kind: Swarmer, position: (x: 37, y: 9), player_id: 1),
+                (kind: Swarmer, position: (x: 37, y: 12), player_id: 1),
+            ],
+            ai_behavior: Hunt,
+        ),
         (
             wave_id: "post",
             trigger: OnTrigger("post"),
@@ -373,6 +387,7 @@
             id: "seen",
             condition: AfterTrigger(id: "ridge", ticks: 5),
             actions: [
+                SendWave(wave: "camp", to: (x: 41, y: 11), how: Run),
                 ShowDialogue([15]),
             ],
             once: true,
@@ -391,6 +406,15 @@
             actions: [
                 SpawnWave("chase_2"),
                 ShowDialogue([16]),
+            ],
+            once: true,
+        ),
+        (
+            id: "over_the_rocks",
+            condition: All([AfterTrigger(id: "seen", ticks: 150), UnitsAt(player: 0, position: (x: 35, y: 11), radius: 5, at_least: 1)]),
+            actions: [
+                SpawnWave("over_the_rocks"),
+                ShowDialogue([22]),
             ],
             once: true,
         ),
@@ -438,9 +462,17 @@
         // 20: what an alarm costs
         (speaker: "Kelpie", text: "More are coming, out of the ground. Three.", voice_style: Normal),
         (speaker: "Kelpie", text: "Again! Four of them. Could we please be quiet?", voice_style: Normal),
+        // 22: who stands and looks
+        (speaker: "Le Chat", text: "They climb over the rocks! I did not know mice climb! Why are you still HERE?", voice_style: AiVoice),
     ],
     briefing_text: "The raids hide something bigger. Somewhere in the Darkhollow, Thimble gathers his mice. Find out where, count them, and come home. Do not fight.",
     debrief_text: "Fifty Swarmers and drills to carry them under our feet. Felix's ears go flat. For once he does not want to wait.",
     failure_text: "In the trees, standing still, nobody sees you. One lone sentry falls before it can shout.",
+    failure_variants: [
+        (when: All([TriggerFired("seen"), PersistentCounter(name: "act1_m2_dead_drop.failures", op: Ge, value: 2)]), text: "Press V, right-click the stream, and then do nothing else until you are there. Every stop costs a cat."),
+        (when: TriggerFired("seen"), text: "Fifty are too many. Run home and do not look back: the Hissers wait at the stream."),
+        (when: All([Counter(name: "alarms", op: Ge, value: 1), PersistentCounter(name: "act1_m2_dead_drop.failures", op: Ge, value: 2)]), text: "Right-click a tree, and sit in the trees until the patrol shows you its back. Then the next trees. Nobody is in a hurry."),
+        (when: Counter(name: "alarms", op: Ge, value: 1), text: "Somebody stood in a yellow ring, and they shouted. Every shout calls more of them out of the ground. Go around the rings."),
+    ],
     next_mission: Fixed("act1_m3_counter_raid"),
 )

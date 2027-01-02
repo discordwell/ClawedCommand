@@ -97,6 +97,10 @@ fn main() {
     let launch = cc_client::automation::Launch::from_env();
 
     let mut app = App::new();
+    // Somebody plays this page. An order that comes too late for a unit that
+    // has gone is written down there and does not stop the game for good.
+    #[cfg(target_arch = "wasm32")]
+    app.set_error_handler(bevy::ecs::error::error);
     #[cfg(not(target_arch = "wasm32"))]
     let background = cc_client::background::requested() || launch.runs_hidden();
     #[cfg(target_arch = "wasm32")]
@@ -123,6 +127,8 @@ fn main() {
     #[cfg(not(target_arch = "wasm32"))]
     launch.configure_window(&mut window);
 
+    #[cfg(target_arch = "wasm32")]
+    loading::queue_pictures(&mut app);
     app.add_plugins(
         DefaultPlugins
             .set(WindowPlugin {
@@ -132,13 +138,18 @@ fn main() {
             .set(AssetPlugin {
                 #[cfg(not(target_arch = "wasm32"))]
                 file_path: "../../assets".to_string(),
-                #[cfg(target_arch = "wasm32")]
-                file_path: "assets".to_string(),
                 // The game has no .meta files; looking for them doubles the requests.
                 meta_check: bevy::asset::AssetMetaCheck::Never,
                 ..default()
             })
-            .set(ImagePlugin::default_nearest()),
+            .set(ImagePlugin::default_nearest())
+            .set(bevy::log::LogPlugin {
+                // The browser's log notes every span in the page's timeline and never forgets one, and
+                // bevy_render opens one each picture.
+                #[cfg(target_arch = "wasm32")]
+                filter: "wgpu=error,naga=warn,bevy_render=warn".to_string(),
+                ..default()
+            }),
     )
     .insert_resource(ClearColor(Color::srgb(0.085, 0.105, 0.140)));
 
@@ -206,7 +217,6 @@ fn main() {
         .add_systems(
             PreStartup,
             setup::setup_game
-                .after(renderer::unit_gen::generate_unit_sprites)
                 .after(renderer::resource_nodes::load_resource_sprites),
         );
 
@@ -232,7 +242,7 @@ fn main() {
         cc_client::voice_scenes::VoiceScenesPlugin,
     ));
     #[cfg(target_arch = "wasm32")]
-    app.add_plugins(cc_client::browser_ear::BrowserEarPlugin);
+    app.add_plugins((cc_client::browser_ear::BrowserEarPlugin, cc_client::moments::MomentsPlugin));
 
     #[cfg(not(target_arch = "wasm32"))]
     launch.install(&mut app);

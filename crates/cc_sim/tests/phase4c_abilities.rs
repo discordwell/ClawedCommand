@@ -633,49 +633,6 @@ fn test_tactical_uplink_no_effect_on_enemies() {
     assert!(!has_link, "Enemy should NOT have TacticalLink");
 }
 
-/// Hairball: spawns an obstacle entity
-#[test]
-fn test_hairball_spawns_obstacle() {
-    let (mut world, mut schedule) = make_sim();
-    let nuisance = spawn_unit(&mut world, GridPos::new(10, 10), 0, UnitKind::Nuisance);
-    give_gpu(&mut world, 0, 50);
-
-    // Count HairballObstacle entities before
-    let count_before = world.query::<&HairballObstacle>().iter(&world).count();
-
-    // Activate Hairball (slot 1 for Nuisance)
-    issue_ability(&mut world, nuisance, 1);
-    run_ticks(&mut world, &mut schedule, 3);
-
-    let count_after = world.query::<&HairballObstacle>().iter(&world).count();
-
-    assert!(
-        count_after > count_before,
-        "Hairball should spawn a HairballObstacle entity"
-    );
-}
-
-/// Hairball: despawns after duration
-#[test]
-fn test_hairball_despawns_after_duration() {
-    let (mut world, mut schedule) = make_sim();
-    let nuisance = spawn_unit(&mut world, GridPos::new(10, 10), 0, UnitKind::Nuisance);
-    give_gpu(&mut world, 0, 50);
-
-    issue_ability(&mut world, nuisance, 1);
-    run_ticks(&mut world, &mut schedule, 3);
-
-    // Verify hairball exists
-    let count_mid = world.query::<&HairballObstacle>().iter(&world).count();
-    assert!(count_mid > 0, "Hairball should exist after spawning");
-
-    // Run past duration (100 ticks)
-    run_ticks(&mut world, &mut schedule, 110);
-
-    let count_after = world.query::<&HairballObstacle>().iter(&world).count();
-    assert_eq!(count_after, 0, "Hairball should despawn after 100 ticks");
-}
-
 /// Disoriented (FlyingFox): AoE CC applies Disoriented to enemies
 #[test]
 fn test_disoriented_flyingfox_aoe_cc() {

@@ -1,0 +1,8 @@
+(
+    picture: "people/sleeper*",
+    looks_left: true,
+    gait: Waddle,
+    blow: Point,
+    spine: ((90, 112), (50, 108)),
+    joints: [],
+)

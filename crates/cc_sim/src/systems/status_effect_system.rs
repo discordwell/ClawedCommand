@@ -1,9 +1,30 @@
 use bevy::prelude::*;
 
 use cc_core::commands::EntityId;
-use cc_core::components::Dead;
-use cc_core::status_effects::{StatusEffectId, StatusEffects};
+use cc_core::components::{Backdrop, Dead, Downed, StatModifiers};
+use cc_core::status_effects::{Passing, StatusEffectId, StatusEffects};
 use cc_core::tuning::{CC_IMMUNITY_TICKS, CORRODED_DECAY_INTERVAL_TICKS};
+
+use crate::campaign::instincts::DugIn;
+
+/// A unit of a mission that is over an effect is as the mission had it.
+pub fn give_back_system(
+    mut commands: Commands,
+    units: Query<(Entity, &StatusEffects, Has<DugIn>, Has<Downed>, Has<Backdrop>), With<Passing>>,
+) {
+    for (unit, effects, dug_in, down, watches) in units.iter() {
+        if !effects.effects.is_empty() {
+            continue;
+        }
+        let mut unit = commands.entity(unit);
+        unit.remove::<(StatusEffects, Passing)>();
+        if dug_in {
+            unit.insert(DugIn::modifiers());
+        } else if !down && !watches {
+            unit.remove::<StatModifiers>();
+        }
+    }
+}
 
 /// Tick down status effect durations, remove expired, handle CC immunity.
 /// Also converts 5 Annoyed stacks into Tilted CC (T1 fix).

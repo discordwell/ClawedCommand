@@ -1,0 +1,19 @@
+(
+    picture: "looks/feral_bruiser",
+    gait: Lope,
+    blow: Slash,
+    heavy: 0.6,
+    spine: ((56.6, 95.7), (63.4, 64.7)),
+    joints: [
+        (part: Tail, behind: true, how: Drawn, along: [(44.5, 90.5), (27.3, 95.7), (17, 78.5), (29, 68.1)]),
+        (part: LegFar, behind: true, how: Drawn, along: [(68.6, 90.5), (75.5, 111.1)]),
+        (part: LegNear, behind: true, how: Drawn, along: [(51.4, 92.2), (58.3, 112.9)]),
+        (part: Weapon, on: ArmFar, how: Drawn, along: [(94.4, 82.8), (96.1, 50.9)]),
+        (part: ArmFar, how: Drawn, along: [(77.2, 68.1), (94.4, 82.8)]),
+        (part: Head, how: Drawn, along: [(70.3, 63), (72, 35.5)]),
+        (part: ArmNear, how: Drawn, along: [(48, 69), (45.4, 109.4)]),
+        (part: Burst, how: Drawn, along: [(91, 69.9), (113.3, 57.8)]),
+        (part: Burst, how: Drawn, along: [(108.2, 87.1), (120.2, 87.1)]),
+        (part: EarNear, on: Head, along: [(52, 50), (43, 50)], soft: 6, outline: [(36, 42), (48, 36), (54, 42), (53, 58), (38, 60)]),
+    ],
+)

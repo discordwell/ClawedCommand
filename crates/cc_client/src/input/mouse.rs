@@ -7,6 +7,7 @@ use cc_core::components::{
     ResourceDeposit, Selected, UnitType,
 };
 use cc_core::coords::{GridPos, WorldPos};
+use cc_sim::campaign::barriers::Bars;
 use cc_sim::campaign::junk::Load;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState, Talk};
 use cc_sim::resources::{CommandQueue, MapResource};
@@ -15,10 +16,11 @@ use crate::LOCAL_PLAYER;
 use crate::renderer::ground::relief::{on_ground, pick, tile_at};
 use crate::renderer::minimap::MinimapClickConsumed;
 
-use super::pick::{Hovered, body_height};
+use super::pick::{Hovered, Target, body_height};
 use crate::explore::pointer::Spot;
 use super::{DoubleClickState, DragSelectState, InputMode, PlacementPreview};
-use crate::renderer::selection::Side;
+use crate::renderer::camera::View;
+use crate::renderer::selection::{Side, side_of};
 use crate::ui::kit::Fit;
 use crate::renderer::tweens::TweenState;
 use crate::ui::goals::GoalLine;
@@ -44,16 +46,27 @@ pub struct InputState<'w, 's> {
     dbl_click: ResMut<'w, DoubleClickState>,
     goal: Res<'w, GoalLine>,
     look_at: ResMut<'w, crate::yard_view::LookAt>,
+    view: ResMut<'w, View>,
     talk: Option<Res<'w, Talk>>,
     /// Who is on the way to build something.
     builders: Query<'w, 's, (), With<BuildOrder>>,
+    gates: Query<'w, 's, (), With<Bars>>,
     fit: Option<Res<'w, Fit>>,
     /// Who cannot be sent anywhere.
     lost: Query<'w, 's, (), Or<(With<Dead>, With<Load>)>>,
     /// Houses with something to order in them.
     works: Query<'w, 's, (), Or<(With<Producer>, With<Researcher>)>>,
     heroes: Query<'w, 's, (), With<HeroIdentity>>,
+    standing: Query<'w, 's, (&'static Position, &'static Owner), (With<UnitType>, Without<Dead>, Without<Backdrop>)>,
+    /// Who was picked when a finger opened a house. The next tap beside it
+    /// closes the house and picks them again.
+    before_house: Local<'s, Vec<EntityId>>,
 }
+
+/// The goal wants them at a house this near to its mark, in tiles.
+const AT_THE_HOUSE: f32 = 5.0;
+/// An enemy this near to a house is why one sends them there.
+const AT_THE_DOOR: f32 = 7.0;
 
 /// What a tap with a finger is.
 #[derive(PartialEq)]
@@ -80,7 +93,7 @@ pub fn handle_mouse_input(
         ),
         // Who is only there to be seen takes no orders, and who carries
         // something walks as the story says.
-        (Without<Backdrop>, Without<cc_sim::campaign::junk::Load>),
+        (Without<Dead>, Without<Backdrop>, Without<cc_sim::campaign::junk::Load>),
     >,
     buildings_q: Query<(Entity, &Position, &Owner), With<Building>>,
     selected_buildings_q: Query<
@@ -120,6 +133,7 @@ pub fn handle_mouse_input(
     }
 
     let Some(cursor_pos) = window.cursor_position() else {
+        state.placement_preview.grid_pos = None;
         return;
     };
     let (camera, camera_transform) = *camera_q;
@@ -180,6 +194,13 @@ pub fn handle_mouse_input(
         return;
     }
 
+    // Somebody aims (input::aim): this click is not for picking or sending.
+    if matches!(*state.input_mode, InputMode::Aim { .. }) {
+        state.drag_state.start = None;
+        state.drag_state.active = false;
+        return;
+    }
+
     // --- BuildPlacement mode ---
     if let InputMode::BuildPlacement { kind } = *state.input_mode {
         let free = |at: GridPos| {
@@ -197,20 +218,22 @@ pub fn handle_mouse_input(
             .min_by_key(|(away, at)| (*away, at.y, at.x));
         let valid = room.is_some();
         let cursor_grid = room.map_or(cursor_grid, |(_, at)| at);
-        state.placement_preview.grid_pos = Some(cursor_grid);
+        // Over a button nobody looks for a place.
+        let looks = state.hud.iter().all(|i| *i == Interaction::None);
+        state.placement_preview.grid_pos = looks.then_some(cursor_grid);
         state.placement_preview.valid = valid;
 
         if mouse_button.just_pressed(MouseButton::Left) && valid {
-            // The selected worker who is nearest and not on the way to build already.
+            // A selected worker before the others, a free one before who is on
+            // the way to build already, and the nearest of them. Whoever else is
+            // selected stays so.
             let site = on_ground(&map_res.map, WorldPos::from_grid(cursor_grid));
             let builder = units
                 .iter()
-                .filter(|(_, _, owner, sel, unit)| {
-                    sel.is_some() && owner.player_id == LOCAL_PLAYER && unit.kind.is_worker()
-                })
-                .min_by_key(|(worker, (at, _), ..)| {
+                .filter(|(_, _, owner, _, unit)| owner.player_id == LOCAL_PLAYER && unit.kind.is_worker())
+                .min_by_key(|(worker, (at, _), _, selected, _)| {
                     let away = at.translation.truncate().distance(site);
-                    (state.builders.contains(*worker), away as i32)
+                    (state.builders.contains(*worker), selected.is_none(), away as i32)
                 });
             if let Some((builder_entity, _, _, _, _)) = builder {
                 state.cmd_queue.push(GameCommand::Build {
@@ -240,7 +263,21 @@ pub fn handle_mouse_input(
     // who is picked: nobody looks for a second way to click.
     let fingers = state.fit.as_ref().is_some_and(|f| f.fingers);
     let on_arrow = state.goal.on_arrow(cursor_pos).filter(|_| fingers);
-    let iso_world = on_arrow.unwrap_or(iso_world);
+    // The arrow over a house that is to be opened is that house.
+    let to_open = on_arrow.filter(|_| state.goal.house && far.is_none()).and_then(|mark| {
+        let mut mine = buildings_q.iter().filter(|(_, _, o)| o.player_id == LOCAL_PLAYER);
+        let (entity, ..) = mine.find(|(_, at, _)| at.world == mark)?;
+        Some(Target { entity, side: Side::Mine, is_unit: false })
+    });
+    let on_arrow = on_arrow.filter(|_| !state.goal.house);
+    let hovered = to_open.or(state.hovered.0);
+    // An order to one's own house means the spot it stands on, and not the
+    // ground behind its roof; where the goal wants them beside it, that.
+    let own_house = hovered.filter(|t| !t.is_unit && t.side == Side::Mine && on_arrow.is_none());
+    let own_house = own_house.and_then(|t| Some((t.entity, buildings_q.get(t.entity).ok()?.1)));
+    let calls = state.goal.mark.filter(|_| !state.goal.site && !state.goal.house);
+    let called_to = own_house.and_then(|(_, at)| calls.filter(|mark| world_dist(at, mark) < AT_THE_HOUSE));
+    let iso_world = on_arrow.or(called_to).or(own_house.map(|(_, at)| at.world)).unwrap_or(iso_world);
     let tap = {
         let picked = units.iter().any(|(_, _, o, sel, _)| sel.is_some() && o.player_id == LOCAL_PLAYER);
         let house = selected_buildings_q.iter().any(|(_, o, _)| o.player_id == LOCAL_PLAYER);
@@ -250,16 +287,24 @@ pub fn handle_mouse_input(
             (false, false) => Tap::SendsAll,
             (false, true) => Tap::Picks,
         };
-        match state.hovered.0.filter(|_| on_arrow.is_none()) {
+        // Somebody is wanted there, or there is nothing to order in it.
+        let only_a_place = own_house.is_some_and(|(house, at)| {
+            let foe_near = || {
+                let mut foes = state.standing.iter().filter(|(_, o)| side_of(o) == Side::Enemy);
+                foes.any(|(foe, _)| world_dist(foe, &at.world) < AT_THE_DOOR)
+            };
+            !builds || !state.works.contains(house) || picked && (called_to.is_some() || foe_near())
+        });
+        match hovered.filter(|_| on_arrow.is_none()) {
             _ if !fingers => Tap::Picks,
-            Some(own) if own.side == Side::Mine && (own.is_unit || state.works.contains(own.entity)) => Tap::Picks,
+            Some(own) if own.side == Side::Mine && !only_a_place => Tap::Picks,
             _ => sends,
         }
     };
     let mut tapped = false;
 
     // A click on the arrow at the edge goes and looks there, as one on the small map does.
-    if let Some(there) = far.filter(|_| !fingers && mouse_button.just_pressed(MouseButton::Left) && *state.input_mode == InputMode::Normal) {
+    if let Some(there) = far.filter(|_| (!fingers || state.goal.house) && mouse_button.just_pressed(MouseButton::Left) && *state.input_mode == InputMode::Normal) {
         state.look_at.0 = Some(there);
         state.drag_state.start = None;
         return;
@@ -278,10 +323,11 @@ pub fn handle_mouse_input(
                 .map(|(entity, _, _, _, _)| EntityId(entity.to_bits()))
                 .collect();
             if !selected_ids.is_empty() {
-                let target = tile_at(iso_world);
-                state.cmd_queue.push(GameCommand::AttackMove {
-                    unit_ids: selected_ids,
-                    target,
+                // Birds sent to a gate would sit down beside it: it is meant, and not its place.
+                let gate = hovered.filter(|t| t.side == Side::Enemy && state.gates.contains(t.entity));
+                state.cmd_queue.push(match gate {
+                    Some(gate) => GameCommand::Attack { unit_ids: selected_ids, target: EntityId(gate.entity.to_bits()) },
+                    None => GameCommand::AttackMove { unit_ids: selected_ids, target: tile_at(iso_world) },
                 });
             }
             *state.input_mode = InputMode::Normal;
@@ -362,7 +408,7 @@ pub fn handle_mouse_input(
             tapped = true;
         } else {
             // Click select: whatever is under the pointer
-            let clicked = state.hovered.0;
+            let clicked = hovered;
             let clicked_entity = clicked.map(|t| t.entity);
             // A hero is a cat of some kind inside, but nobody takes one for it.
             let hero = clicked_entity.is_some_and(|e| state.heroes.contains(e));
@@ -421,6 +467,7 @@ pub fn handle_mouse_input(
                 } else {
                     // Clicked a building — no double-click behavior
                     state.dbl_click.last_click_kind = None;
+                    remember_who_was_picked(&mut state.before_house, units.iter().filter(|u| fingers && u.3.is_some()).map(|u| u.0));
                     if !shift {
                         state.cmd_queue.push(GameCommand::Deselect);
                     }
@@ -432,6 +479,18 @@ pub fn handle_mouse_input(
                 state.dbl_click.last_click_kind = None;
                 if !shift {
                     state.cmd_queue.push(GameCommand::Deselect);
+                }
+                // Beside an open house: it closes, and who was picked before is again.
+                if fingers && selected_buildings_q.iter().any(|(_, o, _)| o.player_id == LOCAL_PLAYER) {
+                    let mut back = std::mem::take(&mut *state.before_house);
+                    back.retain(|id| {
+                        let who = Entity::from_bits(id.0);
+                        let mine = units.get(who).is_ok_and(|(_, _, o, ..)| o.player_id == LOCAL_PLAYER);
+                        mine && !state.lost.contains(who)
+                    });
+                    if !back.is_empty() {
+                        state.cmd_queue.push(GameCommand::Select { unit_ids: back });
+                    }
                 }
             }
         }
@@ -451,8 +510,11 @@ pub fn handle_mouse_input(
         }
 
         // A finger that rests on one's own means it, and not the ground under it.
-        let own = state.hovered.0.filter(|t| fingers && t.side == Side::Mine && tap == Tap::Picks);
+        let own = hovered.filter(|t| fingers && !tapped && t.side == Side::Mine && on_arrow.is_none());
         if let Some(own) = own {
+            if !own.is_unit {
+                remember_who_was_picked(&mut state.before_house, units.iter().filter(|u| u.3.is_some()).map(|u| u.0));
+            }
             state.cmd_queue.push(GameCommand::Deselect);
             state.cmd_queue.push(GameCommand::Select { unit_ids: vec![EntityId(own.entity.to_bits())] });
             return;
@@ -472,6 +534,10 @@ pub fn handle_mouse_input(
         } else {
             selected_ids
         };
+        // The arrow leads on, so the view goes along.
+        if on_arrow.is_some() && !selected_ids.is_empty() {
+            *state.view = View::ComesAlong;
+        }
 
         // If no units selected, check for building rally point
         if selected_ids.is_empty() {
@@ -489,7 +555,7 @@ pub fn handle_mouse_input(
         }
 
         // Right-click on an enemy → Attack
-        if let Some(enemy) = state.hovered.0.filter(|t| t.side == Side::Enemy && on_arrow.is_none()) {
+        if let Some(enemy) = hovered.filter(|t| t.side == Side::Enemy && on_arrow.is_none()) {
             state.cmd_queue.push(GameCommand::Attack {
                 unit_ids: selected_ids,
                 target: EntityId(enemy.entity.to_bits()),
@@ -527,6 +593,14 @@ pub fn handle_mouse_input(
             unit_ids: selected_ids,
             target,
         });
+    }
+}
+
+/// From one house to the next it stays who was picked before the first.
+fn remember_who_was_picked(before: &mut Vec<EntityId>, picked: impl Iterator<Item = Entity>) {
+    let picked: Vec<EntityId> = picked.map(EntityId::from_entity).collect();
+    if !picked.is_empty() {
+        *before = picked;
     }
 }
 
@@ -576,9 +650,9 @@ fn unit_to_viewport(
 mod tests {
     use super::*;
     use bevy::camera::{CameraProjection, RenderTargetInfo};
-    use cc_core::components::UnitKind;
+    use cc_core::building_stats::building_stats;
+    use cc_core::components::{BuildingKind, UnitKind};
     use cc_core::hero::HeroId;
-    use crate::input::pick::Target;
 
     /// Kelpie and two nuisances, and a pointer in the middle of the window.
     fn field() -> (App, [Entity; 3]) {
@@ -595,7 +669,7 @@ mod tests {
             .init_resource::<GoalLine>()
             .init_resource::<crate::yard_view::LookAt>()
             .init_resource::<MinimapClickConsumed>()
-            .init_resource::<crate::yard_view::LookAt>()
+            .init_resource::<View>()
             .init_resource::<CampaignState>()
             .insert_resource(MapResource { map: cc_core::map::GameMap::new(16, 16) })
             .add_systems(Update, handle_mouse_input);
@@ -658,6 +732,54 @@ mod tests {
         let orders = click(&mut app);
         assert!(
             matches!(orders.as_slice(), [GameCommand::Move { unit_ids, .. }] if unit_ids[0].0 == kelpie.to_bits()),
+            "{orders:?}"
+        );
+    }
+
+    /// A house of one's own under the finger, and two fighters picked.
+    fn tap_a_house(kind: BuildingKind) -> (App, Entity, Vec<GameCommand>) {
+        let (mut app, [_, one, other]) = field();
+        app.insert_resource(Fit { fingers: true, ..default() });
+        let at = Position { world: WorldPos::from_grid(GridPos::new(5, 5)) };
+        let mut house = app.world_mut().spawn((Building { kind }, Owner { player_id: LOCAL_PLAYER }, at));
+        if !building_stats(kind).can_produce.is_empty() {
+            house.insert(Producer);
+        }
+        let house = house.id();
+        for unit in [one, other] {
+            app.world_mut().entity_mut(unit).insert(Selected);
+        }
+        app.insert_resource(Hovered(Some(Target { entity: house, side: Side::Mine, is_unit: false })));
+        let orders = click(&mut app);
+        (app, house, orders)
+    }
+
+    /// Regression: on a phone five cats were boxed and the house that stands on
+    /// the pond was tapped. It was picked, the cats were not any more, and the
+    /// pond was lost.
+    #[test]
+    fn a_tap_on_a_house_with_nothing_to_order_sends_the_cats_there() {
+        let (_, _, orders) = tap_a_house(BuildingKind::FishMarket);
+        let [GameCommand::Move { unit_ids, target }] = orders.as_slice() else { panic!("{orders:?}") };
+        assert_eq!((unit_ids.len(), *target), (2, GridPos::new(5, 5)));
+    }
+
+    #[test]
+    fn a_tap_beside_an_opened_house_picks_the_cats_again() {
+        let (mut app, house, orders) = tap_a_house(BuildingKind::CatTree);
+        assert!(
+            matches!(orders.as_slice(), [GameCommand::Deselect, GameCommand::Select { unit_ids }] if unit_ids[0].0 == house.to_bits()),
+            "{orders:?}"
+        );
+        let picked: Vec<Entity> = app.world_mut().query_filtered::<Entity, With<Selected>>().iter(app.world()).collect();
+        for unit in picked {
+            app.world_mut().entity_mut(unit).remove::<Selected>();
+        }
+        app.world_mut().entity_mut(house).insert(Selected);
+        app.insert_resource(Hovered(None));
+        let orders = click(&mut app);
+        assert!(
+            matches!(orders.as_slice(), [GameCommand::Deselect, GameCommand::Select { unit_ids }] if unit_ids.len() == 2),
             "{orders:?}"
         );
     }

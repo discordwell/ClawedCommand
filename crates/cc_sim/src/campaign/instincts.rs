@@ -8,22 +8,25 @@ use std::collections::VecDeque;
 
 use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::{
-    AttackMoveTarget, AttackStats, AttackTarget, Backdrop, Building, ChasingTarget, Dead, Downed,
+    AbilityErrand, AttackMoveTarget, AttackStats, AttackTarget, Backdrop, Building, ChasingTarget, Dead, Downed,
     Gathering, GroupPace, Health, HeroIdentity, HoldPosition, Look, MoveTarget, MovementSpeed, OutOfReach,
     Owner, Path, PatrolWaypoints, Position, StatModifiers, StationaryTimer, Swims, UnderWater, UnitKind,
     UnitType,
     WaveMember,
 };
 use cc_core::coords::{GridPos, WorldPos};
+use cc_core::hero::hero_name;
 use cc_core::map::GameMap;
 use cc_core::mission::Errand;
 use cc_core::math::{FIXED_ONE, FIXED_ZERO, Fixed};
 use cc_core::terrain::{FLAG_LAVA, FactionId, TerrainType};
+use cc_core::unit_stats::base_stats;
 
 use crate::pathfinding;
 use crate::resources::{CommandQueue, MapResource, SimClock};
 
 use super::contacts::Unproven;
+use super::front::{Marcher, Marches, OnAMarch, THICK};
 use super::junk::Load;
 use super::levers::Lever;
 use super::state::{CampaignPhase, CampaignState};
@@ -37,8 +40,21 @@ const GUARD_RADIUS: i32 = 6;
 const LONGEST_DETOUR: usize = 16;
 /// So far away an enemy may stand whose shells are answered, in tiles.
 const SHELLED_RADIUS: i32 = 12;
-/// In a skirmish the army comes from this far when a house or a worker is hit.
+/// The army comes from this far when a house or a worker is hit: in a skirmish,
+/// and in a mission, where one may be left to them as a bait.
 const ALARM_RADIUS: i32 = 14;
+/// In a skirmish the army counts who is there before it runs out: everybody this
+/// near (tiles), friends and enemies, by what they cost, and a tower for so much.
+const COUNTED_RADIUS: i32 = 11;
+const TOWER_WORTH: u32 = 250;
+/// It goes out at no more than one and a half times itself (3 for 2). Against
+/// more it stays where it was put until they are `HOLD_RADIUS` near.
+const DARES: (u32, u32) = (3, 2);
+/// Who stands this near to a friend who fights comes along, and looks so much
+/// farther: nobody goes alone.
+const BESIDE: i32 = 5;
+const WITH_A_FRIEND: i32 = 10;
+const EARSHOT: i32 = 10;
 /// Ticks without a scratch before the player's units start to recover, and
 /// how much of their health comes back a tick.
 const BREATHER_TICKS: u64 = 40;
@@ -52,7 +68,7 @@ const HIDDEN_RADIUS: i32 = 1;
 const SLOWEST_PACE: f32 = 0.11;
 /// A hero with less health than this goes into a fight behind the others, when
 /// there are so many of them: a little slower, and last into the charge.
-const FRAIL: f32 = 250.0;
+pub(super) const FRAIL: f32 = 250.0;
 const COVER: usize = 4;
 const BEHIND: f32 = 0.85;
 const LAST_STEP: i32 = 2;
@@ -103,6 +119,12 @@ pub struct Shaken;
 #[derive(Component)]
 pub struct DugIn;
 
+impl DugIn {
+    pub fn modifiers() -> StatModifiers {
+        StatModifiers { damage_reduction: Fixed::from_num(DUG_IN_SHARE), ..default() }
+    }
+}
+
 /// Who digs in: the badgers who fight.
 pub fn digs_in(kind: UnitKind) -> bool {
     use UnitKind::*;
@@ -126,12 +148,9 @@ pub fn dig_in_system(
 ) {
     for (unit, timer, was) in badgers.iter() {
         if timer.dug_in && !was {
-            commands.entity(unit).insert((
-                DugIn,
-                StatModifiers { damage_reduction: Fixed::from_num(DUG_IN_SHARE), ..default() },
-            ));
+            commands.entity(unit).insert((DugIn, DugIn::modifiers()));
         } else if was && !timer.dug_in {
-            commands.entity(unit).remove::<(DugIn, StatModifiers)>();
+            commands.entity(unit).remove::<DugIn>().insert(StatModifiers::default());
         }
     }
 }
@@ -150,8 +169,10 @@ pub struct Post(GridPos);
 
 /// Nobody runs after an enemy farther than this from their post, in tiles.
 const LEASH: i32 = 9;
+/// Nor farther than this where one has to keep quiet: the next patrol is near.
+const QUIET_LEASH: i32 = 5;
 
-fn apart(a: GridPos, b: GridPos) -> i32 {
+pub(super) fn apart(a: GridPos, b: GridPos) -> i32 {
     (a.x - b.x).abs().max((a.y - b.y).abs())
 }
 
@@ -193,6 +214,15 @@ pub(super) fn square(tiles: i32) -> Fixed {
     Fixed::from_num(tiles * tiles)
 }
 
+/// A fighter or a tower in a skirmish.
+struct Armed {
+    at: GridPos,
+    ours: bool,
+    /// What it costs.
+    worth: u32,
+    fights: bool,
+}
+
 /// Units with nothing to do go for enemies near them. A lookout that has not
 /// noticed anybody is left alone: whether to jump it is the player's call.
 /// In a skirmish this is for the player's army only, the other one has an AI.
@@ -212,6 +242,7 @@ pub fn fight_back_system(
             Has<Swims>,
             Option<&Post>,
             Has<Load>,
+            Option<&AttackStats>,
         ),
         (
             With<UnitType>,
@@ -224,7 +255,7 @@ pub fn fight_back_system(
             Without<Downed>,
             Without<Leaving>,
             Without<Backdrop>,
-            Without<UnderWater>,
+            (Without<UnderWater>, Without<AbilityErrand>),
         ),
     >,
     others: Query<
@@ -240,6 +271,8 @@ pub fn fight_back_system(
         ),
     >,
     belongings: Query<(&Owner, Option<&UnitType>), (Or<(With<Building>, With<UnitType>)>, Without<Dead>)>,
+    fighters: Query<(&Position, &Owner, &UnitType, Has<AttackTarget>), Without<Dead>>,
+    towers: Query<(&Position, &Owner), (With<Building>, With<AttackStats>, Without<Dead>)>,
 ) {
     let skirmish = campaign.phase == CampaignPhase::Inactive;
     let sneaks = campaign.current_mission.as_ref().is_some_and(|m| m.sneaks);
@@ -248,7 +281,21 @@ pub fn fight_back_system(
         let belongs = Entity::try_from_bits(target.0).and_then(|e| belongings.get(e).ok());
         belongs.is_some_and(|(o, unit)| o.player_id == 0 && unit.is_none_or(|u| u.kind.is_worker()))
     };
-    for (unit, pos, owner, fighting, patrols, moving, dug_in, swims, post, carries) in idle.iter() {
+    let fighters = fighters.iter().filter(|(_, _, u, _)| skirmish && !u.kind.is_worker());
+    let fighters = fighters.map(|(at, o, u, fights)| (at, o, base_stats(u.kind).food_cost, fights));
+    let towers = towers.iter().map(|(at, o)| (at, o, TOWER_WORTH, false));
+    let armed: Vec<Armed> = fighters
+        .chain(towers)
+        .map(|(at, o, worth, fights)| Armed { at: at.world.to_grid(), ours: o.player_id == 0, worth, fights })
+        .collect();
+    // Who shoots at a house in a mission is fought by whoever stands near. With
+    // nobody near, all who hear the house go: an owl once took an hour over
+    // the Core Tap while a ring of badgers sat behind it and waited.
+    let unseen = |at: WorldPos| {
+        let mut mine = others.iter().filter(|(_, o, ..)| o.player_id == 0);
+        !mine.any(|(p, ..)| p.world.distance_squared(at) <= square(GUARD_RADIUS))
+    };
+    for (unit, pos, owner, fighting, patrols, moving, dug_in, swims, post, carries, stats) in idle.iter() {
         // Zip has other things to do.
         if carries && owner.player_id == 0 {
             continue;
@@ -259,6 +306,12 @@ pub fn fight_back_system(
         }
         let here = pos.world.to_grid();
         let stays = (owner.player_id == 0).then(|| post.map_or(here, |p| p.0));
+        let worth = |ours: bool| -> u32 {
+            let near = armed.iter().filter(|a| a.ours == ours && apart(a.at, here) <= COUNTED_RADIUS);
+            near.map(|a| a.worth).sum()
+        };
+        let too_many = skirmish && worth(false) * DARES.1 > worth(true) * DARES.0;
+        let friend_fights = armed.iter().any(|a| a.ours && a.fights && apart(a.at, here) <= BESIDE);
         let nearest = others
             .iter()
             .filter(|(_, o, c, _)| {
@@ -269,10 +322,14 @@ pub fn fight_back_system(
                 let shelled = owner.player_id == 0
                     && !dug_in
                     && hits.is_some_and(|a| a.target == EntityId::from_entity(unit));
-                let alarm = skirmish && hits.is_some_and(|a| helpless(a.target));
+                let alarm = owner.player_id == 0
+                    && hits.is_some_and(|a| helpless(a.target))
+                    && (skirmish || unseen(p.world));
                 let guards = match (dug_in && hits.is_none(), shelled) {
                     _ if sneaks && owner.player_id == 0 && hits.is_none() => HIDDEN_RADIUS,
-                    _ if alarm => ALARM_RADIUS,
+                    _ if friend_fights && hits.is_some() => WITH_A_FRIEND,
+                    _ if too_many => if alarm { GUARD_RADIUS } else { HOLD_RADIUS },
+                    _ if alarm => if skirmish { ALARM_RADIUS } else { EARSHOT },
                     (true, _) => HOLD_RADIUS,
                     (_, true) => SHELLED_RADIUS,
                     _ => GUARD_RADIUS,
@@ -280,7 +337,8 @@ pub fn fight_back_system(
                 (pos.world.distance_squared(p.world), p.world.to_grid(), guards)
             })
             .filter(|(d, at, guards)| {
-                *d <= square(*guards) && stays.is_none_or(|post| apart(post, *at) <= LEASH.max(*guards))
+                let leash = if sneaks { QUIET_LEASH } else { LEASH.max(*guards) };
+                *d <= square(*guards) && stays.is_none_or(|post| apart(post, *at) <= leash)
             })
             .map(|(d, at, _)| (d, at))
             .min_by_key(|(d, _)| *d);
@@ -295,6 +353,17 @@ pub fn fight_back_system(
                     if let Some(stays) = stays {
                         commands.entity(unit).insert(Post(stays));
                     }
+                    continue;
+                }
+                // Who spits comes up to what is in the way, a wall of fur say,
+                // and spits over it.
+                let hand = Fixed::from_num(BITTEN_RADIUS)..Fixed::from_num(ARTILLERY_REACH);
+                let spits = !skirmish && owner.player_id == 0 && stats.is_some_and(|s| hand.contains(&s.range));
+                let up = spits.then(|| pathfinding::find_way(&map.map, from, at, faction)).flatten();
+                let up = up.filter(|w| w.len() <= longest).and_then(|w| w.last().copied()).filter(|end| *end != from);
+                if let Some(up) = up {
+                    send_as(&mut commands, &map.map, unit, from, up, faction, true);
+                    commands.entity(unit).insert(Post(stays.unwrap_or(from)));
                 } else if map.map.is_passable_for(at, faction) && map.map.is_passable_for(from, faction) {
                     commands.entity(unit).insert(OutOfReach { ticks: 30 });
                 }
@@ -316,6 +385,144 @@ pub fn fight_back_system(
                     send_as(&mut commands, &map.map, unit, here, *back, faction, false);
                 }
             }
+        }
+    }
+}
+
+/// In a skirmish, and where one sneaks, nobody of the player's who went for
+/// somebody by itself runs after them far: one by one they would end in the arms
+/// of the others.
+#[allow(clippy::type_complexity)]
+pub fn come_back_system(
+    mut commands: Commands,
+    map: Res<MapResource>,
+    campaign: Res<CampaignState>,
+    chasing: Query<(Entity, &Position, &Owner, &Post), (With<ChasingTarget>, Without<Dead>)>,
+) {
+    let leash = match &campaign.current_mission {
+        Some(mission) if campaign.phase == CampaignPhase::InMission => {
+            if !mission.sneaks {
+                return;
+            }
+            QUIET_LEASH
+        }
+        _ => LEASH,
+    };
+    for (unit, pos, owner, Post(back)) in chasing.iter() {
+        let here = pos.world.to_grid();
+        if apart(here, *back) > leash {
+            commands.entity(unit).remove::<Post>();
+            send(&mut commands, &map.map, unit, here, *back, owner.player_id, false);
+        }
+    }
+}
+
+/// An enemy this near (tiles) bites, or is about to.
+const BITTEN_RADIUS: i32 = 2;
+
+/// The house somebody was clawing at before an enemy came too near.
+#[derive(Component)]
+pub struct Interrupted(EntityId);
+
+/// Who of the player's claws at a house and gets an enemy at the throat turns
+/// round first, and goes back to the house after. Without it a whole army told
+/// to smash a tunnel lets itself be eaten beside it.
+#[allow(clippy::type_complexity)]
+pub fn turn_round_system(
+    mut commands: Commands,
+    mut clawing: Query<
+        (Entity, &Position, &Owner, &AttackStats, Option<&mut AttackTarget>, Option<&Interrupted>),
+        (
+            With<UnitType>,
+            Without<Dead>,
+            Without<Downed>,
+            Without<Backdrop>,
+            Without<HoldPosition>,
+            Without<AbilityErrand>,
+        ),
+    >,
+    // A tower that shoots is a fighter like any other.
+    houses: Query<Entity, (With<Building>, Without<AttackStats>, Without<Dead>)>,
+    foes: Query<
+        (Entity, &Position, &Owner, Option<&StatModifiers>),
+        (With<UnitType>, Without<Dead>, Without<Downed>, Without<Backdrop>, Without<Lookout>, Without<Unproven>),
+    >,
+) {
+    let house = |id: EntityId| Entity::try_from_bits(id.0).is_some_and(|e| houses.contains(e));
+    for (unit, pos, owner, stats, target, interrupted) in clawing.iter_mut() {
+        let at_house = target.as_ref().is_some_and(|t| house(t.target));
+        if owner.player_id != 0 || !at_house && (interrupted.is_none() || target.is_some()) {
+            continue;
+        }
+        // Who spits from afar need not wait until they are close.
+        let far = stats.range < Fixed::from_num(ARTILLERY_REACH);
+        let reach = if far { stats.range.max(Fixed::from_num(BITTEN_RADIUS)) } else { Fixed::from_num(BITTEN_RADIUS) };
+        let biter = foes
+            .iter()
+            .filter(|(_, _, o, mods)| o.player_id != 0 && !mods.is_some_and(|m| m.invulnerable))
+            .map(|(e, p, ..)| (pos.world.distance_squared(p.world), e))
+            .filter(|(d, _)| *d <= reach * reach)
+            .min_by_key(|(d, e)| (*d, e.to_bits()));
+        let back = interrupted.map(|i| i.0).filter(|id| house(*id));
+        let next = match (biter, back) {
+            (Some((_, foe)), _) => EntityId::from_entity(foe),
+            (None, Some(back)) if target.as_ref().is_none_or(|t| t.target != back) => back,
+            _ => {
+                if interrupted.is_some() {
+                    commands.entity(unit).remove::<Interrupted>();
+                }
+                continue;
+            }
+        };
+        let mut unit = commands.entity(unit);
+        // On an attack-move it goes on by itself.
+        if let Some(target) = target.filter(|_| biter.is_some() && interrupted.is_none()) {
+            unit.insert(Interrupted(target.target));
+        }
+        unit.remove::<(ChasingTarget, MoveTarget, Path)>().insert(AttackTarget { target: next });
+    }
+}
+
+/// Enemies this near to where a crowd is sent, in tiles, and in steps.
+const AMONG_THEM: i32 = 5;
+const STEPS_TO_THEM: usize = 8;
+
+/// A crowd sent to a place where enemies stand goes there with its claws out,
+/// also by a plain click on the ground. Who is sent away from them walks, and
+/// nobody attacks what is only to be looked down on.
+pub fn sent_among_foes_system(
+    campaign: Res<CampaignState>,
+    map: Res<MapResource>,
+    mut queue: ResMut<CommandQueue>,
+    places: Query<&Position>,
+    foes: Query<
+        (&Position, &Owner),
+        (With<UnitType>, Without<Dead>, Without<Downed>, Without<Backdrop>, Without<Lookout>, Without<Unproven>),
+    >,
+) {
+    let quiet = campaign.current_mission.as_ref().is_some_and(|m| m.sneaks || m.swim);
+    if quiet || queue.commands.is_empty() {
+        return;
+    }
+    let foes: Vec<GridPos> = foes.iter().filter(|(_, o)| o.player_id != 0).map(|(p, _)| p.world.to_grid()).collect();
+    let nearest = |at: GridPos| foes.iter().map(|foe| apart(*foe, at)).min().unwrap_or(i32::MAX);
+    let reaches = |at: GridPos| {
+        foes.iter().filter(|foe| apart(**foe, at) <= AMONG_THEM).any(|foe| {
+            let way = pathfinding::find_path(&map.map, at, *foe, FactionId::for_player(0));
+            way.is_some_and(|w| w.len() <= STEPS_TO_THEM)
+        })
+    };
+    for order in queue.commands.iter_mut().filter(|o| o.player_id.unwrap_or(0) == 0) {
+        let GameCommand::Move { unit_ids, target } = &order.command else {
+            continue;
+        };
+        if unit_ids.len() < 2 || nearest(*target) > AMONG_THEM {
+            continue;
+        }
+        let mine = unit_ids.iter().filter_map(|id| places.get(Entity::try_from_bits(id.0)?).ok());
+        let now = mine.map(|p| nearest(p.world.to_grid())).min().unwrap_or(i32::MAX);
+        if nearest(*target) <= now.saturating_add(1) && reaches(*target) {
+            order.command = GameCommand::AttackMove { unit_ids: unit_ids.clone(), target: *target };
         }
     }
 }
@@ -439,19 +646,23 @@ pub fn wave_order_system(
     mut commands: Commands,
     map: Res<MapResource>,
     mut campaign: ResMut<CampaignState>,
-    members: Query<(Entity, &WaveMember, &Position, &Owner, Has<Swims>, Option<&Look>), Without<Dead>>,
+    members: Query<(Entity, &WaveMember, &Position, &Owner, Has<Swims>, Option<&Look>, Has<Backdrop>), Without<Dead>>,
 ) {
     if campaign.wave_orders.is_empty() {
         return;
     }
     for order in std::mem::take(&mut campaign.wave_orders) {
-        for (unit, member, pos, owner, swims, look) in members.iter() {
+        // Nobody keeps apart who is only looked at: each gets a tile of their own.
+        let crowd = members.iter().filter(|(_, m, .., watches)| *watches && m.wave_id == order.wave).count();
+        let mut tiles = tiles_around(&map.map, order.to, crowd, FactionId::for_player(1)).into_iter();
+        for (unit, member, pos, owner, swims, look, watches) in members.iter() {
             if member.wave_id == order.wave {
                 commands.entity(unit).remove::<(Hunting, Lookout)>();
                 let from = pos.world.to_grid();
                 let fight = order.how == Errand::Fight;
                 let walker = FactionId::of_walker(owner.player_id, swims);
-                send_as(&mut commands, &map.map, unit, from, order.to, walker, fight);
+                let to = if watches { tiles.next() } else { None }.unwrap_or(order.to);
+                send_as(&mut commands, &map.map, unit, from, to, walker, fight);
                 match order.how {
                     Errand::Fight => commands.entity(unit).insert(Hunting),
                     // Somebody with a name has a part to play later.
@@ -528,6 +739,8 @@ pub fn spread_orders_system(
     targets: Query<(&Position, &Health), Without<Building>>,
     swimmers: Query<(), With<Swims>>,
     heroes: Query<&Health, With<HeroIdentity>>,
+    marches: Res<Marches>,
+    marchers: Query<&Marcher>,
 ) {
     let entity = |id: &EntityId| Entity::from_bits(id.0);
     let frail = |id: &EntityId| heroes.get(entity(id)).is_ok_and(|h| h.max < Fixed::from_num(FRAIL));
@@ -550,8 +763,10 @@ pub fn spread_orders_system(
             GameCommand::Move { .. } | GameCommand::AttackMove { .. } | GameCommand::Attack { .. }
                 if ids.len() > 1 =>
             {
+                let marcher = ids.iter().find_map(|id| marchers.get(entity(id)).ok());
+                let least = marcher.and_then(|m| marches.slowest(m)).unwrap_or(SLOWEST_PACE);
                 let speeds = ids.iter().filter_map(|id| speeds.get(entity(id)).ok());
-                speeds.map(|s| s.speed).min().map(|s| s.max(Fixed::from_num(SLOWEST_PACE)))
+                speeds.map(|s| s.speed).min().map(|s| s.max(Fixed::from_num(least)))
             }
             _ => None,
         };
@@ -562,7 +777,7 @@ pub fn spread_orders_system(
                 let Ok(mut unit) = commands.get_entity(entity(id)) else {
                     continue;
                 };
-                unit.remove::<Post>();
+                unit.remove::<(Post, Interrupted)>();
                 match pace {
                     Some(pace) if covered && frail(id) => unit.insert((GroupPace(pace * Fixed::from_num(BEHIND)), Behind)),
                     Some(pace) => unit.insert(GroupPace(pace)).remove::<Behind>(),
@@ -641,13 +856,16 @@ pub struct Behind;
 pub fn break_step_system(
     mut commands: Commands,
     marching: Query<
-        (Entity, &Position, Option<&AttackTarget>, Has<MoveTarget>, Has<Behind>),
+        (Entity, &Position, &Health, Option<&AttackTarget>, Has<MoveTarget>, Has<Behind>, Option<&Marcher>),
         With<GroupPace>,
     >,
+    marches: Res<Marches>,
     positions: Query<&Position>,
 ) {
-    for (unit, pos, target, moving, behind) in marching.iter() {
-        let charge = if behind { LAST_STEP } else { CHARGE_RADIUS };
+    for (unit, pos, health, target, moving, behind, marcher) in marching.iter() {
+        // In a front the thick ones are the first at the enemy too.
+        let after = behind || health.max < THICK && marcher.is_some_and(|m| marches.charges(m));
+        let charge = if after { LAST_STEP } else { CHARGE_RADIUS };
         let there = target
             .and_then(|t| positions.get(Entity::from_bits(t.target.0)).ok())
             .map(|p| pos.world.distance_squared(p.world) <= square(charge));
@@ -708,7 +926,8 @@ pub fn hero_falls_system(
                     ..Default::default()
                 },
             ))
-            .remove::<(AttackTarget, ChasingTarget, AttackMoveTarget, MoveTarget, Path, DugIn)>();
+            .remove::<(AttackTarget, ChasingTarget, AttackMoveTarget, MoveTarget, Path, DugIn)>()
+            .remove::<OnAMarch>();
     }
 }
 
@@ -760,6 +979,25 @@ pub fn hero_gets_up_system(
     }
 }
 
+/// Who has a line in a scene gets up for it. The fight holds, and nobody talks
+/// lying on the ground.
+pub fn stand_up_system(
+    mut commands: Commands,
+    mut campaign: ResMut<CampaignState>,
+    mut fallen: Query<(Entity, &HeroIdentity, &Owner, &mut Health), (With<Downed>, Without<Dead>)>,
+) {
+    if campaign.on_stage.is_empty() {
+        return;
+    }
+    let speakers = std::mem::take(&mut campaign.on_stage);
+    for (unit, hero, owner, mut health) in fallen.iter_mut() {
+        if owner.player_id == 0 && speakers.iter().any(|s| s == hero_name(hero.hero_id)) {
+            health.current = health.max * Fixed::from_num(BACK_UP_HEALTH);
+            commands.entity(unit).remove::<(Downed, StatModifiers)>();
+        }
+    }
+}
+
 /// Where a click on rock or deep water sends somebody: the nearest tile one can
 /// stand on. Without it such a click does nothing at all.
 pub(super) fn open_tile_near(map: &GameMap, at: GridPos, walker: FactionId) -> GridPos {
@@ -778,7 +1016,7 @@ pub(super) fn open_tile_near(map: &GameMap, at: GridPos, walker: FactionId) -> G
 /// `n` tiles one can walk to from `middle`, nearest first. Where there are too
 /// few, the middle takes the rest. Who is sent into deep water is to be under:
 /// then they are all deep.
-fn tiles_around(map: &GameMap, middle: GridPos, n: usize, walker: FactionId) -> Vec<GridPos> {
+pub(super) fn tiles_around(map: &GameMap, middle: GridPos, n: usize, walker: FactionId) -> Vec<GridPos> {
     let deep = |at: GridPos| map.terrain_at(at) == Some(TerrainType::Water);
     let mut found = vec![middle];
     let mut next = 0;

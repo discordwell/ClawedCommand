@@ -7,6 +7,8 @@
 // three things do anything: work at the desk, buy an energy drink, work out.
 // After six sessions Kell forces a drink every 2-3 sessions and a workout
 // every 3-4. At 20 sessions he passes out, and the dream moves to the lake.
+// The first forced drink and the first forced workout are walked to. After
+// that they are cuts, and the sessions get shorter: the days run together.
 // Exploring costs nothing: the clock moves only when Kell works, drinks or
 // trains.
 //
@@ -57,7 +59,10 @@
         // every 2-3 sessions; a drink that comes due first pushes the workout
         // back, so a workout comes every 3-4 (at most 5).
         (id: "work_session", steps: [
-            Busy(seconds: 4.0, label: "Working"),
+            If(when: Counter(name: "work_sessions", op: Ge, value: 12), then: [Busy(seconds: 1.2, label: "Working")], otherwise: [
+                If(when: Counter(name: "work_sessions", op: Ge, value: 5), then: [Busy(seconds: 2.0, label: "Working")],
+                   otherwise: [Busy(seconds: 4.0, label: "Working")]),
+            ]),
             AddCounter("work_sessions", 1),
             AddCounter("since_drink", 1),
             AddCounter("since_workout", 1),
@@ -73,20 +78,41 @@
                                 Counter(name: "since_drink", op: Ge, value: 3),
                                 All([Counter(name: "since_drink", op: Ge, value: 2), Chance(50)]),
                             ]),
-                            then: [SetFlag("need_drink"), Say("Hands are shaking. Fine.")],
+                            then: [If(when: FlagSet("drank"), then: [PlayCutscene("another_drink")],
+                                      otherwise: [SetFlag("need_drink"), Say("Hands are shaking. Fine.")])],
                             otherwise: [
                                 If(
                                     when: Any([
                                         Counter(name: "since_workout", op: Ge, value: 4),
                                         All([Counter(name: "since_workout", op: Ge, value: 3), Chance(50)]),
                                     ]),
-                                    then: [SetFlag("need_workout"), Say("Can't think. Need to move.")],
+                                    then: [If(when: FlagSet("trained"), then: [PlayCutscene("another_workout")],
+                                              otherwise: [SetFlag("need_workout"), Say("Can't think. Need to move.")])],
                                 ),
                             ],
                         ),
                     ]),
                 ],
             ),
+        ]),
+
+        (id: "another_drink", steps: [
+            Fade(to: 0.7, seconds: 0.4),
+            Busy(seconds: 1.0, label: "Drinking"),
+            AddCounter("drinks", 1),
+            SetCounter("since_drink", 0),
+            AdvanceClock(0.5),
+            Fade(to: 0.0, seconds: 0.4),
+            Say("There it is."),
+        ]),
+        (id: "another_workout", steps: [
+            Fade(to: 0.7, seconds: 0.4),
+            Busy(seconds: 1.4, label: "Working out"),
+            AddCounter("workouts", 1),
+            SetCounter("since_workout", 0),
+            AdvanceClock(1.0),
+            Fade(to: 0.0, seconds: 0.4),
+            Say("Fine. Twenty minutes."),
         ]),
 
         // Session 20. The cursor blinks. The screen swims. He keeps typing.
@@ -359,8 +385,10 @@
          responses: [
             (when: FlagSet("need_drink"), style: Urgent, effects: [
                 Busy(seconds: 3.0, label: "Drinking"),
+                AddCounter("drinks", 1),
                 SetCounter("since_drink", 0),
                 ClearFlag("need_drink"),
+                SetFlag("drank"),
                 AdvanceClock(0.5),
                 Say("There it is."),
             ]),
@@ -534,8 +562,10 @@
          responses: [
             (when: FlagSet("need_workout"), style: Urgent, effects: [
                 Busy(seconds: 4.0, label: "Working out"),
+                AddCounter("workouts", 1),
                 SetCounter("since_workout", 0),
                 ClearFlag("need_workout"),
+                SetFlag("trained"),
                 AdvanceClock(1.0),
                 Say("Fine. Twenty minutes."),
             ]),

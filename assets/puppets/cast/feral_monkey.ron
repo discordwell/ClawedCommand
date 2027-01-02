@@ -1,0 +1,19 @@
+(
+    picture: "looks/feral_monkey",
+    gait: Lope,
+    blow: Slash,
+    heavy: 0.1,
+    spine: ((56.9, 97.2), (63.1, 69.1)),
+    joints: [
+        (part: Tail, behind: true, how: Drawn, along: [(46, 92.5), (30.4, 97.2), (21, 81.6), (31.9, 72.2)]),
+        (part: LegFar, behind: true, how: Drawn, along: [(67.8, 92.5), (74, 111.2)]),
+        (part: LegNear, behind: true, how: Drawn, along: [(52.2, 94.1), (58.4, 112.8)]),
+        (part: Weapon, on: ArmFar, how: Drawn, along: [(91.2, 85.5), (95.9, 58.2)]),
+        (part: ArmFar, how: Drawn, along: [(75.6, 72.2), (91.2, 85.5)]),
+        (part: Head, how: Drawn, along: [(69.4, 67.5), (70.9, 42.6)]),
+        (part: ArmNear, how: Drawn, along: [(49.1, 73), (46.7, 109.7)]),
+        (part: Burst, how: Drawn, along: [(88.1, 73.8), (108.4, 62.9)]),
+        (part: Burst, how: Drawn, along: [(103.7, 89.4), (114.6, 89.4)]),
+        (part: EarNear, on: Head, along: [(55, 55), (45, 54)], soft: 6, outline: [(37, 46), (50, 41), (56, 48), (55, 62), (40, 63)]),
+    ],
+)

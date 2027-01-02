@@ -96,22 +96,34 @@
             hint: "Drag a box around a few, then right-click the pond",
             when: TriggerFired("overheard"),
             done: Any([UnitsAt(player: 0, position: (x: 25, y: 19), radius: 6, at_least: 4), WaveEliminated("raid2_east")]),
+            over: Some(TriggerFired("east_lost")),
             mark: Some(Pos((x: 24, y: 19))),
         ),
         (
             text: "And half to Lily Pond",
             hint: "Drag a box around the others",
             done: Any([UnitsAt(player: 0, position: (x: 14, y: 28), radius: 6, at_least: 4), WaveEliminated("raid2_lily")]),
+            over: Some(TriggerFired("lily_lost")),
             mark: Some(Pos((x: 13, y: 30))),
         ),
         (
             text: "Hold the East Pond",
+            hint: "Nobody there? Right-click the arrow",
             when: TriggerFired("raid2"),
-            done: Any([WaveEliminated("raid2_east"), TriggerFired("east_lost")]),
+            done: WaveEliminated("raid2_east"),
+            lost: Some((when: TriggerFired("east_lost"), text: "The East Pond is lost")),
         ),
         (
             text: "Hold Lily Pond",
+            hint: "Nobody there? Right-click the arrow",
             done: WaveEliminated("raid2_lily"),
+            lost: Some((when: TriggerFired("lily_lost"), text: "Lily Pond is lost")),
+        ),
+        // Only where a pond is lost is anybody left of them.
+        (
+            text: "Beat the rest of them",
+            hint: "Press V, right-click a mouse",
+            done: All([WaveEliminated("raid2_lily"), WaveEliminated("raid2_east")]),
         ),
         (
             text: "Beat the Marshal at Lily Pond",
@@ -121,10 +133,13 @@
         ),
         (
             text: "Hold the East Pond",
-            done: Any([WaveEliminated("push_east"), TriggerFired("east_lost")]),
+            hint: "Nobody there? Right-click the arrow",
+            done: WaveEliminated("push_east"),
+            lost: Some((when: TriggerFired("east_lost"), text: "The East Pond is lost")),
         ),
         (
             text: "Clear the North Pond",
+            hint: "Press V, right-click the arrow",
             done: WaveEliminated("push_north"),
         ),
     ],
@@ -340,6 +355,7 @@
             id: "raid1_over",
             condition: WaveEliminated("raid1"),
             actions: [
+                ShowDialogue([27]),
             ],
             once: true,
         ),
@@ -348,6 +364,8 @@
             condition: FlagSet("spare1.hissers"),
             actions: [
                 SpawnWave("hissers_a"),
+                PanCamera((x: 9, y: 19)),
+                Scene([30]),
             ],
             once: true,
         ),
@@ -356,6 +374,8 @@
             condition: FlagSet("spare1.chonk"),
             actions: [
                 SpawnWave("chonk_a"),
+                PanCamera((x: 9, y: 19)),
+                Scene([30]),
             ],
             once: true,
         ),
@@ -364,6 +384,8 @@
             condition: FlagSet("spare1.nuisances"),
             actions: [
                 SpawnWave("nuisances_a"),
+                PanCamera((x: 9, y: 19)),
+                Scene([30]),
             ],
             once: true,
         ),
@@ -398,7 +420,11 @@
             id: "raid2_over",
             condition: All([WaveEliminated("raid2_east"), WaveEliminated("raid2_lily")]),
             actions: [
-                ShowDialogue([12, 13]),
+                If(
+                    when: All([BuildingAt((x: 25, y: 16)), BuildingAt((x: 13, y: 27))]),
+                    then: [ShowDialogue([12, 13])],
+                    otherwise: [ShowDialogue([28, 29])],
+                ),
             ],
             once: true,
         ),
@@ -424,6 +450,8 @@
             condition: FlagSet("spare2.hissers"),
             actions: [
                 SpawnWave("hissers_b"),
+                PanCamera((x: 9, y: 19)),
+                Scene([30]),
             ],
             once: true,
         ),
@@ -432,6 +460,8 @@
             condition: FlagSet("spare2.chonk"),
             actions: [
                 SpawnWave("chonk_b"),
+                PanCamera((x: 9, y: 19)),
+                Scene([30]),
             ],
             once: true,
         ),
@@ -440,6 +470,8 @@
             condition: FlagSet("spare2.nuisances"),
             actions: [
                 SpawnWave("nuisances_b"),
+                PanCamera((x: 9, y: 19)),
+                Scene([30]),
             ],
             once: true,
         ),
@@ -551,9 +583,22 @@
         (speaker: "Le Chat", text: "Lily Pond is gone! The fish are fine. The fish were never on our side.", voice_style: AiVoice),
         // 26: held, but not all
         (speaker: "Felix Nine", text: "You kept a pond. I have seen worse. Casualties?", voice_style: Normal),
+        // 27: after the first raid
+        (speaker: "Le Chat", text: "Look! Who is not bitten heals all by himself. I call it the nap effect.", voice_style: AiVoice),
+        // 28: a hunch, and a pond less
+        (speaker: "Patches", text: "We lost a pond. But both at once, as you said. I'm a spy. I know what a real hunch looks like.", voice_style: Normal),
+        (speaker: "Kelpie", text: "Then we keep the next one.", voice_style: Normal),
+        // 30: who was chosen
+        (speaker: "Felix Nine", text: "There they are. Do not lose them, I count them every night.", voice_style: Normal),
     ],
     briefing_text: "Three fish ponds feed the cats. The Clawed raid them: mice, in numbers. Hold the ponds, and Felix lets you stay.",
     debrief_text: "The raids are over. Fish return to the surface. Felix does a slightly less disapproving version of his normal face.",
     failure_text: "Three ponds are too many for one army. When two are hit at once, send half to each.",
+    failure_variants: [
+        (when: Not(TriggerFired("raid2")), text: "Press V: that is everybody. Then right-click the mice, all together. Who is not bitten for a moment heals."),
+        (when: All([TriggerFired("push"), PersistentCounter(name: "act1_m1_pond_defense.failures", op: Ge, value: 2)]), text: "You need one pond, not three. Everybody at the big Marshal at Lily Pond, and sit there afterwards: who is not bitten heals."),
+        (when: TriggerFired("push"), text: "Everybody at the Marshal, the big one at Lily Pond. The mice there run when he falls."),
+        (when: PersistentCounter(name: "act1_m1_pond_defense.failures", op: Ge, value: 2), text: "Chonks and Hissers together at each pond: the Chonk takes the blows, the Hissers spit from behind him."),
+    ],
     next_mission: Fixed("act1_m2_dead_drop"),
 )

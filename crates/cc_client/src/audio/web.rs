@@ -27,17 +27,19 @@ pub(super) fn register(app: &mut App) {
     app.add_systems(PostUpdate, (fetch, play, music).in_set(Hear::Play));
 }
 
-/// Once the first picture stands, so that sounds do not hold it up.
-fn fetch(tracker: Res<LoadingTracker>, mut done: Local<bool>) {
-    if *done || !tracker.complete {
-        return;
+/// The interface and the first animals a player meets, as soon as the first
+/// screen stands; the rest when the pictures are in, so as not to hold them up.
+fn fetch(tracker: Res<LoadingTracker>, mut asked: Local<u8>) {
+    const EARLY: [&str; 10] = [
+        "hover", "click", "mark", "text", "radio", "talk_", "select_cat", "accept_cat", "select_otter", "accept_otter",
+    ];
+    let due = if tracker.complete { 2 } else { u8::from(crate::web::cc_ready()) };
+    while *asked < due {
+        let now = *asked == 0;
+        let files = content::sound_effects().filter(|f| EARLY.iter().any(|e| f.starts_with(e)) == now);
+        let _ = js_load(files.map(String::from).collect());
+        *asked += 1;
     }
-    *done = true;
-    let mut files: Vec<String> = content::sound_effects().map(String::from).collect();
-    // The interface and the first animals a player meets, then the rest.
-    let early = ["hover", "click", "mark", "text", "radio", "talk_", "select_cat", "accept_cat", "select_otter", "accept_otter"];
-    files.sort_by_key(|f| early.iter().position(|e| f.starts_with(e)).unwrap_or(early.len()));
-    let _ = js_load(files);
 }
 
 fn play(mut out: ResMut<Outbox>) {

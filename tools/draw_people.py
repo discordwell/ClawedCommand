@@ -424,10 +424,6 @@ def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     heroes = ROOT / "assets/sprites/heroes"
     draw(LORRAINE).save(heroes / "lorraine_idle.png", optimize=True)
-    walk = Image.new("RGBA", (4 * SIZE, SIZE))
-    for i, step in enumerate((1, 0, -1, 0)):
-        walk.paste(draw(LORRAINE, step).convert("RGBA"), (i * SIZE, 0))
-    walk.save(heroes / "lorraine_walk.png", optimize=True)
     for name, card in PORTRAITS.items():
         who = LORRAINE if name == "lorraine" else PEOPLE[name]
         where = "portrait" if name == "claude_lake" else "city"

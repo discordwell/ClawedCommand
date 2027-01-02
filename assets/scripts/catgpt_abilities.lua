@@ -160,14 +160,13 @@ for _, u in ipairs(nuisances) do
     end
 end
 
--- Nuisance: Hairball (slot 1, 5 GPU, range 4) — ranged harassment
+-- Nuisance: Hairball (slot 1, free, range 5) — a wall of fur between us and them
 for _, u in ipairs(nuisances) do
-    if not ability_used[u.id] and gpu >= 5 then
+    if not ability_used[u.id] and outnumbered then
         local ce, cd = closest_enemy(u)
-        if ce and cd <= 16 then
-            ctx:ability(u.id, 1, "entity", nil, nil, ce.id)
+        if ce and cd <= 25 and cd > 4 then
+            ctx:ability(u.id, 1, "position", math.floor((u.x + ce.x) / 2), math.floor((u.y + ce.y) / 2))
             ability_used[u.id] = true
-            gpu = gpu - 5
         end
     end
 end
@@ -184,15 +183,6 @@ for _, u in ipairs(hissers) do
     end
 end
 
--- Hisser: Misinformation (slot 2, 20 GPU, range 5) — high-value debuff
-for _, u in ipairs(hissers) do
-    if not ability_used[u.id] and gpu >= 20 and enemy_count >= 4 then
-        ctx:ability(u.id, 2, "position", math.floor(enemy_cx), math.floor(enemy_cy))
-        ability_used[u.id] = true
-        gpu = gpu - 20
-    end
-end
-
 -- FlyingFox: EcholocationPulse (slot 0, 10 GPU, range 6) — reveal hidden enemies
 for _, u in ipairs(flying_foxes) do
     if gpu >= 10 and enemy_count > 0 then
@@ -202,24 +192,12 @@ for _, u in ipairs(flying_foxes) do
     end
 end
 
--- Mouser: Tagged (slot 0, 5 GPU, range 5) — mark high-value target
+-- Mouser: Tag (slot 0, free, range 6) — everybody hits that one harder
 for _, u in ipairs(mousers) do
-    if gpu >= 5 then
-        local ce, cd = closest_enemy(u)
-        if ce and cd <= 25 then
-            ctx:ability(u.id, 0, "entity", nil, nil, ce.id)
-            ability_used[u.id] = true
-            gpu = gpu - 5
-        end
-    end
-end
-
--- Mouser: ShadowNetwork (slot 2, 25 GPU, self) — army-wide stealth
-for _, u in ipairs(mousers) do
-    if not ability_used[u.id] and gpu >= 25 and outnumbered then
-        ctx:ability(u.id, 2, "self")
+    local ce, cd = closest_enemy(u)
+    if ce and cd <= 36 then
+        ctx:ability(u.id, 0, "entity", nil, nil, ce.id)
         ability_used[u.id] = true
-        gpu = gpu - 25
     end
 end
 
@@ -266,7 +244,7 @@ for _, u in ipairs(ferret_sappers) do
     end
 end
 
--- FerretSapper: BoobyTrap (slot 1, 10 GPU, 3 charges) — defensive mines
+-- FerretSapper: BoobyTrap (slot 1, 10 GPU, 3 charges) — bombs in the ground
 for _, u in ipairs(ferret_sappers) do
     if not ability_used[u.id] and gpu >= 10 and tick < 30 then
         -- Place traps near our buildings early
@@ -284,24 +262,14 @@ for _, u in ipairs(mech_commanders) do
     end
 end
 
--- MechCommander: Override (slot 1, 30 GPU, range 6) — take control of enemy
+-- MechCommander: Override (slot 1, free, range 6) — an enemy fights for us for a while
 for _, u in ipairs(mech_commanders) do
-    if not ability_used[u.id] and gpu >= 30 and enemy_count >= 3 then
+    if not ability_used[u.id] and enemy_count >= 3 then
         local ce, cd = closest_enemy(u)
         if ce and cd <= 36 then
             ctx:ability(u.id, 1, "entity", nil, nil, ce.id)
             ability_used[u.id] = true
-            gpu = gpu - 30
         end
-    end
-end
-
--- MechCommander: LeChatUplink (slot 2, 50 GPU) — ultimate faction buff
-for _, u in ipairs(mech_commanders) do
-    if not ability_used[u.id] and gpu >= 50 and enemy_count >= 5 then
-        ctx:ability(u.id, 2, "self")
-        ability_used[u.id] = true
-        gpu = gpu - 50
     end
 end
 

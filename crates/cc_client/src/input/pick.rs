@@ -25,6 +25,8 @@ pub struct Target {
 
 /// A few pixels of grace around a figure.
 const GRACE: f32 = 5.0;
+/// Half of what a finger hits without looking, in pixels of the window.
+const FINGERTIP: f32 = 20.0;
 /// An enemy that walks goes on while the hand aims at it: so much farther
 /// around it a click still means it, when nothing else is there. Beside one
 /// that stands, a click is a way past it. One's own are only ever picked by a
@@ -37,13 +39,13 @@ pub fn body_height(tween: &TweenState) -> f32 {
 }
 
 /// How far a point is from the middle of an oval, 1 being its edge.
-fn oval(point: Vec2, middle: Vec2, half: Vec2) -> f32 {
+pub fn oval(point: Vec2, middle: Vec2, half: Vec2) -> f32 {
     ((point - middle) / half).length()
 }
 
 pub fn find_hovered(
     window: Single<&Window>,
-    camera_q: Single<(&Camera, &GlobalTransform), With<Camera2d>>,
+    camera_q: Single<(&Camera, &GlobalTransform, Option<&Projection>), With<Camera2d>>,
     units: Query<
         (Entity, &Transform, &Owner, Option<&TweenState>, &InheritedVisibility, Has<MoveTarget>),
         (With<UnitType>, Without<Dead>, Without<Backdrop>),
@@ -58,8 +60,14 @@ pub fn find_hovered(
     let base = campaign.current_mission.as_ref().is_none_or(|m| !m.builds.is_empty());
     // A finger is broad. While it has somebody to send it means an enemy before
     // one's own beside him, and the ground before one's own near by.
-    let sends = fit.is_some_and(|f| f.fingers) && picked.iter().any(|o| o.player_id == LOCAL_PLAYER);
-    let (camera, view) = *camera_q;
+    let fingers = fit.is_some_and(|f| f.fingers);
+    let sends = fingers && picked.iter().any(|o| o.player_id == LOCAL_PLAYER);
+    let (camera, view, lens) = *camera_q;
+    // From far away a figure is smaller than the finger.
+    let least = match lens {
+        Some(Projection::Orthographic(lens)) if fingers => FINGERTIP * lens.scale,
+        _ => 0.0,
+    };
     let point = window
         .cursor_position()
         .and_then(|cursor| camera.viewport_to_world_2d(view, cursor).ok());
@@ -76,8 +84,9 @@ pub fn find_hovered(
                 continue;
             };
             let middle = at.translation.truncate() + Vec2::Y * body_height(tween);
-            let half = Vec2::new(0.6, 0.75) * tween.size + GRACE;
             let target = Target { entity, side: side_of(owner), is_unit: true };
+            let half = Vec2::new(0.6, 0.75) * tween.size + GRACE;
+            let half = if sends && target.side == Side::Mine { half } else { half.max(Vec2::splat(least)) };
             let how_far = oval(point, middle, half);
             if sends {
                 let enemy = target.side == Side::Enemy;
@@ -99,7 +108,7 @@ pub fn find_hovered(
             // about; where nobody builds it always does.
             let how_far = oval(point, at.translation.truncate(), half);
             let rank = match (target.side, base) {
-                (Side::Mine, true) => how_far * 0.75,
+                (Side::Mine, true) => how_far * 0.5,
                 (Side::Mine, false) if how_far < 1.0 => 0.95,
                 _ => how_far + 0.05,
             };

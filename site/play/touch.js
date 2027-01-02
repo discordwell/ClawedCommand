@@ -3,7 +3,8 @@
 // press is a right click. Two fingers hold the map: it goes where
 // they go, and spreads with them. For the rest the game only ever sees a mouse.
 // On its buttons a long press is a click too, the button to talk is down as
-// long as the finger is, and a screen that is higher than the window scrolls.
+// long as the finger is, a screen that is higher than the window scrolls, and
+// so does a row that is wider than its place.
 
 // Long, because a tap does nearly all of it: a slow start of a drag must not count as one.
 const LONG_PRESS_MS = 600;
@@ -14,6 +15,7 @@ const MAP = 0;
 const HELD = 2;
 const FIELD = 3;
 const SCROLL = 4;
+const ROW = 5;
 
 /**
  * place(x, y): what is there. grip(x, y, dx, dy, spread): two fingers moved.
@@ -24,6 +26,7 @@ export function touchAsMouse(canvas, { place, grip, openField }) {
   let pressed = false; // the made-up left button is down
   let timer = 0;
   let two = null; // { x, y, span } of the last two-finger position
+  let touches = 0; // so many so far
 
   const send = (type, x, y, button, buttons) => {
     const made = new PointerEvent(type, {
@@ -35,8 +38,13 @@ export function touchAsMouse(canvas, { place, grip, openField }) {
     made.getCoalescedEvents = () => [made];
     canvas.dispatchEvent(made);
   };
-  const wheel = (x, y, deltaY) => canvas.dispatchEvent(new WheelEvent('wheel', {
-    bubbles: true, cancelable: true, clientX: x, clientY: y, deltaY, deltaMode: 0,
+  // The game reads the pointer once a picture: let a whole one pass in between.
+  const later = (then) => requestAnimationFrame(() => requestAnimationFrame(then));
+  // A lifted finger points at nothing. Left where it was, the pointer would rest
+  // on a button for good, and the button would look chosen.
+  const leave = (x, y, since = touches) => later(() => { if (since === touches) send('pointerout', x, y, -1, 0); });
+  const wheel = (x, y, deltaX, deltaY) => canvas.dispatchEvent(new WheelEvent('wheel', {
+    bubbles: true, cancelable: true, clientX: x, clientY: y, deltaX, deltaY, deltaMode: 0,
   }));
   const middle = () => {
     const [a, b] = [...fingers.values()];
@@ -53,6 +61,7 @@ export function touchAsMouse(canvas, { place, grip, openField }) {
     if (!take(e)) return;
     const finger = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, done: false };
     fingers.set(e.pointerId, finger);
+    touches++;
     clearTimeout(timer);
     if (fingers.size === 1) {
       const on = place(finger.x, finger.y);
@@ -65,7 +74,8 @@ export function touchAsMouse(canvas, { place, grip, openField }) {
         pressed = true;
         send('pointerdown', finger.x, finger.y, 0, 1);
       }
-      finger.scrolls = on === SCROLL;
+      finger.scrolls = on === SCROLL || on === ROW;
+      finger.aside = on === ROW;
       if (on !== MAP) return;
       // When a picture takes long, the timer comes before a lift that has long
       // happened. Let what is waiting come in first, then see.
@@ -74,7 +84,7 @@ export function touchAsMouse(canvas, { place, grip, openField }) {
           if (fingers.get(e.pointerId) !== finger || finger.done || pressed) return;
           finger.done = true;
           send('pointerdown', finger.x, finger.y, 2, 2);
-          requestAnimationFrame(() => requestAnimationFrame(() => send('pointerup', finger.x, finger.y, 2, 0)));
+          later(() => send('pointerup', finger.x, finger.y, 2, 0));
         }, 0);
       }), LONG_PRESS_MS);
     } else if (fingers.size === 2) {
@@ -91,7 +101,7 @@ export function touchAsMouse(canvas, { place, grip, openField }) {
     if (!take(e)) return;
     const finger = fingers.get(e.pointerId);
     if (!finger) return;
-    const before = finger.y;
+    const before = { x: finger.x, y: finger.y };
     finger.x = e.clientX;
     finger.y = e.clientY;
     if (fingers.size === 2 && two) {
@@ -101,8 +111,11 @@ export function touchAsMouse(canvas, { place, grip, openField }) {
       return;
     }
     if (finger.scrolls) {
-      if (!finger.done && Math.abs(finger.y - finger.y0) <= SLOP) return;
-      wheel(finger.x, finger.y, (finger.done ? before : finger.y0) - finger.y);
+      const moved = finger.aside ? finger.x - finger.x0 : finger.y - finger.y0;
+      if (!finger.done && Math.abs(moved) <= SLOP) return;
+      const from = finger.done ? before : { x: finger.x0, y: finger.y0 };
+      if (finger.aside) wheel(finger.x, finger.y, from.x - finger.x, 0);
+      else wheel(finger.x, finger.y, 0, from.y - finger.y);
       finger.done = true;
       return;
     }
@@ -124,13 +137,20 @@ export function touchAsMouse(canvas, { place, grip, openField }) {
     fingers.delete(e.pointerId);
     clearTimeout(timer);
     if (fingers.size < 2) two = null;
-    if (!finger || finger.done) return;
+    if (!finger) return;
+    const { x, y } = finger;
+    const mine = touches;
+    if (finger.done) {
+      leave(x, y);
+      return;
+    }
     send(pressed ? 'pointermove' : 'pointerdown', finger.x, finger.y, pressed ? -1 : 0, 1);
     pressed = false;
-    // The game reads the button once a picture. A press and a release within
-    // one picture would be lost, so let a whole picture pass in between.
-    const { x, y } = finger;
-    requestAnimationFrame(() => requestAnimationFrame(() => send('pointerup', x, y, 0, 0)));
+    // A press and a release within one picture would be lost.
+    later(() => {
+      send('pointerup', x, y, 0, 0);
+      leave(x, y, mine);
+    });
   };
   // A phone shows its keyboard for a focus given in here and not a moment later.
   let wantsField = false;

@@ -61,7 +61,7 @@ All math uses `FixedI32<U16>` for deterministic replay. Faction-aware A\* pathfi
 
 Full isometric 2D renderer with:
 - **Zoom LOD**: Tactical view (< 2.0x) shows full sprites, health bars, VFX. Strategic view (>= 2.0x) switches to colored-dot icons with inverse-scaled labels.
-- **Animation**: 4-frame sprite sheets (idle/walk/attack) driven by ECS state
+- **Animation**: every unit is a puppet: one picture bent at its joints, for as many pictures a second as the screen has (`crates/cc_puppet`, `assets/puppets/`)
 - **VFX**: Lightweight particle system (200 cap) with trail + impact bursts
 - **Fog of War**: One soft sheet over the map; what was seen before is dimmed, enemies out of sight are hidden
 - **Minimap**: The map as the camera shows it, with unit dots, the view frame and alarm rings; click to jump
@@ -89,7 +89,9 @@ Details, measurements and the test hooks are in [VOICE.md](VOICE.md).
 
 A story in a prologue and five acts with four endings. Every mission has a map and a problem of its own: a raid to beat, a wood to sneak through, contacts that may not exist, a thief to catch, a base to build and then to hold.
 
-The **skirmish** is a base each: any of the six armies against any other, on three maps, easy to hard. A line at the top says what to do next.
+The **skirmish** is a base each: any of the six armies against any other, on three maps, easy to hard. A line at the top says what to do next. Parcels fall in the middle for whoever is there first, small raids come before the army does, and Le Chat hears an army coming.
+
+In the browser every battle ends with a poster and a short film to save or share: the funniest order, the answer to it, and what came of it. They are made on the player's own machine.
 
 **Protagonist**: Kelpie, a young otter who can simultaneously interface with all 6 faction AIs — making them the most dangerous individual alive.
 
@@ -138,17 +140,17 @@ and says how each one ended; `skirmish_walk` does the same for every skirmish.
 | Right click | Go there, attack, gather |
 | Enter | Tell them what to do |
 | V | Pick everybody |
-| G, then click | Attack-move |
+| G, then click | Attack-move. Six or more gather before the fight and go in as a front; the same order again sends them at once |
 | H, Shift+H | Stop, hold position |
 | Shift+1 to 9, then 1 to 9 | Keep a group, call it |
-| Q W E R | Train units (building selected), abilities (units selected) |
+| Q W E R | Train units (building selected), abilities (units selected); some then want a click on a place or an enemy |
 | B | Build (finds a worker by itself) |
 | WASD, arrows, screen edge | Move the map |
 | Wheel, + and - | Zoom |
 | N | Mute |
 | Esc | Deselect, pause |
 
-On a phone or tablet: a tap picks your own and sends them anywhere else, a finger drawn over the ground picks several, two fingers move and zoom the map, and "Tell them" opens the keyboard.
+On a phone or tablet: a tap picks your own and sends them anywhere else, a finger drawn over the ground picks several, two fingers move and zoom the map, and "Tell them" opens the keyboard. A tap on a house opens it when there is something to order in it, and the next tap beside it gives back who was picked; a finger that rests on a house always opens it.
 
 ### AI Arena (training)
 

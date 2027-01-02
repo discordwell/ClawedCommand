@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 use bevy::prelude::*;
 
+use cc_core::abilities::{Aim, aim_of, unit_abilities};
 use cc_core::building_stats::building_stats;
 use cc_core::components::*;
 use cc_core::coords::{GridPos, WorldPos};
@@ -9,6 +10,7 @@ use cc_core::hero::{hero_base_kind, hero_modifiers};
 use cc_core::map::GameMap;
 use cc_core::math::Fixed;
 use cc_core::mission::{Contact, WaveAiBehavior, WaveTrigger};
+use cc_core::status_effects::StatusEffects;
 use cc_core::terrain::FactionId;
 use cc_core::unit_stats::base_stats;
 
@@ -155,6 +157,7 @@ pub fn ensure_mission_setup(
             if instincts::digs_in(kind) {
                 hero.insert(StationaryTimer::default());
             }
+            hero.insert(aimed_tricks(kind));
         }
 
         // Spawn player regular units (allied units keep their own owner)
@@ -196,9 +199,10 @@ pub fn ensure_mission_setup(
                     current: health,
                     max: health,
                 },
-                Producer,
-                ProductionQueue::default(),
             ));
+            if !bstats.can_produce.is_empty() {
+                building.insert((Producer, ProductionQueue::default()));
+            }
             if bspawn.bars {
                 building.insert(Bars { door: bspawn.door.clone() });
             }
@@ -521,6 +525,7 @@ pub fn spawn_unit(
     if instincts::digs_in(kind) {
         entity.insert(StationaryTimer::default());
     }
+    entity.insert(aimed_tricks(kind));
     if let Some(look) = look {
         entity.insert(look);
     }
@@ -529,6 +534,32 @@ pub fn spawn_unit(
     }
 
     entity.id()
+}
+
+/// What one can do in a mission: the tricks that are aimed. The other abilities
+/// take chips, which most missions have none of.
+fn aimed_tricks(kind: UnitKind) -> AbilitySlots {
+    let aimed = unit_abilities(kind).iter().copied().filter(|id| aim_of(*id) != Aim::Here);
+    AbilitySlots::from_abilities(&aimed.collect::<Vec<_>>())
+}
+
+/// In a sandbox (`MissionDefinition::sandbox`) the player's have every trick,
+/// and nobody's blows hurt.
+pub fn sandbox_system(
+    mut commands: Commands,
+    campaign: Res<CampaignState>,
+    mut new: Query<(Entity, &UnitType, &Owner, &mut AttackStats), Added<UnitType>>,
+) {
+    if !campaign.current_mission.as_ref().is_some_and(|m| m.sandbox) {
+        return;
+    }
+    for (unit, kind, owner, mut attack) in new.iter_mut() {
+        attack.damage = Fixed::ZERO;
+        if owner.player_id == 0 {
+            let all = AbilitySlots::from_abilities(unit_abilities(kind.kind));
+            commands.entity(unit).insert((all, StatusEffects::default(), StatModifiers::default()));
+        }
+    }
 }
 
 /// System: track wave entity deaths and update WaveTracker counts.

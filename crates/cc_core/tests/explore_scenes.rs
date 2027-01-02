@@ -217,7 +217,7 @@ fn office_grind_forces_drinks_and_workouts_then_passes_out_at_twenty() {
     let mut rt = ExploreRuntime::new(office());
     let mut store = MemoryStore::default();
     let npcs = HashMap::new();
-    let (mut work, mut drinks, mut workouts) = (0, 0, 0);
+    let (mut work, mut trips) = (0, 0);
     let mut first_forced_at = None;
     for _ in 0..20_000 {
         if rt.ended() {
@@ -243,15 +243,16 @@ fn office_grind_forces_drinks_and_workouts_then_passes_out_at_twenty() {
         };
         if rt.interact(target, &mut c) {
             match target {
-                "energy_drink" => drinks += 1,
-                "work_out" => workouts += 1,
-                _ => work += 1,
+                "work" => work += 1,
+                _ => trips += 1,
             }
         }
         rt.tick(0.25, &mut c);
     }
     assert!(rt.ended(), "never passed out");
     assert_eq!(work, 20);
+    assert_eq!(trips, 2, "one walk to the machine and one to the gym, then cuts");
+    let (drinks, workouts) = (store.counter("drinks"), store.counter("workouts"));
     assert_eq!(store.counter("work_sessions"), 20);
     assert_eq!(first_forced_at, Some(6), "forcing starts after six sessions");
     assert!((4..=7).contains(&drinks), "drinks every 2-3 sessions: {drinks}");
@@ -460,10 +461,11 @@ fn the_base_empties_with_failures_and_the_ops_floor_follows_the_clock() {
 }
 
 /// A straight first pass (work whenever allowed, walk to the drink or the
-/// gym when forced) takes five to seven minutes: the rant, the walks at walk
-/// speed along the shortest path, and every progress bar.
+/// gym when forced) takes about three minutes: the rant, the walks at walk speed
+/// along the shortest path, and every progress bar. It took five to seven, and a
+/// player would have closed the tab in the third.
 #[test]
-fn a_straight_first_pass_takes_five_to_seven_minutes() {
+fn a_straight_first_pass_takes_about_three_minutes() {
     let (_, scene, mission) = scenes().into_iter().find(|s| s.0 == "dream_office").unwrap();
     let map = inline_map(&mission).unwrap();
     // Shortest 8-way walk in tiles (a diagonal step is 1.41).
@@ -495,8 +497,8 @@ fn a_straight_first_pass_takes_five_to_seven_minutes() {
     };
     let pos = |id: &str| scene.interactables.iter().find(|i| i.id == id).unwrap().pos;
     let desk = GridPos::new(57, 28);
-    let drink_trip = 2.0 * walk(desk, pos("energy_drink")) / scene.walk_speed + 3.0;
-    let gym_trip = 2.0 * walk(desk, pos("work_out")) / scene.walk_speed + 4.0;
+    let drink_trip = 2.0 * walk(desk, pos("energy_drink")) / scene.walk_speed;
+    let gym_trip = 2.0 * walk(desk, pos("work_out")) / scene.walk_speed;
     // Reading the rant: about 15 characters a second.
     let rant: usize = mission.dialogue.iter().map(|l| l.text.len()).sum();
     let read = rant as f32 / 15.0;
@@ -505,7 +507,7 @@ fn a_straight_first_pass_takes_five_to_seven_minutes() {
     let mut rt = ExploreRuntime::new(scene.clone());
     let mut store = MemoryStore::default();
     let npcs = HashMap::new();
-    let (mut drinks, mut workouts) = (0, 0);
+    let (mut drinks, mut workouts, mut played) = (0, 0, 0.0);
     for _ in 0..20_000 {
         if rt.ended() {
             break;
@@ -527,10 +529,11 @@ fn a_straight_first_pass_takes_five_to_seven_minutes() {
             }
         }
         rt.tick(0.25, &mut c);
+        played += 0.25;
     }
-    let total = read + 20.0 * 4.0 + drinks as f32 * drink_trip + workouts as f32 * gym_trip + 6.0;
+    let total = read + played + drinks as f32 * drink_trip + workouts as f32 * gym_trip;
     eprintln!(
-        "straight run: {total:.0} s (rant {read:.0} s, {drinks} drinks at {drink_trip:.1} s, {workouts} workouts at {gym_trip:.1} s)"
+        "straight run: {total:.0} s (rant {read:.0} s, at work {played:.0} s, {drinks} walks to the machine of {drink_trip:.1} s, {workouts} to the gym of {gym_trip:.1} s)"
     );
-    assert!((300.0..=420.0).contains(&total), "straight run takes {total:.0} s");
+    assert!((140.0..=220.0).contains(&total), "straight run takes {total:.0} s");
 }

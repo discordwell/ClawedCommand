@@ -26,10 +26,11 @@ pub fn use_ability(
         }
     };
 
-    if slot > 2 {
+    let has = cc_core::abilities::unit_abilities(unit.kind).len();
+    if slot as usize >= has {
         return BehaviorResult {
             commands_issued: 0,
-            description: format!("Invalid ability slot {slot} (must be 0-2)"),
+            description: format!("Invalid ability slot {slot} ({:?} has {has}, from 0)", unit.kind),
         };
     }
 

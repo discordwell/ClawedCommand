@@ -6,22 +6,85 @@
 <title>Clawed Command</title>
 <meta name="description" content="Yell at your army. It might listen.">
 <link rel="icon" type="image/png" href="../assets/favicon.png">
-<link rel="preload" href="cc_client_bg.wasm" as="fetch" type="application/wasm" crossorigin>
-<link rel="modulepreload" href="cc_client.js">
+<link rel="preload" href="build/kelpie.webp" as="image">
+<link rel="modulepreload" href="build/title.js">
+<link rel="modulepreload" href="build/cat.js">
+<link rel="modulepreload" href="build/play.js">
+<link rel="modulepreload" href="build/touch.js">
+<link rel="modulepreload" href="build/speech.js">
+<link rel="modulepreload" href="build/typing.js">
+<link rel="modulepreload" href="build/moment.js">
+<link rel="modulepreload" href="build/cc_client.js">
+<link rel="preload" href="build/cc_client_bg.wasm" as="fetch" type="application/wasm" crossorigin>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1017; }
+  @font-face { font-family: 'Fira Mono'; font-weight: 500; src: url(build/title.woff2) format('woff2'); font-display: block; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #090d14; }
   body { font-family: ui-monospace, Menlo, Consolas, monospace; color: #e8eef2; }
   #game-canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; outline: none; touch-action: none; }
-  #loading {
-    position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
-    justify-content: center; gap: 18px; background: #0b1017; transition: opacity .4s; z-index: 2;
+
+  /* The title, measure for measure as the game draws it (ui/campaign_menu.rs). --u is one of its
+     pixels, --part how much of the program is here. */
+  #title {
+    --u: 1px; --part: 0; position: fixed; inset: 0; z-index: 2; box-sizing: border-box; padding: 6% 8%; display: flex;
+    align-items: center; justify-content: space-between; gap: calc(18 * var(--u)); overflow: hidden; user-select: none;
+    -webkit-user-select: none; font-family: 'Fira Mono', ui-monospace, Menlo, Consolas, monospace; font-weight: 500;
+    transition: opacity .3s;
   }
-  #loading.gone { opacity: 0; pointer-events: none; }
-  #loading img { width: min(38vh, 60vw); height: auto; }
-  #loading h1 { margin: 0; font-size: clamp(24px, 6vw, 44px); letter-spacing: .06em; }
-  #bar { width: min(320px, 70vw); height: 6px; border-radius: 3px; background: #1d2935; overflow: hidden; }
-  #bar i { display: block; height: 100%; width: 0; background: #73d9c7; transition: width .15s; }
-  #status { font-size: 13px; color: #8fa1b0; min-height: 1.3em; text-align: center; max-width: 80vw; }
+  #title[hidden] { display: none; }
+  #title.gone { opacity: 0; pointer-events: none; }
+  #title.upright { flex-direction: column-reverse; justify-content: flex-end; }
+  #back { position: absolute; inset: 0; background: #090d14; transition: opacity .25s; }
+  #words { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: calc(14 * var(--u)); transition: opacity .25s; }
+  #words h1 { margin: 0; font-size: calc(56 * var(--u)); line-height: var(--l56, 1.2); font-weight: 500; color: #edf2f7; }
+  #words p { position: relative; margin: 0 0 calc(28 * var(--u)); font-size: calc(16 * var(--u)); line-height: var(--l16, 1.2); color: #73d9c7; }
+  #words button {
+    position: relative; box-sizing: border-box; width: calc(260 * var(--u)); padding: calc(12 * var(--u)) calc(20 * var(--u)); border: 0;
+    border-left: calc(3 * var(--u)) solid #73d9c7; border-radius: calc(4 * var(--u)); background: #1d2736; color: #ebf0f5; text-align: left;
+    font: inherit; font-size: calc(18 * var(--u)); line-height: var(--l18, 1.2); overflow: hidden; cursor: pointer; touch-action: manipulation;
+    transition: opacity .2s, background .1s;
+  }
+  #words button:focus-visible { background: #2c4a59; outline: none; }
+  @media (hover: hover) { #words button:hover { background: #2c4a59; } }
+  #words button span { position: relative; }
+  #words #continue { visibility: hidden; }
+  #title.saved #continue { visibility: visible; }
+  #title.straight #words button { visibility: hidden; }
+  /* How far the program is: a line under the motto, or the button that was pressed. */
+  #bar { position: absolute; left: 0; top: calc(100% + 16 * var(--u)); width: calc(260 * var(--u)); height: calc(3 * var(--u)); border-radius: 2px; background: #1d2736; overflow: hidden; }
+  #bar::after, #words button::before {
+    content: ''; position: absolute; inset: 0; background: #73d9c7; transform-origin: 0 0; transform: scaleX(var(--part)); transition: transform .2s linear;
+  }
+  #words button::before { background: #21786b; opacity: 0; }
+  #title.chosen #words button { opacity: .4; }
+  #title.chosen #words button.pressed { opacity: 1; }
+  #title.chosen #words button.pressed::before { opacity: 1; }
+  #title.chosen #bar, #title.failed #bar { opacity: 0; }
+  #status { position: absolute; left: 0; top: calc(100% + 14px); font-size: calc(14 * var(--u)); line-height: 1.4; color: #ffd24d; }
+  /* The game draws letters and buttons itself by now, under this layer. */
+  #title.games-turn { pointer-events: none; }
+  #title.games-turn #words, #title.games-turn #back { opacity: 0; }
+
+  #place { position: relative; flex: none; width: var(--place, calc(420 * var(--u))); height: var(--place, calc(420 * var(--u))); }
+  #kelpie { position: absolute; right: 0; top: calc(50% - var(--hero, 100%) / 2 + var(--shift, 0px)); width: var(--hero, 100%); height: var(--hero, 100%); transform-origin: 50% 97%; will-change: transform; animation: breathe 3.6s ease-in-out infinite; }
+  #kelpie > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #kelpie .iris { transition: transform .12s ease-out; }
+  #kelpie .lid { transform-box: fill-box; transform-origin: 50% 0; transform: scaleY(0); transition: transform .06s; }
+  #kelpie.blink .lid { transform: none; }
+  #kelpie .lamp {
+    left: 69%; top: 23.5%; width: 18.5%; height: 18.5%; will-change: opacity; animation: lamp 2.4s ease-in-out infinite;
+    background: radial-gradient(closest-side, rgba(125, 255, 196, .9), rgba(34, 227, 140, .45) 40%, rgba(34, 227, 140, 0));
+  }
+  #title.slow #kelpie, #title.slow .lamp { animation: none; }
+  @keyframes breathe { 50% { transform: scale(1.004, 1.011); } }
+  @keyframes lamp { 0%, 100% { opacity: .15; } 50% { opacity: .95; } }
+  #cat { position: absolute; pointer-events: none; }
+  #light {
+    position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 50%; background: #ffd9d2; opacity: 0; pointer-events: none;
+    box-shadow: 0 0 4px 3px #ff3b30, 0 0 18px 8px rgba(255, 59, 48, .45); transition: opacity .25s;
+  }
+  #light.on { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { #kelpie, #kelpie .lamp { animation: none; } #light { display: none; } }
+
   /* The field for orders on a phone. Letters of 16px or more, or an iPhone zooms in on it. */
   #tell {
     position: fixed; top: 0; left: 0; right: 0; z-index: 1; margin: 0; padding: 6px; display: flex; flex-wrap: wrap;
@@ -43,6 +106,23 @@
   #ideas:empty { display: none; }
   #ideas button { flex: 0 0 auto; white-space: nowrap; }
   @media (orientation: portrait) { #ideas { flex-wrap: wrap; } }
+  /* The poster on the end card (moment.js), where the game has left room for it. */
+  #moment { position: fixed; left: 0; right: 0; z-index: 1; overflow: hidden; pointer-events: none; }
+  #moment[hidden] { display: none; }
+  #moment figure { position: absolute; margin: 0; display: flex; flex-direction: column; gap: 8px; align-items: center; }
+  #moment img, #moment canvas {
+    flex: 1 1 0; min-height: 0; aspect-ratio: 4 / 5; border-radius: 8px; box-shadow: 0 6px 30px #000a; background: #090d14;
+    pointer-events: auto; -webkit-touch-callout: default;
+  }
+  #moment img:not([src]), #moment figure:not(.playing) canvas, #moment .playing img { display: none; }
+  #moment p { margin: 0; display: flex; gap: 8px; }
+  #moment button {
+    min-height: 40px; padding: 0 14px; font: 14px ui-monospace, Menlo, Consolas, monospace; color: #edf2f7; white-space: nowrap;
+    background: #21786b; border: 0; border-radius: 6px; touch-action: manipulation; cursor: pointer; pointer-events: auto;
+  }
+  #moment button:active { background: #2e9987; }
+  @media (hover: hover) { #moment button:hover { background: #2e9987; } }
+  #moment button:disabled { visibility: hidden; }
 </style>
 </head>
 <body>
@@ -54,12 +134,31 @@
   <button type="button" id="tell-close" aria-label="Close">&#x2715;</button>
   <div id="ideas"></div>
 </form>
-<div id="loading">
-  <img src="assets/portraits/hero_kelpie.png" alt="Kelpie, an otter in a flak vest" width="512" height="512">
-  <h1>CLAWED COMMAND</h1>
-  <div id="bar"><i></i></div>
-  <div id="status">Loading</div>
+<div id="moment" hidden><figure><canvas></canvas><img alt=""><p><button type="button" disabled></button><button type="button" disabled></button></p></figure></div>
+<div id="title">
+  <div id="back"></div>
+  <div id="words">
+    <h1>CLAWED COMMAND</h1>
+    <p>Yell at your army. It might listen.<i id="bar"></i></p>
+    <button type="button" id="continue" data-press="0"><span>CONTINUE</span></button>
+    <button type="button" data-press="1"><span>NEW CAMPAIGN</span></button>
+    <button type="button" data-press="2"><span>SKIRMISH</span></button>
+    <div id="status" role="status"></div>
+  </div>
+  <div id="place"><div id="kelpie">
+    <img src="build/kelpie.webp" alt="Kelpie, an otter in a flak vest" width="512" height="512">
+    <!-- Eyes that can look around, over the painted ones. In pixels of a portrait 1024 wide. -->
+    <svg viewBox="0 0 1024 1024" aria-hidden="true">
+      <clipPath id="eye-l"><path d="M255 378 257 356 269 345 284 356 306 372 325 386 315 402 304 422 295 431 278 424 262 406Z"/></clipPath>
+      <clipPath id="eye-r"><path d="M490 390 516 373 550 356 592 344 604 350 613 372 612 394 602 414 588 419 554 428 526 431 506 418 494 402Z"/></clipPath>
+      <g clip-path="url(#eye-l)"><path fill="#fff6dc" d="M255 378 257 356 269 345 284 356 306 372 325 386 315 402 304 422 295 431 278 424 262 406Z"/><path fill="#b9bcc0" d="M240 330h90v48h-90z"/><g class="iris"><circle cx="307" cy="385" r="33"/><path d="M283 388A24 24 0 0 0 331 388" fill="none" stroke="#5a3421" stroke-width="9"/><ellipse cx="304" cy="378" rx="7" ry="5" fill="#fff"/></g><path class="lid" fill="#a5541c" stroke="#170d08" stroke-width="9" d="M235 320h100v116h-100z"/></g>
+      <g clip-path="url(#eye-r)"><path fill="#fff6dc" d="M490 390 516 373 550 356 592 344 604 350 613 372 612 394 602 414 588 419 554 428 526 431 506 418 494 402Z"/><path fill="#b9bcc0" d="M480 330h150l0 40-150 26z"/><g class="iris"><circle cx="562" cy="382" r="38"/><path d="M535 386A27 27 0 0 0 589 386" fill="none" stroke="#5a3421" stroke-width="10"/><ellipse cx="573" cy="363" rx="12" ry="9" fill="#fff"/></g><path class="lid" fill="#a5541c" stroke="#170d08" stroke-width="9" d="M475 320h150v116h-150z"/></g>
+    </svg>
+    <i class="lamp"></i>
+  </div></div>
+  <canvas id="cat" aria-hidden="true"></canvas>
+  <div id="light"></div>
 </div>
-<script type="module" src="play.js"></script>
+<script type="module" src="build/play.js"></script>
 </body>
 </html>

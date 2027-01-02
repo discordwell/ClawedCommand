@@ -13,7 +13,7 @@ pub enum StatusEffectId {
     Drowsed,
     /// Yowler ability — attack/move disruption (CC).
     Tilted,
-    /// Mouser ability — visible through fog.
+    /// Mouser ability — takes more damage, visible through fog.
     Tagged,
     /// Nuisance ability — massive speed buff.
     Zoomies,
@@ -100,6 +100,12 @@ pub struct StatusEffects {
     /// Remaining ticks of CC immunity (granted after CC expires).
     pub cc_immunity_remaining: u32,
 }
+
+/// Carries [`StatusEffects`] only while one of them lasts: a unit of a mission,
+/// whose modifiers are otherwise the mission's own.
+#[derive(Debug, Clone, Copy)]
+#[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]
+pub struct Passing;
 
 impl StatusEffects {
     /// Check if entity has a specific status effect active.

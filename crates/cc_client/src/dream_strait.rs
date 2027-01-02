@@ -1495,6 +1495,7 @@ mod tests {
             .init_resource::<MinimapClickConsumed>()
             .init_resource::<crate::input::InputMode>()
             .init_resource::<cc_sim::resources::CommandQueue>()
+            .init_resource::<crate::renderer::camera::View>()
             .insert_resource(cc_sim::resources::MapResource { map: cc_core::map::GameMap::new(300, 60) })
             .add_systems(Update, minimap_click.after(strait_lifecycle));
 
@@ -1518,6 +1519,7 @@ mod tests {
         app.insert_resource(ButtonInput::<KeyCode>::default())
             .add_message::<bevy::input::mouse::MouseWheel>()
             .init_resource::<crate::input::InputMode>()
+            .init_resource::<crate::renderer::camera::View>()
             .insert_resource(cc_sim::resources::MapResource { map: cc_core::map::GameMap::new(300, 60) })
             .add_systems(Update, crate::renderer::camera::camera_system.after(strait_lifecycle));
 

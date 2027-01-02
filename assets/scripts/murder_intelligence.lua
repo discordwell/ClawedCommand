@@ -126,20 +126,12 @@ for _, u in ipairs(sentinels) do
     end
 end
 
--- Hootseer: PanopticGaze (slot 0, toggle, free) — activate early for vision
-for _, u in ipairs(hootseers) do
-    if tick < 4 then
-        ctx:ability(u.id, 0, "self")
-        ability_used[u.id] = true
-    end
-end
-
--- Hootseer: DeathOmen (slot 2, 4 GPU, range 10) — debuff strongest cluster
+-- Hootseer: DeathOmen (slot 1, 4 GPU, range 10) — debuff strongest cluster
 for _, u in ipairs(hootseers) do
     if not ability_used[u.id] and gpu >= 4 and enemy_count > 0 then
         local ce, cd = closest_enemy(u)
         if ce and cd <= 100 then -- 10 tile range
-            ctx:ability(u.id, 2, "entity", nil, nil, ce.id)
+            ctx:ability(u.id, 1, "entity", nil, nil, ce.id)
             ability_used[u.id] = true
             gpu = gpu - 4
         end

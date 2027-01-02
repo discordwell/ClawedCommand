@@ -9,6 +9,7 @@ pub mod damage;
 pub mod elbow_room_system;
 pub mod grid_sync_system;
 pub mod movement_system;
+pub mod parcel_system;
 pub mod patrol_system;
 pub mod production_system;
 pub mod projectile_system;
@@ -28,6 +29,7 @@ use crate::resources::{
     CombatStats, CommandQueue, ControlGroups, GameState, MapResource, PlayerResources, SimClock,
     SimRng, SpawnPositions, VoiceOverride,
 };
+use crate::tricks;
 use cc_core::map::GameMap;
 
 pub struct SimSystemsPlugin;
@@ -61,6 +63,9 @@ fn is_skirmish(campaign: Option<Res<crate::campaign::state::CampaignState>>) -> 
 impl Plugin for SimSystemsPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<projectile_system::ProjectileHit>()
+            .add_message::<tricks::TrickShown>()
+            .add_message::<parcel_system::ParcelNews>()
+            .add_message::<tricks::TrickDone>()
             .init_resource::<CommandQueue>()
             .init_resource::<SimClock>()
             .init_resource::<ControlGroups>()
@@ -77,10 +82,10 @@ impl Plugin for SimSystemsPlugin {
                 FixedUpdate,
                 (
                     tick_system::tick_system,
-                    command_system::process_commands,
+                    (tricks::errand_system, command_system::process_commands).chain(),
                     ability_system::ability_cooldown_system,
                     ability_effect_system::ability_effect_system,
-                    status_effect_system::status_effect_system,
+                    (status_effect_system::status_effect_system, status_effect_system::give_back_system).chain(),
                     aura_system::aura_system,
                     stat_modifier_system::stat_modifier_system,
                     production_system::production_system,
@@ -92,9 +97,13 @@ impl Plugin for SimSystemsPlugin {
                     projectile_system::projectile_system,
                     (movement_system::movement_system, elbow_room_system::elbow_room_system)
                         .chain(),
-                    patrol_system::patrol_system,
-                    stationary_timer_system::stationary_timer_system,
-                    builder_system::builder_system,
+                    (patrol_system::patrol_system, stationary_timer_system::stationary_timer_system).chain(),
+                    (
+                        builder_system::builder_system,
+                        parcel_system::parcel_system.run_if(resource_exists::<parcel_system::Parcels>),
+                    )
+                        .chain(),
+                    (tricks::fur_system, tricks::fruit_system, tricks::trap_system, tricks::override_system).chain(),
                     grid_sync_system::grid_sync_system,
                     cleanup_system::cleanup_system,
                 )

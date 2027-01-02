@@ -33,6 +33,10 @@ pub struct WideOnly;
 #[derive(Component)]
 pub struct Scrolls;
 
+/// A row that may be wider than its place. A finger moves it sideways.
+#[derive(Component)]
+pub struct Row;
+
 /// The name of a key beside what it does. Left out for who has no keys.
 #[derive(Component)]
 pub struct KeyName;
@@ -68,6 +72,9 @@ pub struct Free {
 /// the screens: goal and talk; small map, units and orders.
 const OVER_MAP: f32 = 120.0;
 const UNDER_MAP: f32 = 348.0;
+/// The same in a large window: goal, and the unit panel over the line of orders.
+const OVER_WIDE_MAP: f32 = 64.0;
+const UNDER_WIDE_MAP: f32 = 156.0;
 
 impl Fit {
     pub fn of(window: &Window) -> Self {
@@ -79,15 +86,17 @@ impl Fit {
         }
     }
 
-    /// Where the map is to be seen. Everywhere else the panels leave the middle
-    /// of the window free; held upright they cover its lower third.
+    /// Where the map is to be seen: between the goal and the units' panel. What
+    /// one looks at goes into the middle of that, and not under the panel. Only
+    /// a phone held sideways has them beside the map.
     pub fn free(self, window: &Window) -> Free {
         let size = Vec2::new(window.width(), window.height());
-        if !self.narrow || self.low {
+        if self.low {
             return Free { middle: Vec2::ZERO, size };
         }
         let scale = scale_for(size.x, size.y);
-        let (over, under) = (OVER_MAP * scale, UNDER_MAP * scale);
+        let (over, under) = if self.narrow { (OVER_MAP, UNDER_MAP) } else { (OVER_WIDE_MAP, UNDER_WIDE_MAP) };
+        let (over, under) = (over * scale, under * scale);
         let high = (size.y - over - under).max(size.y * 0.3);
         Free { middle: Vec2::Y * (under - over) / 2.0, size: Vec2::new(size.x, high) }
     }
@@ -175,14 +184,21 @@ pub fn scroll(
     window: Single<&Window>,
     scale: Res<UiScale>,
     mut screens: Query<(&mut ScrollPosition, &ComputedNode, &InheritedVisibility), With<Scrolls>>,
+    mut rows: Query<(&mut ScrollPosition, &ComputedNode), (With<Row>, Without<Scrolls>)>,
 ) {
-    let by: f32 = wheel
+    let Vec2 { x: aside, y: by } = wheel
         .read()
         .map(|e| match e.unit {
-            MouseScrollUnit::Line => e.y * 40.0,
-            MouseScrollUnit::Pixel => e.y / (window.scale_factor() * scale.0),
+            MouseScrollUnit::Line => Vec2::new(e.x, e.y) * 40.0,
+            MouseScrollUnit::Pixel => Vec2::new(e.x, e.y) / (window.scale_factor() * scale.0),
         })
         .sum();
+    for (mut at, node) in &mut rows {
+        let to = (at.x - aside).clamp(0.0, wider(node) * node.inverse_scale_factor());
+        if at.x != to {
+            at.x = to;
+        }
+    }
     for (mut at, node, seen) in &mut screens {
         let hidden = (node.content_size().y - node.size().y).max(0.0) * node.inverse_scale_factor();
         // The next screen begins at its top.
@@ -191,6 +207,11 @@ pub fn scroll(
             at.y = to;
         }
     }
+}
+
+/// By so much a row is wider than its place, in real pixels.
+pub fn wider(row: &ComputedNode) -> f32 {
+    (row.content_size().x - row.size().x).max(0.0)
 }
 
 pub fn button(marker: impl Component, text: &str, shades: Shades) -> impl Bundle {

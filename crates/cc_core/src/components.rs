@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
 use crate::abilities::AbilityId;
-use crate::commands::EntityId;
+use crate::commands::{AbilityTarget, CommandSource, EntityId};
 use crate::coords::{GridPos, WorldPos};
 use crate::hero::HeroId;
 use crate::math::Fixed;
@@ -392,7 +392,7 @@ pub enum UnitKind {
     Jaycaller,       // Support/Buffer (Jay) — rally cry, alarm call
     Jayflicker,      // Illusion Specialist (Jay) — phantom flock, mirror position
     Dusktalon,       // Stealth Assassin (Owl) — ground-based stealth, high burst
-    Hootseer,        // Area Denial/Debuffer (Owl) — panoptic gaze, dread aura
+    Hootseer,        // Area Denial/Debuffer (Owl) — dread aura, death omen
     CorvusRex,       // Hero/Heavy (Augmented Crow) — corvid network, all-seeing lie
     // --- Seekers of the Deep (Badgers) ---
     Delver,
@@ -410,12 +410,12 @@ pub enum UnitKind {
     Swarmer,       // Light Infantry (Mouse) — cheap, fast attack speed, swarm in numbers
     Gnawer,        // Anti-Structure (Mouse) — Structural Weakness passive vs buildings
     Shrieker,      // Ranged Harasser (Shrew) — cone attack, fragile
-    Tunneler,      // Transport/Utility (Vole) — burrow express, tremor sense
+    Tunneler,      // Transport/Utility (Vole) — burrow express, undermine
     Sparks,        // Saboteur (Mouse) — static charge burst after movement
     Quillback,     // Heavy Defender (Hedgehog) — spine wall DR, stubborn advance
-    Whiskerwitch,  // Caster/Support (Shrew) — hex of multiplication, whisker weave
+    Whiskerwitch,  // Caster/Support (Shrew) — hex of multiplication, datacromantic ritual
     Plaguetail,    // Area Denial (Mouse) — contagion cloud on death
-    WarrenMarshal, // Hero/Commander (Mouse) — rally the swarm aura, whiskernet relay
+    WarrenMarshal, // Hero/Commander (Mouse) — expendable heroism, whiskernet relay
     // --- Croak (Axolotls) ---
     Ponderer,      // Worker (Croak) — gathers via ambient gathering on water
     Regeneron,     // Light Skirmisher (Croak) — Limb Economy, self-regen
@@ -840,28 +840,32 @@ pub struct AbilityState {
     pub charges: u32,
 }
 
-/// The 3 ability slots for a unit.
+impl AbilityState {
+    /// Whether it could be used now, money aside.
+    pub fn is_ready(&self) -> bool {
+        let charged = crate::abilities::ability_def(self.id).max_charges > 0;
+        if charged { self.charges > 0 } else { self.cooldown_remaining == 0 && !self.active }
+    }
+}
+
+/// What a unit can do, by slot (see [`crate::abilities::unit_abilities`]).
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]
 pub struct AbilitySlots {
-    pub slots: [AbilityState; 3],
+    pub slots: Vec<AbilityState>,
 }
 
 impl AbilitySlots {
     /// Create ability slots from a unit's ability IDs, initialized to ready state.
-    pub fn from_abilities(ids: [AbilityId; 3]) -> Self {
-        Self {
-            slots: ids.map(|id| {
-                let def = crate::abilities::ability_def(id);
-                AbilityState {
-                    id,
-                    cooldown_remaining: 0,
-                    active: false,
-                    duration_remaining: 0,
-                    charges: def.max_charges,
-                }
-            }),
-        }
+    pub fn from_abilities(ids: &[AbilityId]) -> Self {
+        let fresh = |id: &AbilityId| AbilityState {
+            id: *id,
+            cooldown_remaining: 0,
+            active: false,
+            duration_remaining: 0,
+            charges: crate::abilities::ability_def(*id).max_charges,
+        };
+        Self { slots: ids.iter().map(fresh).collect() }
     }
 }
 
@@ -917,14 +921,12 @@ pub enum AuraType {
     Lullaby,
     ContagiousYawning,
     TacticalUplink,
-    LeChatUplink,
     // Seekers of the Deep (Badgers)
     VigilanceAura,
     DeepseekUplinkAura,
     FortressProtocolAura,
     FrenzyAura,
     // The Clawed (Mice)
-    RallyTheSwarm,
     WhiskernetRelay,
     SqueakTowerPulse,
     // Croak (Axolotls)
@@ -937,10 +939,6 @@ pub enum AuraType {
     ScrapArmorAura,
     DumpsterRelayAura,
     StenchCloudAura,
-    // Toggle-specific aura types
-    WhiskerWeave,
-    SwarmTremorSense,
-    PanopticGaze,
 }
 
 /// Component for units that emit an area-of-effect aura.
@@ -994,12 +992,54 @@ pub struct NineLivesTracker {
     pub last_triggered_tick: u64,
 }
 
-/// A hairball obstacle spawned by Nuisance — blocks terrain for a limited time.
-#[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]
+/// On the way to use an ability that wants to be nearer. Any other order ends it.
 #[derive(Debug, Clone, Copy)]
-pub struct HairballObstacle {
-    pub remaining_ticks: u32,
-    pub owner_player_id: u8,
+#[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]
+pub struct AbilityErrand {
+    pub slot: u8,
+    pub target: AbilityTarget,
+    /// Who said so, for missions where not everybody may.
+    pub source: CommandSource,
+    /// Where it was marching, and goes on to afterwards.
+    pub then: Option<GridPos>,
+}
+
+/// A wall of fur (Hairball): nobody walks through while it lies there.
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]
+pub struct FurWall {
+    pub tiles: Vec<GridPos>,
+    /// Ticks it still holds if nobody claws at it.
+    pub left: u32,
+    pub owner: u8,
+}
+
+/// A melon in the air (Fruit Drop), over the place where it lands.
+#[derive(Debug, Clone, Copy)]
+#[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]
+pub struct FallingFruit {
+    pub left: u32,
+    pub owner: u8,
+}
+
+/// A bomb under the ground (Booby Trap).
+#[derive(Debug, Clone, Copy)]
+#[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]
+pub struct BuriedBomb {
+    /// Ticks until it goes off under somebody's feet.
+    pub arms_in: u32,
+    pub owner: u8,
+}
+
+/// Fights for the other side for a while (Override).
+#[derive(Debug, Clone, Copy)]
+#[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]
+pub struct Overridden {
+    pub left: u32,
+    /// Whom it belongs to.
+    pub from: u8,
+    /// Where it was marching, and goes on to afterwards.
+    pub then: Option<GridPos>,
 }
 
 // ---------------------------------------------------------------------------
@@ -1350,14 +1390,6 @@ pub struct MurdersMarkDebuff {
 #[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]
 pub struct TrinketWardTracker {
     pub trinkets_collected: u32,
-}
-
-/// Tracks Hootseer's Panoptic Gaze cone direction.
-#[derive(Debug, Clone, Copy)]
-#[cfg_attr(feature = "bevy", derive(bevy_ecs::component::Component))]
-pub struct PanopticGazeCone {
-    pub direction: Fixed,
-    pub half_angle: Fixed,
 }
 
 /// Unique building limit tracker (e.g., Panopticon is limit-1).

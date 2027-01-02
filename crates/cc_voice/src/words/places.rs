@@ -17,6 +17,7 @@ pub enum PlaceKind {
     Bridge,
     Ford,
     Hill,
+    Ramp,
     /// Only the mission knows what it is.
     Named,
 }
@@ -32,6 +33,7 @@ impl PlaceKind {
             PlaceKind::Bridge => "bridge",
             PlaceKind::Ford => "ford",
             PlaceKind::Hill => "hill",
+            PlaceKind::Ramp => "ramp",
             PlaceKind::Named => "spot",
         }
     }
@@ -112,6 +114,9 @@ pub fn find_places(map: &GameMap, named: &[NamedSpot]) -> Vec<Place> {
         if tiles.len() >= 6 {
             found.push((PlaceKind::Woods, tiles));
         }
+    }
+    for tiles in patches(map, 2, |p| matches!(terrain(p), Some(TerrainType::Ramp | TerrainType::Steps))) {
+        found.push((PlaceKind::Ramp, tiles));
     }
     let ground = map.tiles().iter().filter(|t| t.terrain.base_passable()).count();
     for tiles in patches(map, 1, |p| map.is_passable(p) && map.elevation_at(p) > 0) {

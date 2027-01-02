@@ -381,12 +381,12 @@ impl ToolRegistry {
             name: "use_ability".into(),
             tier: ToolTier::Tactical,
             category: ToolCategory::Ability,
-            description: "Smart ability activation (checks cooldown, GPU cost, range)".into(),
+            description: "Use an ability (checks cooldown and GPU cost). Hairball, FruitDrop, BoobyTrap and SonicBarrage need a position, Tag and Override an enemy unit; who is too far away walks there first".into(),
             parameters: serde_json::json!({
                 "type": "object",
                 "properties": {
                     "unit_id": {"type": "integer"},
-                    "slot": {"type": "integer", "description": "Ability slot 0-2"},
+                    "slot": {"type": "integer", "description": "Ability slot, from 0; a unit has one to three (see its abilities)"},
                     "target_type": {"type": "string", "description": "'self', 'position', or 'entity'"},
                     "x": {"type": "integer"},
                     "y": {"type": "integer"},

@@ -5,11 +5,11 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
-use cc_core::abilities::{AbilityActivation, ability_def};
+use cc_core::abilities::{AbilityActivation, AbilityId, Aim, ability_def, aim_of};
 use cc_core::building_stats::building_stats;
 use cc_core::commands::{AbilityTarget, EntityId, GameCommand};
 use cc_core::components::{
-    AbilitySlots, BuildOrder, Building, BuildingKind, Dead, Faction, MoveTarget, Owner, Producer,
+    AbilitySlots, AbilityState, Building, BuildingKind, Dead, Faction, Owner, Producer,
     ProductionQueue, ResearchQueue, Researcher, Selected, UnderConstruction, UnitKind, UnitType,
     UpgradeType,
 };
@@ -36,6 +36,10 @@ pub enum Does {
     Place(BuildingKind),
     /// This slot of every selected unit of that kind.
     Ability(UnitKind, u8),
+    /// The same for the nearest of them, once a click has said where.
+    AimAbility(UnitKind, u8, AbilityId),
+    /// The next of the tricks that found no key.
+    MoreTricks,
     Train(Entity, UnitKind),
     CancelTraining(Entity),
     Research(Entity, UpgradeType),
@@ -135,6 +139,16 @@ pub fn food_word(side: Faction) -> &'static str {
 #[derive(Resource, Default, Debug, PartialEq)]
 pub struct OrderCard(pub Vec<Order>);
 
+/// Which trick is on which key. That stays as long as the same ones are
+/// selected: who dies leaves a gap, and nobody else's key moves into it.
+#[derive(Resource, Default)]
+pub struct TrickKeys {
+    picked: Vec<Entity>,
+    known: Vec<Trick>,
+    /// With more tricks than keys: how often the player has gone on to the next.
+    page: usize,
+}
+
 /// What the workers of a side can build, the same key for the same purpose.
 fn build_keys(worker: UnitKind) -> [(KeyCode, BuildingKind); 7] {
     let side = [
@@ -197,28 +211,29 @@ type SelectedBuilding<'a> = (
 pub fn update_order_card(
     mode: Res<InputMode>,
     resources: Option<Res<PlayerResources>>,
-    units: Query<(&UnitType, &Owner, Option<&AbilitySlots>), With<Selected>>,
-    everybody: Query<(&UnitType, &Owner), Without<Dead>>,
+    units: Query<Picked, (With<Selected>, Without<Dead>)>,
+    everybody: Query<(Entity, &UnitType, &Owner), Without<Dead>>,
     buildings: Query<SelectedBuilding, (With<Selected>, Without<UnderConstruction>)>,
     campaign: Option<Res<CampaignState>>,
+    mut keys: ResMut<TrickKeys>,
     mut card: ResMut<OrderCard>,
 ) {
     // A mission may say what can be built in it, and only that trains then.
-    let builds: &[BuildingKind] = campaign
+    let mission = campaign
         .as_ref()
         .filter(|c| c.phase == CampaignPhase::InMission)
-        .and_then(|c| c.current_mission.as_ref())
-        .map_or(&[], |m| &m.builds);
+        .and_then(|c| c.current_mission.as_ref());
+    let builds: &[BuildingKind] = mission.map_or(&[], |m| &m.builds);
     let offered = |kind: BuildingKind| builds.is_empty() || builds.contains(&kind);
     let purse = resources
         .as_ref()
         .and_then(|r| r.players.get(LOCAL_PLAYER as usize));
     let mut orders = Vec::new();
-    let mut mine = units.iter().filter(|(_, o, _)| o.player_id == LOCAL_PLAYER);
+    let picked: Vec<_> = units.iter().filter(|(_, _, o, ..)| o.player_id == LOCAL_PLAYER).collect();
     let worker = everybody
         .iter()
-        .find(|(u, o)| o.player_id == LOCAL_PLAYER && u.kind.is_worker())
-        .map(|(u, _)| u.kind);
+        .find(|(_, u, o)| o.player_id == LOCAL_PLAYER && u.kind.is_worker())
+        .map(|(_, u, _)| u.kind);
     if let (InputMode::BuildMenu, Some(worker)) = (*mode, worker) {
         let side = faction_of(worker).unwrap_or(Faction::CatGpt);
         for (key, kind) in build_keys(worker).into_iter().filter(|(_, kind)| offered(*kind)) {
@@ -229,7 +244,7 @@ pub fn update_order_card(
             orders.push(order);
         }
         orders.push(Order::new(KeyCode::Escape, "Back", Does::CloseBuildMenu));
-    } else if let Some((first, _, slots)) = mine.next() {
+    } else if !picked.is_empty() {
         let mut attack = Order::new(KeyCode::KeyG, "Attack-move", Does::AttackMove);
         if *mode == InputMode::AttackMove {
             attack.ready = Ready::On;
@@ -238,34 +253,15 @@ pub fn update_order_card(
         orders.push(attack);
         orders.push(Order::new(KeyCode::KeyH, "Stop", Does::Stop));
         orders.push(Order::new(KeyCode::KeyH, "Hold", Does::Hold).with_shift());
-        // Also when fighters are picked: the key finds a worker by itself.
-        let works = first.kind.is_worker() || mine.any(|(u, _, _)| u.kind.is_worker());
-        if works || worker.is_some() && !builds.is_empty() {
+        // Also when fighters are picked: a worker comes by itself.
+        let works = picked.iter().any(|(_, u, ..)| u.kind.is_worker());
+        let base = mission.is_none() || !builds.is_empty();
+        if works || worker.is_some() && base {
             orders.push(Order::new(KeyCode::KeyB, "Build", Does::OpenBuildMenu));
         }
-        for (i, slot) in slots.iter().flat_map(|s| s.slots.iter().enumerate()) {
-            let ability = ability_def(slot.id);
-            let Some(about) = what_it_does(slot.id) else {
-                continue;
-            };
-            let label = spaced(&format!("{:?}", slot.id));
-            let does = Does::Ability(first.kind, i as u8);
-            let mut order = Order { about, ..Order::new(ABILITY_KEYS[i], label, does) };
-            let gpu = purse.map_or(0, |p| p.gpu_cores);
-            if ability.activation == AbilityActivation::Toggle && slot.active {
-                order.ready = Ready::On;
-                order.note = "on".into();
-            } else if slot.cooldown_remaining > 0 {
-                order.ready = Ready::No;
-                order.note = format!("{} s", slot.cooldown_remaining.div_ceil(10));
-            } else if ability.gpu_cost > gpu {
-                order.ready = Ready::No;
-                order.note = format!("{} GPU short", ability.gpu_cost - gpu);
-            } else if ability.gpu_cost > 0 {
-                order.note = format!("{} GPU", ability.gpu_cost);
-            }
-            orders.push(order);
-        }
+        let gpu = purse.map_or(0, |p| p.gpu_cores);
+        keys.follow(&picked, |unit| everybody.contains(unit));
+        orders.extend(keys.orders(gpu, *mode));
     } else if let Some(building) = buildings
         .iter()
         .find(|(_, _, owner, ..)| owner.player_id == LOCAL_PLAYER)
@@ -280,6 +276,129 @@ pub fn update_order_card(
         orders.push(Order::new(KeyCode::KeyB, "Build", Does::OpenBuildMenu));
     }
     card.set_if_neq(OrderCard(orders));
+}
+
+type Picked<'a> = (Entity, &'a UnitType, &'a Owner, Option<&'a AbilitySlots>, Option<&'a Who>);
+
+/// An ability the selected units offer: whose it is, and how far the one is who
+/// is ready for it, or will be first.
+#[derive(Clone, Copy)]
+struct Trick {
+    id: AbilityId,
+    kind: UnitKind,
+    /// Kelpie, or a kind if several can do it.
+    who: Who,
+    slot: u8,
+    about: &'static str,
+    /// `None`: nobody is left who can do it.
+    state: Option<AbilityState>,
+}
+
+/// What these can do. All of one kind show everything they have; in a mixed
+/// crowd those that are aimed come first, for these one wants to find.
+fn tricks_of(units: &[Picked]) -> Vec<Trick> {
+    let mut tricks: Vec<Trick> = Vec::new();
+    for (_, unit, _, slots, who) in units {
+        let who = who.copied().unwrap_or(Who::Kind(unit.kind));
+        for (i, state) in slots.iter().flat_map(|s| s.slots.iter().enumerate()) {
+            let Some(about) = what_it_does(state.id) else { continue };
+            let sooner = |s: &AbilityState| (!s.is_ready(), s.cooldown_remaining);
+            match tricks.iter_mut().find(|t| t.id == state.id) {
+                Some(known) => {
+                    if known.state.is_none_or(|k| sooner(state) < sooner(&k)) {
+                        known.state = Some(*state);
+                    }
+                    if known.who != who {
+                        known.who = Who::Kind(known.kind);
+                    }
+                }
+                None => tricks.push(Trick { id: state.id, kind: unit.kind, who, slot: i as u8, about, state: Some(*state) }),
+            }
+        }
+    }
+    let mixed = tricks.iter().any(|t| t.kind != tricks[0].kind);
+    tricks.sort_by_key(|t| (mixed && aim_of(t.id) == Aim::Here, t.kind as usize, t.slot));
+    tricks
+}
+
+impl TrickKeys {
+    /// Look at who is selected now.
+    fn follow(&mut self, picked: &[Picked], lives: impl Fn(Entity) -> bool) {
+        let now: Vec<Entity> = picked.iter().map(|(unit, ..)| *unit).collect();
+        let tricks = tricks_of(picked);
+        let nobody_new = now.iter().all(|unit| self.picked.contains(unit));
+        if nobody_new && self.picked.iter().all(|unit| now.contains(unit) || !lives(*unit)) {
+            for known in &mut self.known {
+                let now = tricks.iter().find(|t| t.id == known.id);
+                known.state = now.and_then(|t| t.state);
+                known.who = now.map_or(known.who, |t| t.who);
+            }
+            for trick in tricks {
+                if !self.known.iter().any(|t| t.id == trick.id) {
+                    self.known.push(trick);
+                }
+            }
+        } else {
+            *self = Self { picked: now, known: tricks, page: 0 };
+        }
+    }
+
+    fn orders(&self, gpu: u32, mode: InputMode) -> Vec<Order> {
+        let kinds = self.known.iter().any(|t| t.kind != self.known[0].kind);
+        let pages = self.known.len().div_ceil(ABILITY_KEYS.len()).max(1);
+        let page = self.page % pages;
+        let here = self.known.iter().skip(page * ABILITY_KEYS.len());
+        let mut orders: Vec<Order> =
+            ABILITY_KEYS.into_iter().zip(here).map(|(key, trick)| trick.order(key, gpu, mode, kinds)).collect();
+        if pages > 1 {
+            let mut more = Order::new(KeyCode::Tab, "More", Does::MoreTricks);
+            more.note = format!("{} of {pages}", page + 1);
+            orders.push(more);
+        }
+        orders
+    }
+}
+
+impl Trick {
+    /// `named`: say who does it, for there are others.
+    fn order(&self, key: KeyCode, gpu: u32, mode: InputMode, named: bool) -> Order {
+        let Trick { id, kind, who, slot, about, state } = *self;
+        let ability = ability_def(id);
+        let aim = aim_of(id);
+        let does = match aim {
+            Aim::Here => Does::Ability(kind, slot),
+            _ => Does::AimAbility(kind, slot, id),
+        };
+        let mut order = Order { about, ..Order::new(key, called(id), does) };
+        let Some(state) = state else {
+            order.ready = Ready::No;
+            order.note = "nobody left".into();
+            return order;
+        };
+        if matches!(mode, InputMode::Aim { ability, .. } if ability == id) {
+            order.ready = Ready::On;
+            order.note = if aim == Aim::Foe { "click an enemy" } else { "click a place" }.into();
+        } else if ability.activation == AbilityActivation::Toggle && state.active {
+            order.ready = Ready::On;
+            order.note = "on".into();
+        } else if ability.max_charges > 0 && state.charges == 0 || ability.max_charges == 0 && state.cooldown_remaining > 0 {
+            order.ready = Ready::No;
+            order.note = format!("{} s", state.cooldown_remaining.div_ceil(10));
+        } else if ability.gpu_cost > gpu {
+            order.ready = Ready::No;
+            order.note = format!("{} GPU short", ability.gpu_cost - gpu);
+        } else if ability.gpu_cost > 0 {
+            order.note = format!("{} GPU", ability.gpu_cost);
+        } else if named {
+            order.note = who.name().into();
+        }
+        order
+    }
+}
+
+/// What a trick is called, on its button and over who does it.
+pub fn called(trick: AbilityId) -> String {
+    spaced(&format!("{trick:?}").replace("Ability", ""))
 }
 
 fn building_orders(
@@ -357,12 +476,7 @@ pub struct Desk<'w, 's> {
         (Entity, &'static UnitType, &'static Owner, Option<&'static AbilitySlots>),
         With<Selected>,
     >,
-    workers: Query<
-        'w,
-        's,
-        (Entity, &'static UnitType, &'static Owner, Has<MoveTarget>, Has<BuildOrder>),
-        Without<Dead>,
-    >,
+    keys: ResMut<'w, TrickKeys>,
 }
 
 /// A word on what a building is good for, beside its price.
@@ -381,30 +495,14 @@ fn what_for(kind: BuildingKind) -> &'static str {
 }
 
 impl Desk<'_, '_> {
-    /// Pick a worker when none is picked: one that stands, if there is one,
-    /// and none that already goes to build. Who was picked for the last house
-    /// is still picked and on the way to it: then another one is fetched.
-    fn fetch_a_worker(&mut self) {
-        let mine = |owner: &Owner| owner.player_id == LOCAL_PLAYER;
-        let builds = |worker: Entity| self.workers.get(worker).is_ok_and(|(.., builds)| builds);
-        if self.units.iter().any(|(e, u, o, _)| mine(o) && u.kind.is_worker() && !builds(e)) {
-            return;
-        }
-        let free = self
-            .workers
-            .iter()
-            .filter(|(_, u, o, ..)| mine(o) && u.kind.is_worker())
-            .min_by_key(|(.., walks, builds)| (*builds, *walks));
-        if let Some((worker, ..)) = free {
-            self.queue.push(GameCommand::Deselect);
-            self.queue.push(GameCommand::Select { unit_ids: vec![EntityId::from_entity(worker)] });
-        }
-    }
-
     /// Carry out an order, from its key or its button alike.
     pub fn carry_out(&mut self, order: &Order) {
         if order.ready == Ready::No {
             return;
+        }
+        // Whatever else is ordered, nobody aims any longer.
+        if matches!(*self.mode, InputMode::Aim { .. }) && !matches!(order.does, Does::AimAbility(..)) {
+            *self.mode = InputMode::Normal;
         }
         let mine = self.units.iter().filter(|(_, _, o, _)| o.player_id == LOCAL_PLAYER);
         let unit_ids: Vec<EntityId> = mine.map(|(e, ..)| EntityId(e.to_bits())).collect();
@@ -418,10 +516,7 @@ impl Desk<'_, '_> {
                     _ => InputMode::AttackMove,
                 }
             }
-            Does::OpenBuildMenu => {
-                self.fetch_a_worker();
-                *self.mode = InputMode::BuildMenu;
-            }
+            Does::OpenBuildMenu => *self.mode = InputMode::BuildMenu,
             Does::CloseBuildMenu => *self.mode = InputMode::Normal,
             Does::Place(kind) => *self.mode = InputMode::BuildPlacement { kind },
             Does::Ability(kind, slot) => {
@@ -436,6 +531,11 @@ impl Desk<'_, '_> {
                     }
                 }
             }
+            Does::AimAbility(kind, slot, ability) => {
+                let aim = InputMode::Aim { kind, slot, ability };
+                *self.mode = if *self.mode == aim { InputMode::Normal } else { aim };
+            }
+            Does::MoreTricks => self.keys.page += 1,
             Does::Train(building, unit_kind) => self.queue.push(GameCommand::TrainUnit {
                 building: id(building),
                 unit_kind,
@@ -454,6 +554,8 @@ impl Desk<'_, '_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cc_core::abilities::unit_abilities;
+    use cc_core::hero::HeroId;
 
     #[test]
     fn keys_are_written_as_on_the_keyboard() {
@@ -462,5 +564,64 @@ mod tests {
         let back = Order::new(KeyCode::Escape, "Back", Does::CloseBuildMenu);
         assert_eq!(back.key_name(), "Esc");
         assert_eq!(spaced("ShieldWall"), "Shield wall");
+    }
+
+    fn select(app: &mut App, kind: UnitKind) -> Entity {
+        let slots = AbilitySlots::from_abilities(unit_abilities(kind));
+        app.world_mut().spawn((UnitType { kind }, Owner { player_id: LOCAL_PLAYER }, slots, Selected)).id()
+    }
+
+    fn keys(app: &mut App) -> Vec<(KeyCode, String, Ready)> {
+        app.update();
+        let card = &app.world().resource::<OrderCard>().0;
+        let tricks = card.iter().filter(|o| matches!(o.does, Does::Ability(..) | Does::AimAbility(..)));
+        tricks.map(|o| (o.key, o.label.clone(), o.ready)).collect()
+    }
+
+    #[test]
+    fn a_trick_names_the_hero_who_does_it() {
+        let mut app = App::new();
+        app.init_resource::<InputMode>()
+            .init_resource::<TrickKeys>()
+            .init_resource::<OrderCard>()
+            .add_systems(Update, update_order_card);
+        let patches = select(&mut app, UnitKind::Mouser);
+        select(&mut app, UnitKind::Chonk);
+        // The picture, and with it who it is, comes a moment after the unit.
+        keys(&mut app);
+        app.world_mut().entity_mut(patches).insert(Who::Hero(HeroId::Patches));
+        keys(&mut app);
+        let card = &app.world().resource::<OrderCard>().0;
+        let tag = card.iter().find(|o| o.label == "Tag").map(|o| o.note.as_str());
+        assert_eq!(tag, Some("Patches"));
+    }
+
+    /// Regression: with every one of a mixed crowd that fell, the tricks of the
+    /// others moved to other keys, in the middle of the fight.
+    #[test]
+    fn who_dies_moves_nobody_elses_key() {
+        let mut app = App::new();
+        app.init_resource::<InputMode>()
+            .init_resource::<TrickKeys>()
+            .init_resource::<OrderCard>()
+            .add_systems(Update, update_order_card);
+        let mouser = select(&mut app, UnitKind::Mouser);
+        select(&mut app, UnitKind::Chonk);
+        select(&mut app, UnitKind::Hisser);
+        let before = keys(&mut app);
+        assert_eq!(before.len(), 3, "{before:?}");
+        app.world_mut().entity_mut(mouser).insert(Dead).remove::<Selected>();
+        let after = keys(&mut app);
+        for (key, label, ready) in before {
+            let left = if label == "Tag" { Ready::No } else { ready };
+            assert!(after.contains(&(key, label, left)), "{after:?}");
+        }
+
+        // More tricks than keys: the next ones come onto the same keys.
+        select(&mut app, UnitKind::Yowler);
+        let first = keys(&mut app);
+        app.world_mut().resource_mut::<TrickKeys>().page += 1;
+        let next = keys(&mut app);
+        assert!(!next.is_empty() && next.iter().all(|(_, label, _)| first.iter().all(|(_, l, _)| l != label)));
     }
 }

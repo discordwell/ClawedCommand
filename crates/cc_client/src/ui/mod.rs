@@ -32,6 +32,8 @@ pub mod voice_hud;
 
 use bevy::prelude::*;
 
+use cc_sim::campaign::state::{CampaignPhase, CampaignState};
+
 /// Identifies which player the local client controls.
 #[derive(Resource, Default)]
 pub struct LocalPlayer(pub u8);
@@ -82,9 +84,9 @@ impl Plugin for UiPlugin {
                     world_map::spawn_world_map,
                     pause_menu::spawn_pause_menu,
                     campaign_save::load_campaign_save,
-                    load_campaign_missions,
                 ),
             )
+            .add_systems(PreUpdate, load_campaign_missions)
             .add_systems(
                 Update,
                 (
@@ -92,7 +94,7 @@ impl Plugin for UiPlugin {
                     resource_bar::picture_the_food,
                     build_menu::update_placement_hint,
                     unit_panel::update_unit_panel,
-                    unit_panel::update_order_buttons,
+                    (unit_panel::update_order_buttons, unit_panel::point_beside),
                     notifications::update_notifications,
                     dialogue::dialogue_event_reader,
                     briefing::update_briefing,
@@ -137,6 +139,7 @@ impl Plugin for UiPlugin {
                     crate::contact_view::draw_contacts,
                     crate::contact_view::show_faded_contacts,
                     crate::contact_view::draw_states,
+                    crate::front_view::draw_gathering,
                     crate::stage_view::draw_glitter,
                     crate::stage_view::show_glitter_gone,
                     crate::stage_view::draw_dazed,
@@ -151,6 +154,7 @@ impl Plugin for UiPlugin {
                     crate::yard_view::draw_charges,
                     crate::yard_view::tell_of_losses,
                     crate::yard_view::look_at_the_site.after(goals::point_the_arrow),
+                    (crate::help_view::greet_helpers, crate::help_view::draw_helpers),
                 ),
                 (
                     crate::water_view::draw_waterlines,
@@ -160,7 +164,7 @@ impl Plugin for UiPlugin {
                     crate::lever_view::size_wheel_stands,
                     crate::lever_view::draw_stations,
                 ),
-                crate::mission_view::place_scenery,
+                (crate::mission_view::place_scenery, crate::mission_view::hold_the_rod).chain(),
                 (crate::mission_view::look_there, crate::mission_view::come_along)
                     .chain()
                     .after(crate::renderer::camera::camera_system),
@@ -211,25 +215,35 @@ pub fn add_hud_input_systems(app: &mut App) {
             unit_panel::click_unit_panel.after(crate::input::orders::update_order_card),
             dialogue::update_dialogue,
             everybody::pick_everybody.run_if(any_with_component::<everybody::EverybodyButton>),
-            under_attack::tell_of_attacks.run_if(any_with_component::<under_attack::Notice>),
         )
             .in_set(pause_menu::GameHotkeys),
     );
+    // Not a hotkey: it also takes its notice away when the battle is over.
+    app.add_systems(Update, under_attack::tell_of_attacks.run_if(any_with_component::<under_attack::Notice>));
 }
 
-/// Startup system: load every campaign mission (demos excluded) for the
-/// world map, through the same loader the start-mission path uses.
-fn load_campaign_missions(mut available: ResMut<campaign_menu::AvailableMissions>) {
-    for id in crate::mission_loader::campaign_mission_ids() {
+/// Load every campaign mission (demos excluded) for the world map, through the
+/// same loader the start-mission path uses. Reading them all takes a tenth of a
+/// second in a browser, so it is one a picture while the title is up, and the
+/// rest at once for who goes on.
+fn load_campaign_missions(
+    campaign: Res<CampaignState>,
+    mut available: ResMut<campaign_menu::AvailableMissions>,
+    mut left: Local<Option<Vec<String>>>,
+) {
+    let left = left.get_or_insert_with(crate::mission_loader::campaign_mission_ids);
+    if left.is_empty() {
+        return;
+    }
+    let now = if campaign.phase == CampaignPhase::MainMenu { 1 } else { left.len() };
+    for id in left.drain(..now) {
         match crate::mission_loader::load_mission_definition(&id) {
             Ok(mission) => available.missions.push(mission),
             Err(e) => warn!("Skipping mission: {e}"),
         }
     }
-    available.missions.sort_by(|a, b| {
-        a.act
-            .cmp(&b.act)
-            .then(a.mission_index.cmp(&b.mission_index))
-    });
-    info!("Loaded {} campaign missions", available.missions.len());
+    if left.is_empty() {
+        available.missions.sort_by_key(|m| (m.act, m.mission_index));
+        info!("Loaded {} campaign missions", available.missions.len());
+    }
 }

@@ -659,5 +659,11 @@
     briefing_text: "Gemineye fills the sensors with crows who do not exist. Deepseek needs four hours to tell. Kelpie only has to stand close and listen. Five posts, one band of badgers: send them where it is real.",
     debrief_text: "Seventy-three of eighty right, in real time, against a liar who was listening back. Deepseek calls the otter's abilities \"noted\". For Deepseek, that is alarm.",
     failure_text: "Let Kelpie do the running and the badgers wait in the middle. Send them only to a mark that has turned into an !. Two posts may fall.",
+    failure_variants: [
+        (when: All([TriggerFired("r3"), PersistentCounter(name: "act2_m6_triangulation.failures", op: Ge, value: 2)]), text: "Two posts may fall, and that is no shame. Half the badgers at the Core Tap, half at the gate, and let the rest go."),
+        (when: TriggerFired("r3"), text: "More of them are real than you have badgers. Pick three posts, and let two go."),
+        (when: TriggerFired("r2"), text: "Two are real this time. Half the badgers to each mark that turns into an !. Kelpie has to go closer now to hear it."),
+        (when: PersistentCounter(name: "act2_m6_triangulation.failures", op: Ge, value: 2), text: "Click Kelpie alone and send her from ? to ?. The badgers sit in the middle until one turns into an !."),
+    ],
     next_mission: Fixed("act2_m7_rexs_whisper"),
 )

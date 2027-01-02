@@ -9,7 +9,7 @@
 -- Siege ability slots (0-indexed):
 --   catGPT  Catnapper:     slot 2 = SiegeNap (toggle, range extend)
 --   Seekers Cragback:      slot 1 = Entrench (toggle, DR + anti-static)
---   Murder  Hootseer:      slot 2 = DeathOmen (long-range snipe vs stationary)
+--   Murder  Hootseer:      slot 1 = DeathOmen (long-range snipe vs stationary)
 --   LLAMA   GreaseMonkey:  slot 2 = JunkMortarMode (toggle, AoE range)
 --   Croak   Croaker:       slot 2 = Inflate (bombardment mode)
 
@@ -40,7 +40,7 @@ for _, u in ipairs(my_units) do
     elseif kind == "Croaker" then
         ctx:ability(u.id, 2, "self")
 
-    -- Murder: Hootseer → DeathOmen (slot 2, entity target — snipe weakest visible enemy)
+    -- Murder: Hootseer → DeathOmen (slot 1, entity target — snipe weakest visible enemy)
     elseif kind == "Hootseer" then
         local enemies = ctx:enemy_units()
         if enemies and #enemies > 0 then
@@ -54,7 +54,7 @@ for _, u in ipairs(my_units) do
                 end
             end
             if weakest then
-                ctx:ability(u.id, 2, "entity", nil, nil, weakest.id)
+                ctx:ability(u.id, 1, "entity", nil, nil, weakest.id)
             end
         end
     end

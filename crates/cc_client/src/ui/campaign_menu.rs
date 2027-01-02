@@ -23,27 +23,33 @@ pub struct TitleScreenRoot;
 #[derive(Component)]
 pub struct TitleHero;
 
+/// The same rule as `fit` in site/play/title.js.
 pub fn fold_title(
     fit: Res<super::kit::Fit>,
+    window: Single<&Window>,
     mut root: Query<&mut Node, (With<TitleScreenRoot>, Without<TitleHero>)>,
     mut hero: Query<&mut Node, With<TitleHero>>,
 ) {
-    if !fit.is_changed() {
-        return;
-    }
     let upright = fit.narrow && !fit.low;
-    for mut node in &mut root {
-        node.flex_direction = if upright { FlexDirection::ColumnReverse } else { FlexDirection::Row };
-        node.justify_content = if upright { JustifyContent::FlexEnd } else { JustifyContent::SpaceBetween };
-        node.row_gap = Val::Px(18.0);
+    if fit.is_changed() {
+        for mut node in &mut root {
+            node.flex_direction = if upright { FlexDirection::ColumnReverse } else { FlexDirection::Row };
+            node.justify_content = if upright { JustifyContent::FlexEnd } else { JustifyContent::SpaceBetween };
+            node.row_gap = Val::Px(18.0);
+        }
     }
+    // Upright she gets what the words, the buttons and the sound switches leave.
+    let high = window.height() / super::kit::scale_for(window.width(), window.height());
+    let side = Val::Px(if upright { (high - 616.0).clamp(120.0, 360.0) } else { 420.0 });
     for mut node in &mut hero {
-        let size = Val::Px(if upright { 360.0 } else { 420.0 });
-        (node.width, node.height) = (size, size);
+        if node.width != side {
+            (node.width, node.height) = (side, side);
+        }
     }
 }
 
-/// A title screen button.
+/// A title screen button. The page has the same ones (site/play/index.html), and
+/// names one by its place in here.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum TitleButton {
     Continue,
@@ -139,20 +145,17 @@ pub fn spawn_campaign_menu(mut commands: Commands, asset_server: Res<AssetServer
                 }
             });
 
-            // Right: the hero, large and quiet
-            root.spawn((
-                TitleHero,
-                ImageNode {
+            // Right: the hero, large and quiet. On the web the page draws her, from
+            // before there is a game (site/play/title.js), and this keeps her place.
+            let place = Node { width: Val::Px(420.0), height: Val::Px(420.0), ..default() };
+            let mut hero = root.spawn((TitleHero, place));
+            if cfg!(not(target_arch = "wasm32")) {
+                hero.insert(ImageNode {
                     image: asset_server.load("portraits/hero_kelpie.png"),
                     color: Color::srgba(1.0, 1.0, 1.0, 0.55),
                     ..default()
-                },
-                Node {
-                    width: Val::Px(420.0),
-                    height: Val::Px(420.0),
-                    ..default()
-                },
-            ));
+                });
+            }
         });
 }
 
@@ -202,6 +205,11 @@ pub fn update_campaign_menu(
         if *interaction == Interaction::Pressed && interaction.is_changed() {
             pressed = Some(*button);
         }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    if let Some(early) = crate::web::pressed() {
+        pressed = [TitleButton::Continue, TitleButton::NewCampaign, TitleButton::Skirmish].get(early as usize).copied();
     }
 
     match pressed {

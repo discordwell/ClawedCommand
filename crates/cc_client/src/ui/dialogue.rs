@@ -10,6 +10,7 @@ use std::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 
 use cc_core::components::{Downed, HeroIdentity};
+use cc_core::hero::hero_name;
 use cc_core::mission::{DialogueLine, VoiceStyle};
 use cc_core::mutator::is_dream_mission;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState, Talk};
@@ -31,12 +32,16 @@ pub struct DialogueState {
     pub queue: Vec<DialogueLine>,
     /// For each line of the queue: does the fight hold for it?
     holds: Vec<bool>,
+    /// And where the talk it belongs to ends: the index after its last line.
+    ends: Vec<usize>,
     pub current_index: usize,
     pub chars_revealed: usize,
     pub char_timer: f32,
     pub active: bool,
     /// How long the line on show has been fully there, in seconds.
     read_for: f32,
+    /// How long it has waited for its speaker to get up. Nothing shows then.
+    waits: f32,
     /// First unique speaker detected in queue → left portrait.
     pub left_speaker: Option<String>,
     /// Second unique speaker detected in queue → right portrait.
@@ -56,6 +61,8 @@ pub struct HeardLines {
 }
 
 const LETTERS_A_SECOND: f32 = 60.0;
+/// So long a talk waits for somebody who lies on the ground, in seconds.
+const WAIT_SECS: f32 = 10.0;
 /// The size of what is said.
 const LINE: kit::Letters = kit::Letters(16.0, 15.0);
 
@@ -132,6 +139,7 @@ impl DialogueState {
             self.right_portrait = rp;
         }
         self.holds.resize(self.queue.len(), hold);
+        self.ends.resize(self.queue.len(), self.queue.len());
         self.seat_current_speaker();
     }
 
@@ -142,6 +150,19 @@ impl DialogueState {
     /// Does the fight hold for the line on show, or for one that waits?
     pub fn holds(&self) -> bool {
         self.active && self.holds.iter().skip(self.current_index).any(|h| *h)
+    }
+
+    /// The one who speaks lies on the ground. The talk waits for them to get
+    /// up, and after a while its moment is over. A scene waits for nobody: it
+    /// holds the fight, and nobody would ever get up.
+    pub fn wait(&mut self, seconds: f32) {
+        self.waits += seconds;
+        if self.waits < WAIT_SECS && !self.holds() {
+            return;
+        }
+        let end = self.ends.get(self.current_index).copied().unwrap_or(self.queue.len());
+        self.current_index = end.max(self.current_index + 1) - 1;
+        self.next_line();
     }
 
     /// Go to the next line, or close the box after the last one.
@@ -155,6 +176,7 @@ impl DialogueState {
         self.chars_revealed = 0;
         self.char_timer = 0.0;
         self.read_for = 0.0;
+        self.waits = 0.0;
         self.seat_current_speaker();
     }
 
@@ -336,6 +358,11 @@ pub fn spawn_dialogue(mut commands: Commands) {
     });
 }
 
+/// Whether whoever has this name lies on the ground.
+fn lies(fallen: &Query<&HeroIdentity, With<Downed>>, name: &str) -> bool {
+    fallen.iter().any(|hero| hero_name(hero.hero_id) == name)
+}
+
 /// Let the talk go on: by time, by a click on the box, by Space. In a scene one
 /// walks through a click anywhere will do.
 pub fn update_dialogue(
@@ -347,11 +374,17 @@ pub fn update_dialogue(
     mut heard: ResMut<HeardLines>,
     clicked: Query<&Interaction, (With<DialogueRoot>, Changed<Interaction>)>,
     others: Query<&Interaction, Without<DialogueRoot>>,
+    fallen: Query<&HeroIdentity, With<Downed>>,
     mouse: Option<ResMut<ButtonInput<MouseButton>>>,
 ) {
     if !state.active {
         return;
     }
+    if state.line().is_some_and(|l| lies(&fallen, &l.speaker)) {
+        state.wait(time.delta_secs());
+        return;
+    }
+    state.waits = 0.0;
     let typing = mode.is_some_and(|m| *m == InputMode::Prompt);
     let scene = explore.as_ref().is_some_and(|e| e.is_scene && e.choice.is_none());
     let mut mouse = mouse.filter(|_| scene && !typing && others.iter().all(|i| *i == Interaction::None));
@@ -419,7 +452,7 @@ pub fn draw_dialogue(
         return;
     };
     let playing = matches!(campaign.phase, CampaignPhase::InMission | CampaignPhase::Inactive);
-    let line = state.line().filter(|_| playing);
+    let line = state.line().filter(|l| playing && !lies(&fallen, &l.speaker));
     kit::show(&mut vis, line.is_some());
     let Some(line) = line else {
         return;
@@ -435,8 +468,10 @@ pub fn draw_dialogue(
     } else if below {
         (Val::Auto, Val::Px(if small { 8.0 } else { 20.0 }), 800.0, (12.0, 12.0))
     } else {
-        // Beside the goal stands the menu button, and nothing beside the talk of a narrow window.
-        let sides = if fit.narrow && !fit.low { (12.0, 12.0) } else { head.sides };
+        // Beside the goal stands the menu button, and nothing beside the talk of a narrow
+        // window, but under a goal of one line it reaches down to it.
+        let under_menu = head.below >= kit::FINGER + 10.0;
+        let sides = if fit.narrow && !fit.low && under_menu { (12.0, 12.0) } else { head.sides };
         (Val::Px(head.below), Val::Auto, head.widest, sides)
     };
     let gap = Val::Px(if small { 8.0 } else { 12.0 });
@@ -460,10 +495,7 @@ pub fn draw_dialogue(
     let letters: Vec<char> = line.text.chars().collect();
     let (now, later) = letters.split_at(state.chars_revealed.min(letters.len()));
     if let Ok((mut text, mut color)) = speaker_q.single_mut() {
-        // Who lies there talks on, and one should know where from.
-        let lies = fallen.iter().any(|h| cc_core::hero::hero_name(h.hero_id) == line.speaker);
-        let speaker = if lies { format!("{}, lying down", line.speaker) } else { line.speaker.clone() };
-        kit::put(&mut text, &speaker);
+        kit::put(&mut text, &line.speaker);
         color.0 = match line.voice_style {
             VoiceStyle::Normal => kit::INK,
             VoiceStyle::AiVoice => Color::srgb(0.4, 1.0, 0.4),
@@ -603,6 +635,24 @@ mod tests {
         // Kell keeps his slot; Pete replaced the sergeant.
         assert_eq!(state.left_speaker.as_deref(), Some("Kell"));
         assert_eq!(state.right_speaker.as_deref(), Some("Pete"));
+    }
+
+    /// Nobody talks lying on the ground: the talk waits, and is dropped as a
+    /// whole when they do not get up. What came after it is still said.
+    #[test]
+    fn a_talk_waits_for_who_lies_there_and_then_is_over() {
+        let mut state = DialogueState::default();
+        state.push(&[make_line("Kelpie", ""), make_line("Ironjaw", "")], false);
+        state.push(&[make_line("Le Chat", "")], false);
+        state.wait(WAIT_SECS - 1.0);
+        assert_eq!(state.line().unwrap().speaker, "Kelpie");
+        state.wait(2.0);
+        assert_eq!(state.line().unwrap().speaker, "Le Chat");
+        // A scene holds the fight, so nobody would ever get up in it.
+        state.push(&[make_line("Kelpie", "")], true);
+        state.next_line();
+        state.wait(0.1);
+        assert!(!state.active);
     }
 
     /// Regression: only the space bar moved the talk on, so by mouse alone the

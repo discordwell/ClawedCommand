@@ -381,7 +381,7 @@
             condition: WaveEliminated("leader"),
             actions: [
                 SendWave(wave: "pack", to: (x: 45, y: 15), how: Leave),
-                ShowDialogue([28, 29, 30, 31, 32]),
+                ShowDialogue([28, 29, 30, 31, 32, 33]),
             ],
             once: true,
         ),
@@ -428,6 +428,7 @@
         (speaker: "Kelpie", text: "Is this really the time?", voice_style: Normal),
         (speaker: "Grok", text: "Every time is the time.", voice_style: AiVoice),
         // 28: the chip
+        (speaker: "Kelpie", text: "He had something around his neck. A data chip. It hums.", voice_style: Normal),
         (speaker: "Gemineye", text: "Keep that data chip. You'll need it. This part is true.", voice_style: AiVoice),
         (speaker: "Kelpie", text: "Which part isn't?", voice_style: Normal),
         (speaker: "Le Chat", text: "So. You talked to six AIs and beat up a bunch of Monkeys with a stick.", voice_style: AiVoice),
@@ -437,5 +438,11 @@
     briefing_text: "",
     debrief_text: "The Monkeys scatter. A data chip hums in your paw. Six voices, all talking at once. Le Chat says: go downriver, to the cats.",
     failure_text: "Stay close to the cats, and fight in the ruins: hits hurt less there.",
+    failure_variants: [
+        (when: Not(TriggerFired("tell")), text: "The cats fight with you. Drag a box around all of them, and right-click a monkey together."),
+        (when: All([TriggerFired("leader"), PersistentCounter(name: "prologue.failures", op: Ge, value: 2)]), text: "Sit in the ruins with everybody and let the Pack Leader come to you. Between two fights nobody bites, and who is not bitten heals."),
+        (when: TriggerFired("leader"), text: "Everybody at the Pack Leader. When he falls, the others run."),
+        (when: TriggerFired("flank"), text: "They came from behind. Stand in the ruins with all the cats: hits hurt less there."),
+    ],
     next_mission: Fixed("act1_m1_pond_defense"),
 )

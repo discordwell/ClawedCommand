@@ -20,7 +20,11 @@
 //! `--flag=helped_rex` sets what an earlier mission has left behind, and
 //! `--clumsy` misses every third enemy it clicks: then everybody walks there
 //! and strikes nobody on the way, as a hand with a mouse does to an army.
-//! `--again` plays like after a defeat, with the help that brings.
+//! `--slow` plays six times with a hand that gives an order every 8 to 15
+//! seconds, and `--plain` does only what the goal line says and clicks at
+//! nobody by itself: somebody new who types an order and watches.
+//! `--again` plays like after a defeat, with the help that brings, and
+//! `--again=3` like after three.
 //! `--map=60` draws the map with everybody on it every 60 seconds.
 //! In a mission with a base its workers fetch, build and train what the goal line
 //! asks for, as soon as there is scrap for it, and its fighters go where an enemy
@@ -32,16 +36,17 @@
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 
-use cc_core::commands::{CommandSource, EntityId, GameCommand};
+use cc_core::abilities::AbilityId;
+use cc_core::commands::{AbilityTarget, CommandSource, EntityId, GameCommand};
 use cc_core::building_stats::building_stats;
 use cc_core::components::{
-    AttackMoveTarget, AttackTarget, Backdrop, BuildOrder, Building, BuildingKind, Dead, Downed,
+    AbilitySlots, AttackMoveTarget, AttackTarget, Backdrop, BuildOrder, Building, BuildingKind, Dead, Downed,
     Health, HeroIdentity, MoveTarget, OutOfReach, Owner, Path, Position, Producer, ResourceDeposit,
     ResourceType, UnitKind, UnitType, WaveMember,
 };
 use cc_core::coords::GridPos;
 use cc_core::mission::{
-    GuideMark, GuideStep, MissionDefinition, ObjectiveCondition, TriggerAction, TriggerCondition,
+    ChoiceOption, GuideMark, GuideStep, MissionDefinition, ObjectiveCondition, TriggerAction, TriggerCondition,
 };
 use bevy::ecs::message::Messages;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
@@ -53,6 +58,7 @@ use cc_core::unit_stats::base_stats;
 use cc_core::terrain::{FactionId, TerrainType};
 use cc_sim::campaign::barriers::Bars;
 use cc_sim::campaign::contacts::{Proven, Unproven};
+use cc_sim::campaign::front::Marches;
 use cc_sim::campaign::instincts::DugIn;
 use cc_sim::campaign::junk::Load;
 use cc_sim::campaign::levers::Lever;
@@ -74,11 +80,13 @@ struct Unit {
 
 fn units(app: &mut App, mine: bool) -> Vec<Unit> {
     app.world_mut()
-        .query_filtered::<(Entity, &Owner, &Position, &Health, Has<Load>), (With<UnitType>, Without<Dead>, Without<Backdrop>)>()
+        .query_filtered::<(Entity, &Owner, &Position, &Health, Has<Load>, Has<Downed>), (With<UnitType>, Without<Dead>, Without<Backdrop>)>()
         .iter(app.world())
+        // An enemy who lies there bound is none.
+        .filter(|(_, o, .., down)| o.player_id == 0 || !down)
         // Who carries something for the player goes by himself.
-        .filter(|(_, o, .., carries)| (o.player_id == 0) == mine && !(mine && *carries))
-        .map(|(e, _, p, h, _)| Unit {
+        .filter(|(_, o, .., carries, _)| (o.player_id == 0) == mine && !(mine && *carries))
+        .map(|(e, _, p, h, ..)| Unit {
             id: EntityId::from_entity(e),
             at: p.world.to_grid(),
             hp: h.current.to_num(),
@@ -281,7 +289,7 @@ fn run_the_base(app: &mut App, mine: Vec<Unit>, log: bool, tick: u64) -> Vec<Uni
         .filter(|(_, _, _, o, _)| o.player_id == 0)
         .map(|(e, b, p, _, trains)| (e, b.kind, p.world.to_grid(), trains))
         .collect();
-    let mut order = |app: &mut App, command: GameCommand| {
+    let order = |app: &mut App, command: GameCommand| {
         if log {
             println!("    {:>5.1}s {command:?}", tick as f32 / 10.0);
         }
@@ -427,7 +435,7 @@ fn arrow(app: &mut App, step: &GuideStep) -> Option<GuideMark> {
 }
 
 /// Does what the goal line of a mission says. `None`: it says nothing now.
-fn follow_guide(app: &mut App, mine: &[Unit], pick: usize) -> Option<GridPos> {
+fn follow_guide(app: &mut App, mine: &[Unit], pick: usize, plain: bool) -> Option<GridPos> {
     let mut ids: Vec<EntityId> = mine.iter().map(|u| u.id).collect();
     let order = |app: &mut App, source, command| {
         app.world_mut().resource_mut::<CommandQueue>().push_sourced(Some(0), source, command);
@@ -483,6 +491,23 @@ fn follow_guide(app: &mut App, mine: &[Unit], pick: usize) -> Option<GridPos> {
         listen(app, mine);
         return Some(here);
     }
+    // Nobody is near, and they heal.
+    if hint.contains("heals") && there.is_some() {
+        return there;
+    }
+    // Kelpie coughs one up where the line says so.
+    if step.text.contains("hairball on") && let Some(GuideMark::Pos(at)) = step.mark() {
+        let mut heroes = app.world_mut().query::<(Entity, &HeroIdentity, &AbilitySlots)>();
+        let kelpie = heroes.iter(app.world()).find(|(_, h, _)| h.hero_id == HeroId::Kelpie);
+        let slot = kelpie.and_then(|(e, _, slots)| {
+            Some((e, slots.slots.iter().position(|s| s.id == AbilityId::Hairball)? as u8))
+        });
+        if let Some((kelpie, slot)) = slot {
+            let target = AbilityTarget::Position(at);
+            order(app, click, GameCommand::ActivateAbility { unit_id: EntityId::from_entity(kelpie), slot, target });
+        }
+        return Some(at);
+    }
     if there.is_some() && (hint.contains("stand still") || hint.contains("let them come")) {
         // Who is still on land is called into the water.
         if let Some(target) = there.filter(|_| hint.contains("deep water")) {
@@ -510,6 +535,18 @@ fn follow_guide(app: &mut App, mine: &[Unit], pick: usize) -> Option<GridPos> {
                 order(app, click, GameCommand::Move { unit_ids: vec![id], target: at });
             }
         }
+    }
+    // Only those who spit from afar go up there.
+    if (hint.contains("double-click a hisser") || hint.starts_with("hissers to")) && let Some(GuideMark::Pos(target)) = step.mark() {
+        let mut kinds = app.world_mut().query::<(Entity, &UnitType)>();
+        let hissers = kinds.iter(app.world()).filter(|(_, u)| u.kind == UnitKind::Hisser);
+        let hissers: Vec<EntityId> = hissers.map(|(e, _)| EntityId::from_entity(e)).collect();
+        let away = mine.iter().filter(|u| hissers.contains(&u.id) && apart(u.at, target) > 1);
+        let unit_ids: Vec<EntityId> = away.map(|u| u.id).collect();
+        if !unit_ids.is_empty() {
+            order(app, click, GameCommand::Move { unit_ids, target });
+        }
+        return Some(target);
     }
     // One goes to the wheel, or Kelpie alone somewhere, and the others stay.
     let sent = match step.mark() {
@@ -541,7 +578,7 @@ fn follow_guide(app: &mut App, mine: &[Unit], pick: usize) -> Option<GridPos> {
         let way = pathfinding::find_path(map, first, foe.at, FactionId::for_player(0));
         way.is_some_and(|w| w.len() <= 14) && !runs && !guns && !hint.contains("the gate")
     });
-    if let Some(foe) = foe {
+    if let Some(foe) = foe.filter(|_| !plain) {
         order(app, click, GameCommand::Attack { unit_ids: ids, target: foe.id });
         return Some(foe.at);
     }
@@ -553,7 +590,7 @@ fn follow_guide(app: &mut App, mine: &[Unit], pick: usize) -> Option<GridPos> {
                 .iter(app.world())
                 .find(|(_, p, o)| o.player_id != 0 && p.world.to_grid() == target)
                 .map(|(e, ..)| EntityId::from_entity(e));
-            if let Some(target_id) = theirs.filter(|_| hint.contains("right-click the")) {
+            if let Some(target_id) = theirs.filter(|_| hint.contains("right-click the") || hint.contains("right-click it")) {
                 let mut kinds = app.world_mut().query::<(Entity, &UnitType)>();
                 let far: Vec<EntityId> = kinds
                     .iter(app.world())
@@ -659,8 +696,9 @@ fn answer(app: &mut App, pick: usize, log: bool, tick: u64) {
     for action in asked {
         if let TriggerAction::Choice { id, options, .. } = action {
             let option = &options[pick.min(options.len() - 1)];
-            // Who walked up to something has made up their mind.
-            let option = options.iter().find(|o| option.id == "wait" && o.id != "wait").unwrap_or(option);
+            // Who walked up to something has made up their mind, but nobody blows up their own.
+            let goes = |o: &&ChoiceOption| option.id == "wait" && o.id != "wait" && !o.label.contains("Ours go up");
+            let option = options.iter().find(goes).unwrap_or(option);
             if log {
                 println!("    {:>5.1}s {id}: {}", tick as f32 / 10.0, option.label);
             }
@@ -670,7 +708,17 @@ fn answer(app: &mut App, pick: usize, log: bool, tick: u64) {
     }
 }
 
-fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>, look_up: u64, left: &[String], clumsy: bool) -> Result<String, String> {
+fn play(
+    id: &str,
+    log: bool,
+    pick: usize,
+    split: bool,
+    seconds: Option<u64>,
+    look_up: u64,
+    left: &[String],
+    clumsy: bool,
+    plain: bool,
+) -> Result<String, String> {
     let text = std::fs::read_to_string(format!("{CAMPAIGN}/{id}.ron")).map_err(|e| e.to_string())?;
     let mission: MissionDefinition = ron::from_str(&text).map_err(|e| e.to_string())?;
     let goals = mission.objectives.clone();
@@ -687,8 +735,6 @@ fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>, loo
         let mut campaign = app.world_mut().resource_mut::<CampaignState>();
         if let Some((counter, n)) = flag.split_once(':') {
             campaign.persistent.set_counter(counter, n.parse().unwrap_or(1));
-        } else if flag.ends_with(".failures") {
-            campaign.persistent.set_counter(flag, 1);
         } else {
             campaign.persistent.set_flag(flag.clone());
         }
@@ -715,6 +761,7 @@ fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>, loo
     let mut longest_idle = 0;
     let mut party: Option<Vec<EntityId>> = None;
     let mut posted: Vec<(usize, EntityId)> = Vec::new();
+    let mut gathered = None;
     let mut tick = 1;
     while tick < MAX_TICKS {
         step(&mut app);
@@ -751,6 +798,14 @@ fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>, loo
         if log && !fired.is_empty() {
             println!("    {:>5.1}s {}", tick as f32 / 10.0, fired.join(", "));
         }
+        let gathers = app.world().resource::<Marches>().gathering(0).next().map(|g| (g.middle, g.there, g.of));
+        if log && gathers.is_some() != gathered.is_some() {
+            let what = if gathers.is_some() { "they gather at" } else { "they go in from" };
+            if let Some((at, there, of)) = gathers.or(gathered) {
+                println!("    {:>5.1}s {what} {},{}: {there} of {of}", tick as f32 / 10.0, at.x, at.y);
+            }
+        }
+        gathered = gathers;
         answer(&mut app, pick, log, tick);
         if tick % look_up != 0 {
             continue;
@@ -806,7 +861,7 @@ fn play(id: &str, log: bool, pick: usize, split: bool, seconds: Option<u64>, loo
             if base {
                 mine = run_the_base(&mut app, mine, log, tick);
             }
-            let did = follow_guide(&mut app, &mine, pick);
+            let did = follow_guide(&mut app, &mine, pick, plain);
             if clumsy && (tick / look_up).is_multiple_of(3) {
                 miss(&mut app);
             }
@@ -899,7 +954,11 @@ fn main() {
     let seconds = flags.iter().find_map(|f| f.strip_prefix("--map=")?.parse().ok());
     let split = flags.iter().any(|f| f == "--split");
     let clumsy = flags.iter().any(|f| f == "--clumsy");
-    let again = flags.iter().any(|f| f == "--again");
+    let again: Option<u32> = flags.iter().find_map(|f| match f.strip_prefix("--again")? {
+        "" => Some(1),
+        n => n.strip_prefix('=')?.parse().ok(),
+    });
+    let plain = flags.iter().any(|f| f == "--plain");
     let left: Vec<String> = flags.iter().filter_map(|f| Some(f.strip_prefix("--flag=")?.to_string())).collect();
     let pick = flags.iter().find_map(|f| f.strip_prefix("--pick=")?.parse().ok()).unwrap_or(0);
     if ids.is_empty() {
@@ -913,19 +972,22 @@ fn main() {
     }
     let one = flags.iter().find_map(|f| f.strip_prefix("--look=")?.parse().ok());
     let one: &[u64] = &[one.unwrap_or(30)];
-    let look_ups: &[u64] =
-        if flags.iter().any(|f| f == "--tries") { &[20, 25, 30, 35, 45, 60] } else { one };
+    let look_ups: &[u64] = match () {
+        _ if flags.iter().any(|f| f == "--tries") => &[20, 25, 30, 35, 45, 60],
+        _ if flags.iter().any(|f| f == "--slow") => &[80, 90, 100, 120, 135, 150],
+        _ => one,
+    };
     // Missions do not share anything: one thread each.
     let runs: Vec<_> = ids
         .into_iter()
         .flat_map(|id| look_ups.iter().map(move |look_up| (id.clone(), *look_up)))
         .map(|(id, look_up)| {
             let mut left = left.clone();
-            if again {
-                left.push(format!("{id}.failures"));
+            if let Some(times) = again {
+                left.push(format!("{id}.failures:{times}"));
             }
             std::thread::spawn(move || {
-                let line = play(&id, log, pick, split, seconds, look_up, &left, clumsy);
+                let line = play(&id, log, pick, split, seconds, look_up, &left, clumsy, plain);
                 (id, line.unwrap_or_else(|e| format!("cannot play: {e}")))
             })
         })

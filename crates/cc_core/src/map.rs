@@ -1,7 +1,7 @@
 use crate::coords::GridPos;
 use crate::math::Fixed;
 use crate::terrain::{
-    FLAG_TEMP_BLOCKED, FLAG_WADED, FLAG_WATER_CONVERTED, FactionId, TerrainType, is_passable_for_faction,
+    FLAG_FUR, FLAG_TEMP_BLOCKED, FLAG_WADED, FLAG_WATER_CONVERTED, FactionId, TerrainType, is_passable_for_faction,
 };
 
 /// Per-tile data.
@@ -36,7 +36,7 @@ impl TileData {
 
     /// Whether this tile is dynamically blocked by an overlay.
     pub fn is_dynamically_blocked(&self) -> bool {
-        self.dynamic_flags & FLAG_TEMP_BLOCKED != 0
+        self.dynamic_flags & (FLAG_TEMP_BLOCKED | FLAG_FUR) != 0
     }
 }
 

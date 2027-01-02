@@ -58,10 +58,9 @@ initial tiles for portraits. Generate the real art and drop it at the same paths
 - [x] Update ARCHITECTURE.md core systems list with: ability_system, aura_system, status_effect_system, stealth_system, tunnel_system
 - [x] Add `GameCommand::ActivateAbility` variant to ARCHITECTURE.md command enum
 - [x] Update PLAN.md Phase 2 with ability system sub-items or add Phase 2.5
-- [ ] Add ~24 VFX asset entries to asset_catalog.yaml (aura rings, Shadow Network lines, Override beam, etc.)
+- [ ] Add ~24 VFX asset entries to asset_catalog.yaml (aura rings etc.)
 - [ ] Add `vfx` top-level category to asset_catalog.yaml
 - [ ] Add Chonk Loaf Mode sprite variant to asset catalog
-- [ ] Add Ferret Sapper tunnel entrance/exit sprites to asset catalog
 
 ## From Faction Assembly Review
 
@@ -128,7 +127,7 @@ initial tiles for portraits. Generate the real art and drop it at the same paths
 
 ## From Phase 4C: Ability Implementation
 
-- [ ] Hairball should block pathing (needs grid occupancy system — currently only spawns obstacle entity)
+- [x] Hairball blocks pathing (`cc_sim/src/tricks/hairball.rs`, `FLAG_FUR`)
 - [ ] DisgustMortar position targeting in client input UI (currently uses unit position as center)
 - [ ] EcholocationPulse client-side fog reveal rendering
 - [ ] ShapedCharge explosion VFX
@@ -138,7 +137,7 @@ initial tiles for portraits. Generate the real art and drop it at the same paths
 - [ ] Corroded decay never fires observably in practice: applications use duration 80 == decay interval, so the only `% 80 == 0` crossing is the expiry tick, where the whole instance is removed anyway. If gradual stack falloff is wanted (6 stacks peeling off one at a time), decay needs to re-arm `remaining_ticks` per stack instead — balance decision
 - [ ] Supply cap should be granted on construction completion, not on build start (LitterBox +10 cap immediately on placement)
 - [ ] ScratchingPost research queue not shown in building_info panel (only shows generic text)
-- [ ] **Multi-charge abilities can never burst — charges + regen loop are currently inert (balance decision).** On activation, `command_system.rs` (Activated arm, ~L832-835) both re-arms the *full* cooldown (`cooldown_remaining = effective_cooldown`) **and** decrements a charge, while activation is gated on `cooldown_remaining == 0` (L708). `ability_cooldown_system` (ability_system.rs:40-49) refills one charge each time the cooldown hits 0. Net effect: a unit can only fire once per full `cooldown_ticks` regardless of stored charges, so `charges` never drops below `max_charges - 1` and the dedicated regen loop never observably does anything. This makes the burst use-case (spend N charges in quick succession, refill over time) impossible. Affects all 7 abilities with `max_charges >= 2`: DeadDrop(3), BoobyTrap(3), TrinketStash(3), DecoyNest(2), SubterraneanHaul(4), DeepBore(3), FuelReserve(3). Fix direction (if burst is intended): for charge-based abilities, gate activation on `charges > 0` and do **not** re-arm `cooldown_remaining` on use — let the regen timer alone govern refills. This is a balance change (e.g. a Mouser could drop 3 DeadDrops back-to-back), so it needs a design call before implementing.
+- [x] Abilities with charges can be used as often as they have charges, while the next one comes (2027-01-01)
 
 ## Code Quality (from code review)
 
@@ -251,6 +250,16 @@ initial tiles for portraits. Generate the real art and drop it at the same paths
 - [ ] Listen to the sounds (`tools/` makes them; only spectrograms were looked at) and set their levels by ear
 - [ ] Browser speech was tested with a fake recogniser only: try Chrome, Edge and Safari with a microphone
 - [ ] Frame rate on a real laptop: this was built on a machine without a graphics card (processor time per picture is in `site/README.md`)
-- [ ] Most units hop instead of walking: the 69 sheets above
-- [ ] Abilities without an effect have no button yet (`cc_client/src/tricks.rs` has a line for each that works): Hairball, Fruit Drop, Misinformation, Tagged, Dead Drop, Shadow Network, Booby Trap, Tunnel Network, Override, Le Chat Uplink, Swarm Tremor Sense, Whisker Weave, Rally the Swarm, Panoptic Gaze, Sonic Barrage (needs a target)
-- [ ] An army that marches far arrives in a file, the quick ones first: let those of one order keep together
+- [x] Units walk: each is one picture bent at its joints, `crates/cc_puppet` (2027-01-01)
+- [x] The fifteen abilities without an effect: Hairball, Fruit Drop, Tag, Booby Trap, Override and Sonic Barrage are built (`cc_sim/src/tricks/`), nine are gone (2027-01-01)
+- [x] Every trick shows what it does: `cc_client/src/renderer/signs.rs`, from `strikes` and `self_buff_effects` in `cc_core/src/abilities.rs`. Look at them all with `/play/?mission=demo_signs` (2027-01-01)
+- [ ] The computer's mice never have a Shrieker (it stands behind their tech), so nobody meets Sonic Barrage from the other side
+- [ ] Death Omen and Disgust Mortar could be aimed with a click as well: `aim_of` in `cc_core/src/abilities.rs`
+- [ ] In the campaign units have only the abilities that are aimed: acts 1 to 3 have no GPU for the others
+- [x] An army gathers on its way and goes in as a front: `cc_sim/src/campaign/front.rs` (2027-01-01)
+- [ ] Playing as the mice on hard is next to hopeless (2 of 75 for the test player)
+- [ ] The film at the end is silent; sound would have to be mixed in the page (`site/play/moment.js`)
+- [ ] Firefox and WebKit run the title, the prologue and the end card here (Linux, no graphics card); Safari itself, real phones and the share sheet are untried
+- [ ] The Sentinel and the Hootseer carry the branch they sit on when they walk: a picture of each without it, or one that flies
+- [ ] The panel of a picked unit can cover what one wants to right-click next (Jinx's perch, the south ramp of the Terraces)
+- [ ] No fresh player has gone through The Long Retreat, The Three-Front War, The Grotto and the Four Talks since the units walk; only the walker has

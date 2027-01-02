@@ -15,11 +15,10 @@ echo ""
 
 # The downloads folder on the server is filled by hand; leave it alone.
 echo ">> Deploying to ${SSH_HOST}:${REMOTE_PATH}"
-rsync -avz --delete \
-  --exclude='downloads/' \
-  -e "ssh" \
-  "$PROJECT_ROOT/dist/" \
-  "${SSH_HOST}:${REMOTE_PATH}"
+# The pages last: a page that is there names only files that are there. What only the old pages
+# named goes with them.
+rsync -avz --exclude='downloads/' --exclude='*.html*' -e "ssh" "$PROJECT_ROOT/dist/" "${SSH_HOST}:${REMOTE_PATH}"
+rsync -avz --delete --exclude='downloads/' -e "ssh" "$PROJECT_ROOT/dist/" "${SSH_HOST}:${REMOTE_PATH}"
 
 echo ""
 echo "=== Deploy complete ==="

@@ -3,7 +3,7 @@
 //! [`carry_out`] gives back what to queue, what to keep doing
 //! ([`super::duties`]) and the plain facts an answer is made of.
 
-use cc_core::abilities::{AbilityId, ability_def};
+use cc_core::abilities::{AbilityId, Aim, ability_def, aim_of, unit_abilities};
 use cc_core::building_stats::building_stats;
 use cc_core::commands::{AbilityTarget, EntityId, GameCommand};
 use cc_core::components::{AttackType, BuildingKind, Faction, Look, ResourceType, UnitKind, UpgradeType};
@@ -14,21 +14,39 @@ use cc_core::unit_stats::base_stats;
 use cc_core::upgrade_stats::upgrade_stats;
 use cc_sim::ai::fsm::faction_map;
 
-use super::duties::{Duty, Gate, Job, Quarry};
+use super::duties::{self, Duty, Gate, Job, Quarry};
 use super::field::{Field, Purse, Side, Unit, Walk, center, dist, dist2};
 use super::lexicon::{FACTIONS, Goods, PlaceWord, Quality, Stand, buildings_of};
 use super::places::{Place, PlaceKind};
-use super::read::{Act, Clause, Count, Head, House, Part, Prey, Spot, Target, UpTo, When, Who, words_of_name};
-use crate::intent::{UpgradeCategory, resolve_upgrade, unit_name_matches, unit_word};
+use super::read::{
+    Act, Beside, Clause, Count, Head, House, Idea, Part, Prey, Spot, Target, UpTo, Way, When, Which, Who,
+    words_of_name,
+};
+use super::strike::{Ground, Group, Strike, all_round, quiet_way, share};
+use crate::intent::{resolve_upgrade, unit_name_matches, unit_word};
 
 /// How far off a scout stands from what it looks at, in tiles.
 const EYES: f32 = 7.0;
+
+/// Who has the tricks that are aimed.
+const TRICKSTERS: [UnitKind; 6] = [
+    UnitKind::Nuisance,
+    UnitKind::FlyingFox,
+    UnitKind::Mouser,
+    UnitKind::FerretSapper,
+    UnitKind::MechCommander,
+    UnitKind::Shrieker,
+];
 
 /// What the last orders were about, for "them" and "it".
 #[derive(Debug, Clone, Default)]
 pub struct Memory {
     pub who: Vec<EntityId>,
     pub place: Option<Where>,
+    /// Who walks in front of the others: "chonks in front".
+    pub front: Vec<EntityId>,
+    /// Who has a place to keep: "the others" are not these.
+    pub tasks: Vec<EntityId>,
 }
 
 /// A place an order can go to.
@@ -59,8 +77,21 @@ pub enum Deed {
     Stop,
     Spread,
     Regroup,
+    /// By way of the trees.
+    Sneak,
     Scout,
+    /// A scout comes home: what it saw, nothing, or only its last words.
+    Saw,
+    SawNobody,
+    ScoutLost,
+    /// One group goes round and strikes from there.
     Flank,
+    /// Several groups, each from its own side.
+    Strike,
+    /// All of them are there and go in, or somebody was seen before that.
+    Charge,
+    ChargeEarly,
+    ChargeLate,
     Patrol,
     Cross,
     Hide,
@@ -70,6 +101,8 @@ pub enum Deed {
     KeepTraining,
     Research,
     Ability,
+    /// One that is aimed: at `whom`, or at a `place`.
+    Trick(AbilityId),
     Select,
     Deselect,
     SetGroup,
@@ -78,6 +111,12 @@ pub enum Deed {
     Forget,
     Rally,
     Heal,
+    /// Sits still until it is well again.
+    Rest,
+    /// In front of the others from now on.
+    Lead,
+    /// Says what is in sight.
+    Tell,
     /// Something to do once something else has happened.
     Later,
     PullBackHurt,
@@ -102,6 +141,8 @@ pub struct Did {
     pub rest_later: bool,
     /// For [`Deed::Later`]: what it waits for, in words.
     pub until: Option<String>,
+    /// What came out otherwise than it was asked for, in a sentence.
+    pub but: Option<String>,
 }
 
 /// Why something could not be done, or not in full.
@@ -119,6 +160,8 @@ pub enum Cannot {
     NoFoes,
     NoSuchFoe { asked: String },
     NoSuchPlace { asked: String },
+    /// They may have one, but nobody has seen it.
+    UnseenHouse,
     NoBridge,
     NoWorkers,
     /// These are no workers: "hissers gather".
@@ -134,7 +177,10 @@ pub enum Cannot {
     HaveUpgrade { what: String },
     /// The ability is there, but cooling down.
     NotReady { what: String },
-    NobodyCan { what: String },
+    /// And whose trick it is, where that is known.
+    NobodyCan { what: String, takes: Option<&'static str> },
+    /// Somebody else here could.
+    NotTheirTrick { what: String, whose: &'static str },
     AlreadyThere { place: String },
     /// Nothing to stop or forget.
     NothingToForget,
@@ -182,6 +228,8 @@ pub struct Outcome {
     pub ordered: Vec<EntityId>,
     /// Standing orders end for these.
     pub forget: Option<Vec<EntityId>>,
+    /// Who walks in front from now on.
+    pub front: Option<Vec<EntityId>>,
     /// What this sentence has already spent.
     pub(super) spent: Purse,
     /// What one of the things asked for last costs, food and chips.
@@ -202,13 +250,28 @@ pub fn carry_out(clauses: &[Clause], field: &Field, memory: &mut Memory, listeni
     let mut out = Outcome::default();
     let mut named: Vec<EntityId> = Vec::new();
     let mut before: Option<(Vec<EntityId>, Option<GridPos>)> = None;
-    for clause in clauses {
-        // "They" of an order that failed are nobody, not whoever came before.
-        if is_them(clause.who.as_ref()) && out.results.last().is_some_and(Result::is_err) {
+    // "Chonks from the front, hissers from behind" is one attack.
+    let plan = clauses.iter().filter(|c| matches!(c.act, Act::Strike { .. }) && !c.after && c.when.is_none()).count();
+    let attacks = |c: &Clause| {
+        matches!(c.act, Act::Strike { .. } | Act::Attack(_) | Act::Take(_)) && !c.after && c.when.is_none()
+    };
+    let joint = plan > 0 && clauses.iter().filter(|c| attacks(c)).count() > 1;
+    let first_attack = clauses.iter().position(attacks);
+    for (i, clause) in clauses.iter().enumerate() {
+        if joint && attacks(clause) && Some(i) != first_attack {
             continue;
         }
-        let mut hand = Hand { field, memory, listening, named: &named, out: &mut out, fixed: None, later: false };
-        let result = if clause.after && before.is_some() {
+        // "They" of an order that failed are nobody, not whoever came before.
+        // Nor is "it" of a tower nobody builds somewhere else.
+        let it = matches!(&clause.act, Act::Guard(Spot::It) | Act::Go(Some(Spot::It)) | Act::Take(Spot::It));
+        if (it || is_them(clause.who.as_ref())) && out.results.last().is_some_and(Result::is_err) {
+            continue;
+        }
+        let mut hand = Hand { field, memory, listening, named: &named, out: &mut out, fixed: None, later: false, act: Some(&clause.act), builds: false };
+        let result = if joint && attacks(clause) {
+            let parts: Vec<&Clause> = clauses.iter().filter(|c| attacks(c)).collect();
+            hand.joint_strike(&parts)
+        } else if clause.after && before.is_some() {
             let (ids, at) = before.clone().unwrap_or_default();
             hand.later(clause, Gate::Settled { who: ids, at })
         } else if let Some(when) = &clause.when {
@@ -220,6 +283,10 @@ pub fn carry_out(clauses: &[Clause], field: &Field, memory: &mut Memory, listeni
             named.extend(&did.who.ids);
             if !did.who.ids.is_empty() {
                 memory.who = did.who.ids.clone();
+                memory.tasks.retain(|id| !did.who.ids.contains(id));
+                if matches!(clause.act, Act::Guard(_) | Act::Hold | Act::Protect(_) | Act::Patrol(_)) {
+                    memory.tasks.extend(&did.who.ids);
+                }
             }
             if let Some(place) = &did.place {
                 memory.place = Some(place.clone());
@@ -229,6 +296,9 @@ pub fn carry_out(clauses: &[Clause], field: &Field, memory: &mut Memory, listeni
             before = Some((did.who.ids.clone(), at));
         }
         out.results.push(result);
+        if let Some(front) = &out.front {
+            memory.front.clone_from(front);
+        }
     }
     out
 }
@@ -237,7 +307,7 @@ pub fn carry_out(clauses: &[Clause], field: &Field, memory: &mut Memory, listeni
 pub fn carry_out_for(clause: &Clause, who: &[EntityId], field: &Field, memory: &mut Memory) -> Outcome {
     let mut out = Outcome::default();
     let fixed = (!who.is_empty()).then(|| who.to_vec());
-    let mut hand = Hand { field, memory, listening: Listening::All, named: &[], out: &mut out, fixed, later: true };
+    let mut hand = Hand { field, memory, listening: Listening::All, named: &[], out: &mut out, fixed, later: true, act: Some(&clause.act), builds: false };
     let result = hand.clause(clause);
     out.results.push(result);
     out
@@ -253,6 +323,21 @@ struct Hand<'a, 'm> {
     fixed: Option<Vec<EntityId>>,
     /// It was said a while ago, and is carried out now.
     later: bool,
+    /// What is to be done: who is meant by an order without a name.
+    act: Option<&'m Act>,
+    /// It is about where a house is to stand.
+    builds: bool,
+}
+
+/// Work for those who bite. Said while only workers are selected, as one is
+/// after it placed a house, it is for the army.
+fn is_for_fighters(act: &Act) -> bool {
+    matches!(
+        act,
+        Act::Attack(_) | Act::Take(_) | Act::Strike { .. } | Act::Guard(_) | Act::Protect(_) | Act::Patrol(_)
+            | Act::Scout(_) | Act::Regroup(_) | Act::Spread | Act::Follow(_) | Act::Cross(_) | Act::Go(None)
+            | Act::Retreat
+    )
 }
 
 /// How far "north" is.
@@ -269,7 +354,18 @@ impl<'a> Hand<'a, '_> {
         }
         let selected: Vec<&Unit> = self.field.mine.iter().filter(|u| u.selected).collect();
         if self.listening == Listening::Selected && !selected.is_empty() {
-            return selected;
+            let army = self.field.mine.iter().any(|u| !u.is_worker());
+            if !army || !self.act.is_some_and(is_for_fighters) {
+                return selected;
+            }
+            let fighters: Vec<&Unit> = selected.iter().copied().filter(|u| !u.is_worker()).collect();
+            if !fighters.is_empty() {
+                return fighters;
+            }
+            // "Retreat!" saves the army, and the one who is selected as well.
+            if matches!(self.act, Some(Act::Retreat)) {
+                return self.field.mine.iter().filter(|u| u.selected || !u.is_worker()).collect();
+            }
         }
         // The workers go on working unless they are all there is.
         let fighters: Vec<&Unit> = self.field.mine.iter().filter(|u| !u.is_worker()).collect();
@@ -287,7 +383,12 @@ impl<'a> Hand<'a, '_> {
             Head::Fighters => mine().filter(|u| !u.is_worker()).collect(),
             Head::Workers => mine().filter(|u| u.is_worker()).collect(),
             Head::Heroes => mine().filter(|u| u.hero.is_some()).collect(),
-            Head::Scouts => mine().filter(|u| u.hero.is_none() && is_scout(u.kind)).collect(),
+            Head::Scouts => {
+                let scouts: Vec<&Unit> = mine().filter(|u| u.hero.is_none() && is_scout(u.kind)).collect();
+                // Not every army has some: whoever is quick.
+                let quick = || pick(mine().filter(|u| u.hero.is_none() && !u.is_worker()).collect(), Quality::Fast, false, self.field);
+                if scouts.is_empty() { quick() } else { scouts }
+            }
             // Kelpie fights like a nuisance and is none.
             Head::Kind(kind) => {
                 let plain: Vec<&Unit> =
@@ -336,6 +437,11 @@ impl<'a> Hand<'a, '_> {
                 if !self.named.is_empty() {
                     return but(&|u| self.named.contains(&u.id));
                 }
+                // "Kelpie and the others", while some guard a pond: not the guards.
+                let free = but(&|u| self.memory.tasks.contains(&u.id));
+                if !self.memory.tasks.is_empty() && !free.is_empty() {
+                    return free;
+                }
                 let others = but(&|u| self.memory.who.contains(&u.id));
                 if self.memory.who.is_empty() || others.is_empty() { but(&|u| u.selected) } else { others }
             }
@@ -354,7 +460,7 @@ impl<'a> Hand<'a, '_> {
                 let from = center(units.iter().map(|u| u.at)).unwrap_or(self.field.middle());
                 let spot = match *stand {
                     Stand::Named(i) => Spot::Named(i),
-                    Stand::Place(word) => Spot::Place { word, side: None, far: false },
+                    Stand::Place(word) => Spot::at(word),
                 };
                 let walk = self.field.walk_from(from);
                 let Ok(at) = self.spot(&spot, from, &walk, false).map(|w| w.at) else { return Vec::new() };
@@ -394,6 +500,8 @@ impl<'a> Hand<'a, '_> {
                         let stays = self.field.others.iter().any(|u| u.id == one.id);
                         return Err(Cannot::Down { who: one.word_or_name().into(), stays });
                     }
+                    // "Mech and chonks", when the mech has fallen: the chonks.
+                    None if who.parts.iter().any(|p| !self.members(p).is_empty()) => continue,
                     None => return Err(Cannot::Nobody { asked: self.asked(part) }),
                 }
             }
@@ -455,6 +563,12 @@ impl<'a> Hand<'a, '_> {
                 None => Ok(there(self.field.middle(), "forward")),
             },
             Spot::Back => self.home(from, walk),
+            Spot::Aside => {
+                let foe = self.field.known_foes().into_iter().min_by_key(|u| dist2(u.at, from));
+                let side = foe.and_then(|foe| Side::of(foe.at, from)).unwrap_or(Side::West);
+                Ok(Where { at: walk.toward(side, 6.0), name: "back".into(), wet: false })
+            }
+            Spot::Tile(at) => Ok(there(*at, "there")),
             Spot::It => self.memory.place.clone().map_or_else(
                 || self.here(from, walk),
                 |place| Ok(Where { at: walk.nearest_to(place.at), ..place }),
@@ -466,8 +580,14 @@ impl<'a> Hand<'a, '_> {
             Spot::Next { places } => {
                 let all = places.iter().filter_map(|i| self.field.places.get(*i).map(|p| (*i, p.center)));
                 let meant = |at: GridPos| self.field.goal.is_some_and(|g| dist2(g, at) <= 16);
+                // A door that is still shut is the next one, also when we stand before it.
+                let shut = |at: GridPos| self.field.houses.iter().any(|h| h.bars && !h.mine && dist2(h.at, at) <= 25);
                 let here = |at: GridPos| dist2(from, at) <= 16;
-                let next = all.min_by_key(|(_, at)| (!meant(*at), here(*at), dist2(from, *at)));
+                let next = all.min_by_key(|(_, at)| {
+                    // And behind another shut door it is not the next one, however near.
+                    let steps = walk.steps_to(walk.nearest_to(*at)).filter(|_| dist2(walk.nearest_to(*at), *at) <= 9);
+                    (!shut(*at), !shut(*at) && !meant(*at), !shut(*at) && here(*at), steps.unwrap_or(u32::MAX), dist2(from, *at))
+                });
                 let next = next.ok_or(Cannot::NoSuchPlace { asked: "that".into() })?.0;
                 self.spot(&Spot::Named(next), from, walk, guarding)
             }
@@ -484,7 +604,16 @@ impl<'a> Hand<'a, '_> {
                     .iter()
                     .filter(fits)
                     .min_by_key(|h| dist2(h.at, from))
-                    .or_else(|| self.field.houses.iter().filter(|h| is_house(h, *house)).min_by_key(|h| dist2(h.at, from)));
+                    // But nobody builds next to the enemy's because he has none himself.
+                    .or_else(|| {
+                        let any = self.field.houses.iter().filter(|h| is_house(h, *house));
+                        any.filter(|_| !self.builds).min_by_key(|h| dist2(h.at, from))
+                    })
+                    // "Next to the box", said by badgers: what does its work for them.
+                    .or_else(|| {
+                        let kin = my_building(*house, self.field.faction);
+                        self.field.houses.iter().find(|h| !theirs && h.mine && h.kind == kin)
+                    });
                 let name = house_name(*house, self.field.faction);
                 match found {
                     Some(h) => {
@@ -505,6 +634,9 @@ impl<'a> Hand<'a, '_> {
                 if let Some(hero) = self.theirs(who) {
                     return self.spot(&Spot::Foes(hero), from, walk, guarding);
                 }
+                if self.me().is_none() && matches!(who.parts[..], [Part { head: Head::Me, .. }]) {
+                    return self.here(from, walk);
+                }
                 let people = self.crowd(Some(who), None)?;
                 let at = center(people.iter().map(|u| u.at)).unwrap_or(from);
                 Ok(there(at, &self.name(&people).name))
@@ -513,7 +645,11 @@ impl<'a> Hand<'a, '_> {
                 let foe = self.foe(target, from)?;
                 Ok(there(foe.at, &self.foe_name(target, foe)))
             }
-            Spot::Place { word, side, far } => self.place(*word, *side, *far, from, walk, guarding),
+            Spot::Place { word, side, screen, which } => {
+                let side = side.map(|side| (side, *screen));
+                self.place(*word, side, *which, from, walk, guarding)
+            }
+            Spot::Beside(how, spot) => self.beside(*how, spot, from, walk),
         }
     }
 
@@ -525,8 +661,8 @@ impl<'a> Hand<'a, '_> {
     fn place(
         &self,
         word: PlaceWord,
-        side: Option<Side>,
-        far: bool,
+        side: Option<(Side, bool)>,
+        which: Which,
         from: GridPos,
         walk: &Walk,
         guarding: bool,
@@ -543,7 +679,8 @@ impl<'a> Hand<'a, '_> {
             PlaceWord::Woods => &[PlaceKind::Woods],
             PlaceWord::Bridge => &[PlaceKind::Bridge, PlaceKind::Ford],
             PlaceWord::Ford => &[PlaceKind::Ford, PlaceKind::Bridge],
-            PlaceWord::Hill => &[PlaceKind::Hill],
+            PlaceWord::Hill => &[PlaceKind::Hill, PlaceKind::Ramp],
+            PlaceWord::Ramp => &[PlaceKind::Ramp, PlaceKind::Hill],
             PlaceWord::Here => return self.here(from, walk),
             PlaceWord::Base => return self.home(from, walk),
             PlaceWord::Start => {
@@ -552,7 +689,7 @@ impl<'a> Hand<'a, '_> {
             }
             PlaceWord::Middle => return Ok(there(self.field.middle(), "the middle")),
             PlaceWord::Corner => {
-                let side = side.or_else(|| Side::of(self.field.middle(), from)).unwrap_or(Side::North);
+                let side = side.map(|s| s.0).or_else(|| Side::of(self.field.middle(), from)).unwrap_or(Side::North);
                 let at = walk.toward(side, 200.0);
                 return Ok(Where { at, name: format!("the {} edge", side.word()), wet: false });
             }
@@ -580,6 +717,8 @@ impl<'a> Hand<'a, '_> {
             PlaceWord::Goal if self.field.goal.is_some() => {
                 return Ok(there(self.field.goal.unwrap_or(from), "the arrow"));
             }
+            // Nobody sneaks into their arms because there is no arrow just now.
+            PlaceWord::Goal if self.field.sneaks => return Err(missing("arrow")),
             PlaceWord::Camp | PlaceWord::Front | PlaceWord::Goal => return self.camp(from, walk),
         };
         for kind in kinds {
@@ -587,7 +726,7 @@ impl<'a> Hand<'a, '_> {
                 self.field.places.iter().filter(|p| p.kind == *kind).cloned().collect();
             // A fish pond may be a deposit and not on the ground at all.
             if *kind == PlaceKind::Pond {
-                found.extend(self.field.deposits.iter().filter(|d| d.what == ResourceType::Food).map(|d| Place {
+                found.extend(self.field.deposits.iter().filter(|d| d.what == ResourceType::Food && !d.berries).map(|d| Place {
                     kind: PlaceKind::Pond,
                     name: "the fish pond".into(),
                     called: Vec::new(),
@@ -597,16 +736,41 @@ impl<'a> Hand<'a, '_> {
             }
             let steps = |p: &Place| walk.nearest_of(&shore(p, self.field)).and_then(|t| walk.steps_to(t));
             let best = match side {
-                Some(side) => {
-                    let middle = center(found.iter().map(|p| p.center)).unwrap_or(from);
+                Some((side, screen)) => {
                     let (dx, dy) = side.step();
-                    found.iter().max_by_key(|p| (p.center.x - middle.x) * dx + (p.center.y - middle.y) * dy)
+                    let along = |p: &Place, from: GridPos| (p.center.x - from.x) * dx + (p.center.y - from.y) * dy;
+                    // "The bottom ramp" is one of those on the screen. And nobody builds
+                    // at the enemy's ramp while there is one of ours.
+                    let near = self.within_view(&found, screen || *kind == PlaceKind::Ramp);
+                    let of_ours = |p: &&Place| near.is_none_or(|(at, reach)| dist(p.center, at) <= reach && along(p, at) > 0);
+                    let middle = center(found.iter().map(|p| p.center)).unwrap_or(from);
+                    let best = found.iter().filter(of_ours).max_by_key(|p| along(p, near.map_or(middle, |n| n.0)));
+                    best.or_else(|| found.iter().max_by_key(|p| along(p, middle)))
                 }
-                None if far => found.iter().max_by_key(|p| steps(p).unwrap_or(0)),
+                None if which == Which::Theirs => {
+                    let base = self.field.their_base().map_or(from, |h| h.at);
+                    found.iter().min_by_key(|p| dist2(p.center, base))
+                }
+                None if which == Which::Farthest => found.iter().max_by_key(|p| steps(p).unwrap_or(0)),
+                // Second from home, wherever they are now: the next one to eat from.
+                None if which == Which::Second => {
+                    let home = self.ours(from);
+                    let mut near: Vec<&Place> = found.iter().collect();
+                    near.sort_by_key(|p| dist2(p.center, home));
+                    near.get(1).or(near.first()).copied()
+                }
                 None => found.iter().min_by_key(|p| steps(p).unwrap_or(u32::MAX)),
             };
             if let Some(place) = best {
-                return Ok(self.stand_at(place, walk, guarding));
+                let at = self.stand_at(place, walk, guarding);
+                // "The bottom ramp" is the bottom one in the answer too.
+                return Ok(match side {
+                    Some((side, screen)) if place.called.is_empty() => {
+                        let which = if screen { side.edge() } else { side.word() };
+                        Where { name: format!("the {which} {}", kind.word()), ..at }
+                    }
+                    _ => at,
+                });
             }
         }
         // The mission calls it by another word: "the ridge" is a hill.
@@ -624,6 +788,69 @@ impl<'a> Hand<'a, '_> {
             return Ok(self.stand_at(place, walk, guarding));
         }
         Err(missing(kinds[0].word()))
+    }
+
+    /// Where somebody looks who says "the left one", and how far, if one of
+    /// these places is there.
+    fn within_view(&self, places: &[Place], look: bool) -> Option<(GridPos, f32)> {
+        /// From the middle of the screen to its edge, in tiles.
+        const SCREEN: f32 = 15.0;
+        let home = self.field.my_base().filter(|_| self.builds).map(|h| h.at);
+        let at = home.or(self.field.here).filter(|_| look || self.builds)?;
+        places.iter().any(|p| dist(p.center, at) <= SCREEN).then_some((at, SCREEN))
+    }
+
+    /// In front of a place, behind it, or on our side of it. The enemy comes to
+    /// what is ours, and we come to all else.
+    fn beside(&self, how: Beside, spot: &Spot, from: GridPos, walk: &Walk) -> Result<Where, Cannot> {
+        /// Steps from the middle of a house to a place in front of it.
+        const DOORSTEP: usize = 6;
+        /// Steps from the edge of a bridge or a wood to a place before it.
+        const SHORT_OF: usize = 3;
+        let home = self.field.my_base().filter(|_| matches!(spot, Spot::Place { word: PlaceWord::Base, .. }));
+        let place = match home {
+            Some(base) => Where { at: walk.nearest_to(base.at), name: "home".into(), wet: false },
+            None => self.spot(spot, from, walk, false)?,
+        };
+        let house = match spot {
+            Spot::Place { word: PlaceWord::Base, .. } => home,
+            Spot::Place { word: PlaceWord::TheirBase, .. } => self.field.their_base(),
+            Spot::House { .. } => self.field.houses.iter().filter(|h| !h.bars).min_by_key(|h| dist2(h.at, place.at)),
+            _ => None,
+        };
+        let middle = house.map_or(place.at, |h| walk.nearest_to(h.at));
+        let ours = house.is_some_and(|h| h.mine);
+        let them = || self.field.their_base().map(|h| h.at).or_else(|| self.nearest_foe_spot());
+        let who_comes = match how {
+            Beside::Across => from,
+            _ if ours => them().unwrap_or(self.field.middle()),
+            _ => self.ours(from),
+        };
+        let way = self.field.way(middle, self.field.walk_from(middle).nearest_to(who_comes));
+        // The place itself may be wide: to its edge, and a few steps more.
+        let holds = |p: &&Place| p.tiles.iter().any(|t| dist2(*t, place.at) <= 2);
+        let named = self.field.places.iter().find(|p| p.name == place.name);
+        let tiles = named.or_else(|| self.field.places.iter().find(holds)).map(|p| &p.tiles[..]);
+        let inside = |t: &GridPos| tiles.is_some_and(|tiles| tiles.iter().any(|p| dist2(*p, *t) <= 2));
+        let steps = match house {
+            Some(h) if !ours && h.kind.is_hq() => EYES as usize + 3,
+            Some(_) => DOORSTEP,
+            None => way.iter().rposition(inside).unwrap_or(0) + SHORT_OF,
+        };
+        let before = way.get(steps.min(way.len().saturating_sub(1))).copied().unwrap_or(middle);
+        let name = if place.name == "home" { "our base" } else { &place.name };
+        let (at, name) = match how {
+            Beside::Front => (before, format!("in front of {name}")),
+            Beside::Near => (before, format!("this side of {name}")),
+            Beside::Behind => (GridPos::new(2 * middle.x - before.x, 2 * middle.y - before.y), format!("behind {name}")),
+            Beside::Across => (GridPos::new(2 * middle.x - before.x, 2 * middle.y - before.y), format!("over {name}")),
+        };
+        Ok(Where { at: walk.nearest_to(at), name, wet: false })
+    }
+
+    /// Where we come from: home, or else where those are who go.
+    fn ours(&self, from: GridPos) -> GridPos {
+        self.field.my_base().map_or(from, |h| h.at)
     }
 
     /// Where to stand at a place: dry feet beside water, inside anything
@@ -654,7 +881,9 @@ impl<'a> Hand<'a, '_> {
     /// Home: the base, else where everything began.
     fn home(&self, from: GridPos, walk: &Walk) -> Result<Where, Cannot> {
         if let Some(base) = self.field.my_base() {
-            return Ok(Where { at: walk.nearest_to(base.at), name: "home".into(), wet: false });
+            // In front of the house: on top of it they hide it, and are clicked for it.
+            let door = self.beside(Beside::Front, &Spot::at(PlaceWord::Base), from, walk).ok().filter(|_| !self.builds);
+            return Ok(Where { at: door.map_or_else(|| walk.nearest_to(base.at), |d| d.at), name: "home".into(), wet: false });
         }
         // A fish market by some pond is no home while there is a start.
         let house = self.field.houses.iter().filter(|h| h.mine).min_by_key(|h| dist2(h.at, from));
@@ -712,6 +941,17 @@ impl<'a> Hand<'a, '_> {
         self.field.down.iter().chain(&self.field.others).find(|u| u.goes_by(hero))
     }
 
+    /// Those of them who lie there, the nearest first: "save Kelpie and Patches".
+    fn lying(&self, who: &Who) -> Vec<HeroId> {
+        let heroes = who.parts.iter().filter_map(|p| if let Head::Hero(hero) = p.head { Some(hero) } else { None });
+        let mut lying: Vec<(i32, HeroId)> = heroes
+            .filter_map(|hero| self.field.down.iter().find(|u| u.goes_by(hero)).map(|u| (u.at, hero)))
+            .map(|(at, hero)| (self.field.mine.iter().map(|u| dist2(u.at, at)).min().unwrap_or(0), hero))
+            .collect();
+        lying.sort_by_key(|(far, _)| *far);
+        lying.into_iter().map(|(_, hero)| hero).collect()
+    }
+
     /// "Jinx", who is not with me yet: the one over there who goes by that name.
     fn theirs(&self, who: &Who) -> Option<Target> {
         let [Part { head: Head::Hero(hero), .. }] = who.parts[..] else { return None };
@@ -745,6 +985,12 @@ impl<'a> Hand<'a, '_> {
             if let Some(meant) = hidden.max_by(|a, b| a.max_hp.total_cmp(&b.max_hp)) {
                 return Ok(meant);
             }
+        }
+        // "Get the marshal": whoever leads them, whatever he is called.
+        if foes.is_empty()
+            && matches!(target.prey, Prey::Kind(UnitKind::WarrenMarshal | UnitKind::CorvusRex | UnitKind::JunkyardKing))
+        {
+            foes = known.iter().copied().filter(|u| u.is_leader()).collect();
         }
         if foes.is_empty() {
             // The mice of the story may be drawn from another army's units.
@@ -815,7 +1061,11 @@ impl<'a> Hand<'a, '_> {
             }
             _ => self.crowd(clause.who.as_ref(), None)?,
         };
-        let who = self.name(&units);
+        let mut who = self.name(&units);
+        if matches!(clause.act, Act::Build { .. } | Act::Train { .. } | Act::Research(_) | Act::Rally(_)) {
+            // Nobody is told by name to build a house.
+            who.name.clear();
+        }
         let until = gate.words(self.field);
         let rest = Clause { who: None, when: None, after: false, ..clause.clone() };
         // Say what it will be, without doing it.
@@ -828,6 +1078,8 @@ impl<'a> Hand<'a, '_> {
             out: &mut trial,
             fixed: Some(who.ids.clone()),
             later: self.later,
+            act: Some(&rest.act),
+            builds: false,
         }
         .clause(&rest);
         self.out.duties.push(Duty { who: who.ids.clone(), job: Job::Then { gate, clause: rest } });
@@ -920,6 +1172,16 @@ impl<'a> Hand<'a, '_> {
                 };
                 self.later(clause, Gate::AnyGone(ids))
             }
+            // Whoever is here by then, and not only who is here now.
+            When::Have { count, kind } => {
+                let gate = Gate::Have { count: *count, kind: *kind };
+                let until = gate.words(self.field);
+                let did = self.later(clause, gate)?;
+                if let Some(duty) = self.out.duties.last_mut().filter(|_| !clause.who.as_ref().is_some_and(names_some)) {
+                    duty.who.clear();
+                }
+                Ok(Did { until: Some(until), ..did })
+            }
             When::Seconds(n) => self.later(clause, Gate::Ticks(*n as u32 * 10)),
         }
     }
@@ -929,17 +1191,26 @@ impl<'a> Hand<'a, '_> {
         match &clause.act {
             Act::Gather(goods, near) => return self.gather(who, *goods, near.as_ref()),
             // "Put three workers on the berries"
+            // and "we need chips".
             Act::Go(Some(Spot::Goods(goods)))
                 if *goods != Goods::Glitter
-                    && self.crowd(who, None).is_ok_and(|all| all.iter().all(|u| u.is_worker())) =>
+                    && (who.is_none() && self.field.mine.iter().any(Unit::is_worker)
+                        || self.crowd(who, None).is_ok_and(|all| all.iter().all(|u| u.is_worker()))) =>
             {
                 return self.gather(who, *goods, None);
+            }
+            // "Two workers to the second pond": nobody goes there to look at it.
+            Act::Go(Some(spot @ (Spot::Place { .. } | Spot::Named(_)))) if self.feeds(who, spot) => {
+                return self.gather(who, Goods::Only(ResourceType::Food), Some(spot));
             }
             Act::Build { house, count, near } => {
                 let done = self.build(*house, *count, near.as_ref());
                 return self.or_when_we_can(clause, done);
             }
             Act::Train { kind, scout, count, up_to } => {
+                if let Some(waits) = self.when_it_stands(clause, *kind, *count, *scout) {
+                    return Ok(waits);
+                }
                 let done = self.train(*kind, *scout, *count, clause.always, *up_to);
                 return self.or_when_we_can(clause, done);
             }
@@ -972,6 +1243,23 @@ impl<'a> Hand<'a, '_> {
             }
             // Who lies there gets up when somebody stands by.
             // "Pick her up!": the one who lies there.
+            // Several of them: to one after the other.
+            Act::Protect(ward) | Act::Follow(ward) if ward.parts.len() > 1 && !self.lying(ward).is_empty() => {
+                let to = |hero: HeroId| Act::Go(Some(Spot::People(Who::of(Head::Hero(hero)))));
+                let lying = self.lying(ward);
+                let mut did = self.clause(&Clause { act: to(lying[0]), ..clause.clone() })?;
+                let mut names = vec![hero_name(lying[0]).to_string()];
+                for hero in &lying[1..] {
+                    let gate = Gate::Settled { who: did.who.ids.clone(), at: None };
+                    let next = Clause { who: None, act: to(*hero), when: None, after: false, always: false };
+                    self.out.duties.push(Duty { who: did.who.ids.clone(), job: Job::Then { gate, clause: next } });
+                    names.push(hero_name(*hero).to_string());
+                }
+                if let Some(place) = &mut did.place {
+                    place.name = names.join(", and then ");
+                }
+                return Ok(did);
+            }
             Act::Protect(who) | Act::Follow(who)
                 if is_them(Some(who)) && self.field.down.iter().any(|u| u.hero.is_some()) =>
             {
@@ -1004,6 +1292,21 @@ impl<'a> Hand<'a, '_> {
                 self.out.ordered.extend(&who.ids);
                 self.out.duties.push(Duty { who: who.ids.clone(), job: Job::Protect { ward: ward_name.ids } });
                 return Ok(Did { whom: Some(ward_name.name), ..Did::new(Deed::Protect, who.but_them()) });
+            }
+            // Nobody leads in a skirmish. "Follow me" is to where I look, and who
+            // follows them is after them.
+            Act::Follow(leader)
+                if self.listening == Listening::Selected
+                    && self.me().is_none()
+                    && self.named.is_empty()
+                    && matches!(leader.parts[..], [Part { head: Head::Me | Head::Them, .. }]) =>
+            {
+                let act = if is_them(Some(leader)) {
+                    Act::Attack(Target { prey: Prey::Any, quals: vec![], side: None, all: false })
+                } else {
+                    Act::Go(Some(Spot::at(PlaceWord::Here)))
+                };
+                return self.clause(&Clause { act, ..clause.clone() });
             }
             // After one who is not with us is a chase.
             Act::Follow(leader) if self.theirs(leader).is_some() => {
@@ -1058,7 +1361,13 @@ impl<'a> Hand<'a, '_> {
             }
             _ => all,
         };
-        self.move_crowd(clause, crowd)
+        // "Ten bandits" where there are two.
+        let asked = who.and_then(|w| match w.parts[..] {
+            [Part { count: Some(Count::Exactly(n)), .. }] if w.except.is_empty() => Some(n),
+            _ => None,
+        });
+        let few = asked.filter(|n| *n > crowd.len()).map(|n| format!("You said {}; I found {}.", number_word(n), number_word(crowd.len())));
+        self.move_crowd(clause, crowd).map(|did| Did { but: did.but.or(few), ..did })
     }
 
     /// "Everybody to the ponds": some to each, the nearest. "Two hissers to
@@ -1153,7 +1462,7 @@ impl<'a> Hand<'a, '_> {
                         .iter()
                         .filter(|h| !h.mine && is_house(h, house))
                         .min_by_key(|h| dist2(h.at, from))
-                        .ok_or(Cannot::NoSuchPlace { asked: house_name(house, self.field.faction) })?;
+                        .ok_or(Cannot::UnseenHouse)?;
                     self.order(&ids, GameCommand::Attack { unit_ids: ids.clone(), target: found.id });
                     self.out.fired_up.extend(&ids);
                     return Ok(Did { whom: Some(format!("their {}", name_of(found))), ..done(Deed::Focus) });
@@ -1161,7 +1470,7 @@ impl<'a> Hand<'a, '_> {
                 let foe = match self.foe(target, from) {
                     // Nobody left to fight, but their house stands.
                     Err(Cannot::NoFoes) if self.field.their_base().is_some() => {
-                        let spot = Spot::Place { word: PlaceWord::TheirBase, side: None, far: false };
+                        let spot = Spot::at(PlaceWord::TheirBase);
                         return self.move_crowd(&Clause { act: Act::Take(spot), ..clause.clone() }, crowd);
                     }
                     found => found?,
@@ -1204,7 +1513,10 @@ impl<'a> Hand<'a, '_> {
                 Ok(did)
             }
             Act::Take(spot) => {
-                let place = self.spot(spot, from, &walk, false)?;
+                let place = self.spot(spot, from, &walk, false).map_err(|no| match spot {
+                    Spot::House { .. } => Cannot::UnseenHouse,
+                    _ => no,
+                })?;
                 // "Smash the first tunnel" is a building that has to fall.
                 // So is a barricade that shuts the gate.
                 let near = |h: &&super::field::House| dist2(h.at, place.at) <= if h.bars { 9 } else { 2 };
@@ -1217,8 +1529,17 @@ impl<'a> Hand<'a, '_> {
                     None => self.order(&ids, fight_to(place.at)),
                 }
                 self.out.fired_up.extend(&ids);
-                let goal = matches!(spot, Spot::Place { word: PlaceWord::Goal, .. });
-                Ok(Did { place: Some(place), ..done(if goal { Deed::Goal } else { Deed::Take }) })
+                // The rod that lies there is fetched, and not fought for.
+                let calm = !self.field.foes.iter().any(|u| dist2(u.at, place.at) <= 64);
+                let marked = self.field.goal.is_some_and(|goal| dist2(goal, place.at) <= 2) && calm && house.is_none();
+                let goal = marked || matches!(spot, Spot::Place { word: PlaceWord::Goal, .. });
+                let thing = self.field.places.iter().any(|p| p.name == place.name && p.kind == PlaceKind::Named && p.tiles.len() == 1);
+                let deed = match goal {
+                    true => Deed::Goal,
+                    false if calm && thing && house.is_none() => Deed::Go,
+                    false => Deed::Take,
+                };
+                Ok(Did { place: Some(place), ..done(deed) })
             }
             Act::Go(None) => {
                 // "Go!" is forward, with claws out.
@@ -1234,9 +1555,21 @@ impl<'a> Hand<'a, '_> {
                 if crowd.iter().all(|u| dist2(u.at, place.at) <= 2) {
                     return Err(Cannot::AlreadyThere { place: place.name });
                 }
+                // Who was told to walk in front does, and the others come behind. An army
+                // that attacks has its thick ones in front by itself.
+                let (front, others): (Vec<&Unit>, Vec<&Unit>) =
+                    crowd.iter().copied().partition(|u| self.memory.front.contains(&u.id));
+                if !front.is_empty() && !others.is_empty() {
+                    let lead: Vec<EntityId> = front.iter().map(|u| u.id).collect();
+                    self.order(&lead, GameCommand::Move { unit_ids: lead.clone(), target: place.at });
+                    self.close_up(&others, center(front.iter().map(|u| u.at)).unwrap_or(from), 3.0);
+                    self.walk_behind(&others, &lead);
+                    return Ok(Did { place: Some(place), ..done(Deed::Go) });
+                }
                 let command = if *spot == Spot::Ahead { fight_to(place.at) } else { go(place.at) };
                 self.order(&ids, command);
-                Ok(Did { place: Some(place), ..done(Deed::Go) })
+                let deed = if *spot == Spot::Aside { Deed::Retreat } else { Deed::Go };
+                Ok(Did { place: Some(place), ..done(deed) })
             }
             Act::Retreat => {
                 let place = self.home(from, &walk)?;
@@ -1301,33 +1634,48 @@ impl<'a> Hand<'a, '_> {
                     place.at
                 };
                 self.order(&ids, go(short));
+                let base = self.field.my_base().map(|_| self.home(from, &walk)).transpose()?;
+                let look = duties::Look {
+                    at: place.at,
+                    name: place.name.clone(),
+                    home: base.map_or(from, |b| b.at),
+                    units: Vec::new(),
+                    houses: Vec::new(),
+                    sent: crowd.len(),
+                    health: crowd.iter().map(|u| u.hp).sum(),
+                    done: false,
+                };
+                self.out.duties.push(Duty { who: ids, job: Job::Look(look) });
                 Ok(Did { place: Some(place), ..done(Deed::Scout) })
             }
-            Act::Flank(side) => {
-                let foe = self.foe(&Target { prey: Prey::Any, quals: vec![], side: None, all: false }, from)?;
-                let ahead = Side::of(from, foe.at).unwrap_or(Side::East);
-                // Left and right are theirs who march; north is north.
-                let around = match side {
-                    Some(Side::East) => ahead.turned(2),
-                    Some(Side::West) | None => ahead.turned(-2),
-                    Some(side) => *side,
-                };
-                let reach = (dist(from, foe.at) * 0.6).clamp(5.0, 12.0);
-                let beside = self.field.walk_from(foe.at).toward(around, reach);
-                let at = walk.nearest_to(beside);
-                self.order(&ids, go(at));
-                let strike = Clause {
-                    who: None,
-                    act: Act::Attack(Target { prey: Prey::Any, quals: vec![], side: None, all: false }),
-                    when: None,
-                    after: false,
-                    always: false,
-                };
-                let gate = Gate::Settled { who: ids.clone(), at: Some(at) };
-                self.out.duties.push(Duty { who: ids, job: Job::Then { gate, clause: strike } });
-                let place = Where { at, name: around.word().into(), wet: false };
-                Ok(Did { place: Some(place), blind: !foe.seen, ..done(Deed::Flank) })
+            Act::Sneak(to) => {
+                // To the arrow, and where there is none only among the trees.
+                let (goal, woods) = (Spot::at(PlaceWord::Goal), Spot::at(PlaceWord::Woods));
+                let to = to.as_ref().unwrap_or(if self.field.goal.is_some() { &goal } else { &woods });
+                let place = self.spot(to, from, &walk, false)?;
+                let way = quiet_way(self.field, from, place.at);
+                self.order(&ids, go(way[0]));
+                for leg in way.windows(2) {
+                    let gate = Gate::Settled { who: ids.clone(), at: Some(leg[0]) };
+                    let act = Act::Go(Some(Spot::Tile(leg[1])));
+                    let clause = Clause { who: None, act, when: None, after: false, always: false };
+                    self.out.duties.push(Duty { who: ids.clone(), job: Job::Then { gate, clause } });
+                }
+                Ok(Did { place: Some(place), ..done(Deed::Sneak) })
             }
+            Act::Rest => {
+                self.order(&ids, GameCommand::Stop { unit_ids: ids.clone() });
+                self.out.rings.push(from);
+                Ok(done(Deed::Rest))
+            }
+            Act::Lead => self.lead(&crowd, from, &walk),
+            Act::Tell => {
+                let seen: Vec<UnitKind> = self.field.seen_foes().map(|u| u.kind).collect();
+                let whom = super::answer::join(&duties::count_kinds(&seen, 4));
+                let whom = if seen.is_empty() { None } else { Some(whom) };
+                Ok(Did { whom, foes: seen.len(), ..done(Deed::Tell) })
+            }
+            Act::Strike { at, from: ways } => self.strike(vec![(crowd, ways.clone())], at.as_ref()),
             Act::Patrol(spot) => {
                 let place = match spot {
                     Some(spot) => self.spot(spot, from, &walk, false)?,
@@ -1398,7 +1746,10 @@ impl<'a> Hand<'a, '_> {
                 self.order(&ids, go(place.at));
                 Ok(Did { place: Some(place), ..done(Deed::Hide) })
             }
-            Act::Ability { id, at } => self.ability(*id, at.as_ref(), &crowd, from, clause.who.is_some()),
+            Act::Ability { id, at, spot } if aim_of(*id) != Aim::Here => {
+                self.trick(*id, at.as_ref(), spot.as_ref(), &crowd, from, clause.who.as_ref())
+            }
+            Act::Ability { id, at, .. } => self.ability(*id, at.as_ref(), &crowd, from, clause.who.is_some()),
             Act::Select => {
                 self.out.commands.push(GameCommand::Deselect);
                 self.out.commands.push(GameCommand::Select { unit_ids: ids });
@@ -1420,12 +1771,199 @@ impl<'a> Hand<'a, '_> {
                     return Err(Cannot::NoDoctor);
                 }
                 let named = self.name(&hurt);
+                // Who is left alone gets well where he stands.
+                let bitten = |u: &&Unit| self.field.seen_foes().any(|foe| dist(foe.at, u.at) < 10.0);
+                if !hurt.iter().any(bitten) {
+                    self.order(&named.ids, GameCommand::Stop { unit_ids: named.ids.clone() });
+                    self.out.rings.push(middle_unit(&hurt));
+                    return Ok(Did::new(Deed::Rest, named));
+                }
                 let place = self.home(middle_unit(&hurt), &walk)?;
                 self.order(&named.ids, GameCommand::Move { unit_ids: named.ids.clone(), target: place.at });
                 Ok(Did { place: Some(place), ..Did::new(Deed::Heal, named) })
             }
             _ => Err(Cannot::NobodyThere),
         }
+    }
+
+    /// "Chonks in front": a few steps ahead of the others, and ahead of them on
+    /// the way they are on, and on every way after that.
+    fn lead(&mut self, front: &[&'a Unit], from: GridPos, walk: &Walk) -> Result<Did, Cannot> {
+        /// The front walks this many tiles ahead.
+        const AHEAD: f32 = 3.0;
+        let who = self.name(front);
+        let others: Vec<&Unit> = self.field.mine.iter().filter(|u| !u.is_worker() && !who.ids.contains(&u.id)).collect();
+        let Some(middle) = center(others.iter().map(|u| u.at)) else {
+            return Err(Cannot::NobodyThere);
+        };
+        let marches = others.iter().filter(|u| u.busy).count() * 2 > others.len();
+        let goal = self.memory.place.as_ref().filter(|_| marches).map(|p| p.at);
+        if let Some(goal) = goal {
+            let ids = who.ids.clone();
+            self.order(&ids, GameCommand::AttackMove { unit_ids: ids.clone(), target: walk.nearest_to(goal) });
+            self.walk_behind(&others, &ids);
+        } else {
+            let to = self.nearest_foe_spot().or(self.field.goal).unwrap_or(self.field.middle());
+            let away = dist(middle, to).max(1.0);
+            let step = |a: i32, b: i32| a + ((b - a) as f32 * AHEAD / away).round() as i32;
+            let at = walk.nearest_to(GridPos::new(step(middle.x, to.x), step(middle.y, to.y)));
+            let ids = who.ids.clone();
+            self.order(&ids, GameCommand::Move { unit_ids: ids.clone(), target: at });
+        }
+        self.out.rings.push(from);
+        self.out.front = Some(who.ids.clone());
+        Ok(Did::new(Deed::Lead, who))
+    }
+
+    /// Behind those, wherever they go.
+    fn walk_behind(&mut self, others: &[&Unit], front: &[EntityId]) {
+        let ids: Vec<EntityId> = others.iter().map(|u| u.id).collect();
+        self.out.ordered.extend(&ids);
+        self.out.duties.push(Duty { who: ids, job: Job::Follow { leader: front.to_vec() } });
+    }
+
+    /// Everything in a sentence that is one attack: each clause is a group, and
+    /// who is named later is not with those who were named before.
+    fn joint_strike(&mut self, parts: &[&Clause]) -> Result<Did, Cannot> {
+        let mut groups: Vec<(Vec<&Unit>, Vec<Way>)> = Vec::new();
+        let mut at = None;
+        for clause in parts {
+            let (ways, spot) = match &clause.act {
+                Act::Strike { at, from } => (from.clone(), at.clone()),
+                Act::Take(spot) => (vec![Way::Front], Some(spot.clone())),
+                Act::Attack(target) => {
+                    let one = target.prey != Prey::Any || !target.quals.is_empty();
+                    (vec![Way::Front], one.then(|| Spot::Foes(target.clone())))
+                }
+                _ => continue,
+            };
+            let told: Vec<EntityId> = groups.iter().flat_map(|(g, _)| g.iter().map(|u| u.id)).collect();
+            let rest = clause.who.as_ref().is_some_and(|w| w.parts.iter().any(|p| p.head == Head::Rest));
+            let units: Vec<&Unit> = if rest {
+                self.field.mine.iter().filter(|u| !u.is_worker() && !told.contains(&u.id)).collect()
+            } else {
+                self.crowd(clause.who.as_ref(), None)?
+            };
+            // "Half from the front, half from behind" are two halves.
+            let half = clause.who.as_ref().is_some_and(|w| w.parts.iter().all(|p| p.count == Some(Count::Half)));
+            let others: Vec<&Unit> =
+                self.field.mine.iter().filter(|u| !u.is_worker() && !told.contains(&u.id)).collect();
+            let same = half && !others.is_empty() && units.iter().all(|u| told.contains(&u.id));
+            let units = if same { others } else { units };
+            for (group, _) in &mut groups {
+                group.retain(|u| !units.iter().any(|m| m.id == u.id));
+            }
+            at = at.or(spot);
+            groups.push((units, ways));
+        }
+        groups.retain(|(units, _)| !units.is_empty());
+        if groups.is_empty() {
+            return Err(Cannot::NobodyThere);
+        }
+        self.strike(groups, at.as_ref())
+    }
+
+    /// Each group goes round to its side, and they strike together. Who has
+    /// several sides is shared out among them.
+    fn strike(&mut self, groups: Vec<(Vec<&'a Unit>, Vec<Way>)>, at: Option<&Spot>) -> Result<Did, Cannot> {
+        let all: Vec<&Unit> = groups.iter().flat_map(|(units, _)| units.iter().copied()).collect();
+        let from = middle_unit(&all);
+        let walk = self.field.walk_from(from);
+        let any = Target { prey: Prey::Any, quals: vec![], side: None, all: false };
+        let (goal, whom, blind) = match at {
+            Some(Spot::Foes(target)) => {
+                let foe = self.foe(target, from)?;
+                (foe.at, self.foe_name(target, foe), !foe.seen)
+            }
+            Some(spot) => {
+                let place = self.spot(spot, from, &walk, false)?;
+                (place.at, place.name, false)
+            }
+            // Who is in sight, or else where they live.
+            None => match (self.foe(&any, from), self.field.their_base()) {
+                (Ok(foe), _) if foe.seen => (foe.at, self.foe_name(&any, foe), false),
+                (_, Some(base)) => (base.at, "their base".into(), false),
+                (Ok(foe), None) => (foe.at, "them".into(), true),
+                (Err(no), None) => return Err(no),
+            },
+        };
+        let goal = walk.nearest_to(goal);
+        let ground = Ground::around(goal, self.field);
+        let mut asked: Vec<(Vec<&Unit>, Way)> = Vec::new();
+        for (units, ways) in groups {
+            let ways = if ways.contains(&Way::Round) { all_round(units.len()) } else { ways };
+            let ways = if ways.is_empty() { vec![Way::Front] } else { ways };
+            let ways: Vec<Way> = ways.into_iter().take(units.len()).collect();
+            asked.extend(share(&units, ways.len()).into_iter().zip(ways));
+        }
+        let (mut ways, mut shut) = (Vec::<Group>::new(), Vec::new());
+        let mut open: Vec<(f32, f32)> = Vec::new();
+        let front = ground.direction(Way::Front, from);
+        let dot = |a: (f32, f32), b: (f32, f32)| a.0 * b.0 + a.1 * b.1;
+        // First those who get what was asked for, and then the others take the
+        // next best side where nobody is yet.
+        let (found, lost): (Vec<_>, Vec<_>) = asked
+            .into_iter()
+            .map(|(units, way)| {
+                let side = ground.direction(way, from);
+                (ground.way_round(middle_unit(&units), side), units, side, way)
+            })
+            .partition(|(round, ..)| round.is_some());
+        for (round, units, wanted, way) in found.into_iter().chain(lost) {
+            let others = || {
+                let mut sides = Side::ALL.map(|side| ground.direction(Way::From(side), from));
+                sides.sort_by(|a, b| dot(*b, wanted).total_cmp(&dot(*a, wanted)));
+                let free = |side: &(f32, f32)| {
+                    open.iter().all(|o| dot(*o, *side) < 0.6) && (way == Way::Front || dot(front, *side) < 0.6)
+                };
+                sides.into_iter().filter(free).find_map(|side| Some((ground.way_round(middle_unit(&units), side)?, side)))
+            };
+            let instead = round.is_none();
+            let Some((round, side)) = round.map(|round| (round, wanted)).or_else(others) else {
+                // Nothing left: with the smallest group.
+                if let Some(group) = ways.iter_mut().min_by_key(|g| g.who.len()) {
+                    group.who.extend(units.iter().map(|u| u.id));
+                }
+                shut.push((ground.side_to(wanted).word(), None));
+                continue;
+            };
+            let name = ground.side_of(round[round.len() - 1]).word();
+            if instead {
+                shut.push((ground.side_to(wanted).word(), Some(name)));
+            }
+            open.push(side);
+            let ids = units.iter().map(|u| u.id);
+            match ways.iter_mut().find(|g| g.from == format!("the {name}")) {
+                Some(group) => group.who.extend(ids),
+                None => ways.push(Group { who: ids.collect(), way: round, from: format!("the {name}"), stopped: false }),
+            }
+        }
+        let who = self.name(&all);
+        let ids = who.ids.clone();
+        let but = shut.first().map(|(side, instead)| match instead {
+            Some(other) => format!("There's no way in from the {side}, I looked. So it's the {other}."),
+            None => format!("There's no way in from the {side}. I looked. Rock, water or teeth."),
+        });
+        if ways.is_empty() {
+            self.order(&ids, GameCommand::AttackMove { unit_ids: ids.clone(), target: goal });
+            self.out.fired_up.extend(&ids);
+            let side = Side::of(from, goal).unwrap_or(Side::East).word();
+            let place = Where { at: goal, name: side.into(), wet: false };
+            return Ok(Did { whom: Some(whom), place: Some(place), blind, but, ..Did::new(Deed::Attack, who) });
+        }
+        let strike = Strike::new(goal, ways);
+        for go in strike.set_out() {
+            let ids = go.unit_ids().cloned().unwrap_or_default();
+            self.order(&ids, go);
+        }
+        let names: Vec<String> = match &strike.groups[..] {
+            [one] => vec![one.from.trim_start_matches("the ").to_string()],
+            many => many.iter().map(|g| format!("{} from {}", number_word(g.who.len()), g.from)).collect(),
+        };
+        let deed = if strike.groups.len() > 1 { Deed::Strike } else { Deed::Flank };
+        let place = Where { at: goal, name: super::answer::join(&names), wet: false };
+        self.out.duties.push(Duty { who: ids, job: Job::Strike(strike) });
+        Ok(Did { whom: Some(whom), place: Some(place), blind, but, ..Did::new(deed, who) })
     }
 
     fn ability(
@@ -1444,7 +1982,7 @@ impl<'a> Hand<'a, '_> {
             .filter_map(|u| u.abilities.iter().find(|a| a.1 == id).map(|a| (*u, a.0, a.2)))
             .collect();
         if able.is_empty() {
-            return Err(Cannot::NobodyCan { what });
+            return Err(Cannot::NobodyCan { what, takes: None });
         }
         let ready: Vec<(&Unit, u8)> = able.iter().filter(|a| a.2).map(|a| (a.0, a.1)).collect();
         if ready.is_empty() {
@@ -1467,6 +2005,91 @@ impl<'a> Hand<'a, '_> {
         let who = self.name(&units);
         self.out.rings.push(middle_unit(&units));
         Ok(Did { whom: Some(what), ..Did::new(Deed::Ability, who) })
+    }
+
+    /// A trick that wants a place or an enemy. One does it, the nearest who is
+    /// ready; all of them where many melons or screams help, or when more were
+    /// named: "both nuisances, hairball the bridge".
+    fn trick(
+        &mut self,
+        id: AbilityId,
+        at: Option<&Target>,
+        spot: Option<&Spot>,
+        crowd: &[&Unit],
+        from: GridPos,
+        who: Option<&Who>,
+    ) -> Result<Did, Cannot> {
+        let what = words_of_name(&format!("{id:?}"));
+        let able = |units: &[&'a Unit]| -> Vec<(&'a Unit, u8, bool)> {
+            units.iter().filter_map(|u| u.abilities.iter().find(|a| a.1 == id).map(|a| (*u, a.0, a.2))).collect()
+        };
+        let everyone: Vec<&'a Unit> = self.field.mine.iter().collect();
+        let told: Vec<&'a Unit> = everyone.iter().copied().filter(|u| crowd.iter().any(|c| c.id == u.id)).collect();
+        // Who listens comes first, and then whoever can: "everybody" is no list of names.
+        let mut can = able(&told);
+        let named = who.is_some_and(|w| w.parts.iter().all(|p| matches!(p.head, Head::Kind(_) | Head::Hero(_))));
+        if !named && !can.iter().any(|c| c.2) {
+            can = able(&everyone);
+        }
+        if can.is_empty() {
+            let whose = TRICKSTERS.iter().find(|kind| unit_abilities(**kind).contains(&id)).map(|kind| unit_word(*kind));
+            return Err(match whose {
+                Some(whose) if !able(&everyone).is_empty() => Cannot::NotTheirTrick { what, whose },
+                takes => Cannot::NobodyCan { what, takes },
+            });
+        }
+        let mut ready: Vec<(&Unit, u8)> = can.iter().filter(|a| a.2).map(|a| (a.0, a.1)).collect();
+        if ready.is_empty() {
+            return Err(Cannot::NotReady { what });
+        }
+        let gpu = self.purse().gpu;
+        let price = ability_def(id).gpu_cost;
+        let paid = if price == 0 { usize::MAX } else { (gpu / price) as usize };
+        if paid == 0 {
+            return Err(Cannot::Lacks { what: article(&what), lack: Lack::Gpu { needs: price, have: gpu } });
+        }
+        let any = Target { prey: Prey::Any, quals: vec![], side: None, all: false };
+        let foe_there = spot.is_none() || matches!(spot, Some(Spot::Foes(_)));
+        let (target, goal, whom, place) = if aim_of(id) == Aim::Foe {
+            // "Hack one of them": the one it is worth it for.
+            let big = Target { quals: vec![Quality::Big], ..any };
+            let target = at.unwrap_or(&big);
+            let foe = self.foe(target, from)?;
+            (AbilityTarget::Entity(foe.id), foe.at, Some(self.foe_name(target, foe)), None)
+        } else {
+            let walk = self.field.walk_from(from);
+            let place = match (spot, at) {
+                (Some(spot), _) => self.spot(spot, from, &walk, false)?,
+                (None, Some(target)) => self.spot(&Spot::Foes(target.clone()), from, &walk, false)?,
+                // One buries it where one stands.
+                (None, None) if id == AbilityId::BoobyTrap => {
+                    Where { at: ready[0].0.at, name: "here".into(), wet: false }
+                }
+                (None, None) => {
+                    let foe = self.foe(&any, from)?;
+                    // Fur belongs between us and them.
+                    let halfway = GridPos::new((from.x + foe.at.x) / 2, (from.y + foe.at.y) / 2);
+                    let (at, name) = match id {
+                        AbilityId::Hairball => (halfway, format!("between us and the {}", foe.word())),
+                        _ => (foe.at, self.foe_name(&any, foe)),
+                    };
+                    Where { at, name, wet: false }
+                }
+            };
+            let on_foe = foe_there && place.name != "here" && !place.name.starts_with("between");
+            (AbilityTarget::Position(place.at), place.at, on_foe.then(|| place.name.clone()), Some(place))
+        };
+        ready.sort_by_key(|(u, _)| (dist2(u.at, goal), u.id.0));
+        let many = named && told.len() > 1 && aim_of(id) == Aim::Spot;
+        let together = many || matches!(id, AbilityId::FruitDrop | AbilityId::SonicBarrage);
+        ready.truncate(if together { paid } else { 1 });
+        for (unit, slot) in &ready {
+            self.out.commands.push(GameCommand::ActivateAbility { unit_id: unit.id, slot: *slot, target });
+        }
+        self.spend(0, price * ready.len() as u32, 0);
+        let units: Vec<&Unit> = ready.iter().map(|r| r.0).collect();
+        self.out.rings.push(goal);
+        Ok(Did { whom, place, ..Did::new(Deed::Trick(id), self.name(&units)) })
     }
 
     fn gather(&mut self, who: Option<&Who>, goods: Goods, near: Option<&Spot>) -> Result<Did, Cannot> {
@@ -1508,7 +2131,12 @@ impl<'a> Hand<'a, '_> {
             let walk = self.field.walk_from(from);
             from = self.spot(spot, from, &walk, false)?.at;
         }
-        let deposit = self.deposit(goods, from)?;
+        // "Gather at the second pond" is what lies there, and not what we need most.
+        let there = |d: &&super::field::Deposit| goods == Goods::Any && near.is_some() && dist2(d.at, from) <= 49;
+        let deposit = match self.field.deposits.iter().filter(there).min_by_key(|d| dist2(d.at, from)) {
+            Some(deposit) => deposit,
+            None => self.deposit(goods, from)?,
+        };
         let who = self.name(&workers);
         let ids = who.ids.clone();
         self.order(&ids, GameCommand::GatherResource { unit_ids: ids.clone(), deposit: deposit.id });
@@ -1518,6 +2146,17 @@ impl<'a> Hand<'a, '_> {
             _ => goods_word(deposit.what),
         };
         Ok(Did { whom: Some(what.into()), ..Did::new(Deed::Gather, who) })
+    }
+
+    /// Is it a place with food, and do only workers go there?
+    fn feeds(&self, who: Option<&Who>, spot: &Spot) -> bool {
+        let Ok(crowd) = self.crowd(who, None) else { return false };
+        if crowd.iter().any(|u| !u.is_worker()) || crowd.iter().all(|u| u.busy && u.fights) {
+            return false;
+        }
+        let from = middle_unit(&crowd);
+        let food = || self.field.deposits.iter().filter(|d| d.what == ResourceType::Food);
+        self.spot(spot, from, &self.field.walk_from(from), false).is_ok_and(|at| food().any(|d| dist2(d.at, at.at) <= 9))
     }
 
     /// The bags that lie together, one after the other: magpies only, the
@@ -1586,8 +2225,26 @@ impl<'a> Hand<'a, '_> {
         let (mut food, mut gpu) = (purse.food, purse.gpu);
         let base = self.field.my_base().map(|b| b.at).unwrap_or(workers[0].at);
         let walk = self.field.walk_from(middle_unit(&workers));
+        self.builds = true;
+        let crossing = |w: &Where| {
+            let way = |p: &&Place| matches!(p.kind, PlaceKind::Bridge | PlaceKind::Ford | PlaceKind::Ramp);
+            self.field.places.iter().filter(way).any(|p| p.tiles.iter().any(|t| dist2(*t, w.at) <= 2))
+        };
+        let mut but = None;
         let wish = match near {
-            Some(spot) => self.spot(spot, base, &walk, false)?,
+            // A tower in the middle of the ford is in our own way.
+            Some(spot) => match self.spot(spot, base, &walk, false) {
+                Ok(there) if crossing(&there) && matches!(spot, Spot::Place { .. } | Spot::Named(_)) => {
+                    self.beside(Beside::Near, spot, base, &walk)?
+                }
+                Ok(there) => there,
+                // "Next to the nest", where there is no nest yet.
+                Err(Cannot::NoSuchPlace { asked }) if matches!(spot, Spot::House { .. }) => {
+                    but = Some(format!("There's no {asked} yet, so it goes next to the house."));
+                    Where { at: walk.nearest_to(base), name: "home".into(), wet: false }
+                }
+                Err(no) => return Err(no),
+            },
             // Who talks points with the mouse; who types has it on the line. And what had to wait
             // is built at home, wherever the player looks by then.
             None => {
@@ -1643,8 +2300,49 @@ impl<'a> Hand<'a, '_> {
             whom: Some(name),
             place: Some(wish),
             short: lack.map(|l| (count, made, l)),
+            but,
             ..Did::new(Deed::Build, self.name(&builders))
         })
+    }
+
+    /// Whoever trains in a house that does not stand yet is trained as soon as
+    /// it does: nobody wants to say it again then.
+    fn when_it_stands(&mut self, clause: &Clause, kind: Option<UnitKind>, count: usize, scout: bool) -> Option<Did> {
+        let map = faction_map(self.field.faction);
+        let any = count == 0 || scout;
+        let trains = |house: BuildingKind| {
+            let can = building_stats(house).can_produce;
+            kind.map_or(any && house == map.barracks, |k| can.iter().any(|c| unit_name_matches(k, *c)))
+        };
+        let house = buildings_of(&map).into_iter().map(|(_, house)| house).find(|house| trains(*house))?;
+        let mine = || self.field.houses.iter().filter(|h| h.mine && trains(h.kind));
+        let works = self.field.can_build && self.field.mine.iter().any(Unit::is_worker);
+        if mine().any(|h| h.ready) || !works || self.fixed.is_some() {
+            return None;
+        }
+        if let Some(allowed) = &self.field.trainable
+            && !kind.is_none_or(|k| allowed.contains(&k))
+        {
+            return None;
+        }
+        let ordered = self.out.commands.iter().any(|c| matches!(c, GameCommand::Build { building_kind, .. } if *building_kind == house));
+        let comes = ordered || mine().next().is_some() || self.field.plans.contains(&house);
+        let name = building_name(house);
+        let but = (!comes).then(|| format!("We need {} for that. Try \"build a {name}\".", article(&name)));
+        let whom = match (kind, count) {
+            (None, _) => "an army".into(),
+            (Some(k), n) if clause.always || n != 1 => {
+                let many = plural(unit_word(k));
+                if clause.always { many } else { format!("{} {many}", number_word(n)) }
+            }
+            (Some(k), _) => article(unit_word(k)),
+        };
+        let deed = if clause.always || count == 0 { Deed::KeepTraining } else { Deed::Train };
+        let gate = Gate::Stands(house);
+        let until = Some(gate.words(self.field));
+        let rest = Clause { who: None, when: None, after: false, ..clause.clone() };
+        self.out.duties.push(Duty { who: Vec::new(), job: Job::Then { gate, clause: rest } });
+        Some(Did { whom: Some(whom), until, but, ..Did::new(deed, Named::default()) })
     }
 
     fn train(
@@ -1667,12 +2365,19 @@ impl<'a> Hand<'a, '_> {
             let what = kind.map_or("anyone".into(), |k| article(unit_word(k)));
             return Err(Cannot::NobodyTrains { what, can: Vec::new() });
         }
+        let quickest = || {
+            let fighters = can.iter().copied().filter(|k| !k.is_worker());
+            fighters.max_by(|a, b| base_stats(*a).speed.cmp(&base_stats(*b).speed))
+        };
+        if kind.is_none() && count == 0 {
+            return self.train_an_army(&can, up_to);
+        }
         let kind = match kind {
             Some(kind) => {
                 // "scrounger" names a unit in two armies.
                 can.iter().copied().find(|k| unit_name_matches(kind, *k)).unwrap_or(kind)
             }
-            None if scout => can.iter().copied().find(|k| is_scout(*k)).ok_or(Cannot::NobodyTrains {
+            None if scout => can.iter().copied().find(|k| is_scout(*k)).or_else(quickest).ok_or(Cannot::NobodyTrains {
                 what: "a scout".into(),
                 can: can.iter().map(|k| plural(unit_word(*k))).collect(),
             })?,
@@ -1751,13 +2456,34 @@ impl<'a> Hand<'a, '_> {
         })
     }
 
-    fn research(&mut self, category: Option<UpgradeCategory>) -> Result<Did, Cannot> {
+    /// One kind that bites and one that spits, in turns, as long as there is
+    /// food: those we can pay with the chips we have.
+    fn train_an_army(&mut self, can: &[UnitKind], up_to: Option<UpTo>) -> Result<Did, Cannot> {
+        let none = || Cannot::NoBuilding { what: article(&building_name(faction_map(self.field.faction).barracks)) };
+        let fighters: Vec<UnitKind> = can.iter().copied().filter(|k| !k.is_worker()).collect();
+        let cheap = |k: &&UnitKind| base_stats(**k).gpu_cost <= self.field.purse.gpu;
+        let of = |kind: AttackType| {
+            let all = || fighters.iter().filter(move |k| base_stats(**k).attack_type == kind);
+            all().filter(cheap).min_by_key(|k| base_stats(**k).gpu_cost).copied()
+        };
+        let kinds: Vec<UnitKind> = [of(AttackType::Melee), of(AttackType::Ranged)].into_iter().flatten().collect();
+        let first = *kinds.first().ok_or_else(none)?;
+        let mut did = self.train(Some(first), false, 1, true, up_to)?;
+        for kind in &kinds[1..] {
+            self.train(Some(*kind), false, 1, true, up_to)?;
+        }
+        did.whom = Some(kinds.iter().map(|k| plural(unit_word(*k))).collect::<Vec<_>>().join(" and "));
+        Ok(did)
+    }
+
+    fn research(&mut self, idea: Option<Idea>) -> Result<Did, Cannot> {
         let field = self.field;
         let map = faction_map(field.faction);
         let lab = field.houses.iter().find(|h| h.mine && h.ready && h.kind == map.research);
         let lab = lab.ok_or_else(|| Cannot::NoBuilding { what: article(&building_name(map.research)) })?;
-        let upgrade = match category {
-            Some(category) => resolve_upgrade(field.faction, category).ok_or(Cannot::NoUpgrade)?,
+        let upgrade = match idea {
+            Some(Idea::Named(upgrade)) => upgrade,
+            Some(Idea::Of(category)) => resolve_upgrade(field.faction, category).ok_or(Cannot::NoUpgrade)?,
             None => map
                 .research_upgrades
                 .iter()
@@ -1816,14 +2542,14 @@ impl<'a> Hand<'a, '_> {
 /// Everyone of mine a phrase names, for questions.
 pub fn members<'a>(who: &Who, field: &'a Field) -> Vec<&'a Unit> {
     let (memory, mut out) = (Memory::default(), Outcome::default());
-    let hand = Hand { field, memory: &memory, listening: Listening::All, named: &[], out: &mut out, fixed: None, later: false };
+    let hand = Hand { field, memory: &memory, listening: Listening::All, named: &[], out: &mut out, fixed: None, later: false, act: None, builds: false };
     hand.crowd(Some(who), None).unwrap_or_default()
 }
 
 /// Where a place is, for questions.
 pub fn find_spot(spot: &Spot, field: &Field) -> Option<Where> {
     let (memory, mut out) = (Memory::default(), Outcome::default());
-    let hand = Hand { field, memory: &memory, listening: Listening::All, named: &[], out: &mut out, fixed: None, later: false };
+    let hand = Hand { field, memory: &memory, listening: Listening::All, named: &[], out: &mut out, fixed: None, later: false, act: None, builds: false };
     let from = middle_unit(&hand.listeners());
     hand.spot(spot, from, &field.walk_from(from), false).ok()
 }
@@ -1834,14 +2560,31 @@ impl Did {
         Self::new(Deed::Hold, who)
     }
 
-    fn new(deed: Deed, who: Named) -> Self {
-        Self { deed, who, whom: None, place: None, blind: false, foes: 0, short: None, rest_later: false, until: None }
+    pub(super) fn new(deed: Deed, who: Named) -> Self {
+        Self {
+            deed,
+            who,
+            whom: None,
+            place: None,
+            blind: false,
+            foes: 0,
+            short: None,
+            rest_later: false,
+            until: None,
+            but: None,
+        }
     }
 }
 
 // ---------------------------------------------------------------------------
 // Small questions about units and words
 // ---------------------------------------------------------------------------
+
+/// Not just everybody: "the hissers", "two of you".
+fn names_some(who: &Who) -> bool {
+    let all = |p: &Part| matches!(p.head, Head::Everyone | Head::Fighters | Head::Listeners) && p.count.is_none() && p.quals.is_empty();
+    !who.except.is_empty() || !who.parts.iter().all(all)
+}
 
 fn is_them(who: Option<&Who>) -> bool {
     who.is_some_and(|w| matches!(w.parts[..], [Part { head: Head::Them, count: None, .. }]))
@@ -1855,7 +2598,7 @@ pub fn is_scout(kind: UnitKind) -> bool {
     matches!(kind, UnitKind::Mouser | UnitKind::Sentinel | UnitKind::Dustclaw | UnitKind::DeadDropUnit)
 }
 
-const FLYERS: &[UnitKind] = &[
+pub const FLYERS: &[UnitKind] = &[
     UnitKind::FlyingFox,
     UnitKind::Sentinel,
     UnitKind::Rookclaw,
@@ -1907,7 +2650,7 @@ fn pick<'a>(units: Vec<&'a Unit>, quality: Quality, one: bool, field: &Field) ->
                 .collect(),
             None => units,
         },
-        Quality::Far => units,
+        Quality::Far | Quality::Second => units,
     }
 }
 
@@ -2024,7 +2767,7 @@ fn role_of(role: crate::intent::BuildingKind) -> crate::intent::BuildingKind {
 }
 
 /// The building of my own army that does the job of `house`.
-fn my_building(house: House, faction: Faction) -> BuildingKind {
+pub fn my_building(house: House, faction: Faction) -> BuildingKind {
     let mine = buildings_of(&faction_map(faction));
     let role = match house {
         House::Role(role) => Some(role_of(role)),
@@ -2103,6 +2846,7 @@ fn quality_word(q: Quality) -> &'static str {
         Quality::Flying => "flying",
         Quality::Near => "nearest",
         Quality::Far => "farthest",
+        Quality::Second => "second",
     }
 }
 
@@ -2131,8 +2875,14 @@ pub fn number_word(n: usize) -> String {
     WORDS.get(n).map_or_else(|| n.to_string(), |w| (*w).to_string())
 }
 
+/// Houses whose name is many already: "the claw marks".
+fn many_by_name(word: &str) -> bool {
+    ["pools", "stones", "marks"].iter().any(|many| word.ends_with(many))
+}
+
 pub fn plural(word: &str) -> String {
     match word {
+        w if many_by_name(w) => w.into(),
         "mech" => "mechs".into(),
         "junkyard" => "junkyard kings".into(),
         "sparks" => "sparks".into(),
@@ -2144,6 +2894,9 @@ pub fn plural(word: &str) -> String {
 }
 
 pub fn article(word: &str) -> String {
+    if many_by_name(word) {
+        return format!("the {word}");
+    }
     let vowel = word.starts_with(['a', 'e', 'i', 'o', 'u']);
     format!("{} {word}", if vowel { "an" } else { "a" })
 }

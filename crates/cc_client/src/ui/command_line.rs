@@ -24,7 +24,7 @@ use cc_voice::pipeline::TalkButton;
 use cc_voice::scene::VoiceOnlyMission;
 use cc_voice::status::{Activity, Availability, MicMode};
 use cc_voice::words::suggest::suggest;
-use cc_voice::words::world::{Eyes, LeChat, Sight};
+use cc_voice::words::world::{Eyes, LeChat, Sight, TrickLines};
 use cc_voice::{VoiceConfig, VoiceScene, VoiceSet, VoiceStatus};
 
 use crate::audio::{PlaySound, Sound};
@@ -77,6 +77,26 @@ fn field_news() -> Vec<Field> {
 
 /// Letters that fit an order. Nobody has said a longer one yet.
 const LONGEST: usize = 120;
+/// So long after the last letter somebody is no longer typing, in seconds.
+const STILL_TYPES: f32 = 1.2;
+/// The keys a question takes. All others do nothing while it is open.
+const ANSWERS: [KeyCode; 15] = [
+    KeyCode::Digit1,
+    KeyCode::Digit2,
+    KeyCode::Digit3,
+    KeyCode::Digit4,
+    KeyCode::Digit5,
+    KeyCode::Digit6,
+    KeyCode::Digit7,
+    KeyCode::Digit8,
+    KeyCode::Digit9,
+    KeyCode::ArrowUp,
+    KeyCode::ArrowDown,
+    KeyCode::Enter,
+    KeyCode::NumpadEnter,
+    KeyCode::Escape,
+    KeyCode::Space,
+];
 /// How fast the world runs while somebody is typing.
 const HUSH: f32 = 0.3;
 /// How long an answer stays, and how much longer for each letter.
@@ -97,6 +117,7 @@ pub struct CommandLinePlugin;
 impl Plugin for CommandLinePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<CommandLine>()
+            .insert_resource(TrickLines(crate::tricks::what_it_does))
             .add_systems(Startup, spawn)
             // Before every reader of keys, so that a typed W moves no camera.
             .add_systems(
@@ -274,7 +295,8 @@ fn take_keys(
     (mut pause, mut game): (Option<ResMut<PauseMenuOpen>>, Option<ResMut<GameState>>),
     explore: Option<Res<ExploreState>>,
     curtain: Option<Res<super::letterbox::InScene>>,
-    mut after_scene: Local<Vec<String>>,
+    (mut after_scene, mut still_types): (Local<Vec<String>>, Local<f32>),
+    time: Res<Time<Real>>,
     #[cfg(any(feature = "native", feature = "wasm-agent"))] scripts: Option<
         Res<cc_agent::construct_mode::ConstructModeState>,
     >,
@@ -294,7 +316,23 @@ fn take_keys(
     let scene_runs = curtain.is_some_and(|c| c.0);
     if line.open && !may {
         line.close();
+        *still_types = STILL_TYPES;
     }
+    // The battle ended in the middle of a sentence: the rest of it is no row
+    // of shortcuts, and its Enter does not begin the mission anew.
+    if *still_types > 0.0 {
+        *still_types -= time.delta_secs();
+        for event in events.read().filter(|e| e.state == ButtonState::Pressed) {
+            *still_types = if event.logical_key == Key::Enter { 0.0 } else { STILL_TYPES };
+        }
+        keys.reset_all();
+        return;
+    }
+    // An open question is no end of it: the card waits for the sentence, and
+    // the sentence for the answer.
+    let question = asked.filter(|e| !e.is_scene).and_then(|e| e.choice.as_ref());
+    let over_card =
+        question.is_some_and(|c| c.selected.is_none()) && may_open(&scene, &mode, pause.as_deref(), None, scripting);
     if !scene_runs {
         for text in after_scene.drain(..) {
             typed.write(VoiceCommandEvent::typed(text));
@@ -349,7 +387,7 @@ fn take_keys(
                 mine = true;
                 continue;
             }
-            if may && !event.repeat && (event.logical_key == Key::Enter || slash) {
+            if (may || over_card) && !event.repeat && (event.logical_key == Key::Enter || slash) {
                 line.open_up();
                 mine = true;
             }
@@ -363,6 +401,11 @@ fn take_keys(
     }
     if mine {
         keys.reset_all();
+    } else if question.is_some() {
+        let others: Vec<KeyCode> = keys.get_pressed().filter(|k| !ANSWERS.contains(k)).copied().collect();
+        for key in others {
+            keys.reset(key);
+        }
     }
 }
 
@@ -453,8 +496,15 @@ fn tell_the_page(
     fit: Res<Fit>,
     window: Single<&Window>,
     buttons: Query<
-        (&ComputedNode, &bevy::ui::UiGlobalTransform, &InheritedVisibility, Option<&BarButton>, Has<Scrolls>),
-        Or<(With<Interaction>, With<Scrolls>)>,
+        (
+            &ComputedNode,
+            &bevy::ui::UiGlobalTransform,
+            &InheritedVisibility,
+            Option<&BarButton>,
+            Has<Scrolls>,
+            Has<crate::ui::kit::Row>,
+        ),
+        Or<(With<Interaction>, With<Scrolls>, With<crate::ui::kit::Row>)>,
     >,
 ) {
     use crate::web::{Place, show_line, show_places};
@@ -464,9 +514,10 @@ fn tell_the_page(
     }
     let per_pixel = 1.0 / window.scale_factor();
     show_places(buttons.iter().filter(|(node, _, seen, ..)| seen.get() && node.size().x > 0.0).map(
-        |(node, at, _, button, scrolls)| {
+        |(node, at, _, button, scrolls, row)| {
             let place = match button {
                 _ if scrolls => Place::Scroll,
+                _ if row && crate::ui::kit::wider(node) > 0.5 => Place::Row,
                 Some(BarButton::Tell | BarButton::Words) if line.may => Place::Field,
                 Some(BarButton::Talk) => Place::Held,
                 _ => Place::Button,
@@ -893,15 +944,15 @@ fn draw_bar(
     } else if le_chat.waiting.is_empty() {
         String::new()
     } else {
-        format!("Waiting: {}", le_chat.waiting)
+        le_chat.waiting.clone()
     };
     let mut shown = pieces(&line, &status, fresh.then_some(&*le_chat), &first);
     if notice.as_ref().is_some_and(|n| n.is_changed()) {
         *noticed = time.elapsed();
     }
-    let current = |n: &Res<TalkNotice>| !n.0.is_empty() && time.elapsed() < *noticed + 2 * reading_time(&n.0);
-    if let Some(notice) = notice.filter(|n| current(n) && !line.open) {
-        shown = [(notice.0.clone(), PUZZLED), (String::new(), PALE), (String::new(), PALE)];
+    let answered = number > 0 && since.1 > *noticed;
+    if let Some(notice) = notice.filter(|n| time.elapsed() < *noticed + n.stays() && !answered && !line.open) {
+        shown = [(notice.text().into(), PUZZLED), (String::new(), PALE), (String::new(), PALE)];
     }
     let [a, b, c] = shown;
     let ideas = if line.open || fresh { shown_ideas(&line, &le_chat) } else { Vec::new() };
@@ -954,10 +1005,34 @@ fn draw_ideas(
     }
 }
 
-/// One line the talk button needs to say before it listens (who the browser
-/// sends the sound to). Empty: nothing.
-#[derive(Resource, Default)]
-pub struct TalkNotice(pub String);
+/// One line of the talk button. It goes by itself, and an answer takes its place.
+#[derive(Resource, Default, PartialEq, Debug)]
+pub enum TalkNotice {
+    #[default]
+    None,
+    /// Before it listens: who the browser sends the sound to.
+    Asks(String),
+    /// Why nothing was heard.
+    Failed(&'static str),
+}
+
+impl TalkNotice {
+    fn text(&self) -> &str {
+        match self {
+            TalkNotice::None => "",
+            TalkNotice::Asks(text) => text,
+            TalkNotice::Failed(why) => why,
+        }
+    }
+
+    fn stays(&self) -> Duration {
+        match self {
+            TalkNotice::None => Duration::ZERO,
+            TalkNotice::Asks(text) => 2 * reading_time(text),
+            TalkNotice::Failed(_) => Duration::from_secs(4),
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -1037,6 +1112,7 @@ mod tests {
         app.init_resource::<CommandLine>()
             .init_resource::<ButtonInput<KeyCode>>()
             .init_resource::<InputMode>()
+            .init_resource::<Time<Real>>()
             .insert_resource(VoiceScene::Off)
             .insert_resource(PauseMenuOpen(true))
             .insert_resource(GameState::Paused)

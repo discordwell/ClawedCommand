@@ -1,7 +1,8 @@
 //! The web build has no disk. So it carries the missions and maps (every `.ron`
 //! under `assets/campaign`, `assets/data` and `assets/skirmish`, as a table of
 //! path and text) and the
-//! list of pictures that exist, both for `src/content.rs`.
+//! list of pictures that exist, with a number made from what each holds, both
+//! for `src/content.rs`.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -43,14 +44,17 @@ fn main() {
     std::fs::write(out, format!("&{art:?}")).expect("write asset list");
 }
 
-fn list_files(assets: &Path, dir: &str, found: &mut Vec<String>) {
+fn list_files(assets: &Path, dir: &str, found: &mut Vec<(String, u32)>) {
     for entry in std::fs::read_dir(assets.join(dir)).into_iter().flatten().flatten() {
         let Ok(name) = entry.file_name().into_string() else { continue };
         let rel = format!("{dir}/{name}");
         if entry.path().is_dir() {
             list_files(assets, &rel, found);
         } else {
-            found.push(rel);
+            let held = std::fs::read(entry.path()).expect("read asset");
+            // FNV-1a, which needs no crate and is the same for ever.
+            let version = held.iter().fold(0x811c_9dc5_u32, |h, b| (h ^ u32::from(*b)).wrapping_mul(0x0100_0193));
+            found.push((rel, version));
         }
     }
 }

@@ -278,6 +278,13 @@
         (id: "few_traps", description: "Step into glitter three times at most", primary: false, condition: Manual),
     ],
     triggers: [
+        // The bonus allows three.
+        (
+            id: "third_glitter",
+            condition: Counter(name: "glitter.sprung", op: Ge, value: 3),
+            actions: [ShowDialogue([40])],
+            once: true,
+        ),
         (
             id: "opening",
             condition: AtTick(5),
@@ -420,6 +427,8 @@
         (speaker: "Kelpie", text: "The rocks in the river. I can't get out there. My birds can.", voice_style: Normal),
         // 39: out of breath
         (speaker: "Jinx", text: "Wait. Wait. My wings. How are you not TIRED?", voice_style: Normal),
+        // 40: the bonus hangs by a thread
+        (speaker: "Jinx", text: "Three times in my glitter! Once more and I'm telling EVERYBODY!", voice_style: Normal),
     ],
     briefing_text: "The Rex promised answers and gave you a star reading. Twelve percent of it was true. Now a magpie called Jinx has stolen the chip from the Rex's own courier, because it was shiny. Jinx does not fight. Jinx runs, hides and leaves surprises. The Rex lends you birds for the chase.",
     debrief_text: "The chip is warm, and it has a beak mark on it. \"I can manage an AI that lies twenty percent of the time,\" says the Rex. \"I cannot manage Jinx. You take them.\"",

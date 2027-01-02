@@ -50,8 +50,15 @@ pub fn asset_exists(path: &str) -> bool {
     }
     #[cfg(target_arch = "wasm32")]
     {
-        ASSETS.binary_search(&path).is_ok()
+        ASSETS.binary_search_by_key(&path, |(p, _)| p).is_ok()
     }
+}
+
+/// A number made from what `assets/<path>` holds, for its address on the web.
+#[cfg(target_arch = "wasm32")]
+pub fn version(path: &std::path::Path) -> Option<u32> {
+    let at = ASSETS.binary_search_by_key(&path.to_str()?, |(p, _)| p).ok()?;
+    Some(ASSETS[at].1)
 }
 
 /// The names of the sound effects, without `.mp3`; the music is fetched when it
@@ -60,13 +67,13 @@ pub fn asset_exists(path: &str) -> bool {
 pub fn sound_effects() -> impl Iterator<Item = &'static str> {
     ASSETS
         .iter()
-        .filter_map(|p| p.strip_prefix("audio/")?.strip_suffix(".mp3"))
+        .filter_map(|(p, _)| p.strip_prefix("audio/")?.strip_suffix(".mp3"))
         .filter(|name| !name.starts_with("music_"))
 }
 
-/// Every picture and sound the build knows of, sorted.
+/// Every picture and sound the build knows of, sorted, and its version.
 #[cfg(target_arch = "wasm32")]
-static ASSETS: &[&str] = include!(concat!(env!("OUT_DIR"), "/asset_list.rs"));
+static ASSETS: &[(&str, u32)] = include!(concat!(env!("OUT_DIR"), "/asset_list.rs"));
 
 #[cfg(target_arch = "wasm32")]
 static TABLE: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/content_table.rs"));

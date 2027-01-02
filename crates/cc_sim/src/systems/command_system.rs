@@ -3,36 +3,23 @@ use std::collections::VecDeque;
 
 use crate::pathfinding;
 use crate::resources::{CommandQueue, ControlGroups, MapResource, PlayerResources, VoiceOverride};
-use cc_core::abilities::{AbilityActivation, AbilityId, ability_def, sits_down};
+use cc_core::abilities::{AbilityActivation, AbilityId, Aim, ability_def, aim_of, sits_down};
 use cc_core::building_stats::building_stats;
-use cc_core::commands::{CommandSource, EntityId, GameCommand};
+use cc_core::commands::{AbilityTarget, CommandSource, EntityId, GameCommand};
 use cc_core::components::{
-    AbilitySlots, AttackMoveTarget, AttackTarget, Aura, AuraType, BuildOrder, Building,
-    ChasingTarget, GatherState, Gathering, HoldPosition, MoveTarget, Owner, Path, Position,
-    Producer, ProductionQueue, RallyPoint, ResearchQueue, Researcher, ResourceDeposit, Selected,
-    StatModifiers, UnderConstruction, UnitKind, UpgradeType, UnitType,
+    AbilityErrand, AbilitySlots, AttackMoveTarget, AttackTarget, Aura, AuraType, Backdrop,
+    BuildOrder, Building, ChasingTarget, Dead, GatherState, Gathering, HeroIdentity, HoldPosition,
+    MoveTarget, Owner, Path, Position, Producer, ProductionQueue, RallyPoint, ResearchQueue,
+    Researcher, ResourceDeposit, Selected, StatModifiers, UnderConstruction, UnderWater, UnitKind,
+    UnitType, UpgradeType,
 };
 use cc_core::coords::WorldPos;
-use cc_core::math::{FIXED_ONE, Fixed, fixed_from_i32};
-use cc_core::status_effects::StatusEffectId;
+use cc_core::math::{FIXED_ONE, fixed_from_i32};
 use cc_core::terrain::FactionId;
 use cc_core::unit_stats::base_stats;
 use cc_core::upgrade_stats::upgrade_stats;
 
-use crate::systems::damage::{
-    AoeCcCommand, AoeDamageCommand, DeathOmenDamageCommand, EcholocationRevealCommand,
-    LineAoeCcCommand, LineAoeDamageCommand, RevulsionAoeCommand, SpawnHairballCommand,
-};
-use cc_core::tuning::{
-    CHAIN_BREAK_BUILDING_MULT, CHAIN_BREAK_DAMAGE, CHAIN_BREAK_RADIUS, DEEP_BORE_DAMAGE,
-    DISGUST_MORTAR_DAMAGE, DISGUST_MORTAR_RADIUS, ECHOLOCATION_REVEAL_TICKS, FRANKENSTEIN_DAMAGE,
-    HAIRBALL_DURATION_TICKS, LIMB_TOSS_DAMAGE, QUILL_BURST_DAMAGE, QUILL_BURST_RADIUS,
-    REGURGITATE_DAMAGE, SALVAGE_TURRET_DAMAGE, SCORCHED_EARTH_DAMAGE, SCORCHED_EARTH_RADIUS,
-    SEISMIC_SLAM_STUN_TICKS, SHAPED_CHARGE_BUILDING_MULT, SHAPED_CHARGE_DAMAGE,
-    SHAPED_CHARGE_RADIUS, SHORT_CIRCUIT_SILENCE_TICKS, SILENT_STRIKE_DAMAGE, SONIC_BARRAGE_DAMAGE,
-    SONIC_SPIT_STUN_TICKS, TALON_DIVE_DAMAGE, TALON_DIVE_RADIUS, VENOMSTRIKE_DAMAGE,
-    VENOMSTRIKE_WATERLOGGED_TICKS, WRECK_BALL_DAMAGE, WRECK_BALL_RADIUS,
-};
+use crate::tricks::{CastTrick, TrickDone, strike};
 
 fn owner_matches_issuer(owner: Option<&Owner>, issuer_player_id: Option<u8>) -> bool {
     match issuer_player_id {
@@ -102,7 +89,15 @@ pub fn process_commands(
         Option<&UnderConstruction>,
     )>,
     mut prod_queues: Query<&mut ProductionQueue>,
-    (deposits, kinds): (Query<&Position, With<ResourceDeposit>>, Query<&UnitType>),
+    (deposits, kinds, foes, marches): (
+        Query<&Position, With<ResourceDeposit>>,
+        Query<&UnitType>,
+        Query<
+            (&Position, &Owner, Has<HeroIdentity>),
+            (With<UnitType>, Without<Dead>, Without<Backdrop>, Without<UnderWater>),
+        >,
+        Query<&AttackMoveTarget>,
+    ),
     mut ability_query: Query<(&mut AbilitySlots, Option<&StatModifiers>)>,
     mut research_queues: Query<(&Owner, &mut ResearchQueue), With<Researcher>>,
     build_orders: Query<(&BuildOrder, &Owner)>,
@@ -119,14 +114,7 @@ pub fn process_commands(
 
         // Filter commands based on active control restrictions
         if let Some(ref r) = restrictions {
-            match source {
-                CommandSource::PlayerInput if !r.mouse_keyboard_enabled => continue,
-                CommandSource::VoiceCommand if !r.voice_enabled => continue,
-                CommandSource::AiAgent if !r.ai_enabled => continue,
-                CommandSource::Script if !r.ai_enabled => continue,
-                _ => {}
-            }
-            if !r.building_enabled && cmd.is_build() {
+            if !r.allows(source) || !r.building_enabled && cmd.is_build() {
                 continue;
             }
         }
@@ -176,7 +164,7 @@ pub fn process_commands(
 
                     // Clear combat state — player move overrides combat
                     commands.entity(entity).remove::<AttackTarget>();
-                    commands.entity(entity).remove::<ChasingTarget>();
+                    commands.entity(entity).remove::<(ChasingTarget, AbilityErrand)>();
                     commands.entity(entity).remove::<AttackMoveTarget>();
                     commands.entity(entity).remove::<HoldPosition>();
                     commands.entity(entity).remove::<Gathering>();
@@ -229,7 +217,7 @@ pub fn process_commands(
                     commands.entity(entity).remove::<Path>();
                     // Clear combat state
                     commands.entity(entity).remove::<AttackTarget>();
-                    commands.entity(entity).remove::<ChasingTarget>();
+                    commands.entity(entity).remove::<(ChasingTarget, AbilityErrand)>();
                     commands.entity(entity).remove::<AttackMoveTarget>();
                     commands.entity(entity).remove::<HoldPosition>();
                     commands.entity(entity).remove::<Gathering>();
@@ -275,7 +263,7 @@ pub fn process_commands(
                     });
                     commands.entity(entity).remove::<MoveTarget>();
                     commands.entity(entity).remove::<Path>();
-                    commands.entity(entity).remove::<ChasingTarget>();
+                    commands.entity(entity).remove::<(ChasingTarget, AbilityErrand)>();
                     commands.entity(entity).remove::<AttackMoveTarget>();
                     commands.entity(entity).remove::<HoldPosition>();
                     commands.entity(entity).remove::<Gathering>();
@@ -295,7 +283,7 @@ pub fn process_commands(
 
                     // Clear previous combat state
                     commands.entity(entity).remove::<AttackTarget>();
-                    commands.entity(entity).remove::<ChasingTarget>();
+                    commands.entity(entity).remove::<(ChasingTarget, AbilityErrand)>();
                     commands.entity(entity).remove::<HoldPosition>();
                     commands.entity(entity).remove::<Gathering>();
                     // Refund + clear any pending build order (attack-move cancels it)
@@ -347,7 +335,7 @@ pub fn process_commands(
                     commands.entity(entity).insert(HoldPosition);
                     commands.entity(entity).remove::<MoveTarget>();
                     commands.entity(entity).remove::<Path>();
-                    commands.entity(entity).remove::<ChasingTarget>();
+                    commands.entity(entity).remove::<(ChasingTarget, AbilityErrand)>();
                     commands.entity(entity).remove::<AttackMoveTarget>();
                     // Hold means "stay put" — stop any gather loop, which would
                     // otherwise keep re-pathing the worker back to its deposit.
@@ -378,7 +366,7 @@ pub fn process_commands(
 
                     // Clear combat state
                     commands.entity(entity).remove::<AttackTarget>();
-                    commands.entity(entity).remove::<ChasingTarget>();
+                    commands.entity(entity).remove::<(ChasingTarget, AbilityErrand)>();
                     commands.entity(entity).remove::<AttackMoveTarget>();
                     commands.entity(entity).remove::<HoldPosition>();
                     // Refund + clear any pending build order (gather cancels it)
@@ -714,11 +702,9 @@ pub fn process_commands(
 
                 if let Ok((mut ability_slots, stat_mods)) = ability_query.get_mut(entity) {
                     let slot_idx = slot as usize;
-                    if slot_idx >= 3 {
+                    let Some(ability_state) = ability_slots.slots.get_mut(slot_idx) else {
                         continue;
-                    }
-
-                    let ability_state = &mut ability_slots.slots[slot_idx];
+                    };
                     let def = ability_def(ability_state.id);
                     let ability_id = ability_state.id;
 
@@ -727,15 +713,45 @@ pub fn process_commands(
                         continue;
                     }
 
-                    // Check cooldown
-                    if ability_state.cooldown_remaining > 0 {
+                    // One with charges can be used while the next one comes.
+                    let waits = ability_state.cooldown_remaining > 0;
+                    if if def.max_charges > 0 { ability_state.charges == 0 } else { waits } {
                         continue;
                     }
 
-                    // Check charges (for charge-based abilities)
-                    if def.max_charges > 0 && ability_state.charges == 0 {
-                        continue;
-                    }
+                    // Who aims from too far away goes there first, and pays there.
+                    let aimed = match aim_of(ability_id) {
+                        Aim::Here => None,
+                        aim => {
+                            let here = query.get(entity).map(|(_, p, ..)| p.world).unwrap_or(WorldPos::zero());
+                            let (at, foe) = match ability_target {
+                                AbilityTarget::Position(tile) if aim == Aim::Spot => (WorldPos::from_grid(tile), None),
+                                AbilityTarget::SelfCast if aim == Aim::Spot => (here, None),
+                                AbilityTarget::Entity(id) => {
+                                    let Some((foe, (at, owner, hero))) =
+                                        Entity::try_from_bits(id.0).and_then(|e| Some((e, foes.get(e).ok()?)))
+                                    else {
+                                        continue;
+                                    };
+                                    let ours = owner.player_id == owner_player_id;
+                                    if aim == Aim::Foe && (ours || hero && ability_id == AbilityId::Override) {
+                                        continue;
+                                    }
+                                    (at.world, Some(foe))
+                                }
+                                _ => continue,
+                            };
+                            if here.distance_squared(at) > def.range * def.range {
+                                let then = marches.get(entity).ok().map(|m| m.target);
+                                commands
+                                    .entity(entity)
+                                    .remove::<(AttackTarget, ChasingTarget, AttackMoveTarget, HoldPosition, Gathering)>()
+                                    .insert(AbilityErrand { slot, target: ability_target, source, then });
+                                continue;
+                            }
+                            Some((here, at, foe))
+                        }
+                    };
 
                     // Check GPU cost
                     if def.gpu_cost > 0 {
@@ -805,36 +821,6 @@ pub fn process_commands(
                                         active: is_now_active,
                                     });
                                 }
-                                // --- The Clawed (Mice) ---
-                                AbilityId::RallyTheSwarm => {
-                                    commands.entity(entity).insert(Aura {
-                                        aura_type: AuraType::RallyTheSwarm,
-                                        radius: def.range,
-                                        active: is_now_active,
-                                    });
-                                }
-                                AbilityId::WhiskerWeave => {
-                                    commands.entity(entity).insert(Aura {
-                                        aura_type: AuraType::WhiskerWeave,
-                                        radius: def.range,
-                                        active: is_now_active,
-                                    });
-                                }
-                                AbilityId::SwarmTremorSense => {
-                                    commands.entity(entity).insert(Aura {
-                                        aura_type: AuraType::SwarmTremorSense,
-                                        radius: def.range,
-                                        active: is_now_active,
-                                    });
-                                }
-                                // --- The Murder (Corvids) ---
-                                AbilityId::PanopticGaze => {
-                                    commands.entity(entity).insert(Aura {
-                                        aura_type: AuraType::PanopticGaze,
-                                        radius: def.range,
-                                        active: is_now_active,
-                                    });
-                                }
                                 // --- Toggle self-buffs (no aura, effect handled by ability_effect_system) ---
                                 AbilityId::ChewThrough
                                 | AbilityId::SpineWall
@@ -851,798 +837,45 @@ pub fn process_commands(
                             }
                         }
                         AbilityActivation::Activated => {
-                            ability_state.active = true;
-                            ability_state.cooldown_remaining = effective_cooldown;
+                            // What is over at once does not stay switched on.
+                            ability_state.active = def.duration_ticks > 0;
                             ability_state.duration_remaining = def.duration_ticks;
+                            if !waits {
+                                ability_state.cooldown_remaining = effective_cooldown;
+                            }
                             if def.max_charges > 0 {
                                 ability_state.charges -= 1;
                             }
 
-                            // Instant effects on activation
+                            let here = query.get(entity).map_or(WorldPos::zero(), |(_, p, ..)| p.world);
                             match ability_id {
-                                AbilityId::DissonantScreech => {
-                                    // AoE CC: apply Disoriented to enemies in range
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Disoriented,
-                                        duration: def.duration_ticks,
-                                        source_owner: owner_player_id,
-                                    });
+                                id if aim_of(id) != Aim::Here => {
+                                    let Some((from, at, foe)) = aimed else { continue };
+                                    commands.queue(CastTrick { trick: id, caster: entity, owner: owner_player_id, from, at, foe });
                                 }
-                                AbilityId::Revulsion => {
-                                    // AoE pushback: push enemies away
-                                    commands.queue(RevulsionAoeCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        push_distance: Fixed::from_num(2),
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-                                AbilityId::ContagiousYawning => {
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Drowsed,
-                                        duration: def.duration_ticks,
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-                                AbilityId::Disoriented => {
-                                    // FlyingFox AoE CC
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Disoriented,
-                                        duration: def.duration_ticks,
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-                                AbilityId::Hairball => {
-                                    if let Ok((_, unit_pos, _, _, _)) = query.get(entity) {
-                                        commands.queue(SpawnHairballCommand {
-                                            position: unit_pos.world,
-                                            owner_player_id,
-                                            duration_ticks: HAIRBALL_DURATION_TICKS,
-                                        });
-                                    }
-                                }
-                                AbilityId::DisgustMortar => {
-                                    if let Ok((_, unit_pos, _, _, _)) = query.get(entity) {
-                                        commands.queue(AoeDamageCommand {
-                                            source_entity: entity,
-                                            source_pos: unit_pos.world,
-                                            radius: DISGUST_MORTAR_RADIUS,
-                                            damage: DISGUST_MORTAR_DAMAGE,
-                                            building_multiplier: FIXED_ONE,
-                                            source_owner: owner_player_id,
-                                        });
-                                    }
-                                }
-                                AbilityId::ShapedCharge => {
-                                    if let Ok((_, unit_pos, _, _, _)) = query.get(entity) {
-                                        commands.queue(AoeDamageCommand {
-                                            source_entity: entity,
-                                            source_pos: unit_pos.world,
-                                            radius: SHAPED_CHARGE_RADIUS,
-                                            damage: SHAPED_CHARGE_DAMAGE,
-                                            building_multiplier: SHAPED_CHARGE_BUILDING_MULT,
-                                            source_owner: owner_player_id,
-                                        });
-                                    }
-                                }
-                                AbilityId::EcholocationPulse => {
-                                    if let Ok((_, unit_pos, _, _, _)) = query.get(entity) {
-                                        commands.queue(EcholocationRevealCommand {
-                                            source_pos: unit_pos.world,
-                                            radius: def.range,
-                                            reveal_ticks: ECHOLOCATION_REVEAL_TICKS,
-                                            source_owner: owner_player_id,
-                                        });
-                                    }
-                                }
-
-                                // =============================================
-                                // The Clawed (Mice) — Activated abilities
-                                // =============================================
-                                AbilityId::SonicSpit => {
-                                    // Shrieker AoE stun
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Stunned,
-                                        duration: SONIC_SPIT_STUN_TICKS,
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-                                AbilityId::SonicBarrage => {
-                                    // Shrieker line AoE: range 8, 1-tile wide, 20 damage + Rattled
-                                    let target_pos = match ability_target {
-                                        cc_core::commands::AbilityTarget::Position(grid) => {
-                                            WorldPos::from_grid(grid)
-                                        }
-                                        cc_core::commands::AbilityTarget::Entity(eid) => {
-                                            let e = Entity::from_bits(eid.0);
-                                            query
-                                                .get(e)
-                                                .map(|(_, p, _, _, _)| p.world)
-                                                .unwrap_or(WorldPos::zero())
-                                        }
-                                        cc_core::commands::AbilityTarget::SelfCast => {
-                                            // Fallback: fire forward (shouldn't happen for targeted ability)
-                                            WorldPos::zero()
-                                        }
-                                    };
-                                    let caster_pos = query
-                                        .get(entity)
-                                        .map(|(_, p, _, _, _)| p.world)
-                                        .unwrap_or(WorldPos::zero());
-                                    commands.queue(LineAoeDamageCommand {
-                                        source_entity: entity,
-                                        source_pos: caster_pos,
-                                        target_pos,
-                                        range: def.range,
-                                        width: FIXED_ONE, // 1-tile wide
-                                        damage: SONIC_BARRAGE_DAMAGE,
-                                        building_multiplier: FIXED_ONE,
-                                        source_owner: owner_player_id,
-                                    });
-                                    commands.queue(LineAoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: caster_pos,
-                                        target_pos,
-                                        range: def.range,
-                                        width: FIXED_ONE,
-                                        effect: StatusEffectId::Rattled,
-                                        duration: 30, // 3s
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-                                AbilityId::EcholocationPing => {
-                                    // Shrieker reveal (same pattern as FlyingFox)
-                                    if let Ok((_, unit_pos, _, _, _)) = query.get(entity) {
-                                        commands.queue(EcholocationRevealCommand {
-                                            source_pos: unit_pos.world,
-                                            radius: def.range,
-                                            reveal_ticks: ECHOLOCATION_REVEAL_TICKS,
-                                            source_owner: owner_player_id,
-                                        });
-                                    }
-                                }
-                                AbilityId::ShortCircuit => {
-                                    // Sparks AoE silence
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Silenced,
-                                        duration: SHORT_CIRCUIT_SILENCE_TICKS,
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-                                AbilityId::DaisyChain => {
-                                    // Sparks chain stun
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Stunned,
-                                        duration: def.duration_ticks,
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-                                AbilityId::QuillBurst => {
-                                    // Quillback AoE damage
-                                    if let Ok((_, unit_pos, _, _, _)) = query.get(entity) {
-                                        commands.queue(AoeDamageCommand {
-                                            source_entity: entity,
-                                            source_pos: unit_pos.world,
-                                            radius: QUILL_BURST_RADIUS,
-                                            damage: QUILL_BURST_DAMAGE,
-                                            building_multiplier: FIXED_ONE,
-                                            source_owner: owner_player_id,
-                                        });
-                                    }
-                                }
-                                AbilityId::ExpendableHeroism => {
-                                    // WarrenMarshal AoE damage buff to allies (simplified as AoE CC on enemies)
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Stunned,
-                                        duration: def.duration_ticks,
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-
-                                // =============================================
-                                // Seekers of the Deep (Badgers) — Activated
-                                // =============================================
-                                AbilityId::SeismicSlam => {
-                                    // Cragback AoE stun
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Stunned,
-                                        duration: SEISMIC_SLAM_STUN_TICKS,
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-                                AbilityId::DustCloud => {
-                                    // Dustclaw AoE disorient
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Disoriented,
-                                        duration: def.duration_ticks,
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-                                AbilityId::RallyCry => {
-                                    // Warden AoE damage buff (using AoeCcCommand on enemies as simplified)
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Disoriented,
-                                        duration: def.duration_ticks,
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-                                AbilityId::ScorchedEarth => {
-                                    // Embermaw AoE damage
-                                    if let Ok((_, unit_pos, _, _, _)) = query.get(entity) {
-                                        commands.queue(AoeDamageCommand {
-                                            source_entity: entity,
-                                            source_pos: unit_pos.world,
-                                            radius: SCORCHED_EARTH_RADIUS,
-                                            damage: SCORCHED_EARTH_DAMAGE,
-                                            building_multiplier: FIXED_ONE,
-                                            source_owner: owner_player_id,
-                                        });
-                                    }
-                                }
-
-                                // =============================================
-                                // The Murder (Corvids) — Activated
-                                // =============================================
-                                AbilityId::TalonDive => {
-                                    // Rookclaw dive-bomb AoE damage
-                                    if let Ok((_, unit_pos, _, _, _)) = query.get(entity) {
-                                        commands.queue(AoeDamageCommand {
-                                            source_entity: entity,
-                                            source_pos: unit_pos.world,
-                                            radius: TALON_DIVE_RADIUS,
-                                            damage: TALON_DIVE_DAMAGE,
-                                            building_multiplier: FIXED_ONE,
-                                            source_owner: owner_player_id,
-                                        });
-                                    }
-                                }
-                                AbilityId::GlitterBomb => {
-                                    // Magpike AoE disorient (glitter blind)
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Disoriented,
-                                        duration: def.duration_ticks,
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-                                AbilityId::SignalJam => {
-                                    // Magpyre AoE silence
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Silenced,
-                                        duration: def.duration_ticks,
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-                                AbilityId::MurderRallyCry => {
-                                    // Jaycaller AoE disorient on enemies
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Tilted,
-                                        duration: def.duration_ticks,
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-                                AbilityId::Cacophony => {
-                                    // Jaycaller AoE stun
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Stunned,
-                                        duration: def.duration_ticks,
-                                        source_owner: owner_player_id,
-                                    });
-                                }
+                                // Also at a place, for scripts.
                                 AbilityId::DeathOmen => {
-                                    // Hootseer Death Omen: range-10 targeted AoE, 25 base (50 vs stationary) + Exposed
-                                    let target_pos = match ability_target {
-                                        cc_core::commands::AbilityTarget::Position(grid) => {
-                                            WorldPos::from_grid(grid)
-                                        }
-                                        cc_core::commands::AbilityTarget::Entity(eid) => {
-                                            let e = Entity::from_bits(eid.0);
-                                            query
-                                                .get(e)
-                                                .map(|(_, p, _, _, _)| p.world)
-                                                .unwrap_or(WorldPos::zero())
-                                        }
-                                        cc_core::commands::AbilityTarget::SelfCast => {
-                                            query
-                                                .get(entity)
-                                                .map(|(_, p, _, _, _)| p.world)
-                                                .unwrap_or(WorldPos::zero())
-                                        }
+                                    let at = match ability_target {
+                                        AbilityTarget::Position(tile) => WorldPos::from_grid(tile),
+                                        AbilityTarget::Entity(id) => Entity::try_from_bits(id.0)
+                                            .and_then(|e| query.get(e).ok())
+                                            .map_or(here, |(_, p, ..)| p.world),
+                                        AbilityTarget::SelfCast => here,
                                     };
-                                    let death_omen_radius = Fixed::from_bits(2 << 16); // 2-tile AoE
-                                    commands.queue(DeathOmenDamageCommand {
-                                        source_entity: entity,
-                                        center_pos: target_pos,
-                                        radius: death_omen_radius,
-                                        damage: Fixed::from_num(25),
-                                        source_owner: owner_player_id,
-                                    });
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: target_pos,
-                                        radius: death_omen_radius,
-                                        effect: StatusEffectId::Exposed,
-                                        duration: 60, // 6s
-                                        source_owner: owner_player_id,
-                                    });
+                                    strike(&mut commands, ability_id, entity, owner_player_id, at);
                                 }
-
-                                // =============================================
-                                // LLAMA (Raccoons) — Activated
-                                // =============================================
-                                AbilityId::WreckBall => {
-                                    // HeapTitan AoE damage
-                                    if let Ok((_, unit_pos, _, _, _)) = query.get(entity) {
-                                        commands.queue(AoeDamageCommand {
-                                            source_entity: entity,
-                                            source_pos: unit_pos.world,
-                                            radius: WRECK_BALL_RADIUS,
-                                            damage: WRECK_BALL_DAMAGE,
-                                            building_multiplier: FIXED_ONE,
-                                            source_owner: owner_player_id,
-                                        });
-                                    }
-                                }
-                                AbilityId::MagneticPulse => {
-                                    // HeapTitan AoE pull (reverse Revulsion)
-                                    commands.queue(RevulsionAoeCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        push_distance: Fixed::from_num(-2), // negative = pull
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-                                AbilityId::SignalScramble => {
-                                    // GlitchRat AoE silence
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Silenced,
-                                        duration: def.duration_ticks,
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-                                AbilityId::StenchCloudAbility => {
-                                    // DumpsterDiver AoE disorient
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Disoriented,
-                                        duration: def.duration_ticks,
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-                                AbilityId::ChainBreak => {
-                                    // Wrecker AoE damage with building bonus
-                                    if let Ok((_, unit_pos, _, _, _)) = query.get(entity) {
-                                        commands.queue(AoeDamageCommand {
-                                            source_entity: entity,
-                                            source_pos: unit_pos.world,
-                                            radius: CHAIN_BREAK_RADIUS,
-                                            damage: CHAIN_BREAK_DAMAGE,
-                                            building_multiplier: CHAIN_BREAK_BUILDING_MULT,
-                                            source_owner: owner_player_id,
-                                        });
-                                    }
-                                }
-
-                                // =============================================
-                                // Croak (Axolotls) — Activated
-                                // =============================================
-                                AbilityId::LimbToss => {
-                                    // Regeneron ranged damage (simplified as small AoE)
-                                    if let Ok((_, unit_pos, _, _, _)) = query.get(entity) {
-                                        commands.queue(AoeDamageCommand {
-                                            source_entity: entity,
-                                            source_pos: unit_pos.world,
-                                            radius: Fixed::from_bits(1 << 16), // 1 tile
-                                            damage: LIMB_TOSS_DAMAGE,
-                                            building_multiplier: FIXED_ONE,
-                                            source_owner: owner_player_id,
-                                        });
-                                    }
-                                }
-                                AbilityId::Venomstrike => {
-                                    // Eftsaber single-target damage (small AoE + Waterlogged)
-                                    if let Ok((_, unit_pos, _, _, _)) = query.get(entity) {
-                                        commands.queue(AoeDamageCommand {
-                                            source_entity: entity,
-                                            source_pos: unit_pos.world,
-                                            radius: Fixed::from_bits(1 << 16),
-                                            damage: VENOMSTRIKE_DAMAGE,
-                                            building_multiplier: FIXED_ONE,
-                                            source_owner: owner_player_id,
-                                        });
-                                    }
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Waterlogged,
-                                        duration: VENOMSTRIKE_WATERLOGGED_TICKS,
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-                                AbilityId::MireCurse => {
-                                    // Bogwhisper AoE Waterlogged
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Waterlogged,
-                                        duration: def.duration_ticks,
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-
-                                // =============================================
-                                // The Clawed (Mice) — New Activated
-                                // =============================================
-                                AbilityId::BurrowUndermine => {
-                                    // Tunneler underground stun
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Stunned,
-                                        duration: def.duration_ticks,
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-                                AbilityId::HexOfMultiplication => {
-                                    // Whiskerwitch confusion hex
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Disoriented,
-                                        duration: def.duration_ticks,
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-                                AbilityId::DatacromanticRitual => {
-                                    // Whiskerwitch ritual disruption (def duration_ticks=0, use 30 for silence)
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Silenced,
-                                        duration: def.duration_ticks.max(30),
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-
-                                // =============================================
-                                // Seekers of the Deep — New Activated
-                                // =============================================
-                                AbilityId::Lockjaw => {
-                                    // Sapjaw melee grab stun (r=1)
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Stunned,
-                                        duration: def.duration_ticks,
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-                                AbilityId::DeepBore => {
-                                    // SeekerTunneler long-range bore damage
-                                    if let Ok((_, unit_pos, _, _, _)) = query.get(entity) {
-                                        commands.queue(AoeDamageCommand {
-                                            source_entity: entity,
-                                            source_pos: unit_pos.world,
-                                            radius: Fixed::from_bits(2 << 16),
-                                            damage: DEEP_BORE_DAMAGE,
-                                            building_multiplier: FIXED_ONE,
-                                            source_owner: owner_player_id,
-                                        });
-                                    }
-                                }
-                                AbilityId::Undermine => {
-                                    // SeekerTunneler undermine stun
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Stunned,
-                                        duration: def.duration_ticks,
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-
-                                // =============================================
-                                // The Murder (Corvids) — New Activated
-                                // =============================================
-                                AbilityId::MimicCall => {
-                                    // MurderScrounger misdirection
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Disoriented,
-                                        duration: def.duration_ticks,
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-                                AbilityId::DecoyNest => {
-                                    // Magpyre decoy confusion (def duration_ticks=600 is decoy lifetime, cap CC)
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Disoriented,
-                                        duration: def.duration_ticks.min(30),
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-                                AbilityId::Rewire => {
-                                    // Magpyre disable silence (def duration_ticks=0, use 30 for silence)
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Silenced,
-                                        duration: def.duration_ticks.max(30),
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-                                AbilityId::PhantomFlock => {
-                                    // Jayflicker illusion confusion
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Disoriented,
-                                        duration: def.duration_ticks,
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-                                AbilityId::SilentStrike => {
-                                    // Dusktalon assassin burst damage (r=1)
-                                    if let Ok((_, unit_pos, _, _, _)) = query.get(entity) {
-                                        commands.queue(AoeDamageCommand {
-                                            source_entity: entity,
-                                            source_pos: unit_pos.world,
-                                            radius: def.range,
-                                            damage: SILENT_STRIKE_DAMAGE,
-                                            building_multiplier: FIXED_ONE,
-                                            source_owner: owner_player_id,
-                                        });
-                                    }
-                                }
-                                AbilityId::AllSeeingLie => {
-                                    // CorvusRex mass reveal
-                                    if let Ok((_, unit_pos, _, _, _)) = query.get(entity) {
-                                        commands.queue(EcholocationRevealCommand {
-                                            source_pos: unit_pos.world,
-                                            radius: def.range,
-                                            reveal_ticks: def.duration_ticks,
-                                            source_owner: owner_player_id,
-                                        });
-                                    }
-                                }
-
-                                // =============================================
-                                // LLAMA (Raccoons) — New Activated
-                                // =============================================
-                                AbilityId::CableGnaw => {
-                                    // GlitchRat gnaw cables silence (r=1)
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Silenced,
-                                        duration: def.duration_ticks,
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-                                AbilityId::SalvageResurrection => {
-                                    // PatchPossum stun while reviving
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Stunned,
-                                        duration: def.duration_ticks,
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-                                AbilityId::SalvageTurret => {
-                                    // GreaseMonkey turret burst damage
-                                    if let Ok((_, unit_pos, _, _, _)) = query.get(entity) {
-                                        commands.queue(AoeDamageCommand {
-                                            source_entity: entity,
-                                            source_pos: unit_pos.world,
-                                            radius: def.range,
-                                            damage: SALVAGE_TURRET_DAMAGE,
-                                            building_multiplier: FIXED_ONE,
-                                            source_owner: owner_player_id,
-                                        });
-                                    }
-                                }
-                                AbilityId::PryBar => {
-                                    // Wrecker pry/stun (r=1)
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Stunned,
-                                        duration: def.duration_ticks,
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-                                AbilityId::FrankensteinProtocol => {
-                                    // JunkyardKing construct burst damage
-                                    if let Ok((_, unit_pos, _, _, _)) = query.get(entity) {
-                                        commands.queue(AoeDamageCommand {
-                                            source_entity: entity,
-                                            source_pos: unit_pos.world,
-                                            radius: def.range,
-                                            damage: FRANKENSTEIN_DAMAGE,
-                                            building_multiplier: FIXED_ONE,
-                                            source_owner: owner_player_id,
-                                        });
-                                    }
-                                }
-
-                                // =============================================
-                                // Croak (Axolotls) — New Activated
-                                // =============================================
-                                AbilityId::Transfusion => {
-                                    // Broodmother water splash Waterlogged on enemies
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Waterlogged,
-                                        duration: def.duration_ticks,
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-                                AbilityId::Devour => {
-                                    // Gulper consume target stun (r=1)
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Stunned,
-                                        duration: def.duration_ticks,
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-                                AbilityId::Regurgitate => {
-                                    // Gulper spit damage
-                                    if let Ok((_, unit_pos, _, _, _)) = query.get(entity) {
-                                        commands.queue(AoeDamageCommand {
-                                            source_entity: entity,
-                                            source_pos: unit_pos.world,
-                                            radius: Fixed::from_bits(2 << 16),
-                                            damage: REGURGITATE_DAMAGE,
-                                            building_multiplier: FIXED_ONE,
-                                            source_owner: owner_player_id,
-                                        });
-                                    }
-                                }
-                                AbilityId::TongueLash => {
-                                    // Leapfrog ranged grab stun (def duration_ticks=0 means instant, use 20 for stun)
-                                    commands.queue(AoeCcCommand {
-                                        source_entity: entity,
-                                        source_pos: WorldPos::zero(),
-                                        radius: def.range,
-                                        effect: StatusEffectId::Stunned,
-                                        duration: def.duration_ticks.max(20),
-                                        source_owner: owner_player_id,
-                                    });
-                                }
-                                AbilityId::Prophecy => {
-                                    // Bogwhisper foresight reveal
-                                    if let Ok((_, unit_pos, _, _, _)) = query.get(entity) {
-                                        commands.queue(EcholocationRevealCommand {
-                                            source_pos: unit_pos.world,
-                                            radius: def.range,
-                                            reveal_ticks: def.duration_ticks,
-                                            source_owner: owner_player_id,
-                                        });
-                                    }
-                                }
-
-                                // =============================================
-                                // Self-buff activated abilities
-                                // (set slot.active, effect handled by ability_effect_system)
-                                // =============================================
-                                AbilityId::PileOn
-                                | AbilityId::Scatter
-                                | AbilityId::StubbornAdvance
-                                | AbilityId::BurrowExpress
-                                | AbilityId::WhiskernetRelay
-                                // Seekers
-                                | AbilityId::SubterraneanHaul
-                                | AbilityId::EmergencyBurrow
-                                | AbilityId::Intercept
-                                | AbilityId::ShieldWall
-                                | AbilityId::GrudgeCharge
-                                | AbilityId::RecklessLunge
-                                | AbilityId::FortressProtocol
-                                | AbilityId::CalculatedCounterstrike
-                                | AbilityId::SentryBurrow
-                                // Murder
-                                | AbilityId::Pilfer
-                                | AbilityId::MirrorPosition
-                                // LLAMA
-                                | AbilityId::Getaway
-                                | AbilityId::PlayDead
-                                | AbilityId::Scavenge
-                                | AbilityId::JuryRig
-                                | AbilityId::DuctTapeFix
-                                | AbilityId::TrashHeapAmbush
-                                | AbilityId::LeakInjection
-                                | AbilityId::RefuseShield
-                                | AbilityId::OverclockCascade
-                                // Croak
-                                | AbilityId::RegrowthBurst
-                                | AbilityId::PrimordialSoup
-                                | AbilityId::Waterway
-                                | AbilityId::Inflate
-                                | AbilityId::Hop
-                                | AbilityId::TidalMemory
-                                | AbilityId::GrokProtocol => {
-                                    // Self-buffs: slot.active + duration already set above,
-                                    // ability_effect_system bridges to StatusEffect
-                                }
-
-                                _ => {}
+                                // What it does to itself, `ability_effect_system`
+                                // does as long as the slot is active.
+                                _ => strike(&mut commands, ability_id, entity, owner_player_id, here),
                             }
                         }
-                        AbilityActivation::Passive => {
-                            // Passives can't be manually activated
-                        }
+                        // Always on: there is nothing to order.
+                        AbilityActivation::Passive => continue,
                     }
+                    let on = def.activation == AbilityActivation::Activated || ability_slots.slots[slot_idx].active;
+                    commands.queue(move |world: &mut World| {
+                        world.write_message(TrickDone { by: entity, trick: ability_id, on });
+                    });
                 }
             }
 

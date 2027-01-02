@@ -207,10 +207,10 @@ def _matrix(parts, pose, name):
     return s
 
 
-def rasterize(body):
+def rasterize(body, wide=FRAME):
     svg = (
         '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
-        f'viewBox="0 0 {FRAME} {FRAME}" width="{FRAME * SCALE}" height="{FRAME * SCALE}">'
+        f'viewBox="0 0 {wide} {FRAME}" width="{wide * SCALE}" height="{FRAME * SCALE}">'
         f"{body}</svg>"
     )
     png = subprocess.run(
@@ -219,8 +219,8 @@ def rasterize(body):
     return Image.open(io.BytesIO(png)).convert("RGBA")
 
 
-def outline(img: Image.Image, width: float, color=(23, 18, 15)):
-    """Put a dark rim of `width` frame pixels behind the figure."""
+def rim_of(img: Image.Image, width: float, color=(23, 18, 15)):
+    """A dark shape `width` frame pixels larger than the figure, to go behind it."""
     r = width * SCALE
     pad = int(r) + 2
     a = np.pad(np.asarray(img)[..., 3].astype(np.int16), pad)
@@ -234,9 +234,36 @@ def outline(img: Image.Image, width: float, color=(23, 18, 15)):
     rim = np.zeros((*out.shape, 4), np.uint8)
     rim[..., :3] = color
     rim[..., 3] = out
-    base = Image.fromarray(rim)
+    return Image.fromarray(rim)
+
+
+def outline(img: Image.Image, width: float):
+    """Put a dark rim behind the figure."""
+    base = rim_of(img, width)
     base.alpha_composite(img)
     return base
+
+
+def shrink(img: Image.Image) -> Image.Image:
+    wide = round(img.width / SCALE)
+    return img.convert("RGBa").resize((wide, FRAME), Image.LANCZOS).convert("RGBA")
+
+
+def pieces(parts, rim=1.9, size=0.84, foot=(60, 113), at=(60, 112), wide=160) -> Image.Image:
+    """Every part by itself, for the puppets (crates/cc_puppet, `How::Drawn`).
+
+    One column a part, the body last. Below each is its rim: all the rims go
+    behind all the parts. What glows has none, and may reach past the frame;
+    of a spark the first is enough.
+    """
+    order = [p for p in parts if p.name not in ("body", "spark2")] + [p for p in parts if p.name == "body"]
+    out = Image.new("RGBA", (wide * len(order), FRAME * 2))
+    for i, part in enumerate(order):
+        img = rasterize(f'<g transform="translate({at[0]},{at[1]}) scale({size}) translate({-foot[0]},{-foot[1]})">{part.svg}</g>', wide)
+        out.paste(shrink(img), (wide * i, 0))
+        if not part.glow:
+            out.paste(shrink(rim_of(img, rim)), (wide * i, FRAME))
+    return out
 
 
 def render(parts, pose, rim=1.9, size=0.84, foot=(60, 113), at=(60, 112)) -> Image.Image:
@@ -255,9 +282,7 @@ def render(parts, pose, rim=1.9, size=0.84, foot=(60, 113), at=(60, 112)) -> Ima
     img = outline(rasterize(group(False)), rim)
     if pose.show:
         img.alpha_composite(rasterize(group(True)))
-    return (
-        img.convert("RGBa").resize((FRAME, FRAME), Image.LANCZOS).convert("RGBA")
-    )
+    return shrink(img)
 
 
 def save(img: Image.Image, path):

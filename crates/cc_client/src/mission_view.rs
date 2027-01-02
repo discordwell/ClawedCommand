@@ -3,8 +3,9 @@
 
 use bevy::prelude::*;
 
-use cc_core::components::{Building, Dead, HeroIdentity, MoveTarget, Owner, Position, Selected, UnitType};
+use cc_core::components::{AttackTarget, Building, Dead, HeroIdentity, MoveTarget, Owner, Position, Selected, UnitType};
 use cc_core::coords::{TILE_HALF_HEIGHT, TILE_HALF_WIDTH, WorldPos, depth_z};
+use cc_core::hero::HeroId;
 use cc_core::math::Fixed;
 use cc_core::mission::FocusTarget;
 use cc_sim::campaign::instincts::{ALARM_TICKS, Lookout};
@@ -15,6 +16,8 @@ use crate::LOCAL_PLAYER;
 use crate::explore::ExploreState;
 use crate::ui::goals::GoalLine;
 use crate::ui::kit::Fit;
+use crate::renderer::camera::View;
+use crate::renderer::figures::Figure;
 use crate::renderer::fog::FogOfWar;
 use crate::renderer::ground::relief::on_ground;
 
@@ -85,10 +88,12 @@ pub enum Glance {
 
 /// `PanCamera` in a mission: the camera glides to a place, stays while the
 /// scene there is spoken, and glides back to where the player was looking. Where
-/// Kelpie stands it stays: the story goes on there.
+/// Kelpie stands it stays: the story goes on there. Whoever takes the view while
+/// nobody holds the fight for a talk has it.
 pub fn look_there(
     time: Res<Time<Real>>,
     talk: Res<Talk>,
+    view: Res<View>,
     map: Res<MapResource>,
     mut explore: ResMut<ExploreState>,
     mut glance: Local<Glance>,
@@ -107,6 +112,11 @@ pub fn look_there(
         return;
     }
     if matches!(*glance, Glance::None) && explore.camera_target.is_none() {
+        return;
+    }
+    if view.just_moved() && !talk.holds {
+        explore.camera_target = None;
+        *glance = Glance::None;
         return;
     }
     let here = camera.translation.truncate();
@@ -166,7 +176,7 @@ pub fn place_scenery(
             // It stands on the lower third of its picture.
             let foot = Vec2::Y * thing.width * 0.36;
             let z = if thing.flat { -0.55 } else { depth_z(at) };
-            commands.spawn((
+            let mut picture = commands.spawn((
                 SceneryPicture(thing.until.clone()),
                 Sprite {
                     image: assets.load(format!("sprites/scenery/{}.png", thing.picture)),
@@ -175,12 +185,32 @@ pub fn place_scenery(
                 },
                 Transform::from_translation((on_ground(&map.map, at) + foot).extend(z)),
             ));
+            if thing.picture == "taser_rod" {
+                picture.insert(RodOnTheGround);
+            }
         }
         return;
     }
     for (picture, SceneryPicture(until)) in pictures.iter() {
         if until.as_ref().is_some_and(|t| campaign.fired_triggers.contains(t)) {
             commands.entity(picture).despawn();
+        }
+    }
+}
+
+/// Kelpie's taser rod, as long as it lies on the ground.
+#[derive(Component)]
+pub struct RodOnTheGround;
+
+/// Then she cannot have it in her hand.
+pub fn hold_the_rod(
+    lies_there: Query<(), With<RodOnTheGround>>,
+    mut figures: Query<(&HeroIdentity, &mut Figure)>,
+) {
+    for (hero, mut figure) in &mut figures {
+        let empty = hero.hero_id == HeroId::Kelpie && !lies_there.is_empty();
+        if figure.moment.empty_handed != empty {
+            figure.moment.empty_handed = empty;
         }
     }
 }
@@ -254,8 +284,6 @@ pub fn name_places(
     }
 }
 
-/// Seconds after the player moved the view before the camera helps again.
-const HANDS_OFF_SECS: f32 = 3.0;
 /// The army may walk this far from the middle of the window before the camera
 /// comes along, as a share of the window.
 const FREE_SHARE: Vec2 = Vec2::new(0.22, 0.18);
@@ -266,8 +294,9 @@ const AHEAD_SHARE: f32 = 0.3;
 
 /// In a mission the camera comes along when the selected units walk out of the
 /// middle of the window, and looks ahead to a goal that is out of view, so that
-/// a click on the arrow at the edge always leads on. Whoever moves the view by
-/// hand is left alone for a while.
+/// a click on the arrow at the edge always leads on. What the player holds
+/// himself ([`View`]) it leaves alone, and the ground under a box he draws, and a
+/// fight of the others that he can see.
 pub fn come_along(
     time: Res<Time<Real>>,
     campaign: Res<CampaignState>,
@@ -275,40 +304,38 @@ pub fn come_along(
     explore: Res<ExploreState>,
     window: Single<&Window>,
     army: Query<(&Position, &Owner, Has<MoveTarget>), (With<Selected>, With<UnitType>)>,
+    others: Query<(&Position, &Owner), (With<AttackTarget>, Without<Selected>, Without<Dead>)>,
     goal: Res<GoalLine>,
     fit: Res<Fit>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    mut whose: ResMut<View>,
     mut camera: Single<(&mut Transform, &Projection), With<Camera2d>>,
-    mut last: Local<Vec2>,
-    mut hands_off: Local<f32>,
 ) {
     let (ref mut view, projection) = *camera;
-    let here = view.translation.truncate();
-    *hands_off -= time.delta_secs();
-    if here.distance(*last) > 0.5 {
-        *hands_off = HANDS_OFF_SECS;
-        *last = here;
-    }
-    let mission = campaign.phase == CampaignPhase::InMission && campaign.current_mission.is_some();
-    // A skirmish has a mark once it is time to march.
-    let marches = campaign.phase == CampaignPhase::Inactive && goal.mark.is_some();
-    if !(mission || marches) || explore.is_scene || explore.camera_target.is_some() || *hands_off > 0.0 {
-        return;
-    }
-    let mine = || army.iter().filter(|(_, owner, _)| owner.player_id == LOCAL_PLAYER);
-    let walking = mine().any(|(.., moving)| moving);
-    let mine: Vec<Vec2> = mine().map(|(pos, ..)| on_ground(&map.map, pos.world)).collect();
     let Projection::Orthographic(lens) = projection else {
         return;
     };
-    if mine.is_empty() {
-        return;
-    }
-    let mut middle = mine.iter().sum::<Vec2>() / mine.len() as f32;
+    let mine = || army.iter().filter(|(_, owner, _)| owner.player_id == LOCAL_PLAYER);
+    let walking = mine().any(|(.., moving)| moving);
+    let mine: Vec<Vec2> = mine().map(|(pos, ..)| on_ground(&map.map, pos.world)).collect();
+    let mut middle = mine.iter().sum::<Vec2>() / mine.len().max(1) as f32;
     let free_part = fit.free(&window);
     let view_size = free_part.size * lens.scale;
-    let here = here + free_part.middle * lens.scale;
-    let free = view_size * FREE_SHARE;
-    let in_view = (middle - here).abs().cmple(view_size / 2.0).all();
+    let here = view.translation.truncate() + free_part.middle * lens.scale;
+    let seen = |at: Vec2| (at - here).abs().cmple(view_size / 2.0).all();
+    let in_view = !mine.is_empty() && seen(middle);
+    let watches = others.iter().any(|(at, owner)| owner.player_id == LOCAL_PLAYER && seen(on_ground(&map.map, at.world)));
+    if mouse.pressed(MouseButton::Left) {
+        whose.touch();
+    }
+    let free = whose.free(time.delta_secs(), in_view) && !mouse.pressed(MouseButton::Left) && !watches;
+    let mission = campaign.phase == CampaignPhase::InMission && campaign.current_mission.is_some();
+    // A skirmish has a mark once it is time to march.
+    let marches = campaign.phase == CampaignPhase::Inactive && goal.mark.is_some();
+    if !free || mine.is_empty() || !(mission || marches) || explore.is_scene || explore.camera_target.is_some() {
+        return;
+    }
+    let roams = view_size * FREE_SHARE;
     match goal.mark.filter(|_| goal.off_screen && in_view) {
         Some(mark) => {
             let way = on_ground(&map.map, mark) - middle;
@@ -318,7 +345,59 @@ pub fn come_along(
         None => {}
     }
     let off = middle - here;
-    let too_far = off - off.clamp(-free, free);
+    let too_far = off - off.clamp(-roams, roams);
     view.translation += (too_far * (time.delta_secs() * 3.0).min(1.0)).extend(0.0);
-    *last = view.translation.truncate();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    /// Two cats that march, and a view the player has just moved by `by` pixels.
+    /// How far it has moved by itself after so many seconds.
+    fn slid(by: f32, secs: u32) -> f32 {
+        let mut app = App::new();
+        let mut campaign = CampaignState::default();
+        campaign.load_mission(default());
+        campaign.phase = CampaignPhase::InMission;
+        app.insert_resource(campaign)
+            .insert_resource(Time::<Real>::default())
+            .insert_resource(MapResource { map: cc_core::map::GameMap::new(64, 64) })
+            .init_resource::<ExploreState>()
+            .init_resource::<GoalLine>()
+            .init_resource::<Fit>()
+            .init_resource::<View>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .add_systems(Update, come_along);
+        app.world_mut().spawn(Window::default());
+        let feet = WorldPos::from_grid(cc_core::coords::GridPos::new(30, 30));
+        let eye = on_ground(&app.world().resource::<MapResource>().map, feet) + Vec2::X * by;
+        let lens = Projection::Orthographic(OrthographicProjection::default_2d());
+        let camera = app.world_mut().spawn((Camera2d, Transform::from_translation(eye.extend(0.0)), lens)).id();
+        for _ in 0..2 {
+            app.world_mut().spawn((
+                Position { world: feet },
+                Owner { player_id: LOCAL_PLAYER },
+                UnitType { kind: cc_core::components::UnitKind::Hisser },
+                MoveTarget { target: feet },
+                Selected,
+            ));
+        }
+        app.world_mut().resource_mut::<View>().hold();
+        for _ in 0..secs * 10 {
+            app.world_mut().resource_mut::<Time<Real>>().advance_by(Duration::from_millis(100));
+            app.update();
+        }
+        app.world().get::<Transform>(camera).unwrap().translation.truncate().distance(eye)
+    }
+
+    /// Regression: on a phone one moved the map to the others, and it slid back to
+    /// those who were still picked while a box was drawn around the others.
+    #[test]
+    fn a_view_that_was_moved_by_hand_stays() {
+        assert_eq!(slid(3000.0, 60), 0.0, "away from who is picked it stays for good");
+        assert_eq!(slid(600.0, 7), 0.0, "and while they are still in it for a good while");
+        assert!(slid(600.0, 12) > 1.0, "then it comes along again");
+    }
 }

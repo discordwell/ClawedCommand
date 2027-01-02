@@ -750,6 +750,12 @@
     briefing_text: "There is nothing in the Wardenmother's mountain that doesn't echo. She has heard what the Rex told you. She wants to see you in the hall.",
     debrief_text: "Ironjaw sits in a cell carved from the living rock, quite still. High above him the Wardenmother looks out at the valley. \"You recognized the otter,\" says Deepseek. \"Yes,\" she says.",
     failure_text: "Left, through the old collapse, nobody hears you. A friend who lies bound gets up when somebody stands by. Bring the roofs down behind you.",
+    failure_variants: [
+        (when: TriggerFired("all_teams"), text: "Do not fight them any more. Press V, right-click the arrow, and do not stop before the daylight."),
+        (when: All([TriggerFired("crossing"), PersistentCounter(name: "act2_m8_oath_breaker.failures", op: Ge, value: 2)]), text: "Who lies bound gets up when a friend stands by and no guard does. Leave nobody behind: nobody is fast, and the roofs shut the way for the guards."),
+        (when: TriggerFired("crossing"), text: "First all of you past the pillar, then Ironjaw to it. The roof comes down, and the guards stand behind it."),
+        (when: TriggerFired("main_road"), text: "Straight on stand the guards. Left, through the old collapse, nobody hears you."),
+    ],
     next_mission: Fixed("act3_m9_jinx"),
     mutators: [
         // It is dark down there: two tiles less of sight.

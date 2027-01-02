@@ -2,25 +2,14 @@
 // and the browser's speech recognition.
 
 import { touchAsMouse } from './touch.js';
+import './moment.js';
 import './speech.js';
 import { openField } from './typing.js';
+import * as title from './title.js';
 
 import('./sound.js').catch(() => {}); // Without it the game is only silent.
 
-const bar = document.querySelector('#bar i');
-const statusLine = document.getElementById('status');
-const loading = document.getElementById('loading');
 const canvas = document.getElementById('game-canvas');
-
-function progress(part, text) {
-  bar.style.width = `${Math.round(part * 100)}%`;
-  if (text) statusLine.textContent = text;
-}
-
-function fail(text) {
-  statusLine.textContent = text;
-  bar.parentElement.style.display = 'none';
-}
 
 // ---------------------------------------------------------------- the program
 
@@ -28,19 +17,23 @@ function fail(text) {
 // answer's own length says nothing about how far the unpacked stream is.
 const PROGRAM_BYTES = 40e6;
 
-/** The program as a stream that reports how much of it has arrived. */
+/** Ask for the program, and report how much of it has arrived. */
 async function program() {
-  const response = await fetch('cc_client_bg.wasm');
+  const response = await fetch(new URL('cc_client_bg.wasm', import.meta.url));
   if (!response.ok) throw new Error(`cc_client_bg.wasm: ${response.status}`);
-  let seen = 0;
-  const counted = response.body.pipeThrough(new TransformStream({
-    transform(chunk, out) {
-      seen += chunk.byteLength;
-      progress(0.7 * Math.min(1, seen / PROGRAM_BYTES), 'Loading');
-      out.enqueue(chunk);
-    },
-  }));
-  return new Response(counted, { headers: { 'content-type': 'application/wasm' } });
+  // Counted on a copy. A browser keeps what it has compiled for the next visit, but only of an answer
+  // that comes to it untouched.
+  count(response.clone().body.getReader());
+  return response;
+}
+
+async function count(reader) {
+  for (let seen = 0; ;) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    seen += value.byteLength;
+    title.progress(0.85 * Math.min(1, seen / PROGRAM_BYTES));
+  }
 }
 
 function webgl2() {
@@ -57,42 +50,58 @@ touchAsMouse(canvas, {
 });
 
 async function start() {
-  if (!webgl2()) {
-    fail('This browser has no WebGL 2. A current Chrome, Edge, Firefox or Safari does.');
-    return;
-  }
-  const [module, response] = await Promise.all([import('./cc_client.js'), program()]);
+  const [module, compiled] = await Promise.all([import('./cc_client.js'), program().then(WebAssembly.compileStreaming)]);
+  // The landing page opens this one ahead, unseen, where the browser can. It fetches, and starts when
+  // it is looked at.
+  if (document.prerendering) await new Promise((seen) => document.addEventListener('prerenderingchange', seen, { once: true }));
+  // The program takes the page's thread for a moment when it starts. The title is painted before that.
+  await new Promise((painted) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(painted))));
   game = module;
   window.cc = module;
-  await module.default({ module_or_path: response });
+  await module.default({ module_or_path: compiled });
 }
 
-/** Lift the curtain once the game has drawn and its first pictures are in. */
-function curtain() {
-  let part = 0;
+/** Once a picture: what the page shows over the game. */
+function follow() {
+  requestAnimationFrame(follow);
+  let ready = false;
   try {
-    part = game?.cc_get_loading_progress() ?? 0;
+    ready = game?.cc_ready() ?? false;
   } catch {
     // The program is here but has not started yet.
   }
-  if (part > 0) progress(0.75 + 0.25 * part, 'Loading');
-  if (part < 1) {
-    requestAnimationFrame(curtain);
-    return;
+  if (!ready || title.held()) return;
+  if (!playable) {
+    playable = true;
+    title.progress(1);
+    performance.mark('cc-playable');
+    canvas.focus();
+    if (title.choice() !== null) game.cc_press(title.choice());
   }
-  loading.classList.add('gone');
-  setTimeout(() => loading.remove(), 500);
-  canvas.focus();
-  performance.mark('cc-playable');
+  // A button that was pressed early stays until what it opens is there.
+  const up = game.cc_title_up();
+  if (!up || title.choice() === null) title.gamesTurn();
+  title.show(up);
+}
+let playable = false;
+
+/** Say what is wrong instead of loading for ever. Only looked into now: asking for WebGL takes a while. */
+function failed(error) {
+  if (playable) return;
+  console.error(error);
+  title.fail(webgl2()
+    ? 'The game did not start. Reload the page to try again.'
+    : 'This browser has no WebGL 2. A current Chrome, Edge, Firefox or Safari does.');
 }
 
-// winit leaves its start function by throwing; that one is not a failure.
 start().catch((e) => {
-  if (String(e).includes('Using exceptions for control flow')) return;
-  console.error(e);
-  fail('The game did not start. Reload the page to try again.');
+  // winit leaves its start function by throwing; that one is not a failure.
+  if (!String(e).includes('Using exceptions for control flow')) failed(e);
 });
-requestAnimationFrame(curtain);
+// What goes wrong after that comes from a callback.
+addEventListener('error', (e) => { if (e.error instanceof WebAssembly.RuntimeError) failed(e.error); });
+addEventListener('unhandledrejection', (e) => { if (e.reason instanceof WebAssembly.RuntimeError) failed(e.reason); });
+requestAnimationFrame(follow);
 
 // The browser menu would cover the game on every order.
 addEventListener('contextmenu', (e) => e.preventDefault());

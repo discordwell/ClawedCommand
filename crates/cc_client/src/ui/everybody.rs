@@ -13,7 +13,7 @@ use cc_core::components::{
 use cc_core::mutator::is_dream_mission;
 use cc_sim::campaign::junk::Load;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
-use cc_sim::resources::{CommandQueue, MapResource};
+use cc_sim::resources::{CommandQueue, GameState, MapResource};
 
 use super::kit;
 use super::under_attack::Notice;
@@ -21,6 +21,7 @@ use super::unit_panel::PanelBody;
 use crate::LOCAL_PLAYER;
 use crate::explore::ExploreState;
 use crate::input::InputMode;
+use crate::renderer::camera::View;
 use crate::renderer::ground::relief::on_ground;
 use crate::renderer::minimap::{self, MinimapNode};
 
@@ -58,9 +59,11 @@ pub fn show_everybody(
     campaign: Res<CampaignState>,
     explore: Option<Res<ExploreState>>,
     scene: Option<Res<super::letterbox::InScene>>,
+    game: Res<GameState>,
     mut button: Query<&mut Visibility, With<EverybodyButton>>,
 ) {
-    let fights = match campaign.phase {
+    let over = crate::moments::over(&game, &campaign).is_some();
+    let fights = !over && match campaign.phase {
         CampaignPhase::Inactive => true,
         CampaignPhase::InMission => {
             let dream = campaign.current_mission.as_ref().is_some_and(|m| is_dream_mission(&m.mutators));
@@ -172,7 +175,7 @@ pub fn pick_everybody(
     units: Query<(Entity, &Owner, &Position, &UnitType), (Without<Dead>, Without<Gathering>, Without<BuildOrder>, Without<Backdrop>, Without<Load>)>,
     everyone: Query<(Entity, &Owner, &Position, &UnitType), Without<Dead>>,
     fallen: Query<(), With<Downed>>,
-    mut camera: Single<(&mut Transform, &Projection), With<Camera2d>>,
+    (mut camera, mut whose): (Single<(&mut Transform, &Projection), With<Camera2d>>, ResMut<View>),
 ) {
     let clicked = button.iter().any(|i| *i == Interaction::Pressed);
     let key = *mode == InputMode::Normal && keys.just_pressed(KEY);
@@ -184,7 +187,7 @@ pub fn pick_everybody(
     if campaign.phase == CampaignPhase::Inactive || base {
         mine.retain(|(.., unit)| !unit.kind.is_worker());
         // No fighter stands any more: then it is the workers who can help.
-        if base && !mine.iter().any(|(unit, ..)| !fallen.contains(*unit)) {
+        if !mine.iter().any(|(unit, ..)| !fallen.contains(*unit)) {
             mine = everyone.iter().filter(|(_, o, _, u)| o.player_id == LOCAL_PLAYER && u.kind.is_worker()).collect();
         }
     }
@@ -194,6 +197,7 @@ pub fn pick_everybody(
     queue.push(GameCommand::Deselect);
     let unit_ids = mine.iter().map(|(e, ..)| EntityId::from_entity(*e)).collect();
     queue.push(GameCommand::Select { unit_ids });
+    *whose = View::ComesAlong;
 
     let places: Vec<Vec2> = mine.iter().map(|(_, _, p, _)| on_ground(&map.map, p.world)).collect();
     let (ref mut view, projection) = *camera;

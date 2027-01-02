@@ -1,0 +1,19 @@
+(
+    picture: "heroes/thimble",
+    gait: Stride,
+    blow: Slash,
+    spine: ((63.9, 101.9), (64.7, 70.7)),
+    joints: [
+        (part: Tail, behind: true, how: Drawn, along: [(52.2, 100.3), (33.5, 106.5), (22.6, 95.6), (28.8, 87.8)]),
+        (part: LegFar, behind: true, how: Drawn, along: [(70.9, 97.2), (74, 112)]),
+        (part: LegNear, behind: true, how: Drawn, along: [(57.7, 98), (60.8, 112.8)]),
+        (part: Weapon, on: ArmFar, how: Drawn, along: [(88.1, 87.8), (109.9, 55.1)]),
+        (part: ArmFar, how: Drawn, along: [(77.2, 73.8), (88.1, 87.8)]),
+        (part: Head, how: Drawn, along: [(66.2, 69.1), (66.2, 41)]),
+        (part: ArmNear, how: Drawn, along: [(50.6, 73.8), (46.7, 95.6)]),
+        (part: Burst, how: Drawn, along: [(91.2, 78.5), (113, 62.9)]),
+        (part: Burst, how: Drawn, along: [(105.2, 80), (117.7, 78.5)]),
+        (part: EarNear, on: Head, along: [(52, 40), (36, 34)], soft: 6, outline: [(28, 28), (38, 20), (50, 26), (55, 40), (48, 52), (34, 50)]),
+        (part: EarFar, on: Head, along: [(88, 36), (96, 32)], soft: 6, outline: [(88, 24), (96, 22), (104, 32), (98, 48), (88, 44)]),
+    ],
+)

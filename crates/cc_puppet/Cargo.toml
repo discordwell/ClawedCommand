@@ -1,0 +1,19 @@
+[package]
+name = "cc_puppet"
+version = "0.1.0"
+edition = "2024"
+
+[features]
+# Reads and writes pictures: what the `puppets` tool needs and the game does not.
+tool = ["dep:png", "dep:ron"]
+
+[dependencies]
+glam = "0.30"
+serde = { workspace = true }
+ron = { workspace = true, optional = true }
+png = { version = "0.18", optional = true }
+
+[[bin]]
+name = "puppets"
+required-features = ["tool"]
+

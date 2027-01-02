@@ -1,0 +1,18 @@
+(
+    picture: "units/corvus_rex",
+    // Nobody carries the throne: it has legs.
+    gait: Stomp,
+    blow: Yell,
+    fall: Topple,
+    step: 1.4,
+    heavy: 1,
+    spine: ((66, 96), (62, 50)),
+    joints: [
+        (part: Loose, along: [(23, 45), (23, 62)], soft: 4, outline: [(18, 48), (27, 48), (27, 63), (18, 63)]),
+        (part: Loose, along: [(30, 50), (30, 68)], soft: 4, outline: [(27, 53), (34, 53), (34, 71), (26, 71)]),
+        (part: LegFar, along: [(96, 88), (100, 110)], soft: 9, outline: [(82, 100), (90, 92), (93, 86), (106, 86), (110, 114), (94, 114)]),
+        (part: LegNear, along: [(56, 96), (57, 122)], soft: 9, outline: [(50, 102), (62, 100), (66, 127), (50, 127)]),
+        (part: Loose, along: [(46, 100), (47, 122)], soft: 5, outline: [(43, 104), (50, 104), (50, 126), (42, 126)]),
+        (part: Head, along: [(74, 62), (84, 44)], outline: [(60, 46), (58, 32), (78, 30), (100, 34), (100, 48), (102, 68), (86, 64), (72, 64), (62, 56)]),
+    ],
+)

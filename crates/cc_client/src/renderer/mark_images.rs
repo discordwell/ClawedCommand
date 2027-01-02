@@ -27,6 +27,8 @@ pub struct MarkImages {
     pub puff: Handle<Image>,
     /// Star of a blow.
     pub burst: Handle<Image>,
+    /// Ring that runs out over the ground: bright at its edge, faint within.
+    pub wave: Handle<Image>,
 }
 
 const N: u32 = 128;
@@ -81,7 +83,7 @@ fn paint(ink: impl Fn(Vec2) -> Ink) -> Image {
         TextureDimension::D2,
         data,
         TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::RENDER_WORLD,
+        RenderAssetUsages::default(),
     );
     add_mips(&mut image, LEVELS);
     image
@@ -142,6 +144,10 @@ pub fn make_mark_images(mut commands: Commands, mut images: ResMut<Assets<Image>
             (0.86 + 0.2 * p.y, 0.92 * cover(near))
         }),
         burst: add(&|p| rimmed(star(p, 8.0, 0.92, 0.42), 0.07)),
+        wave: add(&|p| {
+            let r = p.length();
+            (1.0, cover(r - 0.96) * (0.1 + 0.9 * (r / 0.96).powi(9)))
+        }),
     };
     commands.insert_resource(marks);
 }

@@ -111,13 +111,6 @@ def main():
     portrait.save(ROOT / "assets/portraits/hero_jinx.png")
     heroes = ROOT / "assets/sprites/heroes"
     save(sheet([small(bird)]), heroes / "jinx_idle.png")
-    frames = []
-    for angle, tilt, up in ((30, 4, 0), (-18, 2, 3), (-74, 0, 5), (-18, 2, 3)):
-        flying = svg([wing(angle + 14, far=True)])
-        flying.alpha_composite(bird)
-        flying.alpha_composite(svg([wing(angle)]))
-        frames.append(small(flying, tilt, up))
-    save(sheet(frames), heroes / "jinx_walk.png")
 
 
 if __name__ == "__main__":

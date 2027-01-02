@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use cc_core::commands::CommandSource;
 use cc_core::components::UnitKind;
 use cc_core::math::{FIXED_ONE, Fixed};
 
@@ -88,6 +89,17 @@ impl Default for ControlRestrictions {
             max_unit_count: None,
             building_enabled: true,
             enemy_difficulty_multiplier: FIXED_ONE,
+        }
+    }
+}
+
+impl ControlRestrictions {
+    /// Whether orders from there are heard at all.
+    pub fn allows(&self, source: CommandSource) -> bool {
+        match source {
+            CommandSource::PlayerInput => self.mouse_keyboard_enabled,
+            CommandSource::VoiceCommand => self.voice_enabled,
+            CommandSource::AiAgent | CommandSource::Script => self.ai_enabled,
         }
     }
 }

@@ -110,6 +110,8 @@ pub struct GoalLine {
     lost: Option<String>,
     /// The goal asks for a house to be built at the mark.
     pub site: bool,
+    /// The arrow stands for a house of the player's own, to be opened.
+    pub house: bool,
     /// Where the arrow points.
     pub mark: Option<WorldPos>,
     /// Who the line speaks of stands there: the fog lifts, or the arrow would
@@ -323,10 +325,17 @@ impl Field<'_, '_> {
                 let left = (campaign.fired_at.get(id)? + ticks).saturating_sub(self.clock.tick);
                 Some(minutes(left))
             }
+            // It goes off by itself a while after something else did.
+            TriggerCondition::TriggerFired(id) => {
+                let mission = campaign.current_mission.as_ref()?;
+                let when = &mission.triggers.iter().find(|t| t.id == *id)?.condition;
+                matches!(when, TriggerCondition::AfterTrigger { .. }).then(|| self.count(when, campaign))?
+            }
+            // Of all who are there, also when fewer will do.
             TriggerCondition::Selected(n) => {
-                let mine =
-                    self.units.iter().filter(|(_, o, _, s)| *s && o.player_id == LOCAL_PLAYER);
-                Some(format!("{}/{n}", mine.count().min(*n as usize)))
+                let mine = || self.units.iter().filter(|(_, o, ..)| o.player_id == LOCAL_PLAYER);
+                let picked = mine().filter(|(.., picked)| *picked).count();
+                Some(format!("{picked}/{}", mine().count().max(*n as usize)))
             }
             TriggerCondition::UnitsAt { player, position, radius, at_least } if *at_least > 1 => {
                 let there = self.units.iter().filter(|(p, o, ..)| {
@@ -375,6 +384,14 @@ impl Field<'_, '_> {
             _ => None,
         }
     }
+}
+
+/// Whom one is to click is not in sight: the arrow stands for them.
+fn by_the_arrow(hint: String) -> String {
+    const CLICK: &str = "Right-click ";
+    let Some(whom) = hint.strip_prefix(CLICK).filter(|_| !hint.contains("arrow")) else { return hint };
+    let rest = whom.find([':', ',']).map_or("", |at| &whom[at..]);
+    format!("{CLICK}the arrow{rest}")
 }
 
 fn minutes(ticks: u64) -> String {
@@ -518,6 +535,7 @@ pub fn update_goals(
     let mut fallen: Vec<_> = field.fallen.iter().collect();
     fallen.sort_by_key(|(hero, _)| (hero.hero_id != HeroId::Kelpie, hero_data(hero.hero_id).name));
     let mut count = None;
+    let mut house = false;
     let (text, hint, mark) = if let Some(step) = free.filter(|_| mission.is_none()) {
         (step.text, step.hint, step.mark)
     } else if campaign.won_at.is_some() {
@@ -539,8 +557,9 @@ pub fn update_goals(
         (down, hint, Some(at.world))
     } else if let Some(step) = step {
         count = field.count(&step.done, &campaign);
-        let mark = step.marks().iter().find_map(|m| field.place(m));
-        (step.text.clone(), step.hint.clone(), mark)
+        let mark = step.marks().into_iter().find_map(|m| Some((field.place(&m)?, m)));
+        house = matches!(mark, Some((_, GuideMark::House(_))));
+        (step.text.clone(), step.hint.clone(), mark.map(|(at, _)| at))
     } else if let Some(mission) = mission.filter(|m| m.guide.is_empty()) {
         let (text, mark) = open_objective(mission, &campaign, &field).unwrap_or_default();
         (text, String::new(), mark)
@@ -551,6 +570,7 @@ pub fn update_goals(
     let scene = scene.0;
     kit::show(&mut vis, !text.is_empty() && !scene);
     goal.mark = mark.filter(|_| !scene);
+    goal.house = house;
     goal.site = step.is_some_and(|s| {
         let mut asks = false;
         s.done.visit(&mut |c| asks |= matches!(c, TriggerCondition::Built { .. }));
@@ -579,6 +599,7 @@ pub fn update_goals(
         kit::put(&mut line, &full);
         color.0 = if lost { kit::RED } else if done { kit::ACCENT } else { kit::INK };
     }
+    let hint = if speaks_of && goal.off_screen { by_the_arrow(hint) } else { hint };
     if let Ok(mut line) = hint_q.single_mut() {
         kit::put(&mut line, &if fit.fingers { kit::finger_words(&hint) } else { hint.clone() });
     }
@@ -812,4 +833,20 @@ fn mouse_picture(right: bool) -> Image {
             [0.13, 0.16, 0.21, 1.0]
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Regression: "Beat the fourteen. Tap them", and no mouse far and wide. A
+    /// player waited most of a minute before he followed the arrow.
+    #[test]
+    fn who_is_out_of_sight_is_reached_by_the_arrow() {
+        let said = |hint: &str| by_the_arrow(hint.to_string());
+        assert_eq!(said("Right-click them: Hissers spit from afar"), "Right-click the arrow: Hissers spit from afar");
+        assert_eq!(said("Right-click a mouse, or stand in their way"), "Right-click the arrow, or stand in their way");
+        assert_eq!(said("Right-click the arrow once the patrol walks away"), "Right-click the arrow once the patrol walks away");
+        assert_eq!(said("Press V for everybody, then G, and click them"), "Press V for everybody, then G, and click them");
+    }
 }

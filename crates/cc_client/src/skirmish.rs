@@ -1,7 +1,10 @@
 //! Skirmish: pick who to fight and how hard, then one base each against the
 //! built-in AI. Also its end screen.
 
-use std::collections::HashSet;
+mod foes_come;
+mod parcels;
+
+use std::collections::{HashMap, HashSet};
 
 use bevy::prelude::*;
 
@@ -12,17 +15,19 @@ use cc_core::map_format::{MapDefinition, MapSymmetry, ResourceKind, ResourcePlac
 use cc_core::mission::MissionMap;
 use cc_core::unit_stats::base_stats;
 use cc_sim::ai::fsm::{AiDifficulty, AiState, faction_map};
-use cc_sim::ai::head_start::{army_to_beat, room_for_one, temper};
+use cc_sim::ai::head_start::{army_to_beat, room_for_one, temper, who_begins};
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_core::commands::{EntityId, GameCommand};
 use cc_core::math::Fixed;
 use cc_sim::resources::{CommandQueue, GameState, MapResource, PlayerResources, SimClock, SpawnPositions};
+use cc_sim::systems::production_system::spawn_unit;
 use cc_voice::words::world::NextStep;
 
 use crate::LOCAL_PLAYER;
 use crate::content;
 use crate::input::orders::food_word;
 use crate::mission_loader::{MissionRequest, PendingMissionRequest};
+use crate::moments;
 use crate::renderer::minimap::{picture_of, to_minimap};
 use crate::ui::goals::{FreeGoal, FreeStep};
 use crate::ui::kit;
@@ -99,11 +104,29 @@ const ARMIES: [Army; 6] = [
     },
 ];
 
+/// As the picker writes it.
+pub fn army_name(faction: Faction) -> &'static str {
+    ARMIES.iter().find(|a| a.faction == faction).map_or("?", |a| a.name)
+}
+
 const LEVELS: [(&str, AiDifficulty); 3] = [
     ("EASY", AiDifficulty::Easy),
     ("NORMAL", AiDifficulty::Medium),
     ("HARD", AiDifficulty::Hard),
 ];
+
+/// Lines take turns from one game to the next, so that none wears out before
+/// the others were heard.
+#[derive(Resource, Default)]
+struct Turns(HashMap<&'static str, usize>);
+
+impl Turns {
+    fn next<'a>(&mut self, of: &'static str, lines: &[&'a str]) -> &'a str {
+        let turn = self.0.entry(of).or_default();
+        *turn += 1;
+        lines[(*turn - 1) % lines.len()]
+    }
+}
 
 pub struct SkirmishPlugin;
 
@@ -116,6 +139,8 @@ impl Plugin for SkirmishPlugin {
             .init_resource::<Raid>()
             .init_resource::<Most>()
             .init_resource::<Fallen>()
+            .init_resource::<Turns>()
+            .init_resource::<foes_come::OnTheWay>()
             .add_systems(Startup, (spawn_menu, spawn_end_screen))
             .add_systems(
                 Update,
@@ -125,7 +150,8 @@ impl Plugin for SkirmishPlugin {
                     look_at_the_end,
                     update_end_screen,
                     press_end_screen,
-                    (watch_the_base, name_the_next_step).chain(),
+                    (watch_the_base, foes_come::hear_them_come, name_the_next_step).chain(),
+                    (parcels::draw_parcels, parcels::tell_of_parcels),
                     (count_people, count_fallen, tell_what_is_empty, tell_the_army_is_gone),
                     back_to_work,
                     where_needed,
@@ -181,21 +207,8 @@ pub fn load_map(number: usize) -> Result<MapDefinition, String> {
 // The bases
 // ---------------------------------------------------------------------------
 
-/// The unit each side starts with beside its workers: the first fighter its
-/// barracks train.
-fn first_fighter(faction: Faction) -> UnitKind {
-    match faction {
-        Faction::CatGpt | Faction::Neutral => UnitKind::Nuisance,
-        Faction::TheClawed => UnitKind::Swarmer,
-        Faction::SeekersOfTheDeep => UnitKind::Dustclaw,
-        Faction::TheMurder => UnitKind::Rookclaw,
-        Faction::Llama => UnitKind::Bandit,
-        Faction::Croak => UnitKind::Leapfrog,
-    }
-}
-
 /// Give the AI its side's buildings and temper, and every spawn point an HQ,
-/// four workers and two fighters. The player's workers go for the nearest food
+/// workers and a few fighters. The player's workers go for the nearest food
 /// at once. Pictures follow by themselves
 /// (`spawn_unit_visuals`, `spawn_building_visuals`).
 pub fn spawn_bases(
@@ -232,42 +245,18 @@ pub fn spawn_bases(
             ProductionQueue::default(),
         ));
 
-        let fighter = first_fighter(faction);
         let mut supply = 0;
         let mut workers = Vec::new();
         // In front of the house, where it does not hide them nor they it.
-        for (dx, dy, kind) in [
-            (2, 0, sides.worker),
-            (2, 1, sides.worker),
-            (1, 2, sides.worker),
-            (0, 2, sides.worker),
-            (3, 2, fighter),
-            (2, 3, fighter),
-        ] {
+        for (dx, dy, kind) in who_begins(&sides) {
             let at = GridPos::new(base.x + dx, base.y + dy);
             if !map.map.is_passable(at) {
                 continue;
             }
-            supply += 1;
-            let stats = base_stats(kind);
-            let unit = commands.spawn((
-                Position { world: WorldPos::from_grid(at) },
-                Velocity::zero(),
-                GridCell { pos: at },
-                owner,
-                UnitType { kind },
-                Health { current: stats.health, max: stats.health },
-                MovementSpeed { speed: stats.speed },
-                AttackStats {
-                    damage: stats.damage,
-                    range: stats.range,
-                    attack_speed: stats.attack_speed,
-                    cooldown_remaining: 0,
-                },
-                AttackTypeMarker { attack_type: stats.attack_type },
-            ));
+            supply += base_stats(kind).supply_cost;
+            let unit = spawn_unit(&mut commands, kind, spawn.player, at, &HashSet::new());
             if kind == sides.worker {
-                workers.push(EntityId::from_entity(unit.id()));
+                workers.push(EntityId::from_entity(unit));
             }
         }
         let home = WorldPos::from_grid(base);
@@ -441,11 +430,28 @@ struct Most {
     fighters: usize,
     barracks: usize,
     towers: usize,
+    idle: Idle,
 }
+
+/// For how many looks at it a barracks stood there, and trained nobody: for
+/// want of food, of beds, or of an order.
+#[derive(Default)]
+struct Idle {
+    stood: u32,
+    poor: u32,
+    full: u32,
+    forgotten: u32,
+    last_look: u64,
+}
+
+/// Ticks between two looks.
+const IDLE_LOOK: u64 = 10;
 
 fn count_people(
     clock: Res<SimClock>,
     setup: Res<SkirmishSetup>,
+    purses: Res<PlayerResources>,
+    queues: Query<(&Owner, &Building, &ProductionQueue), Without<Dead>>,
     units: Query<(&Owner, &UnitType), Without<Dead>>,
     houses: Query<(&Owner, &Building), Without<Dead>>,
     mut most: ResMut<Most>,
@@ -461,6 +467,21 @@ fn count_people(
     let have = |kind: BuildingKind| houses.iter().filter(|(o, b)| o.player_id == LOCAL_PLAYER && b.kind == kind).count();
     most.barracks = most.barracks.max(have(side.barracks));
     most.towers = most.towers.max(have(side.defense_tower));
+
+    let mut barracks = queues.iter().filter(|(o, b, _)| o.player_id == LOCAL_PLAYER && b.kind == side.barracks);
+    let Some(purse) = purses.players.get(LOCAL_PLAYER as usize) else { return };
+    if clock.tick < most.idle.last_look + IDLE_LOOK || barracks.clone().next().is_none() {
+        return;
+    }
+    let idle = &mut most.idle;
+    idle.last_look = clock.tick;
+    idle.stood += 1;
+    if barracks.all(|(.., queue)| queue.queue.is_empty()) {
+        let cheapest = building_stats(side.barracks).can_produce.iter().map(|k| base_stats(*k).food_cost).min();
+        idle.full += u32::from(purse.supply + room_for_one(&side) > purse.supply_cap);
+        idle.poor += u32::from(purse.food < cheapest.unwrap_or(0));
+        idle.forgotten += 1;
+    }
 }
 
 /// How many each side has lost: the player's, the others'.
@@ -483,14 +504,19 @@ fn count_fallen(clock: Res<SimClock>, dead: Query<&Owner, (Added<Dead>, With<Uni
 /// Says so when an army went and nearly nobody is left of it.
 fn tell_the_army_is_gone(
     clock: Res<SimClock>,
+    game: Res<GameState>,
     campaign: Res<CampaignState>,
     units: Query<(&Owner, &UnitType), Without<Dead>>,
     houses: Query<(&Owner, &Building, &Position), Without<Dead>>,
     mut most: Local<usize>,
     mut losses: ResMut<Losses>,
 ) {
-    if clock.tick < 10 || campaign.phase != CampaignPhase::Inactive {
+    if clock.tick < 10 || campaign.phase != CampaignPhase::Inactive || *game != GameState::Playing {
         *most = 0;
+        if campaign.phase == CampaignPhase::Inactive {
+            // Of the game before.
+            losses.0.clear();
+        }
         return;
     }
     let army = units.iter().filter(|(o, u)| o.player_id == LOCAL_PLAYER && !u.kind.is_worker()).count();
@@ -536,12 +562,19 @@ fn what_helps(
 ) -> String {
     let side = faction_map(setup.mine);
     let (barracks, tower) = (side.barracks.display_name(), side.defense_tower.display_name());
+    let idle = &most.idle;
     // An army that is gone before they come was lost at their place.
     let lost = raid.first.filter(|(.., mine)| most.fighters >= 8 && mine * 2 < most.fighters);
     let help = if lost.is_some() {
         format!("Keep them together at home until you have {}.", army_to_beat(setup.difficulty, &side).max(most.fighters + 2))
     } else if most.workers < 7 {
         format!("More workers from the start: click {}, press Q.", side.hq.display_name())
+    } else if idle.full * 4 > idle.stood {
+        format!("The {barracks} had no bed for one more. Build a {} in time.", side.supply.display_name())
+    } else if idle.poor * 4 > idle.stood {
+        format!("The {barracks} waited for {}. More workers, or the next parcel.", food_word(setup.mine))
+    } else if idle.forgotten * 4 > idle.stood {
+        format!("The {barracks} had nothing to do. Order several at once.")
     } else if most.barracks < 2 {
         format!("A second {barracks} trains twice as fast.")
     } else if most.towers == 0 {
@@ -570,9 +603,10 @@ fn name_the_next_step(
     buildings: Query<(&Building, &Owner, Has<UnderConstruction>), Without<Dead>>,
     plans: Query<(&BuildOrder, &Owner)>,
     units: Query<(&UnitType, &Owner), Without<Dead>>,
-    (raid, fallen): (Res<Raid>, Res<Fallen>),
+    (raid, fallen, way): (Res<Raid>, Res<Fallen>, Res<foes_come::OnTheWay>),
     mut advice: ResMut<NextStep>,
     mut goal: ResMut<FreeGoal>,
+    mut strong: Local<bool>,
 ) {
     let plays = *game == GameState::Playing && campaign.phase == CampaignPhase::Inactive;
     let enemy = spawns.positions.iter().find(|(player, _)| *player != LOCAL_PLAYER);
@@ -580,6 +614,7 @@ fn name_the_next_step(
     let (Some((_, nest)), Some(purse), true) = (enemy, purse, plays) else {
         goal.set_if_neq(FreeGoal(None));
         advice.set_if_neq(NextStep::default());
+        *strong = false;
         return;
     };
     let side = faction_map(setup.mine);
@@ -605,6 +640,8 @@ fn name_the_next_step(
     let enough = army_to_beat(setup.difficulty, &side);
     let beaten = fallen.theirs >= 6 && army * 2 >= enough && army >= 2 * theirs;
     let enough = if beaten { army } else { enough };
+    // One who falls on the way does not call the others back.
+    *strong = army >= enough || *strong && army * 3 >= enough * 2;
     let full = purse.supply + room_for_one(&side) > purse.supply_cap && !room_comes;
     let price = |kind: BuildingKind| building_stats(kind).food_cost;
     let short = |kind: BuildingKind| purse.food < price(kind);
@@ -616,13 +653,18 @@ fn name_the_next_step(
     };
     let (home, barracks, room) =
         (side.hq.display_name(), side.barracks.display_name(), side.supply.display_name());
-    let next = match have(side.barracks) {
+    let coming = way.army.filter(|_| raid.now < 2).map(|army| FreeStep {
+        text: format!("{} {} are coming!", army.many, foes_come::beasts(setup.enemy)),
+        hint: "Press V for everybody, then G, and click the arrow".into(),
+        mark: Some(WorldPos::from_grid(army.meet_at)),
+    });
+    let next = coming.unwrap_or_else(|| match have(side.barracks) {
         _ if raid.now > 1 => FreeStep {
             text: format!("They are at your base!  {}", raid.now),
             hint: "Press V for everybody, then G, and click them".into(),
             mark: raid.at,
         },
-        _ if army >= enough => FreeStep {
+        _ if *strong => FreeStep {
             text: if beaten {
                 format!("They have few left. Break {}", faction_map(setup.enemy).hq.display_name())
             } else {
@@ -644,7 +686,7 @@ fn name_the_next_step(
             format!("Raise an army  {army}/{enough}"),
             format!("Click the {barracks}, press Q or W"),
         ),
-    };
+    });
     advice.set_if_neq(NextStep(format!("{}. {}", next.text, next.hint)));
     goal.set_if_neq(FreeGoal(Some(next)));
 }
@@ -1021,10 +1063,9 @@ fn spawn_end_screen(mut commands: Commands) {
                 position_type: PositionType::Absolute,
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
-                flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                row_gap: Val::Px(14.0),
+                padding: UiRect::all(Val::Px(12.0)),
                 ..default()
             },
             BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.78)),
@@ -1033,31 +1074,52 @@ fn spawn_end_screen(mut commands: Commands) {
             ZIndex(130),
         ))
         .with_children(|root| {
-            root.spawn((EndText::Title, label("", 48.0, PALE)));
-            root.spawn((EndText::Reason, label("", 18.0, PALE), TextLayout::new_with_justify(Justify::Center)));
-            root.spawn(Node {
-                column_gap: Val::Px(12.0),
-                margin: UiRect::top(Val::Px(12.0)),
-                ..default()
-            })
-            .with_children(|row| {
-                for (button, text) in
-                    [(EndButton::Again, "PLAY AGAIN"), (EndButton::Other, "TRY ON EASY"), (EndButton::Title, "MAIN MENU")]
-                {
-                    row.spawn((
-                        button,
-                        Button,
-                        Node {
-                            padding: UiRect::axes(Val::Px(22.0), Val::Px(12.0)),
-                            border_radius: BorderRadius::all(Val::Px(4.0)),
-                            ..default()
-                        },
-                        BackgroundColor(PANEL),
-                    ))
-                    .with_child(label(text, 16.0, PALE));
-                }
+            root.spawn(moments::poster_row()).with_children(|row| {
+                row.spawn(moments::poster_place());
+                row.spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    row_gap: Val::Px(14.0),
+                    ..default()
+                })
+                .with_children(spawn_result);
             });
         });
+}
+
+fn spawn_result(card: &mut ChildSpawnerCommands) {
+    card.spawn((EndText::Title, kit::Letters(48.0, 34.0), label("", 48.0, PALE)));
+    card.spawn((
+        EndText::Reason,
+        kit::Letters(18.0, 16.0),
+        label("", 18.0, PALE),
+        TextLayout::new_with_justify(Justify::Center),
+    ));
+    card.spawn(Node {
+        column_gap: Val::Px(12.0),
+        row_gap: Val::Px(10.0),
+        flex_wrap: FlexWrap::Wrap,
+        justify_content: JustifyContent::Center,
+        margin: UiRect::top(Val::Px(12.0)),
+        ..default()
+    })
+    .with_children(|row| {
+        for (button, text) in
+            [(EndButton::Again, "PLAY AGAIN"), (EndButton::Other, "TRY ON EASY"), (EndButton::Title, "MAIN MENU")]
+        {
+            row.spawn((
+                button,
+                Button,
+                Node {
+                    padding: UiRect::axes(Val::Px(22.0), Val::Px(12.0)),
+                    border_radius: BorderRadius::all(Val::Px(4.0)),
+                    ..default()
+                },
+                BackgroundColor(PANEL),
+            ))
+            .with_child(label(text, 16.0, PALE));
+        }
+    });
 }
 
 /// Before the card comes up one sees the last house fall, for so long.

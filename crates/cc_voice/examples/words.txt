@@ -210,6 +210,7 @@ hissers hold here and nuisances attack
 protect Kelpie
 retreat
 # act3_m9_jinx: A thief on a perch, and glitter that only a magpie can carry off
+put one bird on each of the three empty rocks in the river
 one bird on each rock
 Kelpie, go up to Jinx
 talk to Jinx
@@ -262,6 +263,9 @@ it's a trap! fight back!
 CHARGE! attack everything between us and the pillar
 kelpie, run to the pillar, rest of you stay with her
 # act4_m14_junkyard_fort: Shouted at raccoons
+hold all three yards
+fighters defend the yard that is under attack
+go where they attack
 king, go stand by the north sign
 everybody smack those birds or whatever they are!
 bandits hit the purple ones
@@ -341,6 +345,13 @@ gather the army in the middle
 gather the hissers in the middle
 one worker on the gpu, two on the berries
 half the workers on the chips, the others on the fish
+scout the enemy with a nuisance
+build a cat tree next to our house
+and two chonks
+three hissers and a chonk
+my beautiful murder kittens, attack their base and bring me a cheese
+my brave little hissers, attack the burrow
+you lazy furballs, go to the pond
 the other pawdlers gather food
 what is good against frogs?
 # prologue: The ruins
@@ -350,3 +361,124 @@ stay in the ruins and fight the monkeys
 follow the highway, attack anything on the way
 # skirmish: The Dumpster
 keep building nuisances and hissers until I say stop
+# act1_m3_counter_raid with tricks: Somebody is there for each of the six tricks that are aimed.
+cough a hairball on the bridge
+hairball the bridge
+Kelpie, block the bridge with a hairball
+two nuisances, hairball the bridge
+make a wall of fur here
+hairball!
+drop the fruit on their workers
+bomb them
+bats, bomb the bridge
+drop a melon on the big one
+fruit drop on the nearest one
+tag the big one
+mark the big one
+mouser, put a target on their leader
+tag him
+set a trap on the bridge
+bury a bomb here
+booby trap
+lay a trap by the bridge
+hack the big one
+override the biggest mouse
+take control of the nearest one
+robot, hijack their leader
+scream at them
+blow them back
+sonic barrage at the bridge
+shrieker, scream at the big one
+chonks, tag the big one
+
+# skirmish of crows against raccoons on the ford, one worker selected: What a player typed who lost games by it
+keep making scroungers until we have 18
+keep making workers until we have eighteen
+make me six rookclaws
+build a nest
+build a place to sleep
+a food store by the berries
+build a watch tower next to the antenna
+attack their base
+build a tower in front of our base
+build a tower towards the ford
+build a tower at the ford
+gather in front of our base
+army, wait in front of the ford
+new units go to the ford
+attack from the north and the south at the same time
+surround them
+attack their base, half of you from behind
+rookclaws attack from the front, magpikes from behind
+send a sentinel to scout the enemy base
+go see what they are doing
+attack when we have 12 fighters
+wait until we have 10, then attack
+train workers until we have 10 and then rookclaws
+make an army
+send 2 workers to the second pond
+expand to the other pond
+stay away from their base
+what upgrades can I research?
+research swift wings
+what can I build?
+what does a tower cost
+how many are they?
+how big is their army?
+what are you waiting for?
+is anyone attacking us
+
+# skirmish of badgers against frogs on the terraces: A base with ramps
+build a tower at the bottom ramp
+hold the bottom ramp
+attack from both sides
+
+# skirmish of raccoons against crows on the terraces: Both armies have scroungers
+keep making scroungers until we have 18
+attack the scroungers
+
+# prologue at the start: The first order anybody gives
+grab that stick, little otter
+grab the taser rod
+
+# prologue, step 3: The rod still lies there
+grab the taser rod
+
+# act1_m1_pond_defense: Changing one's mind
+no no, back to lily! get the marshal
+stick together, Kelpie in the middle
+
+# act1_m2_dead_drop, step 3: On tiptoe
+tiptoe along the trail
+go on to the next spot, quietly
+climb the ridge and count the mice
+count the mice
+
+# act1_m3_counter_raid, Kelpie and Patches down: They lie there
+mech and chonks, save Kelpie and Patches!
+everyone to Kelpie
+
+# act1_m3_counter_raid: Away from a fight, and what a trick does
+everybody back over the bridge, quick
+run back to the bridge, no fighting
+chonks in front
+everybody go to the bridge quietly
+what does hairball do?
+what does a nuisance do?
+
+# act2_rat_kings_maze: Left and right are doors here
+the right door
+the left door
+go through the middle door
+
+# act1_m2_dead_drop, step 2: Past somebody and not at them
+sneak past the patrols through the trees
+hissers patrol
+
+# act1_m1_pond_defense: Who guards has something to do
+two chonks and four hissers guard the north pond
+kelpie and the others to lily pond
+
+# skirmish on the ford: Two things in one answer, and one for later
+build a litter box and train a hisser
+when we have 12 fighters attack their base

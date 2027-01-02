@@ -6,11 +6,12 @@ use bevy::prelude::*;
 use cc_core::components::{Building, Dead, HeroIdentity, Look, Owner, Position, UnitType};
 use cc_core::coords::WorldPos;
 use cc_sim::campaign::state::CampaignState;
-use cc_sim::resources::MapResource;
+use cc_sim::resources::{GameState, MapResource};
 
 use super::kit;
 use crate::LOCAL_PLAYER;
 use crate::explore::ExploreState;
+use crate::renderer::camera::View;
 use crate::renderer::ground::relief::on_ground;
 use crate::renderer::minimap::MinimapPings;
 use crate::who::Who;
@@ -20,11 +21,20 @@ const STAYS_SECS: f32 = 5.0;
 /// A named place answers for what is hit this near to it, in tiles.
 const PLACE_REACH: f32 = 6.0;
 
+/// Enemies this near to who is hit are in it (tiles), and so many are an army
+/// and no scout.
+pub const NEAR_A_HIT: i32 = 8;
+pub const A_LOT: usize = 5;
+
 #[derive(Component)]
 pub struct Notice;
 
 #[derive(Component)]
 pub struct NoticeText;
+
+/// The letters for a scout or two, and the ground for an army.
+const SCOUT: Color = Color::srgb(1.0, 0.72, 0.36);
+const ARMY: Color = Color::srgba(0.62, 0.08, 0.06, 0.96);
 
 /// Where it happens and how long it is still told.
 #[derive(Default)]
@@ -33,6 +43,8 @@ pub struct Alarm {
     left: f32,
     /// Told also when it is in view: something is gone for good.
     loss: bool,
+    /// How many enemies are in it.
+    many: usize,
 }
 
 /// What was lost or given up, and where. It is told before any attack.
@@ -83,10 +95,12 @@ pub fn tell_of_attacks(
     (fit, curtain): (Res<kit::Fit>, Res<super::letterbox::InScene>),
     buildings: Query<(&Position, &Owner, &Building), Without<Dead>>,
     units: Query<(&Position, &Owner, &UnitType, Option<&HeroIdentity>, Option<&Look>), Without<Dead>>,
-    mut camera: Single<(&mut Transform, &Projection), With<Camera2d>>,
-    mut notice: Single<(&mut Visibility, Ref<Interaction>), With<Notice>>,
+    (mut camera, mut whose): (Single<(&mut Transform, &Projection), With<Camera2d>>, ResMut<View>),
+    mut notice: Single<(&mut Visibility, Ref<Interaction>, &mut BackgroundColor), With<Notice>>,
     text: Single<(&mut Text, &mut TextColor), With<NoticeText>>,
+    mut edge: Single<&mut BorderColor, With<Notice>>,
     (mut alarm, mut losses): (Local<Alarm>, ResMut<Losses>),
+    game: Res<GameState>,
 ) {
     let (mut text, mut ink) = text.into_inner();
     let (ref mut eye, projection) = *camera;
@@ -98,19 +112,20 @@ pub fn tell_of_attacks(
     let middle_off = free.middle * lens.scale;
     let here = eye.translation.truncate() + middle_off;
     let out_of_view = |at: WorldPos| (on_ground(&map.map, at) - here).abs().cmpgt(half).any();
-    let scene = explore.is_some_and(|e| e.is_scene);
+    // Nor is there anything to save when it is over.
+    let scene = explore.is_some_and(|e| e.is_scene) || crate::moments::over(&game, &campaign).is_some();
 
     alarm.left -= time.delta_secs();
     let hit = pings.iter().flat_map(|p| p.alarms()).find(|at| out_of_view(*at));
     if !scene && !(alarm.loss && alarm.left > LOSS_SECS / 2.0) && !losses.0.is_empty() {
         let Loss { told, at, good } = losses.0.remove(0);
         ink.0 = if good { kit::ACCENT } else { kit::RED };
-        *alarm = Alarm { at: Some(at), left: LOSS_SECS, loss: true };
+        *alarm = Alarm { at: Some(at), left: LOSS_SECS, loss: true, many: 0 };
         kit::put(&mut text, &told);
     }
     let quiet = !(alarm.loss && alarm.left > 0.0);
     if let Some(at) = hit.filter(|_| !scene && quiet) {
-        *alarm = Alarm { at: Some(at), left: STAYS_SECS, loss: false };
+        *alarm = Alarm { at: Some(at), left: STAYS_SECS, loss: false, many: 0 };
         let places = campaign.current_mission.iter().flat_map(|m| &m.places);
         let place = places
             .map(|p| (tiles_apart(WorldPos::from_grid(p.at), at), p.name.clone()))
@@ -128,24 +143,33 @@ pub fn tell_of_attacks(
             .filter_map(|(p, o, u, hero, look)| Some((near(p, o)?, Who::new(u.kind, hero, look).name().to_string())))
             .min_by(|a, b| a.0.total_cmp(&b.0));
         // The place may be theirs: it is the player's people who are hit there.
+        let foes = units.iter().filter(|(p, o, u, ..)| {
+            o.player_id != LOCAL_PLAYER && !u.kind.is_worker() && tiles_apart(p.world, at) < NEAR_A_HIT as f32
+        });
+        alarm.many = foes.count();
+        let by = if alarm.many >= A_LOT { format!(" by {}", alarm.many) } else { String::new() };
         let told = match (place, house, unit) {
-            (Some((_, place)), Some(_), _) => Some(format!("{place} under attack!")),
-            (Some((_, place)), None, Some((_, name))) => Some(format!("{name} under attack at {place}!")),
-            (None, Some((_, name)), _) | (None, None, Some((_, name))) => Some(format!("{name} under attack!")),
+            (Some((_, place)), Some(_), _) => Some(format!("{place} under attack{by}!")),
+            (Some((_, place)), None, Some((_, name))) => Some(format!("{name} under attack{by} at {place}!")),
+            (None, Some((_, name)), _) | (None, None, Some((_, name))) => Some(format!("{name} under attack{by}!")),
             _ => None,
         };
         if let Some(told) = told {
-            ink.0 = kit::RED;
+            ink.0 = if alarm.many >= A_LOT { Color::WHITE } else { SCOUT };
             kit::put(&mut text, &told);
         }
     }
 
-    let (vis, touch) = &mut *notice;
+    let (vis, touch, ground) = &mut *notice;
+    let army = !alarm.loss && alarm.many >= A_LOT;
+    ground.set_if_neq(BackgroundColor(if army { ARMY } else { kit::PANEL }));
+    edge.set_if_neq(BorderColor::all(ink.0));
     let told = alarm.at.filter(|at| alarm.left > 0.0 && !scene && (alarm.loss || out_of_view(*at)));
     // In a scene nobody can go there.
     kit::show(vis, told.is_some() && !curtain.0);
     if let Some(at) = told.filter(|_| touch.is_changed() && **touch == Interaction::Pressed) {
         eye.translation = (on_ground(&map.map, at) - middle_off).extend(eye.translation.z);
+        whose.hold();
         alarm.left = 0.0;
     }
 }

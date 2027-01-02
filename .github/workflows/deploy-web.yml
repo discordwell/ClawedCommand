@@ -54,6 +54,10 @@ jobs:
           mkdir -p ~/.ssh
           echo "$SSH_KEY" > ~/.ssh/deploy_key
           echo "[15.204.59.61]:41022 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKNAKKXp1PUylElTUk8+n9QooWYURCN4YQ4SGnbXPq/k" >> ~/.ssh/known_hosts
+          # The pages last, as in site/deploy.sh: a page that is there names only files that are there.
+          rsync -az --exclude=downloads/ --exclude='*.html*' \
+            -e "ssh -p 41022 -i ~/.ssh/deploy_key -o IdentitiesOnly=yes" \
+            dist/ ubuntu@15.204.59.61:./
           rsync -az --delete --exclude=downloads/ \
             -e "ssh -p 41022 -i ~/.ssh/deploy_key -o IdentitiesOnly=yes" \
             dist/ ubuntu@15.204.59.61:./

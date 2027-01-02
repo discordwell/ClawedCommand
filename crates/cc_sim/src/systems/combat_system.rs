@@ -1,13 +1,14 @@
 use bevy::prelude::*;
 use std::collections::VecDeque;
 
+use crate::campaign::state::{CampaignState, Talk};
 use crate::pathfinding;
 use crate::resources::{CombatStats, MapResource};
 use crate::systems::damage::{ApplyDamageCommand, ApplyStatusCommand};
-use cc_core::abilities::dream_siege_multiplier;
+use cc_core::abilities::{AbilityId, dream_siege_multiplier};
 use cc_core::commands::EntityId;
 use cc_core::components::{
-    AttackMoveTarget, AttackStats, AttackTarget, AttackType, AttackTypeMarker, Building,
+    AbilitySlots, AttackMoveTarget, AttackStats, AttackTarget, AttackType, AttackTypeMarker, Building,
     ChasingTarget, Dead, DreamSiegeTimer, HoldPosition, MoveTarget, OutOfReach, Owner, Path,
     Position, Projectile, ProjectileKind, ProjectileTarget, StatModifiers, StationaryTimer, Swims,
     UnitKind, UnitType, Velocity,
@@ -26,6 +27,10 @@ const OUT_OF_REACH_TICKS: u32 = 30;
 
 /// Half the width of a house, in tiles.
 const HOUSE_RADIUS: f32 = 1.0;
+/// Who bites and claws does so over the shoulder of a friend, or only the first
+/// row of an army would fight (`elbow_room_system` keeps the others out of it).
+/// The balance harness knows none of this. In tiles.
+const SECOND_ROW: f32 = 0.8;
 
 /// Core combat system: tick cooldowns, fire when ready, chase when out of range.
 pub fn combat_system(
@@ -33,6 +38,7 @@ pub fn combat_system(
     map_res: Res<MapResource>,
     mut combat_stats: ResMut<CombatStats>,
     mutator_state: Option<Res<MutatorState>>,
+    (campaign, screen): (Option<Res<CampaignState>>, Option<Res<Talk>>),
     mut attackers: Query<
         (
             Entity,
@@ -47,6 +53,7 @@ pub fn combat_system(
                 Has<OutOfReach>,
                 Has<Flies>,
                 Has<Swims>,
+                Option<&AbilitySlots>,
             ),
             Option<&StatModifiers>,
             &UnitType,
@@ -65,6 +72,8 @@ pub fn combat_system(
         (Or<(With<UnitType>, With<Building>)>, Without<Dead>),
     >,
 ) {
+    let watched = screen.is_some() || campaign.is_some_and(|c| c.current_mission.is_some());
+    let second_row = if watched { Fixed::from_num(SECOND_ROW) } else { Fixed::ZERO };
     for (
         entity,
         pos,
@@ -72,7 +81,7 @@ pub fn combat_system(
         atk_type,
         attack_target,
         owner,
-        (hold, attack_move, walled_off, flies, swims),
+        (hold, attack_move, walled_off, flies, swims, slots),
         attacker_mods,
         unit_type,
         mut dream_siege_timer,
@@ -126,7 +135,8 @@ pub fn combat_system(
         // A house is hit at its walls, not in its middle: there is room for a
         // whole army around it.
         let walls = if house { Fixed::from_num(HOUSE_RADIUS) } else { Fixed::ZERO };
-        let effective_range = effective_range + walls;
+        let row = if atk_type.attack_type == AttackType::Melee { second_row } else { Fixed::ZERO };
+        let effective_range = effective_range + walls + row;
         let range_sq = effective_range * effective_range;
 
         if dist_sq <= range_sq {
@@ -241,8 +251,11 @@ pub fn combat_system(
                     }
                 }
 
+                // In a mission they have the tricks that are aimed and no passives.
+                let has = |id: AbilityId| slots.is_some_and(|s| s.slots.iter().any(|slot| slot.id == id));
+
                 // AnnoyanceStacks passive (Nuisance): each attack applies Annoyed
-                if unit_type.kind == UnitKind::Nuisance {
+                if has(AbilityId::AnnoyanceStacks) {
                     commands.queue(ApplyStatusCommand {
                         target: target_entity,
                         effect: StatusEffectId::Annoyed,
@@ -254,7 +267,7 @@ pub fn combat_system(
                 }
 
                 // CorrosiveSpit passive (Hisser): each attack applies Corroded
-                if unit_type.kind == UnitKind::Hisser {
+                if has(AbilityId::CorrosiveSpit) {
                     commands.queue(ApplyStatusCommand {
                         target: target_entity,
                         effect: StatusEffectId::Corroded,

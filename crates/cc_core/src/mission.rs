@@ -84,7 +84,11 @@
 //!   gets up when a friend stands by; the mission is lost only when nobody can.
 //! - **The end**: a won mission closes after its last lines. One with a timed
 //!   wave to come is not won yet. A retry skips the lines already heard, and
-//!   `PersistentCounter("<id>.failures")` can send more help.
+//!   `PersistentCounter("<id>.failures")` can send more help. `failure_variants`
+//!   say what this defeat teaches: ask how far it went (`TriggerFired`), what
+//!   still stands, and whether a trick was used (counter `tricks.Hairball`).
+//! - **Rest**: who is not bitten heals. A hint for `Tired(50)` says so before
+//!   the next fight.
 //!
 //! Then `cargo run --example mission_walk -- <id> --log` plays it like a
 //! newcomer and prints when each trigger fired, the losses and the end.
@@ -172,6 +176,10 @@ pub struct MissionDefinition {
     /// attacks somebody.
     #[serde(default)]
     pub sneaks: bool,
+    /// For trying tricks out: the player's units have all of theirs, as in a
+    /// skirmish, and no blow hurts.
+    #[serde(default)]
+    pub sandbox: bool,
     /// The birds of the Murder fly here: straight over rock, water and trees.
     #[serde(default)]
     pub birds_fly: bool,
@@ -225,6 +233,8 @@ pub struct MissionDefinition {
     #[serde(default)]
     pub starts: Vec<StartAt>,
     /// Advice after a defeat in place of `failure_text`, the first that holds.
+    /// It may ask all a trigger may, of the field as the defeat left it, and
+    /// `PersistentCounter("<id>.failures")`, which counts this one already.
     #[serde(default)]
     pub failure_variants: Vec<BriefingVariant>,
     /// What the card says after a victory in place of `debrief_text`, the first
@@ -442,6 +452,7 @@ impl Default for MissionDefinition {
             captives: false,
             birds_fly: false,
             sneaks: false,
+            sandbox: false,
             glitter: Vec::new(),
             raises_fallen: None,
             light: None,
@@ -494,22 +505,6 @@ impl MissionDefinition {
             .iter()
             .find(|v| crate::explore::condition_holds(&v.when, store))
             .map_or(self.briefing_text.as_str(), |v| v.text.as_str())
-    }
-
-    /// What to advise after a defeat.
-    pub fn advice_for(&self, store: &dyn crate::explore::ScriptStore) -> &str {
-        self.failure_variants
-            .iter()
-            .find(|v| crate::explore::condition_holds(&v.when, store))
-            .map_or(self.failure_text.as_str(), |v| v.text.as_str())
-    }
-
-    /// What the card says after a victory.
-    pub fn praise_for(&self, store: &dyn crate::explore::ScriptStore) -> &str {
-        self.debrief_variants
-            .iter()
-            .find(|v| crate::explore::condition_holds(&v.when, store))
-            .map_or(self.debrief_text.as_str(), |v| v.text.as_str())
     }
 
     /// Where the player's first hero stands when the mission begins.
@@ -975,6 +970,9 @@ pub enum TriggerCondition {
     Has { kinds: Vec<UnitKind>, at_least: u32 },
     /// So many of the player's fetch something.
     Working(u32),
+    /// The player's units have less than this share of their health left
+    /// between them, in percent, and no enemy is near: time to rest.
+    Tired(u32),
 }
 
 /// Comparison operator for counter conditions.

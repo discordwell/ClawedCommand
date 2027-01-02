@@ -8,7 +8,7 @@
 
 use bevy::prelude::*;
 
-use cc_core::commands::{CommandSource, GameCommand};
+use cc_core::commands::{AbilityTarget, CommandSource, GameCommand};
 use cc_core::components::{
     AttackMoveTarget, AttackTarget, ChasingTarget, Dead, MoveTarget, Owner, Path, Position,
     Selected,
@@ -67,6 +67,8 @@ fn mark_of(order: &GameCommand) -> Option<OrderMark> {
         GameCommand::GatherResource { deposit, .. } => (thing(*deposit)?, MarkKind::Work),
         GameCommand::Build { position, .. } => (MarkAt::Ground(*position), MarkKind::Work),
         GameCommand::SetRallyPoint { target, .. } => (MarkAt::Ground(*target), MarkKind::Work),
+        GameCommand::ActivateAbility { target: AbilityTarget::Position(at), .. } => (MarkAt::Ground(*at), MarkKind::Work),
+        GameCommand::ActivateAbility { target: AbilityTarget::Entity(foe), .. } => (thing(*foe)?, MarkKind::Attack),
         _ => return None,
     };
     Some(OrderMark { at, kind })

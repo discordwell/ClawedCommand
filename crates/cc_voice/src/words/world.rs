@@ -1,20 +1,24 @@
 //! The words in the running game: the picture of the field is taken from the
 //! world here, and what the words come to goes back into it.
 
+use std::collections::BTreeMap;
+
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
+use cc_core::abilities::AbilityId;
 use cc_core::building_stats::building_stats;
 use cc_core::commands::{CommandSource, EntityId};
 use cc_core::components::{
     AbilitySlots, AttackMoveTarget, AttackTarget, Backdrop, BuildOrder, Building, ChasingTarget, CursorGridPos, Dead,
     Downed, Faction, Gathering, Health, HeroIdentity, Look, MoveTarget, Owner, Path, Position, ProductionQueue,
-    Berries, ResourceDeposit, Selected, UnderConstruction, UnitType,
+    Berries, ResourceDeposit, Selected, UnderConstruction, UnitKind, UnitType,
     WaveMember,
 };
 use cc_core::coords::GridPos;
 use cc_core::mission::{GuideMark, ObjectiveCondition};
 use cc_core::status_effects::StatusEffects;
+use cc_sim::ai::fsm::faction_map;
 use cc_sim::campaign::barriers::Bars;
 use cc_sim::campaign::junk::Load;
 use cc_sim::campaign::mutator_state::ControlRestrictions;
@@ -24,10 +28,11 @@ use cc_sim::campaign::triggers::WORD_ORDERS;
 use cc_sim::resources::{
     CommandQueue, ControlGroups, GameState, MapResource, PlayerResources, SimClock, VoiceOverride,
 };
+use cc_sim::systems::parcel_system::Parcel;
 
 use super::act::{Listening, Memory, Outcome, carry_out};
 use super::answer::{self, Answer, Wit};
-use super::duties::{Duties, Duty, Gate, Job, describe};
+use super::duties::{Duties, waiting};
 use super::field::{Deposit, Field, House, Purse, Unit, center};
 use super::places::{NamedSpot, find_places};
 use super::read::{Said, read};
@@ -69,13 +74,39 @@ pub struct LeChat {
     pub duties: Duties,
     pub wit: Wit,
     pub line: Option<Line>,
-    /// What was ordered and waits for food or for its turn, in a few words.
+    /// What was ordered and is not there yet, and what it waits for.
     pub waiting: String,
+    /// Who of them was ever in sight and has not fallen since.
+    met: BTreeMap<u64, UnitKind>,
+    /// When the last one was in sight.
+    last_look: Option<u64>,
+    /// When the word about the beds was said last.
+    beds: Option<u64>,
     /// Where my side stood when the mission began.
     start: Option<GridPos>,
     /// To notice that another mission began.
     tick: u64,
     lines: u64,
+}
+
+impl LeChat {
+    /// Who of them is in sight now is known from now on, until it falls.
+    fn take_note(&mut self, eyes: &Eyes, tick: u64) {
+        let sees = |at: GridPos| eyes.sight.as_ref().is_none_or(|s| s.sees(at));
+        let theirs = || eyes.units.iter().filter(|u| u.3.player_id != ME && !u.9.1);
+        self.met.retain(|id, _| Entity::try_from_bits(*id).is_some_and(|e| eyes.units.contains(e)));
+        for (entity, kind, .., look, _, _) in theirs().filter(|u| sees(u.2.world.to_grid())) {
+            let kind = if let Some(Look::As(kind)) = look { *kind } else { kind.kind };
+            self.met.insert(entity.to_bits(), kind);
+            self.last_look = Some(tick);
+        }
+    }
+
+    fn recall(&self, mut field: Field) -> Field {
+        field.met = self.met.values().copied().collect();
+        field.last_look = self.last_look.map(|at| self.tick.saturating_sub(at) / 10);
+        field
+    }
 }
 
 /// One thing Le Chat said.
@@ -86,12 +117,35 @@ pub struct Line {
     pub said: Option<String>,
     /// Counts up, so a line said twice is still a new one.
     pub number: u64,
+    tick: u64,
 }
 
+/// A line may not have been read when the next one comes so soon, in ticks.
+const UNREAD: u64 = 40;
+/// So long the word about the beds rests, in ticks.
+const BEDS_AGAIN: u64 = 900;
+
 impl LeChat {
-    fn say(&mut self, answer: Answer, said: Option<&str>) {
+    /// Says something nobody asked for.
+    pub fn speak_up(&mut self, text: String) {
+        self.say(Answer::new(true, text), None);
+    }
+
+    fn say(&mut self, mut answer: Answer, said: Option<&str>) {
+        // Who types two orders in a row misses it when the first one failed.
+        let lost = self.line.as_ref().filter(|l| !l.answer.ok && self.tick < l.tick + UNREAD);
+        if let (Some(lost), Some(said), true) = (lost.and_then(|l| l.said.as_ref()), said, answer.ok)
+            && lost != said
+        {
+            answer.text += &format!(" But \"{}\" didn't work.", lost.trim());
+        }
         self.lines += 1;
-        self.line = Some(Line { answer, said: said.map(str::to_string), number: self.lines });
+        self.line = Some(Line { answer, said: said.map(str::to_string), number: self.lines, tick: self.tick });
+    }
+
+    /// Another mission: everything is forgotten, but not which jokes were told.
+    fn begin_anew(&mut self) {
+        *self = LeChat { wit: std::mem::take(&mut self.wit), lines: self.lines, ..LeChat::default() };
     }
 }
 
@@ -131,15 +185,22 @@ type HouseRow = (
 #[derive(Resource, Default, Debug, Clone, PartialEq)]
 pub struct NextStep(pub String);
 
+/// What each trick does: the client says it on its buttons, and Le Chat when
+/// he is asked.
+#[derive(Resource, Clone, Copy)]
+pub struct TrickLines(pub fn(AbilityId) -> Option<&'static str>);
+
 /// Everything a [`Field`] is made of.
 #[derive(SystemParam)]
 pub struct Eyes<'w, 's> {
     units: Query<'w, 's, UnitRow, (Without<Dead>, Without<Building>)>,
     busy: Query<'w, 's, (), Busy>,
-    builders: Query<'w, 's, (), With<BuildOrder>>,
+    builders: Query<'w, 's, (&'static BuildOrder, &'static Owner)>,
+    fights: Query<'w, 's, (), With<AttackTarget>>,
     houses: Query<'w, 's, HouseRow, Without<Dead>>,
     deposits: Query<'w, 's, (Entity, &'static Position, &'static ResourceDeposit, Has<Berries>)>,
     glitter: Query<'w, 's, (&'static Position, &'static Glitter)>,
+    parcels: Query<'w, 's, &'static Position, With<Parcel>>,
     waves: Query<'w, 's, (&'static WaveMember, &'static Position, &'static Owner, Has<Backdrop>), Without<Dead>>,
     map: Res<'w, MapResource>,
     groups: Res<'w, ControlGroups>,
@@ -149,6 +210,7 @@ pub struct Eyes<'w, 's> {
     campaign: Option<Res<'w, CampaignState>>,
     restrictions: Option<Res<'w, ControlRestrictions>>,
     next: Option<Res<'w, NextStep>>,
+    tricks: Option<Res<'w, TrickLines>>,
 }
 
 impl Eyes<'_, '_> {
@@ -174,6 +236,7 @@ impl Eyes<'_, '_> {
                 seen: owner.player_id == ME || sees(at),
                 selected,
                 busy: self.busy.contains(entity),
+                fights: self.fights.contains(entity),
                 builds: self.builders.contains(entity),
                 abilities: slots.map_or_else(Vec::new, |s| {
                     s.slots
@@ -183,7 +246,7 @@ impl Eyes<'_, '_> {
                             use cc_core::abilities::{AbilityActivation, ability_def};
                             ability_def(a.id).activation != AbilityActivation::Passive
                         })
-                        .map(|(i, a)| (i as u8, a.id, a.cooldown_remaining == 0 && !a.active))
+                        .map(|(i, a)| (i as u8, a.id, a.is_ready()))
                         .collect()
                 }),
             };
@@ -210,6 +273,7 @@ impl Eyes<'_, '_> {
                 queued: queue.map_or(0, |q| q.queue.len()),
             });
         }
+        field.plans = self.builders.iter().filter(|(_, o)| o.player_id == ME).map(|(b, _)| b.building_kind).collect();
         for (entity, pos, deposit, berries) in &self.deposits {
             if deposit.remaining > 0 {
                 let id = EntityId(entity.to_bits());
@@ -240,7 +304,13 @@ impl Eyes<'_, '_> {
             field.can_build = rules.building_enabled;
             field.trainable = rules.allowed_unit_kinds.clone();
         }
-        let mut named = Vec::new();
+        // "Get the parcel".
+        let parcels = self.parcels.iter().map(|at| NamedSpot {
+            name: "the parcel".into(),
+            also: ["package", "crate", "supplies", "box in the middle"].map(String::from).into(),
+            at: at.world.to_grid(),
+        });
+        let mut named: Vec<NamedSpot> = parcels.collect();
         if let Some(campaign) = &self.campaign
             && let Some(mission) = &campaign.current_mission
         {
@@ -265,11 +335,9 @@ impl Eyes<'_, '_> {
                     GuideMark::Nowhere => None,
                 });
             }
-            named = mission
-                .places
-                .iter()
-                .map(|p| NamedSpot { name: p.name.clone(), also: p.also.clone(), at: p.at })
-                .collect();
+            named.extend(
+                mission.places.iter().map(|p| NamedSpot { name: p.name.clone(), also: p.also.clone(), at: p.at }),
+            );
             // "Go to Zip": friends the mission calls by a name of their own.
             for (wave, at, owner, watches) in &self.waves {
                 let id = &wave.wave_id;
@@ -285,19 +353,27 @@ impl Eyes<'_, '_> {
                 }
             }
             // "Down to the next hall": what the goal line calls the place is a
-            // name for it, unless the mission has one.
-            let step = mission.guide.get(campaign.guide_step);
-            let on_the_ground = |s: &&cc_core::mission::GuideStep| s.marks().iter().any(|m| matches!(m, GuideMark::Pos(_)));
-            let name = step.and_then(|s| named_in(&s.text, step.filter(on_the_ground).is_some()));
-            if let (Some(at), Some(name)) = (field.goal, name) {
+            // name for it, unless the mission has one. What lies where an earlier
+            // line said goes on lying there.
+            for (i, step) in mission.guide.iter().enumerate().take(campaign.guide_step + 1).rev() {
+                let on_the_ground = step.marks().into_iter().find_map(|m| if let GuideMark::Pos(at) = m { Some(at) } else { None });
+                let at = if i == campaign.guide_step { field.goal } else { on_the_ground };
+                let (Some(at), Some(name)) = (at, named_in(&step.text, on_the_ground.is_some())) else { continue };
+                if i < campaign.guide_step && name.contains("next") {
+                    continue;
+                }
                 let known = |n: &NamedSpot| {
                     n.name.to_lowercase().ends_with(&name) || n.also.iter().any(|a| *a == name)
                 };
                 if !named.iter().any(known) {
-                    named.push(NamedSpot { name: format!("the {name}"), also: vec![name], at });
+                    let last = name.rsplit(' ').next().unwrap_or(&name);
+                    let called = THINGS.iter().filter(|(thing, _)| *thing == last).flat_map(|(_, called)| *called);
+                    let also = std::iter::once(name.clone()).chain(called.map(|c| (*c).to_string())).collect();
+                    named.push(NamedSpot { name: format!("the {name}"), also, at });
                 }
             }
         }
+        field.explain = self.tricks.as_ref().map(|t| t.0);
         field.advice = self.next.as_ref().map(|n| n.0.clone()).filter(|n| !n.is_empty());
         field.places = find_places(&field.map, &named);
         field
@@ -353,9 +429,17 @@ pub fn hear_words(
     clock: Option<Res<SimClock>>,
     mut le_chat: ResMut<LeChat>,
     mut outcomes: MessageWriter<VoiceOutcome>,
+    mut late: Local<Option<(u64, VoiceCommandEvent)>>,
 ) {
-    for event in events.read() {
+    let now = clock.as_ref().map_or(0, |c| c.tick);
+    // Enter was pressed in the moment a scene began: the order waits for its end,
+    // but not for another mission.
+    let waited = late.take_if(|_| *scene == VoiceScene::Rts).filter(|(tick, _)| *tick <= now).map(|(_, event)| event);
+    for event in waited.iter().chain(events.read()) {
         if *scene != VoiceScene::Rts {
+            if *scene == VoiceScene::Off && event.typed {
+                *late = Some((now, event.clone()));
+            }
             continue;
         }
         if eyes.restrictions.as_ref().is_some_and(|r| !r.voice_enabled) {
@@ -364,13 +448,17 @@ pub fn hear_words(
             outcomes.write(VoiceOutcome::refused(&event.text, reason));
             continue;
         }
-        let field = eyes.field(event.typed, le_chat.start);
+        let field = le_chat.recall(eyes.field(event.typed, le_chat.start));
         let (reading, listening) = if event.typed {
             (read(&event.text, &field), Listening::Selected)
         } else {
             (careful::read_heard(&event.text, &field), Listening::All)
         };
         let le_chat = &mut *le_chat;
+        if le_chat.line.is_none() {
+            // Nobody gives the first order at the same moment twice.
+            le_chat.wit.begin_anew(now);
+        }
         let (answer, heard) = match &reading.said {
             Said::Orders(clauses) => {
                 let outcome = carry_out(clauses, &field, &mut le_chat.memory, listening);
@@ -384,7 +472,7 @@ pub fn hear_words(
                         }
                     });
                 }
-                le_chat.duties.take_in(&outcome, clock.as_ref().map_or(0, |c| c.tick));
+                le_chat.duties.take_in(&outcome, now);
                 (answer::to_orders(&outcome, &reading, &field, &mut le_chat.wit), Heard::Order)
             }
             said => {
@@ -419,7 +507,7 @@ pub fn keep_duties(
     mut le_chat: ResMut<LeChat>,
 ) {
     if clock.tick < le_chat.tick {
-        *le_chat = LeChat::default();
+        le_chat.begin_anew();
     }
     if *scene != VoiceScene::Rts || clock.tick == le_chat.tick && le_chat.start.is_some() {
         return;
@@ -429,6 +517,9 @@ pub fn keep_duties(
         le_chat.start = center(mine);
     }
     le_chat.tick = clock.tick;
+    if clock.tick % LOOK_EVERY == 0 {
+        le_chat.take_note(&eyes, clock.tick);
+    }
     let playing = state.is_none_or(|s| *s == GameState::Playing);
     if playing && clock.tick % LOOK_EVERY != 0 {
         return;
@@ -437,7 +528,7 @@ pub fn keep_duties(
         le_chat.waiting.clear();
         return;
     }
-    let field = eyes.field(true, le_chat.start);
+    let field = le_chat.recall(eyes.field(true, le_chat.start));
     let le_chat = &mut *le_chat;
     for due in le_chat.duties.step(&field, clock.tick, &mut le_chat.memory) {
         hands.apply(&due.outcome, &field);
@@ -446,16 +537,20 @@ pub fn keep_duties(
             le_chat.say(answer, None);
         }
     }
-    let waits = |d: &&Duty| matches!(d.job, Job::Then { gate: Gate::Purse { .. }, .. } | Job::KeepTraining { .. });
-    let all: Vec<String> = le_chat.duties.list().filter(waits).map(|d| describe(d, &field)).collect();
-    let more = if all.len() > 3 { format!(" and {} more", all.len() - 3) } else { String::new() };
-    let text = format!("{}{more}", all[..all.len().min(3)].join(", "));
-    le_chat.waiting = Answer::new(true, text).in_words_of(field.faction).text;
+    le_chat.waiting = Answer::new(true, waiting(le_chat.duties.list(), &field)).in_words_of(field.faction).text;
+    // The bar says it all the time in small letters; once it is worth a word.
+    let told = le_chat.beds.is_some_and(|at| clock.tick < at + BEDS_AGAIN);
+    if !told && le_chat.waiting.contains("Waiting for beds") && le_chat.waiting.contains("Build a") {
+        le_chat.beds = Some(clock.tick);
+        let supply = act::building_name(faction_map(field.faction).supply);
+        let text = format!("No bed left for the next one: {} of {} taken. Try \"build a {supply}\".", field.purse.supply, field.purse.cap);
+        le_chat.say(Answer::new(true, text), None);
+    }
 }
 
 /// A click is an order too: it ends what the same units were told in words.
 pub fn mouse_overrules(queue: Res<CommandQueue>, mut le_chat: ResMut<LeChat>) {
-    if le_chat.duties.is_empty() {
+    if le_chat.duties.is_empty() && le_chat.memory.tasks.is_empty() {
         return;
     }
     let moved = |c: &cc_sim::resources::QueuedCommand| {
@@ -466,11 +561,15 @@ pub fn mouse_overrules(queue: Res<CommandQueue>, mut le_chat: ResMut<LeChat>) {
         queue.commands.iter().filter(|c| moved(c)).filter_map(|c| c.command.unit_ids()).flatten().copied().collect();
     if !ids.is_empty() {
         le_chat.duties.release(&ids);
+        le_chat.memory.tasks.retain(|id| !ids.contains(id));
     }
 }
 
 /// What is always where that one is.
 const WITH: &[(&str, &str)] = &[("zip", "prototype"), ("zip", "bench")];
+
+/// What people call a thing that lies there, besides what the goal line does.
+const THINGS: &[(&str, &[&str])] = &[("rod", &["rod", "stick", "taser", "pole", "taser stick", "that thing", "weapon", "zapper"])];
 
 /// The place a goal line names: "the next hall" in "Down to the next hall",
 /// and "the ridge" in "Climb the ridge", if it is a spot `on_the_ground`.
@@ -487,5 +586,6 @@ fn named_in(goal: &str, on_the_ground: bool) -> Option<String> {
         .or_else(|| goal.rsplit_once(" to ").filter(one))?;
     let plain = name.chars().all(|c| c.is_alphabetic() || c == ' ' || c == '-')
         && !name.split(' ').any(super::read::is_somebody);
-    (plain && name.split(' ').count() <= 3).then(|| name.to_string())
+    // "Past the patrol" must not take the word away from who is told to patrol.
+    (plain && name.split(' ').count() <= 3 && !super::read::is_order(name)).then(|| name.to_string())
 }

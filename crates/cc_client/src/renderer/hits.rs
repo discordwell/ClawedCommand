@@ -18,7 +18,6 @@ use crate::renderer::ground::relief::on_ground;
 use crate::renderer::mark_images::MarkImages;
 use crate::renderer::selection::{Side, side_of};
 use crate::renderer::tweens::TweenState;
-use crate::renderer::unit_art::UnitArt;
 use crate::renderer::vfx::{MAX_PARTICLES, Particle};
 use crate::renderer::zoom_lod;
 use crate::setup::{BuildingMesh, UnitMesh};
@@ -108,7 +107,7 @@ fn strike_effects(
     let mut room = MAX_PARTICLES.saturating_sub(present.iter().count());
     for hit in hits.read() {
         // Poison and the like nibble; that is no blow.
-        if hit.damage < 2.0 || room < 4 {
+        if hit.damage < 2.0 || room < 5 {
             continue;
         }
         let Ok((at, tween)) = units.get(hit.unit) else {
@@ -220,14 +219,14 @@ const FEW: usize = 3;
 fn damage_numbers(
     mut commands: Commands,
     mut hits: MessageReader<UnitHit>,
-    units: Query<(&Transform, &Owner, &TweenState, &UnitArt)>,
+    units: Query<(&Transform, &Owner, &TweenState, &Who)>,
     selected: Query<(&Owner, Option<&AttackTarget>), With<Selected>>,
-    leaders: Query<(&Owner, &UnitArt, Option<&AttackTarget>)>,
+    leaders: Query<(&Owner, &Who, Option<&AttackTarget>)>,
     mut present: Query<(&mut Number, &mut Text2d)>,
 ) {
     let mut room = MAX_NUMBERS.saturating_sub(present.iter().count());
     for hit in hits.read() {
-        let Ok((at, owner, tween, art)) = units.get(hit.unit) else {
+        let Ok((at, owner, tween, who)) = units.get(hit.unit) else {
             continue;
         };
         let fought = |target: Option<&AttackTarget>| {
@@ -235,10 +234,10 @@ fn damage_numbers(
         };
         let mine = side_of(owner) == Side::Mine;
         let shown = if mine {
-            matches!(art.who, Who::Hero(_) | Who::Mech)
+            matches!(who, Who::Hero(_) | Who::Mech)
         } else {
             let hero = leaders.iter().any(|(o, a, t)| {
-                side_of(o) == Side::Mine && matches!(a.who, Who::Hero(_) | Who::Mech) && fought(t)
+                side_of(o) == Side::Mine && matches!(a, Who::Hero(_) | Who::Mech) && fought(t)
             });
             hero || (selected.iter().count() <= FEW && selected.iter().any(|(_, t)| fought(t)))
         };
@@ -328,12 +327,12 @@ struct Shake {
 /// Most the picture moves, in screen pixels.
 const JOLT: f32 = 5.0;
 
-fn jolt(mut hits: MessageReader<UnitHit>, units: Query<(&UnitArt, &Owner)>, mut shake: ResMut<Shake>) {
+fn jolt(mut hits: MessageReader<UnitHit>, units: Query<(&Who, &Owner)>, mut shake: ResMut<Shake>) {
     for hit in hits.read() {
-        let Ok((art, owner)) = units.get(hit.unit) else {
+        let Ok((who, owner)) = units.get(hit.unit) else {
             continue;
         };
-        let force = match art.who {
+        let force = match who {
             Who::Hero(_) | Who::Mech if side_of(owner) == Side::Mine => hit.share * 4.0,
             Who::Feral(Feral::PackLeader) | Who::Hero(_) => hit.share * 3.0,
             _ if hit.damage >= 20.0 => 0.35,

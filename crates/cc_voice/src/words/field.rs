@@ -17,7 +17,7 @@ use crate::intent::unit_word;
 
 /// The local player walks the ground by the rules of the first faction, as the
 /// path finder does for player 0.
-const WALKER: FactionId = FactionId::CatGPT;
+pub(super) const WALKER: FactionId = FactionId::CatGPT;
 
 #[derive(Debug, Clone)]
 pub struct Field {
@@ -25,6 +25,8 @@ pub struct Field {
     pub mine: Vec<Unit>,
     pub foes: Vec<Unit>,
     pub houses: Vec<House>,
+    /// What my workers are on the way to build.
+    pub plans: Vec<BuildingKind>,
     pub deposits: Vec<Deposit>,
     /// Mine who have fallen and lie there until somebody stands by.
     pub down: Vec<Unit>,
@@ -55,6 +57,12 @@ pub struct Field {
     pub sneaks: bool,
     /// Where the next thing to do is.
     pub goal: Option<GridPos>,
+    /// What a trick does, in a few words, where somebody has written it down.
+    pub explain: Option<fn(AbilityId) -> Option<&'static str>>,
+    /// Who of them was seen so far and has not fallen, in sight or not, and how
+    /// many seconds ago the last one was.
+    pub met: Vec<UnitKind>,
+    pub last_look: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -79,6 +87,8 @@ pub struct Unit {
     pub seen: bool,
     pub selected: bool,
     pub busy: bool,
+    /// Has somebody to bite.
+    pub fights: bool,
     /// On the way to build a house, or at it.
     pub builds: bool,
     /// What it can do now: slot, ability, ready.
@@ -182,6 +192,7 @@ impl Field {
             mine: Vec::new(),
             foes: Vec::new(),
             houses: Vec::new(),
+            plans: Vec::new(),
             deposits: Vec::new(),
             down: Vec::new(),
             others: Vec::new(),
@@ -199,6 +210,9 @@ impl Field {
             advice: None,
             sneaks: false,
             goal: None,
+            explain: None,
+            met: Vec::new(),
+            last_look: None,
         }
     }
 
@@ -233,6 +247,21 @@ impl Field {
     pub fn their_base(&self) -> Option<&House> {
         let theirs = || self.houses.iter().filter(|h| !h.mine);
         theirs().find(|h| h.kind.is_hq()).or_else(|| theirs().next())
+    }
+
+    /// The tiles one walks over from `from` to `to`, both of them too. Empty
+    /// where there is no way.
+    pub fn way(&self, from: GridPos, to: GridPos) -> Vec<GridPos> {
+        let back = self.walk_from(to);
+        let mut way = vec![from];
+        while let Some(steps) = back.steps_to(way[way.len() - 1]).filter(|steps| *steps > 0) {
+            let at = way[way.len() - 1];
+            let nearer = |t: &GridPos| back.steps_to(*t).is_some_and(|s| s < steps) && self.map.can_move_between(at, *t);
+            let next = self.map.neighbors_for_faction(at, WALKER).into_iter().filter(nearer);
+            let Some(next) = next.min_by_key(|t| (back.steps_to(*t), dist2(*t, to))) else { return Vec::new() };
+            way.push(next);
+        }
+        if way.last() == Some(&to) { way } else { Vec::new() }
     }
 
     /// How far each tile is on foot from `from`.
@@ -409,6 +438,20 @@ impl Side {
             Side::SouthWest => "down and left",
             Side::West => "left",
             Side::NorthWest => "up and left",
+        }
+    }
+
+    /// The edge of the screen that lies there: "the top ramp".
+    pub fn edge(self) -> &'static str {
+        match self {
+            Side::North => "top",
+            Side::NorthEast => "top right",
+            Side::East => "right",
+            Side::SouthEast => "bottom right",
+            Side::South => "bottom",
+            Side::SouthWest => "bottom left",
+            Side::West => "left",
+            Side::NorthWest => "top left",
         }
     }
 

@@ -16,10 +16,12 @@ use cc_core::coords::{
 };
 use cc_core::map::GameMap;
 use cc_core::terrain::{FLAG_LAVA, FLAG_TOXIC, FLAG_WATER_CONVERTED, TerrainType};
+use cc_sim::systems::parcel_system::Parcel;
 use cc_sim::campaign::contacts::{Proven, Unproven};
 use cc_sim::campaign::state::CampaignState;
 use cc_sim::resources::{CommandQueue, MapResource};
 
+use super::camera::View;
 use super::fog::FogOfWar;
 use super::ground::GroundChanges;
 use super::ground::mesh::Floor;
@@ -53,7 +55,13 @@ const THEIRS: [u8; 3] = [255, 92, 80];
 const BYSTANDER: [u8; 3] = [220, 214, 190];
 const DEPOSIT: [u8; 3] = [240, 208, 96];
 pub const ALARM: [u8; 3] = [255, 70, 60];
+/// Where helpers arrive.
+pub const HELP: [u8; 3] = [115, 217, 199];
 const VOICE: [u8; 3] = [255, 217, 77];
+/// Enemies that are only heard.
+pub const FOES: [u8; 3] = [255, 142, 52];
+/// A parcel.
+pub const GIFT: [u8; 3] = [255, 236, 150];
 const OUTLINE: [u8; 3] = [16, 20, 28];
 
 /// The minimap's panel. Its first child is the picture.
@@ -428,6 +436,7 @@ pub fn update_minimap(
     >,
     buildings: Query<(&Position, &Owner), (With<Building>, Without<Dead>)>,
     deposits: Query<&Position, With<ResourceDeposit>>,
+    parcels: Query<&Position, With<Parcel>>,
     campaign: Option<Res<CampaignState>>,
     node: Query<&Visibility, With<MinimapNode>>,
 ) {
@@ -461,6 +470,9 @@ pub fn update_minimap(
     let colour = |owner: &Owner| if owner.player_id == LOCAL_PLAYER { MINE } else { THEIRS };
     for at in deposits.iter().filter(|at| fog.known(tile_at(at.world))) {
         canvas.square(to_minimap(minimap.map, at.world), 2.5, DEPOSIT);
+    }
+    for at in &parcels {
+        canvas.square(to_minimap(minimap.map, at.world), 6.5, GIFT);
     }
     for (at, owner) in buildings.iter() {
         if owner.player_id == LOCAL_PLAYER || fog.known(tile_at(at.world)) {
@@ -500,7 +512,7 @@ pub fn minimap_click(
     mut consumed: ResMut<MinimapClickConsumed>,
     panel: Query<(&Visibility, &Children), With<MinimapNode>>,
     picture: Query<(&ComputedNode, &UiGlobalTransform)>,
-    (mut mode, mut queue): (ResMut<InputMode>, ResMut<CommandQueue>),
+    (mut mode, mut queue, mut whose): (ResMut<InputMode>, ResMut<CommandQueue>, ResMut<View>),
     selected: Query<(Entity, &Owner), (With<Selected>, With<UnitType>)>,
     mut ordered: Local<bool>,
 ) {
@@ -576,6 +588,7 @@ pub fn minimap_click(
     };
     eye.translation.x = to.x - off.x;
     eye.translation.y = -to.y - off.y;
+    whose.hold();
 }
 
 #[cfg(test)]
@@ -623,6 +636,7 @@ mod tests {
             .init_resource::<MinimapClickConsumed>()
             .init_resource::<InputMode>()
             .init_resource::<CommandQueue>()
+            .init_resource::<View>()
             .add_systems(Update, minimap_click);
 
         let mut mouse = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();

@@ -13,6 +13,11 @@ use cc_core::tuning::{CARRY_AMOUNT, DROPOFF_PROXIMITY_SQ, GATHERER_STALE_TICKS, 
 use crate::pathfinding;
 use crate::resources::{MapResource, PlayerResources};
 
+/// What a worker brings home from one trip, where it is not `CARRY_AMOUNT`:
+/// in a skirmish nobody likes to wait.
+#[derive(Resource)]
+pub struct Carry(pub u32);
+
 /// So near to the middle of a drop-off, in tiles squared, a worker hands over.
 const DOOR_SQ: f32 = 2.6;
 
@@ -34,7 +39,9 @@ pub fn gathering_system(
     mut deposits: Query<(Entity, &Position, &mut ResourceDeposit)>,
     drop_offs: Query<(Entity, &Position, &Owner, &Building)>,
     mut player_resources: ResMut<PlayerResources>,
+    carry: Option<Res<Carry>>,
 ) {
+    let carry = carry.map_or(CARRY_AMOUNT, |c| c.0);
     let dropoff_proximity_sq = Fixed::from_num(DROPOFF_PROXIMITY_SQ);
 
     for (entity, pos, owner, mut gathering, move_target, stat_mods) in gatherers.iter_mut() {
@@ -113,7 +120,7 @@ pub fn gathering_system(
                     let deposit_entity = Entity::from_bits(gathering.deposit_entity.0);
                     let actual_carry =
                         if let Ok((_, _, mut deposit)) = deposits.get_mut(deposit_entity) {
-                            let actual = CARRY_AMOUNT.min(deposit.remaining);
+                            let actual = carry.min(deposit.remaining);
                             deposit.remaining -= actual;
                             actual
                         } else {

@@ -4,31 +4,36 @@ use cc_core::abilities::AbilityId;
 use cc_core::components::UpgradeType;
 use cc_sim::systems::research_system::{UpgradeCategory, upgrade_category};
 
-/// What an ability does when its button is pressed. `None`: nothing yet (TDL.md), so it gets
-/// no button; it would only take the chips.
+/// What an ability does when its button is pressed. `None`: it is always on and has no button.
 pub fn what_it_does(ability: AbilityId) -> Option<&'static str> {
     use AbilityId::*;
     Some(match ability {
         // Cats
         SpiteCarry => "Gathers faster for five seconds",
         Revulsion => "Pushes foes away",
+        Hairball => "Fur wall. Nobody gets past",
         Zoomies => "Too fast to hurt, or to fight",
         LoafMode => "Sits down, feels half of it",
         EcholocationPulse => "Hears who hides nearby",
+        FruitDrop => "A melon from high above",
         Disoriented => "Foes nearby walk at half speed",
         DisgustMortar => "Hurts every foe close by",
         HarmonicResonance => "Sings: friends nearby hit harder",
         DissonantScreech => "Foes nearby walk at half speed",
         Lullaby => "Sings: foes nearby get slower",
+        Tag => "Everybody hits that one harder",
         ContagiousYawning => "Foes nearby fall asleep",
         SiegeNap => "Lies down and shoots farther",
         ShapedCharge => "A bomb. Houses hate it",
+        BoobyTrap => "A bomb waits underground",
         TacticalUplink => "Friends nearby recover sooner",
+        Override => "Their fighter is ours now",
         // Mice
         PileOn => "Hits harder for a moment",
         Scatter => "Runs faster for a moment",
         ChewThrough => "Keeps biting, and harder",
         SonicSpit => "Stuns foes nearby",
+        SonicBarrage => "Blows a whole row back",
         EcholocationPing => "Hears who hides nearby",
         BurrowExpress => "Runs faster for a moment",
         BurrowUndermine => "Foes nearby cannot move",
@@ -133,19 +138,17 @@ pub fn what_it_brings(upgrade: UpgradeType) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::renderer::unit_gen::ALL_KINDS;
-    use cc_core::abilities::{AbilityActivation, ability_def, self_buff_effects, unit_abilities};
+    use crate::who::ALL_KINDS;
+    use cc_core::abilities::{AbilityActivation, ability_def, unit_abilities};
 
-    /// The panel has one row for it, and who has an effect has a line.
+    /// The panel has one row for it, and whatever can be pressed has a line.
     #[test]
     fn what_a_button_does_fits_its_row() {
         for ability in ALL_KINDS.into_iter().flat_map(unit_abilities) {
-            let line = what_it_does(ability);
+            let line = what_it_does(*ability);
             assert!(line.is_none_or(|l| l.len() <= 33), "{ability:?}: {line:?}");
-            let pressed = ability_def(ability).activation != AbilityActivation::Passive;
-            assert!(pressed || line.is_none(), "{ability:?} has no button");
-            let works = pressed && !self_buff_effects(ability).is_empty();
-            assert!(!works || line.is_some(), "{ability:?} does something");
+            let pressed = ability_def(*ability).activation != AbilityActivation::Passive;
+            assert_eq!(pressed, line.is_some(), "{ability:?}");
         }
     }
 }

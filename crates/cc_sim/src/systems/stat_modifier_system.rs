@@ -1,15 +1,24 @@
 use bevy::prelude::*;
 
-use cc_core::components::{Dead, StatModifiers};
+use cc_core::components::{Backdrop, Dead, Downed, StatModifiers};
 use cc_core::math::{FIXED_ONE, Fixed};
-use cc_core::status_effects::{StatusEffectId, StatusEffects};
+use cc_core::status_effects::{Passing, StatusEffectId, StatusEffects};
+
+use crate::campaign::instincts::DugIn;
 
 /// Recompute StatModifiers from StatusEffects every tick.
 /// Clean slate each tick — no stale state.
-pub fn stat_modifier_system(mut query: Query<(&StatusEffects, &mut StatModifiers), Without<Dead>>) {
-    for (effects, mut modifiers) in query.iter_mut() {
+#[allow(clippy::type_complexity)]
+pub fn stat_modifier_system(
+    mut query: Query<
+        (&StatusEffects, &mut StatModifiers, Has<Passing>, Has<DugIn>),
+        // What these have for modifiers, the mission gave them.
+        (Without<Dead>, Without<Downed>, Without<Backdrop>),
+    >,
+) {
+    for (effects, mut modifiers, passing, dug_in) in query.iter_mut() {
         // Reset to defaults
-        *modifiers = StatModifiers::default();
+        *modifiers = if passing && dug_in { DugIn::modifiers() } else { StatModifiers::default() };
 
         for instance in &effects.effects {
             if instance.remaining_ticks == 0 {
@@ -89,10 +98,6 @@ pub fn stat_modifier_system(mut query: Query<(&StatusEffects, &mut StatModifiers
                     modifiers.invulnerable = true;
                     modifiers.immobilized = true;
                 }
-                StatusEffectId::Overridden => {
-                    // Silenced while overridden
-                    modifiers.silenced = true;
-                }
                 StatusEffectId::SpiteCarryBuff => {
                     // +50% gather speed
                     modifiers.gather_speed_multiplier *=
@@ -104,7 +109,11 @@ pub fn stat_modifier_system(mut query: Query<(&StatusEffects, &mut StatModifiers
                     modifiers.cannot_attack = true;
                 }
 
-                StatusEffectId::Tagged | StatusEffectId::CcImmune => {
+                StatusEffectId::Tagged => {
+                    // +50% damage taken
+                    modifiers.damage_reduction *= Fixed::from_bits((1 << 16) * 3 / 2);
+                }
+                StatusEffectId::Overridden | StatusEffectId::CcImmune => {
                     // These don't affect stats
                 }
                 StatusEffectId::Waterlogged => {

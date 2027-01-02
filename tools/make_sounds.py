@@ -536,6 +536,102 @@ def zap(rng, i):
     return band(x, 250, 5000) * decay(t, 0.024) * attack(t, 0.001)
 
 
+# ------------------------------------------------------------------ the tricks
+
+
+def hairball(rng, i):
+    """Hrrk, hrrk, hrrrk, ptui. Everybody with a cat wakes up from it."""
+    def retch(d, f0):
+        t = seconds(d)
+        # A throat that opens and shuts about forty times a second.
+        flap = np.clip(np.sin(2 * np.pi * np.cumsum(curve(t, [(0, 30), (d * 0.6, 46), (d, 26)])) / SR), 0, 1) ** 1.5
+        throat = shaped_noise(rng, d, lambda f, s: bump(f, f0 * (1 + 0.5 * s / d), 0.4) + 0.5 * bump(f, 2.7 * f0, 0.35))
+        hum = sweep(t, [(0, f0 * 0.24), (d, f0 * 0.34)])
+        return (throat * 1.5 + 0.4 * hum) * (0.2 + 0.8 * flap) * curve(t, hump(d, 0.25, 0.35))
+    dur = 0.82
+    thud = seconds(0.16)
+    flop = sweep(thud, [(0, 260), (0.05, 120), (0.16, 70)]) * decay(thud, 0.03) + 0.7 * shaped_noise(
+        rng, 0.16, lambda f, s: bump(f, 800, 0.6)) * decay(thud, 0.02)
+    low = (560, 500)[i]
+    return place(dur, (0, 0.55 * retch(0.13, low)), (0.16, 0.7 * retch(0.13, low * 1.08)), (0.31, retch(0.24, low * 1.2)),
+                 (0.54, 1.1 * spit(rng, 0)), (0.64, 1.3 * flop))
+
+
+def fur_gone(rng, i):
+    """A cushion gives up."""
+    dur = 0.35
+    t = seconds(dur)
+    return shaped_noise(rng, dur, lambda f, s: bump(f, 1900 - 3800 * s, 0.7)) * attack(t, 0.03) * decay(t, 0.07)
+
+
+def whistle(rng, i):
+    """Something large comes down from high above, for as long as it falls."""
+    dur = 1.0
+    t = seconds(dur)
+    wobble = 1 + 0.012 * np.sin(2 * np.pi * 9 * t)
+    f = curve(t, [(0, 2100), (0.3, 1750), (0.7, 1050), (dur, 560)]) * wobble
+    p = 2 * np.pi * np.cumsum(f) / SR
+    air = shaped_noise(rng, dur, lambda q, s: bump(q, 2000 - 1400 * s, 0.25))
+    return (np.sin(p) + 0.18 * np.sin(2 * p) + 0.25 * air) * curve(t, [(0, 0), (0.08, 0.35), (0.85, 1), (dur, 0)])
+
+
+def melon(rng, i):
+    """The rind cracks, then everything wet."""
+    dur = 0.6
+    t = seconds(dur)
+    crack = place(dur, *[(0.006 * k * (1 + k), (1 - 0.15 * k) * ring(seconds(0.06), [(900 - 90 * k, 0.006, 1), (1730, 0.004, 0.6)]))
+                         for k in range(4)])
+    low = sweep(t, [(0, 190 - 15 * i), (0.07, 85), (dur, 50)]) * decay(t, 0.06)
+    wet = shaped_noise(rng, dur, lambda f, s: bump(f, 1300 - 1500 * s, 0.6) + 0.3 * bump(f, 3600, 0.4)) * decay(t, 0.07)
+    drops = [(0.12 + 0.05 * k + 0.02 * rng.uniform(), 0.3 * sweep(seconds(0.04), [(0, 420 + 150 * ((k + i) % 4)), (0.04, 1100)])
+              * np.hanning(int(0.04 * SR))) for k in range(7)]
+    return np.tanh(1.5 * (place(dur, (0, wet), (0, 1.2 * low), *drops) + crack)) * attack(t, 0.001)
+
+
+def tag(rng, i):
+    """A stamp comes down, and a small bell says whom it hit."""
+    dur = 0.45
+    t = seconds(0.1)
+    stamp = (sweep(t, [(0, 330), (0.1, 110)]) + 0.8 * shaped_noise(rng, 0.1, lambda f, s: bump(f, 1500, 0.8))) * decay(t, 0.014)
+    return place(dur, (0, 1.2 * stamp), (0.05, 0.6 * bell("E6", 0.38)), (0.11, 0.5 * bell("B6", 0.32)))
+
+
+def bury(rng, i):
+    """Two scrapes of a shovel, a pat, and the click of the thing."""
+    def scrape(d, c):
+        t = seconds(d)
+        return shaped_noise(rng, d, lambda f, s: bump(f, c * (0.8 + 0.5 * s / d), 0.5)) * curve(t, hump(d, 0.3, 0.4))
+    t = seconds(0.08)
+    pat = sweep(t, [(0, 240), (0.08, 120)]) * decay(t, 0.015)
+    click = ring(seconds(0.05), [(2400, 0.004, 1), (3900, 0.003, 0.6)])
+    return place(0.62, (0, scrape(0.14, 1500)), (0.17, scrape(0.14, 1250)), (0.36, 1.5 * pat), (0.5, 0.8 * click), (0.55, click))
+
+
+def override(rng, i):
+    """A modem talks somebody into something: up, warbling, and it snaps in."""
+    dur = 0.62
+    t = seconds(dur)
+    gate = np.where(np.sin(2 * np.pi * 21 * t) > -0.2, 1.0, 0.25)
+    f = curve(t, [(0, 320), (0.4, 1250), (0.46, 980), (dur, 980)])
+    step = np.where(np.sin(2 * np.pi * 10.5 * t) > 0, 1.0, 1.26)
+    p = 2 * np.pi * np.cumsum(f * np.where(t < 0.44, step, 1.0)) / SR
+    buzz = np.sin(p) + 0.35 * np.sign(np.sin(p)) + 0.3 * np.sin(1.5 * p)
+    snap = place(dur, (0.44, 0.9 * zap(rng, 0)))
+    return band(buzz * np.where(t < 0.44, gate, 1.0), 200, 4500) * curve(t, [(0, 0), (0.03, 0.8), (0.44, 1), (dur, 0)]) + snap
+
+
+def barrage(rng, i):
+    """A small mouse with a very large voice."""
+    dur = 0.95
+    t = seconds(dur)
+    swing = 1 + curve(t, [(0, 0.01), (0.3, 0.05), (dur, 0.09)]) * np.sin(2 * np.pi * 13 * t)
+    f = curve(t, [(0, 480), (0.1, 1180 - 90 * i), (0.5, 1050), (dur, 420)]) * swing
+    p = 2 * np.pi * np.cumsum(f) / SR
+    x = np.sin(p) + 0.6 * np.sin(2.01 * p) + 0.45 * np.sin(3.02 * p) + 0.5 * np.sin(0.502 * p) + 0.4 * np.sin(1.015 * p)
+    wind = shaped_noise(rng, dur, lambda q, s: bump(q, 900 + 500 * np.sin(9 * s), 0.6))
+    return np.tanh(1.3 * (x + 0.9 * wind)) * curve(t, [(0, 0), (0.05, 1), (0.55, 0.85), (dur, 0)])
+
+
 # ------------------------------------------------------------------ the base and the interface
 
 NOTES = {n: i for i, n in enumerate(["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"])}
@@ -637,6 +733,7 @@ SFX = {
     "alarm": 1, "warning": 1, "objective": 1, "victory": 1, "defeat": 1, "splash": 1,
     "claw": 3, "spit": 2, "splat": 2, "sonic": 2, "thump": 2, "laser": 2, "shot": 2, "explosion": 2,
     "hit": 3, "zap": 2,
+    "hairball": 2, "fur_gone": 1, "whistle": 1, "melon": 2, "tag": 1, "bury": 1, "override": 1, "barrage": 2,
 }
 
 

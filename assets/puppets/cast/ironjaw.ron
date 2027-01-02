@@ -1,0 +1,18 @@
+(
+    picture: "heroes/ironjaw",
+    gait: Stomp,
+    blow: Slash,
+    fall: Topple,
+    heavy: 0.8,
+    spine: ((64.2, 98.4), (65.1, 63.6)),
+    joints: [
+        (part: Loose, behind: true, how: Drawn, along: [(65.1, 68.7), (65.1, 46.5)]),
+        (part: LegFar, behind: true, how: Drawn, along: [(77, 94.2), (80.4, 112)]),
+        (part: LegNear, behind: true, how: Drawn, along: [(51.5, 95), (54.9, 113.7)]),
+        (part: ArmFar, how: Drawn, along: [(92.3, 67), (102.5, 89)]),
+        (part: Head, how: Drawn, along: [(65.1, 67), (65.1, 38)]),
+        (part: ArmNear, how: Drawn, along: [(36.2, 68.7), (36.2, 92.5)]),
+        (part: Burst, how: Drawn, along: [(94, 67), (121.2, 67)]),
+        (part: Burst, how: Drawn, along: [(111, 92.5), (121.2, 92.5)]),
+    ],
+)

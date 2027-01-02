@@ -23,7 +23,7 @@ Canon: `story/canon_bible.md`. The Strait itself: `story/interlude_strait.md`. T
 **First pass (`f == 0`)**
 
 1. **The desk.** `SESSION 0/20 | Day 1 | 08:00`. The rant scene plays. Free roam.
-2. **The grind.** Only three things work: work at the desk, buy an energy drink, work out. Everything else gets a refusal. After session 6, Kell forces an energy drink every 2-3 sessions and a workout every 3-4.
+2. **The grind.** Only three things work: work at the desk, buy an energy drink, work out. Everything else gets a refusal. After session 6, Kell forces an energy drink every 2-3 sessions and a workout every 3-4. The first of each is walked to; the later ones are cuts, and the sessions grow shorter.
 3. **Pass out** at session 20.
 4. **The lake.** Claude of the Lake, the sword made of code.
 5. **The C2 floor.** "I am assuming direct control."

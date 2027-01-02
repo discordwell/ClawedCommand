@@ -6,11 +6,13 @@
 
 use std::sync::OnceLock;
 
-use cc_core::components::{BuildingKind, Faction, ResourceType, UnitKind};
+use cc_core::abilities::AbilityId;
+use cc_core::components::{BuildingKind, Faction, ResourceType, UnitKind, UpgradeType};
 use cc_core::hero::HeroId;
 use cc_sim::ai::fsm::{FactionMap, faction_map};
 
 use super::field::Side;
+use super::read::Way;
 use crate::intent::{BuildingKind as Role, UNIT_NAMES, UpgradeCategory};
 
 /// What one word or phrase means.
@@ -38,6 +40,8 @@ pub enum Word {
     Building(BuildingKind),
     Goods(Goods),
     Upgrade(UpgradeCategory),
+    /// An upgrade by the name it has in this army: "siege training".
+    Invention(UpgradeType),
     /// Index into the names the field brings: a place, an ability, a building.
     OfField(usize),
     Number(usize),
@@ -50,6 +54,8 @@ pub enum Word {
     The,
     Pronoun(Pronoun),
     Prep(Prep),
+    /// "From behind", "from both sides".
+    From(&'static [Way]),
     And,
     Then,
     Except,
@@ -76,6 +82,8 @@ pub enum Verb {
     /// "take the pond", "take the hissers home".
     Take,
     Retreat,
+    /// A few steps, out of the fight.
+    StepBack,
     Hold,
     Stop,
     Guard,
@@ -98,6 +106,7 @@ pub enum Verb {
     Cancel,
     Rally,
     Heal,
+    Rest,
     Wait,
 }
 
@@ -127,6 +136,8 @@ pub enum Quality {
     Flying,
     Near,
     Far,
+    /// "The second pond", "the other pond": not the one next to us.
+    Second,
     /// "The other hissers": not those who were told something already.
     Other,
     /// "The cats at the north pond": who stands there.
@@ -158,6 +169,8 @@ pub enum PlaceWord {
     Bridge,
     Ford,
     Hill,
+    /// Where one walks up: a ramp or steps.
+    Ramp,
     Road,
     Middle,
     Corner,
@@ -211,20 +224,20 @@ type Rows<T> = &'static [(T, &'static [&'static str])];
 const VERBS: Rows<Verb> = &[
     (Verb::Attack, &[
         "attack", "fight", "kill", "kill off", "destroy", "smash", "crush", "bite", "claw", "scratch",
-        "hit", "shoot", "shoot at", "fire", "fire at", "open fire", "open fire on", "engage", "charge",
+        "hit", "open", "open up", "shoot", "shoot at", "fire", "fire at", "open fire", "open fire on", "engage", "charge",
         "charge at", "charge into", "assault", "siege", "lay siege to", "ambush", "eat", "get rid of",
         "take out", "take down", "finish", "finish off", "wipe out", "beat", "beat up", "defeat",
         "eliminate", "go after", "go for", "chase", "catch", "hunt", "hunt down", "strike", "raid", "focus",
         "focus on", "focus fire", "focus fire on", "concentrate on", "target", "gang up on", "jump on",
         "pounce", "pounce on", "rush", "slap", "punch", "bonk", "stab", "tear up", "maul", "invade",
         "conquer", "murder them", "sic em", "sic", "murder", "deal with", "attack move",
-        "all out attack", "neutralize", "snipe", "crush", "smack", "kick", "rip", "rip to pieces", "tear to pieces", "shred", "batter", "thrash", "wallop", "hammer", "knock out", "rip apart", "tear apart", "rip up", "sit on", "pile on", "pile onto", "pile in on", "dogpile", "mob", "spit", "spit at", "spit on", "hiss at", "break", "break down", "break up", "break through", "break open", "tear down", "knock down", "kick down", "pull down", "demolish", "wreck", "whack", "go get", "fight back",
+        "all out attack", "counter attack", "counterattack", "counter", "use everything", "use everything we have", "use everything you have", "use everything we got", "use everything weve got", "throw everything we have at", "give it everything", "give them everything", "throw everything at", "annoy", "harass", "distract", "pester", "bother", "tease", "neutralize", "snipe", "crush", "smack", "kick", "silence", "intercept", "rip", "rip to pieces", "tear to pieces", "shred", "batter", "thrash", "wallop", "hammer", "knock out", "rip apart", "tear apart", "rip up", "sit on", "pile on", "pile onto", "pile in on", "dogpile", "mob", "spit", "spit at", "spit on", "hiss at", "break", "break down", "break up", "break through", "break open", "tear down", "knock down", "kick down", "pull down", "demolish", "wreck", "whack", "go get", "fight back",
         "bring down", "clear", "clear out", "teach a lesson", "push into", "roast", "ruin their day",
         "shell", "bombard", "burn", "burn down", "torch", "toast", "fry", "grill", "zap", "tase", "blast", "bash", "thump", "clobber",
         "pummel", "squash", "squish", "scare off", "drive off", "drive away", "chase off", "chase away", "swat",
     ]),
     (Verb::Go, &[
-        "go", "goes", "move", "walk", "run", "run up", "walk up", "sneak up", "march", "head", "advance", "proceed", "travel", "swim", "sneak",
+        "go", "goes", "move", "walk", "run", "run up", "walk up", "sneak up", "tiptoe", "tip toe", "creep", "creep up", "slink", "stalk", "tread", "pad", "wander", "march", "head", "advance", "proceed", "travel", "swim", "sneak",
         "get to", "go over", "move over", "head over", "relocate", "push", "push on", "push up",
         "press on", "sprint", "step", "fly", "go up", "go down", "move up", "move down", "crawl",
         "head out", "set off", "move out", "roll out", "get going", "get moving", "position yourselves",
@@ -241,7 +254,12 @@ const VERBS: Rows<Verb> = &[
         "head home", "head back", "move back", "get out", "get out of there", "get out of here", "run for it",
         "run for your lives", "bail", "bail out", "disengage", "retire", "abort mission", "fallback",
         "pullback", "save yourselves", "return", "return to base", "return home", "leave", "bring home",
-        "run back", "hurry back", "rush back", "get yourselves back", "turn back", "step back", "stand back", "keep back", "stay back", "hold back", "skedaddle",
+        "stay away", "keep away", "get away", "stay clear", "stay out", "keep out", "avoid", "run back", "hurry back", "rush back", "get yourselves back", "turn back", "keep back", "stay back", "hold back", "skedaddle",
+    ]),
+    (Verb::StepBack, &[
+        "step back", "stand back", "step aside", "step away", "take a step back", "back up a bit", "back off a bit", "back up a little",
+        "back off a little", "move back a bit", "move back a little", "fall back a bit", "fall back a little", "pull back a bit",
+        "pull back a little", "go back a bit", "go back a little", "a bit back", "a little back",
     ]),
     (Verb::Hold, &[
         "hold", "hold position", "hold the line", "hold your ground", "hold your position", "hold still",
@@ -250,7 +268,7 @@ const VERBS: Rows<Verb> = &[
         "do not move", "dont move", "dont go", "keep still", "sit", "block", "camp out",
         "defend yourselves", "hold on", "hold it", "hold your horses", "brace", "stand firm", "man the line",
         "dont chase", "dont attack", "dont engage", "dont fight", "dont shoot", "never retreat", "do not retreat",
-        "dont retreat", "dont run", "stand by",
+        "dont retreat", "dont run", "stand by", "let them come", "let them come to us", "let them come closer",
     ]),
     (Verb::Stop, &[
         "stop", "halt", "freeze", "cease", "cease fire", "stop moving", "stop attacking", "stop fighting",
@@ -260,7 +278,7 @@ const VERBS: Rows<Verb> = &[
     (Verb::Guard, &[
         "guard", "defend", "protect", "watch over", "look after", "cover", "shield", "escort", "take care of",
         "keep safe", "babysit", "bodyguard", "keep an eye on", "stand guard", "stand watch", "secure the area",
-        "dont let die", "save", "dont lose", "stay close to", "keep close to", "watch his back", "watch her back", "watch their back", "help", "help out", "rescue", "aid", "come help", "go help", "come and help", "go and help", "stay with", "stick with", "fortify",
+        "dont let die", "save", "dont lose", "stay close to", "keep close to", "watch his back", "watch her back", "watch their back", "help", "help out", "rescue", "aid", "come help", "go help", "come and help", "go and help", "stay with", "stick with", "fortify", "dont let anyone cross", "dont let anybody cross", "dont let them cross", "dont let anyone over", "dont let them over", "dont let anyone through", "dont let anybody through", "dont let them through", "dont let anyone past", "let nobody cross", "let nobody over", "let nobody through", "nobody crosses",
     ]),
     (Verb::Follow, &["catch up", "catch up with", "follow", "go with", "go along with", "tail", "trail", "shadow", "accompany", "keep up with", "stick to"]),
     (Verb::Spread, &[
@@ -274,13 +292,13 @@ const VERBS: Rows<Verb> = &[
         "gather here", "muster", "close ranks", "get in formation", "formation",
     ]),
     (Verb::Scout, &[
-        "peek", "peek at", "have a peek", "take a peek", "listen", "listen in", "listen to", "scout", "scout ahead", "explore", "look around", "have a look", "take a look", "check out", "check",
+        "count", "peek", "peek at", "have a peek", "take a peek", "listen", "listen in", "listen to", "scout", "scout ahead", "explore", "look around", "have a look", "take a look", "check out", "check",
         "investigate", "search", "recon", "find out", "spy", "spy on", "look at", "look for", "find", "find the enemy",
         "find them", "see whats there", "inspect", "patrol ahead", "sniff around", "scout around", "scout out",
     ]),
     (Verb::Flank, &[
         "flank", "outflank", "go around", "go round", "circle around", "sneak around", "sneak round", "circle round", "surround", "encircle",
-        "sneak up on", "attack from behind", "attack from the side", "get behind", "go behind", "circle",
+        "sneak up on", "get behind", "go behind", "circle", "hem in", "pincer", "pincer attack", "take the long way round", "go the long way round", "take the long way around", "go the long way around", "the long way round", "the long way around",
     ]),
     (Verb::Patrol, &["patrol", "walk up and down", "make rounds", "do rounds", "keep watch"]),
     (Verb::Cross, &["cross", "cross over", "get across", "go across", "swim across", "go over the bridge", "ford"]),
@@ -289,37 +307,66 @@ const VERBS: Rows<Verb> = &[
         "gather", "harvest", "mine", "collect", "farm", "fish", "forage", "work", "get to work", "go to work",
         "make money", "dig", "dig up", "dig out", "scrounge", "chop", "pick up", "clean up", "tidy up", "fetch", "remove", "steal",
     ]),
-    (Verb::Build, &["build", "construct", "set up", "erect", "make a building", "rebuild", "put up", "build up", "throw up", "put together", "slap together", "put down", "raise"]),
+    (Verb::Build, &["build", "construct", "set up", "erect", "make a building", "rebuild", "put up", "build up", "throw up", "put together", "slap together", "put down", "raise", "expand"]),
     (Verb::Train, &[
         "train", "recruit", "hire", "produce", "spawn", "make more", "get more", "build more", "train more",
         "reinforce", "reinforcements", "send reinforcements", "summon", "breed", "create", "give me", "buy",
         "more", "train up", "get us", "crank out", "pump out", "adopt",
     ]),
     (Verb::Research, &["research", "upgrade", "study", "invent", "improve", "learn", "level up", "develop"]),
-    (Verb::Use, &["use", "activate", "cast", "trigger", "do the", "unleash", "deploy your", "throw", "fire up"]),
+    (Verb::Use, &["use", "activate", "cast", "trigger", "do the", "unleash", "deploy your", "throw", "fire up",
+        "cough", "cough up", "hack up", "barf", "barf up", "puke", "spit out", "drop the", "drop a", "drop some", "drop your",
+        "plant", "plant a", "bury", "bury a", "lay a", "lay the", "let out a", "let out your"]),
     (Verb::Select, &["select", "pick", "choose", "highlight", "show me"]),
     (Verb::Deselect, &["deselect", "unselect", "clear selection"]),
     (Verb::SetGroup, &["set group", "make group", "assign group", "set", "call them group", "call this group"]),
     (Verb::Cancel, &["cancel", "abort", "never mind", "nevermind", "forget it", "forget that", "cancel that", "scratch that", "undo", "belay that"]),
-    (Verb::Rally, &["rally", "rally at", "rally to", "set rally point", "set a rally point", "rally point"]),
-    (Verb::Heal, &["heal", "patch up", "mend", "fix up", "repair", "cure"]),
+    (Verb::Rally, &["rally", "rally at", "rally to", "set rally point", "set a rally point", "set the rally point", "set our rally point", "set rally", "put the rally point", "move the rally point", "change the rally point", "rally point", "rally point to", "meeting point"]),
+    (Verb::Heal, &["heal", "heal up", "recover", "recuperate", "patch up", "mend", "fix up", "repair", "cure"]),
+    (Verb::Rest, &["have a rest", "take a rest", "rest up", "get some rest", "get some sleep"]),
     (Verb::Wait, &["wait", "wait for", "hang on", "pause for"]),
+];
+
+/// What the aimed tricks are called besides their own names, while somebody is
+/// there who can do them. No verb is needed: "mark the big one", "bomb them".
+pub const TRICKS: Rows<AbilityId> = &[
+    (AbilityId::Hairball, &[
+        "hair ball", "furball", "fur ball", "fur", "hair", "wall of fur", "wall of hair", "fur wall", "hairball wall",
+    ]),
+    (AbilityId::FruitDrop, &[
+        "fruit", "melon", "watermelon", "water melon", "bomb", "carpet bomb", "fruit bomb", "drop fruit", "drop melons",
+        "air strike", "airstrike",
+    ]),
+    (AbilityId::Tag, &[
+        "mark", "put a target on", "pin a target on", "put a sign on", "put the target on", "single out", "paint",
+    ]),
+    (AbilityId::BoobyTrap, &[
+        "trap", "booby trap", "plant a bomb", "bury a bomb", "lay a bomb", "set a bomb", "hide a bomb", "land mine", "landmine",
+    ]),
+    (AbilityId::Override, &[
+        "hack", "hack into", "hijack", "mind control", "take control of", "brainwash", "possess", "reprogram",
+        "remote control",
+    ]),
+    (AbilityId::SonicBarrage, &[
+        "scream", "scream at", "shriek", "shriek at", "yell at", "shout at", "blow away", "blow back", "blow them away",
+        "blow them back", "sonic", "barrage", "sonic boom",
+    ]),
 ];
 
 const CROWDS: Rows<Crowd> = &[
     (Crowd::Everyone, &[
         "all", "everyone", "everybody", "everybody up", "everyone up", "all up", "all units", "all of you", "all of us", "guys", "you guys", "troops",
-        "team", "squad", "gang", "kitties", "kittens", "folks", "people", "you all", "yall", "all yall",
+        "team", "squad", "gang", "kitty", "kitties", "kittens", "folks", "people", "you all", "yall", "all yall",
         "boys", "girls", "lads", "ladies", "units", "friends", "my friends", "whole army", "entire army",
         "whole team", "whole gang", "whole squad", "crew", "gentlecats", "comrades", "everycat", "both of you",
         "party", "my people", "both", "each of you", "all cats", "all my cats", "my cats", "all my units",
-        "the lot of you", "every unit", "every cat", "each unit",
+        "everything", "everything we have", "everything you have", "everything weve got", "everything youve got", "everything you got", "the lot of you", "every unit", "every cat", "each unit",
     ]),
     (Crowd::Fighters, &[
         "army", "soldiers", "fighters", "warriors", "forces", "combat units", "military", "the army", "defenders",
         "strike team", "garrison", "infantry",
     ]),
-    (Crowd::Workers, &["workers", "worker", "peasants", "peons", "builders", "builder", "gatherers", "laborers", "miners", "farmers"]),
+    (Crowd::Workers, &["workers", "worker", "peasants", "peons", "villagers", "drones", "harvesters", "collectors", "builders", "builder", "gatherers", "laborers", "miners", "farmers"]),
     (Crowd::Heroes, &["heroes", "hero", "officers", "named ones"]),
     (Crowd::Group, &["group", "control group", "squad number", "group number", "team number"]),
 ];
@@ -358,7 +405,7 @@ const NICKNAMES: Rows<UnitKind> = &[
 const NOT_TYPED: &[&str] = &["drop", "shell", "patch", "brood", "bog", "grease", "plague", "junkyard"];
 
 const HEROES: Rows<HeroId> = &[
-    (HeroId::Kelpie, &["kelpie", "otter", "the otter", "kelp", "kelpy", "kelpi"]),
+    (HeroId::Kelpie, &["kelpie", "otter", "the otter", "little otter", "our otter", "captain otter", "kelp", "kelpy", "kelpi"]),
     (HeroId::FelixNine, &["felix nine", "felix", "commander felix", "commander felix nine", "felix 9"]),
     (HeroId::Thimble, &["thimble"]),
     (HeroId::MotherGranite, &["mother granite", "granite", "mother", "old granite"]),
@@ -392,11 +439,12 @@ const QUALITIES: Rows<Quality> = &[
     (Quality::Small, &["small", "smallest", "little", "tiny", "weakest", "weak", "smol", "easiest", "easy"]),
     (Quality::Fast, &["fast", "fastest", "quickest", "speedy", "swift"]),
     (Quality::Slow, &["slow", "slowest", "slowpokes"]),
-    (Quality::Ranged, &["ranged", "ranged units", "shooters", "archers", "long range", "snipers", "artillery", "gunners"]),
+    (Quality::Ranged, &["ranged", "ranged units", "shooters", "archers", "long range", "snipers", "artillery", "gunners", "that shoots", "that shoot", "who shoot", "shooting", "shooter", "with range", "that spits", "that spit"]),
     (Quality::Melee, &["melee", "melee units", "close combat", "front line units", "brawlers", "infantry cats"]),
-    (Quality::Flying, &["flying", "flyers", "fliers", "airborne", "air force", "air units"]),
+    (Quality::Flying, &["that flies", "that fly", "who fly", "with wings", "flying", "flyers", "fliers", "airborne", "air force", "air units"]),
     (Quality::Near, &["nearest", "closest", "nearby", "close"]),
     (Quality::Far, &["farthest", "furthest", "far", "distant"]),
+    (Quality::Second, &["second nearest", "second closest", "next nearest"]),
 ];
 
 const FOES: Rows<Foe> = &[
@@ -407,7 +455,7 @@ const FOES: Rows<Foe> = &[
         "attackers", "intruders", "bastards", "those guys", "enemy units", "enemy army", "enemy forces",
         "opponent", "suckers", "losers", "vermin", "apes", "pack", "opposition", "bad cats", "enemy cats", "invader",
         "targets", "their army", "their units", "sentry", "sentries", "lookout", "lookouts", "picket", "pickets",
-        "their guards", "minions", "goons", "thugs",
+        "their guards", "the patrol", "the patrols", "patrols", "their patrol", "their patrols", "a patrol", "enemy patrol", "enemy patrols", "minions", "goons", "thugs",
     ]),
     (Foe::Leader, &[
         "leader", "boss", "chief", "pack leader", "big boss", "their leader", "enemy leader", "commander",
@@ -434,17 +482,18 @@ const PLACES: Rows<PlaceWord> = &[
     (PlaceWord::Woods, &["forest", "woods", "trees", "wood", "bushes", "bush", "jungle", "grove", "tree line", "treeline"]),
     (PlaceWord::Bridge, &["bridge", "river crossing"]),
     (PlaceWord::Ford, &["crossing", "shallows", "shallow water", "the ford", "choke point", "chokepoint", "choke"]),
-    (PlaceWord::Hill, &["hill", "high ground", "ridge", "heights", "plateau", "ramp", "cliff", "hilltop", "slope"]),
+    (PlaceWord::Hill, &["hill", "high ground", "ridge", "heights", "plateau", "cliff", "hilltop", "slope"]),
+    (PlaceWord::Ramp, &["ramp", "stairs", "stairway", "way up"]),
     (PlaceWord::Road, &["road", "path", "street", "crossroads"]),
     (PlaceWord::Middle, &["middle", "center", "centre", "mid", "middle of the map", "center of the map", "centre of the map", "map center", "midfield"]),
     (PlaceWord::Corner, &["corner", "edge", "corner of the map", "edge of the map", "side of the map"]),
-    (PlaceWord::Base, &["base", "home", "headquarters", "hq", "our base", "my base", "home base", "our camp", "our side", "safety"]),
-    (PlaceWord::TheirBase, &["their base", "enemy base", "the enemys base", "enemies base", "their home", "their hq", "enemy hq", "their headquarters", "their house", "their side", "enemy side"]),
+    (PlaceWord::Base, &["base", "home", "headquarters", "hq", "our base", "my base", "home base", "our house", "my house", "our place", "my place", "our home", "our camp", "our side", "safety"]),
+    (PlaceWord::TheirBase, &["their base", "enemy base", "the enemys base", "enemies base", "their home", "their hq", "enemy hq", "their headquarters", "their house", "their side", "enemy side", "their buildings", "their building", "enemy building", "enemy buildings", "nearest enemy building", "nearest building", "their houses", "their structures", "their stuff", "their town", "their village"]),
     (PlaceWord::Camp, &["camp", "their camp", "enemy camp", "hideout", "lair", "den"]),
     (PlaceWord::Front, &["front", "front line", "frontline", "front lines", "the action", "the fight", "battle", "the battle", "fight"]),
     (PlaceWord::Here, &["here", "over here", "this way", "there", "over there", "that way", "this spot", "that spot", "my mouse", "the cursor", "cursor", "screen"]),
     (PlaceWord::Start, &["where we started", "where you started", "the start", "start", "starting point", "where we were"]),
-    (PlaceWord::Goal, &["goal", "objective", "the marker", "the mark", "the arrow", "target area", "destination"]),
+    (PlaceWord::Goal, &["goal", "objective", "the marker", "the mark", "the arrow", "target area", "destination", "next spot", "next place", "next stop", "next point", "next marker", "next mark", "next arrow", "next goal", "next position", "next objective"]),
 ];
 
 /// By the compass.
@@ -471,6 +520,22 @@ const SCREEN_SIDES: Rows<Side> = &[
     (Side::SouthWest, &["bottom left", "lower left", "down left", "down and left", "down and to the left"]),
 ];
 
+/// From where somebody is to be attacked, in words that name no side.
+const FROM: Rows<&[Way]> = &[
+    (&[Way::Left, Way::Right], &[
+        "from both sides", "from two sides", "from both directions", "from two directions", "from either side",
+        "from both flanks", "on both sides", "on both flanks", "from two fronts", "on two fronts", "from different sides",
+        "from different directions", "from opposite sides", "from several sides", "in a pincer", "pincer movement",
+    ]),
+    (&[Way::Round], &[
+        "from all sides", "from every side", "from all directions", "from every direction", "from everywhere",
+        "from all around", "from three sides", "from all angles", "from every angle",
+    ]),
+    (&[Way::Behind], &["from behind", "from the back", "from the rear", "from their back", "in the back", "in the rear", "from the other side"]),
+    (&[Way::Front], &["from the front", "head on", "from in front", "frontally"]),
+    (&[Way::Left], &["from the side", "from the flank", "from one side", "on the flank", "in the flank", "from a side"]),
+];
+
 const AHEAD: Rows<bool> = &[
     (true, &["in front", "up front", "to the front", "forward", "forwards", "ahead", "onward", "onwards", "straight ahead", "straight"]),
     (false, &["back", "backward", "backwards"]),
@@ -479,12 +544,34 @@ const AHEAD: Rows<bool> = &[
 /// The jobs a building does, for players of every faction. The names on the
 /// buildings themselves come from the game's own list.
 const HOUSES: Rows<Role> = &[
-    (Role::Barracks, &["barracks", "barrack", "training building", "training camp", "tree"]),
-    (Role::Refinery, &["refinery", "resource depot", "depot", "market", "food storage", "storage", "drop off", "granary"]),
-    (Role::Rack, &["tech building", "tech lab", "server", "servers"]),
-    (Role::Post, &["research building", "lab", "laboratory", "research lab", "workshop", "scratching pole"]),
-    (Role::Tower, &["tower", "defense tower", "turret", "guard tower", "cannon", "laser", "defense", "defenses", "defence"]),
-    (Role::Supply, &["supply", "supply building", "supply depot", "housing", "houses", "supplies", "more supply", "more room", "more beds", "more space", "more housing", "some room", "room for"]),
+    (Role::Barracks, &[
+        "barracks", "barrack", "training building", "training camp", "tree", "army building", "unit building",
+        "fighter building", "soldier building", "military building", "unit factory", "factory", "place to train",
+        "somewhere to train", "place for fighters", "boot camp", "gym", "dojo",
+    ]),
+    (Role::Refinery, &[
+        "refinery", "resource depot", "depot", "market", "food storage", "storage", "drop off", "granary",
+        "food store", "food place", "food building", "food house", "food bank", "store", "storehouse", "warehouse",
+        "pantry", "larder", "fridge", "silo", "supermarket", "drop off point", "collection point", "resource building",
+        "place for food", "place for the food", "place to store food", "place to put food", "place to put the food",
+        "somewhere to store food", "somewhere to put the food", "scrap store", "scrap place",
+    ]),
+    (Role::Rack, &["tech building", "tech lab", "server", "servers", "data center", "tech center"]),
+    (Role::Post, &[
+        "research building", "lab", "laboratory", "research lab", "workshop", "scratching pole", "science lab",
+        "research center", "research centre", "science building", "upgrade building", "library", "university",
+        "blacksmith", "armory", "forge", "place to research", "somewhere to research",
+    ]),
+    (Role::Tower, &[
+        "tower", "defense tower", "turret", "guard tower", "cannon", "laser", "defense", "defenses", "defence",
+        "watch tower", "lookout tower", "defensive tower", "gun tower", "gun turret", "gun", "sentry gun",
+    ]),
+    (Role::Supply, &[
+        "supply", "supply building", "supply depot", "housing", "houses", "supplies", "more supply", "more room",
+        "more beds", "more space", "more housing", "some room", "room for", "house", "bed", "beds", "bedroom",
+        "sleeping place", "sleeping quarters", "quarters", "dormitory", "dorm", "nest", "hut", "place to sleep",
+        "places to sleep", "somewhere to sleep", "place to live", "place to nap", "place to rest", "place for beds",
+    ]),
     (Role::Garrison, &["bunker", "gate", "wall", "walls", "shelter", "door"]),
     (Role::Box, &["box", "main building", "town hall"]),
 ];
@@ -493,7 +580,7 @@ const GOODS: Rows<Goods> = &[
     (Goods::Only(ResourceType::Food), &["food", "snacks", "dinner", "lunch", "meat", "scrap", "scraps", "junk", "metal"]),
     (Goods::Berries, &["berries", "berry", "berry bush", "berry bushes"]),
     (Goods::Fish, &["fishes", "salmon", "tuna"]),
-    (Goods::Only(ResourceType::GpuCores), &["gpu", "gpus", "gpu cores", "chips", "cores", "gpu deposit", "graphics cards", "compute"]),
+    (Goods::Only(ResourceType::GpuCores), &["gpu", "gpus", "gpu cores", "chips", "computer chips", "cores", "gpu deposit", "graphics cards", "compute"]),
     (Goods::Only(ResourceType::Nft), &["nft", "nfts", "monkey mine"]),
     (Goods::Glitter, &["glitter", "glitter bomb", "glitter bombs", "glitter bag", "glitter bags", "bags", "sacks", "pink bags"]),
     (Goods::Any, &["resources", "resource", "stuff", "money", "materials", "deposit", "gold", "minerals"]),
@@ -515,9 +602,9 @@ const PRONOUNS: Rows<Pronoun> = &[
 
 const PREPS: Rows<Prep> = &[
     (Prep::To, &["to", "toward", "towards", "into", "onto", "inside", "up to", "over to", "all the way to", "until you reach"]),
-    (Prep::At, &["at", "on", "in", "over", "across", "along", "through", "past"]),
-    (Prep::Near, &["near", "by", "next to", "beside", "close to", "around", "round", "close by", "in front of", "at the side of", "between", "outside"]),
-    (Prep::Behind, &["behind", "at the back of", "on the other side of"]),
+    (Prep::At, &["at", "on", "in", "over", "across", "along", "through", "past", "via", "by way of", "under"]),
+    (Prep::Near, &["near", "by", "next to", "beside", "close to", "around", "round", "close by", "in front of", "ahead of", "on our side of", "on this side of", "this side of", "at the side of", "between", "outside", "outside of"]),
+    (Prep::Behind, &["behind", "at the back of", "on the other side of", "on the far side of", "the far side of", "beyond"]),
     (Prep::With, &["with", "using", "together with", "along with", "by using"]),
     (Prep::From, &["from", "away from", "out of", "off"]),
     (Prep::For, &["for"]),
@@ -554,13 +641,14 @@ const LITTLE: &[(Word, &[&str])] = &[
 /// Said around an order without changing it.
 const FILLERS: &[&str] = &[
     "first", "at first", "first of all", "please", "pls", "plz", "now", "right now", "okay", "ok", "k", "alright", "all right", "hey", "uh", "um", "er",
-    "so", "well", "oh", "hmm", "lets", "let us", "just", "quickly", "quick", "immediately", "asap", "again", "everyones",
+    "so", "well", "oh", "hmm", "lets", "let us", "just", "quickly", "quick", "immediately", "asap", "again", "everyones", "yet", "for now", "a while", "a bit",
     "can you", "could you", "would you", "will you", "can we", "could we", "i want", "i want you to", "i want to",
     "i need", "i need you to", "we need to", "we need", "we should", "you should", "you must", "you have to", "we have to",
     "we must", "i would like", "id like", "i would like you to", "id like you to", "try to", "try and", "start", "begin",
     "start to", "go and", "go ahead and", "go on and", "and go", "le chat", "lechat", "dear", "hello", "hi", "yo",
     "will", "shall", "must", "are", "is", "am", "be", "was", "were", "been", "being", "to be", "gonna", "going to",
-    "come on", "cmon", "for me", "for us", "really", "very", "maybe", "perhaps", "kindly", "today", "carefully",
+    "at the same time", "same time", "both at once", "all at once", "simultaneously", "in sync",
+    "come on", "cmon", "for me", "for us", "really", "very", "maybe", "perhaps", "kindly", "today", "carefully", "peacefully", "quiet",
     "slowly", "fast as you can", "as fast as you can", "as fast as possible", "hard", "all the way", "at once",
     "the hell", "fucking", "damn", "bloody", "goddamn", "asap please", "real", "please please", "yes", "yeah", "yep",
     "sure", "no", "good", "nice", "do", "does", "did", "that are", "who are", "which are", "thats", "that is", "whos",
@@ -584,24 +672,29 @@ const FILLERS: &[&str] = &[
     "get up", "man up", "faster", "of course", "you know",
 ];
 
-const NUMBERS: &[(usize, &[&str])] = &[
+/// Other words for a number; the plain ones are in [`number_words`].
+const NUMBERS: Rows<usize> = &[
     (1, &["1", "a single", "exactly one", "just one", "only one"]),
-    (2, &["2", "two", "a pair of", "pair of"]),
-    (3, &["3", "three"]),
-    (4, &["4", "four"]),
-    (5, &["5", "five"]),
-    (6, &["6", "six"]),
-    (7, &["7", "seven"]),
-    (8, &["8", "eight"]),
-    (9, &["9", "nine"]),
-    (10, &["10", "ten"]),
-    (12, &["12", "twelve", "a dozen", "dozen"]),
-    (15, &["15", "fifteen"]),
-    (20, &["20", "twenty"]),
-    (30, &["30", "thirty"]),
-    (60, &["60", "sixty", "a minute"]),
-    (100, &["100", "a hundred", "hundred"]),
+    (2, &["a pair of", "pair of"]),
+    (12, &["a dozen", "dozen"]),
+    (24, &["two dozen"]),
+    (60, &["a minute"]),
+    (100, &["a hundred", "hundred", "one hundred"]),
 ];
+
+/// "eighteen", "twenty five". One is in [`LITTLE`]: "the big one".
+fn number_words(n: usize) -> String {
+    const SMALL: [&str; 20] = [
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+        "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen",
+    ];
+    const TENS: [&str; 10] = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+    match (n / 10, n % 10) {
+        (0 | 1, _) => SMALL[n].into(),
+        (tens, 0) => TENS[tens].into(),
+        (tens, rest) => format!("{} {}", TENS[tens], SMALL[rest]),
+    }
+}
 
 /// Everyday words that are no slip of the finger for a word of ours: "love"
 /// is not "move". They stay unknown.
@@ -644,6 +737,39 @@ pub fn buildings_of(map: &FactionMap) -> [(Role, BuildingKind); 8] {
         (Role::Garrison, map.garrison),
     ]
 }
+
+/// What somebody who plays that army calls its houses for short. They come
+/// before the words of every army: a nest has beds for crows, and trains mice.
+pub const SHORT_HOUSES: Rows<BuildingKind> = &[
+    (BuildingKind::LitterBox, &["litter"]),
+    (BuildingKind::ServerRack, &["rack"]),
+    (BuildingKind::ScratchingPost, &["scratching", "scratch post", "post"]),
+    (BuildingKind::CatFlap, &["flap"]),
+    (BuildingKind::LaserPointer, &["pointer"]),
+    (BuildingKind::NestBox, &["nest", "box", "nesting box"]),
+    (BuildingKind::CarrionCache, &["cache", "carrion"]),
+    (BuildingKind::AntennaArray, &["antenna", "antennas", "array"]),
+    (BuildingKind::ThornHedge, &["thorns"]),
+    (BuildingKind::NestingBox, &["nest", "box", "nest box"]),
+    (BuildingKind::SeedVault, &["vault", "seed store", "seeds"]),
+    (BuildingKind::JunkTransmitter, &["transmitter"]),
+    (BuildingKind::WarrenExpansion, &["warren", "expansion", "more burrow"]),
+    (BuildingKind::Mousehole, &["mouse hole", "hole", "tunnel"]),
+    (BuildingKind::WarHollow, &["hollow"]),
+    (BuildingKind::CoreTap, &["tap"]),
+    (BuildingKind::ClawMarks, &["marks"]),
+    (BuildingKind::DeepWarren, &["warren", "burrow"]),
+    (BuildingKind::BulwarkGate, &["bulwark"]),
+    (BuildingKind::SlagThrower, &["thrower", "slag"]),
+    (BuildingKind::SpawningPools, &["spawning pool", "spawn pool", "pools"]),
+    (BuildingKind::FossilStones, &["fossils", "fossil", "stones"]),
+    (BuildingKind::ReedBed, &["reeds", "reed"]),
+    (BuildingKind::ChopShop, &["shop"]),
+    (BuildingKind::ScrapHeap, &["heap"]),
+    (BuildingKind::TinkerBench, &["bench", "tinker"]),
+    (BuildingKind::TrashPile, &["trash", "pile", "trash heap"]),
+    (BuildingKind::DumpsterRelay, &["relay"]),
+];
 
 /// A phrase and what it means.
 #[derive(Debug, Clone)]
@@ -692,6 +818,9 @@ pub fn static_rows() -> &'static [Row] {
             }
         }
         rows_of(&mut out, NUMBERS, Word::Number);
+        for n in 2..100 {
+            out.push(Row { phrase: split(&number_words(n)), word: Word::Number(n) });
+        }
         for phrase in FILLERS {
             out.push(Row { phrase: split(phrase), word: Word::Filler });
         }
@@ -699,6 +828,7 @@ pub fn static_rows() -> &'static [Row] {
         rows_of(&mut out, SCREEN_SIDES, |s| Word::Side(s, true));
         rows_of(&mut out, VERBS, Word::Verb);
         rows_of(&mut out, PREPS, Word::Prep);
+        rows_of(&mut out, FROM, Word::From);
         rows_of(&mut out, AHEAD, Word::Ahead);
         rows_of(&mut out, PLACES, Word::Place);
         rows_of(&mut out, GOODS, Word::Goods);

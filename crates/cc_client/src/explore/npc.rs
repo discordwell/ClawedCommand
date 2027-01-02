@@ -5,21 +5,24 @@ use std::collections::VecDeque;
 
 use bevy::prelude::*;
 
-use cc_core::coords::{GridPos, WorldPos, depth_z};
+use cc_core::coords::{GridPos, TILE_HALF_WIDTH, WorldPos, depth_z};
 use cc_core::explore::{Npc, NpcMovement};
 use cc_core::map::GameMap;
 use cc_core::math::Fixed;
+use cc_puppet::motion::cadence;
 use cc_sim::campaign::state::CampaignState;
 use cc_sim::pathfinding::find_path_basic;
 use cc_sim::resources::MapResource;
 
 use super::{ExploreState, iso_on};
+use crate::renderer::figures::{Figure, Figures, Passerby};
 
 /// Default NPC walk speed in tiles per second.
 const NPC_SPEED: f32 = 2.0;
 
 /// A person in an explore scene.
 #[derive(Component, Debug)]
+#[require(WasAt)]
 pub struct ExploreNpc {
     pub id: String,
     /// Grid position as floats (x, y), so movement is smooth.
@@ -181,6 +184,40 @@ pub fn npc_movement(
         .collect();
     state.npc_arrivals.extend(arrived);
 }
+
+/// Their legs move as fast as they go, and they look where they walk.
+pub fn npc_steps(
+    time: Res<Time>,
+    figures: Option<Res<Figures>>,
+    mut npcs: Query<(&ExploreNpc, &mut Figure, &mut Passerby, &mut WasAt)>,
+) {
+    let (Some(figures), dt) = (figures, time.delta_secs()) else {
+        return;
+    };
+    for (npc, mut figure, mut person, mut was) in npcs.iter_mut() {
+        let way = npc.pos - was.0.unwrap_or(npc.pos);
+        was.0 = Some(npc.pos);
+        let m = &mut figure.moment;
+        m.clock += dt;
+        let across = (way.x - way.y) * TILE_HALF_WIDTH;
+        if across.abs() > 0.05 {
+            person.left = across < 0.0;
+        }
+        // Up and down count double: the ground is seen from the side.
+        let pixels = Vec2::new(across, (way.x + way.y) * TILE_HALF_WIDTH).length();
+        let speed = if dt > 0.0 && pixels < 40.0 { pixels / dt / person.size } else { 0.0 };
+        let walks = if speed > 0.2 { 1.0 } else { 0.0 };
+        m.walk += (walks - m.walk) * (dt * 9.0).min(1.0);
+        let puppet = figure.puppet;
+        if walks > 0.0 {
+            figure.moment.stride += cadence(figures.puppet_at(puppet), speed) * dt;
+        }
+    }
+}
+
+/// Where somebody was in the last picture.
+#[derive(Component, Default)]
+pub struct WasAt(Option<Vec2>);
 
 /// Place NPC figures and apply Hide/Show/present.
 pub fn npc_transforms(

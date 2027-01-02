@@ -5,16 +5,21 @@ use bevy::prelude::*;
 use cc_core::mission::ObjectiveCondition;
 use cc_core::mutator::MissionMutator;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState, MissionResult};
-use cc_sim::resources::SimClock;
+use cc_sim::campaign::triggers::Facts;
 
 use super::campaign_menu::AvailableMissions;
 use super::cinematic::{act_display_name, faction_accent_color, faction_hero_portrait};
 use super::dialogue::PortraitHandles;
 use super::kit;
+use crate::moments;
 use crate::mission_loader::{MissionRequest, PendingMissionRequest};
 
 /// Debrief line when a mission fails and its RON gives no `failure_text`.
 const DEFAULT_FAILURE_TEXT: &str = "The mission is lost. Regroup and try again.";
+
+/// From then on Enter presses the main button. Before, it is the Enter of
+/// somebody who was about to type an order.
+const ENTER_SECS: f32 = 2.0;
 
 /// How long the screen has been up, in seconds.
 #[derive(Resource, Default)]
@@ -68,64 +73,70 @@ pub fn spawn_debrief(mut commands: Commands) {
     commands
         .spawn((DebriefRoot, kit::screen(Color::srgba(0.0, 0.0, 0.0, 0.6), 100)))
         .with_child((
-            DebriefCard,
-            kit::card(620.0),
-            Children::spawn((
-                Spawn(line(DebriefLine::Title, 38.0, kit::GOLD)),
-                Spawn(line(DebriefLine::Mission, 15.0, kit::FAINT)),
-                Spawn(line(DebriefLine::Text, 17.0, kit::INK)),
-                Spawn(line(DebriefLine::Goals, 15.0, kit::INK)),
-                Spawn(line(DebriefLine::Tally, 14.0, kit::FAINT)),
-                Spawn((
-                    NextBox,
-                    Node {
-                        column_gap: Val::Px(12.0),
-                        align_items: AlignItems::Center,
-                        padding: UiRect::all(Val::Px(10.0)),
-                        border_radius: BorderRadius::all(Val::Px(8.0)),
-                        ..default()
-                    },
-                    BackgroundColor(kit::BUTTON),
-                    children![
-                        (
-                            NextPortrait,
-                            ImageNode::default(),
+            moments::poster_row(),
+            children![
+                moments::poster_place(),
+                (
+                    DebriefCard,
+                    kit::card(620.0),
+                    Children::spawn((
+                        Spawn(line(DebriefLine::Title, 38.0, kit::GOLD)),
+                        Spawn(line(DebriefLine::Mission, 15.0, kit::FAINT)),
+                        Spawn(line(DebriefLine::Text, 17.0, kit::INK)),
+                        Spawn(line(DebriefLine::Goals, 15.0, kit::INK)),
+                        Spawn(line(DebriefLine::Tally, 14.0, kit::FAINT)),
+                        Spawn((
+                            NextBox,
                             Node {
-                                width: Val::Px(64.0),
-                                height: Val::Px(64.0),
-                                flex_shrink: 0.0,
+                                column_gap: Val::Px(12.0),
+                                align_items: AlignItems::Center,
+                                padding: UiRect::all(Val::Px(10.0)),
+                                border_radius: BorderRadius::all(Val::Px(8.0)),
                                 ..default()
                             },
-                        ),
-                        (
+                            BackgroundColor(kit::BUTTON),
+                            children![
+                                (
+                                    NextPortrait,
+                                    ImageNode::default(),
+                                    Node {
+                                        width: Val::Px(64.0),
+                                        height: Val::Px(64.0),
+                                        flex_shrink: 0.0,
+                                        ..default()
+                                    },
+                                ),
+                                (
+                                    Node {
+                                        flex_direction: FlexDirection::Column,
+                                        row_gap: Val::Px(3.0),
+                                        flex_shrink: 1.0,
+                                        ..default()
+                                    },
+                                    children![
+                                        line(DebriefLine::NextAct, 12.0, kit::ACCENT),
+                                        line(DebriefLine::NextName, 18.0, kit::INK),
+                                        line(DebriefLine::NextText, 14.0, kit::FAINT),
+                                    ],
+                                ),
+                            ],
+                        )),
+                        Spawn((
                             Node {
-                                flex_direction: FlexDirection::Column,
-                                row_gap: Val::Px(3.0),
-                                flex_shrink: 1.0,
+                                column_gap: Val::Px(12.0),
+                                row_gap: Val::Px(10.0),
+                                flex_wrap: FlexWrap::Wrap,
                                 ..default()
                             },
                             children![
-                                line(DebriefLine::NextAct, 12.0, kit::ACCENT),
-                                line(DebriefLine::NextName, 18.0, kit::INK),
-                                line(DebriefLine::NextText, 14.0, kit::FAINT),
+                                kit::button(act(DebriefAction::NextMission), "NEXT MISSION", kit::MAIN),
+                                kit::button(act(DebriefAction::Retry), "RETRY", kit::MAIN),
+                                kit::button(act(DebriefAction::ReturnToMap), "MAP", kit::PLAIN),
                             ],
-                        ),
-                    ],
-                )),
-                Spawn((
-                    Node {
-                        column_gap: Val::Px(12.0),
-                        row_gap: Val::Px(10.0),
-                        flex_wrap: FlexWrap::Wrap,
-                        ..default()
-                    },
-                    children![
-                        kit::button(act(DebriefAction::NextMission), "NEXT MISSION", kit::MAIN),
-                        kit::button(act(DebriefAction::Retry), "RETRY", kit::MAIN),
-                        kit::button(act(DebriefAction::ReturnToMap), "MAP", kit::PLAIN),
-                    ],
-                )),
-            )),
+                        )),
+                    )),
+                ),
+            ],
         ));
 }
 
@@ -176,7 +187,7 @@ pub fn dream_debrief_auto_skip(
 /// Show the debrief and fill it in.
 pub fn update_debrief(
     time: Res<Time<Real>>,
-    clock: Option<Res<SimClock>>,
+    facts: Facts,
     available: Res<AvailableMissions>,
     asset_server: Res<AssetServer>,
     mut portraits: ResMut<PortraitHandles>,
@@ -230,7 +241,7 @@ pub fn update_debrief(
             format!("[{}] {}", if done { "x" } else { " " }, o.description)
         });
     let goals = goals.collect::<Vec<_>>().join("\n");
-    let seconds = clock.map_or(0, |c| c.tick / 10);
+    let seconds = facts.clock.tick / 10;
     let reason = campaign.last_failure_reason.as_deref();
     for (line, mut text, mut ink, mut node) in lines.iter_mut() {
         let says = match line {
@@ -243,8 +254,13 @@ pub fn update_debrief(
                 }
             }
             DebriefLine::Mission => mission.name.clone(),
-            DebriefLine::Text if won => mission.praise_for(&*campaign).to_string(),
-            DebriefLine::Text => debrief_body(&mission, won, reason, mission.advice_for(&*campaign)),
+            DebriefLine::Text if won => {
+                facts.pick(&mission.debrief_variants, &mission.debrief_text, &campaign).to_string()
+            }
+            DebriefLine::Text => {
+                let advice = facts.pick(&mission.failure_variants, &mission.failure_text, &campaign);
+                debrief_body(&mission, won, reason, advice)
+            }
             DebriefLine::Goals => goals.clone(),
             DebriefLine::Tally => {
                 format!("{}:{:02}   {} beaten", seconds / 60, seconds % 60, campaign.enemy_kill_count)
@@ -327,8 +343,7 @@ pub fn debrief_interaction(
         });
         return;
     }
-    // Late enough that a key pressed in the fight does not count.
-    if debrief.shown_for > 0.7 && keys.just_pressed(KeyCode::Enter) {
+    if debrief.shown_for > ENTER_SECS && keys.just_pressed(KeyCode::Enter) {
         requests.set(match campaign.last_mission_result {
             Some(MissionResult::Victory) => next(),
             _ => MissionRequest::Restart,

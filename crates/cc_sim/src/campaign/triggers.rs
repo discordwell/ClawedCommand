@@ -7,7 +7,7 @@ use cc_core::components::{
     Backdrop, Building, Dead, Health, HeroIdentity, Owner, Position, Selected, UnitType, WaveMember,
 };
 use cc_core::coords::GridPos;
-use cc_core::mission::{DialogueLine, MissionOutcome, TriggerAction, TriggerCondition};
+use cc_core::mission::{BriefingVariant, DialogueLine, MissionOutcome, TriggerAction, TriggerCondition};
 
 use crate::resources::{CommandQueue, QueuedCommand, SimClock};
 
@@ -67,7 +67,7 @@ pub struct Facts<'w, 's> {
     units: Query<
         'w,
         's,
-        (&'static Owner, &'static Position, Has<Selected>),
+        (&'static Owner, &'static Position, Has<Selected>, &'static Health),
         (With<UnitType>, Without<Dead>, Without<Backdrop>),
     >,
     buildings: Query<'w, 's, (&'static Position, &'static Health), (With<Building>, Without<Dead>)>,
@@ -81,7 +81,30 @@ impl Facts<'_, '_> {
         count_hostile_units(self.units.iter().map(|(owner, ..)| (owner, false)))
             + self.waves.on_their_way(campaign)
     }
+
+    /// Less than `percentage` of the player's health is left, and nobody is
+    /// near who could take more of it.
+    fn tired(&self, percentage: u32) -> bool {
+        let mine = || self.units.iter().filter(|(owner, ..)| owner.player_id == 0);
+        let (left, full) = mine().fold((0, 0), |(left, full), (.., health)| {
+            (left + health.current.to_num::<i64>(), full + health.max.to_num::<i64>())
+        });
+        let foe_near = || {
+            let mut foes = self.units.iter().filter(|(owner, ..)| owner.player_id != 0);
+            foes.any(|(_, at, ..)| mine().any(|(_, p, ..)| near(p.world.to_grid(), at.world.to_grid(), IN_PEACE)))
+        };
+        left * 100 < full * i64::from(percentage) && !foe_near()
+    }
+
+    /// The text of the first variant that holds in the field as it is now.
+    pub fn pick<'a>(&self, variants: &'a [BriefingVariant], otherwise: &'a str, campaign: &CampaignState) -> &'a str {
+        let fits = variants.iter().find(|v| holds(&v.when, campaign, self));
+        fits.map_or(otherwise, |v| v.text.as_str())
+    }
 }
+
+/// One rests where no enemy is this near, in tiles.
+const IN_PEACE: i32 = 8;
 
 fn near(a: GridPos, b: GridPos, radius: i32) -> bool {
     (a.x - b.x).abs() <= radius && (a.y - b.y).abs() <= radius
@@ -156,6 +179,9 @@ pub fn trigger_check_system(
             talk.holds = true;
         }
         for event in dialogues {
+            if event.manner == Manner::Scene {
+                campaign.on_stage.extend(event.lines.iter().map(|l| l.speaker.clone()));
+            }
             dialogue_writer.write(event);
         }
         for objective_id in objectives {
@@ -383,7 +409,7 @@ pub(super) fn holds(condition: &TriggerCondition, campaign: &CampaignState, fact
             radius,
             at_least,
         } => {
-            let there = facts.units.iter().filter(|(owner, pos, _)| {
+            let there = facts.units.iter().filter(|(owner, pos, ..)| {
                 owner.player_id == *player && near(pos.world.to_grid(), *position, *radius)
             });
             there.count() >= *at_least as usize
@@ -393,7 +419,7 @@ pub(super) fn holds(condition: &TriggerCondition, campaign: &CampaignState, fact
             op.compare(alive.count() as i64, *value)
         }
         TriggerCondition::Selected(at_least) => {
-            let mine = facts.units.iter().filter(|(owner, _, picked)| *picked && owner.player_id == 0);
+            let mine = facts.units.iter().filter(|(owner, _, picked, _)| *picked && owner.player_id == 0);
             mine.count() >= *at_least as usize
         }
         TriggerCondition::OrderedInWords => {
@@ -420,6 +446,7 @@ pub(super) fn holds(condition: &TriggerCondition, campaign: &CampaignState, fact
         }
         TriggerCondition::Has { kinds, at_least } => facts.base.has(kinds) >= *at_least,
         TriggerCondition::Working(at_least) => facts.base.working() >= *at_least,
+        TriggerCondition::Tired(percentage) => facts.tired(*percentage),
     }
 }
 
@@ -435,6 +462,19 @@ pub fn word_order_system(queue: Res<CommandQueue>, mut campaign: ResMut<Campaign
     let n = queue.commands.iter().filter(|c| words(c)).count() as i64;
     if n > 0 {
         *campaign.counters.entry(WORD_ORDERS.into()).or_insert(0) += n;
+    }
+}
+
+/// System: count the tricks of the player's that came off, each under its name:
+/// `tricks.Hairball`.
+pub fn trick_count_system(
+    mut shown: MessageReader<crate::tricks::TrickShown>,
+    mut campaign: ResMut<CampaignState>,
+) {
+    for trick in shown.read().filter(|t| t.by == 0) {
+        if let Some(id) = trick.what.used() {
+            *campaign.counters.entry(format!("tricks.{id:?}")).or_insert(0) += 1;
+        }
     }
 }
 

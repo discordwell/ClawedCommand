@@ -14,7 +14,6 @@ use crate::renderer::building_gen::{
 };
 use crate::renderer::health_bars::fill_color;
 use crate::renderer::selection::{Side, side_color, side_of};
-use crate::renderer::unit_art::UnitArt;
 use crate::ui::dialogue::PortraitHandles;
 use crate::ui::kit::{self, Fit, KeyName, Letters};
 use crate::ui::portraits::{Portrait, portrait_image, resolve};
@@ -84,6 +83,22 @@ pub struct KindCount(usize);
 /// Where the order buttons stand, in one row or more.
 #[derive(Component)]
 pub struct OrderRows;
+
+/// Says that the row of orders goes on.
+#[derive(Component)]
+pub struct MoreBeside;
+
+pub fn point_beside(
+    fit: Res<Fit>,
+    rows: Query<(&ComputedNode, &ScrollPosition), With<OrderRows>>,
+    mut sign: Single<&mut Node, With<MoreBeside>>,
+) {
+    let goes_on = |(row, at): (&ComputedNode, &ScrollPosition)| {
+        kit::wider(row) * row.inverse_scale_factor() - at.x > 4.0
+    };
+    let on = fit.low && rows.iter().any(goes_on);
+    set_display(&mut sign, if on { Display::Flex } else { Display::None });
+}
 
 /// An order's button, by its place in the [`OrderCard`].
 #[derive(Component)]
@@ -175,6 +190,7 @@ pub fn spawn_unit_panel(mut commands: Commands) {
             panel
                 .spawn((
                     OrderRows,
+                    kit::Row,
                     Part::Orders,
                     Node {
                         flex_wrap: FlexWrap::Wrap,
@@ -188,6 +204,7 @@ pub fn spawn_unit_panel(mut commands: Commands) {
                         spawn_order_button(card, i);
                     }
                 });
+            panel.spawn((MoreBeside, Node { display: Display::None, ..default() }, text(">", 19.0, KEY)));
         });
     });
 }
@@ -308,6 +325,8 @@ pub fn fold_unit_panel(fit: Res<Fit>, mut parts: Query<(&Part, &mut Node)>, mut 
                 node.padding = UiRect::all(px(if small { 4.0 } else { 8.0 }));
                 node.column_gap = px(if small { 8.0 } else { 12.0 });
                 node.flex_wrap = if low { FlexWrap::NoWrap } else { FlexWrap::Wrap };
+                // No wider than its place, however many orders it holds.
+                node.min_width = if low { px(0.0) } else { Val::Auto };
             }
             Part::Frame => {
                 let size = px(if small { 46.0 } else { 84.0 });
@@ -330,12 +349,17 @@ pub fn fold_unit_panel(fit: Res<Fit>, mut parts: Query<(&Part, &mut Node)>, mut 
                 // Held upright they take the rows they need, and the panel counts them.
                 let upright = small && !low;
                 node.width = if upright { Val::Percent(100.0) } else { Val::Auto };
-                node.max_width = if small { Val::Auto } else { px(490.0) };
+                // Four beside each other and no fifth, so that the tricks have a
+                // row of their own. A third row would cover the fight.
+                node.max_width = if small { Val::Auto } else { px(612.0) };
+                // Held sideways they stay one row, which a finger moves.
+                node.overflow = if low { Overflow::scroll_x() } else { Overflow::visible() };
             }
             Part::Order => {
                 node.height = px(fit.button(40.0));
                 node.min_width = px(if small { 58.0 } else { 116.0 });
                 node.justify_content = if small { JustifyContent::Center } else { JustifyContent::FlexStart };
+                node.flex_shrink = if low { 0.0 } else { 1.0 };
             }
             Part::Kind => node.height = px(fit.button(44.0)),
         }
@@ -357,7 +381,7 @@ struct Facts {
 
 type SelectedUnit<'a> = (
     Entity,
-    &'a UnitArt,
+    &'a Who,
     &'a Owner,
     &'a Health,
     &'a AttackStats,
@@ -406,8 +430,8 @@ pub fn update_unit_panel(
             .iter()
             .next()
             .map(|b| building_facts(b, building_sprites.as_deref(), &server)),
-        1 => units.single().ok().map(unit_facts),
-        _ => Some(group_facts(units.iter().collect())),
+        1 => units.single().ok().map(|u| unit_facts(u, &server)),
+        _ => Some(group_facts(units.iter().collect(), &server)),
     };
     // Heroes show the face they speak with.
     if let Some(facts) = facts.as_mut()
@@ -421,8 +445,9 @@ pub fn update_unit_panel(
 
     let show = |on: bool| if on { Display::Flex } else { Display::None };
     // With nobody picked there may still be something to do, as to build. Keys
-    // need no button for it.
-    let offers = fit.fingers && !card.0.is_empty();
+    // need no button for it, but who presses B wants to see the houses.
+    let houses = card.0.iter().any(|o| matches!(o.does, Does::Place(_)));
+    let offers = houses || fit.fingers && !card.0.is_empty();
     for mut node in nodes.p0().iter_mut() {
         set_display(&mut node, show(facts.is_some() || offers));
         let whole = fit.narrow && !fit.low && facts.is_some();
@@ -435,7 +460,7 @@ pub fn update_unit_panel(
     let several = facts.as_ref().is_some_and(|f| f.kinds.len() > 1);
     let squeezed = fit.low && several;
     // While a house is chosen the houses need the room.
-    let choosing = fit.small() && card.0.iter().any(|o| matches!(o.does, Does::Place(_)));
+    let choosing = fit.small() && houses;
     for (part, mut node) in nodes.p6().iter_mut() {
         match part {
             Part::Frame => set_display(&mut node, show(facts.is_some() && !squeezed && !choosing)),
@@ -535,29 +560,30 @@ fn set_text(text: &mut Mut<Text>, want: String) {
     }
 }
 
-fn unit_facts((entity, art, owner, health, attack, reach): SelectedUnit) -> Facts {
+fn unit_facts((entity, &who, owner, health, attack, reach): SelectedUnit, server: &AssetServer) -> Facts {
+    let picture = server.load(who.picture());
     let far = reach.is_some_and(|r| r.attack_type == AttackType::Ranged);
-    let mut about = art.who.good_at().to_string();
+    let mut about = who.good_at().to_string();
     if about.is_empty() {
         let damage = attack.damage.to_num::<f32>();
         about = format!("{damage:.0} a hit, {}", if far { "from afar" } else { "up close" });
     }
     Facts {
-        name: art.who.name().to_string(),
+        name: who.name().to_string(),
         about,
         busy: false,
         health: Some((health.current.to_num(), health.max.to_num())),
         side: Some(side_of(owner)),
-        picture: art.idle.clone(),
-        kinds: vec![(art.who, art.idle.clone(), vec![entity])],
+        picture: picture.clone(),
+        kinds: vec![(who, picture, vec![entity])],
     }
 }
 
-fn group_facts(units: Vec<SelectedUnit>) -> Facts {
+fn group_facts(units: Vec<SelectedUnit>, server: &AssetServer) -> Facts {
     let mut by_kind: HashMap<Who, (Handle<Image>, Vec<Entity>)> = HashMap::new();
-    for (entity, art, ..) in &units {
-        let entry = by_kind.entry(art.who);
-        let (_, all) = entry.or_insert_with(|| (art.idle.clone(), Vec::new()));
+    for (entity, who, ..) in &units {
+        let entry = by_kind.entry(**who);
+        let (_, all) = entry.or_insert_with(|| (server.load(who.picture()), Vec::new()));
         all.push(*entity);
     }
     let mut kinds: Vec<_> = by_kind.into_iter().map(|(who, (p, all))| (who, p, all)).collect();
@@ -581,7 +607,7 @@ fn group_facts(units: Vec<SelectedUnit>) -> Facts {
     }
 }
 
-fn plural(name: &str) -> String {
+pub fn plural(name: &str) -> String {
     match name.strip_suffix('y') {
         // Monkeys, but no other y before a consonant is on the roster.
         Some(stem) if !stem.ends_with(['e', 'a', 'o']) => format!("{stem}ies"),
@@ -669,8 +695,8 @@ pub fn update_order_buttons(
     }
     // A few fit beside each other. Left to the layout, the last one falls into a
     // second row wherever the scale of the window does not come out even.
-    let few = if fit.low { 4 } else { 3 };
-    let wrap = if card.0.len() <= few && !fit.narrow { FlexWrap::NoWrap } else { FlexWrap::Wrap };
+    let one_row = fit.low || card.0.len() <= 3 && !fit.narrow;
+    let wrap = if one_row { FlexWrap::NoWrap } else { FlexWrap::Wrap };
     if let Ok(mut rows) = rows.single_mut()
         && rows.flex_wrap != wrap
     {

@@ -1005,7 +1005,7 @@ mod tests {
             .find(|(unit, _, _)| unit.kind == UnitKind::Chonk)
             .map(|(_, slots, timer)| (slots.clone(), timer.ticks_stationary))
             .expect("the spawned Chonk carries abilities and a stationary timer");
-        let ids = slots.slots.map(|slot| slot.id);
+        let ids: Vec<_> = slots.slots.iter().map(|slot| slot.id).collect();
         assert_eq!(
             ids,
             cc_core::abilities::unit_abilities(UnitKind::Chonk),

@@ -680,7 +680,7 @@
         (speaker: "Rex Solstice", text: "Five more birds for you. I did not tell them the plan.", voice_style: Normal),
         (speaker: "Rex Solstice", text: "Five more. Llhama has already told everybody that they are coming.", voice_style: Normal),
     ],
-    briefing_text: "The chip Jinx stole was a copy. The original lies in King Ringtail's junkyard, behind three walls of stacked washing machines. The Rex lends you his birds, and they have to walk: nothing with wings flies through that smell. One more problem: Llhama repeats everything it hears, to everybody, at the top of its voice.",
+    briefing_text: "The chip Jinx stole was a copy. The original lies in King Ringtail's junkyard, behind three walls of stacked washing machines. The Rex lends you his birds, and they have to take the gates like everybody: nothing with wings gets over that smell. One more problem: Llhama repeats everything it hears, to everybody, at the top of its voice.",
     debrief_text: "Far below the ground Marshal Thimble listens to three scouts at once. \"The otter again,\" he says. \"It goes from one people to the next. It is collecting something.\" He puts on his thimble. \"Then we go where the otter goes.\"",
     failure_text: "Llhama's people run where it tells them to. Attack the other gate, and beat them as they come, one after the other.",
     next_mission: Fixed("act3_m11_junkyard"),

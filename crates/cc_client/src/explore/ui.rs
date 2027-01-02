@@ -14,6 +14,7 @@ use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use super::npc::ExploreNpc;
 use super::pointer::PersonId;
 use super::{ExploreEntity, ExploreScenes, ExploreState, iso_on, is_explore_mission};
+use crate::renderer::figures::{Figure, Figures, Passerby};
 use crate::renderer::minimap::MinimapNode;
 use crate::ui::agent_chat::AgentChatRoot;
 use crate::ui::kit;
@@ -151,6 +152,7 @@ pub fn spawn_scene(
     asset_server: &AssetServer,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<ColorMaterial>,
+    figures: Option<&Figures>,
 ) {
     for it in &scene.interactables {
         let world = WorldPos::from_grid(it.pos);
@@ -229,14 +231,22 @@ pub fn spawn_scene(
             .filter(|s| crate::content::asset_exists(s));
         let (r, g, b) = npc.color.unwrap_or((0.42, 0.47, 0.33));
         let uniform = materials.add(ColorMaterial::from_color(Color::srgb(r, g, b)));
-        commands
-            .spawn((
-                ExploreEntity,
-                ExploreNpc::new(npc, i as u64 + scene.seed + 1),
-                PersonId(npc.id.clone()),
-                Transform::default(),
-                Visibility::default(),
-            ))
+        // Who has joints walks with them; the others are a still picture.
+        let puppet = sprite
+            .and_then(|path| figures?.named(path.strip_suffix(".png")?).map(|n| (figures, n)))
+            .and_then(|(figures, n)| Some((n, figures?.puppet_at(n).side)));
+        let mut person = commands.spawn((
+            ExploreEntity,
+            ExploreNpc::new(npc, i as u64 + scene.seed + 1),
+            PersonId(npc.id.clone()),
+            Transform::default(),
+            Visibility::default(),
+        ));
+        if let Some((puppet, side)) = puppet {
+            let seed = i as u32 * 31 + 7;
+            person.insert((Figure::new(puppet, seed), Passerby { size: side * npc.sprite_scale, left: true }));
+        }
+        person
             .with_children(|p| {
                 p.spawn((
                     Mesh2d(shadow.clone()),
@@ -244,6 +254,7 @@ pub fn spawn_scene(
                     Transform::from_xyz(0.0, 0.0, -0.01),
                 ));
                 match sprite {
+                    Some(_) if puppet.is_some() => {}
                     Some(path) => {
                         p.spawn((
                             Sprite {
@@ -619,6 +630,7 @@ pub fn choice_input(
     time: Res<Time<Real>>,
     mut up_for: Local<f32>,
 ) {
+    let scene = state.is_scene;
     let Some(choice) = state.choice.as_mut() else {
         *up_for = 0.0;
         return;
@@ -631,17 +643,17 @@ pub fn choice_input(
             pick = Some(i);
         }
     }
-    if keys.just_pressed(KeyCode::ArrowDown) || keys.just_pressed(KeyCode::KeyS) {
-        choice.selected = (choice.selected + 1) % n;
+    // Letters belong to whoever types. In a scene nobody does.
+    let pressed = |arrow, letter| keys.just_pressed(arrow) || scene && keys.just_pressed(letter);
+    if pressed(KeyCode::ArrowDown, KeyCode::KeyS) {
+        choice.selected = Some(choice.selected.map_or(0, |i| (i + 1) % n));
     }
-    if keys.just_pressed(KeyCode::ArrowUp) || keys.just_pressed(KeyCode::KeyW) {
-        choice.selected = (choice.selected + n - 1) % n;
+    if pressed(KeyCode::ArrowUp, KeyCode::KeyW) {
+        choice.selected = Some(choice.selected.map_or(n - 1, |i| (i + n - 1) % n));
     }
-    // Enter also opens the line one types on: the Enter of somebody who was
-    // about to type is no answer to a question that has just come up.
     let enter = keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::NumpadEnter);
     if enter && *up_for > 0.8 {
-        pick = Some(choice.selected);
+        pick = choice.selected;
     }
     for (interaction, button) in buttons.iter() {
         match interaction {
@@ -651,7 +663,7 @@ pub fn choice_input(
                 // that follows, after the prompt closes, is no map click.
                 mouse.reset(MouseButton::Left);
             }
-            Interaction::Hovered if button.0 < n => choice.selected = button.0,
+            Interaction::Hovered if button.0 < n => choice.selected = Some(button.0),
             _ => {}
         }
     }
@@ -934,7 +946,7 @@ pub fn update_explore_ui(
             if let Some(label) = label {
                 w.bg(
                     e,
-                    if button.0 == choice.selected {
+                    if Some(button.0) == choice.selected {
                         Color::srgba(0.32, 0.30, 0.16, 1.0)
                     } else {
                         Color::srgba(0.15, 0.15, 0.22, 1.0)
@@ -1137,7 +1149,7 @@ mod tests {
                 choice: Some(super::super::ChoicePrompt {
                     prompt: "Help Rex?".into(),
                     options: vec!["Help him.".into(), "Walk away.".into()],
-                    selected: 0,
+                    selected: None,
                 }),
                 ..default()
             })
@@ -1158,9 +1170,10 @@ mod tests {
     }
 
     /// Regression: a question came up as somebody pressed Enter to type an
-    /// order, and that Enter picked the first answer unread.
+    /// order, and that Enter picked the first answer unread. However late it
+    /// comes, Enter answers only who has looked at an answer.
     #[test]
-    fn an_enter_pressed_as_the_question_comes_up_answers_nothing() {
+    fn an_enter_to_type_an_order_answers_nothing() {
         let mut app = App::new();
         app.init_resource::<ButtonInput<KeyCode>>()
             .init_resource::<ButtonInput<MouseButton>>()
@@ -1169,21 +1182,24 @@ mod tests {
                 choice: Some(super::super::ChoicePrompt {
                     prompt: "Whose voice?".into(),
                     options: vec!["Le Chat".into(), "Deepseek".into()],
-                    selected: 0,
+                    selected: None,
                 }),
                 ..default()
             })
             .add_systems(Update, choice_input);
-        let mut enter_after = |secs: f32| {
-            app.world_mut().resource_mut::<Time<Real>>().advance_by(std::time::Duration::from_secs_f32(secs));
+        let mut press = |key: KeyCode| {
+            app.world_mut().resource_mut::<Time<Real>>().advance_by(std::time::Duration::from_secs(2));
             let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
             keys.reset_all();
-            keys.press(KeyCode::Enter);
+            keys.press(key);
             app.update();
             app.world().resource::<ExploreState>().choice_pick
         };
-        assert_eq!(enter_after(0.1), None);
-        assert_eq!(enter_after(2.0), Some(0));
+        assert_eq!(press(KeyCode::Enter), None);
+        assert_eq!(press(KeyCode::KeyS), None);
+        assert_eq!(press(KeyCode::Enter), None, "a letter chooses nothing");
+        assert_eq!(press(KeyCode::ArrowDown), None);
+        assert_eq!(press(KeyCode::Enter), Some(0));
     }
 
     #[test]

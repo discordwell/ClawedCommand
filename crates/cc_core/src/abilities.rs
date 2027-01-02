@@ -1,5 +1,6 @@
 use crate::components::UnitKind;
 use crate::math::Fixed;
+use crate::status_effects::StatusEffectId;
 
 /// Unique identifier for every ability in the game.
 /// One variant per ability — flat enum matching the UnitKind/BuildingKind pattern.
@@ -24,15 +25,12 @@ pub enum AbilityId {
     // Hisser (ranged)
     CorrosiveSpit,
     DisgustMortar,
-    Misinformation,
     // Yowler (support)
     HarmonicResonance,
     DissonantScreech,
     Lullaby,
     // Mouser (stealth)
-    Tagged,
-    DeadDrop,
-    ShadowNetwork,
+    Tag,
     // Catnapper (siege)
     DreamSiege,
     ContagiousYawning,
@@ -41,11 +39,9 @@ pub enum AbilityId {
     // FerretSapper (demo)
     ShapedCharge,
     BoobyTrap,
-    TunnelNetwork,
     // MechCommander (hero)
     TacticalUplink,
     Override,
-    LeChatUplink,
     // --- Seekers of the Deep (Badgers) ---
     SubterraneanHaul,
     Earthsense,
@@ -143,7 +139,6 @@ pub enum AbilityId {
     SilentStrike,
     PreySense,
     // Hootseer (area denial/debuffer)
-    PanopticGaze,
     DreadAuraAbility,
     /// Death Omen — long-range snipe, double damage vs stationary (replaces Omen).
     DeathOmen,
@@ -213,7 +208,6 @@ pub enum AbilityId {
     // Tunneler (transport/utility)
     BurrowExpress,
     BurrowUndermine,
-    SwarmTremorSense,
     // Sparks (saboteur)
     StaticCharge,
     ShortCircuit,
@@ -224,14 +218,12 @@ pub enum AbilityId {
     StubbornAdvance,
     // Whiskerwitch (caster/support)
     HexOfMultiplication,
-    WhiskerWeave,
     DatacromanticRitual,
     // Plaguetail (area denial)
     ContagionCloud,
     MiasmaTrail,
     SympathySickness,
     // WarrenMarshal (hero/commander)
-    RallyTheSwarm,
     ExpendableHeroism,
     WhiskernetRelay,
 }
@@ -262,6 +254,24 @@ pub struct AbilityDef {
     pub range: Fixed,
     /// Max charges (0 = unlimited / not charge-based).
     pub max_charges: u32,
+}
+
+/// What an ability is aimed at. Who is too far away goes there first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Aim {
+    /// At nothing: it happens where the unit stands.
+    Here,
+    Spot,
+    /// An enemy unit; houses do not count.
+    Foe,
+}
+
+pub fn aim_of(id: AbilityId) -> Aim {
+    match id {
+        AbilityId::Hairball | AbilityId::FruitDrop | AbilityId::BoobyTrap | AbilityId::SonicBarrage => Aim::Spot,
+        AbilityId::Tag | AbilityId::Override => Aim::Foe,
+        _ => Aim::Here,
+    }
 }
 
 /// Return the static definition for any ability.
@@ -310,10 +320,10 @@ pub fn ability_def(id: AbilityId) -> AbilityDef {
         AbilityId::Hairball => AbilityDef {
             id,
             activation: Activated,
-            cooldown_ticks: 60,
-            gpu_cost: 5,
+            cooldown_ticks: 300,
+            gpu_cost: 0,
             duration_ticks: 0,
-            range: Fixed::from_bits(4 << 16),
+            range: Fixed::from_bits(5 << 16),
             max_charges: 0,
         },
         AbilityId::Zoomies => AbilityDef {
@@ -368,10 +378,10 @@ pub fn ability_def(id: AbilityId) -> AbilityDef {
         AbilityId::FruitDrop => AbilityDef {
             id,
             activation: Activated,
-            cooldown_ticks: 60,
+            cooldown_ticks: 150,
             gpu_cost: 5,
             duration_ticks: 0,
-            range: Fixed::from_bits(3 << 16),
+            range: Fixed::from_bits(2 << 16),
             max_charges: 0,
         },
         AbilityId::Disoriented => AbilityDef {
@@ -401,15 +411,6 @@ pub fn ability_def(id: AbilityId) -> AbilityDef {
             gpu_cost: 10,
             duration_ticks: 0,
             range: Fixed::from_bits(6 << 16),
-            max_charges: 0,
-        },
-        AbilityId::Misinformation => AbilityDef {
-            id,
-            activation: Activated,
-            cooldown_ticks: 150,
-            gpu_cost: 20,
-            duration_ticks: 50,
-            range: Fixed::from_bits(5 << 16),
             max_charges: 0,
         },
 
@@ -443,31 +444,13 @@ pub fn ability_def(id: AbilityId) -> AbilityDef {
         },
 
         // --- Mouser ---
-        AbilityId::Tagged => AbilityDef {
-            id,
-            activation: Activated,
-            cooldown_ticks: 60,
-            gpu_cost: 5,
-            duration_ticks: 100,
-            range: Fixed::from_bits(5 << 16),
-            max_charges: 0,
-        },
-        AbilityId::DeadDrop => AbilityDef {
-            id,
-            activation: Activated,
-            cooldown_ticks: 100,
-            gpu_cost: 10,
-            duration_ticks: 0,
-            range: Fixed::ZERO,
-            max_charges: 3,
-        },
-        AbilityId::ShadowNetwork => AbilityDef {
+        AbilityId::Tag => AbilityDef {
             id,
             activation: Activated,
             cooldown_ticks: 200,
-            gpu_cost: 25,
-            duration_ticks: 80,
-            range: Fixed::ZERO,
+            gpu_cost: 0,
+            duration_ticks: 120,
+            range: Fixed::from_bits(6 << 16),
             max_charges: 0,
         },
 
@@ -513,20 +496,11 @@ pub fn ability_def(id: AbilityId) -> AbilityDef {
         AbilityId::BoobyTrap => AbilityDef {
             id,
             activation: Activated,
-            cooldown_ticks: 100,
+            cooldown_ticks: 150,
             gpu_cost: 10,
             duration_ticks: 0,
-            range: Fixed::ZERO,
+            range: Fixed::from_bits(1 << 16),
             max_charges: 3,
-        },
-        AbilityId::TunnelNetwork => AbilityDef {
-            id,
-            activation: Activated,
-            cooldown_ticks: 200,
-            gpu_cost: 30,
-            duration_ticks: 0,
-            range: Fixed::ZERO,
-            max_charges: 0,
         },
 
         // --- MechCommander ---
@@ -542,19 +516,10 @@ pub fn ability_def(id: AbilityId) -> AbilityDef {
         AbilityId::Override => AbilityDef {
             id,
             activation: Activated,
-            cooldown_ticks: 200,
-            gpu_cost: 30,
-            duration_ticks: 80,
-            range: Fixed::from_bits(6 << 16),
-            max_charges: 0,
-        },
-        AbilityId::LeChatUplink => AbilityDef {
-            id,
-            activation: Activated,
-            cooldown_ticks: 300,
-            gpu_cost: 50,
+            cooldown_ticks: 450,
+            gpu_cost: 0,
             duration_ticks: 100,
-            range: Fixed::ZERO,
+            range: Fixed::from_bits(6 << 16),
             max_charges: 0,
         },
 
@@ -665,10 +630,10 @@ pub fn ability_def(id: AbilityId) -> AbilityDef {
         AbilityId::SonicBarrage => AbilityDef {
             id,
             activation: Activated,
-            cooldown_ticks: 200, // 20s (was 15s, balance 2026-12)
-            gpu_cost: 0,
-            duration_ticks: 10,               // 1s channel
-            range: Fixed::from_bits(8 << 16), // 8 tiles
+            cooldown_ticks: 150,
+            gpu_cost: 10,
+            duration_ticks: 0,
+            range: Fixed::from_bits(7 << 16),
             max_charges: 0,
         },
         // Tunneler (transport/utility)
@@ -677,7 +642,7 @@ pub fn ability_def(id: AbilityId) -> AbilityDef {
             activation: Activated,
             cooldown_ticks: 150,
             gpu_cost: 15,
-            duration_ticks: 0,
+            duration_ticks: 50,
             range: Fixed::from_bits(6 << 16),
             max_charges: 0,
         },
@@ -688,15 +653,6 @@ pub fn ability_def(id: AbilityId) -> AbilityDef {
             gpu_cost: 20,
             duration_ticks: 50,
             range: Fixed::from_bits(3 << 16),
-            max_charges: 0,
-        },
-        AbilityId::SwarmTremorSense => AbilityDef {
-            id,
-            activation: Toggle,
-            cooldown_ticks: 10,
-            gpu_cost: 0,
-            duration_ticks: 0,
-            range: Fixed::from_bits(4 << 16),
             max_charges: 0,
         },
         // Sparks (saboteur)
@@ -765,15 +721,6 @@ pub fn ability_def(id: AbilityId) -> AbilityDef {
             range: Fixed::from_bits(4 << 16),
             max_charges: 0,
         },
-        AbilityId::WhiskerWeave => AbilityDef {
-            id,
-            activation: Toggle,
-            cooldown_ticks: 10,
-            gpu_cost: 0,
-            duration_ticks: 0,
-            range: Fixed::from_bits(3 << 16),
-            max_charges: 0,
-        },
         AbilityId::DatacromanticRitual => AbilityDef {
             id,
             activation: Activated,
@@ -812,15 +759,6 @@ pub fn ability_def(id: AbilityId) -> AbilityDef {
             max_charges: 0,
         },
         // WarrenMarshal (hero/commander)
-        AbilityId::RallyTheSwarm => AbilityDef {
-            id,
-            activation: Toggle,
-            cooldown_ticks: 10,
-            gpu_cost: 0,
-            duration_ticks: 0,
-            range: Fixed::from_bits(6 << 16),
-            max_charges: 0,
-        },
         AbilityId::ExpendableHeroism => AbilityDef {
             id,
             activation: Activated,
@@ -1344,15 +1282,6 @@ pub fn ability_def(id: AbilityId) -> AbilityDef {
             max_charges: 0,
         },
         // --- Murder: Hootseer ---
-        AbilityId::PanopticGaze => AbilityDef {
-            id,
-            activation: Toggle,
-            cooldown_ticks: 10,
-            gpu_cost: 0,
-            duration_ticks: 0,
-            range: Fixed::from_bits(6 << 16),
-            max_charges: 0,
-        },
         AbilityId::DreadAuraAbility => AbilityDef {
             id,
             activation: Passive,
@@ -1953,6 +1882,86 @@ pub fn ability_def(id: AbilityId) -> AbilityDef {
     }
 }
 
+/// What a trick does to the enemies around the one who uses it, in the moment it
+/// is used. What it does to that one itself: [`self_buff_effects`]. Those that
+/// are aimed have code of their own.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Strike {
+    /// `houses`: so many times as much on a building.
+    Hurts { radius: Fixed, damage: Fixed, houses: Fixed },
+    Puts { radius: Fixed, effect: StatusEffectId, ticks: u32 },
+    /// So many tiles away; below zero, nearer.
+    Pushes { radius: Fixed, tiles: Fixed },
+    /// Through the fog.
+    Shows { radius: Fixed, ticks: u32 },
+}
+
+pub fn strikes(id: AbilityId) -> Vec<Strike> {
+    use AbilityId::*;
+    use StatusEffectId::{Disoriented as Dizzy, Drowsed, Exposed, Silenced, Stunned, Tilted, Waterlogged};
+    use crate::tuning::*;
+
+    let AbilityDef { range, duration_ticks: long, .. } = ability_def(id);
+    let two = Fixed::from_num(2);
+    let hurts = |radius, damage| vec![Strike::Hurts { radius, damage, houses: Fixed::ONE }];
+    let puts = |effect, ticks| vec![Strike::Puts { radius: range, effect, ticks }];
+    match id {
+        DisgustMortar => hurts(DISGUST_MORTAR_RADIUS, DISGUST_MORTAR_DAMAGE),
+        QuillBurst => hurts(QUILL_BURST_RADIUS, QUILL_BURST_DAMAGE),
+        ScorchedEarth => hurts(SCORCHED_EARTH_RADIUS, SCORCHED_EARTH_DAMAGE),
+        DeepBore => hurts(two, DEEP_BORE_DAMAGE),
+        TalonDive => hurts(TALON_DIVE_RADIUS, TALON_DIVE_DAMAGE),
+        SilentStrike => hurts(range, SILENT_STRIKE_DAMAGE),
+        WreckBall => hurts(WRECK_BALL_RADIUS, WRECK_BALL_DAMAGE),
+        SalvageTurret => hurts(range, SALVAGE_TURRET_DAMAGE),
+        FrankensteinProtocol => hurts(range, FRANKENSTEIN_DAMAGE),
+        LimbToss => hurts(Fixed::ONE, LIMB_TOSS_DAMAGE),
+        Regurgitate => hurts(two, REGURGITATE_DAMAGE),
+        ShapedCharge => vec![Strike::Hurts {
+            radius: SHAPED_CHARGE_RADIUS,
+            damage: SHAPED_CHARGE_DAMAGE,
+            houses: SHAPED_CHARGE_BUILDING_MULT,
+        }],
+        ChainBreak => vec![Strike::Hurts {
+            radius: CHAIN_BREAK_RADIUS,
+            damage: CHAIN_BREAK_DAMAGE,
+            houses: CHAIN_BREAK_BUILDING_MULT,
+        }],
+        Venomstrike => [
+            hurts(Fixed::ONE, VENOMSTRIKE_DAMAGE),
+            puts(Waterlogged, VENOMSTRIKE_WATERLOGGED_TICKS),
+        ]
+        .concat(),
+        // Twice that on who stands still (`DeathOmenDamageCommand`).
+        DeathOmen => vec![
+            Strike::Hurts { radius: two, damage: DEATH_OMEN_DAMAGE, houses: Fixed::ONE },
+            Strike::Puts { radius: two, effect: Exposed, ticks: DEATH_OMEN_TICKS },
+        ],
+
+        DissonantScreech | Disoriented | HexOfMultiplication | DustCloud | RallyCry | MimicCall | GlitterBomb
+        | PhantomFlock | StenchCloudAbility => puts(Dizzy, long),
+        // Its own time is that of the decoy.
+        DecoyNest => puts(Dizzy, long.min(30)),
+        ContagiousYawning => puts(Drowsed, long),
+        DaisyChain | BurrowUndermine | ExpendableHeroism | Undermine | Lockjaw | Cacophony | SalvageResurrection
+        | PryBar | Devour => puts(Stunned, long),
+        SonicSpit => puts(Stunned, SONIC_SPIT_STUN_TICKS),
+        SeismicSlam => puts(Stunned, SEISMIC_SLAM_STUN_TICKS),
+        TongueLash => puts(Stunned, long.max(20)),
+        SignalJam | CableGnaw | SignalScramble => puts(Silenced, long),
+        DatacromanticRitual | Rewire => puts(Silenced, long.max(30)),
+        ShortCircuit => puts(Silenced, SHORT_CIRCUIT_SILENCE_TICKS),
+        MurderRallyCry => puts(Tilted, long),
+        Transfusion | MireCurse => puts(Waterlogged, long),
+
+        Revulsion => vec![Strike::Pushes { radius: range, tiles: two }],
+        MagneticPulse => vec![Strike::Pushes { radius: range, tiles: -two }],
+        EcholocationPulse | EcholocationPing => vec![Strike::Shows { radius: range, ticks: ECHOLOCATION_REVEAL_TICKS }],
+        AllSeeingLie | Prophecy => vec![Strike::Shows { radius: range, ticks: long }],
+        _ => Vec::new(),
+    }
+}
+
 /// Data-driven lookup: returns the list of status effects an ability applies to self
 /// when active. The bool indicates whether to use `duration_remaining` (true) or
 /// a constant duration of 2 (false, for toggles).
@@ -2067,307 +2076,298 @@ pub fn incisors_damage_bonus(continuous_ticks: u32) -> Fixed {
     Fixed::from_bits(655 * capped as i32)
 }
 
-/// Return the 3 ability IDs for a given unit kind.
-pub fn unit_abilities(kind: UnitKind) -> [AbilityId; 3] {
+/// What a kind can do, by slot: two or three things, one for a mouser.
+pub fn unit_abilities(kind: UnitKind) -> &'static [AbilityId] {
     match kind {
-        UnitKind::Pawdler => [
+        UnitKind::Pawdler => &[
             AbilityId::OpportunisticHoarder,
             AbilityId::SpiteCarry,
             AbilityId::Revulsion,
         ],
-        UnitKind::Nuisance => [
+        UnitKind::Nuisance => &[
             AbilityId::AnnoyanceStacks,
             AbilityId::Hairball,
             AbilityId::Zoomies,
         ],
-        UnitKind::Chonk => [
+        UnitKind::Chonk => &[
             AbilityId::GravitationalChonk,
             AbilityId::LoafMode,
             AbilityId::NineLives,
         ],
-        UnitKind::FlyingFox => [
+        UnitKind::FlyingFox => &[
             AbilityId::EcholocationPulse,
             AbilityId::FruitDrop,
             AbilityId::Disoriented,
         ],
-        UnitKind::Hisser => [
+        UnitKind::Hisser => &[
             AbilityId::CorrosiveSpit,
             AbilityId::DisgustMortar,
-            AbilityId::Misinformation,
         ],
-        UnitKind::Yowler => [
+        UnitKind::Yowler => &[
             AbilityId::HarmonicResonance,
             AbilityId::DissonantScreech,
             AbilityId::Lullaby,
         ],
-        UnitKind::Mouser => [
-            AbilityId::Tagged,
-            AbilityId::DeadDrop,
-            AbilityId::ShadowNetwork,
+        UnitKind::Mouser => &[
+            AbilityId::Tag,
         ],
-        UnitKind::Catnapper => [
+        UnitKind::Catnapper => &[
             AbilityId::DreamSiege,
             AbilityId::ContagiousYawning,
             AbilityId::SiegeNap,
         ],
-        UnitKind::FerretSapper => [
+        UnitKind::FerretSapper => &[
             AbilityId::ShapedCharge,
             AbilityId::BoobyTrap,
-            AbilityId::TunnelNetwork,
         ],
-        UnitKind::MechCommander => [
+        UnitKind::MechCommander => &[
             AbilityId::TacticalUplink,
             AbilityId::Override,
-            AbilityId::LeChatUplink,
         ],
         // --- LLAMA (Raccoons) ---
-        UnitKind::Scrounger => [
+        UnitKind::Scrounger => &[
             AbilityId::DumpsterDiveAbility,
             AbilityId::PocketStash,
             AbilityId::PlayDead,
         ],
-        UnitKind::Bandit => [
+        UnitKind::Bandit => &[
             AbilityId::StickyFingers,
             AbilityId::JuryRig,
             AbilityId::Getaway,
         ],
-        UnitKind::HeapTitan => [
+        UnitKind::HeapTitan => &[
             AbilityId::ScrapArmorAbility,
             AbilityId::WreckBall,
             AbilityId::MagneticPulse,
         ],
-        UnitKind::GlitchRat => [
+        UnitKind::GlitchRat => &[
             AbilityId::CableGnaw,
             AbilityId::SignalScramble,
             AbilityId::TunnelRat,
         ],
-        UnitKind::PatchPossum => [
+        UnitKind::PatchPossum => &[
             AbilityId::DuctTapeFix,
             AbilityId::SalvageResurrection,
             AbilityId::FeignDeath,
         ],
-        UnitKind::GreaseMonkey => [
+        UnitKind::GreaseMonkey => &[
             AbilityId::JunkLauncher,
             AbilityId::SalvageTurret,
             AbilityId::JunkMortarMode,
         ],
-        UnitKind::DeadDropUnit => [
+        UnitKind::DeadDropUnit => &[
             AbilityId::Eavesdrop,
             AbilityId::TrashHeapAmbush,
             AbilityId::LeakInjection,
         ],
-        UnitKind::Wrecker => [
+        UnitKind::Wrecker => &[
             AbilityId::Disassemble,
             AbilityId::PryBar,
             AbilityId::ChainBreak,
         ],
-        UnitKind::DumpsterDiver => [
+        UnitKind::DumpsterDiver => &[
             AbilityId::TreasureTrash,
             AbilityId::RefuseShield,
             AbilityId::StenchCloudAbility,
         ],
-        UnitKind::JunkyardKing => [
+        UnitKind::JunkyardKing => &[
             AbilityId::OpenSourceUplinkAbility,
             AbilityId::FrankensteinProtocol,
             AbilityId::OverclockCascade,
         ],
         // --- The Murder (Corvids) ---
-        UnitKind::MurderScrounger => [
+        UnitKind::MurderScrounger => &[
             AbilityId::TrinketStash,
             AbilityId::Scavenge,
             AbilityId::MimicCall,
         ],
-        UnitKind::Sentinel => [
+        UnitKind::Sentinel => &[
             AbilityId::Glintwatch,
             AbilityId::Overwatch,
             AbilityId::EvasiveAscent,
         ],
-        UnitKind::Rookclaw => [
+        UnitKind::Rookclaw => &[
             AbilityId::TalonDive,
             AbilityId::MurdersMark,
             AbilityId::CarrionInstinct,
         ],
-        UnitKind::Magpike => [
+        UnitKind::Magpike => &[
             AbilityId::Pilfer,
             AbilityId::GlitterBomb,
             AbilityId::TrinketWard,
         ],
-        UnitKind::Magpyre => [
+        UnitKind::Magpyre => &[
             AbilityId::SignalJam,
             AbilityId::DecoyNest,
             AbilityId::Rewire,
         ],
-        UnitKind::Jaycaller => [
+        UnitKind::Jaycaller => &[
             AbilityId::MurderRallyCry,
             AbilityId::AlarmCall,
             AbilityId::Cacophony,
         ],
-        UnitKind::Jayflicker => [
+        UnitKind::Jayflicker => &[
             AbilityId::PhantomFlock,
             AbilityId::MirrorPosition,
             AbilityId::Refraction,
         ],
-        UnitKind::Dusktalon => [
+        UnitKind::Dusktalon => &[
             AbilityId::Nightcloak,
             AbilityId::SilentStrike,
             AbilityId::PreySense,
         ],
-        UnitKind::Hootseer => [
-            AbilityId::PanopticGaze,
+        UnitKind::Hootseer => &[
             AbilityId::DreadAuraAbility,
             AbilityId::DeathOmen,
         ],
-        UnitKind::CorvusRex => [
+        UnitKind::CorvusRex => &[
             AbilityId::CorvidNetworkAbility,
             AbilityId::AllSeeingLie,
             AbilityId::OculusUplinkAbility,
         ],
         // --- Croak (Axolotls) ---
-        UnitKind::Ponderer => [
+        UnitKind::Ponderer => &[
             AbilityId::AmbientGathering,
             AbilityId::MucusTrail,
             AbilityId::ExistentialDread,
         ],
-        UnitKind::Regeneron => [
+        UnitKind::Regeneron => &[
             AbilityId::LimbToss,
             AbilityId::RegrowthBurst,
             AbilityId::PhantomLimb,
         ],
-        UnitKind::Broodmother => [
+        UnitKind::Broodmother => &[
             AbilityId::SpawnPool,
             AbilityId::Transfusion,
             AbilityId::PrimordialSoup,
         ],
-        UnitKind::Gulper => [
+        UnitKind::Gulper => &[
             AbilityId::Devour,
             AbilityId::Regurgitate,
             AbilityId::Bottomless,
         ],
-        UnitKind::Eftsaber => [
+        UnitKind::Eftsaber => &[
             AbilityId::ToxicSkin,
             AbilityId::Waterway,
             AbilityId::Venomstrike,
         ],
-        UnitKind::Croaker => [
+        UnitKind::Croaker => &[
             AbilityId::BogMortar,
             AbilityId::ResonanceChain,
             AbilityId::Inflate,
         ],
-        UnitKind::Leapfrog => [AbilityId::Hop, AbilityId::TongueLash, AbilityId::Slipstream],
-        UnitKind::Shellwarden => [
+        UnitKind::Leapfrog => &[AbilityId::Hop, AbilityId::TongueLash, AbilityId::Slipstream],
+        UnitKind::Shellwarden => &[
             AbilityId::HunkerAbility,
             AbilityId::AncientMossAbility,
             AbilityId::TidalMemory,
         ],
-        UnitKind::Bogwhisper => [
+        UnitKind::Bogwhisper => &[
             AbilityId::MireCurse,
             AbilityId::Prophecy,
             AbilityId::BogSongAbility,
         ],
-        UnitKind::MurkCommander => [
+        UnitKind::MurkCommander => &[
             AbilityId::UndyingPresenceAbility,
             AbilityId::GrokProtocol,
             AbilityId::MurkUplinkAbility,
         ],
         // --- Seekers of the Deep (Badgers) ---
-        UnitKind::Delver => [
+        UnitKind::Delver => &[
             AbilityId::SubterraneanHaul,
             AbilityId::Earthsense,
             AbilityId::EmergencyBurrow,
         ],
-        UnitKind::Ironhide => [
+        UnitKind::Ironhide => &[
             AbilityId::Unbowed,
             AbilityId::ShieldWall,
             AbilityId::GrudgeCharge,
         ],
-        UnitKind::Cragback => [
+        UnitKind::Cragback => &[
             AbilityId::BoulderBarrage,
             AbilityId::Entrench,
             AbilityId::SeismicSlam,
         ],
-        UnitKind::Warden => [
+        UnitKind::Warden => &[
             AbilityId::VigilanceAura,
             AbilityId::Intercept,
             AbilityId::RallyCry,
         ],
-        UnitKind::Sapjaw => [
+        UnitKind::Sapjaw => &[
             AbilityId::ArmorRend,
             AbilityId::PatientStrike,
             AbilityId::Lockjaw,
         ],
-        UnitKind::Wardenmother => [
+        UnitKind::Wardenmother => &[
             AbilityId::DeepseekUplink,
             AbilityId::FortressProtocol,
             AbilityId::CalculatedCounterstrike,
         ],
-        UnitKind::SeekerTunneler => [
+        UnitKind::SeekerTunneler => &[
             AbilityId::DeepBore,
             AbilityId::Undermine,
             AbilityId::TremorNetwork,
         ],
-        UnitKind::Embermaw => [
+        UnitKind::Embermaw => &[
             AbilityId::MoltenShot,
             AbilityId::FuelReserve,
             AbilityId::ScorchedEarth,
         ],
-        UnitKind::Dustclaw => [
+        UnitKind::Dustclaw => &[
             AbilityId::DustCloud,
             AbilityId::AmbushInstinct,
             AbilityId::SentryBurrow,
         ],
-        UnitKind::Gutripper => [
+        UnitKind::Gutripper => &[
             AbilityId::Frenzy,
             AbilityId::Bloodgreed,
             AbilityId::RecklessLunge,
         ],
         // --- The Clawed (Mice) ---
-        UnitKind::Nibblet => [
+        UnitKind::Nibblet => &[
             AbilityId::CrumbTrail,
             AbilityId::StashNetwork,
             AbilityId::PanicProductivity,
         ],
-        UnitKind::Swarmer => [
+        UnitKind::Swarmer => &[
             AbilityId::SafetyInNumbers,
             AbilityId::PileOn,
             AbilityId::Scatter,
         ],
-        UnitKind::Gnawer => [
+        UnitKind::Gnawer => &[
             AbilityId::StructuralWeakness,
             AbilityId::ChewThrough,
             AbilityId::IncisorsNeverStop,
         ],
-        UnitKind::Shrieker => [
+        UnitKind::Shrieker => &[
             AbilityId::SonicSpit,
             AbilityId::EcholocationPing,
             AbilityId::SonicBarrage,
         ],
-        UnitKind::Tunneler => [
+        UnitKind::Tunneler => &[
             AbilityId::BurrowExpress,
             AbilityId::BurrowUndermine,
-            AbilityId::SwarmTremorSense,
         ],
-        UnitKind::Sparks => [
+        UnitKind::Sparks => &[
             AbilityId::StaticCharge,
             AbilityId::ShortCircuit,
             AbilityId::DaisyChain,
         ],
-        UnitKind::Quillback => [
+        UnitKind::Quillback => &[
             AbilityId::SpineWall,
             AbilityId::QuillBurst,
             AbilityId::StubbornAdvance,
         ],
-        UnitKind::Whiskerwitch => [
+        UnitKind::Whiskerwitch => &[
             AbilityId::HexOfMultiplication,
-            AbilityId::WhiskerWeave,
             AbilityId::DatacromanticRitual,
         ],
-        UnitKind::Plaguetail => [
+        UnitKind::Plaguetail => &[
             AbilityId::ContagionCloud,
             AbilityId::MiasmaTrail,
             AbilityId::SympathySickness,
         ],
-        UnitKind::WarrenMarshal => [
-            AbilityId::RallyTheSwarm,
+        UnitKind::WarrenMarshal => &[
             AbilityId::ExpendableHeroism,
             AbilityId::WhiskernetRelay,
         ],
@@ -2382,7 +2382,7 @@ mod tests {
     #[test]
     fn all_ability_defs_valid() {
         let all_ids = [
-            // catGPT (30)
+            // catGPT
             AbilityId::OpportunisticHoarder,
             AbilityId::SpiteCarry,
             AbilityId::Revulsion,
@@ -2397,23 +2397,18 @@ mod tests {
             AbilityId::Disoriented,
             AbilityId::CorrosiveSpit,
             AbilityId::DisgustMortar,
-            AbilityId::Misinformation,
             AbilityId::HarmonicResonance,
             AbilityId::DissonantScreech,
             AbilityId::Lullaby,
-            AbilityId::Tagged,
-            AbilityId::DeadDrop,
-            AbilityId::ShadowNetwork,
+            AbilityId::Tag,
             AbilityId::DreamSiege,
             AbilityId::ContagiousYawning,
             AbilityId::SiegeNap,
             AbilityId::ShapedCharge,
             AbilityId::BoobyTrap,
-            AbilityId::TunnelNetwork,
             AbilityId::TacticalUplink,
             AbilityId::Override,
-            AbilityId::LeChatUplink,
-            // LLAMA (30)
+            // LLAMA
             AbilityId::DumpsterDiveAbility,
             AbilityId::PocketStash,
             AbilityId::PlayDead,
@@ -2444,7 +2439,7 @@ mod tests {
             AbilityId::OpenSourceUplinkAbility,
             AbilityId::FrankensteinProtocol,
             AbilityId::OverclockCascade,
-            // Murder (30)
+            // Murder
             AbilityId::TrinketStash,
             AbilityId::Scavenge,
             AbilityId::MimicCall,
@@ -2469,13 +2464,12 @@ mod tests {
             AbilityId::Nightcloak,
             AbilityId::SilentStrike,
             AbilityId::PreySense,
-            AbilityId::PanopticGaze,
             AbilityId::DreadAuraAbility,
             AbilityId::DeathOmen,
             AbilityId::CorvidNetworkAbility,
             AbilityId::AllSeeingLie,
             AbilityId::OculusUplinkAbility,
-            // Croak (30)
+            // Croak
             AbilityId::AmbientGathering,
             AbilityId::MucusTrail,
             AbilityId::ExistentialDread,
@@ -2506,7 +2500,7 @@ mod tests {
             AbilityId::UndyingPresenceAbility,
             AbilityId::GrokProtocol,
             AbilityId::MurkUplinkAbility,
-            // Seekers (30)
+            // Seekers
             AbilityId::SubterraneanHaul,
             AbilityId::Earthsense,
             AbilityId::EmergencyBurrow,
@@ -2537,7 +2531,7 @@ mod tests {
             AbilityId::Frenzy,
             AbilityId::Bloodgreed,
             AbilityId::RecklessLunge,
-            // The Clawed (30)
+            // The Clawed
             AbilityId::CrumbTrail,
             AbilityId::StashNetwork,
             AbilityId::PanicProductivity,
@@ -2552,7 +2546,6 @@ mod tests {
             AbilityId::SonicBarrage,
             AbilityId::BurrowExpress,
             AbilityId::BurrowUndermine,
-            AbilityId::SwarmTremorSense,
             AbilityId::StaticCharge,
             AbilityId::ShortCircuit,
             AbilityId::DaisyChain,
@@ -2560,25 +2553,23 @@ mod tests {
             AbilityId::QuillBurst,
             AbilityId::StubbornAdvance,
             AbilityId::HexOfMultiplication,
-            AbilityId::WhiskerWeave,
             AbilityId::DatacromanticRitual,
             AbilityId::ContagionCloud,
             AbilityId::MiasmaTrail,
             AbilityId::SympathySickness,
-            AbilityId::RallyTheSwarm,
             AbilityId::ExpendableHeroism,
             AbilityId::WhiskernetRelay,
         ];
-        assert_eq!(all_ids.len(), 180);
+        assert_eq!(all_ids.len(), 171);
         for id in all_ids {
             let def = ability_def(id);
             assert_eq!(def.id, id, "{id:?} def should match its id");
         }
     }
 
-    /// Every unit kind returns exactly 3 distinct abilities.
+    /// Every unit kind has an ability, and none twice.
     #[test]
-    fn unit_abilities_returns_three_per_kind() {
+    fn every_kind_has_abilities() {
         let kinds = [
             // catGPT
             UnitKind::Pawdler,
@@ -2649,20 +2640,9 @@ mod tests {
         ];
         for kind in kinds {
             let abilities = unit_abilities(kind);
-            assert_eq!(abilities.len(), 3, "{kind:?} should have 3 abilities");
-            // All three should be distinct
-            assert_ne!(
-                abilities[0], abilities[1],
-                "{kind:?} abilities should be distinct"
-            );
-            assert_ne!(
-                abilities[1], abilities[2],
-                "{kind:?} abilities should be distinct"
-            );
-            assert_ne!(
-                abilities[0], abilities[2],
-                "{kind:?} abilities should be distinct"
-            );
+            assert!((1..=3).contains(&abilities.len()), "{kind:?}: {abilities:?}");
+            let twice = abilities.iter().enumerate().any(|(i, a)| abilities[..i].contains(a));
+            assert!(!twice, "{kind:?}: {abilities:?}");
         }
     }
 
@@ -2737,7 +2717,6 @@ mod tests {
             AbilityId::SiegeNap,
             // Murder
             AbilityId::Overwatch,
-            AbilityId::PanopticGaze,
             // LLAMA
             AbilityId::JunkMortarMode,
             // Croak
@@ -2874,14 +2853,13 @@ mod tests {
             AbilityId::Nightcloak,
             AbilityId::SilentStrike,
             AbilityId::PreySense,
-            AbilityId::PanopticGaze,
             AbilityId::DreadAuraAbility,
             AbilityId::DeathOmen,
             AbilityId::CorvidNetworkAbility,
             AbilityId::AllSeeingLie,
             AbilityId::OculusUplinkAbility,
         ];
-        assert_eq!(murder_ids.len(), 30);
+        assert_eq!(murder_ids.len(), 29);
         for id in murder_ids {
             let def = ability_def(id);
             assert_eq!(def.id, id, "{id:?} def should match its id");
@@ -2889,7 +2867,7 @@ mod tests {
     }
 
     #[test]
-    fn murder_unit_abilities_returns_three() {
+    fn every_murder_kind_has_abilities() {
         let kinds = [
             UnitKind::MurderScrounger,
             UnitKind::Sentinel,
@@ -2904,25 +2882,15 @@ mod tests {
         ];
         for kind in kinds {
             let abilities = unit_abilities(kind);
-            assert_eq!(abilities.len(), 3, "{kind:?} should have 3 abilities");
-            assert_ne!(
-                abilities[0], abilities[1],
-                "{kind:?} abilities should be distinct"
-            );
-            assert_ne!(
-                abilities[1], abilities[2],
-                "{kind:?} abilities should be distinct"
-            );
-            assert_ne!(
-                abilities[0], abilities[2],
-                "{kind:?} abilities should be distinct"
-            );
+            assert!((1..=3).contains(&abilities.len()), "{kind:?}: {abilities:?}");
+            let twice = abilities.iter().enumerate().any(|(i, a)| abilities[..i].contains(a));
+            assert!(!twice, "{kind:?}: {abilities:?}");
         }
     }
 
     #[test]
     fn murder_toggle_abilities_have_cooldown() {
-        let toggles = [AbilityId::Overwatch, AbilityId::PanopticGaze];
+        let toggles = [AbilityId::Overwatch];
         for id in toggles {
             let def = ability_def(id);
             assert_eq!(
@@ -3006,7 +2974,7 @@ mod tests {
     }
 
     #[test]
-    fn seekers_unit_abilities_returns_three() {
+    fn every_seekers_kind_has_abilities() {
         let kinds = [
             UnitKind::Delver,
             UnitKind::Ironhide,
@@ -3021,19 +2989,9 @@ mod tests {
         ];
         for kind in kinds {
             let abilities = unit_abilities(kind);
-            assert_eq!(abilities.len(), 3, "{kind:?} should have 3 abilities");
-            assert_ne!(
-                abilities[0], abilities[1],
-                "{kind:?} abilities should be distinct"
-            );
-            assert_ne!(
-                abilities[1], abilities[2],
-                "{kind:?} abilities should be distinct"
-            );
-            assert_ne!(
-                abilities[0], abilities[2],
-                "{kind:?} abilities should be distinct"
-            );
+            assert!((1..=3).contains(&abilities.len()), "{kind:?}: {abilities:?}");
+            let twice = abilities.iter().enumerate().any(|(i, a)| abilities[..i].contains(a));
+            assert!(!twice, "{kind:?}: {abilities:?}");
         }
     }
 

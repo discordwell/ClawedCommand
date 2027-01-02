@@ -200,6 +200,9 @@ The FSM handles economy, but scripts can optimize:
 3. **TacticalUplink** (MechCommander, slot 0): Toggle team buff. Keep active in combat.
 4. **LoafMode** (Chonk, slot 1): Toggle damage reduction while stationary. Use for defense.
 5. **DreamSiege** (Catnapper, slot 0): Passive damage ramp. Don't retarget — let damage build.
+6. **Hairball** (Nuisance, slot 1, position): A wall of fur shuts a bridge for up to 12 s. Free, 30 s cooldown. Split an army, shoot over the fur.
+7. **Tag** (Mouser, slot 0, entity): Everybody hits that enemy half again as hard for 12 s. Free.
+8. **Override** (MechCommander, slot 1, entity): An enemy unit fights for us for 10 s. Free, 45 s cooldown.
 
 ### When NOT to Use Abilities
 - When GPU < 50 (save for emergencies)

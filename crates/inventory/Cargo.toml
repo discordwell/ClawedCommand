@@ -1,0 +1,6 @@
+# Stands in for the crate `inventory` (see [patch.crates-io] in the workspace's Cargo.toml).
+[package]
+name = "inventory"
+version = "0.3.99"
+edition = "2024"
+publish = false

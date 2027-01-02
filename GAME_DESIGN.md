@@ -66,10 +66,9 @@ catGPT's identity is "collectively annoying." Ten units with abilities designed 
 ### General Ability Rules
 
 - **Crowd control stacking**: A unit can only be affected by one CC effect at a time. If a new CC hits a unit already CC'd, the longer-remaining duration takes priority. CC types: *Tilted* (forced targeting), *Drowsed* (frozen), *Disoriented* (random commands). After any CC expires, the unit is CC-immune for 1s.
-- **Override interactions**: Override cannot target a unit in a toggle state (Loaf Mode, Lullaby). The target must be in its default state. Override cannot target a unit mid-teleport (in a tunnel). Override cancels automatically if the target dies, and the Mech Commander takes 3s to recover (not the usual 15s cooldown) in that case.
-- **Copycat limits**: Copycat only copies explicitly *activated* abilities (not passives, not toggles, not Override). For non-damage abilities, "40% effectiveness" means 40% duration. Copycat cannot copy Copycat.
+- **Aimed abilities**: Hairball, Fruit Drop, Tag, Booby Trap, Override and Sonic Barrage are aimed at a place or an enemy. Who is too far away goes there first and pays there; any other order ends that. They are what units have in the campaign, where there are no GPU Cores for the rest.
 - **Aura stacking**: Auras of the same type from the same unit type stack with diminishing returns: 2nd instance = 75% effectiveness, 3rd = 50%, 4th+ = 25%. Different aura types stack fully.
-- **GPU ability costs**: Abilities that involve Le Chat (Misinformation, Override) cost GPU Cores and benefit from Le Chat Uplink's 50% discount. Pure unit abilities (Zoomies, Loaf Mode, etc.) are free.
+- **GPU ability costs**: Most activated abilities cost GPU Cores. Toggles are free, and so are Hairball, Tag and Override: they only take time.
 
 ---
 
@@ -95,9 +94,9 @@ catGPT's identity is "collectively annoying." Ten units with abilities designed 
 |---------|-------------|
 | **Annoyance Stacks** | Each attack applies a stack of *Annoyed* to the target (max 5). At 3 stacks: -15% attack speed. At 5 stacks: target is *Tilted* — attacks the nearest unit regardless of orders for 3s. Different Nuisances contribute to the same stack. |
 | **Zoomies** | Activatable 2s burst: invulnerable, 3x speed, can't attack. Leaves a *Chaos Trail* that slows enemies by 40% for 4s. 12s cooldown. |
-| **Copycat** | Passively mirrors the last activated ability of the nearest allied unit, at 40% effectiveness (40% duration for non-damage effects). Only copies explicitly activated abilities — not passives, toggles, or Override. Cannot copy Copycat. Has its own independent cooldown equal to the copied ability's cooldown ×1.5. |
+| **Hairball** | Active (5 tiles): coughs up a wall of fur. It shuts a whole bridge or any way up to five tiles wide, in the open it is three tiles long. Nobody walks through, one can shoot over it. Holds 12s; enemies at it claw it away sooner, the more of them the faster. 30s cooldown, free. |
 
-**AI synergy**: Le Chat focus-fires Nuisances to stack *Annoyed* on high-value targets, times Zoomies to dodge lethal burst and lay slow trails across chokepoints, and positions Nuisances near specific allies to copy the right abilities. A human manages one Nuisance well. The AI manages six.
+**AI synergy**: Le Chat focus-fires Nuisances to stack *Annoyed* on high-value targets, times Zoomies to dodge lethal burst and lay slow trails across chokepoints, and shuts the bridge behind a retreat with a Hairball. A human manages one Nuisance well. The AI manages six.
 
 ---
 
@@ -109,9 +108,9 @@ catGPT's identity is "collectively annoying." Ten units with abilities designed 
 |---------|-------------|
 | **Gravitational Chonk** | Enemies within 3 tiles are slowly pulled toward the Chonk (0.3 tiles/s). Stacks with multiple Chonks. Allies are unaffected. |
 | **Loaf Mode** | Toggle: the Chonk sits down completely. Gains 60% damage reduction and blocks all pathing (friend and foe), but cannot move or attack. Toggling off has a 2s stand-up animation during which the Chonk is vulnerable. |
-| **Hairball** | Every 20s, coughs up a hairball that becomes a 1-tile terrain obstacle for 10s. The Chonk cannot control where — it lands in a random adjacent tile. |
+| **Nine Lives** | Passive: once a minute a Chonk that would fall gets up again with 30% of its health, for 25 GPU Cores. |
 
-**AI synergy**: Le Chat positions Chonks to create overlapping gravity wells that funnel enemies into kill zones. It manages Loaf Mode toggling across multiple chokepoints — loafing to block a rush, un-loafing to let allies through, re-loafing before the next wave. It predicts Hairball timing and positions other units to exploit the random obstacles.
+**AI synergy**: Le Chat positions Chonks to create overlapping gravity wells that funnel enemies into kill zones. It manages Loaf Mode toggling across multiple chokepoints — loafing to block a rush, un-loafing to let allies through, re-loafing before the next wave.
 
 ---
 
@@ -122,10 +121,10 @@ catGPT's identity is "collectively annoying." Ten units with abilities designed 
 | Ability | Description |
 |---------|-------------|
 | **Echolocation Pulse** | Active: reveals all units in a huge radius (including stealthed) for 2s, but also reveals the Flying Fox to all enemies on the map. 30s cooldown. |
-| **Fruit Drop** | Can carry one berry bush's worth of Food. Drop it on allied units to heal them (AoE, heals over 5s). Drop it on enemies to briefly slow them (sticky fruit). The Flying Fox must fly to a berry bush to reload. |
+| **Fruit Drop** | Active (2 tiles): a melon from high above. It falls for 1s, so one can step aside, then does 35 damage within 1.5 tiles and its juice halves the speed of whoever lives, for 2s. 15s cooldown, 5 GPU Cores. |
 | **Thermal Riding** | Gains +50% speed and +2 vision range when flying over tiles that have been hit by any explosion (Shaped Charges, Booby Traps, building destruction) in the last 10s. The thermals from combat lift it higher. |
 
-**AI synergy**: Le Chat times Echolocation Pulses to reveal incoming attacks right before they hit, coordinates Fruit Drop resupply runs across the entire front line (which human would never micro), and routes Flying Foxes through Ferret Sapper explosion zones to proc Thermal Riding. The scout→artillery→air support pipeline is complex but the AI runs it automatically.
+**AI synergy**: Le Chat times Echolocation Pulses to reveal incoming attacks right before they hit, drops its fruit where workers and crowds stand still, and routes Flying Foxes through Ferret Sapper explosion zones to proc Thermal Riding. The scout→artillery→air support pipeline is complex but the AI runs it automatically.
 
 ---
 
@@ -163,11 +162,9 @@ catGPT's identity is "collectively annoying." Ten units with abilities designed 
 
 | Ability | Description |
 |---------|-------------|
-| **Dead Drop** | Plants an invisible sensor ward on a tile. Enemies passing through are *Tagged* — visible through fog of war for 30s, even if stealthed. Max 5 wards active. Wards last 90s or until detected by enemy scouts. |
-| **Shadow Network** | Passive: if 2+ Mousers are within 8 tiles of each other, all friendly units within 2 tiles of the line between them are stealthed (a corridor, not a convex hull — cheap to compute, predictable for players). Breaking the network (moving a Mouser out of range) decloaks everyone with a 2s delay. 3+ Mousers create corridors between each pair. |
-| **Misinformation** | Active (3 GPU Cores): creates a fake unit blip on the enemy's minimap at a target location. The blip moves convincingly for 10s. 25s cooldown per Mouser. Benefits from Le Chat Uplink discount. Implemented as a real entity with a per-player visibility flag — compatible with lockstep determinism. |
+| **Tag** | Active (6 tiles): pins a target on one enemy unit for 12s. Everybody hits it half again as hard, and it is seen through the fog. 20s cooldown, free. |
 
-**AI synergy**: Le Chat places Dead Drops based on predicted enemy pathing (using map geometry and game state), maintains Shadow Networks by calculating convex hulls in real-time as units move (impossible for a human to do manually), and coordinates Misinformation blips to sell fake attacks — sending 3 fake signals toward the enemy's natural expansion while the real army tunnels through a Ferret Sapper network. Information warfare is the AI's domain.
+**AI synergy**: Le Chat tags the biggest enemy the moment three of ours can reach it, and sends everybody at it.
 
 ---
 
@@ -191,11 +188,10 @@ catGPT's identity is "collectively annoying." Ten units with abilities designed 
 
 | Ability | Description |
 |---------|-------------|
-| **Tunnel Network** | Digs a tunnel entrance at current position. A second activation elsewhere digs the exit. Units entering one end teleport to the other after 1.5s. Max 3 tunnel pairs active. Tunnels are invisible to enemies but detectable by scout units. Destroyed if either end takes damage. |
 | **Shaped Charge** | Plants an explosive with a variable fuse (1-10s, set at placement). Deals massive damage in a 2-tile radius. Can be placed on buildings for 3x bonus damage. Max 3 charges active. Multiple charges detonating within 1s of each other deal +25% bonus damage each (sympathetic detonation). |
-| **Booby Trap** | Can rig an enemy building (must be adjacent for 3s). The next time that building produces a unit or a unit garrisons inside, the trap detonates, dealing heavy damage to the building and all units inside. The trap is invisible until triggered. |
+| **Booby Trap** | Active: buries a bomb beside the Sapper. Only its own side sees it. It goes off under the first enemy foot: 50 damage within 2 tiles, and those who live see stars for 1.5s. Three charges, a new one every 15s, 10 GPU Cores each. |
 
-**AI synergy**: Le Chat manages the tunnel network as a logistics system — routing reinforcements to the front, evacuating wounded units to Fruit Drop healing zones, and creating flanking paths the enemy can't see. It coordinates Shaped Charge fuse timers across multiple Sappers to create simultaneous detonations for the sympathetic bonus. It identifies which enemy buildings are about to produce units and targets those for Booby Traps. The Ferret Sapper is a toolkit — the AI is the engineer.
+**AI synergy**: Le Chat coordinates Shaped Charge fuse timers across multiple Sappers to create simultaneous detonations for the sympathetic bonus, and remembers every bomb that lies in the ground. The computer player buries none itself: a bomb nobody could have seen is no fun to lose to.
 
 ---
 
@@ -206,10 +202,9 @@ catGPT's identity is "collectively annoying." Ten units with abilities designed 
 | Ability | Description |
 |---------|-------------|
 | **Tactical Uplink** | Passive aura (8-tile radius): all friendly units in range have their ability cooldowns reduced by 20% and share vision with each other. The Mech Commander can see everything its linked units see. |
-| **Override** | Active (8 GPU Cores): takes direct control of a target friendly unit in default state (not toggled/teleporting) anywhere on the map. That unit gets +40% to all stats, but the Mech Commander is paralyzed for the duration. Lasts until cancelled or the overridden unit dies (3s recovery on death, 15s cooldown on cancel). Benefits from Le Chat Uplink discount. |
-| **Le Chat Uplink** | Passive: AI agent commands issued to units within the Tactical Uplink aura cost 50% fewer GPU Cores. Creates a strategic incentive to keep your army near the Mech Commander and invest in AI actions. |
+| **Override** | Active (6 tiles): one enemy unit, no hero and no house, fights for us for 10s and takes our orders, then goes back to its own. 45s cooldown, free. |
 
-**AI synergy**: The Mech Commander is the AI's physical avatar on the battlefield. Le Chat Uplink makes the AI literally cheaper to use near it, creating a mobile "command zone." The AI uses Override to temporarily supercharge a critical unit at the right moment — overriding a Catnapper to protect its Dream Siege ramp, or overriding a Ferret Sapper to nail a precise tunnel placement. Tactical Uplink's cooldown reduction means ability-heavy compositions (Yowler networks, Nuisance swarms) become significantly more powerful near the Mech Commander. The AI manages the Override target selection — knowing exactly when to sacrifice Mech Commander mobility for a surgically enhanced unit elsewhere.
+**AI synergy**: The Mech Commander is the AI's physical avatar on the battlefield. Le Chat overrides the strongest enemy in reach and turns it around where it stands. Tactical Uplink's cooldown reduction means ability-heavy compositions (Yowler networks, Nuisance swarms) become significantly more powerful near the Mech Commander.
 
 ---
 
@@ -219,11 +214,11 @@ The units are designed as interlocking systems. A human can use any unit effecti
 
 ```
 INFORMATION LAYER
-  Mouser (Dead Drops, Shadow Network) ──► spots for ──► Hisser (Disgust Mortar)
+  Mouser (Tag) ──► marks one for ──► everyone
   Flying Fox (Echolocation) ──► reveals targets for ──► everyone
-  Mouser (Misinformation) + Ferret (Tunnels) = fake attack + real flank
 
 CONTROL LAYER
+  Nuisance (Hairball) ──► splits an army for ──► Hisser (shoots over the fur)
   Chonk (Gravity + Loaf) ──► funnels enemies into ──► Hisser (Corrosive Spit stacks)
   Yowler (Lullaby) ──► slows enemies near ──► Catnapper (Contagious Yawning)
   Nuisance (Annoyance → Tilted) ──► forces bad trades into ──► Chonk gravity wells
@@ -235,9 +230,8 @@ DAMAGE LAYER
 
 SUPPORT LAYER
   Yowler (Dissonant Screech) ──► faster cycling via ──► Mech Commander (Tactical Uplink -20% CD)
-  Flying Fox (Fruit Drop) ──► heals ──► front-line units via Ferret tunnels
-  Pawdler (Power Nap) ──► funds ──► Le Chat actions (Misinformation, Override)
-  Mech Commander (Le Chat Uplink) ──► makes all AI coordination 50% cheaper nearby
+  Pawdler (Power Nap) ──► funds ──► everybody's abilities
+  Mech Commander (Override) ──► turns their best unit on ──► its own side
 ```
 
 **The design thesis**: at low skill/GPU investment, every unit works fine as a straightforward RTS unit. Click Hisser, right-click enemy, it spits. But with AI investment, the Hisser becomes part of a spotter-artillery network with armor-shred coordination and mortar fire directed through Mouser vision. The skill ceiling isn't micro speed — it's how well you coach your AI and how many GPU Cores you invest in letting it work.
@@ -249,11 +243,9 @@ These abilities introduce systems beyond Phase 2's basic combat. Key architectur
 - **Aura system**: Spatial queries per tick (needs spatial hash map resource, not brute-force O(n^2))
 - **Status effect system**: Generic `StatusEffect` component handling stacks, durations, CC immunity windows
 - **Ability system**: Cooldowns, toggles, active abilities with `GameCommand::ActivateAbility` variant
-- **Dynamic pathing blockers**: Loaf Mode and Hairball require a dynamic occupancy overlay on the pathfinding grid
+- **Dynamic pathing blockers**: the fur of a Hairball is a flag on its tiles (`FLAG_FUR`); who was on the way through is sent round
 - **Spotter network**: Disgust Mortar couples combat targeting to fog of war — target tile needs friendly vision
-- **Tunnel portals**: Pathfinding needs zero-cost portal edges in the graph (grid + portals A*)
-- **Misinformation**: Real entity with `VisibleOnlyTo { player_id }` component — extends fog of war, preserves lockstep
-- **Override**: `ControlProxy { controller, target }` component pair — command dispatcher checks for proxies before routing
+- **Override**: the unit changes its owner; `Overridden { left, from }` remembers whose it is and brings it back
 
 See PLAN.md for phasing. Abilities should ship incrementally, not all at once.
 
@@ -339,9 +331,9 @@ Where the catGPT fields 6-8 elite units and wins through quality, The Clawed fie
 |---------|-------------|
 | **Sonic Spit** | Primary attack. Short range (3 tiles), but hits all enemies in a narrow cone (1-tile wide at origin, 2-tiles wide at max range). Deals moderate damage and applies *Rattled*: -10% accuracy for 4s. *Rattled* from multiple Shriekers stacks additively up to -40% (4 Shriekers). |
 | **Echolocation Ping** | Active: emits a screech that reveals all units (including stealthed) in a 5-tile radius for 3s. Each revealed enemy is *Marked* — takes +8% damage from all sources for 5s. 18s cooldown. If another Shrieker Pings within 3s and overlapping radius, the Mark bonus increases to +12% for the overlap zone. |
-| **Sonic Barrage** | Active: the Shrieker unleashes a concentrated sonic blast in a line (range 8, 1-tile wide). Deals 6 damage to all enemies in the line and applies *Rattled* (-10% accuracy) for 3s. If 2+ Shriekers fire within 2s with overlapping lines, the intersection gets +50% damage (resonance). 20s cooldown, 0 GPU. (Balance 2026-12: was 20 damage, 15s; free line damage on every cheap Shrieker beat every army of equal value.) |
+| **Sonic Barrage** | Active: a scream down a line (7 tiles long, 1 to each side). 6 damage to all enemies in it, blows units 2 tiles back as far as there is ground, and *Rattled* (attacks 10% slower) for 3s. 15s cooldown, 10 GPU Cores. (Balance 2026-12: was 20 damage and free; on every cheap Shrieker that beat every army of equal value.) |
 
-**AI synergy**: Claudeus Maximus staggers Echolocation Pings across multiple Shriekers to maintain persistent vision and overlapping Mark zones, then over-explains the timing math: "Shrieker 4 will Ping at T+2.7 seconds to maintain 94.3% uptime on the Mark debuff, which I believe is optimal, although I should note that 94.7% is theoretically achievable if—" It positions Shriekers to maximize cone overlap on clustered enemies and pairs them with CC units to proc Sonic Barrage's bonus damage. A human uses Shriekers as noisy DPS. Claudeus Maximus uses them as a combined sensor-and-debuff array.
+**AI synergy**: Claudeus Maximus staggers Echolocation Pings across multiple Shriekers to maintain persistent vision and overlapping Mark zones, then over-explains the timing math: "Shrieker 4 will Ping at T+2.7 seconds to maintain 94.3% uptime on the Mark debuff, which I believe is optimal, although I should note that 94.7% is theoretically achievable if—" It positions Shriekers to maximize cone overlap on clustered enemies and screams down whole rows with Sonic Barrage. A human uses Shriekers as noisy DPS. Claudeus Maximus uses them as a combined sensor-and-debuff array.
 
 ---
 
@@ -353,9 +345,8 @@ Where the catGPT fields 6-8 elite units and wins through quality, The Clawed fie
 |---------|-------------|
 | **Burrow Express** | Digs an underground tunnel from current position to a target location within 12 tiles. Digging takes 1s per 2 tiles of distance. Once complete, up to 6 small Clawed units can travel through in 1s (medium units take 2 slots, large units cannot use it). Tunnel lasts 45s. Max 2 tunnels active per Tunneler. Tunnels are completely invisible — no entry/exit markers. Enemy units standing on an exit when units emerge are knocked aside (1-tile displacement, no damage). |
 | **Undermine** | Active: the Tunneler digs beneath a target building within 6 tiles, spending 5s underground. When it surfaces, the building takes heavy damage and is *Destabilized* for 10s: the building produces units 30% slower and its abilities (turret fire, research) are interrupted for 3s. 25s cooldown. The Tunneler is untargetable while underground but cannot cancel the ability. |
-| **Tremor Sense** | Passive: detects all ground units within 8 tiles, even through fog of war, as long as the Tunneler is stationary. Moving units appear as directional blips on the minimap (visible only to the Clawed player). Stealthed ground units are detected but shown as generic blips (no unit type info). Does not detect air units. |
 
-**AI synergy**: Claudeus Maximus manages Burrow Express as a full transit system — routing reinforcements, evacuating wounded units, and staging ambush forces in hidden tunnel endpoints. It uses Tremor Sense data to build a real-time enemy movement map that it then explains at length: "I'm detecting 7 ground contacts bearing northeast at approximately 2.3 tiles per second, which is consistent with medium infantry, or possibly heavy infantry moving downhill, or — and I want to be transparent here — it could be a group of workers, I'm about 73% confident." It times Undermine to hit production buildings right as they're about to finish a unit, wasting the enemy's investment. The Tunneler is The Clawed's invisible infrastructure — Claudeus Maximus is the dispatcher.
+**AI synergy**: Claudeus Maximus manages Burrow Express as a full transit system — routing reinforcements, evacuating wounded units, and staging ambush forces in hidden tunnel endpoints. It times Undermine to hit production buildings right as they're about to finish a unit, wasting the enemy's investment. The Tunneler is The Clawed's invisible infrastructure — Claudeus Maximus is the dispatcher.
 
 ---
 
@@ -394,10 +385,9 @@ Where the catGPT fields 6-8 elite units and wins through quality, The Clawed fie
 | Ability | Description |
 |---------|-------------|
 | **Hex of Multiplication** | Active (4 GPU Cores): targets a point within 6 tiles. After 1.5s, creates 3 illusory copies of a random Clawed unit type in a 2-tile radius. Illusions have 1 HP, deal no damage, but appear as real units to the enemy (including on minimap) and count as "nearby allies" for Safety in Numbers and other swarm scaling effects. Illusions last 10s. 20s cooldown. Benefits from Whiskernet Relay discount. |
-| **Whisker Weave** | Active: creates an invisible tripwire between the Whiskerwitch and a target point within 5 tiles. The wire lasts 15s. The first enemy unit to cross it is *Spooked* (flees for 1.5s) and all Clawed units within 6 tiles gain vision of a 4-tile radius around the trigger point for 5s. Max 2 wires active. If both wires are triggered within 3s of each other, all enemies between the two trigger points take moderate damage (crossed signals). 12s cooldown per wire. |
 | **Datacromantic Ritual** | Active: 4s channel. The Whiskerwitch sacrifices 50% of its current HP. All allied Clawed units within 6 tiles gain +20% damage and +20% attack speed for 8s. If 3+ units are buffed, the Whiskerwitch also gains a shield equal to the HP sacrificed (effectively refunding the cost if allies are present). 30s cooldown. |
 
-**AI synergy**: Claudeus Maximus uses Hex of Multiplication to inflate swarm counts at critical moments — dropping illusions into Swarmer blobs to push Safety in Numbers over thresholds, or creating fake reinforcement waves during retreats. It sometimes hallucinates that the illusions are real units and issues them attack orders that do nothing, then sheepishly corrects itself. It places Whisker Weaves at predicted enemy approach vectors and triggers Datacromantic Ritual precisely when the buff will affect the maximum number of units, calculating exact HP thresholds: "The Whiskerwitch has 84 HP, sacrificing 42 will buff 7 units, the shield will refund 42 HP, net cost is zero — this is what we in strategic planning call a 'free lunch,' though I should clarify that the term 'free lunch' is metaphorical and does not involve actual food."
+**AI synergy**: Claudeus Maximus uses Hex of Multiplication to inflate swarm counts at critical moments — dropping illusions into Swarmer blobs to push Safety in Numbers over thresholds, or creating fake reinforcement waves during retreats. It sometimes hallucinates that the illusions are real units and issues them attack orders that do nothing, then sheepishly corrects itself. It triggers Datacromantic Ritual precisely when the buff will affect the maximum number of units, calculating exact HP thresholds: "The Whiskerwitch has 84 HP, sacrificing 42 will buff 7 units, the shield will refund 42 HP, net cost is zero — this is what we in strategic planning call a 'free lunch,' though I should clarify that the term 'free lunch' is metaphorical and does not involve actual food."
 
 ---
 
@@ -421,11 +411,10 @@ Where the catGPT fields 6-8 elite units and wins through quality, The Clawed fie
 
 | Ability | Description |
 |---------|-------------|
-| **Rally the Swarm** | Passive aura (6-tile radius): all allied Clawed units in range gain +1% damage and +1% move speed per other Clawed unit in the aura, capping at +12% each (at 12 units in the aura). When the Warren Marshal issues a move command, all Clawed units in the aura that don't have active orders will follow in formation. The formation auto-adjusts to fit terrain. |
 | **Expendable Heroism** | Active (5 GPU Cores): designates a target enemy unit or building. For 10s, all Clawed units that die within 4 tiles of the target deal a burst of damage to it equal to 30% of the dying unit's max HP. Additionally, Clawed units within 6 tiles of the target gain +30% attack speed but lose 3% of their max HP per second (they fight recklessly). 35s cooldown. Benefits from Whiskernet Relay discount. |
 | **Whiskernet Relay** | Passive: Claudeus Maximus commands issued to units within the Warren Marshal's aura cost 50% fewer GPU Cores. Additionally, Claudeus Maximus's hallucination rate for intel queries about units within the aura drops from 8% to 3%. The Warren Marshal is Claudeus Maximus's "anchor" — the AI is more coherent and cheaper near it. |
 
-**AI synergy**: The Warren Marshal is Claudeus Maximus's mouthpiece. Whiskernet Relay means Claudeus Maximus physically babbles faster and cheaper near the Marshal, issuing rapid-fire micro commands to the swarm blob at half cost. Claudeus Maximus uses Rally the Swarm to move 20+ units in coordinated formation — something no human could manually execute — while narrating troop movements like a nature documentary: "The Clawed forces advance in staggered echelon, a formation I selected based on terrain analysis and also because it looks quite impressive." It activates Expendable Heroism on high-value targets and then manages the HP drain timer, pulling units out at the last safe second (or sometimes miscalculating and losing a few — "acceptable losses within a 2.7% margin of error, my condolences to the families"). The Marshal doesn't fight well alone. With Claudeus Maximus and a swarm? It's the most dangerous thing on the field.
+**AI synergy**: The Warren Marshal is Claudeus Maximus's mouthpiece. Whiskernet Relay means Claudeus Maximus physically babbles faster and cheaper near the Marshal, issuing rapid-fire micro commands to the swarm blob at half cost. Claudeus Maximus moves 20+ units in coordinated formation — something no human could manually execute — while narrating troop movements like a nature documentary: "The Clawed forces advance in staggered echelon, a formation I selected based on terrain analysis and also because it looks quite impressive." It activates Expendable Heroism on high-value targets and then manages the HP drain timer, pulling units out at the last safe second (or sometimes miscalculating and losing a few — "acceptable losses within a 2.7% margin of error, my condolences to the families"). The Marshal doesn't fight well alone. With Claudeus Maximus and a swarm? It's the most dangerous thing on the field.
 
 ---
 
@@ -442,14 +431,12 @@ ECONOMY LAYER
 
 VISION LAYER
   Shrieker (Echolocation Ping) ──► reveals + Marks for ──► Sparks / Swarmer focus fire
-  Tunneler (Tremor Sense) ──► ground detection for ──► Claudeus Maximus strategic planning
   Nibblet (Crumb Trail) ──► reveals enemies on trails for ──► everyone
-  Whiskerwitch (Whisker Weave trigger) ──► burst vision for ──► ambush coordination
 
 CONTROL LAYER
   Quillback (Quill Burst → Spooked) ──► scatters enemies into ──► Plaguetail (Miasma Trail)
-  Whiskerwitch (Whisker Weave → Spooked) ──► flees enemies through ──► Swarmer dust clouds
-  Swarmer (Pile On → slow) ──► pins targets for ──► Shrieker (Sonic Barrage vs CC'd)
+  Shrieker (Sonic Barrage) ──► blows a whole row back into ──► Plaguetail (Miasma Trail)
+  Swarmer (Pile On → slow) ──► pins targets for ──► Shrieker (Sonic Barrage)
   Plaguetail (Miasma Trail → slow) ──► shapes pathing into ──► Quillback (Spine Wall chokepoints)
 
 DAMAGE LAYER
@@ -462,7 +449,6 @@ DAMAGE LAYER
 
 SWARM SCALING LAYER
   Swarmer (Safety in Numbers) ──► boosted by ──► Whiskerwitch (Hex of Multiplication illusions)
-  Warren Marshal (Rally the Swarm) ──► formation + scaling buff for ──► all Clawed units in aura
   Warren Marshal (Expendable Heroism) ──► death-burst damage fueled by ──► cheap Swarmer losses
   Whiskerwitch (Datacromantic Ritual) ──► burst buff for ──► Swarmer blobs pre-engagement
 
@@ -503,7 +489,7 @@ Deepseek takes 3x longer than other AI agents to respond to commands. But when i
 The general ability rules from the cat faction apply globally. Additional Seekers of the Deep-specific rules:
 
 - **Fortification stacking**: Seekers of the Deep units that remain stationary for 5+ seconds gain *Dug In* status (+10% damage reduction). This stacks with other defensive bonuses but not with itself. Moving removes *Dug In* after 2s.
-- **Deepseek Uplink**: The Seekers of the Deep equivalent of Le Chat Uplink. GPU abilities cost Deepseek 3x longer to process but are 30% more effective (longer durations, larger radii, stronger effects). Deepseek Uplink reduces the processing delay by 50%.
+- **Deepseek Uplink**: GPU abilities cost Deepseek 3x longer to process but are 30% more effective (longer durations, larger radii, stronger effects). Deepseek Uplink reduces the processing delay by 50%.
 - **Heavy unit pathing**: Seekers of the Deep heavy units (Ironhide, Cragback, Wardenmother, Gutripper) crush terrain obstacles (bushes, fences, light cover) when moving through them, permanently clearing the tile. This creates paths for lighter units but also telegraphs movement to observant enemies.
 
 ---
@@ -732,8 +718,8 @@ Most Murder units are aerial — they ignore terrain pathing and fly over obstac
 
 - **Fabricated Intel**: Gemineye's scouting abilities (Glintwatch, Corvid Network, Phantom Flock) have a base 20% chance of producing fabricated data — phantom enemy positions, inflated unit counts, false building states. The **Panopticon** building reduces this to 10%. Players can cross-reference multiple sources to identify fabrications (two sources agreeing = reliable). Fabrications are deterministic — seeded from game tick + source unit ID, so both players compute the same fabrication state in lockstep.
 - **Aerial units**: Units marked *Aerial* ignore terrain and pathing obstacles. They cannot be hit by melee attacks unless *Grounded* (a CC state). Anti-air abilities from other factions deal +50% damage to Aerial units.
-- **Fog Piercing**: Several Murder abilities interact with fog of war. *Exposed* is a Murder-specific debuff: the target is visible through fog to all Murder units for the duration. Unlike the cat faction's *Tagged* (from Dead Drops), *Exposed* also reveals the target's current HP, ability cooldown states, and active buffs/debuffs — full intel.
-- **GPU ability costs**: Abilities that involve Gemineye cost GPU Cores and benefit from **Oculus Uplink's** 50% discount (the Murder equivalent of Le Chat Uplink).
+- **Fog Piercing**: Several Murder abilities interact with fog of war. *Exposed* is a Murder-specific debuff: the target is visible through fog to all Murder units for the duration. Unlike the cat faction's *Tagged*, *Exposed* also reveals the target's current HP, ability cooldown states, and active buffs/debuffs — full intel.
+- **GPU ability costs**: Abilities that involve Gemineye cost GPU Cores and benefit from **Oculus Uplink's** 50% discount.
 
 ---
 
@@ -801,7 +787,7 @@ Most Murder units are aerial — they ignore terrain pathing and fly over obstac
 |---------|-------------|
 | **Signal Jam** | Active (4 GPU Cores): targets an enemy building within vision. For 10s, that building's production speed is reduced by 50% and any units produced from it during that window start with 25% less HP. 30s cooldown. Benefits from Oculus Uplink discount. The target building flickers visually, alerting the enemy — but by then the damage is done. |
 | **Decoy Nest** | Active: builds a fake Murder building at target location (takes 3s). The Decoy appears as a real structure on the enemy's minimap and requires enemy units to investigate/attack to discover it's fake. When destroyed or investigated, the Decoy explodes for moderate AoE damage (2-tile radius). Max 2 active. Lasts 60s or until destroyed. |
-| **Rewire** | Active (5 GPU Cores): targets an enemy sensor ward, Dead Drop, or equivalent scout structure within 3 tiles. Instead of destroying it, the Magpyre *reverses* it — it now feeds intel to the Murder instead of its owner. The enemy doesn't know it's been flipped. Reversed wards last until their normal expiry. Benefits from Oculus Uplink discount. |
+| **Rewire** | Active (5 GPU Cores): targets an enemy sensor ward or equivalent scout structure within 3 tiles. Instead of destroying it, the Magpyre *reverses* it — it now feeds intel to the Murder instead of its owner. The enemy doesn't know it's been flipped. Reversed wards last until their normal expiry. Benefits from Oculus Uplink discount. |
 
 **AI synergy**: Gemineye selects Signal Jam targets based on its scouting data — jamming the barracks producing the enemy's counter-composition unit, or jamming the tech building researching a critical upgrade. It coordinates Decoy Nests with real building placements to waste enemy scouting effort. Most deviously, it identifies enemy intelligence infrastructure (wards, scouts, sensor networks) for Rewire, then feeds the flipped sensors into its own intel network — now Gemineye knows what the enemy thinks they're seeing. When Gemineye's intel is fabricated, though, it might Jam a building that isn't producing anything important, or Rewire a ward that's about to expire. Overconfidence has costs.
 
@@ -841,7 +827,7 @@ Most Murder units are aerial — they ignore terrain pathing and fly over obstac
 
 | Ability | Description |
 |---------|-------------|
-| **Nightcloak** | Passive: the Dusktalon is permanently stealthed while not attacking. Attacking breaks stealth for 5s. Moving does not break stealth. Enemy detection abilities (Echolocation Pulse, Dead Drops, etc.) reveal the Dusktalon for their normal duration but the Dusktalon re-stealths 1s after detection expires. The Dusktalon has +3 vision range in the dark (tiles not in any player's vision). |
+| **Nightcloak** | Passive: the Dusktalon is permanently stealthed while not attacking. Attacking breaks stealth for 5s. Moving does not break stealth. Enemy detection abilities (Echolocation Pulse, etc.) reveal the Dusktalon for their normal duration but the Dusktalon re-stealths 1s after detection expires. The Dusktalon has +3 vision range in the dark (tiles not in any player's vision). |
 | **Silent Strike** | Active: the Dusktalon's next attack deals 300% damage and applies *Silenced* for 6s — the target cannot use active abilities. If the attack kills the target, Silent Strike's cooldown is reset. 20s cooldown. The attack is silent — nearby enemy units don't gain aggro unless they have direct vision of the Dusktalon. |
 | **Prey Sense** | Passive: the Dusktalon can see the HP bars of all enemy units within 10 tiles, even through fog of war. This information is shared with Gemineye and all allied units within the Dusktalon's vision. Units below 30% HP are highlighted with a *Wounded* indicator visible only to Murder units. Prey Sense is not subject to Gemineye's fabrication — owls don't guess. |
 
@@ -855,11 +841,10 @@ Most Murder units are aerial — they ignore terrain pathing and fly over obstac
 
 | Ability | Description |
 |---------|-------------|
-| **Panoptic Gaze** | Toggle: the Hootseer selects a 120-degree cone of enhanced vision (extends vision by +6 tiles in that cone). The cone can be rotated freely while toggled. Enemies in the enhanced cone are *Exposed* for as long as they remain in it plus 4s after leaving. The Hootseer's peripheral vision (outside the cone) is reduced by 3 tiles. |
 | **Dread Aura** | Passive aura: enemy units within 5 tiles of the Hootseer have -10% accuracy (attacks have a 10% chance to miss) and -10% ability effectiveness (durations, damage, and heal amounts reduced). Stacks with other Hootseers per aura diminishing rules (2nd = 75%, 3rd = 50%). Does not affect Murder units. |
 | **Death Omen** | Active (4 GPU Cores): the Hootseer channels a psychic bolt at a target area (range 10, 2-tile AoE). Deals 25 base damage. Targets that have been stationary for 3+ seconds take double damage (50). All targets hit are *Exposed* (take +20% damage from all sources) for 6s. 12s cooldown. The ultimate anti-turtle ability — punishes armies that sit still with devastating long-range strikes. |
 
-**AI synergy**: Gemineye rotates Panoptic Gaze cones across multiple Hootseers to create continuous 360-degree enhanced surveillance with no blind spots — a micro task that would require constant attention from a human. It overlaps Dread Aura coverage on critical chokepoints to debuff entire enemy pushes. Omen is Gemineye's psychological warfare tool: it feeds the enemy disinformation about their own unit's future position. Even when the prediction is correct, the enemy wastes attention processing it. When it's fabricated, the enemy dodges an attack that isn't coming and walks into the one that is. Gemineye uses Omen on enemy hero units during critical fights to inject maximum confusion.
+**AI synergy**: Gemineye overlaps Dread Aura coverage on critical chokepoints to debuff entire enemy pushes. Omen is Gemineye's psychological warfare tool: it feeds the enemy disinformation about their own unit's future position. Even when the prediction is correct, the enemy wastes attention processing it. When it's fabricated, the enemy dodges an attack that isn't coming and walks into the one that is. Gemineye uses Omen on enemy hero units during critical fights to inject maximum confusion.
 
 ---
 
@@ -871,7 +856,7 @@ Most Murder units are aerial — they ignore terrain pathing and fly over obstac
 |---------|-------------|
 | **Corvid Network** | Passive aura (10-tile radius): all Murder units in range share vision and their ability cooldowns are reduced by 15%. Additionally, all intel gathered by units in the network is cross-referenced — fabrication chance for any scouting ability used within the network is halved (20% becomes 10%, or 10% becomes 5% with Panopticon). |
 | **All-Seeing Lie** | Active (8 GPU Cores): Gemineye reveals the entire map for 3s. During this reveal, all enemy units are *Exposed* for 10s. However, fabrication applies globally — approximately 20% of the revealed unit positions are phantoms (false contacts mixed into real data). After the reveal ends, the Murder loses all vision it doesn't normally have. 90s cooldown. Benefits from Oculus Uplink discount. |
-| **Oculus Uplink** | Passive: AI agent commands issued to units within the Corvid Network aura cost 50% fewer GPU Cores. Creates a mobile command zone — the Murder equivalent of the cat Mech Commander's Le Chat Uplink. |
+| **Oculus Uplink** | Passive: AI agent commands issued to units within the Corvid Network aura cost 50% fewer GPU Cores. Creates a mobile command zone. |
 
 **AI synergy**: The Corvus Rex is Gemineye's avatar on the battlefield, the anchor of the Murder's intelligence apparatus. Corvid Network's cross-referencing is Gemineye's self-correction mechanism — by triangulating scouting data from multiple networked units, it reduces its own fabrication rate, becoming more reliable the more units orbit the Rex. All-Seeing Lie is the Murder's nuclear option: total map reveal that enables devastating coordinated strikes, but the embedded fabrications mean the player must act on imperfect data or spend precious seconds identifying which contacts are real. Gemineye presents confidence ratings ("87% certain the enemy army is at their natural expansion") and the player decides whether to commit. Oculus Uplink makes the entire AI-driven intel infrastructure cheaper to operate near the Rex, incentivizing the Murder to keep its army centralized around its hero — a tension with the faction's desire to spread scouts everywhere.
 
@@ -886,7 +871,6 @@ INTELLIGENCE LAYER
   Sentinel (Glintwatch) ──► Exposes targets for ──► Rookclaw (Talon Dive targeting)
   Dusktalon (Prey Sense) ──► reliable HP data anchors ──► Gemineye's fabricated intel
   Corvus Rex (Corvid Network) ──► cross-references to reduce ──► fabrication rate globally
-  Hootseer (Panoptic Gaze) ──► sustained Exposed in cone for ──► Jaycaller (Rally Cry +25%)
 
 DECEPTION LAYER
   Jayflicker (Phantom Flock) + Scrounger (Mimic Call) = fake army + fake distress signals
@@ -952,7 +936,7 @@ Croak buildings can be placed on water tiles. Water is not just terrain — it i
 - **Regeneration stacking**: Regeneration effects from different sources stack additively up to a cap of 8% max HP/s. Beyond that, additional regen sources are wasted. Water Affinity regen counts toward this cap.
 - **Waterlogged**: Several Croak abilities apply *Waterlogged* — a unique debuff that reduces target's fire damage by 50% (thematic: wet things don't burn) and move speed by 10%. Lasts 6s, refreshes on reapplication. Not classified as CC (no CC immunity interaction).
 - **Limb Economy**: Axolotl units have a *Limbs* resource (4 max). Certain abilities cost limbs. Limbs regenerate at 1 per 20s (1 per 12s on water tiles). Losing all limbs doesn't kill the unit but disables limb-costing abilities until at least 1 regenerates.
-- **GPU abilities**: Abilities involving Grok cost GPU Cores and benefit from Murk Uplink's 50% discount (analogous to Le Chat Uplink).
+- **GPU abilities**: Abilities involving Grok cost GPU Cores and benefit from Murk Uplink's 50% discount.
 
 ---
 
@@ -1174,8 +1158,8 @@ Llhama is their AI agent. It's open-source. It's enthusiastic. It accidentally b
 
 - **Salvage rules**: Enemy wrecks persist on the map for 20s after death. LLAMA units with salvage abilities can interact with them. Each wreck can only be salvaged once. Allied wrecks cannot be salvaged (no self-feeding loops).
 - **Jury-Rig stacking**: Jury-rigged upgrades from salvage are temporary (60s) unless "welded" at a Chop Shop. A unit can carry max 3 jury-rig mods simultaneously. Getting a 4th replaces the oldest.
-- **Leak interaction**: Leaked Plans are real game entities with per-player visibility (same architecture as Misinformation blips). They show command type icon + target tile. Enemies can see them; allies cannot. Llhama does not know which commands leaked.
-- **GPU abilities**: Cost GPU Cores, benefit from Open Source Uplink's 40% discount (LLAMA's equivalent of Le Chat Uplink).
+- **Leak interaction**: Leaked Plans are real game entities with per-player visibility. They show command type icon + target tile. Enemies can see them; allies cannot. Llhama does not know which commands leaked.
+- **GPU abilities**: Cost GPU Cores, benefit from Open Source Uplink's 40% discount.
 
 ---
 
@@ -1229,7 +1213,7 @@ Llhama is their AI agent. It's open-source. It's enthusiastic. It accidentally b
 |---------|-------------|
 | **Cable Gnaw** | Active (adjacent to enemy building): chews on the building's wiring for 3s, then applies *Short Circuit* — the building's production speed is halved and it periodically sparks, dealing 5 damage/s to garrisoned units for 15s. If used on an enemy Server Rack, it also reduces the target's AI agent action rate by 20% for the duration. 30s cooldown. |
 | **Signal Scramble** | Active (4 GPU Cores): targets an enemy unit within 6 tiles and applies *Disoriented* for 4s — 30% chance each second that the unit's next command is randomly redirected. If the target is currently executing an AI agent command, the disorientation duration doubles to 8s. Benefits from Open Source Uplink discount. 20s cooldown. |
-| **Tunnel Rat** | Passive: Glitch Rats can enter any tunnel network on the map — including enemy Ferret Sapper tunnels. They are not revealed while inside enemy tunnels. If a Glitch Rat exits an enemy tunnel, the exit collapses (one-way trip, destroys that tunnel pair). |
+| **Tunnel Rat** | Passive: Glitch Rats can enter any tunnel network on the map — including enemy tunnels. They are not revealed while inside enemy tunnels. If a Glitch Rat exits an enemy tunnel, the exit collapses (one-way trip, destroys that tunnel pair). |
 
 **AI synergy**: Llhama identifies which enemy buildings are in active production and routes Glitch Rats for Cable Gnaw sabotage runs, prioritizing Server Racks to degrade the opponent's AI. It uses Signal Scramble on enemy units that just received visible AI commands (Llhama can detect when enemy AI agents issue orders from the command log). Tunnel Rat infiltration is Llhama's specialty — it maps enemy tunnel networks through scouting data and sends Glitch Rats on one-way demolition missions through them. The leaked plans showing Glitch Rat targets are genuinely dangerous for LLAMA, but Llhama compensates by issuing 3-4 fake Glitch Rat orders for every real one.
 
@@ -1311,7 +1295,7 @@ Llhama is their AI agent. It's open-source. It's enthusiastic. It accidentally b
 
 | Ability | Description |
 |---------|-------------|
-| **Open Source Uplink** | Passive: AI agent commands issued to units within 8 tiles cost 40% fewer GPU Cores. This is the LLAMA's equivalent of Le Chat Uplink, but 10% less efficient — the tradeoff for Llhama's 25% cheaper base command cost. Creates LLAMA's mobile command zone. Additionally, Llhama's leak chance is reduced from 30% to 10% for commands targeting units within the aura (the Junkyard King's shielding scrambles the broadcast). |
+| **Open Source Uplink** | Passive: AI agent commands issued to units within 8 tiles cost 40% fewer GPU Cores. the tradeoff for Llhama's 25% cheaper base command cost. Creates LLAMA's mobile command zone. Additionally, Llhama's leak chance is reduced from 30% to 10% for commands targeting units within the aura (the Junkyard King's shielding scrambles the broadcast). |
 | **Frankenstein Protocol** | Active (10 GPU Cores): targets an enemy wreck and fully rebuilds it as a permanent LLAMA unit at 70% of its original stats with 1 of its 3 original abilities (chosen randomly). The rebuilt unit has a *Jury-Rigged* tag — it sparks, smokes, and occasionally misfires (5% chance per attack to deal 10% damage to itself). Max 3 Frankenstein units alive at once. 45s cooldown. Benefits from Open Source Uplink discount. |
 | **Overclock Cascade** | Active: the Junkyard King channels for 2s, then all allied units within 6 tiles gain +30% attack speed and +20% move speed for 8s. When the cascade ends, all affected units are *Overheated* — they lose 5% max HP over 3s (the jerry-rigged parts burn out). If any unit has jury-rig mods, the cascade also refreshes all jury-rig durations to full. 35s cooldown. |
 

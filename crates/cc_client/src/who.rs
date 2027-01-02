@@ -1,13 +1,13 @@
 //! Who a unit is to the player: its name, its pictures, its size, and what it
 //! is good for.
 
+use bevy::prelude::Component;
+
 use cc_core::components::{HeroIdentity, Look, UnitKind};
 use cc_core::hero::{HeroId, hero_slug};
 
-use crate::renderer::unit_gen::unit_slug;
-
 /// A named hero, somebody a mission dressed up, or simply its kind.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Who {
     Hero(HeroId),
     /// King Ringtail, when he comes in his machine (`HeroSpawn::rides`).
@@ -38,7 +38,12 @@ impl Who {
         }
     }
 
-    /// Where its pictures are, without the `_idle.png`.
+    /// Its picture, for a button or a card. On the map it is a puppet made from it.
+    pub fn picture(self) -> String {
+        format!("{}_idle.png", self.art())
+    }
+
+    /// Where its picture is, without the `_idle.png`.
     pub fn art(self) -> String {
         match self {
             Who::Hero(h) => format!("sprites/heroes/{}", hero_slug(h)),
@@ -151,6 +156,146 @@ impl Who {
     }
 }
 
+/// Every kind there is, army by army.
+pub const ALL_KINDS: [UnitKind; 60] = [
+    // Cat (catGPT) units: 0-9
+    UnitKind::Pawdler,
+    UnitKind::Nuisance,
+    UnitKind::Chonk,
+    UnitKind::FlyingFox,
+    UnitKind::Hisser,
+    UnitKind::Yowler,
+    UnitKind::Mouser,
+    UnitKind::Catnapper,
+    UnitKind::FerretSapper,
+    UnitKind::MechCommander,
+    // Clawed (mice) units: 10-19
+    UnitKind::Nibblet,
+    UnitKind::Swarmer,
+    UnitKind::Gnawer,
+    UnitKind::Shrieker,
+    UnitKind::Tunneler,
+    UnitKind::Sparks,
+    UnitKind::Quillback,
+    UnitKind::Whiskerwitch,
+    UnitKind::Plaguetail,
+    UnitKind::WarrenMarshal,
+    // Murder (corvids) units: 20-29
+    UnitKind::MurderScrounger,
+    UnitKind::Sentinel,
+    UnitKind::Rookclaw,
+    UnitKind::Magpike,
+    UnitKind::Magpyre,
+    UnitKind::Jaycaller,
+    UnitKind::Jayflicker,
+    UnitKind::Dusktalon,
+    UnitKind::Hootseer,
+    UnitKind::CorvusRex,
+    // Seekers (badgers) units: 30-39
+    UnitKind::Delver,
+    UnitKind::Ironhide,
+    UnitKind::Cragback,
+    UnitKind::Warden,
+    UnitKind::Sapjaw,
+    UnitKind::Wardenmother,
+    UnitKind::SeekerTunneler,
+    UnitKind::Embermaw,
+    UnitKind::Dustclaw,
+    UnitKind::Gutripper,
+    // Croak (axolotls) units: 40-49
+    UnitKind::Ponderer,
+    UnitKind::Regeneron,
+    UnitKind::Broodmother,
+    UnitKind::Gulper,
+    UnitKind::Eftsaber,
+    UnitKind::Croaker,
+    UnitKind::Leapfrog,
+    UnitKind::Shellwarden,
+    UnitKind::Bogwhisper,
+    UnitKind::MurkCommander,
+    // LLAMA (raccoons) units: 50-59
+    UnitKind::Scrounger,
+    UnitKind::Bandit,
+    UnitKind::HeapTitan,
+    UnitKind::GlitchRat,
+    UnitKind::PatchPossum,
+    UnitKind::GreaseMonkey,
+    UnitKind::DeadDropUnit,
+    UnitKind::Wrecker,
+    UnitKind::DumpsterDiver,
+    UnitKind::JunkyardKing,
+];
+
+/// The file name of a kind.
+pub fn unit_slug(kind: UnitKind) -> &'static str {
+    match kind {
+        UnitKind::Pawdler => "pawdler",
+        UnitKind::Nuisance => "nuisance",
+        UnitKind::Chonk => "chonk",
+        UnitKind::FlyingFox => "flying_fox",
+        UnitKind::Hisser => "hisser",
+        UnitKind::Yowler => "yowler",
+        UnitKind::Mouser => "mouser",
+        UnitKind::Catnapper => "catnapper",
+        UnitKind::FerretSapper => "ferret_sapper",
+        UnitKind::MechCommander => "mech_commander",
+        UnitKind::Nibblet => "nibblet",
+        UnitKind::Swarmer => "swarmer",
+        UnitKind::Gnawer => "gnawer",
+        UnitKind::Shrieker => "shrieker",
+        UnitKind::Tunneler => "tunneler",
+        UnitKind::Sparks => "sparks",
+        UnitKind::Quillback => "quillback",
+        UnitKind::Whiskerwitch => "whiskerwitch",
+        UnitKind::Plaguetail => "plaguetail",
+        UnitKind::WarrenMarshal => "warren_marshal",
+        // Murder (corvids)
+        UnitKind::MurderScrounger => "murder_scrounger",
+        UnitKind::Sentinel => "sentinel",
+        UnitKind::Rookclaw => "rookclaw",
+        UnitKind::Magpike => "magpike",
+        UnitKind::Magpyre => "magpyre",
+        UnitKind::Jaycaller => "jaycaller",
+        UnitKind::Jayflicker => "jayflicker",
+        UnitKind::Dusktalon => "dusktalon",
+        UnitKind::Hootseer => "hootseer",
+        UnitKind::CorvusRex => "corvus_rex",
+        // Seekers (badgers)
+        UnitKind::Delver => "delver",
+        UnitKind::Ironhide => "ironhide",
+        UnitKind::Cragback => "cragback",
+        UnitKind::Warden => "warden",
+        UnitKind::Sapjaw => "sapjaw",
+        UnitKind::Wardenmother => "wardenmother",
+        UnitKind::SeekerTunneler => "seeker_tunneler",
+        UnitKind::Embermaw => "embermaw",
+        UnitKind::Dustclaw => "dustclaw",
+        UnitKind::Gutripper => "gutripper",
+        // Croak (axolotls)
+        UnitKind::Ponderer => "ponderer",
+        UnitKind::Regeneron => "regeneron",
+        UnitKind::Broodmother => "broodmother",
+        UnitKind::Gulper => "gulper",
+        UnitKind::Eftsaber => "eftsaber",
+        UnitKind::Croaker => "croaker",
+        UnitKind::Leapfrog => "leapfrog",
+        UnitKind::Shellwarden => "shellwarden",
+        UnitKind::Bogwhisper => "bogwhisper",
+        UnitKind::MurkCommander => "murk_commander",
+        // LLAMA (raccoons)
+        UnitKind::Scrounger => "scrounger",
+        UnitKind::Bandit => "bandit",
+        UnitKind::HeapTitan => "heap_titan",
+        UnitKind::GlitchRat => "glitch_rat",
+        UnitKind::PatchPossum => "patch_possum",
+        UnitKind::GreaseMonkey => "grease_monkey",
+        UnitKind::DeadDropUnit => "dead_drop_unit",
+        UnitKind::Wrecker => "wrecker",
+        UnitKind::DumpsterDiver => "dumpster_diver",
+        UnitKind::JunkyardKing => "junkyard_king",
+    }
+}
+
 /// Sizes by role: workers and swarms small, tanks and leaders large.
 fn kind_size(kind: UnitKind) -> f32 {
     use UnitKind::*;
@@ -240,7 +385,6 @@ fn kind_text(kind: UnitKind) -> (&'static str, &'static str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::renderer::unit_gen::ALL_KINDS;
 
     /// The panel gives the line one row: five words, no more than fits.
     #[test]

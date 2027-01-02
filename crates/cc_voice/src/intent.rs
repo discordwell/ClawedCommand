@@ -312,10 +312,7 @@ pub fn classify_keyword(keyword: &str) -> KeywordRole {
         "loaf" => KeywordRole::Ability(AbilityId::LoafMode),
         "spite" => KeywordRole::Ability(AbilityId::SpiteCarry),
         "nap" | "powernap" => KeywordRole::Ability(AbilityId::SiegeNap),
-        "shadow" => KeywordRole::Ability(AbilityId::ShadowNetwork),
         "booby" => KeywordRole::Ability(AbilityId::BoobyTrap),
-        "tunnel" => KeywordRole::Ability(AbilityId::TunnelNetwork),
-        "uplink" => KeywordRole::Ability(AbilityId::LeChatUplink),
 
         // Upgrade category keywords
         "damage" | "claws" | "fangs" | "talons" | "teeth" => {
@@ -1790,20 +1787,8 @@ mod tests {
             KeywordRole::Ability(AbilityId::SiegeNap)
         );
         assert_eq!(
-            classify_keyword("shadow"),
-            KeywordRole::Ability(AbilityId::ShadowNetwork)
-        );
-        assert_eq!(
             classify_keyword("booby"),
             KeywordRole::Ability(AbilityId::BoobyTrap)
-        );
-        assert_eq!(
-            classify_keyword("tunnel"),
-            KeywordRole::Ability(AbilityId::TunnelNetwork)
-        );
-        assert_eq!(
-            classify_keyword("uplink"),
-            KeywordRole::Ability(AbilityId::LeChatUplink)
         );
     }
 

@@ -17,6 +17,7 @@ use cc_core::map_gen::{self, MapGenParams};
 use cc_core::mission::{MissionCategory, MissionDefinition, MissionMap};
 use cc_sim::ai::MultiAiState;
 use cc_sim::ai::fsm::AiState;
+use cc_sim::ai::parties::Parties;
 use cc_sim::campaign::mutator_state::{ControlRestrictions, FogState, MutatorState};
 use cc_sim::campaign::mutator_systems::mutator_init;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
@@ -25,12 +26,15 @@ use cc_sim::resources::{
     CombatStats, CommandQueue, ControlGroups, GameState, MapResource, PlayerResourceState,
     PlayerResources, SimClock, SimRng, SpawnPositions, VoiceOverride,
 };
+use cc_sim::systems::parcel_system::Parcels;
+use cc_sim::systems::resource_system::Carry;
 
 use crate::content;
 use crate::cutscene::CutsceneCamera;
 use crate::dream::DreamEntity;
 use crate::dream_strait::StraitInput;
 use crate::input::InputMode;
+use crate::renderer::camera::View;
 use crate::renderer::ground::{self, MapVisual};
 use crate::renderer::{fog, minimap, projectiles, rally_flag, vfx, voice_ping};
 use crate::ui::act_title_card::ActTitleTimer;
@@ -478,6 +482,10 @@ fn reset_session_resources(world: &mut World, ai_player: Option<u8>) {
     world.insert_resource(CombatStats::default());
     world.insert_resource(WaveTracker::default());
     world.insert_resource(MissionStarted::default());
+    // What only a skirmish has; `give_head_start` brings it back.
+    world.remove_resource::<Parcels>();
+    world.remove_resource::<Parties>();
+    world.remove_resource::<Carry>();
     world.insert_resource(AiState {
         player_id: ai_player.unwrap_or(1),
         ..Default::default()
@@ -557,6 +565,7 @@ fn point_camera(world: &mut World, focus: CameraFocus) {
         })
         .unwrap_or(focus);
     let screen = world_to_screen(WorldPos::from_grid(focus.grid));
+    world.insert_resource(View::default());
     // The middle of what no panel covers.
     let window = world.query::<&Window>().iter(world).next();
     let off = window.map_or(Vec2::ZERO, |w| Fit::of(w).free(w).middle) * focus.zoom;

@@ -979,7 +979,6 @@ dependencies = [
  "bevy_transform",
  "bevy_ui",
  "bevy_ui_render",
- "bevy_ui_widgets",
  "bevy_utils",
  "bevy_window",
  "bevy_winit",
@@ -1576,26 +1575,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "bevy_ui_widgets"
-version = "0.18.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b6a63cb818b0de41bdb14990e0ce1aaaa347f871750ab280f80c427e83d72712"
-dependencies = [
- "accesskit",
- "bevy_a11y",
- "bevy_app",
- "bevy_camera",
- "bevy_ecs",
- "bevy_input",
- "bevy_input_focus",
- "bevy_log",
- "bevy_math",
- "bevy_picking",
- "bevy_reflect",
- "bevy_ui",
-]
-
-[[package]]
 name = "bevy_utils"
 version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1909,6 +1888,7 @@ dependencies = [
  "bevy",
  "cc_agent",
  "cc_core",
+ "cc_puppet",
  "cc_sim",
  "cc_voice",
  "getrandom 0.2.17",
@@ -1949,6 +1929,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "cc_puppet"
+version = "0.1.0"
+dependencies = [
+ "glam",
+ "png",
+ "ron",
+ "serde",
+]
+
+[[package]]
 name = "cc_sim"
 version = "0.1.0"
 dependencies = [
@@ -1975,6 +1965,7 @@ dependencies = [
  "log",
  "ringbuf",
  "ron",
+ "serde",
  "whisper-rs",
 ]
 
@@ -3462,12 +3453,7 @@ dependencies = [
 
 [[package]]
 name = "inventory"
-version = "0.3.22"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "009ae045c87e7082cb72dab0ccd01ae075dd00141ddc108f43a0ea150a9e7227"
-dependencies = [
- "rustversion",
-]
+version = "0.3.99"
 
 [[package]]
 name = "ipnet"

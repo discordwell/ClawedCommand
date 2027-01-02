@@ -5,12 +5,15 @@
 
 use cc_core::building_stats::building_stats;
 use cc_core::commands::{EntityId, GameCommand};
-use cc_core::components::UnitKind;
+use cc_core::components::{BuildingKind, UnitKind};
 use cc_core::coords::GridPos;
+use cc_core::unit_stats::base_stats;
+use cc_sim::ai::fsm::faction_map;
 
-use super::act::{Cannot, Deed, Did, Lack, Memory, Named, Outcome, carry_out_for, name_units};
+use super::act::{Cannot, Deed, Did, Lack, Memory, Named, Outcome, Where, carry_out_for, name_units};
 use super::field::{Field, Side, Unit, center, dist, dist2};
-use super::read::{Act, Clause, UpTo};
+use super::read::{Act, Clause, Spot, UpTo};
+use super::strike::{Move, Strike, Why};
 use crate::intent::{unit_name_matches, unit_word};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -34,8 +37,29 @@ pub enum Job {
     /// Ends every [`Job::KeepTraining`]; never kept.
     StopTraining,
     Patrol { ends: [GridPos; 2], to: usize },
+    /// Several groups, each on its own way round, who go in together.
+    Strike(Strike),
+    /// Go and look, and come home with what there was to see.
+    Look(Look),
     /// Magpies go from one bag of glitter to the next.
     PickUp { lot: Vec<GridPos> },
+}
+
+/// Who was sent to have a look.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Look {
+    /// What is to be looked at, and what it is called.
+    pub at: GridPos,
+    pub name: String,
+    pub home: GridPos,
+    /// Everybody and everything of theirs that was in sight on the way.
+    pub units: Vec<(EntityId, UnitKind)>,
+    pub houses: Vec<(EntityId, BuildingKind)>,
+    /// How many set out, and how much health they had together.
+    pub sent: usize,
+    pub health: f32,
+    /// On the way home.
+    pub done: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,6 +81,10 @@ pub enum Gate {
     Ticks(u32),
     /// There is enough to pay for it.
     Purse { food: u32, gpu: u32 },
+    /// A house of mine of that kind is finished.
+    Stands(BuildingKind),
+    /// So many are here, of that kind, or of all who fight.
+    Have { count: usize, kind: Option<UnitKind> },
 }
 
 impl Gate {
@@ -76,6 +104,11 @@ impl Gate {
             Gate::Purse { food, gpu: 0 } => format!("at {food} food"),
             Gate::Purse { food: 0, gpu } => format!("at {gpu} GPU"),
             Gate::Purse { food, gpu } => format!("at {food} food and {gpu} GPU"),
+            Gate::Stands(kind) => format!("when the {} stands", super::act::building_name(*kind)),
+            Gate::Have { count, kind } => {
+                let whom = kind.map_or("to fight".into(), |k| super::act::plural(unit_word(k)));
+                format!("when we have {} {whom}", super::act::number_word(*count))
+            }
             Gate::Ticks(t) => match t / 10 {
                 1 => "in one second".into(),
                 n => format!("in {n} seconds"),
@@ -90,6 +123,10 @@ const COMING: f32 = 8.0;
 const TOO_CLOSE: f32 = 7.0;
 /// Guards and followers stay within this.
 const BESIDE: f32 = 4.0;
+/// What a scout sees belongs to what it was sent to look at, in tiles.
+const IN_VIEW: f32 = 11.0;
+/// A scout turns around when somebody who bites is this near.
+const TOO_NEAR: f32 = 4.5;
 /// An order needs this long before standing still means it is done.
 const SETTLE_TICKS: u64 = 15;
 
@@ -147,8 +184,11 @@ impl Duties {
                 };
                 self.kept.retain(|k| !trains(&k.duty.job));
             } else {
-                // The same rule said twice is one rule.
+                // The same rule said twice is one rule, and "until we have 20" is the
+                // new word on those one had 12 of in mind.
+                let trains = |job: &Job| if let Job::KeepTraining { kind, .. } = job { Some(*kind) } else { None };
                 self.kept.retain(|k| !(is_rule(&k.duty.job) && k.duty == *duty));
+                self.kept.retain(|k| trains(&k.duty.job).is_none() || trains(&k.duty.job) != trains(&duty.job));
                 self.kept.push(Kept { duty: duty.clone(), since: tick, aim: None });
             }
         }
@@ -190,6 +230,13 @@ impl Duties {
             let bound = !kept.duty.who.is_empty();
             kept.duty.who.retain(|id| field.mine.iter().any(|u| u.id == *id));
             if bound && kept.duty.who.is_empty() {
+                // Nobody comes home to tell, but they called while they could.
+                if let Job::Look(look) = &kept.duty.job
+                    && !look.done
+                {
+                    let news = Some(look.report(field, true));
+                    due.push(Due { outcome: Outcome::default(), news });
+                }
                 self.kept.remove(i);
                 continue;
             }
@@ -247,14 +294,18 @@ fn step_one(kept: &mut Kept, field: &Field, tick: u64, memory: &mut Memory) -> (
     };
     match &mut kept.duty.job {
         Job::Then { gate, clause } => {
-            if !opens(gate, &units, field, tick - kept.since) {
+            // Who sneaks by does not stop at a corner because somebody is near.
+            let passes = matches!((&*gate, &clause.act), (Gate::Settled { at: Some(at), .. }, Act::Go(Some(Spot::Tile(_))))
+                if units.iter().filter(|u| dist(u.at, *at) <= 3.0).count() * 2 > units.len());
+            if !passes && !opens(gate, &units, field, tick - kept.since) {
                 return (true, None);
             }
             let standing = matches!(gate, Gate::Settled { .. });
             let outcome = carry_out_for(clause, &who, field, memory);
             let news = outcome.results.iter().find_map(|r| r.as_ref().ok()).cloned();
             // A quiet end of a walk ("then hold") needs no words.
-            let news = news.filter(|d| !(standing && matches!(clause.act, Act::Hold)) && d.deed != Deed::Later);
+            let silent = standing && matches!(clause.act, Act::Hold | Act::Go(Some(Spot::Tile(_))));
+            let news = news.filter(|d| !silent && d.deed != Deed::Later);
             (false, Some(Due { outcome, news }))
         }
         Job::Hunt(quarry) => {
@@ -347,14 +398,61 @@ fn step_one(kept: &mut Kept, field: &Field, tick: u64, memory: &mut Memory) -> (
             if outcome.commands.is_empty() {
                 // For food one waits, or the dear ones would never have their turn.
                 // Chips may not come at all: the next kind, then.
-                let no_chips = |r: &Result<Did, Cannot>| matches!(r, Err(Cannot::Lacks { lack: Lack::Gpu { .. }, .. }));
-                if outcome.results.iter().any(no_chips) {
+                // Nor may beds: a small one fits where a big one does not.
+                let blocked = |r: &Result<Did, Cannot>| matches!(r, Err(Cannot::Lacks { lack: Lack::Gpu { .. } | Lack::Room { .. }, .. }));
+                if outcome.results.iter().any(blocked) {
                     kept.since = tick;
                 }
                 return (true, None);
             }
             kept.since = tick;
             (true, Some(Due { outcome, news: None }))
+        }
+        Job::Strike(strike) => match strike.step(&units, field, tick) {
+            Move::Wait => (true, None),
+            Move::On(commands) => (true, quiet(commands)),
+            Move::Charge { commands, why } => {
+                let who = name_units(&units, field);
+                let deed = match why {
+                    Why::Ready => Deed::Charge,
+                    Why::Seen => Deed::ChargeEarly,
+                    Why::Late => Deed::ChargeLate,
+                };
+                let outcome = Outcome { commands, fired_up: who.ids.clone(), ..Outcome::default() };
+                (false, Some(Due { outcome, news: Some(Did::new(deed, who)) }))
+            }
+        },
+        Job::Look(look) => {
+            let Some(from) = center(units.iter().map(|u| u.at)) else { return (false, None) };
+            if look.done {
+                // Whoever fights on the way home goes on running.
+                let stopped: Vec<EntityId> = units.iter().filter(|u| !u.busy && dist(u.at, look.home) > 4.0).map(|u| u.id).collect();
+                let on = GameCommand::Move { unit_ids: stopped.clone(), target: look.home };
+                return (units.iter().any(|u| dist(u.at, look.home) > 4.0), if stopped.is_empty() { None } else { quiet(vec![on]) });
+            }
+            let close = |at: GridPos| dist(at, look.at) <= IN_VIEW || dist(at, from) <= IN_VIEW;
+            for foe in field.seen_foes().filter(|u| close(u.at)) {
+                if !look.units.iter().any(|(id, _)| *id == foe.id) {
+                    look.units.push((foe.id, foe.kind));
+                }
+            }
+            for house in field.houses.iter().filter(|h| !h.mine && h.seen && !h.bars && close(h.at)) {
+                if !look.houses.iter().any(|(id, _)| *id == house.id) {
+                    look.houses.push((house.id, house.kind));
+                }
+            }
+            let health: f32 = units.iter().map(|u| u.hp).sum();
+            let bitten = units.len() < look.sent || health < look.health;
+            let stand = units.iter().all(|u| !u.busy) && tick - kept.since >= SETTLE_TICKS;
+            let caught = units.iter().any(|u| field.seen_foes().filter(|f| !f.is_worker()).any(|f| dist(f.at, u.at) < TOO_NEAR));
+            if !(bitten || stand || caught) {
+                return (true, None);
+            }
+            look.done = true;
+            let back = GameCommand::Move { unit_ids: who, target: look.home };
+            let outcome = Outcome { commands: vec![back], ..Outcome::default() };
+            let news = Some(Did { who: name_units(&units, field), ..look.report(field, false) });
+            (true, Some(Due { outcome, news }))
         }
         Job::PickUp { lot } => {
             lot.retain(|g| field.glitter.contains(g));
@@ -378,6 +476,59 @@ fn step_one(kept: &mut Kept, field: &Field, tick: u64, memory: &mut Memory) -> (
     }
 }
 
+impl Look {
+    /// "Nine crows, a nest box and one who carries lunch."
+    fn report(&self, field: &Field, lost: bool) -> Did {
+        let fighters: Vec<UnitKind> = self.units.iter().map(|u| u.1).filter(|k| !k.is_worker()).collect();
+        let workers = self.units.len() - fighters.len();
+        let mut parts = count_kinds(&fighters, 3);
+        let mut houses: Vec<BuildingKind> = self.houses.iter().map(|h| h.1).collect();
+        houses.sort_by_key(|k| !k.is_hq());
+        for kind in houses.iter().take(3) {
+            let word = super::act::building_name(*kind);
+            parts.push(if kind.is_hq() { format!("their {word}") } else { super::act::article(&word) });
+        }
+        if houses.len() > 3 {
+            parts.push(format!("{} more houses", super::act::number_word(houses.len() - 3)));
+        }
+        match workers {
+            0 => {}
+            1 => parts.push("one who carries lunch".into()),
+            n => parts.push(format!("{} who carry lunch", super::act::number_word(n))),
+        }
+        let deed = match (lost, parts.is_empty()) {
+            (true, _) => Deed::ScoutLost,
+            (_, true) => Deed::SawNobody,
+            _ => Deed::Saw,
+        };
+        let whom = if parts.is_empty() { "nothing".into() } else { super::answer::join(&parts) };
+        let place = Where { at: self.at, name: self.name.clone(), wet: false };
+        Did { whom: Some(whom), place: Some(place), foes: fighters.len(), ..Did::new(deed, name_units(&[], field)) }
+    }
+}
+
+/// "six rookclaws", "three magpikes": `most` kinds by name, the others as a number.
+pub fn count_kinds(all: &[UnitKind], most: usize) -> Vec<String> {
+    let mut kinds: Vec<(UnitKind, usize)> = Vec::new();
+    for kind in all {
+        match kinds.iter_mut().find(|(k, _)| k == kind) {
+            Some((_, n)) => *n += 1,
+            None => kinds.push((*kind, 1)),
+        }
+    }
+    kinds.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+    let named = |(kind, n): &(UnitKind, usize)| {
+        let word = unit_word(*kind);
+        format!("{} {}", super::act::number_word(*n), if *n == 1 { word.to_string() } else { super::act::plural(word) })
+    };
+    let mut parts: Vec<String> = kinds.iter().take(most).map(named).collect();
+    let others: usize = kinds.iter().skip(most).map(|(_, n)| n).sum();
+    if others > 0 {
+        parts.push(format!("{} more", super::act::number_word(others)));
+    }
+    parts
+}
+
 fn opens(gate: &Gate, units: &[&Unit], field: &Field, waited: u64) -> bool {
     match gate {
         Gate::Settled { who, at } => {
@@ -396,6 +547,11 @@ fn opens(gate: &Gate, units: &[&Unit], field: &Field, waited: u64) -> bool {
         Gate::FoesNear { at: Some(at) } => near_foe(field, *at, COMING).is_some(),
         Gate::FoesNear { at: None } => units.iter().any(|u| near_foe(field, u.at, COMING).is_some()),
         Gate::AnyGone(ids) => ids.iter().any(|id| field.unit(*id).is_none()),
+        Gate::Stands(kind) => field.houses.iter().any(|h| h.mine && h.ready && h.kind == *kind),
+        Gate::Have { count, kind } => {
+            let counts = |u: &&Unit| kind.map_or(!u.is_worker(), |k| unit_name_matches(k, u.kind));
+            field.mine.iter().filter(counts).count() >= *count
+        }
         Gate::Ticks(n) => waited >= u64::from(*n),
         Gate::Purse { food, gpu } => field.purse.food >= *food && field.purse.gpu >= *gpu,
     }
@@ -425,6 +581,86 @@ fn keep_beside(units: &[&Unit], at: GridPos, field: &Field, aim: &mut Option<Gri
     vec![GameCommand::Move { unit_ids: behind.iter().map(|u| u.id).collect(), target }]
 }
 
+/// What was asked for and is not there yet, and what each thing waits for:
+/// "Waiting for beds, 38 of 40: more chonks. Build a litter box."
+pub fn waiting<'a>(duties: impl Iterator<Item = &'a Duty>, field: &Field) -> String {
+    let purse = field.purse;
+    let (mut beds, mut food, mut chips, mut made, mut all) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let mut sort = |what: String, needs: (u32, u32, u32)| {
+        if purse.supply + needs.2 > purse.cap {
+            beds.push(what);
+        } else if purse.food < needs.0 {
+            food.push(format!("{what} at {}", needs.0));
+        } else if purse.gpu < needs.1 {
+            chips.push(format!("{what} at {}", needs.1));
+        } else {
+            made.push(what);
+        }
+    };
+    let price = |kind: UnitKind| {
+        let stats = base_stats(kind);
+        (stats.food_cost, stats.gpu_cost, stats.supply_cost)
+    };
+    for duty in duties {
+        match &duty.job {
+            Job::KeepTraining { kind, up_to } => {
+                let now = || field.mine.iter().filter(|u| u.kind == *kind || up_to.is_some_and(|u| u.of_all) && !u.is_worker()).count();
+                let so_far = up_to.map_or(String::new(), |_| format!(" ({} now)", super::act::number_word(now())));
+                sort(format!("{}{so_far}", describe(duty, field)), price(*kind));
+            }
+            Job::Then { gate: Gate::Purse { food, gpu }, clause } => {
+                let (what, beds) = match &clause.act {
+                    Act::Train { kind: Some(k), count, .. } => {
+                        let word = unit_word(*k);
+                        let word = if *count > 1 { super::act::plural(word) } else { word.into() };
+                        (format!("{} {word}", super::act::number_word(*count)), price(*k).2)
+                    }
+                    Act::Build { house, .. } => (super::act::article(&super::act::house_name(*house, field.faction)), 0),
+                    Act::Research(_) => ("an upgrade".into(), 0),
+                    _ => ("the next thing".into(), 0),
+                };
+                sort(what, (*food, *gpu, beds));
+            }
+            Job::Then { gate: Gate::Stands(house), .. } => {
+                let text = format!("Waiting for {} to train in.", super::act::article(&super::act::building_name(*house)));
+                if !all.contains(&text) {
+                    all.push(text);
+                }
+            }
+            Job::Then { gate: gate @ Gate::Have { kind, .. }, .. } => {
+                let now = field.mine.iter().filter(|u| kind.map_or(!u.is_worker(), |k| unit_name_matches(k, u.kind))).count();
+                all.push(format!("Waiting to go {} ({} now).", gate.words(field), super::act::number_word(now)));
+            }
+            Job::Strike(strike) => {
+                let units: Vec<&Unit> = field.mine.iter().filter(|u| duty.who.contains(&u.id)).collect();
+                all.push(format!("Waiting for each other: {}.", strike.count(&units)));
+            }
+            _ => {}
+        }
+    }
+    let few = |list: &[String]| {
+        let more = if list.len() > 3 { format!(" and {} more", list.len() - 3) } else { String::new() };
+        format!("{}{more}", list[..list.len().min(3)].join(", "))
+    };
+    if !beds.is_empty() {
+        let supply = faction_map(field.faction).supply;
+        let rises = field.houses.iter().any(|h| h.mine && !h.ready && h.kind == supply);
+        let word = super::act::building_name(supply);
+        let help = if rises { format!("A {word} is on its way.") } else { format!("Build a {word}.") };
+        all.push(format!("Waiting for beds, {} of {} taken: {}. {help}", purse.supply, purse.cap, few(&beds)));
+    }
+    if !food.is_empty() {
+        all.push(format!("Waiting for food, we have {}: {}.", purse.food, few(&food)));
+    }
+    if !chips.is_empty() {
+        all.push(format!("Waiting for GPU, we have {}: {}.", purse.gpu, few(&chips)));
+    }
+    if !made.is_empty() {
+        all.push(format!("In the making: {}.", few(&made)));
+    }
+    all.join(" ")
+}
+
 /// The standing orders in words: "the hissers protect Kelpie".
 pub fn describe(duty: &Duty, field: &Field) -> String {
     let name = |ids: &[EntityId]| -> Named {
@@ -434,6 +670,9 @@ pub fn describe(duty: &Duty, field: &Field) -> String {
     let who = name(&duty.who);
     let s = if who.one { "s" } else { "" };
     match &duty.job {
+        Job::Then { gate: Gate::Settled { .. }, clause: Clause { act: Act::Go(Some(Spot::Tile(at))), .. } } => {
+            format!("{} then past {},{}", who.name, at.x, at.y)
+        }
         Job::Then { gate: Gate::Settled { .. }, .. } => format!("{} still on the way", who.name),
         Job::Then { gate: gate @ Gate::Purse { .. }, clause } => match &clause.act {
             Act::Train { kind: Some(k), count, .. } => {
@@ -443,6 +682,7 @@ pub fn describe(duty: &Duty, field: &Field) -> String {
             Act::Research(_) => format!("an upgrade {}", gate.words(field)),
             _ => gate.words(field),
         },
+        Job::Then { gate: gate @ (Gate::Have { .. } | Gate::Stands(_)), .. } => format!("an order {}", gate.words(field)),
         Job::Then { gate, .. } => format!("{} waiting: {}", who.name, gate.words(field)),
         Job::Hunt(Quarry::Anyone) => format!("{} hunt{s} everything", who.name),
         Job::Hunt(Quarry::Kind(k)) => format!("{} hunt{s} {}", who.name, super::act::plural(unit_word(*k))),
@@ -454,6 +694,12 @@ pub fn describe(duty: &Duty, field: &Field) -> String {
             up_to.map_or(more.clone(), |u| format!("{more} until we have {}", super::act::number_word(u.count)))
         }
         Job::PickUp { .. } => format!("{} pick{s} up glitter", who.name),
+        Job::Strike(strike) => {
+            let units: Vec<&Unit> = field.mine.iter().filter(|u| duty.who.contains(&u.id)).collect();
+            format!("{} go{} round: {}", who.name, if who.one { "es" } else { "" }, strike.count(&units))
+        }
+        Job::Look(look) if look.done => format!("{} come{s} home from scouting", who.name),
+        Job::Look(look) => format!("{} {} having a look {}", who.name, if who.one { "is" } else { "are" }, super::answer::at(&look.name)),
         Job::StopTraining => String::new(),
         Job::Patrol { .. } => format!("{} on patrol", who.name),
     }

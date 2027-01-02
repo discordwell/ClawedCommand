@@ -1,5 +1,5 @@
 use bevy::prelude::*;
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use crate::pathfinding;
 use crate::resources::{MapResource, PlayerResources};
@@ -11,13 +11,14 @@ use cc_core::components::{
     BloodgreedTracker, BogPatchCounter, Building, BuildingKind, ContagionCloudOnDeath,
     CorrodedApplicator, DreamSiegeTimer, FeignDeathTracker, FrankensteinTracker, FrenzyStacks,
     GatherState, Gathering, GridCell, Health, HeavyUnit, JunkLauncherState, LimbTracker,
-    MoveTarget, MovementSpeed, NineLivesTracker, Owner, PanopticGazeCone, Path,
+    MoveTarget, MovementSpeed, NineLivesTracker, Owner, Path,
     PocketStashInventory, Position, Producer, ProductionQueue, RallyPoint, ResearchQueue,
     Researcher, ResourceDeposit, ResourceType, SpawnlingCounter, StatModifiers, StaticChargeStacks,
     StationaryTimer, Stealth, StructuralWeaknessTimer, TrinketWardTracker, UnderConstruction,
     UniqueBuildingLimit, UnitKind, UnitType, UpgradeType, Velocity,
 };
 use cc_core::coords::{GridPos, WorldPos};
+use cc_core::map::GameMap;
 use cc_core::math::Fixed;
 use cc_core::status_effects::StatusEffects;
 use cc_core::terrain::FactionId;
@@ -25,6 +26,9 @@ use cc_core::tuning;
 use cc_core::unit_stats::base_stats;
 
 use crate::systems::research_system::apply_upgrades_to_new_unit;
+
+/// Who was trained waits about so many tiles before the headquarters.
+const MUSTER: i32 = 4;
 
 /// Ticks UnderConstruction, ticks ProductionQueue, spawns units on completion.
 pub fn production_system(
@@ -44,6 +48,9 @@ pub fn production_system(
     deposits: Query<(Entity, &Position, &ResourceDeposit), Without<Building>>,
     standing: Query<&Position, (With<UnitType>, Without<Building>)>,
 ) {
+    let houses: Vec<GridPos> = buildings.iter().map(|b| b.3.world.to_grid()).collect();
+    let homes: HashMap<u8, GridPos> =
+        buildings.iter().filter(|b| b.1.kind.is_hq()).map(|b| (b.2.player_id, b.3.world.to_grid())).collect();
     for (entity, building, owner, pos, under_construction, prod_queue, rally, mut health) in
         buildings.iter_mut()
     {
@@ -295,6 +302,12 @@ pub fn production_system(
                 } else {
                     let world = out_of_the_door(spawn_world, &standing);
                     commands.entity(new_entity).insert(Position { world });
+                    let home = homes.get(&owner.player_id).copied().unwrap_or(spawn_grid);
+                    let stand = standing.iter().map(|p| p.world.to_grid());
+                    let to = before_the_house(&map_res.map, home, faction, houses.iter().copied(), stand);
+                    if let Some(way) = to.and_then(|to| pathing_components(&map_res, world.to_grid(), to, faction)) {
+                        commands.entity(new_entity).insert(way);
+                    }
                 }
             }
         }
@@ -318,6 +331,31 @@ fn out_of_the_door(
         standing.iter().filter(|p| spots.iter().any(|s| p.world.distance_squared(*s) < near)).count()
     };
     FRONT.into_iter().min_by_key(|way| crowd(*way)).map_or(house, |way| step(way, 0.6))
+}
+
+/// Free ground before the headquarters, towards the middle of the map, where
+/// nobody stands yet and nobody hides a house: there everybody who was trained
+/// waits with the others.
+pub fn before_the_house(
+    map: &GameMap,
+    house: GridPos,
+    walker: FactionId,
+    houses: impl Iterator<Item = GridPos>,
+    standing: impl Iterator<Item = GridPos>,
+) -> Option<GridPos> {
+    let apart = |a: GridPos, b: GridPos| (a.x - b.x).abs().max((a.y - b.y).abs());
+    let ahead = |at: i32, size: u32| if at < size as i32 / 2 { MUSTER } else { -MUSTER };
+    let middle = GridPos::new(house.x + ahead(house.x, map.width), house.y + ahead(house.y, map.height));
+    let (houses, taken): (Vec<GridPos>, Vec<GridPos>) = (houses.collect(), standing.collect());
+    let around = -MUSTER..=MUSTER;
+    around
+        .clone()
+        .flat_map(|x| around.clone().map(move |y| GridPos::new(middle.x + x, middle.y + y)))
+        .filter(|at| map.is_passable_for(*at, walker) && map.elevation_at(*at) == map.elevation_at(house))
+        .filter(|at| !taken.contains(at))
+        // Nor right behind a house, where one sees nobody.
+        .filter(|at| houses.iter().all(|h| apart(*h, *at) > 2 && apart(GridPos::new(h.x - 1, h.y - 1), *at) > 2))
+        .min_by_key(|at| ((at.x - middle.x).pow(2) + (at.y - middle.y).pow(2), at.x, at.y))
 }
 
 /// Spawn a unit the way a finished production queue does: base stats with the
@@ -505,19 +543,13 @@ pub fn spawn_unit(
         });
     }
 
-    // Hootseer: DreadAura + PanopticGazeCone
+    // Hootseer: DreadAura
     if kind == UnitKind::Hootseer {
-        entity_cmds.insert((
-            Aura {
-                aura_type: AuraType::DreadAura,
-                radius: Fixed::from_bits(5 << 16),
-                active: true,
-            },
-            PanopticGazeCone {
-                direction: Fixed::ZERO,
-                half_angle: Fixed::from_bits(1 << 16), // ~1 radian (~57 degrees, half of 120-degree cone)
-            },
-        ));
+        entity_cmds.insert(Aura {
+            aura_type: AuraType::DreadAura,
+            radius: Fixed::from_bits(5 << 16),
+            active: true,
+        });
     }
 
     // CorvusRex: CorvidNetwork aura
@@ -578,13 +610,6 @@ pub fn spawn_unit(
     }
     if kind == UnitKind::Plaguetail {
         entity_cmds.insert(ContagionCloudOnDeath);
-    }
-    if kind == UnitKind::WarrenMarshal {
-        entity_cmds.insert(Aura {
-            aura_type: AuraType::RallyTheSwarm,
-            radius: Fixed::from_bits(6 << 16),
-            active: true,
-        });
     }
 
     entity_cmds.id()
@@ -691,13 +716,15 @@ mod tests {
     }
 
     /// Regression: trained one after the other, ten chonks stood in a file that
-    /// looked like a tower of chonks.
+    /// looked like a tower of chonks, and later on the house, where a click on
+    /// it picked one of them.
     #[test]
-    fn who_is_trained_stands_around_the_door_and_not_in_a_file() {
+    fn who_is_trained_waits_before_the_house_and_not_in_a_file() {
         let mut world = world_with_map(GameMap::new(24, 24));
         spawn_producer(&mut world, BuildingKind::CatTree, GridPos::new(10, 10), 0, UnitKind::Chonk, None);
         let mut schedule = Schedule::default();
-        schedule.add_systems((production_system, super::super::elbow_room_system::elbow_room_system).chain());
+        use super::super::{elbow_room_system::elbow_room_system, movement_system::movement_system};
+        schedule.add_systems((production_system, movement_system, elbow_room_system).chain());
         for _ in 0..10 {
             let mut queues = world.query::<&mut ProductionQueue>();
             queues.single_mut(&mut world).unwrap().queue = VecDeque::from([(UnitKind::Chonk, 60)]);
@@ -709,6 +736,9 @@ mod tests {
         assert_eq!(across.len(), 10);
         let wide = across.iter().cloned().fold(f32::MIN, f32::max) - across.iter().cloned().fold(f32::MAX, f32::min);
         assert!(wide > 2.5, "they stand in a file {wide} tiles wide");
+        // The last one is still on its way.
+        let on_it = |p: &&Position| p.world.distance_squared(WorldPos::from_grid(GridPos::new(10, 10))) < Fixed::from_num(4);
+        assert!(units.iter(&world).filter(on_it).count() <= 1, "they stand on the house");
     }
 
     #[test]

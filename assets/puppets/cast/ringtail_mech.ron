@@ -1,0 +1,16 @@
+(
+    picture: "heroes/ringtail_mech",
+    gait: Stomp,
+    blow: Slash,
+    fall: Topple,
+    heavy: 0.8,
+    spine: ((61.3, 82.8), (63.1, 51)),
+    joints: [
+        (part: Loose, behind: true, how: Drawn, along: [(40.3, 48.2), (30.3, 20)]),
+        (part: ArmNear, behind: true, how: Drawn, along: [(39.4, 57.3), (20.2, 87.4)]),
+        (part: LegFar, behind: true, how: Drawn, along: [(45.8, 79.2), (49.4, 112.8)]),
+        (part: Head, how: Drawn, along: [(67.2, 57.3), (67.2, 41.9)]),
+        (part: LegNear, how: Drawn, along: [(68.6, 81.9), (72.2, 115.6)]),
+        (part: ArmFar, how: Drawn, along: [(82.2, 59.1), (113.2, 94.6)]),
+    ],
+)

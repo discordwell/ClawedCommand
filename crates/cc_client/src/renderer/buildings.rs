@@ -3,7 +3,7 @@ use bevy::sprite::Anchor;
 
 use crate::input::{InputMode, PlacementPreview};
 use crate::renderer::building_gen::{BuildingSprites, building_kind_index, building_scale};
-use crate::renderer::unit_art::ArtMeasures;
+use crate::renderer::measure::ArtMeasures;
 use crate::renderer::units::ground_point;
 use crate::setup::BuildingMesh;
 use cc_core::components::{Building, Dead, Health, Position, UnderConstruction};

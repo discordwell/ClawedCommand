@@ -8,7 +8,7 @@ use cc_core::components::UnitKind;
 
 use super::field::{Field, Side};
 use super::lexicon::{Goods, Quality};
-use super::read::{Act, Clause, Head, House, Part, Prey, Reading, Said, Spot, Target, Who, read};
+use super::read::{Act, Clause, Head, House, Idea, Part, Prey, Reading, Said, Spot, Target, Way, Who, read};
 use crate::intent::{
     AgentAction, CATGPT_ROSTER, DirectionKind, ParsedVoiceCommand, SelectorKind, parse_voice_command,
 };
@@ -62,16 +62,16 @@ fn order(parsed: &ParsedVoiceCommand) -> Option<Clause> {
         AgentAction::Retreat => Act::Retreat,
         AgentAction::Move | AgentAction::Patrol => Act::Go(side.map(|s| Spot::Side(s, false))),
         AgentAction::Scout => Act::Scout(side.map(|s| Spot::Side(s, false))),
-        AgentAction::Flank => Act::Flank(side),
+        AgentAction::Flank => Act::Strike { at: None, from: vec![Way::flank(side)] },
         AgentAction::Hold | AgentAction::Defend | AgentAction::Guard => Act::Hold,
         AgentAction::Stop => Act::Stop,
         AgentAction::Rally => Act::Rally(side.map(|s| Spot::Side(s, false))),
         AgentAction::Build => Act::Build { house: House::Role(parsed.building?), count: 1, near: None },
         AgentAction::Train => Act::Train { kind: parsed.unit_filter, scout: false, count: 1, up_to: None },
-        AgentAction::UseAbility => Act::Ability { id: parsed.ability?, at: None },
+        AgentAction::UseAbility => Act::Ability { id: parsed.ability?, at: None, spot: None },
         AgentAction::Gather => Act::Gather(Goods::Any, None),
         AgentAction::Cancel => Act::CancelTraining,
-        AgentAction::Research => Act::Research(Some(parsed.upgrade?)),
+        AgentAction::Research => Act::Research(Some(Idea::Of(parsed.upgrade?))),
         AgentAction::Select => Act::Select,
         AgentAction::Deselect => Act::Deselect,
         AgentAction::SetGroup => Act::SetGroup(group?),

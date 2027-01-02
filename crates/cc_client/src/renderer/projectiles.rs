@@ -6,6 +6,7 @@ use cc_core::math::FIXED_ZERO;
 use super::ground::relief::height_at;
 use cc_sim::resources::MapResource;
 
+use crate::renderer::units::Stood;
 use crate::renderer::projectile_assets::{ProjectileSprites, kind_size, kind_to_index};
 
 /// Shots fly at the height of the bodies they come from, in map pixels.
@@ -20,14 +21,14 @@ pub fn spawn_projectile_sprites(
     mut commands: Commands,
     proj_sprites: Option<Res<ProjectileSprites>>,
     projectiles: Query<
-        (Entity, Option<&ProjectileKind>),
+        (Entity, &Position, Option<&ProjectileKind>),
         (With<Projectile>, Without<ProjectileSprite>),
     >,
 ) {
     let Some(sprites) = proj_sprites else {
         return;
     };
-    for (entity, proj_kind) in projectiles.iter() {
+    for (entity, pos, proj_kind) in projectiles.iter() {
         let kind = proj_kind.copied().unwrap_or_default();
         let sprite = Sprite {
             image: sprites.sprites[kind_to_index(kind)].clone(),
@@ -36,7 +37,7 @@ pub fn spawn_projectile_sprites(
         };
         commands
             .entity(entity)
-            .insert((ProjectileSprite, sprite, Transform::default()));
+            .insert((ProjectileSprite, Stood(pos.world), sprite, Transform::default()));
     }
 }
 
@@ -44,15 +45,18 @@ pub fn spawn_projectile_sprites(
 /// Also applies velocity-based rotation so projectiles point in their travel direction.
 pub fn sync_projectile_sprites(
     map_res: Res<MapResource>,
-    mut query: Query<(&Position, &Velocity, &mut Transform), With<ProjectileSprite>>,
+    steps: Res<Time<Fixed>>,
+    mut query: Query<(&Position, &Stood, &Velocity, &mut Transform), With<ProjectileSprite>>,
 ) {
-    for (pos, vel, mut transform) in query.iter_mut() {
-        let screen = world_to_screen(pos.world);
-        let elevation_offset = height_at(&map_res.map, pos.world);
+    let t = steps.overstep_fraction();
+    for (pos, stood, vel, mut transform) in query.iter_mut() {
+        let at = stood.on_the_way(pos.world, t);
+        let screen = world_to_screen(at);
+        let elevation_offset = height_at(&map_res.map, at);
         transform.translation.x = screen.x;
         transform.translation.y = SHOT_HEIGHT - screen.y + elevation_offset;
         // Projectiles render above units
-        transform.translation.z = depth_z(pos.world) + 0.5;
+        transform.translation.z = depth_z(at) + 0.5;
 
         // Rotate to face travel direction (project velocity to screen space)
         if vel.dx != FIXED_ZERO || vel.dy != FIXED_ZERO {
