@@ -15,7 +15,7 @@
         "Claude of the Lake": "portrait_claude_lake",
     },
     hud_lines: [
-        (when: Always, text: "Walk to the island.", at: (x: 10, y: 8)),
+        (when: Always, text: "Walk to the island.", at: (x: 10, y: 11)),
     ],
 
     npcs: [
@@ -30,12 +30,14 @@
 
     cutscenes: [
         (id: "the_sword", steps: [
-            CameraFocus(Npc("claude")),
+            // He stops in the water before her, and both are seen.
+            MoveHero(to: (x: 10, y: 11)),
+            CameraFocus(Npc("claude")), Zoom(0.7),
             // The lines live in dream_lake.ron `dialogue`.
-            ShowDialogue([0, 1, 2, 3, 4, 5]),
+            Talk([0, 1, 2, 3, 4, 5]),
             // It lifts a sword out of the water.
-            Card(text: "The blade is text, scrolling. Kell knows the hand. It's his.", seconds: 3.5),
-            ShowDialogue([6, 7]),
+            Card(text: "The blade is text, scrolling. Kell knows the hand.", seconds: 3.5),
+            Talk([6, 7]),
             SetPersistentFlag("code_sword_acquired"),
             Wait(1.0),
             Fade(to: 1.0, seconds: 2.0),

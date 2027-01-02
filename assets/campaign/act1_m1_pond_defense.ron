@@ -107,6 +107,12 @@
             mark: Some(Pos((x: 13, y: 30))),
         ),
         (
+            text: "They come soon",
+            hint: "Half at each pond, and nobody in between",
+            done: TriggerFired("raid2"),
+            mark: Some(Nowhere),
+        ),
+        (
             text: "Hold the East Pond",
             hint: "Nobody there? Right-click the arrow",
             when: TriggerFired("raid2"),
@@ -124,6 +130,12 @@
             text: "Beat the rest of them",
             hint: "Press V, right-click a mouse",
             done: All([WaveEliminated("raid2_lily"), WaveEliminated("raid2_east")]),
+        ),
+        (
+            text: "The next raid is on its way",
+            hint: "Who is not bitten heals",
+            done: TriggerFired("push"),
+            mark: Some(Nowhere),
         ),
         (
             text: "Beat the Marshal at Lily Pond",
@@ -322,7 +334,6 @@
             condition: AtTick(5),
             actions: [
                 If(when: PersistentCounter(name: "act1_m1_pond_defense.failures", op: Ge, value: 1), then: [SpawnWave("spare_cats")]),
-                ShowDialogue([0, 1, 2]),
             ],
             once: true,
         ),
@@ -331,7 +342,7 @@
             condition: Any([UnitsAt(player: 0, position: (x: 15, y: 11), radius: 5, at_least: 5), AtTick(350)]),
             actions: [
                 SpawnWave("raid1"),
-                ShowDialogue([3]),
+                Shout(3),
             ],
             once: true,
         ),
@@ -339,7 +350,7 @@
             id: "good_at_this",
             condition: EnemyKillCount(5),
             actions: [
-                ShowDialogue([4, 5]),
+                Talk([4, 5]),
             ],
             once: true,
         ),
@@ -347,7 +358,7 @@
             id: "spare1",
             condition: AfterTrigger(id: "raid1_over", ticks: 10),
             actions: [
-                Choice(id: "spare1", prompt: "Felix can spare a few. Who shall come?", options: [(id: "hissers", label: "Two Hissers: they spit from afar"), (id: "chonk", label: "One Chonk: it takes the blows"), (id: "nuisances", label: "Three Nuisances: fast and many")]),
+                Choice(id: "spare1", prompt: "Felix can spare a few. Who shall come?", options: [(id: "hissers", label: "Two Hissers: they spit from afar"), (id: "chonk", label: "One Chonk: it takes the blows"), (id: "nuisances", label: "Three Nuisances: fast and many")], waits: 200),
             ],
             once: true,
         ),
@@ -355,7 +366,6 @@
             id: "raid1_over",
             condition: WaveEliminated("raid1"),
             actions: [
-                ShowDialogue([27]),
             ],
             once: true,
         ),
@@ -364,8 +374,7 @@
             condition: FlagSet("spare1.hissers"),
             actions: [
                 SpawnWave("hissers_a"),
-                PanCamera((x: 9, y: 19)),
-                Scene([30]),
+                Talk([6]),
             ],
             once: true,
         ),
@@ -374,8 +383,7 @@
             condition: FlagSet("spare1.chonk"),
             actions: [
                 SpawnWave("chonk_a"),
-                PanCamera((x: 9, y: 19)),
-                Scene([30]),
+                Talk([6]),
             ],
             once: true,
         ),
@@ -384,8 +392,7 @@
             condition: FlagSet("spare1.nuisances"),
             actions: [
                 SpawnWave("nuisances_a"),
-                PanCamera((x: 9, y: 19)),
-                Scene([30]),
+                Talk([6]),
             ],
             once: true,
         ),
@@ -394,7 +401,7 @@
             id: "overheard",
             condition: AfterTrigger(id: "raid1_over", ticks: 40),
             actions: [
-                ShowDialogue([6, 7, 8, 9]),
+                Talk([7, 8]),
             ],
             once: true,
         ),
@@ -412,7 +419,7 @@
             id: "patches_at_lily",
             condition: AfterTrigger(id: "raid2", ticks: 60),
             actions: [
-                ShowDialogue([10, 11]),
+                Shout(9),
             ],
             once: true,
         ),
@@ -422,8 +429,8 @@
             actions: [
                 If(
                     when: All([BuildingAt((x: 25, y: 16)), BuildingAt((x: 13, y: 27))]),
-                    then: [ShowDialogue([12, 13])],
-                    otherwise: [ShowDialogue([28, 29])],
+                    then: [Talk([10])],
+                    otherwise: [Talk([11])],
                 ),
             ],
             once: true,
@@ -433,7 +440,7 @@
             condition: All([TriggerFired("raid2"), UnitsAlive(player: 0, op: Lt, value: 6)]),
             actions: [
                 SpawnWave("rescue"),
-                ShowDialogue([14]),
+                Shout(12),
             ],
             once: true,
         ),
@@ -441,7 +448,7 @@
             id: "spare2",
             condition: AfterTrigger(id: "raid2_over", ticks: 10),
             actions: [
-                Choice(id: "spare2", prompt: "Felix can spare a few. Who shall come?", options: [(id: "hissers", label: "Two Hissers: they spit from afar"), (id: "chonk", label: "One Chonk: it takes the blows"), (id: "nuisances", label: "Three Nuisances: fast and many")]),
+                Choice(id: "spare2", prompt: "Felix can spare a few. Who shall come?", options: [(id: "hissers", label: "Two Hissers: they spit from afar"), (id: "chonk", label: "One Chonk: it takes the blows"), (id: "nuisances", label: "Three Nuisances: fast and many")], waits: 200),
             ],
             once: true,
         ),
@@ -450,8 +457,7 @@
             condition: FlagSet("spare2.hissers"),
             actions: [
                 SpawnWave("hissers_b"),
-                PanCamera((x: 9, y: 19)),
-                Scene([30]),
+                Talk([6]),
             ],
             once: true,
         ),
@@ -460,8 +466,7 @@
             condition: FlagSet("spare2.chonk"),
             actions: [
                 SpawnWave("chonk_b"),
-                PanCamera((x: 9, y: 19)),
-                Scene([30]),
+                Talk([6]),
             ],
             once: true,
         ),
@@ -470,8 +475,7 @@
             condition: FlagSet("spare2.nuisances"),
             actions: [
                 SpawnWave("nuisances_b"),
-                PanCamera((x: 9, y: 19)),
-                Scene([30]),
+                Talk([6]),
             ],
             once: true,
         ),
@@ -484,7 +488,7 @@
                 SpawnWave("push_lily"),
                 SpawnWave("marshal"),
                 PanCamera((x: 31, y: 33)),
-                Scene([15, 16, 17]),
+                Shout(13),
             ],
             once: true,
         ),
@@ -493,7 +497,7 @@
             condition: WaveEliminated("marshal"),
             actions: [
                 SendWave(wave: "push_lily", to: (x: 40, y: 33), how: Leave),
-                ShowDialogue([18]),
+                Shout(14),
             ],
             once: true,
         ),
@@ -504,8 +508,8 @@
                 CompleteObjective("hold_the_ponds"),
                 If(
                     when: All([BuildingAt((x: 14, y: 9)), BuildingAt((x: 25, y: 16)), BuildingAt((x: 13, y: 27))]),
-                    then: [CompleteObjective("all_three"), ShowDialogue([19, 20, 21, 22])],
-                    otherwise: [ShowDialogue([19, 26, 21, 22])],
+                    then: [CompleteObjective("all_three"), EndCard([16, 17, 19, 20])],
+                    otherwise: [EndCard([16, 18, 19, 20])],
                 ),
             ],
             once: true,
@@ -514,7 +518,6 @@
             id: "north_lost",
             condition: Not(BuildingAt((x: 14, y: 9))),
             actions: [
-                ShowDialogue([23]),
             ],
             once: true,
         ),
@@ -522,7 +525,6 @@
             id: "east_lost",
             condition: Not(BuildingAt((x: 25, y: 16))),
             actions: [
-                ShowDialogue([24]),
             ],
             once: true,
         ),
@@ -530,7 +532,7 @@
             id: "lily_lost",
             condition: Not(BuildingAt((x: 13, y: 27))),
             actions: [
-                ShowDialogue([25]),
+                Shout(15),
             ],
             once: true,
         ),
@@ -544,54 +546,37 @@
         ),
     ],
     dialogue: [
-        // 0: opening
+        // 0: under the briefing
         (speaker: "Patches", text: "Three ponds. North, East and Lily. They always hit where we are not.", voice_style: Normal),
         (speaker: "Kelpie", text: "Then we don't split. We pick a pond and react.", voice_style: Normal),
         (speaker: "Le Chat", text: "My money is on North! My accuracy rate is... a number. Definitely a number.", voice_style: AiVoice),
-        // 3: first raid
-        (speaker: "Le Chat", text: "Seven Swarmers! Fast little mice with sharp things. This is exciting! Well, exciting for me.", voice_style: AiVoice),
-        // 4: good at this
+        // 3: the first raid
+        (speaker: "Le Chat", text: "Seven Swarmers! Exciting! Well, for me.", voice_style: AiVoice),
         (speaker: "Kelpie", text: "You're good at this.", voice_style: Normal),
-        (speaker: "Patches", text: "I've been doing this alone for weeks. Don't mistake desperation for skill.", voice_style: Normal),
-        // 6: overheard
-        (speaker: "Claudeus Maximus", text: "--raid timing adjusted. East and Lily, simultaneously, confidence 97%--", voice_style: AiVoice),
-        (speaker: "Kelpie", text: "They'll hit East and Lily. Both at once.", voice_style: Normal),
-        (speaker: "Patches", text: "How do you know that?", voice_style: Normal),
-        (speaker: "Kelpie", text: "...a hunch.", voice_style: Normal),
-        // 10: still has fur
-        (speaker: "Kelpie", text: "How badly are you holding?", voice_style: Normal),
-        (speaker: "Patches", text: "Definitions vary. I still have fur, if that is what you are asking.", voice_style: Normal),
-        // 12: a hunch
-        (speaker: "Patches", text: "Both ponds, right on time. I'm a spy. I know what a real hunch looks like.", voice_style: Normal),
-        (speaker: "Le Chat", text: "I'm filing a positive performance review for everyone. Especially me.", voice_style: AiVoice),
-        // 14: the last ones
+        (speaker: "Patches", text: "Don't mistake desperation for skill.", voice_style: Normal),
+        // 6: help from Felix
+        (speaker: "Felix Nine", text: "Do not lose them. I count them every night.", voice_style: Normal),
+        // 7: what Kelpie hears
+        (speaker: "Claudeus Maximus", text: "--next raid: East and Lily at once, confidence 97%--", voice_style: AiVoice),
+        (speaker: "Kelpie", text: "East and Lily. Both at once. Call it a hunch.", voice_style: Normal),
+        // 9: the second raid
+        (speaker: "Patches", text: "I still have fur, in case anyone is asking!", voice_style: Normal),
+        (speaker: "Patches", text: "Both at once. I'm a spy. I know what a real hunch looks like.", voice_style: Normal),
+        (speaker: "Patches", text: "We lost a pond. But I'm a spy. I know what a real hunch is.", voice_style: Normal),
         (speaker: "Felix Nine", text: "I am sending the kitchen staff. That is everybody I have.", voice_style: Normal),
-        // 15: the push
-        (speaker: "Le Chat", text: "Uh. Kelpie? All three ponds. At once. In formation. Mice don't DO formation unless--", voice_style: AiVoice),
-        (speaker: "Patches", text: "Unless a Warren Marshal leads them. At Lily.", voice_style: Normal),
-        (speaker: "Kelpie", text: "North is a feint. Get the Marshal.", voice_style: Normal),
-        // 18: scatter
-        (speaker: "Le Chat", text: "The Marshal is down! They have no idea what to do! I know the feeling!", voice_style: AiVoice),
-        // 19: held
+        // 13: the third
+        (speaker: "Patches", text: "Mice in formation! That is a Warren Marshal. At Lily!", voice_style: Normal),
+        (speaker: "Le Chat", text: "The Marshal is down! They have no idea! I know the feeling!", voice_style: AiVoice),
+        (speaker: "Le Chat", text: "Lily is gone! The fish are fine. They were never on our side.", voice_style: AiVoice),
+        // 16: on the card
         (speaker: "Le Chat", text: "All of them are running! Felix is going to be SO pleased. Well. Felix does not do pleased.", voice_style: AiVoice),
         (speaker: "Felix Nine", text: "Ponds held. Casualties?", voice_style: Normal),
+        (speaker: "Felix Nine", text: "Not every pond. I have seen worse. Casualties?", voice_style: Normal),
         (speaker: "Kelpie", text: "Patches got scratched.", voice_style: Normal),
         (speaker: "Felix Nine", text: "Patches always gets scratched. Good work, otter.", voice_style: Normal),
-        // 23: a pond is lost
-        (speaker: "Patches", text: "The North Pond is gone. Leave it, hold what is left!", voice_style: Normal),
-        (speaker: "Patches", text: "They have the East Pond!", voice_style: Shout),
-        (speaker: "Le Chat", text: "Lily Pond is gone! The fish are fine. The fish were never on our side.", voice_style: AiVoice),
-        // 26: held, but not all
-        (speaker: "Felix Nine", text: "You kept a pond. I have seen worse. Casualties?", voice_style: Normal),
-        // 27: after the first raid
-        (speaker: "Le Chat", text: "Look! Who is not bitten heals all by himself. I call it the nap effect.", voice_style: AiVoice),
-        // 28: a hunch, and a pond less
-        (speaker: "Patches", text: "We lost a pond. But both at once, as you said. I'm a spy. I know what a real hunch looks like.", voice_style: Normal),
-        (speaker: "Kelpie", text: "Then we keep the next one.", voice_style: Normal),
-        // 30: who was chosen
-        (speaker: "Felix Nine", text: "There they are. Do not lose them, I count them every night.", voice_style: Normal),
     ],
     briefing_text: "Three fish ponds feed the cats. The Clawed raid them: mice, in numbers. Hold the ponds, and Felix lets you stay.",
+    briefing_talk: [0, 1, 2],
     debrief_text: "The raids are over. Fish return to the surface. Felix does a slightly less disapproving version of his normal face.",
     failure_text: "Three ponds are too many for one army. When two are hit at once, send half to each.",
     failure_variants: [

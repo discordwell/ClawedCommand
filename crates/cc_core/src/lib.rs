@@ -13,6 +13,7 @@ pub mod mission;
 pub mod mutator;
 pub mod status_effects;
 pub mod strait;
+pub mod stroll;
 pub mod terrain;
 pub mod tuning;
 pub mod unit_stats;

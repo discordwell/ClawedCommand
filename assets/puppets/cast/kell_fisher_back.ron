@@ -1,0 +1,17 @@
+// Written by tools/draw_officers.py.
+(
+    picture: "heroes/kell_fisher_back",
+    gait: Stride,
+    blow: Yell,
+    heavy: 0.3,
+    step: 1.35,
+    feet: Some((68, 116)),
+    spine: ((66, 68), (66, 42)),
+    joints: [
+        (part: LegFar, behind: true, how: Drawn, along: [(59, 69), (59.5, 86), (59.5, 100), (67, 101)]),
+        (part: LegNear, behind: true, how: Drawn, along: [(72, 69), (74.5, 91), (76, 106), (84, 107)]),
+        (part: Weapon, behind: true, how: Drawn, along: [(50, 42), (49, 62)]),
+        (part: Head, how: Drawn, along: [(64.5, 36), (64.5, 18)]),
+        (part: ArmNear, how: Drawn, along: [(84, 42), (87, 59), (83.5, 79)]),
+    ],
+)

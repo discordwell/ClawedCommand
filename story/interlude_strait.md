@@ -17,6 +17,18 @@ This mission shows who Kell was before he became an otter. Clinical. Precise. Vi
 
 Narratively, this is the first time the player uses the Lua/voice system in gameplay. The "code sword" from the lake dream manifests here as Kell's ability to write scripts and issue voice commands to his drone fleet. The player is learning the system that will carry them through Acts 4-5, but framed as Kell's military command style — the same dehumanizing technological mastery he bragged about in the office scene.
 
+### The order of the parts
+
+Asked for so, 2027-01-01.
+
+1. **The first watch** (`dream_strait_prelude.ron`), right after the flight from the Parliament. It begins in the middle: the screen cuts, and the player has four drones over a strait and voices in the ear. No page, no title, nobody who explains. The four are picked, somebody sends "Alpha" to a mark, and the mark pulses on the board. When Alpha is there, the other three lances push north in singles and are shot down. The convoy does not sail.
+2. **The base** (`dream_office.ron`): Kell and Rex come from the big boards, talking. See `story/interlude_dream_base.md`.
+3. **The lake** (`dream_lake.ron`).
+4. **The C2 floor**: he sends everybody from the boards and takes direct control (`scenes/dream_office.ron`, the cutscene `control`).
+5. **The Strait** (`dream_strait.ron`). Who loses it wakes at his desk, with one more hint.
+
+Nobody in any of it says who this man is, when this is, or why he is human. What surrounds him does.
+
 ### The Mission
 
 **Setting**: A long, narrow strait (think Hormuz or Taiwan Strait). Top-down/isometric view with DEFCON-style visual treatment — dark background, glowing lines for coastlines, radar sweep overlays, unit icons instead of sprites.

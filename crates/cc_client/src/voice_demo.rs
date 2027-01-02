@@ -257,31 +257,31 @@ pub fn build_voice_demo_mission() -> MissionDefinition {
         ScriptedTrigger {
             id: "voice_fallback".into(),
             condition: TriggerCondition::AtTick(PHASE_FALLBACK_TICK),
-            actions: vec![TriggerAction::ShowDialogue(vec![0])],
+            actions: vec![TriggerAction::Talk(vec![0])],
             once: true,
         },
         ScriptedTrigger {
             id: "voice_charge".into(),
             condition: TriggerCondition::AtTick(PHASE_CHARGE_TICK),
-            actions: vec![TriggerAction::ShowDialogue(vec![1])],
+            actions: vec![TriggerAction::Talk(vec![1])],
             once: true,
         },
         ScriptedTrigger {
             id: "voice_attack".into(),
             condition: TriggerCondition::AtTick(PHASE_ATTACK_TICK),
-            actions: vec![TriggerAction::ShowDialogue(vec![2])],
+            actions: vec![TriggerAction::Talk(vec![2])],
             once: true,
         },
         ScriptedTrigger {
             id: "voice_hold".into(),
             condition: TriggerCondition::AtTick(PHASE_HOLD_TICK),
-            actions: vec![TriggerAction::ShowDialogue(vec![3])],
+            actions: vec![TriggerAction::Talk(vec![3])],
             once: true,
         },
         ScriptedTrigger {
             id: "voice_pullback".into(),
             condition: TriggerCondition::AtTick(PHASE_PULLBACK_TICK),
-            actions: vec![TriggerAction::ShowDialogue(vec![4])],
+            actions: vec![TriggerAction::Talk(vec![4])],
             once: true,
         },
     ];

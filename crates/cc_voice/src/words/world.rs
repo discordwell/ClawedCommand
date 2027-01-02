@@ -19,6 +19,7 @@ use cc_core::coords::GridPos;
 use cc_core::mission::{GuideMark, ObjectiveCondition};
 use cc_core::status_effects::StatusEffects;
 use cc_sim::ai::fsm::faction_map;
+use cc_sim::campaign::air::{Air, Chatter};
 use cc_sim::campaign::barriers::Bars;
 use cc_sim::campaign::junk::Load;
 use cc_sim::campaign::mutator_state::ControlRestrictions;
@@ -31,7 +32,7 @@ use cc_sim::resources::{
 use cc_sim::systems::parcel_system::Parcel;
 
 use super::act::{Listening, Memory, Outcome, carry_out};
-use super::answer::{self, Answer, Wit};
+use super::answer::{self, Answer, Moment, Wit};
 use super::duties::{Duties, waiting};
 use super::field::{Deposit, Field, House, Purse, Unit, center};
 use super::places::{NamedSpot, find_places};
@@ -126,11 +127,6 @@ const UNREAD: u64 = 40;
 const BEDS_AGAIN: u64 = 900;
 
 impl LeChat {
-    /// Says something nobody asked for.
-    pub fn speak_up(&mut self, text: String) {
-        self.say(Answer::new(true, text), None);
-    }
-
     fn say(&mut self, mut answer: Answer, said: Option<&str>) {
         // Who types two orders in a row misses it when the first one failed.
         let lost = self.line.as_ref().filter(|l| !l.answer.ok && self.tick < l.tick + UNREAD);
@@ -211,9 +207,19 @@ pub struct Eyes<'w, 's> {
     restrictions: Option<Res<'w, ControlRestrictions>>,
     next: Option<Res<'w, NextStep>>,
     tricks: Option<Res<'w, TrickLines>>,
+    air: Option<Res<'w, Air>>,
+    chatter: Option<Res<'w, Chatter>>,
 }
 
 impl Eyes<'_, '_> {
+    fn moment(&self, tick: u64) -> Moment {
+        Moment {
+            tick,
+            fights: self.air.as_ref().is_some_and(|air| air.fighting()),
+            chatter: self.chatter.as_ref().map_or_else(Chatter::default, |c| **c),
+        }
+    }
+
     /// The field as it is now. `typing`: the pointer rests on the line and
     /// not on the map, so "here" is the middle of the view.
     pub fn field(&self, typing: bool, start: Option<GridPos>) -> Field {
@@ -473,11 +479,11 @@ pub fn hear_words(
                     });
                 }
                 le_chat.duties.take_in(&outcome, now);
-                (answer::to_orders(&outcome, &reading, &field, &mut le_chat.wit), Heard::Order)
+                (answer::to_orders(&outcome, &reading, &field, eyes.moment(now), &mut le_chat.wit), Heard::Order)
             }
             said => {
-                let answer =
-                    answer::to_words(said, &event.text, &field, &le_chat.duties, &mut le_chat.wit);
+                let (duties, wit) = (&le_chat.duties, &mut le_chat.wit);
+                let answer = answer::to_words(said, &event.text, &field, duties, eyes.moment(now), wit);
                 // An order verb in words that made no order: a connected
                 // commander may understand it (see `Heard`).
                 let verb = matches!(said, Said::Lost { .. })
@@ -533,7 +539,7 @@ pub fn keep_duties(
     for due in le_chat.duties.step(&field, clock.tick, &mut le_chat.memory) {
         hands.apply(&due.outcome, &field);
         if let Some(news) = &due.news {
-            let answer = answer::to_news(news, &mut le_chat.wit).in_words_of(field.faction);
+            let answer = answer::to_news(news, eyes.moment(clock.tick), &mut le_chat.wit).in_words_of(field.faction);
             le_chat.say(answer, None);
         }
     }

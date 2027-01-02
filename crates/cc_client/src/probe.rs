@@ -14,7 +14,8 @@ use cc_core::components::{
 use cc_core::coords::WorldPos;
 use cc_sim::campaign::contacts::{Proven, Unproven};
 use cc_sim::campaign::front::Marches;
-use cc_sim::campaign::state::CampaignState;
+use cc_sim::campaign::air::Air;
+use cc_sim::campaign::state::{CampaignState, Talk};
 use cc_sim::resources::{GameState, MapResource, PlayerResources, SimClock};
 use serde_json::{Value, json};
 
@@ -250,13 +251,20 @@ pub fn snapshot(world: &mut World) -> Value {
             "food": mine.food, "gpu": mine.gpu_cores, "supply": mine.supply, "cap": mine.supply_cap,
         }))
     });
-    let dialogue = world.get_resource::<DialogueState>().filter(|d| d.active).and_then(|d| {
+    let box_line = world.get_resource::<DialogueState>().filter(|d| d.active).and_then(|d| {
         let line = d.queue.get(d.current_index)?;
         Some(json!({
-            "speaker": line.speaker, "text": line.text,
+            "speaker": line.speaker, "text": line.text, "where": "box",
             "left": d.queue.len() - d.current_index - 1,
         }))
     });
+    let air = world.get_resource::<Air>();
+    let on_air = air.and_then(|a| a.line()).map(|line| {
+        json!({"speaker": line.speaker, "text": line.text, "where": "bar", "left": 0})
+    });
+    let dialogue = box_line.or(on_air);
+    let holds = world.get_resource::<Talk>().is_some_and(|t| t.holds);
+    let fighting = air.is_some_and(|a| a.fighting());
     let goal = world.get_resource::<GoalLine>().filter(|g| !g.text().is_empty()).map(|g| {
         json!({
             "text": g.text(), "hint": g.hint(),
@@ -268,9 +276,17 @@ pub fn snapshot(world: &mut World) -> Value {
         .get_resource::<crate::explore::ExploreState>()
         .and_then(|e| e.choice.as_ref())
         .map(|c| json!({"prompt": c.prompt, "options": c.options}));
+    let questions: Vec<Value> = campaign
+        .questions
+        .iter()
+        .map(|q| json!({"prompt": q.prompt, "options": q.options.iter().map(|o| &o.label).collect::<Vec<_>>()}))
+        .collect();
     json!({
         "goal": goal,
         "choice": choice,
+        "questions": questions,
+        "holds": holds,
+        "fighting": fighting,
         "gathering": gathering.map(|army| json!({"there": army.there, "of": army.of})),
         "phase": format!("{:?}", campaign.phase),
         "mission": campaign.current_mission.as_ref().map(|m| m.id.clone()),

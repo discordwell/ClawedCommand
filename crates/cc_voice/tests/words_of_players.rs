@@ -7,7 +7,8 @@ use cc_core::coords::GridPos;
 use cc_core::hero::HeroId;
 use cc_core::map::GameMap;
 use cc_voice::words::act::{Deed, Listening, Memory, Outcome, carry_out};
-use cc_voice::words::answer::{self, Wit};
+use cc_sim::campaign::air::Chatter;
+use cc_voice::words::answer::{self, Moment, Wit};
 use cc_voice::words::duties::{Duties, Job};
 use cc_voice::words::field::{Field, House, Purse, Unit};
 use cc_voice::words::places::{NamedSpot, find_places};
@@ -132,7 +133,7 @@ fn a_scout_comes_home_and_tells_what_is_there() {
     field.houses[2].seen = true;
     let due = duties.step(&field, 30, &mut Memory::default()).pop().expect("it has seen them");
     assert!(matches!(due.outcome.commands[..], [GameCommand::Move { .. }]), "{due:?}");
-    let news = answer::to_news(&due.news.expect("it tells"), &mut Wit::default()).text;
+    let news = answer::to_news(&due.news.expect("it tells"), Moment::default(), &mut Wit::default()).text;
     for part in ["three rookclaws", "their parliament", "one who carries lunch"] {
         assert!(news.to_lowercase().contains(part), "{news}");
     }
@@ -159,12 +160,35 @@ fn no_line_comes_again_before_the_others_were_said() {
     let field = raccoons_against_crows();
     let mut wit = Wit::default();
     let mut said: Vec<String> = Vec::new();
-    for _ in 0..10 {
+    let now = Moment { chatter: Chatter::All, ..Moment::default() };
+    for _ in 0..8 {
         let text = "build a tower";
-        let line = answer::to_orders(&order(text, &field), &read(text, &field), &field, &mut wit).text;
+        let line = answer::to_orders(&order(text, &field), &read(text, &field), &field, now, &mut wit).text;
         assert!(!said.contains(&line), "{line:?} again after {} others", said.len());
         said.push(line);
     }
+}
+
+/// 2027-01-01, asked for so: what is said never interrupts play.
+#[test]
+fn a_short_yes_is_enough_most_of_the_time_and_always_in_a_fight() {
+    let field = raccoons_against_crows();
+    let text = "build a tower";
+    // At which of 40 orders, one every four seconds, somebody jokes.
+    let jokes = |fights: bool, chatter: Chatter| -> Vec<u64> {
+        let mut wit = Wit::default();
+        let joke = |i: &u64| {
+            let now = Moment { tick: i * 40, fights, chatter };
+            let said = answer::to_orders(&order(text, &field), &read(text, &field), &field, now, &mut wit).text;
+            !said.to_lowercase().ends_with("building a tetanus tower.")
+        };
+        (0..40).filter(joke).collect()
+    };
+    let some = jokes(false, Chatter::Some);
+    assert!((4..=7).contains(&some.len()), "{some:?}");
+    assert!(some.windows(2).all(|two| (two[1] - two[0]) * 40 >= 250), "{some:?}");
+    assert!(jokes(true, Chatter::Some).is_empty());
+    assert!(jokes(false, Chatter::None).is_empty());
 }
 
 /// Cats on open ground, with a place the mission has a name for.
@@ -285,4 +309,16 @@ fn a_crate_is_a_parcel_and_trains_nobody() {
         _ => false,
     };
     assert!(out.commands.iter().any(goes), "{:?}", out.commands);
+}
+
+/// Regression: with the enemy's barracks not yet seen, "attack the barracks" meant one's own, and the army ran home.
+#[test]
+fn nobody_attacks_a_house_of_their_own() {
+    let mut field = raccoons_against_crows();
+    let out = order("everybody attack the barracks", &field);
+    assert!(out.commands.is_empty(), "{:?}", out.commands);
+    field.houses.push(house(202, BuildingKind::Rookery, 36, 36, false));
+    let out = order("everybody attack the barracks", &field);
+    let [GameCommand::Attack { target, .. }] = &out.commands[..] else { panic!("{:?}", out.commands) };
+    assert_eq!(*target, EntityId(202));
 }

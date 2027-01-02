@@ -1,6 +1,7 @@
 //! Says so when somebody is on the way to the player's base, while there is
 //! still time to gather: Le Chat hears them, each army by its own noise, rings
-//! walk over the small map, and the goal line counts an army.
+//! walk over the small map, the goal line counts an army and says from where,
+//! and a raid has its notice. So nobody has to read what Le Chat says.
 
 use std::collections::HashSet;
 
@@ -11,17 +12,19 @@ use cc_core::coords::{GridPos, WorldPos};
 use cc_core::terrain::FactionId;
 use cc_sim::ai::fsm::{AiDifficulty, faction_map};
 use cc_sim::ai::head_start::as_good_as;
+use cc_sim::campaign::air::{self, Air};
 use cc_sim::campaign::front::{Marcher, Marches};
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
+use cc_sim::campaign::triggers::Manner;
 use cc_sim::resources::{GameState, MapResource, SimClock, SpawnPositions};
 use cc_sim::systems::production_system::before_the_house;
 use cc_voice::words::field::Side;
-use cc_voice::words::world::LeChat;
 
 use super::{SkirmishSetup, Turns};
 use crate::LOCAL_PLAYER;
 use crate::audio::{PlaySound, Sound};
 use crate::renderer::minimap::{FOES, MinimapPings};
+use crate::ui::under_attack::{Loss, Losses};
 
 /// Fighters as good as so many cats are an army and no raid.
 const AN_ARMY: u32 = 5;
@@ -54,6 +57,8 @@ enum Told {
 #[derive(Clone, Copy)]
 pub struct Army {
     pub many: usize,
+    /// "north"
+    pub from: &'static str,
     /// A good place to meet them.
     pub meet_at: GridPos,
 }
@@ -71,56 +76,54 @@ pub fn beasts(faction: Faction) -> &'static str {
 }
 
 /// How an army sounds from afar. `{from}` is a direction, `{many}` a number.
-fn noise(faction: Faction) -> [&'static str; 4] {
+/// One reads it while the fingers are busy: 64 letters at most.
+fn noise(faction: Faction) -> &'static [&'static str] {
     match faction {
-        Faction::CatGpt | Faction::Neutral => [
-            "It is quiet in the {from}. Too quiet. That's cats. An army of them.",
-            "I hear purring from the {from}. {many} motors. They are coming.",
-            "{many} cats, from the {from}. They will deny it.",
-            "Somebody in the {from} just pushed a whole forest off a table. They are coming.",
+        Faction::CatGpt | Faction::Neutral => &[
+            "It's too quiet in the {from}. That's cats.",
+            "{many} cats, from the {from}. They'll deny it.",
+            "I hear purring from the {from}. {many} motors.",
+            "Something fell off a table in the {from}. Cats.",
         ],
-        Faction::TheClawed => [
-            "I hear feet. Tiny feet. Far too many. From the {from}.",
-            "The grass in the {from} is squeaking, and it comes closer.",
-            "{many} mice, from the {from}. I was hungry until I counted them.",
-            "Something small is coming from the {from}. {many} times.",
+        Faction::TheClawed => &[
+            "Tiny feet, from the {from}. Far too many.",
+            "{many} mice from the {from}. I was hungry until I counted.",
+            "The grass squeaks in the {from}, and it comes closer.",
         ],
-        Faction::SeekersOfTheDeep => [
-            "The ground hums. Badgers. From the {from}.",
-            "My water bowl shakes. Something heavy walks in step in the {from}.",
-            "{many} badgers, from the {from}. They take their time. They always arrive.",
-            "I thought it was thunder. It's {many} badgers from the {from}.",
+        Faction::SeekersOfTheDeep => &[
+            "The ground hums. Badgers, from the {from}.",
+            "My water bowl shakes. Something walks in the {from}.",
+            "Thunder in the {from}. No. {many} badgers.",
+            "{many} badgers from the {from}. Slow. They always arrive.",
         ],
-        Faction::TheMurder => [
-            "I hear wings. Many wings. From the {from}.",
+        Faction::TheMurder => &[
             "The sky in the {from} just went dark. It has beaks.",
-            "{many} crows, from the {from}. They brought opinions.",
-            "That cloud in the {from} is cawing. It's an army.",
+            "{many} crows from the {from}. They brought opinions.",
+            "That cloud in the {from} is cawing.",
         ],
-        Faction::Llama => [
-            "Somebody knocks over every bin on the way here. From the {from}.",
-            "I smell old pizza from the {from}. A whole army of it.",
-            "{many} raccoons, from the {from}. Hide the cutlery.",
-            "It rattles in the {from}. {many} raccoons, and they brought the kitchen.",
+        Faction::Llama => &[
+            "Every bin in the {from} just fell over.",
+            "I smell old pizza from the {from}. An army of it.",
+            "{many} raccoons from the {from}. Hide the cutlery.",
+            "It rattles in the {from}. They brought the kitchen.",
         ],
-        Faction::Croak => [
+        Faction::Croak => &[
             "It croaks in the {from}. In step.",
-            "Splash, splash, splash. An army of frogs, from the {from}.",
-            "The puddles in the {from} are moving this way. All {many}.",
-            "{many} frogs, from the {from}. They are not here for the flies.",
+            "{many} frogs from the {from}. Not for the flies.",
+            "The puddles in the {from} are moving this way.",
+            "Splash, splash, splash. Frogs, from the {from}.",
         ],
     }
 }
 
-const RAID: [&str; 5] = [
-    "Visitors from the {from}. {many} {beasts}. They want our workers.",
-    "{many} {beasts} sneak along in the {from}. Only {many}. I could take them. I won't.",
-    "Somebody from the {from} is after our workers. {many} {beasts}.",
-    "{many} {beasts} from the {from}. That's no army, that's a bad habit.",
+const RAID: [&str; 4] = [
+    "{many} {beasts} from the {from}. They want our workers.",
+    "{many} {beasts} from the {from}. I could take them. I won't.",
+    "{many} {beasts} from the {from}. No army. A bad habit.",
     "Small trouble from the {from}: {many} {beasts}.",
 ];
 const RAID_OF_ONE: [&str; 2] =
-    ["One of them comes alone from the {from}. Brave, or lost.", "A single visitor from the {from}. Somebody lost a bet."];
+    ["One comes alone from the {from}. Brave, or lost.", "A single visitor from the {from}. Somebody lost a bet."];
 
 #[allow(clippy::too_many_arguments)]
 pub fn hear_them_come(
@@ -134,8 +137,8 @@ pub fn hear_them_come(
     foes: Query<(Entity, &Position, &Owner, &UnitType, Option<&Marcher>, Option<&AttackMoveTarget>), Without<Dead>>,
     houses: Query<&Position, (With<Building>, Without<Dead>)>,
     mut way: ResMut<OnTheWay>,
-    mut le_chat: ResMut<LeChat>,
-    mut turns: ResMut<Turns>,
+    mut air: ResMut<Air>,
+    (mut turns, mut notices): (ResMut<Turns>, ResMut<Losses>),
     mut pings: Option<ResMut<MinimapPings>>,
     mut sounds: MessageWriter<PlaySound>,
 ) {
@@ -179,21 +182,27 @@ pub fn hear_them_come(
         line.replace("{from}", from).replace("{many}", &number(many)).replace("{beasts}", beasts(setup.enemy))
     };
     let line = match (army, way.told) {
-        (true, Told::Nothing | Told::Raid) => Some((turns.next("army", &noise(setup.enemy)), Sound::Alarm)),
+        (true, Told::Nothing | Told::Raid) => Some((turns.next("army", noise(setup.enemy)), Sound::Alarm)),
         (false, Told::Nothing) if many == 1 => Some((turns.next("one", &RAID_OF_ONE), Sound::Warning)),
         (false, Told::Nothing) => Some((turns.next("raid", &RAID), Sound::Warning)),
         _ => None,
     };
     if let Some((line, sound)) = line {
-        le_chat.speak_up(capital(&fill(line)));
+        air.hear(&[air::line("Le Chat", capital(&fill(line)))], Manner::Shout);
         sounds.write(PlaySound::new(sound));
+        if !army {
+            // An army stands in the goal line, this only here.
+            let who = if many == 1 { "one of them".into() } else { format!("{many} {}", beasts(setup.enemy)) };
+            let told = format!("Raid: {who} from the {from}");
+            notices.0.push(Loss { told, at: WorldPos::from_grid(first), good: false });
+        }
         way.told = if army { Told::Army } else { Told::Raid };
         way.next_ring = 0.0;
     }
     way.army = army.then(|| {
         let houses = houses.iter().map(|at| at.world.to_grid());
         let meet_at = before_the_house(&map.map, home, FactionId::for_player(LOCAL_PLAYER), houses, std::iter::empty());
-        Army { many, meet_at: meet_at.unwrap_or(home) }
+        Army { many, from, meet_at: meet_at.unwrap_or(home) }
     });
     if let Some(pings) = pings.as_mut().filter(|_| (army || line.is_some()) && way.next_ring <= 0.0) {
         way.next_ring = RING_SECS;

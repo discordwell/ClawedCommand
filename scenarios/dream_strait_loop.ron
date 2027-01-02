@@ -1,5 +1,5 @@
 // The wake loop: Kell loses the Strait twice (the naive player: launch at once, escort the lane)
-// and wakes at his desk each time, at 03:40 on day 4, to a different wake scene and a different
+// and wakes at his desk each time, at 03:40 on day 5, to a different wake scene and a different
 // hint from Rex. The C2 console takes him straight back into the Strait, where the HUD lists
 // what Rex has told him.
 Scenario(
@@ -11,7 +11,6 @@ Scenario(
         WaitUntil(Phase(InMission), 30),
         WaitUntil(TextVisible("CONVOY"), 10),
         StraitPolicy(0),
-        PressUntil(Space, Not(DialogueActive), 10),
         // Failure 1.
         WaitUntil(TextVisible("MISSION FAILED"), 900),
         Shot("01_strait_lost"),
@@ -46,10 +45,8 @@ Scenario(
         Shot("06_c2_beat"),
         PressUntil(Space, Not(DialogueActive), 10),
         WaitUntil(MissionId("dream_strait"), 30),
-        WaitUntil(DialogueActive, 30),
         // What Rex said stands where the talk was.
-        PressUntil(Space, TextVisible("WHAT REX SAID"), 30),
-        Wait(3),
+        WaitUntil(TextVisible("WHAT REX SAID"), 60),
         Shot("07_strait_with_tips"),
         // Failure 2: a different wake, the next hint.
         WaitUntil(TextVisible("MISSION FAILED"), 900),

@@ -1,8 +1,10 @@
 pub mod act_title_card;
+pub mod air_line;
 pub mod briefing;
 pub mod build_menu;
 pub mod campaign_menu;
 pub mod campaign_save;
+pub mod chatter;
 pub mod cinematic;
 pub mod command_line;
 pub mod debrief;
@@ -11,11 +13,13 @@ pub mod everybody;
 pub mod finger_tip;
 pub mod goals;
 pub mod kit;
-pub mod letterbox;
 pub mod notifications;
 pub mod pause_menu;
 pub mod portraits;
+pub mod questions;
 pub mod resource_bar;
+pub mod stage;
+pub mod talk_log;
 pub mod under_attack;
 pub mod unit_panel;
 pub mod voices;
@@ -55,9 +59,10 @@ impl Plugin for UiPlugin {
             .init_resource::<crate::yard_view::LookAt>()
             .init_resource::<dialogue::DialogueState>()
             .init_resource::<dialogue::PortraitHandles>()
-            .init_resource::<dialogue::HeardLines>()
             .init_resource::<goals::GoalLine>()
-            .init_resource::<letterbox::InScene>()
+            .init_resource::<stage::InScene>()
+            .init_resource::<stage::Stage>()
+            .init_resource::<talk_log::LogPage>()
             .init_resource::<kit::Fit>()
             .init_resource::<goals::Head>()
             .init_resource::<cc_sim::campaign::state::Talk>()
@@ -65,7 +70,7 @@ impl Plugin for UiPlugin {
             .init_resource::<pause_menu::PauseMenuOpen>()
             .init_resource::<debrief::DebriefState>()
             .init_resource::<act_title_card::ActTitleTimer>()
-            .init_resource::<briefing::BriefingTypewriter>()
+            .init_resource::<briefing::BriefingState>()
             .init_resource::<campaign_save::SaveWatch>()
             .add_systems(
                 Startup,
@@ -76,7 +81,7 @@ impl Plugin for UiPlugin {
                     notifications::spawn_notifications,
                     dialogue::spawn_dialogue,
                     goals::spawn_goals,
-                    (everybody::spawn_everybody, under_attack::spawn_notice, finger_tip::spawn_tip, letterbox::spawn_letterbox),
+                    (everybody::spawn_everybody, under_attack::spawn_notice, finger_tip::spawn_tip, stage::spawn_bars, questions::spawn_column, air_line::spawn_air_line, talk_log::spawn_log),
                     briefing::spawn_briefing,
                     campaign_menu::spawn_campaign_menu,
                     debrief::spawn_debrief,
@@ -96,7 +101,6 @@ impl Plugin for UiPlugin {
                     unit_panel::update_unit_panel,
                     (unit_panel::update_order_buttons, unit_panel::point_beside),
                     notifications::update_notifications,
-                    dialogue::dialogue_event_reader,
                     briefing::update_briefing,
                     briefing::briefing_input_system,
                     campaign_menu::update_campaign_menu,
@@ -123,10 +127,12 @@ impl Plugin for UiPlugin {
                 (kit::fit_window, kit::fit_new, unit_panel::fold_unit_panel, goals::place_goal, campaign_menu::fold_title).chain(),
                 (finger_tip::tell_of_two_fingers, crate::mission_view::name_places).after(goals::update_goals),
                 (kit::shade_buttons, kit::scroll),
-                dialogue::tell_the_simulation.after(dialogue::dialogue_event_reader),
-                dialogue::draw_dialogue.after(dialogue::dialogue_event_reader),
-                (letterbox::draw_letterbox, everybody::show_everybody, everybody::place_corner).chain(),
-                voices::hear_burst,
+                (stage::hear_scenes, stage::play_scenes, stage::step_up, stage::tell_the_simulation, dialogue::draw_dialogue)
+                    .chain()
+                    .after(dialogue::update_dialogue),
+                questions::show_questions,
+                air_line::draw_air_line,
+                (stage::draw_bars, everybody::show_everybody, everybody::place_corner).chain(),
                 voices::babble,
                 goals::update_goals,
                 goals::show_title.after(goals::update_goals),
@@ -165,12 +171,18 @@ impl Plugin for UiPlugin {
                     crate::lever_view::draw_stations,
                 ),
                 (crate::mission_view::place_scenery, crate::mission_view::hold_the_rod).chain(),
-                (crate::mission_view::look_there, crate::mission_view::come_along)
+                (crate::mission_view::ring_there, crate::mission_view::look_there, crate::mission_view::come_along)
                     .chain()
                     .after(crate::renderer::camera::camera_system),
             ),
         );
+        app.add_systems(
+            PreUpdate,
+            stage::skip_scenes.after(command_line::take_keys).before(pause_menu::pause_menu_toggle),
+        );
+        chatter::register(app);
         pause_menu::register_pause_systems(app);
+        app.add_systems(Update, (talk_log::open_log, talk_log::show_log).chain().after(pause_menu::update_pause_menu));
         add_hud_input_systems(app);
 
         // Agent-dependent UI systems
@@ -214,6 +226,7 @@ pub fn add_hud_input_systems(app: &mut App) {
         (
             unit_panel::click_unit_panel.after(crate::input::orders::update_order_card),
             dialogue::update_dialogue,
+            questions::take_answers,
             everybody::pick_everybody.run_if(any_with_component::<everybody::EverybodyButton>),
         )
             .in_set(pause_menu::GameHotkeys),

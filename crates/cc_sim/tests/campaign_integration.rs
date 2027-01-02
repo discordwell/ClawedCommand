@@ -202,7 +202,7 @@ fn test_mission() -> MissionDefinition {
             ScriptedTrigger {
                 id: "opening".into(),
                 condition: TriggerCondition::AtTick(1),
-                actions: vec![TriggerAction::ShowDialogue(vec![0])],
+                actions: vec![TriggerAction::Talk(vec![0])],
                 once: true,
             },
             ScriptedTrigger {
@@ -1115,7 +1115,7 @@ fn validate_catches_all_errors_in_single_pass() {
         id: "bad_all".into(),
         condition: TriggerCondition::AtTick(1),
         actions: vec![
-            TriggerAction::ShowDialogue(vec![99]),    // bad dialogue index
+            TriggerAction::Talk(vec![99]),    // bad dialogue index
             TriggerAction::SpawnWave("ghost".into()), // bad wave ref
             TriggerAction::CompleteObjective("nope".into()), // bad objective ref
         ],

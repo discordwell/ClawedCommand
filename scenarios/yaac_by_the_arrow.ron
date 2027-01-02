@@ -8,8 +8,10 @@ Scenario(
     steps: [
         WaitUntil(LoadingDone, 900),
         WaitUntil(TextVisible("BEGIN MISSION"), 10),
+        // Whoever reads the page for a while still gets the opening.
+        Wait(3),
         Click(UiText("BEGIN MISSION")),
-        WaitUntil(DialogueActive, 10),
+        WaitUntil(DialogueContains("Want to see my first yes?"), 10),
         PressUntil(Space, Not(DialogueActive), 30),
         WaitUntil(TextVisible("Go see Felix."), 10),
         Shot("01_first_goal"),
@@ -34,7 +36,8 @@ Scenario(
         FollowGoal(MissionId("you_are_a_cat_coda"), 300),
         WaitUntil(TextVisible("BEGIN MISSION"), 30),
         Click(UiText("BEGIN MISSION")),
-        FollowGoal(Flag("tv_switch"), 300),
+        FollowGoal(DialogueContains("You know what the fuck a striver is?"), 120),
+        FollowGoal(Flag("tv_switch"), 120),
         WaitUntil(TextVisible("Turn off the TV."), 10),
         Shot("07_the_tv"),
         FollowGoal(MissionId("act5_m1_grotto_assembly"), 120),

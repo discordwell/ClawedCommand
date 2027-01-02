@@ -16,6 +16,24 @@ use cc_sim::resources::MapResource;
 #[derive(Component, Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Facing {
     pub left: bool,
+    /// Up the screen: one sees its back, if there is a picture of that.
+    pub back: bool,
+}
+
+impl Facing {
+    /// Look along a way on the map. Who goes straight up or down the screen
+    /// keeps the side, and who goes straight across it shows the face.
+    pub fn look(&mut self, way: Vec2) {
+        let (across, down, long) = (way.x - way.y, way.x + way.y, way.length());
+        if across.abs() > ASIDE * long {
+            self.left = across < 0.0;
+        }
+        if down < -0.35 * long {
+            self.back = true;
+        } else if down > -0.2 * long {
+            self.back = false;
+        }
+    }
 }
 
 /// Slower than this, in tiles per tick, it stands.
@@ -93,9 +111,10 @@ pub fn turn_units(
             // Who waits in the front looks at where the enemy is.
             None => foe.or(place.map(|p| WorldPos::from_grid(p.ahead))).map_or(Vec2::ZERO, to),
         };
-        let across = towards.x - towards.y;
-        if across.abs() > ASIDE * towards.length() && facing.left != (across < 0.0) {
-            facing.left = across < 0.0;
+        let mut now = *facing;
+        now.look(towards);
+        if now != *facing {
+            *facing = now;
         }
     }
 }

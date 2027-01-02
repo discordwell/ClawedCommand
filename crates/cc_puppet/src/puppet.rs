@@ -73,6 +73,25 @@ impl Puppet {
         self.bone(part).map_or(Vec2::ZERO, |b| (b.tip - b.joint).normalize_or_zero())
     }
 
+    /// It has legs of a thigh, a shin and a foot.
+    pub fn kneed(&self) -> bool {
+        self.bone(Part::LegNear).is_some_and(|b| b.links == 3) && self.bone(Part::LegFar).is_some_and(|b| b.links == 3)
+    }
+
+    /// Where a link of a piece begins in the picture.
+    pub fn joint_of(&self, part: Part, link: u8) -> Vec2 {
+        self.bones.iter().find(|b| b.part == part && b.link == link).map_or(self.feet, |b| b.joint)
+    }
+
+    /// How an arm is painted: how far its upper half is from hanging straight
+    /// down, and how far the elbow bends, in degrees.
+    pub fn arm(&self, part: Part) -> (f32, f32) {
+        let link = |n: u8| self.bones.iter().find(|b| b.part == part && b.link == n).map(|b| b.tip - b.joint);
+        let hangs = link(0).map_or(0.0, |upper| Vec2::Y.angle_to(upper).to_degrees());
+        let bends = link(0).zip(link(1)).map_or(0.0, |(upper, lower)| upper.angle_to(lower).to_degrees());
+        (hangs, bends)
+    }
+
     /// How long a piece is, or 0 if there is none.
     pub fn long(&self, part: Part) -> f32 {
         self.bone(part).map_or(0.0, |b| b.tip.distance(b.joint))

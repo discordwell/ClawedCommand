@@ -8,11 +8,8 @@ Scenario(
     timeout_secs: 900,
     steps: [
         WaitUntil(LoadingDone, 900),
-        WaitUntil(TextVisible("BEGIN MISSION"), 30),
-        Click(UiText("BEGIN MISSION")),
-        WaitUntil(Phase(InMission), 10),
         WaitUntil(DialogueActive, 10),
-        PressUntil(Space, Not(DialogueActive), 40),
+        Key(Escape),
         WaitUntil(TextVisible("[F]  Work"), 5),
         Assert(TextVisible("SESSION 0/20")),
         Voice("Talk to ex."),
@@ -26,7 +23,7 @@ Scenario(
         WaitUntil(TextVisible("heard: \"use\" -> Work"), 3),
         Shot("02_bare_use_works_the_desk"),
         WaitUntil(TextVisible("SESSION 1/20"), 10),
-        Assert(TextVisible("[F]  Work")),
+        WaitUntil(TextVisible("[F]  Work"), 5),
         Shot("03_one_session_done"),
     ],
 )

@@ -481,7 +481,7 @@ pub fn update_goals(
     time: Res<Time>,
     campaign: Res<CampaignState>,
     explore: Option<Res<ExploreState>>,
-    (free, scene, fit): (Res<FreeGoal>, Res<super::letterbox::InScene>, Res<kit::Fit>),
+    (free, scene, fit): (Res<FreeGoal>, Res<super::stage::InScene>, Res<kit::Fit>),
     unproven: Query<(), With<Unproven>>,
     pictures: Res<GoalPictures>,
     field: Field,

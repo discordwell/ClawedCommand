@@ -2,15 +2,17 @@
 
 use bevy::prelude::*;
 
-use cc_core::mission::ObjectiveCondition;
+use cc_core::mission::{MissionCategory, ObjectiveCondition};
 use cc_core::mutator::MissionMutator;
+use cc_sim::campaign::air::Chatter;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState, MissionResult};
 use cc_sim::campaign::triggers::Facts;
 
 use super::campaign_menu::AvailableMissions;
 use super::cinematic::{act_display_name, faction_accent_color, faction_hero_portrait};
 use super::dialogue::PortraitHandles;
-use super::kit;
+use super::{kit, portraits};
+use super::talk_log::{LogButton, LogPage};
 use crate::moments;
 use crate::mission_loader::{MissionRequest, PendingMissionRequest};
 
@@ -34,6 +36,10 @@ pub struct DebriefRoot;
 #[derive(Component)]
 pub struct DebriefCard;
 
+/// What of the card moves when there is more than fits.
+#[derive(Component)]
+pub struct DebriefBody;
+
 /// The texts of the card.
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub enum DebriefLine {
@@ -41,11 +47,14 @@ pub enum DebriefLine {
     Mission,
     Text,
     Goals,
-    Tally,
     NextAct,
     NextName,
     NextText,
 }
+
+/// What people say at the end.
+#[derive(Component)]
+pub struct DebriefTalk;
 
 /// What comes next, in a box of its own.
 #[derive(Component)]
@@ -80,11 +89,12 @@ pub fn spawn_debrief(mut commands: Commands) {
                     DebriefCard,
                     kit::card(620.0),
                     Children::spawn((
+                        Spawn((DebriefBody, kit::scroll_body(), Children::spawn((
                         Spawn(line(DebriefLine::Title, 38.0, kit::GOLD)),
                         Spawn(line(DebriefLine::Mission, 15.0, kit::FAINT)),
                         Spawn(line(DebriefLine::Text, 17.0, kit::INK)),
+                        Spawn((DebriefTalk, portraits::talk_column())),
                         Spawn(line(DebriefLine::Goals, 15.0, kit::INK)),
-                        Spawn(line(DebriefLine::Tally, 14.0, kit::FAINT)),
                         Spawn((
                             NextBox,
                             Node {
@@ -121,17 +131,21 @@ pub fn spawn_debrief(mut commands: Commands) {
                                 ),
                             ],
                         )),
+                        )))),
+                        // They stand below what moves, however much there is to read.
                         Spawn((
                             Node {
                                 column_gap: Val::Px(12.0),
                                 row_gap: Val::Px(10.0),
                                 flex_wrap: FlexWrap::Wrap,
+                                flex_shrink: 0.0,
                                 ..default()
                             },
                             children![
                                 kit::button(act(DebriefAction::NextMission), "NEXT MISSION", kit::MAIN),
                                 kit::button(act(DebriefAction::Retry), "RETRY", kit::MAIN),
                                 kit::button(act(DebriefAction::ReturnToMap), "MAP", kit::PLAIN),
+                                kit::button(LogButton, "WHAT WAS SAID", kit::PLAIN),
                             ],
                         )),
                     )),
@@ -186,11 +200,13 @@ pub fn dream_debrief_auto_skip(
 
 /// Show the debrief and fill it in.
 pub fn update_debrief(
-    time: Res<Time<Real>>,
+    mut commands: Commands,
+    (time, chatter): (Res<Time<Real>>, Res<Chatter>),
     facts: Facts,
     available: Res<AvailableMissions>,
     asset_server: Res<AssetServer>,
-    mut portraits: ResMut<PortraitHandles>,
+    mut faces: ResMut<PortraitHandles>,
+    (talk, log): (Single<Entity, With<DebriefTalk>>, Option<Res<LogPage>>),
     mut campaign: ResMut<CampaignState>,
     mut debrief: ResMut<DebriefState>,
     mut root: Query<&mut Visibility, With<DebriefRoot>>,
@@ -207,8 +223,9 @@ pub fn update_debrief(
     mut buttons: Query<(&DebriefButton, &mut Node)>,
 ) {
     let up = campaign.phase == CampaignPhase::Debriefing && !skips_debrief(&campaign);
+    // The log takes its place while it is open, also the poster's.
     for mut vis in root.iter_mut() {
-        kit::show(&mut vis, up);
+        kit::show(&mut vis, up && !log.as_ref().is_some_and(|l| l.0));
     }
     if !up {
         debrief.shown_for = 0.0;
@@ -226,6 +243,8 @@ pub fn update_debrief(
     let won = campaign.last_mission_result == Some(MissionResult::Victory);
     let next = campaign.route_after_end().filter(|_| won);
     let next = next.and_then(|id| available.missions.iter().find(|m| m.id == id));
+    // What begins in the middle of things is not announced.
+    let named = next.filter(|n| n.category != MissionCategory::Interlude);
     let new_act = next.is_some_and(|n| n.act != mission.act);
     let color = if won { kit::GOLD } else { kit::RED };
     for mut border in card.iter_mut() {
@@ -253,7 +272,10 @@ pub fn update_debrief(
                     _ => "VICTORY".to_string(),
                 }
             }
-            DebriefLine::Mission => mission.name.clone(),
+            DebriefLine::Mission => {
+                let (name, beaten) = (&mission.name, campaign.enemy_kill_count);
+                format!("{name}    {}:{:02}    {beaten} beaten", seconds / 60, seconds % 60)
+            }
             DebriefLine::Text if won => {
                 facts.pick(&mission.debrief_variants, &mission.debrief_text, &campaign).to_string()
             }
@@ -262,16 +284,13 @@ pub fn update_debrief(
                 debrief_body(&mission, won, reason, advice)
             }
             DebriefLine::Goals => goals.clone(),
-            DebriefLine::Tally => {
-                format!("{}:{:02}   {} beaten", seconds / 60, seconds % 60, campaign.enemy_kill_count)
-            }
-            DebriefLine::NextAct => next.map_or(String::new(), |n| {
+            DebriefLine::NextAct => named.map_or(String::new(), |n| {
                 ink.0 = faction_accent_color(n.act);
                 format!("NEXT: {}", act_display_name(n.act))
             }),
-            DebriefLine::NextName => next.map_or(String::new(), |n| n.name.clone()),
+            DebriefLine::NextName => named.map_or(String::new(), |n| n.name.clone()),
             // The first sentence of the next briefing.
-            DebriefLine::NextText => next.map_or(String::new(), |n| {
+            DebriefLine::NextText => named.map_or(String::new(), |n| {
                 let text = n.briefing_for(&*campaign);
                 text.split_inclusive(['.', '!', '?']).next().unwrap_or_default().to_string()
             }),
@@ -279,12 +298,14 @@ pub fn update_debrief(
         node.display = if says.is_empty() { Display::None } else { Display::Flex };
         kit::put(&mut text, &says);
     }
+    let lines = if won && *chatter != Chatter::None { std::mem::take(&mut campaign.end_card) } else { Vec::new() };
+    portraits::show_talk(&mut commands.entity(*talk), &lines, &mut faces, &asset_server);
     for mut node in next_box.iter_mut() {
-        node.display = if next.is_some() { Display::Flex } else { Display::None };
+        node.display = if named.is_some() { Display::Flex } else { Display::None };
     }
     if let (Ok((mut image, _)), Some(next)) = (portrait.single_mut(), next) {
         let key = faction_hero_portrait(next.act);
-        image.image = portraits
+        image.image = faces
             .handles
             .entry(key.to_string())
             .or_insert_with(|| asset_server.load(format!("portraits/{key}.png")))
@@ -322,10 +343,11 @@ pub fn debrief_interaction(
     keys: Res<ButtonInput<KeyCode>>,
     debrief: Res<DebriefState>,
     campaign: Res<CampaignState>,
+    log: Option<Res<LogPage>>,
     mut requests: ResMut<PendingMissionRequest>,
     interactions: Query<(&DebriefButton, &Interaction), Changed<Interaction>>,
 ) {
-    if campaign.phase != CampaignPhase::Debriefing {
+    if campaign.phase != CampaignPhase::Debriefing || log.is_some_and(|l| l.0) {
         return;
     }
     let next = || match campaign.route_after_end() {

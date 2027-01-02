@@ -13,7 +13,7 @@ use crate::who::Who;
 use cc_core::status_effects::{StatusEffectId, StatusEffects};
 use cc_core::components::{AttackStats, AttackTarget, AttackType, AttackTypeMarker, Dead, Downed, GatherState, Gathering, MoveTarget, Position};
 use cc_core::coords::world_to_screen;
-use cc_puppet::motion::cadence;
+use cc_puppet::motion::{cadence, lengthened, slope};
 use cc_sim::campaign::birds::Flies;
 use cc_sim::campaign::junk::Grown;
 use cc_sim::resources::MapResource;
@@ -179,7 +179,11 @@ pub fn move_figures(
         let walking = ((tween.speed - 0.15) / 0.5).clamp(0.0, 1.0);
         m.walk += (walking - m.walk) * (dt * WALK_BLEND).min(1.0);
         if m.walk > 0.01 {
-            m.stride += cadence(figures.puppet_at(figure.puppet), tween.speed) * dt;
+            let puppet = figures.puppet_at(figure.puppet);
+            m.stride += cadence(puppet, tween.speed) * dt;
+            m.long = lengthened(puppet, tween.speed);
+            let goes = Vec2::new(b.x - a.x, b.y - a.y);
+            m.slope += (slope(goes) - m.slope) * (dt * WALK_BLEND).min(1.0);
         } else {
             // Who sets out together does not march in step.
             m.stride = (m.seed % 13) as f32 / 13.0;

@@ -7,25 +7,30 @@ use cc_core::components::{
     Backdrop, Building, Dead, Health, HeroIdentity, Owner, Position, Selected, UnitType, WaveMember,
 };
 use cc_core::coords::GridPos;
+use cc_core::mutator::is_dream_mission;
 use cc_core::mission::{BriefingVariant, DialogueLine, MissionOutcome, TriggerAction, TriggerCondition};
 
 use crate::resources::{CommandQueue, QueuedCommand, SimClock};
 
 use super::mutator_state::MutatorState;
 use super::state::{
-    CampaignPhase, CampaignState, MissionResult, StepEnd, Talk, WaveOrder, count_hostile_units,
+    CampaignPhase, CampaignState, MissionResult, Question, StepEnd, Talk, WaveOrder, count_hostile_units,
 };
 use super::wave_spawner::WaveTracker;
 use super::yard::Base;
 
-/// How dialogue lines are shown.
+/// Where and how lines are said.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Manner {
-    /// One after the other, over the fight.
+    /// In play, in a lull (see [`super::air`]).
     Talk,
-    /// One after the other, and the fight holds until they are over.
+    /// In play, about this fight.
+    Shout,
+    /// In play, and every line of it, one talk after the other: in the dreams.
+    Story,
+    /// On the stage, one after the other.
     Scene,
-    /// All at once.
+    /// On the stage, all at once.
     Burst,
 }
 
@@ -164,19 +169,27 @@ pub fn trigger_check_system(
             dialogues: Vec::new(),
             objectives: Vec::new(),
             forward: Vec::new(),
+            pans: Vec::new(),
+            tick: facts.clock.tick,
         };
         sink.apply(&trigger.actions, &mission, &|c, campaign| holds(c, campaign, &facts));
-        let ActionSink {
-            dialogues,
-            objectives,
-            forward,
-            ..
-        } = sink;
-        // Hold from this tick on, not from when the screen has caught up.
-        let holds = dialogues.iter().any(|d| d.manner == Manner::Scene)
-            || forward.iter().any(|a| matches!(a, TriggerAction::Choice { .. }));
-        if let Some(talk) = talk.as_mut().filter(|_| holds) {
-            talk.holds = true;
+        let ActionSink { mut dialogues, objectives, mut forward, pans, tick, .. } = sink;
+        // Nobody steps onto the stage while the player has it. What wins the mission opens it.
+        let free = campaign.stage_is_free(tick) || campaign.all_primary_complete_with(&objectives);
+        if free {
+            forward.extend(pans.into_iter().map(TriggerAction::PanCamera));
+        } else {
+            campaign.rings.extend(pans);
+            for event in dialogues.iter_mut().filter(|d| matches!(d.manner, Manner::Scene | Manner::Burst)) {
+                event.manner = Manner::Talk;
+            }
+        }
+        // The clock waits for a scene before the first order, from this tick on and not from
+        // when the screen has caught up.
+        let scene = dialogues.iter().any(|d| matches!(d.manner, Manner::Scene | Manner::Burst));
+        if let Some(talk) = talk.as_mut().filter(|_| scene) {
+            talk.holds = campaign.stage_holds(tick);
+            talk.speaking = true;
         }
         for event in dialogues {
             if event.manner == Manner::Scene {
@@ -212,6 +225,9 @@ struct ActionSink<'a> {
     objectives: Vec<String>,
     /// Presentation effects for the client, in order.
     forward: Vec<TriggerAction>,
+    /// Where the view would go.
+    pans: Vec<GridPos>,
+    tick: u64,
 }
 
 impl ActionSink<'_> {
@@ -226,21 +242,43 @@ impl ActionSink<'_> {
                 continue;
             }
             match action {
-                TriggerAction::ShowDialogue(indices)
-                | TriggerAction::Scene(indices)
-                | TriggerAction::Burst(indices) => {
-                    let lines: Vec<DialogueLine> = indices
-                        .iter()
-                        .filter_map(|&idx| mission.dialogue.get(idx).cloned())
-                        .collect();
+                TriggerAction::Talk(_)
+                | TriggerAction::Shout(_)
+                | TriggerAction::Scene(_)
+                | TriggerAction::Burst(_)
+                | TriggerAction::EndCard(_) => {
+                    let lines: Vec<DialogueLine> =
+                        action.lines().iter().filter_map(|&idx| mission.dialogue.get(idx).cloned()).collect();
+                    let manner = match action {
+                        TriggerAction::EndCard(_) => {
+                            self.campaign.end_card.extend(lines);
+                            continue;
+                        }
+                        TriggerAction::Scene(_) => Manner::Scene,
+                        TriggerAction::Burst(_) => Manner::Burst,
+                        TriggerAction::Shout(_) => Manner::Shout,
+                        _ if is_dream_mission(&mission.mutators) => Manner::Story,
+                        _ => Manner::Talk,
+                    };
                     if !lines.is_empty() {
-                        let manner = match action {
-                            TriggerAction::Scene(_) => Manner::Scene,
-                            TriggerAction::Burst(_) => Manner::Burst,
-                            _ => Manner::Talk,
-                        };
                         self.dialogues.push(DialogueEvent { lines, manner });
                     }
+                }
+                TriggerAction::PanCamera(at) => self.pans.push(*at),
+                TriggerAction::LastOrder => {
+                    self.campaign.last_order = true;
+                    self.campaign.questions.clear();
+                }
+                TriggerAction::Choice { id, prompt, options, waits, only_while } => {
+                    self.campaign.questions.retain(|q| q.id != *id);
+                    self.campaign.questions.push(Question {
+                        id: id.clone(),
+                        prompt: prompt.clone(),
+                        options: options.clone(),
+                        until: (*waits > 0).then(|| self.tick + waits),
+                        since: self.tick,
+                        only_while: only_while.clone(),
+                    });
                 }
                 TriggerAction::SpawnWave(wave_id) => {
                     // Mark wave as pending spawn — actual spawning handled by mission loader
@@ -475,6 +513,25 @@ pub fn trick_count_system(
         if let Some(id) = trick.what.used() {
             *campaign.counters.entry(format!("tricks.{id:?}")).or_insert(0) += 1;
         }
+    }
+}
+
+/// System: a question whose time is up is answered with its first option, and
+/// one that is about nothing any more goes unanswered.
+pub fn question_system(facts: Facts, mut campaign: ResMut<CampaignState>) {
+    if campaign.questions.is_empty() {
+        return;
+    }
+    let tick = facts.clock.tick;
+    let idle: Vec<String> = campaign
+        .questions
+        .iter()
+        .filter(|q| q.only_while.as_ref().is_some_and(|c| !holds(c, &campaign, &facts)))
+        .map(|q| q.id.clone())
+        .collect();
+    campaign.questions.retain(|q| !idle.contains(&q.id));
+    while let Some(id) = campaign.questions.iter().find(|q| q.until.is_some_and(|t| tick >= t)).map(|q| q.id.clone()) {
+        campaign.answer(&id, 0);
     }
 }
 

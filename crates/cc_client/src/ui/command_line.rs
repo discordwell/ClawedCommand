@@ -6,6 +6,8 @@
 //! said before, Tab takes a suggestion. The words go to
 //! [`cc_voice::words`] as a [`VoiceCommandEvent`]; what Le Chat answers
 //! stands in the bar for a while, with the sentences he suggests as buttons.
+//! What anybody says while one plays ([`cc_sim::campaign::air`]) stands there
+//! too, with their face: in the one place that never covers the ground.
 //! The world slows down while somebody is typing or talking.
 //!
 //! On a phone only a field of the page brings up the keyboard. The page shows
@@ -18,7 +20,9 @@ use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 use bevy::time::{Real, Virtual};
 
-use cc_sim::resources::GameState;
+use cc_core::mission::DialogueLine;
+use cc_sim::campaign::air::{self, Air};
+use cc_sim::resources::{GameState, SimClock};
 use cc_voice::events::{VoiceCommandEvent, VoiceOutcome};
 use cc_voice::pipeline::TalkButton;
 use cc_voice::scene::VoiceOnlyMission;
@@ -28,12 +32,15 @@ use cc_voice::words::world::{Eyes, LeChat, Sight, TrickLines};
 use cc_voice::{VoiceConfig, VoiceScene, VoiceSet, VoiceStatus};
 
 use crate::audio::{PlaySound, Sound};
-use crate::explore::ExploreState;
 use crate::input::InputMode;
 use crate::renderer::fog::FogOfWar;
-use crate::ui::kit::{Fit, KeyName};
+use crate::ui::dialogue::PortraitHandles;
+use crate::ui::kit::{self, Fit, KeyName};
+use crate::ui::talk_log::LogButton;
+use crate::ui::{portraits, voices};
 #[cfg(target_arch = "wasm32")]
 use crate::ui::kit::Scrolls;
+use crate::ui::stage::Stage;
 use crate::ui::pause_menu::{PauseMenuOpen, close_pause_menu, pause_menu_toggle};
 use crate::ui::unit_panel::{PanelBody, UnitPanelRoot};
 use crate::ui::voice_hud::key_label;
@@ -79,29 +86,13 @@ fn field_news() -> Vec<Field> {
 const LONGEST: usize = 120;
 /// So long after the last letter somebody is no longer typing, in seconds.
 const STILL_TYPES: f32 = 1.2;
-/// The keys a question takes. All others do nothing while it is open.
-const ANSWERS: [KeyCode; 15] = [
-    KeyCode::Digit1,
-    KeyCode::Digit2,
-    KeyCode::Digit3,
-    KeyCode::Digit4,
-    KeyCode::Digit5,
-    KeyCode::Digit6,
-    KeyCode::Digit7,
-    KeyCode::Digit8,
-    KeyCode::Digit9,
-    KeyCode::ArrowUp,
-    KeyCode::ArrowDown,
-    KeyCode::Enter,
-    KeyCode::NumpadEnter,
-    KeyCode::Escape,
-    KeyCode::Space,
-];
 /// How fast the world runs while somebody is typing.
 const HUSH: f32 = 0.3;
-/// How long an answer stays, and how much longer for each letter.
-const ANSWER_SECS: f32 = 6.0;
-const SECS_PER_LETTER: f32 = 0.07;
+/// How long an answer stays, and how much longer for each letter. One that asks
+/// for other words stays longer.
+const ANSWER_SECS: f32 = 2.0;
+const PUZZLED_SECS: f32 = 6.0;
+const SECS_PER_LETTER: f32 = 0.05;
 
 const BAR: Color = Color::srgba(0.04, 0.05, 0.08, 0.88);
 const BUTTON: Color = Color::srgba(0.14, 0.24, 0.28, 0.95);
@@ -128,7 +119,7 @@ impl Plugin for CommandLinePlugin {
                 Update,
                 (
                     (follow_view, press_buttons, think_of_ideas).chain().before(VoiceSet::Input),
-                    (hush, (draw_bar, draw_ideas, fold, make_room).chain(), play_sounds).after(VoiceSet::Report),
+                    (hush, (log_answers, draw_bar, draw_ideas, draw_face, fold, make_room).chain(), play_sounds).after(VoiceSet::Report),
                 ),
             );
         #[cfg(target_arch = "wasm32")]
@@ -136,20 +127,20 @@ impl Plugin for CommandLinePlugin {
     }
 }
 
-/// The line belongs to RTS play: not to menus, dreams or the pause menu, and
-/// an open question or script window has the keyboard first.
+/// The line belongs to RTS play: not to menus, dreams, the pause menu or the
+/// stage, and an open script window has the keyboard first.
 fn may_open(
     scene: &VoiceScene,
     mode: &InputMode,
     pause: Option<&PauseMenuOpen>,
-    explore: Option<&ExploreState>,
+    stage: Option<&Stage>,
     scripting: bool,
 ) -> bool {
     *scene == VoiceScene::Rts
         && *mode != InputMode::Prompt
         && !scripting
         && !pause.is_some_and(|p| p.0)
-        && explore.is_none_or(|e| e.choice.is_none())
+        && !stage.is_some_and(|s| s.is_up())
 }
 
 impl CommandLine {
@@ -285,7 +276,7 @@ impl CommandLine {
 }
 
 /// Every key goes to the open line and to nobody else.
-fn take_keys(
+pub(crate) fn take_keys(
     mut line: ResMut<CommandLine>,
     mut events: MessageReader<KeyboardInput>,
     mut keys: ResMut<ButtonInput<KeyCode>>,
@@ -293,9 +284,8 @@ fn take_keys(
     scene: Res<VoiceScene>,
     mode: Res<InputMode>,
     (mut pause, mut game): (Option<ResMut<PauseMenuOpen>>, Option<ResMut<GameState>>),
-    explore: Option<Res<ExploreState>>,
-    curtain: Option<Res<super::letterbox::InScene>>,
-    (mut after_scene, mut still_types): (Local<Vec<String>>, Local<f32>),
+    stage: Option<Res<Stage>>,
+    mut still_types: Local<f32>,
     time: Res<Time<Real>>,
     #[cfg(any(feature = "native", feature = "wasm-agent"))] scripts: Option<
         Res<cc_agent::construct_mode::ConstructModeState>,
@@ -305,15 +295,10 @@ fn take_keys(
     let scripting = scripts.is_some_and(|s| s.active);
     #[cfg(not(any(feature = "native", feature = "wasm-agent")))]
     let scripting = false;
-    // Who is in the middle of a sentence when a question comes up finishes it
-    // first: the card waits, and the Enter is no answer to it.
-    let asked = explore.as_deref().filter(|_| !line.open);
-    let may = may_open(&scene, &mode, pause.as_deref(), asked, scripting);
+    let may = may_open(&scene, &mode, pause.as_deref(), stage.as_deref(), scripting);
     // Nothing listens in the pause, whatever scene it is.
-    let paused = pause.as_deref().is_some_and(|p| p.0) && may_open(&VoiceScene::Rts, &mode, None, asked, scripting);
-    // A scene may begin in the middle of a sentence. One goes on typing it, and
-    // it is said when the scene is over.
-    let scene_runs = curtain.is_some_and(|c| c.0);
+    let paused = pause.as_deref().is_some_and(|p| p.0)
+        && may_open(&VoiceScene::Rts, &mode, None, stage.as_deref(), scripting);
     if line.open && !may {
         line.close();
         *still_types = STILL_TYPES;
@@ -328,23 +313,9 @@ fn take_keys(
         keys.reset_all();
         return;
     }
-    // An open question is no end of it: the card waits for the sentence, and
-    // the sentence for the answer.
-    let question = asked.filter(|e| !e.is_scene).and_then(|e| e.choice.as_ref());
-    let over_card =
-        question.is_some_and(|c| c.selected.is_none()) && may_open(&scene, &mode, pause.as_deref(), None, scripting);
-    if !scene_runs {
-        for text in after_scene.drain(..) {
-            typed.write(VoiceCommandEvent::typed(text));
-        }
-    }
     line.may = may;
     let mut say = |text: String| {
-        if scene_runs {
-            after_scene.push(text);
-        } else {
-            typed.write(VoiceCommandEvent::typed(text));
-        }
+        typed.write(VoiceCommandEvent::typed(text));
     };
     for news in field_news() {
         match news {
@@ -387,7 +358,7 @@ fn take_keys(
                 mine = true;
                 continue;
             }
-            if (may || over_card) && !event.repeat && (event.logical_key == Key::Enter || slash) {
+            if may && !event.repeat && (event.logical_key == Key::Enter || slash) {
                 line.open_up();
                 mine = true;
             }
@@ -401,11 +372,6 @@ fn take_keys(
     }
     if mine {
         keys.reset_all();
-    } else if question.is_some() {
-        let others: Vec<KeyCode> = keys.get_pressed().filter(|k| !ANSWERS.contains(k)).copied().collect();
-        for key in others {
-            keys.reset(key);
-        }
     }
 }
 
@@ -573,9 +539,11 @@ fn make_room(
     }
 }
 
-/// On a phone the words stand above the buttons, over the whole width, and only
-/// while there are any. Held sideways it has the buttons at the right end of the
-/// row of the units.
+/// Two rows of words: as much as anybody says at a time.
+const TWO_ROWS: f32 = 38.0;
+
+/// On a phone the words stand above the buttons, over the whole width. Held
+/// sideways it has the buttons at the right end of the row of the units.
 fn fold(
     fit: Res<Fit>,
     line: Res<CommandLine>,
@@ -592,7 +560,14 @@ fn fold(
             f if f.narrow => Val::Percent(100.0),
             _ => Val::Px(0.0),
         };
-        let display = if fit.small() && empty { Display::None } else { Display::Flex };
+        // Held upright the words keep their place, or the panel over them would jump under the finger
+        // whenever somebody speaks.
+        let upright = fit.narrow && !fit.low;
+        let display = if fit.low && empty { Display::None } else { Display::Flex };
+        let high = Val::Px(if upright { TWO_ROWS } else { 26.0 });
+        if node.min_height != high {
+            node.min_height = high;
+        }
         if node.flex_basis != basis || node.display != display {
             node.flex_basis = basis;
             node.display = display;
@@ -629,6 +604,12 @@ struct BarRoot;
 /// The buttons and the words.
 #[derive(Component)]
 struct BarRow;
+
+/// Whoever speaks.
+#[derive(Component)]
+struct BarFace;
+
+const FACE: f32 = 28.0;
 
 #[derive(Component)]
 struct IdeaRow;
@@ -744,6 +725,24 @@ fn spawn(mut commands: Commands) {
                     b.spawn((KeyName, BarText::TalkKey, Text::new(""), font(11.0), TextColor(DIM)));
                 });
                 bar.spawn((
+                    LogButton,
+                    Button,
+                    kit::PLAIN,
+                    Node {
+                        padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)),
+                        column_gap: Val::Px(8.0),
+                        align_items: AlignItems::Center,
+                        flex_shrink: 0.0,
+                        border_radius: BorderRadius::all(Val::Px(5.0)),
+                        ..default()
+                    },
+                    BackgroundColor(kit::BUTTON),
+                ))
+                .with_children(|b| {
+                    b.spawn((Text::new("Log"), font(14.0), TextColor(DIM)));
+                    b.spawn((KeyName, Text::new("J"), font(11.0), TextColor(DIM)));
+                });
+                bar.spawn((
                     WordsArea,
                     BarButton::Words,
                     Button,
@@ -759,6 +758,19 @@ fn spawn(mut commands: Commands) {
                     BackgroundColor(Color::NONE),
                 ))
                 .with_children(|area| {
+                    area.spawn((
+                        BarFace,
+                        ImageNode::default(),
+                        Node {
+                            width: Val::Px(FACE),
+                            height: Val::Px(FACE),
+                            margin: UiRect::right(Val::Px(8.0)),
+                            flex_shrink: 0.0,
+                            border_radius: BorderRadius::all(Val::Px(4.0)),
+                            display: Display::None,
+                            ..default()
+                        },
+                    ));
                     area.spawn((BarText::First, Text::new(""), font(14.0), TextColor(PALE))).with_children(|t| {
                         t.spawn((BarText::Second, TextSpan::new(""), font(14.0), TextColor(PALE)));
                         t.spawn((BarText::Third, TextSpan::new(""), font(14.0), TextColor(PALE)));
@@ -766,6 +778,51 @@ fn spawn(mut commands: Commands) {
                 });
             });
         });
+}
+
+/// The face of who speaks stands before the words.
+fn draw_face(
+    line: Res<CommandLine>,
+    air: Res<Air>,
+    le_chat: Res<LeChat>,
+    texts: Query<(&BarText, &Text)>,
+    server: Res<AssetServer>,
+    mut faces: ResMut<PortraitHandles>,
+    face: Single<(&mut ImageNode, &mut Node), With<BarFace>>,
+) {
+    let (mut image, mut node) = face.into_inner();
+    let answers = || {
+        let first = texts.iter().find(|(t, _)| **t == BarText::First).map(|(_, text)| text.0.trim_end());
+        le_chat.line.is_some() && first == Some("Le Chat")
+    };
+    let key = match air.line() {
+        _ if line.open => None,
+        Some(said) => portraits::key_of(said),
+        None if answers() => portraits::key_of_speaker("Le Chat"),
+        None => None,
+    };
+    let display = if key.is_some() { Display::Flex } else { Display::None };
+    if node.display != display {
+        node.display = display;
+    }
+    if let Some(key) = key {
+        let picture = portraits::portrait_image(&key, &mut faces, &server);
+        if image.image != picture {
+            image.image = picture;
+        }
+    }
+}
+
+/// An answer to an order takes the place of what is on the air, and both stand
+/// in the log.
+fn log_answers(le_chat: Res<LeChat>, clock: Res<SimClock>, mut air: ResMut<Air>, mut seen: Local<u64>) {
+    let Some(said) = le_chat.line.as_ref().filter(|l| l.number != *seen) else { return };
+    *seen = said.number;
+    air.make_room();
+    if let Some(order) = &said.said {
+        air.note(air::line("You", order.trim()), clock.tick, true, true);
+    }
+    air.note(air::line("Le Chat", said.answer.text.as_str()), clock.tick, true, true);
 }
 
 /// Clicks on the bar, and the talk button while it is held.
@@ -837,15 +894,24 @@ fn shown_ideas(line: &CommandLine, le_chat: &LeChat) -> Vec<String> {
     le_chat.line.as_ref().map(|l| l.answer.examples.clone()).unwrap_or_default()
 }
 
-/// How long a line of this length is worth reading.
-fn reading_time(text: &str) -> Duration {
-    Duration::from_secs_f32(ANSWER_SECS + SECS_PER_LETTER * text.len() as f32)
+/// How long an answer stands there.
+fn reading_time(text: &str, ok: bool) -> Duration {
+    let least = if ok { ANSWER_SECS } else { PUZZLED_SECS };
+    Duration::from_secs_f32(least + SECS_PER_LETTER * text.len() as f32)
 }
 
 /// The three pieces in the bar, each with its colour.
 type Pieces = [(String, Color); 3];
 
-fn pieces(line: &CommandLine, status: &VoiceStatus, le_chat: Option<&LeChat>, hint: &str) -> Pieces {
+/// What stands in the bar: what somebody types or says, else what is on the
+/// air, else the last answer.
+fn pieces(
+    line: &CommandLine,
+    status: &VoiceStatus,
+    on_air: Option<&DialogueLine>,
+    le_chat: Option<&LeChat>,
+    hint: &str,
+) -> Pieces {
     let none = || (String::new(), PALE);
     if line.by_page {
         return [none(), none(), none()];
@@ -865,10 +931,14 @@ fn pieces(line: &CommandLine, status: &VoiceStatus, le_chat: Option<&LeChat>, hi
     if status.activity == Activity::Transcribing {
         return [("Thinking...".into(), DIM), none(), none()];
     }
+    let name = |speaker: &str| (format!("{speaker}  "), voices::color_of(speaker));
+    if let Some(said) = on_air {
+        return [name(&said.speaker), (said.text.clone(), PALE), none()];
+    }
     match le_chat.and_then(|l| l.line.as_ref()) {
         Some(said) => {
             let color = if said.answer.ok { PALE } else { PUZZLED };
-            [("Le Chat: ".into(), LE_CHAT), (said.answer.text.clone(), color), none()]
+            [name("Le Chat"), (said.answer.text.clone(), color), none()]
         }
         None => [(hint.into(), DIM), none(), none()],
     }
@@ -902,7 +972,7 @@ fn draw_bar(
     config: Res<VoiceConfig>,
     notice: Option<Res<TalkNotice>>,
     fit: Res<Fit>,
-    curtain: Res<super::letterbox::InScene>,
+    (curtain, air): (Res<super::stage::InScene>, Res<Air>),
     time: Res<Time<Real>>,
     mut roots: Query<&mut Node, (With<BarRoot>, Without<BarButton>)>,
     mut buttons: Query<(&BarButton, &mut Node), Without<BarRoot>>,
@@ -937,7 +1007,7 @@ fn draw_bar(
     let fresh = le_chat
         .line
         .as_ref()
-        .is_some_and(|l| time.elapsed() < since.1 + reading_time(&l.answer.text));
+        .is_some_and(|l| time.elapsed() < since.1 + reading_time(&l.answer.text, l.answer.ok));
     let key = key_label(config.push_to_talk_key);
     let first = if number == 0 || mission.active {
         hint(&status, *mission, &key, *fit)
@@ -946,7 +1016,7 @@ fn draw_bar(
     } else {
         le_chat.waiting.clone()
     };
-    let mut shown = pieces(&line, &status, fresh.then_some(&*le_chat), &first);
+    let mut shown = pieces(&line, &status, air.line(), fresh.then_some(&*le_chat), &first);
     if notice.as_ref().is_some_and(|n| n.is_changed()) {
         *noticed = time.elapsed();
     }
@@ -955,7 +1025,7 @@ fn draw_bar(
         shown = [(notice.text().into(), PUZZLED), (String::new(), PALE), (String::new(), PALE)];
     }
     let [a, b, c] = shown;
-    let ideas = if line.open || fresh { shown_ideas(&line, &le_chat) } else { Vec::new() };
+    let ideas = if line.open || fresh && air.line().is_none() { shown_ideas(&line, &le_chat) } else { Vec::new() };
     for (kind, text, span, mut color) in &mut texts {
         let (want, tint) = match kind {
             BarText::Tell => (if line.shown() { "Send" } else { "Tell them" }.to_string(), PALE),
@@ -1028,7 +1098,7 @@ impl TalkNotice {
     fn stays(&self) -> Duration {
         match self {
             TalkNotice::None => Duration::ZERO,
-            TalkNotice::Asks(text) => 2 * reading_time(text),
+            TalkNotice::Asks(text) => 2 * reading_time(text, false),
             TalkNotice::Failed(_) => Duration::from_secs(4),
         }
     }

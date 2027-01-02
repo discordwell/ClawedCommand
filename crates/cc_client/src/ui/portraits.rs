@@ -12,7 +12,10 @@ use bevy::image::ImageSampler;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
+use cc_core::mission::DialogueLine;
+
 use crate::ui::dialogue::PortraitHandles;
+use crate::ui::{kit, voices};
 
 const MANIFEST: &str = include_str!("../../../../assets/portraits/portraits.ron");
 
@@ -44,13 +47,63 @@ pub fn resolve(key: &str) -> Portrait {
 }
 
 /// The portrait key of somebody by name, for lines that name no portrait: "King Ringtail" ->
-/// `portrait_king_ringtail`. Machines have no face.
+/// `portrait_king_ringtail`. Machines and passers-by have no face.
 pub fn key_of_speaker(speaker: &str) -> Option<String> {
-    if speaker.is_empty() || speaker.contains(".EXE") || speaker == "Server Rack" {
+    let nobody = speaker.is_empty() || speaker.contains(".EXE") || speaker == "Server Rack";
+    // "A cat", "Six screens at once": nobody in particular.
+    if nobody || speaker.starts_with("A ") || speaker.contains("screens") {
         return None;
     }
     let slug = speaker.to_lowercase().replace([' ', '-'], "_").replace(['.', '\''], "");
     Some(format!("portrait_{slug}"))
+}
+
+/// The portrait key of who says this line, if they have a face.
+pub fn key_of(line: &DialogueLine) -> Option<String> {
+    if line.portrait.is_empty() { key_of_speaker(&line.speaker) } else { Some(line.portrait.clone()) }
+}
+
+/// Where the lines of a card stand.
+pub fn talk_column() -> Node {
+    Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(7.0), display: Display::None, ..default() }
+}
+
+/// Put these lines there, or nothing.
+pub fn show_talk(
+    column: &mut EntityCommands,
+    lines: &[DialogueLine],
+    handles: &mut PortraitHandles,
+    server: &AssetServer,
+) {
+    let display = if lines.is_empty() { Display::None } else { Display::Flex };
+    column.insert(Node { display, ..talk_column() });
+    column.despawn_children().with_children(|column| {
+        for line in lines {
+            spawn_line(column, line, kit::INK, handles, server);
+        }
+    });
+}
+
+/// One line with the face of who says it.
+pub fn spawn_line(
+    column: &mut ChildSpawnerCommands,
+    line: &DialogueLine,
+    ink: Color,
+    handles: &mut PortraitHandles,
+    server: &AssetServer,
+) {
+    column.spawn(Node { column_gap: Val::Px(10.0), align_items: AlignItems::Center, ..default() }).with_children(|row| {
+        let place = Node { width: Val::Px(34.0), height: Val::Px(34.0), flex_shrink: 0.0, ..default() };
+        match key_of(line) {
+            Some(key) => row.spawn((ImageNode::new(portrait_image(&key, handles, server)), place)),
+            None => row.spawn(place),
+        };
+        row.spawn((
+            kit::label(format!("{}  ", line.speaker), 15.0, voices::color_of(&line.speaker)),
+            Node { flex_shrink: 1.0, ..default() },
+        ))
+        .with_child((TextSpan::new(line.text.clone()), TextColor(ink), TextFont { font_size: 15.0, ..default() }));
+    });
 }
 
 /// The first letter of up to two words of a key name: `le_chat` -> "LC", `lorraine` -> "L".

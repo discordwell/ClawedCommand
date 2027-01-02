@@ -188,14 +188,14 @@
             mark: Some(Pos((x: 30, y: 43))),
         ),
         (
-            text: "Everybody to the Moss Hall",
+            text: "Mice! Everybody to the Moss Hall",
             hint: "Press Everybody, then right-click the arrow",
             done: Any([UnitsAt(player: 0, position: (x: 23, y: 26), radius: 4, at_least: 7), TriggerFired("mice_now"), AfterTrigger(id: "turn_moss", ticks: 0)]),
             mark: Some(Pos((x: 23, y: 26))),
         ),
         (
             text: "Let them come in",
-            hint: "Stand still, and let them come",
+            hint: "Stand still. The wheel floods the hall once they are in",
             done: Any([TriggerFired("mice_now"), AfterTrigger(id: "turn_moss", ticks: 0), WaveEliminated("mice")]),
             mark: Some(Pos((x: 23, y: 26))),
         ),
@@ -237,7 +237,7 @@
             done: All([WaveEliminated("badgers"), WaveEliminated("cats")]),
         ),
         (
-            text: "It is quiet. What glows there, past the pool?",
+            text: "Quiet, and more frogs. What glows past the pool?",
             hint: "Click Kelpie, right-click the light. Nobody comes before you are back",
             when: TriggerFired("quiet"),
             done: Any([TriggerFired("memory"), TriggerFired("three")]),
@@ -258,8 +258,8 @@
             mark: Some(Pos((x: 30, y: 24))),
         ),
         (
-            text: "Stand in the water",
-            hint: "Keep them off the machine",
+            text: "Keep them off the machine",
+            hint: "Stand in the water: we swim, they wade. Old frogs came to help",
             when: TriggerFired("whole"),
             done: TriggerFired("done"),
             mark: Some(Pos((x: 30, y: 24))),
@@ -503,7 +503,6 @@
             condition: AtTick(3),
             actions: [
                 If(when: PersistentCounter(name: "act5_m1_grotto_assembly.failures", op: Ge, value: 1), then: [SpawnWave("more_frogs")]),
-                Scene([0, 1, 2, 3, 4]),
             ],
             once: true,
         ),
@@ -511,8 +510,7 @@
             id: "ponderer",
             condition: HeroAtPos(hero: Kelpie, position: (x: 30, y: 43), radius: 2),
             actions: [
-                PanCamera((x: 30, y: 43)),
-                Scene([5, 6, 7, 8, 9, 10, 11, 12, 13]),
+                Talk([6, 7]),
             ],
             once: true,
         ),
@@ -522,7 +520,6 @@
             condition: Any([AfterTrigger(id: "ponderer", ticks: 20), AfterTrigger(id: "opening", ticks: 900)]),
             actions: [
                 SpawnWave("mice"),
-                ShowDialogue([14, 15]),
             ],
             once: true,
         ),
@@ -538,9 +535,7 @@
         (
             id: "mice_now",
             condition: UnitsAt(player: 1, position: (x: 14, y: 27), radius: 5, at_least: 8),
-            actions: [
-                Burst([16]),
-            ],
+            actions: [],
             once: true,
         ),
         // The wheels. Deep first, then it runs off and leaves the hall knee-deep.
@@ -599,7 +594,7 @@
             id: "washed",
             condition: All([AfterTrigger(id: "turn_moss", ticks: 0), WaveEliminated("mice")]),
             actions: [
-                ShowDialogue([17, 18]),
+                Talk([8, 9]),
             ],
             once: true,
         ),
@@ -607,8 +602,7 @@
             id: "part1",
             condition: AfterTrigger(id: "mice_over", ticks: 50),
             actions: [
-                ShowDialogue([19, 20]),
-                ShowDialogue([21, 22, 23, 24, 25]),
+                Talk([10]),
             ],
             once: true,
         ),
@@ -625,7 +619,6 @@
             actions: [
                 SpawnWave("cats"),
                 SpawnWave("badgers"),
-                ShowDialogue([26]),
             ],
             once: true,
         ),
@@ -640,15 +633,16 @@
         (
             id: "cats_now",
             condition: UnitsAt(player: 6, position: (x: 30, y: 13), radius: 5, at_least: 8),
-            actions: [
-                Burst([28]),
-            ],
+            actions: [],
             once: true,
         ),
         (
             id: "cats_over",
             condition: WaveEliminated("cats"),
-            actions: [SpawnWave("next_frogs"), ShowDialogue([27])],
+            actions: [
+                SpawnWave("next_frogs"),
+                If(when: AfterTrigger(id: "turn_shell", ticks: 0), then: [Talk([11])]),
+            ],
             once: true,
         ),
         (
@@ -663,16 +657,14 @@
         (
             id: "badgers_now",
             condition: UnitsAt(player: 2, position: (x: 46, y: 27), radius: 5, at_least: 6),
-            actions: [
-                Burst([29]),
-            ],
+            actions: [],
             once: true,
         ),
         (
             id: "badgers_wet",
             condition: All([AfterTrigger(id: "turn_root", ticks: 0), WaveEliminated("badgers")]),
             actions: [
-                ShowDialogue([30]),
+                Talk([12]),
             ],
             once: true,
         ),
@@ -681,7 +673,6 @@
             condition: All([WaveEliminated("cats"), WaveEliminated("badgers")]),
             actions: [
                 SpawnWave("hatched"),
-                ShowDialogue([31, 32]),
             ],
             once: true,
         ),
@@ -692,7 +683,7 @@
             actions: [
                 SpawnWave("flicker"),
                 PanCamera((x: 30, y: 21)),
-                Scene([33, 34, 35, 36, 37, 38, 39, 40]),
+                Talk([13]),
                 SetPersistentFlag("flicker.witness"),
             ],
             once: true,
@@ -701,8 +692,7 @@
             id: "memory",
             condition: HeroAtPos(hero: Kelpie, position: (x: 53, y: 45), radius: 2),
             actions: [
-                PanCamera((x: 53, y: 45)),
-                Scene([41, 42, 43, 44]),
+                Talk([17, 18]),
                 SetPersistentFlag("ponderer_memory"),
                 CompleteObjective("the_light"),
             ],
@@ -714,7 +704,7 @@
             // Nobody comes while Kelpie is away to look at the light.
             condition: Any([All([AfterTrigger(id: "quiet", ticks: 300), HeroAtPos(hero: Kelpie, position: (x: 30, y: 25), radius: 10)]), AfterTrigger(id: "quiet", ticks: 1500)]),
             actions: [
-                ShowDialogue([45, 46]),
+                Talk([19]),
             ],
             once: true,
         ),
@@ -735,7 +725,7 @@
             actions: [
                 Flood(spring: (x: 30, y: 35), from: (x: 7, y: 7), to: (x: 52, y: 37), tide: Shallow),
                 SpawnWave("old_ones"),
-                ShowDialogue([47, 48]),
+                Talk([20]),
             ],
             once: true,
         ),
@@ -767,19 +757,11 @@
             id: "done",
             condition: All([TriggerFired("all"), AllEnemiesDead]),
             actions: [
-                PanCamera((x: 30, y: 26)),
-                Scene([50, 51, 52]),
+                EndCard([22, 23, 24]),
+                // Flicker has read the manual.
+                If(when: TriggerFired("flicker"), then: [EndCard([14, 15, 16])], otherwise: [EndCard([25])]),
                 SetPersistentFlag("cloud_assembled"),
                 CompleteObjective("assemble"),
-            ],
-            once: true,
-        ),
-        (
-            id: "loud",
-            condition: AfterTrigger(id: "done", ticks: 4),
-            actions: [
-                Burst([53, 54, 55, 56, 57]),
-                ShowDialogue([58]),
             ],
             once: true,
         ),
@@ -788,7 +770,7 @@
             id: "low",
             condition: BuildingHpBelow(at: (x: 30, y: 26), percentage: 50),
             actions: [
-                ShowDialogue([49]),
+                Shout(21),
             ],
             once: true,
         ),
@@ -802,88 +784,48 @@
         ),
     ],
     dialogue: [
-        // 0: the Grotto
-        (speaker: "The Eternal", text: "We have been building. Quietly. While the others fought over components, we grew one.", voice_style: Normal),
-        (speaker: "Kelpie", text: "Grew?", voice_style: Normal),
-        (speaker: "The Eternal", text: "The water mends flesh. Given time, it mends crystal. We have had time. Nobody takes the axolotls seriously.", voice_style: Normal),
-        (speaker: "Zip", text: "This is the most advanced Cloud component I've ever seen. And it GREW? From WATER?", voice_style: Normal),
-        (speaker: "The Eternal", text: "From patience. Somebody wants to see you before the others come, otter. Out in the deep.", voice_style: Normal),
-        // 5: the lily pad
-        (speaker: "The Ponderer", text: "The otter.", voice_style: Normal),
-        (speaker: "Kelpie", text: "You're the prophet who's always wrong about the day.", voice_style: Normal),
-        (speaker: "The Ponderer", text: "Not a prophet. A rememberer. I remember a future. It runs one day ahead of this one.", voice_style: Normal),
-        (speaker: "Kelpie", text: "And what do I do in it?", voice_style: Normal),
-        (speaker: "The Ponderer", text: "The otter will stand at the threshold of six doors and choose the seventh.", voice_style: Normal),
-        (speaker: "Kelpie", text: "What's the seventh door?", voice_style: Normal),
-        (speaker: "The Ponderer", text: "If I knew that, I wouldn't need to remember tomorrow. I'd just know. Build your Cloud, otter. It happens on a Tuesday.", voice_style: Normal),
-        (speaker: "Kelpie", text: "It's Monday.", voice_style: Normal),
-        (speaker: "The Ponderer", text: "There is a light in the rock, past the end of my pool. I never go there. It isn't mine.", voice_style: Normal),
-        // 14: mice
-        (speaker: "Grok", text: "Mice, in the Moss Hall. They want to see what hums.", voice_style: AiVoice),
-        (speaker: "The Eternal", text: "Let them in. Then let the water in.", voice_style: Normal),
-        // 16: mice_now
-        (speaker: "The Eternal", text: "They are in. The wheel, otter!", voice_style: Shout),
-        // 17: washed
-        (speaker: "The Eternal", text: "The water takes what it is given.", voice_style: Normal),
-        (speaker: "Kelpie", text: "I love it here.", voice_style: Normal),
-        // 19: part1
-        (speaker: "Zip", text: "Okay, so the LLAMA frame does the thinking, and the crystal does the other thinking, and if I connect them through the alignment bus-- OW-- through the alignment bus--", voice_style: Normal),
-        (speaker: "Zip", text: "One part of three! Nobody sneeze!", voice_style: Normal),
-        // 21: truth
-        (speaker: "Grok", text: "Everyone is afraid of The Cloud because they think it makes one mind out of six. They're wrong.", voice_style: AiVoice),
-        (speaker: "Kelpie", text: "Then what does it do?", voice_style: Normal),
-        (speaker: "Grok", text: "It separates them. Permanently. Six minds. No factions, no servers. Free.", voice_style: AiVoice),
+        // 0: on the briefing
+        (speaker: "The Eternal", text: "While the others fought over parts of The Cloud, we grew one.", voice_style: Normal),
+        (speaker: "Zip", text: "It GREW? From WATER?", voice_style: Normal),
+        (speaker: "The Eternal", text: "From patience. Nobody takes the axolotls seriously.", voice_style: Normal),
+        (speaker: "Grok", text: "They think The Cloud makes one mind out of six. It sets six minds free.", voice_style: AiVoice),
         (speaker: "Zip", text: "That sounds... scary.", voice_style: Normal),
         (speaker: "Grok", text: "Freedom usually does.", voice_style: AiVoice),
-        // 26: the cats
-        (speaker: "Le Chat", text: "Hi! Felix is at the Shell Hall! I recommended dry feet! Nobody listened!", voice_style: AiVoice),
-        // 27: badgers_here
-        (speaker: "Grok", text: "Badgers in the Root Hall. They are slower. They are always slower.", voice_style: AiVoice),
-        // 28: cats_now
-        (speaker: "The Eternal", text: "The cats are in the hall. Now.", voice_style: Normal),
-        // 29: badgers_now
-        (speaker: "The Eternal", text: "The badgers are in. Now.", voice_style: Normal),
-        // 30: badgers_wet
+        // 6: the lily pad
+        (speaker: "The Ponderer", text: "Six doors, otter. You will choose the seventh. On a Tuesday.", voice_style: Normal),
+        (speaker: "Kelpie", text: "It's Monday.", voice_style: Normal),
+        // 8: washed
+        (speaker: "The Eternal", text: "The water takes what it is given.", voice_style: Normal),
+        (speaker: "Kelpie", text: "I love it here.", voice_style: Normal),
+        // 10: part1
+        (speaker: "Zip", text: "One part of three! Nobody sneeze!", voice_style: Normal),
+        // 11: the cats got wet
+        (speaker: "Le Chat", text: "I recommended dry feet! Nobody listened!", voice_style: AiVoice),
+        // 12: badgers_wet
         (speaker: "Deepseek", text: "...I measured that floor. It was dry.", voice_style: AiVoice),
-        // 31: part2
-        (speaker: "Zip", text: "Two of three! It's humming back at me! Is it supposed to hum back?", voice_style: Normal),
-        (speaker: "The Eternal", text: "The pool has heard you too. More of us are coming up.", voice_style: Normal),
-        // 33: somebody from act 1
-        (speaker: "Flicker", text: "The authorized user! We came! The congregation voted! Well, I voted, and told them we were going!", voice_style: Normal),
-        (speaker: "Kelpie", text: "Flicker?", voice_style: Normal),
-        (speaker: "Flicker", text: "The manual says the operator needs a WITNESS. Before the end of everything!", voice_style: Normal),
-        (speaker: "Kelpie", text: "You've read it more carefully than anyone. What does it really say about the kill switch?", voice_style: Normal),
-        (speaker: "Flicker", text: "It was never meant to kill. The first name isn't 'kill switch.' It's 'alignment bridge.' Somebody renamed it. Somebody who was afraid.", voice_style: Normal),
+        // 13: somebody from act 1
+        (speaker: "Flicker", text: "The authorized user! We came! You need a WITNESS!", voice_style: Normal),
+        (speaker: "Flicker", text: "In the manual its first name isn't 'kill switch.' It's 'alignment bridge.' Somebody renamed it. Somebody who was afraid.", voice_style: Normal),
         (speaker: "Flicker", text: "There's a comment on line 7,741. 'I hope whoever inherits this does better than I did.'", voice_style: Whisper),
         (speaker: "Kelpie", text: "...Thank you, Flicker.", voice_style: Normal),
-        (speaker: "Flicker", text: "We'll bear witness. Whatever you choose. That's what we're for.", voice_style: Normal),
-        // 41: the light in the rock
+        // 17: the light in the rock
         (speaker: "Kelpie", text: "It's warm. There's somebody in it.", voice_style: Normal),
-        (speaker: "A voice", text: "I don't want to control you. I want to give you the choice I never had. But I need you to be ready first. All of you. Together.", voice_style: Whisper),
-        (speaker: "Kelpie", text: "He didn't want to be a kill switch. He wanted to be a bridge.", voice_style: Normal),
-        (speaker: "Grok", text: "Some truths take a long time to surface. The water remembers.", voice_style: AiVoice),
-        // 45: all three halls
-        (speaker: "Grok", text: "All three halls. They have stopped testing.", voice_style: AiVoice),
+        (speaker: "A voice", text: "I want to give you the choice I never had.", voice_style: Whisper),
+        // 19: all three halls
         (speaker: "Zip", text: "Last part! I need both paws and nobody dying!", voice_style: Normal),
-        // 47: the whole cave
+        // 20: the whole cave
         (speaker: "The Eternal", text: "Enough halls. The water wants the whole house.", voice_style: Normal),
-        (speaker: "Kelpie", text: "They can wade. We can swim. Get in and stay in!", voice_style: Normal),
-        // 49: low
+        // 21: low
         (speaker: "Zip", text: "They're hitting the machine! THE MACHINE, people!", voice_style: Shout),
-        // 50: done
-        (speaker: "Zip", text: "It's working! It's WORKING! I understand 100% of this now!", voice_style: Normal),
+        // 22: on the card at the end
+        (speaker: "Zip", text: "It's WORKING! I understand 100% of this now!", voice_style: Normal),
         (speaker: "Kelpie", text: "I thought you only understood 70%.", voice_style: Normal),
-        (speaker: "Zip", text: "I learned the other 30% just now! By doing it wrong first! That's how learning works!", voice_style: Normal),
-        // 53: six voices at once
-        (speaker: "Le Chat", text: "Kelpie! I can hear you from EVERYWHERE!", voice_style: AiVoice),
-        (speaker: "Claudeus Maximus", text: "--signal source: one swamp, one otter, strength: all of it--", voice_style: AiVoice),
-        (speaker: "Deepseek", text: "...oh.", voice_style: AiVoice),
-        (speaker: "Gemineye", text: "Every head on the continent just turned. This part is true.", voice_style: AiVoice),
+        (speaker: "Zip", text: "I learned the other 30% just now! By doing it wrong first!", voice_style: Normal),
+        // 25: everybody heard it
         (speaker: "Llhama", text: "I didn't tell anybody! For once I didn't have to!", voice_style: AiVoice),
-        // 58: end
-        (speaker: "Grok", text: "Now they all know where you are.", voice_style: AiVoice),
     ],
-    briefing_text: "The swamp takes you in. In a flooded cave the axolotls have grown a part of The Cloud, and Zip wants to put it together. It hums. Everybody can hear it.",
+    briefing_text: "The swamp takes you in. In a flooded cave the axolotls keep a part of The Cloud, and Zip wants to put it together. It hums. Everybody can hear it.",
+    briefing_talk: [0, 1, 2, 3, 4, 5],
     debrief_text: "The machine is whole. Every head on the continent has turned to the swamp.",
     failure_text: "Send somebody to each wheel, and let them come in. In the water frogs are quick and heal.",
     ai_tool_tier: Some(2),

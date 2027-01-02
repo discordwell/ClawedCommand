@@ -4,16 +4,16 @@
 
 use bevy::prelude::*;
 
+use cc_core::mission::DialogueLine;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
-use cc_sim::campaign::triggers::{DialogueEvent, Manner};
 
-use super::dialogue::HeardLines;
 use super::kit;
 use crate::audio::{PlaySound, Sound, Talker, Vowel};
 
-/// How long a voice is heard, and how long after the one before it sets in.
-const SECS: f32 = 3.4;
-const STAGGER: f32 = 0.16;
+/// How long a voice is heard, and how long after the one before it sets in: one
+/// catches each of them, and loses it again in the noise.
+const SECS: f32 = 6.0;
+const STAGGER: f32 = 0.4;
 const LETTERS_A_SECOND: f32 = 34.0;
 const SYLLABLE: f32 = 0.13;
 
@@ -38,54 +38,48 @@ pub struct Voice {
     next_syllable: f32,
 }
 
-fn color_of(speaker: &str) -> Color {
+/// The colour of a name.
+pub fn color_of(speaker: &str) -> Color {
     match speaker {
         "Le Chat" => Color::srgb(1.0, 0.62, 0.25),
         "Claudeus Maximus" => Color::srgb(0.45, 0.95, 0.5),
         "Gemineye" => Color::srgb(0.75, 0.55, 1.0),
         "Llhama" => Color::srgb(1.0, 0.85, 0.35),
         "Grok" => Color::srgb(0.95, 0.4, 0.4),
-        _ => Color::srgb(0.55, 0.8, 1.0),
+        "Deepseek" => Color::srgb(0.55, 0.8, 1.0),
+        _ => kit::GOLD,
     }
 }
 
-pub fn hear_burst(
-    mut commands: Commands,
-    mut events: MessageReader<DialogueEvent>,
-    mut heard: ResMut<HeardLines>,
-) {
-    for event in events.read().filter(|e| e.manner == Manner::Burst) {
-        // Of many at once one hears the noise; one alone says who it is.
-        let alone = event.lines.len() == 1;
-        for (i, line) in event.lines.iter().enumerate() {
-            if !heard.seen.insert(line.text.clone()) && heard.skip {
-                continue;
-            }
-            let (left, top, size, tilt) = PLACES[i % PLACES.len()];
-            let (talker, rate) = Talker::of(&line.speaker);
-            commands.spawn((
-                Voice {
-                    line: if alone { format!("{}: {}", line.speaker, line.text) } else { line.text.clone() },
-                    talker,
-                    rate,
-                    color: color_of(&line.speaker),
-                    age: -(i as f32) * STAGGER,
-                    next_syllable: 0.0,
-                },
-                kit::label("", size, Color::NONE),
-                TextShadow::default(),
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: Val::Percent(left),
-                    top: Val::Percent(top),
-                    max_width: Val::Percent(46.0),
-                    ..default()
-                },
-                UiTransform::from_rotation(Rot2::radians(tilt)),
-                ZIndex(42),
-            ));
-        }
+/// Set them off. How long they last, in seconds.
+pub fn spawn(commands: &mut Commands, lines: &[DialogueLine]) -> f32 {
+    for (i, line) in lines.iter().enumerate() {
+        let (left, top, size, tilt) = PLACES[i % PLACES.len()];
+        let (talker, rate) = Talker::of(&line.speaker);
+        commands.spawn((
+            Voice {
+                // Of many at once one hears the noise.
+                line: line.text.clone(),
+                talker,
+                rate,
+                color: color_of(&line.speaker),
+                age: -(i as f32) * STAGGER,
+                next_syllable: 0.0,
+            },
+            kit::label("", size, Color::NONE),
+            TextShadow::default(),
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Percent(left),
+                top: Val::Percent(top),
+                max_width: Val::Percent(46.0),
+                ..default()
+            },
+            UiTransform::from_rotation(Rot2::radians(tilt)),
+            ZIndex(42),
+        ));
     }
+    SECS + lines.len() as f32 * STAGGER
 }
 
 pub fn babble(

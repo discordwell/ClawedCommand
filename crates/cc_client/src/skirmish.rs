@@ -654,7 +654,7 @@ fn name_the_next_step(
     let (home, barracks, room) =
         (side.hq.display_name(), side.barracks.display_name(), side.supply.display_name());
     let coming = way.army.filter(|_| raid.now < 2).map(|army| FreeStep {
-        text: format!("{} {} are coming!", army.many, foes_come::beasts(setup.enemy)),
+        text: format!("{} {} are coming from the {}!", army.many, foes_come::beasts(setup.enemy), army.from),
         hint: "Press V for everybody, then G, and click the arrow".into(),
         mark: Some(WorldPos::from_grid(army.meet_at)),
     });
@@ -687,7 +687,7 @@ fn name_the_next_step(
             format!("Click the {barracks}, press Q or W"),
         ),
     });
-    advice.set_if_neq(NextStep(format!("{}. {}", next.text, next.hint)));
+    advice.set_if_neq(NextStep(format!("{}. {}", next.text.trim_end_matches('!'), next.hint)));
     goal.set_if_neq(FreeGoal(Some(next)));
 }
 

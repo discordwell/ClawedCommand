@@ -26,6 +26,7 @@ use cc_agent::commander::{Commander, Profile};
 use cc_agent::runner::{ManualScriptTriggers, ScriptRegistry};
 use cc_core::components::Position;
 use cc_core::coords::GridPos;
+use cc_sim::campaign::air::Air;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::resources::{MapResource, SimClock};
 use serde_json::json;
@@ -258,7 +259,7 @@ fn scene_name(campaign: &CampaignState, explore: &ExploreState, strait: bool) ->
 fn mirror_view(
     campaign: Res<CampaignState>,
     explore: Res<ExploreState>,
-    dialogue: Res<DialogueState>,
+    (dialogue, air): (Res<DialogueState>, Res<Air>),
     strait: Option<Res<cc_sim::strait_sim::StraitState>>,
     heroes: Query<&Position>,
     npcs: Query<&ExploreNpc>,
@@ -277,6 +278,12 @@ fn mirror_view(
         }
     }
 
+    let on_air = air.line().map(|l| DialogueView {
+        speaker: l.speaker.clone(),
+        text: l.text.clone(),
+        lines_left: 0,
+        upcoming: Vec::new(),
+    });
     let line = (dialogue.active)
         .then(|| dialogue.queue.get(dialogue.current_index))
         .flatten()
@@ -290,7 +297,8 @@ fn mirror_view(
                 .skip(dialogue.current_index + 1)
                 .map(|l| format!("{}: {}", l.speaker, l.text))
                 .collect(),
-        });
+        })
+        .or(on_air);
     if let Some(l) = line.as_ref().filter(|_| line != view.dialogue) {
         events.push(tick, "dialogue", json!({"speaker": l.speaker, "text": l.text, "lines_left": l.lines_left}));
     }
@@ -299,6 +307,11 @@ fn mirror_view(
         prompt: c.prompt.clone(),
         options: c.options.clone(),
     });
+    let asked = campaign.questions.first().map(|q| ChoiceView {
+        prompt: q.prompt.clone(),
+        options: q.options.iter().map(|o| o.label.clone()).collect(),
+    });
+    let choice = choice.or(asked);
     if let Some(c) = choice.as_ref().filter(|_| choice != view.choice) {
         events.push(tick, "choice", json!({"prompt": c.prompt, "options": c.options}));
     }
@@ -404,6 +417,8 @@ fn apply_story_requests(
             StoryAction::Choose(n) => {
                 if explore.choice.as_ref().is_some_and(|c| n < c.options.len()) {
                     explore.choice_pick = Some(n);
+                } else if let Some(id) = campaign.questions.first().map(|q| q.id.clone()) {
+                    campaign.answer(&id, n);
                 }
             }
             StoryAction::Start(id) => requests.set(MissionRequest::Start {

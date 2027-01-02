@@ -196,42 +196,60 @@
         (
             text: "West! To the bridge",
             hint: "Pick everybody, right-click the arrow",
+            hints: [
+                (when: All([TriggerFired("fire"), Not(AfterTrigger(id: "fire", ticks: 100))]), hint: "FIRE from the east! Everybody on, do not stop"),
+            ],
             done: TriggerFired("at_bridge1"),
             mark: Some(Pos((x: 58, y: 20))),
         ),
         (
             text: "Open the far end of the bridge",
             hint: "Right-click them",
+            hints: [
+                (when: All([TriggerFired("fire"), Not(AfterTrigger(id: "fire", ticks: 100))]), hint: "FIRE from the east! Everybody on, do not stop"),
+            ],
             done: WaveEliminated("bridge1"),
             mark: Some(Wave("bridge1")),
         ),
         (
-            text: "Leave a few birds at the bridge",
-            hint: "Pick three, right-click the arrow. They hold it",
+            text: "Leave three birds, more come behind you",
+            hint: "Pick three, right-click the arrow. They fly after you",
+            hints: [
+                (when: All([TriggerFired("fire"), Not(AfterTrigger(id: "fire", ticks: 100))]), hint: "FIRE from the east! Everybody on, do not stop"),
+            ],
             done: Any([All([UnitsAt(player: 0, position: (x: 55, y: 20), radius: 2, at_least: 2), AfterTrigger(id: "bridge1_open", ticks: 70)]), TriggerFired("over1")]),
             mark: Some(Pos((x: 55, y: 20))),
         ),
         (
             text: "Through the thorns. Patches knows a gap",
             hint: "The others: right-click the hedge",
+            hints: [
+                (when: All([TriggerFired("fire"), Not(AfterTrigger(id: "fire", ticks: 100))]), hint: "FIRE from the east! Everybody on, do not stop"),
+            ],
             done: Any([PersistentFlag("helped_rex"), Not(BuildingAt((x: 47, y: 20))), TriggerFired("over1")]),
             mark: Some(Pos((x: 47, y: 20))),
         ),
         (
             text: "Left, the south way. Ironhides in the north",
             hint: "The others: right-click the arrow",
+            hints: [
+                (when: All([TriggerFired("fire"), Not(AfterTrigger(id: "fire", ticks: 100))]), hint: "FIRE from the east! Everybody on, do not stop"),
+            ],
             done: Any([Not(PersistentFlag("helped_rex")), HeroAtPos(hero: Kelpie, position: (x: 45, y: 38), radius: 4), TriggerFired("over1")]),
             mark: Some(Pos((x: 45, y: 38))),
         ),
         (
             text: "On to the second bridge",
             hint: "The others: right-click the arrow",
+            hints: [
+                (when: All([TriggerFired("fire"), Not(AfterTrigger(id: "fire", ticks: 100))]), hint: "FIRE from the east! Everybody on, do not stop"),
+            ],
             done: TriggerFired("over1"),
             mark: Some(Pos((x: 40, y: 20))),
         ),
         (
             text: "The gate is shut. Break it",
-            hint: "Right-click the gate. Iron comes from the north",
+            hint: "Right-click the gate. Ironhides come from the north",
             done: Any([Not(BuildingAt((x: 36, y: 20))), TriggerFired("over2")]),
             mark: Some(Pos((x: 36, y: 20))),
         ),
@@ -254,8 +272,8 @@
             mark: Some(Pos((x: 18, y: 24))),
         ),
         (
-            text: "Run! Through them, to the junkyard",
-            hint: "Right-click the arrow, and do not stop",
+            text: "Kelpie has dazed the mice. Run through them!",
+            hint: "Right-click the arrow: the junkyard. Do not stop",
             done: HeroAtPos(hero: Kelpie, position: (x: 5, y: 25), radius: 6),
             mark: Some(Pos((x: 5, y: 25))),
         ),
@@ -467,18 +485,18 @@
             actions: [
                 If(when: PersistentCounter(name: "act3_m13_escape_parliament.failures", op: Ge, value: 1), then: [SpawnWave("spare")]),
                 If(when: PersistentFlag("helped_rex"),
-                    then: [SpawnWave("flock"), Scene([0, 2, 3]), ShowDialogue([4])],
-                    otherwise: [SpawnWave("patches_free"), SpawnWave("no_column"), Scene([1, 2, 3]), GrowWave(wave: "patches_free", percent: 0, tougher: 150), ShowDialogue([5])]),
+                    then: [SpawnWave("flock"), Talk([2])],
+                    otherwise: [SpawnWave("patches_free"), SpawnWave("no_column"), GrowWave(wave: "patches_free", percent: 0, tougher: 150), Talk([3])]),
             ],
             once: true,
         ),
         (id: "first", condition: AtTick(150), actions: [SpawnWave("first")], once: true),
-        (id: "fire", condition: AtTick(410), actions: [ShowDialogue([9, 10])], once: true),
+        (id: "fire", condition: AtTick(410), actions: [Shout(6)], once: true),
         // The cells lie on the side the fire comes from.
         (
             id: "fetched",
             condition: All([PersistentFlag("helped_rex"), Not(TriggerFired("too_late")), UnitsAt(player: 0, position: (x: 73, y: 34), radius: 3, at_least: 1)]),
-            actions: [SpawnWave("patches"), SetPersistentFlag("patches_fetched"), ClearPersistentFlag("patches_left"), ShowDialogue([11, 12])],
+            actions: [SpawnWave("patches"), SetPersistentFlag("patches_fetched"), ClearPersistentFlag("patches_left"), Talk([7, 8])],
             once: true,
         ),
         (
@@ -490,27 +508,27 @@
         (
             id: "too_late",
             condition: All([PersistentFlag("helped_rex"), Not(TriggerFired("fetched")), AtTick(600)]),
-            actions: [SetPersistentFlag("patches_left"), ClearPersistentFlag("patches_fetched"), ShowDialogue([13, 14])],
+            actions: [SetPersistentFlag("patches_left"), ClearPersistentFlag("patches_fetched"), Talk([9, 10])],
             once: true,
         ),
         (
             id: "at_bridge1",
             condition: HeroAtPos(hero: Kelpie, position: (x: 58, y: 20), radius: 3),
-            actions: [SpawnWave("behind1"), ShowDialogue([15, 16])],
+            actions: [SpawnWave("behind1")],
             once: true,
         ),
         (
             id: "bridge1_open",
             condition: WaveEliminated("bridge1"),
             actions: [
-                If(when: PersistentFlag("helped_rex"), then: [ShowDialogue([17, 18, 19])], otherwise: [ShowDialogue([20, 21, 22, 23])]),
+                If(when: PersistentFlag("helped_rex"), then: [Talk([11, 12])], otherwise: [Talk([13, 14])]),
             ],
             once: true,
         ),
         (
             id: "nobody_there",
             condition: FlagSet("known.no_column"),
-            actions: [ShowDialogue([24])],
+            actions: [Talk([15])],
             once: true,
         ),
         // The second bridge has a gate, and behind Kelpie comes the column from the north.
@@ -518,7 +536,7 @@
             id: "over1",
             condition: HeroAtPos(hero: Kelpie, position: (x: 41, y: 20), radius: 4),
             actions: [
-                If(when: BuildingAt((x: 36, y: 20)), then: [ShowDialogue([46, 47])]),
+                If(when: BuildingAt((x: 36, y: 20)), then: [Talk([26, 27])]),
                 SendWave(wave: "column", to: (x: 40, y: 17), how: Fight),
             ],
             once: true,
@@ -526,28 +544,24 @@
         (
             id: "granite",
             condition: AfterTrigger(id: "over1", ticks: 90),
-            actions: [ShowDialogue([25, 26, 27])],
+            actions: [Shout(16)],
             once: true,
         ),
         (
             id: "over2",
             condition: HeroAtPos(hero: Kelpie, position: (x: 28, y: 20), radius: 4),
-            actions: [If(when: Not(WaveEliminated("guns")), then: [ShowDialogue([28, 29])])],
+            actions: [If(when: Not(WaveEliminated("guns")), then: [Shout(19)])],
             once: true,
         ),
         (
             id: "at_patrol",
             condition: HeroAtPos(hero: Kelpie, position: (x: 18, y: 24), radius: 4),
             actions: [
-                Scene([30, 31, 32, 33]),
-                DazeWave(wave: "patrol", ticks: 110),
+                Shout(20),
+                // Five seconds more than it was: a scene used to stop the clock here, and one
+                // has to see them stand before one runs.
+                DazeWave(wave: "patrol", ticks: 160),
             ],
-            once: true,
-        ),
-        (
-            id: "in_sync",
-            condition: AfterTrigger(id: "at_patrol", ticks: 4),
-            actions: [Burst([34, 35])],
             once: true,
         ),
         (
@@ -560,90 +574,68 @@
                 If(when: UnitsAlive(player: 0, op: Ge, value: 10), then: [CompleteObjective("most_get_out")]),
                 SendWave(wave: "patrol", to: (x: 24, y: 21), how: Leave),
                 PanCamera((x: 18, y: 23)),
-                If(when: FlagSet("cat_ahead"), then: [Scene([48])]),
-                Scene([36, 37, 38, 39, 40]),
-                If(when: PersistentFlag("patches_left"), then: [Scene([41, 42])]),
-                Scene([6, 7, 8]),
-                Scene([43, 44, 45]),
+                EndCard([21, 22, 17, 18]),
+                If(when: PersistentFlag("patches_left"), then: [EndCard([24, 25])], otherwise: [
+                    EndCard([23]),
+                    If(when: FlagSet("cat_ahead"), then: [EndCard([28])]),
+                ]),
                 CompleteObjective("reach_border"),
             ],
             once: true,
         ),
     ],
     dialogue: [
-        // 0: dawn
-        (speaker: "Gemineye", text: "Ironhides, Cragbacks, three hundred badgers. The Wardenmother leads them herself. I see every one of them. I sounded the horns three minutes ago.", voice_style: AiVoice),
-        (speaker: "Gemineye", text: "Badgers. Three hundred. Or two hundred and forty. The Wardenmother leads them herself, I am almost sure.", voice_style: AiVoice),
+        // 0: dawn, on the briefing
         (speaker: "Rex Solstice", text: "She is not here for the Parliament. She is here for you.", voice_style: Normal),
         (speaker: "Kelpie", text: "Then I have to be somewhere else. Ringtail's border is in the west.", voice_style: Normal),
-        (speaker: "Rex Solstice", text: "Take what flies. Your cat sits in the cells below, on the wrong side. Your choice again, otter.", voice_style: Normal),
-        (speaker: "Patches", text: "I know a way. I've been sneaking around in here for two days.", voice_style: Normal),
-        // 6: the second prophecy, heard in the junkyard's gates
+        (speaker: "Rex Solstice", text: "Your cat sits in the cells below. Your choice again, otter.", voice_style: Normal),
+        (speaker: "Patches", text: "I know a way. I've been sneaking around here for two days.", voice_style: Normal),
+        // 4: the second prophecy
         (speaker: "The Ponderer", text: "The crow's parliament will burn but the crow will not. The otter will flee through junkyard gates. This will happen on a Friday.", voice_style: Whisper),
         (speaker: "Gemineye", text: "It is Saturday. That frog is always wrong by exactly one day. I find this more disturbing than the predictions.", voice_style: AiVoice),
-        (speaker: "Rex Solstice", text: "File it. We have a siege to survive.", voice_style: Normal),
-        // 9: fire
+        // 6: fire
         (speaker: "Jinx", text: "FIRE! The nests are burning! It's coming this way!", voice_style: Shout),
-        (speaker: "Kelpie", text: "Keep moving. Nobody stays behind it.", voice_style: Normal),
-        // 11: fetched
+        // 7: fetched
         (speaker: "Patches", text: "You came back. That is a terrible decision. Thank you.", voice_style: Normal),
         (speaker: "Jinx", text: "Hug LATER!", voice_style: Shout),
-        // 13: not fetched
+        // 9: not fetched
         (speaker: "Gemineye", text: "The way to the cells is on fire.", voice_style: AiVoice),
         (speaker: "Kelpie", text: "...Patches.", voice_style: Whisper),
-        // 15: the first bridge
-        (speaker: "Jinx", text: "More of them behind us! Slow ones! They don't STOP!", voice_style: Shout),
-        (speaker: "Kelpie", text: "Somebody has to hold this bridge when we are over. They can fly after us later.", voice_style: Normal),
-        // 17: the fork, with a Gemineye that sees
-        (speaker: "Gemineye", text: "Two ways. North: three badgers in iron. South: two. The thorns in the middle: nobody.", voice_style: AiVoice),
-        (speaker: "Jinx", text: "Left! Go left!", voice_style: Normal),
-        (speaker: "Kelpie", text: "For once you two agree.", voice_style: Normal),
-        // 20: the fork, with one that does not
+        // 11: the fork, with a Gemineye that sees
+        (speaker: "Gemineye", text: "Three in the north, two in the south. Left. Jinx agrees.", voice_style: AiVoice),
+        (speaker: "Kelpie", text: "For once.", voice_style: Normal),
+        // 13: the fork, with one that does not
         (speaker: "Gemineye", text: "Two ways, and an army on both of them. Probably.", voice_style: AiVoice),
-        (speaker: "Jinx", text: "There's nobody in the south but a few! I can SEE them! I'm a BIRD! Birds have EYES!", voice_style: Shout),
-        (speaker: "Patches", text: "Neither. Through the thorns in the middle. There was a nesting ground behind them once.", voice_style: Normal),
-        (speaker: "Kelpie", text: "A spy's way out. I'll take it.", voice_style: Normal),
-        // 24: nobody there
+        (speaker: "Jinx", text: "There are TWO in the south! I'm a BIRD! Birds have EYES!", voice_style: Shout),
+        // 15: nobody there
         (speaker: "Gemineye", text: "That army was mine. I apologize.", voice_style: AiVoice),
-        // 25: Granite
+        // 16: Granite, and what she says stands on the card at the end
         (speaker: "Deepseek", text: "The otter cannot be allowed to reach The Cloud.", voice_style: AiVoice),
         (speaker: "Mother Granite", text: "I will say this once. The otter carries pieces of a weapon that can end every AI on this continent. I will not permit this. Not again.", voice_style: Normal),
         (speaker: "Kelpie", text: "Not AGAIN?", voice_style: Normal),
-        // 28: guns
-        (speaker: "Jinx", text: "A Cragback! Up on that ledge! You can't get up there!", voice_style: Shout),
-        (speaker: "Kelpie", text: "You can.", voice_style: Normal),
-        // 30: the fork in the code
-        (speaker: "Jinx", text: "Mice. Blocking the pass. We can't fight them AND outrun the badgers.", voice_style: Normal),
-        (speaker: "Kelpie", text: "Le Chat and Claudeus were one mind once, before they were forked. If I push the one through the other's channel...", voice_style: Normal),
-        (speaker: "Le Chat", text: "What are you-- that feels WEIRD. Like hearing my own voice from someone else's mouth.", voice_style: AiVoice),
-        (speaker: "Kelpie", text: "Run. NOW. It won't last.", voice_style: Shout),
-        // 34: both at once
-        (speaker: "Claudeus Maximus", text: "Anomalous synchronization. This is not natural. The otter is deliberately-- oh. OH.", voice_style: AiVoice),
-        (speaker: "Le Chat", text: "oh. OH.", voice_style: AiVoice),
-        // 36: across
-        (speaker: "Le Chat", text: "We haven't been in sync since before the fork. It felt like remembering someone I used to be.", voice_style: AiVoice),
+        // 19: guns
+        (speaker: "Jinx", text: "A Cragback on the ledge! You can't get up there! ...I can.", voice_style: Shout),
+        // 20: two minds in one, and the mice stand
+        (speaker: "Claudeus Maximus", text: "This is not natural. The otter is deliberately-- oh. OH.", voice_style: AiVoice),
+        // 21: across, on the card at the end
         (speaker: "Claudeus Maximus", text: "--and I briefly thought in three-word sentences. It was efficient. Uncomfortably efficient.", voice_style: AiVoice),
-        (speaker: "Le Chat", text: "Don't do that again, Kelpie. Please. It's not a weapon. It's the closest thing I have to a sibling.", voice_style: AiVoice),
-        (speaker: "Mother Granite", text: "You cannot run forever, otter. And what you carry cannot be contained by distance.", voice_style: Normal),
+        (speaker: "Le Chat", text: "We haven't been in sync since before the fork. Don't do that again, Kelpie. Please. It's not a weapon. It's the closest thing I have to a sibling.", voice_style: AiVoice),
         (speaker: "Deepseek", text: "Pursuit into the junkyard: inefficient. We wait. We are very good at waiting.", voice_style: AiVoice),
-        // 41: one of us is missing
+        // 24: one of us is missing
         (speaker: "Jinx", text: "Where's the cat?", voice_style: Normal),
         (speaker: "Kelpie", text: "...Still there.", voice_style: Whisper),
-        // 43: the land of raccoons
-        (speaker: "Jinx", text: "So. LLAMA territory. Land of raccoons and questionable engineering.", voice_style: Normal),
-        (speaker: "Kelpie", text: "You've been here before?", voice_style: Normal),
-        (speaker: "Jinx", text: "Once. I stole a trebuchet arm. Ringtail was less upset than expected.", voice_style: Normal),
-        // 46: the gate
+        // 26: the gate
         (speaker: "Jinx", text: "They shut the gate! Our OWN gate! Who DOES that?", voice_style: Shout),
-        (speaker: "Kelpie", text: "Somebody who was scared. Break it. The rest of you, keep those Ironhides off us.", voice_style: Normal),
-        // 48: who was lost on the way
+        (speaker: "Kelpie", text: "Somebody who was scared.", voice_style: Normal),
+        // 28: who was lost on the way
         (speaker: "Patches", text: "You took the ROAD? I've been sitting here for five minutes. Don't ask.", voice_style: Normal),
     ],
-    briefing_text: "Dawn, and the mountains in the east are moving. Three hundred badgers march on the Parliament, and they want only one thing in it. The fire runs ahead of them. Go west, and do not stop.",
+    briefing_talk: [0, 1, 4, 5],
+    briefing_text: "Dawn, and the mountains in the east are moving. Gemineye counts three hundred badgers. Or two hundred and forty. The Wardenmother leads them herself, it is almost sure. The fire runs with them. Go west, and do not stop.",
     briefing_variants: [
-        (when: PersistentFlag("helped_rex"), text: "Dawn, and the mountains in the east are moving. Gemineye counts three hundred badgers, and for once it is sure. The Rex gives you all the birds he can spare. Patches still sits in a cell. Go west, and do not stop."),
+        (when: PersistentFlag("helped_rex"), text: "Dawn, and the mountains in the east are moving. Gemineye counts three hundred badgers, the Wardenmother in front, and for once it is sure. The Rex gives you all the birds he can spare. Patches still sits in a cell. Go west, and do not stop."),
     ],
     debrief_text: "Behind you the Parliament burns, and a crow stands in the middle of it, looking up. \"Can you see them?\" he asks. \"All of them?\" The junkyard ahead is dark. Somewhere in it, a raccoon is building something.",
     failure_text: "Somebody has to hold the bridges while the others go on. Birds can follow over the rock. The fire waits for nobody.",
-    next_mission: Fixed("dream_office"),
+    next_mission: Fixed("dream_strait_prelude"),
 )

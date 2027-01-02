@@ -78,7 +78,7 @@ const SOLID: u8 = 96;
 
 /// What a prop image is made of, over its art pixels (alpha >= 96).
 struct PropInk {
-    /// Share of the frame that is art.
+    /// Share of the art's own box that is art: a small thing is no empty picture.
     art: f32,
     /// Share of the art that is dark ink (luminance < 50): the inked outline every finished
     /// prop sprite has.
@@ -116,10 +116,13 @@ fn prop_ink(path: &Path) -> PropInk {
     .unwrap();
     let rgba = image.data.as_ref().unwrap();
     let (mut solid, mut ink, mut white, mut saturation) = (0usize, 0usize, 0usize, 0f32);
-    for px in rgba.chunks_exact(4) {
+    let (mut low, mut high) = (bevy::math::UVec2::MAX, bevy::math::UVec2::ZERO);
+    for (i, px) in rgba.chunks_exact(4).enumerate() {
         if px[3] < SOLID {
             continue;
         }
+        let at = bevy::math::UVec2::new(i as u32 % image.width(), i as u32 / image.width());
+        (low, high) = (low.min(at), high.max(at + 1));
         solid += 1;
         let lum = 0.3 * px[0] as f32 + 0.59 * px[1] as f32 + 0.11 * px[2] as f32;
         if lum < 50.0 {
@@ -134,7 +137,7 @@ fn prop_ink(path: &Path) -> PropInk {
     }
     let share = |n: usize| if solid == 0 { 0.0 } else { n as f32 / solid as f32 };
     PropInk {
-        art: solid as f32 / (rgba.len() / 4) as f32,
+        art: if solid == 0 { 0.0 } else { solid as f32 / (high - low).element_product() as f32 },
         ink: share(ink),
         white: share(white),
         saturation: if solid == 0 { 0.0 } else { saturation / solid as f32 },
@@ -144,7 +147,7 @@ fn prop_ink(path: &Path) -> PropInk {
 /// Regression: half the dream base's prop sprites drew a blur, a pencil sketch on a white
 /// square, or nothing (helicopter.png, washing_machine.png, scif_door.png, microwave.png...),
 /// and the base showed grey squares where its rooms should be. A finished prop has art on at
-/// least a tenth of the frame, an inked outline, and colour rather than grey lines on white.
+/// least a tenth of its own box, an inked outline, and colour rather than grey lines on white.
 #[test]
 fn every_dream_prop_sprite_is_finished_art() {
     let mut pngs = Vec::new();
@@ -153,7 +156,10 @@ fn every_dream_prop_sprite_is_finished_art() {
         .iter()
         .filter(|p| {
             let name = p.file_stem().unwrap().to_string_lossy();
-            !name.starts_with("wall_") && name != "desk_occupied_sheet"
+            // Light on the floor is no thing, and these three are flat or nearly white by nature.
+            let light = name.starts_with("sun_") || name.ends_with("_light") || name.ends_with("_prints");
+            let known = ["yellow_wall", "cake_gone", "desk_occupied_sheet"].contains(&&*name);
+            !name.starts_with("wall_") && !light && !known
         })
         .collect();
     assert!(props.len() >= 10, "found only {} props", props.len());
@@ -163,7 +169,7 @@ fn every_dream_prop_sprite_is_finished_art() {
             let m = prop_ink(p);
             m.fault().map(|why| {
                 format!(
-                    "{}: {why} (art {:.2} of the frame; of the art: ink {:.3}, white {:.3}, saturation {:.3})",
+                    "{}: {why} (art {:.2} of its box; of the art: ink {:.3}, white {:.3}, saturation {:.3})",
                     p.display(),
                     m.art,
                     m.ink,

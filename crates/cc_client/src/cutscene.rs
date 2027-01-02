@@ -722,7 +722,7 @@ fn make_dialogue_trigger(id: &str, tick: u64, indices: Vec<usize>) -> ScriptedTr
     ScriptedTrigger {
         id: id.into(),
         condition: TriggerCondition::AtTick(tick),
-        actions: vec![TriggerAction::ShowDialogue(indices)],
+        actions: vec![TriggerAction::Talk(indices)],
         once: true,
     }
 }

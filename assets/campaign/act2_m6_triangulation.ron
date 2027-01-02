@@ -176,6 +176,13 @@
             mark: Some(Pos((x: 39, y: 26))),
         ),
         (
+            text: "Back to the middle. They come in",
+            hint: "Badgers between the posts, and Kelpie listens again",
+            when: TriggerFired("r1_over"),
+            done: TriggerFired("r2"),
+            mark: Some(Nowhere),
+        ),
+        (
             text: "Five marks, two are true",
             hint: "Listen, closer now. The badgers wait in the middle",
             when: TriggerFired("r2"),
@@ -185,12 +192,28 @@
         (
             text: "Half the badgers to each !",
             hint: "Half to each post, and Kelpie listens on",
+            hints: [
+                (when: Counter(name: "lost", op: Ge, value: 1), text: "A post is gone. Half to each !", hint: "Two may fall in all. Kelpie listens on"),
+            ],
             done: All([WaveEliminated("r2"), WaveEliminated("r2_sett")]),
             mark: Some(Wave("r2")),
         ),
         (
+            text: "Back to the middle. They come in",
+            hint: "Badgers between the posts, and Kelpie listens again",
+            when: TriggerFired("r2_over"),
+            done: TriggerFired("r3"),
+            mark: Some(Nowhere),
+        ),
+        (
             text: "Keep three posts of five",
             hint: "Listen, and choose: more are true than you can meet",
+            hints: [
+                (when: Counter(name: "lost", op: Ge, value: 2), text: "Two posts are gone. Not one more", hint: "Listen, and everybody to a post that still stands"),
+                (when: All([TriggerFired("r3_hidden"), Not(WaveEliminated("r3_hidden"))]), text: "The masts are real too. Keep three posts", hint: "Listen on. Send somebody there, or let the masts go"),
+                (when: Counter(name: "lost", op: Ge, value: 1), text: "One post is gone. Keep three", hint: "Listen, and choose: one more may fall"),
+                (when: TriggerFired("r3_go"), text: "They come. Keep three posts of five", hint: "Listen, and choose: two may fall"),
+            ],
             when: TriggerFired("r3"),
             done: TriggerFired("held"),
             mark: Some(Nowhere),
@@ -423,7 +446,6 @@
             condition: AtTick(3),
             actions: [
                 If(when: PersistentCounter(name: "act2_m6_triangulation.failures", op: Ge, value: 1), then: [SpawnWave("spare_badgers")]),
-                Scene([0, 1, 2, 3, 4]),
             ],
             once: true,
         ),
@@ -433,26 +455,8 @@
             condition: AfterTrigger(id: "opening", ticks: 10),
             actions: [
                 SpawnWave("r1"),
-                ShowDialogue([5, 6, 7]),
+                Talk([4, 5]),
             ],
-            once: true,
-        ),
-        (
-            id: "r1_tap_known",
-            condition: All([FlagSet("known.r1_tap"), Not(TriggerFired("r1_go"))]),
-            actions: [ShowDialogue([8])],
-            once: true,
-        ),
-        (
-            id: "r1_sett_known",
-            condition: All([FlagSet("known.r1_sett"), Not(TriggerFired("r1_go"))]),
-            actions: [ShowDialogue([9])],
-            once: true,
-        ),
-        (
-            id: "r1_known",
-            condition: FlagSet("known.r1"),
-            actions: [ShowDialogue([10])],
             once: true,
         ),
         (
@@ -462,14 +466,14 @@
                 SendWave(wave: "r1_tap", to: (x: 18, y: 15), how: Fight),
                 SendWave(wave: "r1", to: (x: 39, y: 26), how: Fight),
                 SendWave(wave: "r1_sett", to: (x: 16, y: 30), how: Fight),
-                ShowDialogue([11]),
+                Shout(6),
             ],
             once: true,
         ),
         (
             id: "r1_over",
             condition: All([WaveEliminated("r1"), WaveEliminated("r1_tap"), WaveEliminated("r1_sett")]),
-            actions: [ShowDialogue([12, 13, 14])],
+            actions: [Talk([7])],
             once: true,
         ),
         // The second. Gemineye has noticed.
@@ -478,26 +482,14 @@
             condition: AfterTrigger(id: "r1_over", ticks: 130),
             actions: [
                 SpawnWave("r2"),
-                ShowDialogue([15, 16]),
+                Talk([8]),
             ],
-            once: true,
-        ),
-        (
-            id: "r2_known",
-            condition: FlagSet("known.r2"),
-            actions: [ShowDialogue([17])],
             once: true,
         ),
         (
             id: "r2_sett_known",
             condition: FlagSet("known.r2_sett"),
-            actions: [ShowDialogue([18, 19, 20])],
-            once: true,
-        ),
-        (
-            id: "r2_gate_known",
-            condition: All([FlagSet("known.r2_gate"), Not(TriggerFired("r2_go"))]),
-            actions: [ShowDialogue([21])],
+            actions: [Talk([9, 10])],
             once: true,
         ),
         (
@@ -509,14 +501,14 @@
                 SendWave(wave: "r2_gate", to: (x: 39, y: 26), how: Fight),
                 SendWave(wave: "r2_mast", to: (x: 29, y: 36), how: Fight),
                 SendWave(wave: "r2_sett", to: (x: 16, y: 30), how: Fight),
-                ShowDialogue([22]),
+                Shout(11),
             ],
             once: true,
         ),
         (
             id: "r2_over",
             condition: All([WaveEliminated("r2"), WaveEliminated("r2_sett"), WaveEliminated("r2_tap"), WaveEliminated("r2_gate"), WaveEliminated("r2_mast")]),
-            actions: [ShowDialogue([23, 24])],
+            actions: [Talk([12])],
             once: true,
         ),
         // The third: more than anybody can meet.
@@ -525,7 +517,7 @@
             condition: AfterTrigger(id: "r2_over", ticks: 130),
             actions: [
                 SpawnWave("r3"),
-                ShowDialogue([25, 26, 27, 28]),
+                Talk([13, 14]),
             ],
             once: true,
         ),
@@ -538,7 +530,6 @@
                 SendWave(wave: "r3", to: (x: 39, y: 26), how: Fight),
                 SendWave(wave: "r3_mast", to: (x: 29, y: 36), how: Fight),
                 SendWave(wave: "r3_sett", to: (x: 16, y: 30), how: Fight),
-                ShowDialogue([29]),
             ],
             once: true,
         ),
@@ -548,7 +539,7 @@
             condition: AfterTrigger(id: "r3_go", ticks: 60),
             actions: [
                 SpawnWave("r3_hidden"),
-                ShowDialogue([30, 31]),
+                Shout(15),
             ],
             once: true,
         ),
@@ -558,38 +549,38 @@
             actions: [
                 If(when: Counter(name: "lost", op: Eq, value: 0), then: [CompleteObjective("all_five")]),
                 CompleteObjective("hold_the_ring"),
-                ShowDialogue([32, 33, 34, 35]),
+                Scene([16, 17, 18, 19]),
             ],
             once: true,
         ),
         (
             id: "tap_lost",
             condition: Not(BuildingAt((x: 18, y: 15))),
-            actions: [AddCounter("lost", 1), ShowDialogue([36])],
+            actions: [AddCounter("lost", 1), Shout(20)],
             once: true,
         ),
         (
             id: "food_lost",
             condition: Not(BuildingAt((x: 33, y: 13))),
-            actions: [AddCounter("lost", 1), ShowDialogue([37])],
+            actions: [AddCounter("lost", 1), Shout(21)],
             once: true,
         ),
         (
             id: "gate_lost",
             condition: Not(BuildingAt((x: 39, y: 26))),
-            actions: [AddCounter("lost", 1), ShowDialogue([38])],
+            actions: [AddCounter("lost", 1), Shout(22)],
             once: true,
         ),
         (
             id: "mast_lost",
             condition: Not(BuildingAt((x: 29, y: 36))),
-            actions: [AddCounter("lost", 1), ShowDialogue([39])],
+            actions: [AddCounter("lost", 1), Shout(23)],
             once: true,
         ),
         (
             id: "sett_lost",
             condition: Not(BuildingAt((x: 16, y: 30))),
-            actions: [AddCounter("lost", 1), ShowDialogue([40])],
+            actions: [AddCounter("lost", 1), Shout(24)],
             once: true,
         ),
         (
@@ -602,54 +593,32 @@
         ),
     ],
     dialogue: [
-        // 0: Granite's chamber
-        (speaker: "Kelpie", text: "Let me listen on your sensors. I can tell true contacts from false ones, as they come.", portrait: "portrait_kelpie"),
+        // 0: under the briefing: Granite's chamber
         (speaker: "Deepseek", text: "The otter's method is sound. The otter's motives are not. Proceed with both facts in mind.", voice_style: Whisper, portrait: "portrait_deepseek"),
         (speaker: "Mother Granite", text: "If a real one hits an empty post, I will hold you personally responsible.", portrait: "portrait_mother_granite"),
         (speaker: "Kelpie", text: "And if I'm right?", portrait: "portrait_kelpie"),
         (speaker: "Mother Granite", text: "Then you will have earned something far more dangerous than my trust. You will have earned my attention.", portrait: "portrait_mother_granite"),
-        // 5: the first round
-        (speaker: "Deepseek", text: "Four hundred and twelve contacts. Estimated analysis completion: four hours.", voice_style: Whisper, portrait: "portrait_deepseek"),
+        // 4: the first round
+        (speaker: "Deepseek", text: "Four hundred and twelve contacts. I need four hours.", voice_style: Whisper, portrait: "portrait_deepseek"),
         (speaker: "Kelpie", text: "I'll do it in four minutes.", portrait: "portrait_kelpie"),
-        (speaker: "Ironjaw", text: "Five posts, and badgers are slow. We walk where you say it is real. Not twice.", portrait: "portrait_ironjaw"),
-        // 8: what Kelpie hears
-        (speaker: "Kelpie", text: "The Core Tap: fake.", portrait: "portrait_kelpie"),
-        (speaker: "Kelpie", text: "The Sett road: fake.", portrait: "portrait_kelpie"),
-        (speaker: "Kelpie", text: "The tunnel gate. Those are REAL!", portrait: "portrait_kelpie"),
-        // 11: they come
         (speaker: "Le Chat", text: "They're moving! All of them! Well. All of those who exist!", voice_style: AiVoice, portrait: "portrait_le_chat"),
-        // 12: practice
-        (speaker: "Le Chat", text: "You're getting better at this.", voice_style: AiVoice, portrait: "portrait_le_chat"),
-        (speaker: "Kelpie", text: "Practice.", portrait: "portrait_kelpie"),
-        (speaker: "Le Chat", text: "Or the connection's getting stronger. Which is also kind of concerning? But also cool.", voice_style: AiVoice, portrait: "portrait_le_chat"),
-        // 15: noticed
-        (speaker: "Gemineye", text: "I see you in my channel, otter. Nobody has ever been there before. I'm adjusting.", voice_style: AiVoice, portrait: "portrait_gemineye"),
-        (speaker: "Kelpie", text: "It knows. The fakes are better now. I have to get closer.", portrait: "portrait_kelpie"),
-        // 17: the second round
-        (speaker: "Kelpie", text: "The food store: real!", portrait: "portrait_kelpie"),
-        (speaker: "Kelpie", text: "The Sett road. I'm sixty percent sure that one's real.", portrait: "portrait_kelpie"),
+        (speaker: "Le Chat", text: "You're getting good at this. Kind of concerning? But also cool.", voice_style: AiVoice, portrait: "portrait_le_chat"),
+        // 8: the second. Noticed
+        (speaker: "Gemineye", text: "I see you in my channel, otter. I'm adjusting.", voice_style: AiVoice, portrait: "portrait_gemineye"),
+        (speaker: "Kelpie", text: "The Sett road is real. I'm sixty percent sure.", portrait: "portrait_kelpie"),
         (speaker: "Ironjaw", text: "Sixty percent.", portrait: "portrait_ironjaw"),
-        (speaker: "Kelpie", text: "It's the best I have.", portrait: "portrait_kelpie"),
-        (speaker: "Kelpie", text: "Nobody at the gate this time.", portrait: "portrait_kelpie"),
         (speaker: "Le Chat", text: "Here they come! Some of them!", voice_style: AiVoice, portrait: "portrait_le_chat"),
-        // 23: noted
-        (speaker: "Deepseek", text: "Confirmed. The otter is eight times faster than I am. This is... noted.", voice_style: Whisper, portrait: "portrait_deepseek"),
-        (speaker: "Ironjaw", text: "No defense in the world is that accurate. Back to the middle.", portrait: "portrait_ironjaw"),
-        // 25: the third round
-        (speaker: "Gemineye", text: "Can you keep up, otter? Every lie I tell has seventeen truths woven into it. Untangle that.", voice_style: AiVoice, portrait: "portrait_gemineye"),
-        (speaker: "Deepseek", text: "The otter is approaching cognitive overload.", voice_style: Whisper, portrait: "portrait_deepseek"),
-        (speaker: "Kelpie", text: "I can handle it.", portrait: "portrait_kelpie"),
+        (speaker: "Deepseek", text: "The otter is eight times faster than I am. This is noted.", voice_style: Whisper, portrait: "portrait_deepseek"),
+        // 13: the third
+        (speaker: "Gemineye", text: "Every lie I tell has seventeen truths in it. Untangle that.", voice_style: AiVoice, portrait: "portrait_gemineye"),
         (speaker: "Deepseek", text: "You can not. But you will try. This is also noted.", voice_style: Whisper, portrait: "portrait_deepseek"),
-        (speaker: "Ironjaw", text: "They come. We can not stand everywhere. Choose, envoy.", portrait: "portrait_ironjaw"),
-        // 30: wrong
         (speaker: "Ironjaw", text: "The masts! That one was real!", voice_style: Shout, portrait: "portrait_ironjaw"),
-        (speaker: "Kelpie", text: "I know. I'm sorry.", portrait: "portrait_kelpie"),
-        // 32: water
+        // 16: the card at the end
         (speaker: "Ironjaw", text: "Drink.", portrait: "portrait_ironjaw"),
         (speaker: "Kelpie", text: "I got the masts wrong.", portrait: "portrait_kelpie"),
         (speaker: "Ironjaw", text: "Do not apologize for the limits of the possible. Apologize only for the limits of your effort.", portrait: "portrait_ironjaw"),
         (speaker: "Ironjaw", text: "My oath is to protect the envoy. I am beginning to suspect the envoy is the one protecting us.", portrait: "portrait_ironjaw"),
-        // 36: lost
+        // 20: lost
         (speaker: "Ironjaw", text: "The Core Tap is gone.", portrait: "portrait_ironjaw"),
         (speaker: "Ironjaw", text: "The food store is gone.", portrait: "portrait_ironjaw"),
         (speaker: "Ironjaw", text: "The tunnel gate is gone.", portrait: "portrait_ironjaw"),
@@ -657,6 +626,7 @@
         (speaker: "Ironjaw", text: "The post on the Sett road is gone.", portrait: "portrait_ironjaw"),
     ],
     briefing_text: "Gemineye fills the sensors with crows who do not exist. Deepseek needs four hours to tell. Kelpie only has to stand close and listen. Five posts, one band of badgers: send them where it is real.",
+    briefing_talk: [0, 1, 2, 3],
     debrief_text: "Seventy-three of eighty right, in real time, against a liar who was listening back. Deepseek calls the otter's abilities \"noted\". For Deepseek, that is alarm.",
     failure_text: "Let Kelpie do the running and the badgers wait in the middle. Send them only to a mark that has turned into an !. Two posts may fall.",
     failure_variants: [

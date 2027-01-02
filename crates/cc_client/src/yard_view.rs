@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use cc_core::components::{BuildOrder, Building, BuildingKind, Dead, Owner, Position, UnitType, WaveMember};
 use cc_core::coords::{GridPos, WorldPos};
 use cc_core::mission::{Voice, Yard};
+use cc_sim::campaign::air::Air;
 use cc_sim::campaign::polyglot::{Blast, Hears};
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::campaign::yard::YardTurned;
@@ -342,10 +343,10 @@ pub fn draw_charges(
 }
 
 /// The view goes where the goal wants a house as soon as one is about to be
-/// placed, so that "click the arrow" is a click on the spot.
+/// placed, so that "click the arrow" is a click on the spot. Not in a fight.
 pub fn look_at_the_site(
     mode: Res<InputMode>,
-    goal: Res<GoalLine>,
+    (goal, air): (Res<GoalLine>, Res<Air>),
     map: Res<MapResource>,
     mut look: ResMut<LookAt>,
     window: Single<&Window>,
@@ -354,7 +355,7 @@ pub fn look_at_the_site(
     mut placing: Local<bool>,
 ) {
     let now = matches!(*mode, InputMode::BuildPlacement { .. });
-    if now && !*placing && goal.site && goal.off_screen {
+    if now && !*placing && goal.site && goal.off_screen && !air.fighting() {
         look.0 = goal.mark;
     }
     *placing = now;

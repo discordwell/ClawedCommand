@@ -7,7 +7,10 @@ use serde::{Deserialize, Serialize};
 use cc_core::components::{Backdrop, Dead, Downed, HeroIdentity, Owner, Position, UnitType};
 use cc_core::coords::GridPos;
 use cc_core::hero::hero_data;
-use cc_core::mission::{Errand, MissionDefinition, ObjectiveCondition, TriggerAction, Who, Voice};
+use cc_core::mission::{
+    ChoiceOption, DialogueLine, Errand, FIRST_TICKS, MissionDefinition, ObjectiveCondition, TriggerAction,
+    TriggerCondition, Voice, Who,
+};
 
 use crate::resources::SimClock;
 
@@ -155,9 +158,21 @@ pub struct Talk {
     pub holds: bool,
 }
 
-/// How long a won mission waits at least before it ends, so that lines which
-/// the last goal set off reach the screen.
-const LAST_WORDS_TICKS: u64 = 10;
+/// How long a won mission waits at least before it ends: one sees what one has
+/// done, and a scene that the last goal set off reaches the stage.
+const LAST_LOOK_TICKS: u64 = 20;
+
+/// Something the player may decide while the fight goes on.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Question {
+    pub id: String,
+    pub prompt: String,
+    pub options: Vec<ChoiceOption>,
+    /// The tick in which the first option is taken, and when it was asked.
+    pub until: Option<u64>,
+    pub since: u64,
+    pub only_while: Option<TriggerCondition>,
+}
 
 /// Central campaign state resource.
 #[derive(Resource)]
@@ -206,6 +221,16 @@ pub struct CampaignState {
     pub bow_outs: Vec<(Who, GridPos)>,
     /// Who speaks in a scene that begins: nobody does it lying down.
     pub on_stage: Vec<String>,
+    /// A trigger said `LastOrder`: nothing the player does counts any more.
+    pub last_order: bool,
+    /// `PanCamera`s of this tick's triggers while somebody plays.
+    pub rings: Vec<GridPos>,
+    /// The open questions, the oldest first.
+    pub questions: Vec<Question>,
+    /// A question was just answered: the reply comes at once.
+    pub answered: bool,
+    /// What the card at the end has people say.
+    pub end_card: Vec<DialogueLine>,
     /// `AreaDamage` of this tick's triggers.
     pub blasts: Vec<TriggerAction>,
     /// Status of each objective in the current mission.
@@ -253,6 +278,11 @@ impl Default for CampaignState {
             channels: Vec::new(),
             bow_outs: Vec::new(),
             on_stage: Vec::new(),
+            last_order: false,
+            rings: Vec::new(),
+            questions: Vec::new(),
+            answered: false,
+            end_card: Vec::new(),
             blasts: Vec::new(),
             objective_status: Vec::new(),
             phase: CampaignPhase::Inactive,
@@ -307,6 +337,10 @@ impl CampaignState {
         self.channels.clear();
         self.bow_outs.clear();
         self.on_stage.clear();
+        self.last_order = false;
+        self.rings.clear();
+        self.questions.clear();
+        self.end_card.clear();
         self.blasts.clear();
         self.flags.clear();
         self.counters.clear();
@@ -318,6 +352,31 @@ impl CampaignState {
         self.phase = CampaignPhase::Briefing;
         self.current_mission = Some(Arc::new(mission));
         // persistent and completed_missions are intentionally preserved
+    }
+
+    /// The stage is free: nobody can give an order yet, or none counts any more.
+    /// Only there a talk may stop the clock, move the view and take the keys.
+    pub fn stage_is_free(&self, tick: u64) -> bool {
+        tick <= FIRST_TICKS || self.won_at.is_some() || self.last_order
+    }
+
+    /// Whether the clock waits for a scene: before the first order, and not after
+    /// the last one, when those who ran may run on.
+    pub fn stage_holds(&self, tick: u64) -> bool {
+        tick <= FIRST_TICKS && self.won_at.is_none() && !self.last_order
+    }
+
+    /// The player answers a question, or its time is up. Like everywhere the
+    /// answer is the flag `<id>.<option>`, and it is remembered.
+    pub fn answer(&mut self, id: &str, option: usize) {
+        let Some(asked) = self.questions.iter().position(|q| q.id == id) else {
+            return;
+        };
+        let question = self.questions.remove(asked);
+        self.answered = true;
+        if let Some(option) = question.options.get(option) {
+            cc_core::explore::record_choice(self, &question.id, &option.id);
+        }
     }
 
     /// End the running mission: record the result, book it, go to the debrief.
@@ -373,13 +432,18 @@ impl CampaignState {
     /// Check if all primary objectives are complete. `HeroDied` objectives
     /// are failure conditions: they never complete and never block victory.
     pub fn all_primary_complete(&self) -> bool {
+        self.all_primary_complete_with(&[])
+    }
+
+    /// The same, once these are complete too.
+    pub fn all_primary_complete_with(&self, more: &[String]) -> bool {
         let Some(mission) = &self.current_mission else {
             return false;
         };
         for obj in &mission.objectives {
             if obj.primary && !matches!(obj.condition, ObjectiveCondition::HeroDied(_)) {
-                let status = self.objective_status.iter().find(|s| s.id == obj.id);
-                if status.is_none_or(|s| !s.completed) {
+                let done = self.objective_status.iter().any(|s| s.id == obj.id && s.completed);
+                if !done && !more.contains(&obj.id) {
                     return false;
                 }
             }
@@ -446,7 +510,7 @@ pub fn mission_objective_system(
     }
     if let Some(won_at) = campaign.won_at {
         let last_words = talk.is_some_and(|talk| {
-            talk.speaking || clock.tick.saturating_sub(won_at) < LAST_WORDS_TICKS
+            talk.speaking || clock.tick.saturating_sub(won_at) < LAST_LOOK_TICKS
         });
         if !last_words {
             victory_writer.write(MissionVictoryEvent);

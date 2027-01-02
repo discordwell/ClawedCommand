@@ -179,6 +179,21 @@ pub fn card(max_width: f32) -> impl Bundle {
     )
 }
 
+/// The part of a card that moves, for a card whose foot stays where it is.
+pub fn scroll_body() -> impl Bundle {
+    (
+        Node {
+            flex_direction: FlexDirection::Column,
+            row_gap: Val::Px(12.0),
+            min_height: Val::Px(0.0),
+            flex_shrink: 1.0,
+            overflow: Overflow::scroll_y(),
+            ..default()
+        },
+        Scrolls,
+    )
+}
+
 pub fn scroll(
     mut wheel: MessageReader<MouseWheel>,
     window: Single<&Window>,

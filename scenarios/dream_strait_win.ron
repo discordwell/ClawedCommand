@@ -9,7 +9,6 @@ Scenario(
         WaitUntil(Phase(InMission), 30),
         WaitUntil(TextVisible("CONVOY"), 10),
         StraitPolicy(5),
-        PressUntil(Space, Not(DialogueActive), 10),
         WaitUntil(TextVisible("THROUGH 4/8"), 600),
         Shot("01_strait_convoy_sailing"),
         WaitUntil(TextVisible("CONVOY THROUGH"), 900),

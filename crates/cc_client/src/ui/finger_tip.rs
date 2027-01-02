@@ -43,7 +43,7 @@ pub fn tell_of_two_fingers(
     fit: Res<kit::Fit>,
     goal: Res<GoalLine>,
     campaign: Res<CampaignState>,
-    scene: Res<super::letterbox::InScene>,
+    scene: Res<super::stage::InScene>,
     mut tip: Single<(&mut Visibility, &mut Node), With<Tip>>,
     mut told: Local<Told>,
 ) {

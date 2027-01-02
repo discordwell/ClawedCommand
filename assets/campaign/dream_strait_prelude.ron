@@ -9,7 +9,7 @@
     id: "dream_strait_prelude",
     name: "The Strait — First Watch",
     act: 3,
-    mission_index: 16,
+    mission_index: 14,
     category: Interlude,
     map: Inline(
         width: 300,
@@ -43,7 +43,21 @@
     // Prelude dialog is driven by `strait_prelude_dialog_system` in
     // `dream_strait.rs` — beats fire on actual events (allies crossing the
     // median, first ally lost, cascade thresholds), not on tick timers.
-    triggers: [],
+    triggers: [
+        // Once more from the map: the whole part from its beginning.
+        (
+            id: "once_more",
+            condition: All([AtTick(1), PersistentFlag("dream_strait.won")]),
+            actions: [
+                ClearPersistentFlag("dream_strait.won"),
+                ClearPersistentFlag("dream_strait.looping"),
+                ClearPersistentFlag("code_sword_acquired"),
+                SetPersistentCounter("dream_strait.failures", 0),
+                SetPersistentCounter("dream_strait.last_loss", 0),
+            ],
+            once: true,
+        ),
+    ],
     dialogue: [
         // 0: Park (Bravo) reports in
         (
@@ -122,13 +136,23 @@
             voice_style: Normal,
             portrait: "portrait_kell_fisher",
         ),
+        // 11: The first order. Somebody has to say it.
+        (
+            speaker: "Lt. Rex Harmon",
+            text: "Alpha, that\'s your four. Put them on the mark and hold there.",
+            voice_style: Normal,
+            portrait: "portrait_rex_human",
+        ),
     ],
-    briefing_text: "First watch on the Hormuz desk. Convoy CO wants the strait scouted before the tankers transit. Twenty drones up, four operators on the boards.\n\nYou run Lance Alpha — four birds. Lieutenants Park, Ortiz, and Vance run Bravo, Charlie, Delta. They\'ve done the school. They\'ll be fine.\n\n\"Patrol pattern. Don\'t take the bait.\"",
+    // It begins in the middle: no page, no title, nobody who explains. What the hand needs is on the board.
+    // Asked for so, 2027-01-01.
+    briefing_text: "",
     debrief_text: "",
-    next_mission: Fixed("dream_strait"),
+    // Who has the sword already (an old save stood between the lake and here) goes on at the boards.
+    next_mission: Fixed("dream_office"),
     mutators: [
         DreamSequence(
-            skip_briefing: false,
+            skip_briefing: true,
             skip_debrief: true,
             scene_type: StraitPrelude,
         ),

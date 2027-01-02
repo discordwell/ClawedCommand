@@ -73,8 +73,10 @@ fn store_effects_apply_in_sim_and_presentation_is_forwarded_in_order() {
     let effects = forwarded(&mut world);
     assert!(matches!(&effects[0], TriggerAction::Say(t) if t == "hello"));
     assert!(matches!(&effects[1], TriggerAction::Card { .. }));
-    assert!(matches!(&effects[2], TriggerAction::Choice { id, .. } if id == "boat"));
-    assert_eq!(effects.len(), 3);
+    assert_eq!(effects.len(), 2);
+    // A question stands at the edge, and the mission goes on meanwhile.
+    let asked = &world.resource::<CampaignState>().questions;
+    assert!(matches!(&asked[..], [q] if q.id == "boat" && q.until.is_none()));
 }
 
 #[test]

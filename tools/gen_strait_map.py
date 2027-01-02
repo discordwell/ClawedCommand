@@ -193,42 +193,42 @@ def main():
         (
             id: "opening",
             condition: AtTick(5),
-            actions: [ShowDialogue([0, 1, 2, 3])],
+            actions: [Talk([0, 1, 2, 3])],
             once: true,
         ),
         // Deployment hint
         (
             id: "deploy_hint",
             condition: AtTick(60),
-            actions: [ShowDialogue([4, 5])],
+            actions: [Talk([4, 5])],
             once: true,
         ),
         // Mid-mission: escalation
         (
             id: "escalation_wave2",
             condition: AtTick(2000),
-            actions: [ShowDialogue([6, 7])],
+            actions: [Talk([6, 7])],
             once: true,
         ),
         // Rex check-in
         (
             id: "rex_check_in",
             condition: AtTick(4000),
-            actions: [ShowDialogue([8])],
+            actions: [Talk([8])],
             once: true,
         ),
         // Late game
         (
             id: "late_game",
             condition: AtTick(6000),
-            actions: [ShowDialogue([9, 10])],
+            actions: [Talk([9, 10])],
             once: true,
         ),
         // Zero-day hint
         (
             id: "zero_day_hint",
             condition: AtTick(1200),
-            actions: [ShowDialogue([11, 12])],
+            actions: [Talk([11, 12])],
             once: true,
         ),
     ],

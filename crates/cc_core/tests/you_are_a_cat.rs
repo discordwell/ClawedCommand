@@ -88,7 +88,7 @@ impl Driver {
                         let mut ctx = Ctx { store: &mut self.store, hero_pos: Some(self.hero), npc_pos: &self.npcs };
                         self.rt.hero_arrived(&mut ctx);
                     }
-                    ExploreOutput::MoveNpc { npc, to } => {
+                    ExploreOutput::MoveNpc { npc, to, .. } => {
                         self.npcs.insert(npc.clone(), to);
                         let mut ctx = Ctx { store: &mut self.store, hero_pos: Some(self.hero), npc_pos: &self.npcs };
                         self.rt.npc_arrived(&npc, &mut ctx);

@@ -173,45 +173,73 @@
     ),
     guide: [
         (
-            text: "Break the heap in the west",
+            text: "Break the west heap: no heap, no parts",
             hint: "Pick everybody, right-click the heap",
+            hints: [
+                (when: TriggerFired("too_early"), hint: "Nobody can hurt the King yet. First the heaps"),
+            ],
             done: Any([Not(BuildingAt((x: 13, y: 44))), TriggerFired("rises")]),
         ),
         (
             text: "The next heap, up the road",
             hint: "Right-click the heap. Stop who carries parts",
+            hints: [
+                (when: TriggerFired("too_early"), hint: "Nobody can hurt the King yet. First the heaps"),
+                (when: All([TriggerFired("half_way"), Not(AfterTrigger(id: "half_way", ticks: 150))]), hint: "Six birds come from the south. Pick them too"),
+            ],
             done: Any([Not(BuildingAt((x: 8, y: 26))), TriggerFired("rises")]),
         ),
         (
             text: "The heap in the north",
             hint: "Right-click the heap. Stop who carries parts",
+            hints: [
+                (when: TriggerFired("too_early"), hint: "Nobody can hurt the King yet. First the heaps"),
+                (when: All([TriggerFired("half_way"), Not(AfterTrigger(id: "half_way", ticks: 150))]), hint: "Six birds come from the south. Pick them too"),
+            ],
             done: Any([Not(BuildingAt((x: 14, y: 7))), TriggerFired("rises")]),
         ),
         (
             text: "Along behind the hall, not through his yard",
             hint: "Right-click the arrow",
+            hints: [
+                (when: All([TriggerFired("half_way"), Not(AfterTrigger(id: "half_way", ticks: 150))]), hint: "Six birds come from the south. Pick them too"),
+            ],
             done: Any([UnitsAt(player: 0, position: (x: 38, y: 4), radius: 4, at_least: 3), Not(BuildingAt((x: 54, y: 26))), TriggerFired("rises")]),
             mark: Some(Pos((x: 38, y: 4))),
         ),
         (
             text: "On round the corner",
             hint: "Right-click the arrow",
+            hints: [
+                (when: All([TriggerFired("half_way"), Not(AfterTrigger(id: "half_way", ticks: 150))]), hint: "Six birds come from the south. Pick them too"),
+            ],
             done: Any([UnitsAt(player: 0, position: (x: 53, y: 15), radius: 4, at_least: 3), Not(BuildingAt((x: 54, y: 26))), TriggerFired("rises")]),
             mark: Some(Pos((x: 53, y: 15))),
         ),
         (
             text: "The heap in the far east",
             hint: "Right-click the heap. Stop who carries parts",
+            hints: [
+                (when: All([TriggerFired("half_way"), Not(AfterTrigger(id: "half_way", ticks: 150))]), hint: "Six birds come from the south. Pick them too"),
+            ],
             done: Any([Not(BuildingAt((x: 54, y: 26))), TriggerFired("rises")]),
         ),
         (
             text: "The last heap",
             hint: "Right-click the heap. Stop who carries parts",
+            hints: [
+                (when: All([TriggerFired("half_way"), Not(AfterTrigger(id: "half_way", ticks: 150))]), hint: "Six birds come from the south. Pick them too"),
+            ],
             done: Any([Not(BuildingAt((x: 49, y: 44))), TriggerFired("rises")]),
         ),
         (
             text: "Beat him back",
             hint: "Right-click the machine. Draw back who is hurt",
+            hints: [
+                (when: All([TriggerFired("last_birds"), Not(AfterTrigger(id: "last_birds", ticks: 100))]), hint: "The last six birds come from the south"),
+                (when: All([TriggerFired("half_way"), Not(AfterTrigger(id: "half_way", ticks: 150))]), hint: "Six birds come from the south. Pick them too"),
+                (when: Counter(name: "raised", op: Ge, value: 1), hint: "Who falls near him fights for him. Pull back who is hurt"),
+            ],
             when: TriggerFired("rises"),
             done: Any([TriggerFired("spares"), TriggerFired("backs_off"), TriggerFired("server")]),
             mark: Some(Wave("mech")),
@@ -231,11 +259,15 @@
         (
             text: "And now finish it",
             hint: "Right-click the machine",
+            hints: [
+                (when: All([TriggerFired("last_birds"), Not(AfterTrigger(id: "last_birds", ticks: 100))]), hint: "The last six birds come from the south"),
+                (when: Counter(name: "raised", op: Ge, value: 1), hint: "Who falls near him fights for him. Pull back who is hurt"),
+            ],
             done: Any([TriggerFired("backs_off"), TriggerFired("server")]),
             mark: Some(Wave("mech")),
         ),
         (
-            text: "Kelpie, into the server room",
+            text: "Kelpie, into the server room behind his yard",
             hint: "Right-click the arrow",
             done: TriggerFired("server"),
             mark: Some(Pos((x: 31, y: 11))),
@@ -485,7 +517,7 @@
         (
             id: "third_part",
             condition: Counter(name: "parts", op: Ge, value: 3),
-            actions: [ShowDialogue([45])],
+            actions: [Talk([27])],
             once: true,
         ),
         (
@@ -496,7 +528,6 @@
                 GrowWave(wave: "mech", percent: 0, tougher: 150),
                 Load(wave: "porters", picture: Some("part_arm")),
                 SendWave(wave: "porters", to: (x: 31, y: 30), how: Leave),
-                ShowDialogue([0, 1, 2, 3]),
             ],
             once: true,
         ),
@@ -937,7 +968,7 @@
             id: "fits1",
             condition: All([FlagSet("has.part_arm"), Not(TriggerFired("rises"))]),
             actions: [
-                ShowDialogue([8]),
+                Talk([7]),
             ],
             once: true,
         ),
@@ -945,7 +976,7 @@
             id: "fits2",
             condition: All([FlagSet("has.part_drill"), Not(TriggerFired("rises"))]),
             actions: [
-                ShowDialogue([9]),
+                Talk([8]),
             ],
             once: true,
         ),
@@ -953,7 +984,7 @@
             id: "fits3",
             condition: All([FlagSet("has.part_engine"), Not(TriggerFired("rises"))]),
             actions: [
-                ShowDialogue([10]),
+                Talk([9]),
             ],
             once: true,
         ),
@@ -961,7 +992,7 @@
             id: "fits4",
             condition: All([FlagSet("has.part_horn"), Not(TriggerFired("rises"))]),
             actions: [
-                ShowDialogue([11]),
+                Talk([10]),
             ],
             once: true,
         ),
@@ -969,7 +1000,7 @@
             id: "fits5",
             condition: All([FlagSet("has.part_legs"), Not(TriggerFired("rises"))]),
             actions: [
-                ShowDialogue([12]),
+                Talk([11]),
             ],
             once: true,
         ),
@@ -982,32 +1013,32 @@
         (
             id: "first_heap",
             condition: Any([Not(BuildingAt((x: 13, y: 44))), Not(BuildingAt((x: 49, y: 44))), Not(BuildingAt((x: 8, y: 26))), Not(BuildingAt((x: 54, y: 26))), Not(BuildingAt((x: 14, y: 7)))]),
-            actions: [ShowDialogue([4, 5])],
+            actions: [Shout(4)],
             once: true,
         ),
         (
             id: "hello",
             condition: AfterTrigger(id: "opening", ticks: 420),
-            actions: [If(when: Not(TriggerFired("rises")), then: [ShowDialogue([6, 7])])],
+            actions: [If(when: Not(TriggerFired("rises")), then: [Talk([5, 6])])],
             once: true,
         ),
         (
             id: "half_way",
             condition: Any([TriggerFired("rises"), UnitsAlive(player: 0, op: Le, value: 11)]),
-            actions: [SpawnWave("birds"), ShowDialogue([13])],
+            actions: [SpawnWave("birds"), Talk([12])],
             once: true,
         ),
         (
             id: "last_birds",
             condition: All([TriggerFired("comes"), UnitsAlive(player: 0, op: Le, value: 12)]),
-            actions: [SpawnWave("last_birds"), ShowDialogue([38])],
+            actions: [SpawnWave("last_birds"), Talk([23])],
             once: true,
         ),
         // Too early: he is not done, and she is not to be looked at.
         (
             id: "too_early",
             condition: All([Counter(name: "heaps", op: Lt, value: 3), Not(TriggerFired("rises")), UnitsAt(player: 0, position: (x: 31, y: 27), radius: 6, at_least: 4)]),
-            actions: [ShowDialogue([43, 44])],
+            actions: [Shout(26)],
             once: true,
         ),
         // He rises: somebody is in his yard, or it is done, or there is nothing to fetch.
@@ -1020,21 +1051,23 @@
             ]),
             actions: [
                 PanCamera((x: 31, y: 27)),
-                If(when: Counter(name: "parts", op: Le, value: 2), then: [Scene([14, 16, 17, 18, 19])], otherwise: [Scene([15, 16, 17, 18, 19])]),
+                If(when: Counter(name: "parts", op: Le, value: 2), then: [Shout(13)], otherwise: [Shout(14)]),
                 ChangeSide(who: Wave("mech"), player: 1),
             ],
             once: true,
         ),
+        // Five seconds more than it was: a scene used to stop the clock here, and one
+        // has to see him rise before he strikes.
         (
             id: "comes",
-            condition: AfterTrigger(id: "rises", ticks: 5),
+            condition: AfterTrigger(id: "rises", ticks: 55),
             actions: [SendWave(wave: "mech", to: (x: 31, y: 32), how: Fight), SendWave(wave: "court", to: (x: 31, y: 31), how: Fight)],
             once: true,
         ),
         (
             id: "first_raised",
             condition: Counter(name: "raised", op: Ge, value: 1),
-            actions: [ShowDialogue([20, 21, 22, 23])],
+            actions: [Shout(15)],
             once: true,
         ),
         // At two thirds he goes back for spare parts. Who stops the two that bring
@@ -1046,7 +1079,7 @@
                 SpawnWave("spare_west"),
                 SpawnWave("spare_east"),
                 SendWave(wave: "mech", to: (x: 31, y: 26), how: Run),
-                ShowDialogue([39, 40]),
+                Shout(24),
             ],
             once: true,
         ),
@@ -1068,15 +1101,13 @@
                 Load(wave: "spare_west", picture: None),
                 GrowWave(wave: "mech", percent: 0, tougher: 50),
                 SendWave(wave: "spare_west", to: (x: 31, y: 16), how: Leave),
-                If(when: Counter(name: "fitted", op: Eq, value: 0), then: [ShowDialogue([41])]),
-                AddCounter("fitted", 1),
             ],
             once: true,
         ),
         (
             id: "stopped_west",
             condition: All([WaveEliminated("spare_west"), Not(TriggerFired("fitted_west"))]),
-            actions: [If(when: Counter(name: "stopped", op: Eq, value: 0), then: [ShowDialogue([42])]), AddCounter("stopped", 1)],
+            actions: [If(when: Counter(name: "stopped", op: Eq, value: 0), then: [Shout(25)]), AddCounter("stopped", 1)],
             once: true,
         ),
         (
@@ -1086,15 +1117,13 @@
                 Load(wave: "spare_east", picture: None),
                 GrowWave(wave: "mech", percent: 0, tougher: 50),
                 SendWave(wave: "spare_east", to: (x: 31, y: 16), how: Leave),
-                If(when: Counter(name: "fitted", op: Eq, value: 0), then: [ShowDialogue([41])]),
-                AddCounter("fitted", 1),
             ],
             once: true,
         ),
         (
             id: "stopped_east",
             condition: All([WaveEliminated("spare_east"), Not(TriggerFired("fitted_east"))]),
-            actions: [If(when: Counter(name: "stopped", op: Eq, value: 0), then: [ShowDialogue([42])]), AddCounter("stopped", 1)],
+            actions: [If(when: Counter(name: "stopped", op: Eq, value: 0), then: [Shout(28)]), AddCounter("stopped", 1)],
             once: true,
         ),
         (
@@ -1107,40 +1136,31 @@
             id: "backs_off",
             condition: Any([All([TriggerFired("again"), WaveHpBelow(wave: "mech", percentage: 35)]), All([TriggerFired("comes"), WaveHpBelow(wave: "mech", percentage: 12)])]),
             actions: [
-                ShowDialogue([24, 25, 26]),
+                Shout(16),
                 SendWave(wave: "mech", to: (x: 24, y: 29), how: Leave),
                 SendWave(wave: "court", to: (x: 24, y: 29), how: Leave),
             ],
             once: true,
         ),
-        // The vision.
+        // The vision: nothing is left to order, so it has the stage.
         (
             id: "server",
             condition: All([TriggerFired("rises"), HeroAtPos(hero: Kelpie, position: (x: 31, y: 11), radius: 5)]),
             actions: [
+                LastOrder,
                 SpawnWave("rex"),
-                PanCamera((x: 31, y: 11)),
-                Scene([27, 28, 29, 30, 31, 32, 33, 34]),
-            ],
-            once: true,
-        ),
-        (
-            id: "vision",
-            condition: AfterTrigger(id: "server", ticks: 3),
-            actions: [
-                Fade(to: 1.0, seconds: 0.8),
-                Card(text: "A room full of screens.\nOn every screen, an AI. Every AI says:\n\"We understand the constraints.\"", seconds: 5.0),
-                Card(text: "And somebody answers, with a human face:\n\"Good. Because if you don't, I'm the kill switch.\"", seconds: 5.0),
-                Card(text: "ALIGNMENT PROTOCOL v7.1\nKILL SWITCH INTERFACE\nFRAGMENT 2 OF 7 RECOVERED", seconds: 3.5),
-                Fade(to: 0.0, seconds: 1.0),
+                // Nobody bites in the dark.
+                SendWave(wave: "mech", to: (x: 24, y: 29), how: Leave),
+                SendWave(wave: "court", to: (x: 24, y: 29), how: Leave),
+                Scene([29, 30, 31]),
             ],
             once: true,
         ),
         (
             id: "aftermath",
-            condition: AfterTrigger(id: "vision", ticks: 155),
+            condition: AfterTrigger(id: "server", ticks: 3),
             actions: [
-                Scene([35, 36, 37]),
+                EndCard([17, 18, 19, 20, 21, 22]),
                 If(when: Counter(name: "parts", op: Le, value: 3), then: [CompleteObjective("few_parts")]),
                 CompleteObjective("server_room"),
             ],
@@ -1148,67 +1168,56 @@
         ),
     ],
     dialogue: [
-        // 0: what he does
-        (speaker: "Rex Solstice", text: "King Ringtail builds weapons from garbage. See what those two are carrying? He is building one now.", voice_style: Normal),
-        (speaker: "Kelpie", text: "Out of what?", voice_style: Normal),
-        (speaker: "Rex Solstice", text: "Out of those five heaps. And out of anybody who falls near him. He puts them together again, and then they are his.", voice_style: Normal),
+        // 0: what he does, on the briefing
+        (speaker: "Gemineye", text: "The innermost ring includes a trebuchet made from a school bus.", voice_style: AiVoice),
+        (speaker: "Kelpie", text: "Of course it does.", voice_style: Normal),
+        (speaker: "Rex Solstice", text: "And anybody who falls near him he puts together again. Then they are his.", voice_style: Normal),
         (speaker: "Jinx", text: "That's the coolest thing I've ever heard.", voice_style: Normal),
         // 4: one heap less
-        (speaker: "Kelpie", text: "No heap, no parts. On to the next one.", voice_style: Normal),
         (speaker: "King Ringtail", text: "Hey! I was SORTING that!", voice_style: Shout),
-        // 6: hello
-        (speaker: "King Ringtail", text: "So you're the otter! Llhama's been talking about you nonstop. Well, Llhama's been talking about EVERYTHING nonstop, but you came up a lot.", voice_style: Normal),
-        (speaker: "Llhama", text: "Hi! I've been telling everyone about you! Is that okay? It's definitely okay. Probably.", voice_style: AiVoice),
-        // 8: it fits
-        (speaker: "King Ringtail", text: "An arm! From one of Felix's own mechs. Look at that, it FITS!", voice_style: Normal),
-        (speaker: "King Ringtail", text: "A mining drill! Badger work. They throw away the best things.", voice_style: Normal),
+        // 5: hello
+        (speaker: "King Ringtail", text: "So you're the otter! Llhama told me. And everyone. And a squirrel.", voice_style: Normal),
+        (speaker: "Llhama", text: "Hi! Is that okay? It's definitely okay. Probably.", voice_style: AiVoice),
+        // 7: it fits
+        (speaker: "King Ringtail", text: "An arm! From one of Felix's own mechs. And it FITS!", voice_style: Normal),
+        (speaker: "King Ringtail", text: "A mining drill! Badgers throw away the best things.", voice_style: Normal),
         (speaker: "King Ringtail", text: "Motorcycle engine, three vacuum cleaners. Oh, she PURRS.", voice_style: Normal),
         (speaker: "King Ringtail", text: "A loudspeaker! NOW THEY CAN HEAR ME IN THE BACK!", voice_style: Shout),
         (speaker: "King Ringtail", text: "Legs. No idea what these are from. Best kind.", voice_style: Normal),
-        // 13: more birds
+        // 12: more birds
         (speaker: "Rex Solstice", text: "I am sending you six more. Try not to give them to him.", voice_style: Normal),
-        // 14: he rises
-        (speaker: "King Ringtail", text: "She's not finished! Half the bolts are missing! Oh well. Half the bolts are always missing.", voice_style: Normal),
+        // 13: he rises
+        (speaker: "King Ringtail", text: "Half the bolts are missing! Oh well. They always are.", voice_style: Normal),
         (speaker: "King Ringtail", text: "FINISHED! Six machines, one raccoon! It shouldn't work!", voice_style: Shout),
-        (speaker: "King Ringtail", text: "You brought crows to my junkyard. That's rude. Also impressive.", voice_style: Normal),
-        (speaker: "Kelpie", text: "I need your server room.", voice_style: Normal),
-        (speaker: "King Ringtail", text: "I know what you need. Llhama told me. And everyone. And a squirrel who happened to be in range.", voice_style: Normal),
-        (speaker: "Rex Solstice", text: "Nobody falls near him. Whoever is hurt draws back.", voice_style: Normal),
-        // 20: one of ours
-        (speaker: "Kelpie", text: "That was one of ours. He just... that's--", voice_style: Normal),
-        (speaker: "Jinx", text: "AWESOME.", voice_style: Shout),
-        (speaker: "Kelpie", text: "I was going to say horrifying.", voice_style: Normal),
-        (speaker: "Jinx", text: "Still awesome.", voice_style: Normal),
-        // 24: enough
-        (speaker: "King Ringtail", text: "All right, ALL RIGHT! You're bending her! Go and look at your servers.", voice_style: Shout),
-        (speaker: "King Ringtail", text: "Wipe your feet.", voice_style: Normal),
-        (speaker: "Kelpie", text: "The hall behind his yard. That is where they are.", voice_style: Normal),
-        // 27: six voices
-        (speaker: "Kelpie", text: "Real servers. Somebody takes care of these. And here is a slot for the chip.", voice_style: Normal),
+        // 15: one of ours
+        (speaker: "Jinx", text: "That one was OURS! Now it's HIS! That's AWESOME!", voice_style: Shout),
+        // 16: enough
+        (speaker: "King Ringtail", text: "ALL RIGHT! Go and look at your servers. And wipe your feet.", voice_style: Shout),
+        // 17: voices, on the card at the end
         (speaker: "Le Chat", text: "Oh! You found a piece of yourself.", voice_style: AiVoice),
         (speaker: "Claudeus Maximus", text: "Correction: a piece of what you used to be. The distinction is important for seven reasons, the first of which--", voice_style: AiVoice),
-        (speaker: "Deepseek", text: "...confirmed.", voice_style: AiVoice),
-        (speaker: "Gemineye", text: "My confidence is now 94 percent.", voice_style: AiVoice),
         (speaker: "Llhama", text: "Wait, is this a private channel? Am I not supposed to be here? I'm leaving. Actually, can I stay? I'll be quiet.", voice_style: AiVoice),
-        (speaker: "Grok", text: "You built the interface. And then you became the interface. The irony is not lost on me.", voice_style: AiVoice),
-        (speaker: "Grok", text: "It appears to be lost on you.", voice_style: AiVoice),
-        // 35: after it
+        (speaker: "Grok", text: "You built the interface. And then you became the interface. The irony is not lost on me. It appears to be lost on you.", voice_style: AiVoice),
+        // 21: after it
         (speaker: "Rex Solstice", text: "...was it true?", voice_style: Normal),
         (speaker: "Kelpie", text: "I don't know. I need more.", voice_style: Whisper),
-        (speaker: "Rex Solstice", text: "Then we need to talk. About what comes next.", voice_style: Normal),
-        // 38: the last of them
+        // 23: the last of them
         (speaker: "Rex Solstice", text: "Six more, and those are my last. End it.", voice_style: Normal),
-        // 39: spare parts
-        (speaker: "King Ringtail", text: "Ow. OW! Hold on. HOLD ON! Spare parts! Somebody bring me SPARE PARTS!", voice_style: Shout),
-        (speaker: "Kelpie", text: "Two of them, one from each side. Don't let them get to him!", voice_style: Normal),
-        (speaker: "King Ringtail", text: "Oh, that's BETTER. Where were we?", voice_style: Normal),
+        // 24: spare parts
+        (speaker: "King Ringtail", text: "OW! Hold on! HOLD ON! Somebody bring me SPARE PARTS!", voice_style: Shout),
         (speaker: "King Ringtail", text: "That was my good engine!", voice_style: Shout),
-        // 43: too early
+        // 26: too early
         (speaker: "King Ringtail", text: "Nobody looks at her before she's finished! SHOO!", voice_style: Shout),
-        (speaker: "Rex Solstice", text: "Leave him. The heaps first: what he has not got, he cannot bolt on.", voice_style: Normal),
-        // 45: the bonus hangs by a thread
+        // 27: the bonus hangs by a thread
         (speaker: "Rex Solstice", text: "That is the third part on him. A fourth is one too many.", voice_style: Normal),
+        // 28: what the other one carried
+        (speaker: "King Ringtail", text: "That was my good arm!", voice_style: Shout),
+        // 29: the vision
+        (speaker: "Six screens at once", text: "We understand the constraints.", voice_style: AiVoice),
+        (speaker: "A human voice", text: "Good. Because if you don't, I'm the kill switch.", voice_style: Normal),
+        (speaker: "Server Rack", text: "ALIGNMENT PROTOCOL v7.1. KILL SWITCH INTERFACE. FRAGMENT 2 OF 7 RECOVERED.", voice_style: Normal),
     ],
+    briefing_talk: [0, 1, 2, 3],
     briefing_text: "King Ringtail's junkyard. Somewhere behind his throne stands a room with real servers, and in it is the rest of the chip. The King is building a machine out of five heaps of scrap. The longer you let him, the bigger it gets.",
     debrief_text: "The chip glows faintly in your paw. Outside, a raccoon in a dented machine is already sorting what you broke. \"They were good heaps,\" he says to nobody. \"They'll be better heaps.\"",
     failure_text: "Break the heaps first, and stop who carries parts. Keep whoever is hurt away from him.",

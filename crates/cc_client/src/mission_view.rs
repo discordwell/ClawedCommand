@@ -3,23 +3,28 @@
 
 use bevy::prelude::*;
 
-use cc_core::components::{AttackTarget, Building, Dead, HeroIdentity, MoveTarget, Owner, Position, Selected, UnitType};
+use cc_core::components::{
+    AttackTarget, Building, Dead, HeroIdentity, Look, MoveTarget, Owner, Position, Selected, UnitType,
+};
 use cc_core::coords::{TILE_HALF_HEIGHT, TILE_HALF_WIDTH, WorldPos, depth_z};
 use cc_core::hero::HeroId;
-use cc_core::math::Fixed;
 use cc_core::mission::FocusTarget;
 use cc_sim::campaign::instincts::{ALARM_TICKS, Lookout};
-use cc_sim::campaign::state::{CampaignPhase, CampaignState, Talk};
+use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::resources::MapResource;
 
 use crate::LOCAL_PLAYER;
 use crate::explore::ExploreState;
+use crate::ui::dialogue::DialogueState;
 use crate::ui::goals::GoalLine;
 use crate::ui::kit::Fit;
+use crate::ui::stage::Stage;
+use crate::who::Who;
 use crate::renderer::camera::View;
 use crate::renderer::figures::Figure;
 use crate::renderer::fog::FogOfWar;
 use crate::renderer::ground::relief::on_ground;
+use crate::renderer::minimap::{FOES, MinimapPings};
 
 /// Over the fog, under every screen.
 const Z: f32 = 101.0;
@@ -69,87 +74,86 @@ fn shade(noticed: u32) -> Color {
     Color::srgba(1.0, 0.82 - 0.7 * alarm, 0.3 - 0.2 * alarm, 0.13 + 0.25 * alarm)
 }
 
-/// The least time to look, for a pan without a scene.
-const LEAST_SECS: f32 = 2.2;
 /// How quickly the camera glides: the share of the way it covers in a second.
 const GLIDE: f32 = 4.5;
 
-/// Kelpie is part of what is shown, in squared tiles.
-const HERO_THERE: Fixed = Fixed::const_from_int(25);
+/// So far from their middle those who talk to each other are seen together.
+const TOGETHER: f32 = 260.0;
 
-#[derive(Default)]
-pub enum Glance {
-    #[default]
-    None,
-    /// Away from `home`, for so many seconds now.
-    There { home: Vec2, secs: f32 },
-    Back { home: Vec2 },
-}
-
-/// `PanCamera` in a mission: the camera glides to a place, stays while the
-/// scene there is spoken, and glides back to where the player was looking. Where
-/// Kelpie stands it stays: the story goes on there. Whoever takes the view while
-/// nobody holds the fight for a talk has it.
+/// On the stage the camera glides to the place a trigger names, else to those who
+/// speak and stand on the map, and stays as long as the scene. Before the first
+/// order it glides back to where the player was looking. In play the view is the
+/// player's.
 pub fn look_there(
     time: Res<Time<Real>>,
-    talk: Res<Talk>,
+    stage: Res<Stage>,
     view: Res<View>,
     map: Res<MapResource>,
+    (campaign, dialogue): (Res<CampaignState>, Res<DialogueState>),
     mut explore: ResMut<ExploreState>,
-    mut glance: Local<Glance>,
-    heroes: Query<(&HeroIdentity, &Owner, &Position), Without<Dead>>,
+    mut home: Local<Option<Vec2>>,
+    people: Query<(&UnitType, Option<&HeroIdentity>, Option<&Look>, &Position), Without<Dead>>,
     window: Single<&Window>,
     fit: Res<Fit>,
     mut camera: Single<(&mut Transform, &Projection), With<Camera2d>>,
 ) {
     let (ref mut camera, projection) = *camera;
-    let off = match projection {
-        Projection::Orthographic(lens) => fit.free(&window).middle * lens.scale,
-        _ => Vec2::ZERO,
-    };
     if explore.is_scene || explore.runtime.is_none() {
-        *glance = Glance::None;
-        return;
-    }
-    if matches!(*glance, Glance::None) && explore.camera_target.is_none() {
-        return;
-    }
-    if view.just_moved() && !talk.holds {
-        explore.camera_target = None;
-        *glance = Glance::None;
+        *home = None;
         return;
     }
     let here = camera.translation.truncate();
-    let share = (time.delta_secs() * GLIDE).min(1.0);
-    let to = match (&mut *glance, &explore.camera_target) {
-        (glance @ (Glance::None | Glance::Back { .. }), Some(FocusTarget::Pos(place))) => {
-            let home = if let Glance::Back { home } = glance { *home } else { here };
-            *glance = Glance::There { home, secs: 0.0 };
-            on_ground(&map.map, WorldPos::from_grid(*place)) - off
-        }
-        (Glance::There { home, secs }, Some(FocusTarget::Pos(place))) => {
-            *secs += time.delta_secs();
-            if *secs > LEAST_SECS && !talk.holds {
-                let there = WorldPos::from_grid(*place);
-                let hero_there = heroes.iter().any(|(hero, owner, at)| {
-                    hero.mission_critical && owner.player_id == LOCAL_PLAYER && at.world.distance_squared(there) < HERO_THERE
-                });
-                let home = if hero_there { here } else { *home };
-                explore.camera_target = None;
-                *glance = Glance::Back { home };
-                home
-            } else {
-                on_ground(&map.map, WorldPos::from_grid(*place)) - off
+    let to = if stage.is_up() {
+        let off = match projection {
+            Projection::Orthographic(lens) => fit.free(&window).middle * lens.scale,
+            _ => Vec2::ZERO,
+        };
+        let named = match &explore.camera_target {
+            Some(FocusTarget::Pos(place)) => Some(on_ground(&map.map, WorldPos::from_grid(*place))),
+            _ => None,
+        };
+        // All of them if they fit, else whoever speaks just now.
+        let cast = || {
+            let spots = |speaks: &dyn Fn(&str) -> bool| -> Vec<Vec2> {
+                let who = people.iter().filter(|(unit, hero, look, _)| speaks(Who::new(unit.kind, *hero, *look).name()));
+                who.map(|(.., at)| on_ground(&map.map, at.world)).collect()
+            };
+            let all = spots(&|name| stage.cast.iter().any(|c| name.ends_with(c.as_str())));
+            let middle = all.iter().sum::<Vec2>() / all.len().max(1) as f32;
+            if !all.is_empty() && all.iter().all(|at| at.distance(middle) < TOGETHER) {
+                return Some(middle);
+            }
+            let now = dialogue.line()?;
+            spots(&|name| name.ends_with(now.speaker.as_str())).first().copied()
+        };
+        let Some(there) = named.or_else(cast) else { return };
+        home.get_or_insert(here);
+        there - off
+    } else {
+        explore.camera_target = None;
+        let over = campaign.won_at.is_some() || campaign.last_order || view.just_moved();
+        match *home {
+            Some(back) if !over && here.distance(back) > 6.0 => back,
+            _ => {
+                *home = None;
+                return;
             }
         }
-        (Glance::Back { home }, _) if here.distance(*home) > 6.0 => *home,
-        _ => {
-            explore.camera_target = None;
-            *glance = Glance::None;
-            return;
-        }
     };
+    let share = (time.delta_secs() * GLIDE).min(1.0);
     camera.translation += ((to - here) * share).extend(0.0);
+}
+
+/// `PanCamera` in play: a ring on the small map.
+pub fn ring_there(mut campaign: ResMut<CampaignState>, mut pings: Option<ResMut<MinimapPings>>) {
+    if campaign.rings.is_empty() {
+        return;
+    }
+    for at in std::mem::take(&mut campaign.rings) {
+        if let Some(pings) = pings.as_mut() {
+            pings.add(WorldPos::from_grid(at), FOES);
+        }
+    }
 }
 
 /// A picture of the mission's `scenery`, and the trigger that takes it away.

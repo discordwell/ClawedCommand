@@ -1,23 +1,19 @@
 //! Helpers that come in the middle of a mission: a line to tap and rings on the
-//! small map say where, a ring and their number stand over them, and the view
-//! looks there when nothing else goes on.
+//! small map say where, and a ring and their number stand over them.
 
 use bevy::prelude::*;
 
-use cc_core::components::{
-    AttackTarget, Backdrop, Dead, HeroIdentity, Look, MoveTarget, Owner, Position, Selected, UnitType, WaveMember,
-};
-use cc_core::mission::FocusTarget;
-use cc_sim::campaign::state::{CampaignPhase, CampaignState, Talk};
+use cc_core::components::{Backdrop, Dead, HeroIdentity, Look, Owner, Position, UnitType, WaveMember};
+use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::resources::{MapResource, SimClock};
 
 use crate::LOCAL_PLAYER;
 use crate::explore::ExploreState;
-use crate::renderer::camera::View;
 use crate::renderer::ground::relief::on_ground;
 use crate::renderer::mark_images::MarkImages;
 use crate::renderer::minimap::{HELP, MinimapPings};
-use crate::ui::kit::{self, Fit};
+use crate::ui::kit;
+use crate::ui::stage::InScene;
 use crate::ui::under_attack::{Loss, Losses};
 use crate::ui::unit_panel::plural;
 use crate::who::Who;
@@ -51,18 +47,14 @@ fn told(names: &[&str], hero: bool) -> String {
 #[allow(clippy::type_complexity)]
 pub fn greet_helpers(
     mut commands: Commands,
-    (clock, campaign, talk, view): (Res<SimClock>, Res<CampaignState>, Res<Talk>, Res<View>),
-    (map, images, window, fit): (Res<MapResource>, Res<MarkImages>, Single<&Window>, Res<Fit>),
-    camera: Single<(&Transform, &Projection), With<Camera2d>>,
-    mut explore: ResMut<ExploreState>,
+    (clock, campaign, explore): (Res<SimClock>, Res<CampaignState>, Res<ExploreState>),
+    images: Res<MarkImages>,
     mut losses: ResMut<Losses>,
     mut pings: Option<ResMut<MinimapPings>>,
     new: Query<
         (Entity, &Position, &Owner, &UnitType, Option<&HeroIdentity>, Option<&Look>),
         (Added<WaveMember>, Without<Backdrop>),
     >,
-    fights: Query<&Owner, (With<AttackTarget>, Without<Dead>)>,
-    marching: Query<&Owner, (With<Selected>, With<MoveTarget>, Without<Dead>)>,
 ) {
     if campaign.phase != CampaignPhase::InMission || explore.is_scene || clock.tick < BEGINNING_TICKS {
         return;
@@ -100,24 +92,13 @@ pub fn greet_helpers(
         Transform::from_xyz(0.0, 0.0, Z),
         Visibility::Hidden,
     ));
-
-    let (eye, Projection::Orthographic(lens)) = *camera else { return };
-    let free = fit.free(&window);
-    let here = eye.translation.truncate() + free.middle * lens.scale;
-    let out_of_view = (on_ground(&map.map, at) - here).abs().cmpgt(free.size * lens.scale * 0.45).any();
-    let quiet = !talk.holds
-        && *view == View::ComesAlong
-        && !fights.iter().chain(marching.iter()).any(|o| o.player_id == LOCAL_PLAYER);
-    if out_of_view && quiet && explore.camera_target.is_none() {
-        explore.camera_target = Some(FocusTarget::Pos(at.to_grid()));
-    }
 }
 
 pub fn draw_helpers(
     mut commands: Commands,
     time: Res<Time>,
     map: Res<MapResource>,
-    eye: Single<&Projection, With<Camera2d>>,
+    (eye, scene): (Single<&Projection, With<Camera2d>>, Res<InScene>),
     who: Query<&Position, Without<Dead>>,
     mut signs: Query<(
         Entity,
@@ -142,7 +123,7 @@ pub fn draw_helpers(
         let alpha = (sign.left / FADES_SECS).min(1.0);
         let feet = on_ground(&map.map, pos.world) + Vec2::Y * sign.over;
         at.translation = feet.extend(at.translation.z);
-        kit::show(&mut seen, true);
+        kit::show(&mut seen, !scene.0);
         if let Some(mut ring) = ring {
             ring.color.set_alpha(alpha);
             at.scale = Vec3::splat(1.0 + 0.12 * (time.elapsed_secs() * 4.0).sin());

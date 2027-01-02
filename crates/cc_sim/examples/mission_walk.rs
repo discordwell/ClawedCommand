@@ -25,6 +25,13 @@
 //! nobody by itself: somebody new who types an order and watches.
 //! `--again` plays like after a defeat, with the help that brings, and
 //! `--again=3` like after three.
+//! `--mute` never answers a question: each takes its first answer when its time is
+//! up, as for somebody who reads nothing.
+//! `--talk` prints every line that is heard, when, and whether in a fight, and
+//! what of it all: lines and words a minute, and how long one stood there.
+//! What breaks the rules of talk stands first, and where the goal line says nothing
+//! for more than five seconds it says so.
+//! `--chatter=all` or `none` hears it with that setting.
 //! `--map=60` draws the map with everybody on it every 60 seconds.
 //! In a mission with a base its workers fetch, build and train what the goal line
 //! asks for, as soon as there is scrap for it, and its fighters go where an enemy
@@ -46,11 +53,12 @@ use cc_core::components::{
 };
 use cc_core::coords::GridPos;
 use cc_core::mission::{
-    ChoiceOption, GuideMark, GuideStep, MissionDefinition, ObjectiveCondition, TriggerAction, TriggerCondition,
+    ChoiceOption, GuideMark, GuideStep, MissionDefinition, ObjectiveCondition, TriggerCondition,
 };
 use bevy::ecs::message::Messages;
+use cc_sim::campaign::air::{Air, Chatter};
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
-use cc_sim::campaign::triggers::{ScriptEffectEvent, TriggerFiredEvent};
+use cc_sim::campaign::triggers::TriggerFiredEvent;
 use cc_sim::campaign::wave_spawner::mission_setup_system;
 use cc_sim::harness::{headless_sim_app, mission_map, step};
 use cc_core::hero::HeroId;
@@ -68,6 +76,12 @@ use cc_sim::pathfinding;
 use cc_sim::resources::{CommandQueue, MapResource, PlayerResources};
 
 const CAMPAIGN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/campaign");
+
+/// Where the missions lie: here, or where `CC_CAMPAIGN` says.
+fn campaign_dir() -> String {
+    std::env::var("CC_CAMPAIGN").unwrap_or_else(|_| CAMPAIGN.into())
+}
+
 const MAX_TICKS: u64 = 6_000;
 /// Enemies farther than this do not draw the army off its way.
 const SIGHT: i32 = 14;
@@ -687,24 +701,77 @@ fn miss(app: &mut App) {
 
 /// Answers a question of the mission's, as a click on the button does.
 fn answer(app: &mut App, pick: usize, log: bool, tick: u64) {
-    let asked: Vec<TriggerAction> = app
-        .world_mut()
-        .resource_mut::<Messages<ScriptEffectEvent>>()
-        .drain()
-        .flat_map(|e| e.effects)
-        .collect();
-    for action in asked {
-        if let TriggerAction::Choice { id, options, .. } = action {
-            let option = &options[pick.min(options.len() - 1)];
-            // Who walked up to something has made up their mind, but nobody blows up their own.
-            let goes = |o: &&ChoiceOption| option.id == "wait" && o.id != "wait" && !o.label.contains("Ours go up");
-            let option = options.iter().find(goes).unwrap_or(option);
-            if log {
-                println!("    {:>5.1}s {id}: {}", tick as f32 / 10.0, option.label);
-            }
-            let flag = format!("{id}.{}", option.id);
-            app.world_mut().resource_mut::<CampaignState>().flags.insert(flag);
+    let mut campaign = app.world_mut().resource_mut::<CampaignState>();
+    for asked in campaign.questions.clone() {
+        let n = pick.min(asked.options.len() - 1);
+        // Who walked up to something has made up their mind, but nobody blows up their own.
+        let goes = |o: &ChoiceOption| asked.options[n].id == "wait" && o.id != "wait" && !o.label.contains("Ours go up");
+        let n = asked.options.iter().position(goes).unwrap_or(n);
+        if log {
+            println!("    {:>5.1}s {}: {}", tick as f32 / 10.0, asked.id, asked.options[n].label);
         }
+        campaign.answer(&asked.id, n);
+    }
+}
+
+/// So long the goal line may say nothing, in ticks.
+const NOTHING_TO_DO: u64 = 50;
+
+/// What a player would hear.
+#[derive(Default)]
+struct Ears {
+    number: u64,
+    lines: usize,
+    words: usize,
+    /// Lines that came while somebody fought, and ticks in which one stood there.
+    in_a_fight: usize,
+    stood: u64,
+    stood_in_a_fight: u64,
+    fought: u64,
+    /// Since when the goal line says nothing.
+    empty: Option<u64>,
+}
+
+impl Ears {
+    fn listen(&mut self, app: &App, tick: u64, print: bool) {
+        let air = app.world().resource::<Air>();
+        self.fought += u64::from(air.fighting());
+        let campaign = app.world().resource::<CampaignState>();
+        let says = campaign.guide_shown || campaign.won_at.is_some();
+        match self.empty {
+            None if !says => self.empty = Some(tick),
+            Some(since) if says => {
+                if tick - since > NOTHING_TO_DO && print {
+                    println!("    {:>5.1}s   goal line empty for {} s", since as f32 / 10.0, (tick - since) / 10);
+                }
+                self.empty = None;
+            }
+            _ => {}
+        }
+        let Some(line) = air.line() else { return };
+        self.stood += 1;
+        self.stood_in_a_fight += u64::from(air.fighting());
+        if air.number != self.number {
+            self.number = air.number;
+            self.lines += 1;
+            self.words += line.text.split_whitespace().count();
+            self.in_a_fight += usize::from(air.fighting());
+            if print {
+                let fight = if air.fighting() { "!" } else { " " };
+                println!("    {:>5.1}s {fight} {}: {}", tick as f32 / 10.0, line.speaker, line.text);
+            }
+        }
+    }
+
+    fn sum(&self, app: &App, tick: u64) -> String {
+        let minutes = tick as f32 / 600.0;
+        let missed = app.world().resource::<Air>().log.iter().filter(|s| !s.heard).count();
+        let share = |a: u64, b: u64| if b == 0 { 0 } else { 100 * a / b };
+        format!(
+            "{:>2} lines ({:.1} a minute, {:.0} words), {} in a fight, {missed} left out; one stood there {}% of the time, {}% of the fights",
+            self.lines, self.lines as f32 / minutes, self.words as f32 / minutes, self.in_a_fight,
+            share(self.stood, tick), share(self.stood_in_a_fight, self.fought),
+        )
     }
 }
 
@@ -718,9 +785,15 @@ fn play(
     left: &[String],
     clumsy: bool,
     plain: bool,
+    mute: bool,
+    talk: Option<Chatter>,
 ) -> Result<String, String> {
-    let text = std::fs::read_to_string(format!("{CAMPAIGN}/{id}.ron")).map_err(|e| e.to_string())?;
+    let text = std::fs::read_to_string(format!("{}/{id}.ron", campaign_dir())).map_err(|e| e.to_string())?;
     let mission: MissionDefinition = ron::from_str(&text).map_err(|e| e.to_string())?;
+    if talk.is_some() {
+        mission.validate().map_err(|e| e.join("\n"))?;
+        mission.talk_in_the_way().iter().for_each(|wrong| println!("{id}: {wrong}"));
+    }
     let goals = mission.objectives.clone();
     let guided = !mission.guide.is_empty();
     let critical = mission.player_setup.heroes.iter().filter(|h| h.mission_critical).count();
@@ -753,6 +826,8 @@ fn play(
     );
     armed.map_err(|e| e.to_string())?;
     app.world_mut().resource_mut::<CampaignState>().phase = CampaignPhase::InMission;
+    app.insert_resource(talk.unwrap_or_default());
+    let mut ears = Ears::default();
 
     step(&mut app);
     let start = units(&mut app, true).len();
@@ -806,7 +881,10 @@ fn play(
             }
         }
         gathered = gathers;
-        answer(&mut app, pick, log, tick);
+        if !mute {
+            answer(&mut app, pick, log, tick);
+        }
+        ears.listen(&app, tick, talk.is_some());
         if tick % look_up != 0 {
             continue;
         }
@@ -927,6 +1005,9 @@ fn play(
         }
     }
     let left = units(&mut app, true).len();
+    if talk.is_some() {
+        return Ok(ears.sum(&app, tick));
+    }
     let campaign = app.world().resource::<CampaignState>();
     let open: Vec<&str> = goals
         .iter()
@@ -959,10 +1040,17 @@ fn main() {
         n => n.strip_prefix('=')?.parse().ok(),
     });
     let plain = flags.iter().any(|f| f == "--plain");
+    let mute = flags.iter().any(|f| f == "--mute");
+    let chatter = match flags.iter().find_map(|f| f.strip_prefix("--chatter=")) {
+        Some("all") => Chatter::All,
+        Some("none") => Chatter::None,
+        _ => Chatter::Some,
+    };
+    let talk = flags.iter().any(|f| f == "--talk").then_some(chatter);
     let left: Vec<String> = flags.iter().filter_map(|f| Some(f.strip_prefix("--flag=")?.to_string())).collect();
     let pick = flags.iter().find_map(|f| f.strip_prefix("--pick=")?.parse().ok()).unwrap_or(0);
     if ids.is_empty() {
-        ids = std::fs::read_dir(CAMPAIGN)
+        ids = std::fs::read_dir(campaign_dir())
             .expect("campaign directory")
             .flatten()
             .filter_map(|e| Some(e.file_name().to_str()?.strip_suffix(".ron")?.to_string()))
@@ -987,7 +1075,7 @@ fn main() {
                 left.push(format!("{id}.failures:{times}"));
             }
             std::thread::spawn(move || {
-                let line = play(&id, log, pick, split, seconds, look_up, &left, clumsy, plain);
+                let line = play(&id, log, pick, split, seconds, look_up, &left, clumsy, plain, mute, talk);
                 (id, line.unwrap_or_else(|e| format!("cannot play: {e}")))
             })
         })

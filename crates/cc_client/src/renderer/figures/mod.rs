@@ -39,6 +39,11 @@ use marks::{MarkPlaces, Standing};
 const RIM: f32 = 70.0;
 /// Seconds of a turn from one side to the other.
 const TURN_SECS: f32 = 0.16;
+/// Ends the name of a second picture of somebody: from behind, as they go up the
+/// screen. It looks to the same side and has the same joints.
+const FROM_BEHIND: &str = "_back";
+/// A third one: from behind, with the head turned to who goes beside them.
+const ASIDE: &str = "_aside";
 
 /// Everybody who has joints. All their pieces and the marks around them go onto
 /// one large picture, army by army as they arrive: what shares a picture is
@@ -49,6 +54,9 @@ pub struct Figures {
     by_name: HashMap<String, usize>,
     /// Who stands in for each puppet that looks left: itself, or one whose words read right.
     to_the_left: Vec<usize>,
+    /// Each puppet as one sees it from behind, if somebody has drawn that.
+    from_behind: Vec<Option<usize>>,
+    aside: Vec<Option<usize>>,
     sheet: Handle<Image>,
     size: Vec2,
     /// Per army, and last the signs: where its picture goes, and the picture
@@ -64,7 +72,7 @@ impl Figures {
 
     /// By its picture, without the ending.
     pub fn named(&self, picture: &str) -> Option<usize> {
-        self.by_name.get(picture.strip_prefix("sprites/")?).copied()
+        self.by_name.get(puppet_name(picture)?).copied()
     }
 
     pub fn puppet_at(&self, number: usize) -> &Puppet {
@@ -81,6 +89,12 @@ impl Figures {
             colors: p.colors.map(|[r, g, b]| Color::srgb_u8(r, g, b)),
         }
     }
+}
+
+/// The puppet of a picture. The picture of a hero says that it stands.
+fn puppet_name(picture: &str) -> Option<&str> {
+    let name = picture.strip_prefix("sprites/")?;
+    Some(name.strip_suffix("_idle").unwrap_or(name))
 }
 
 /// A unit drawn as a puppet, and what it is doing now.
@@ -100,6 +114,10 @@ pub struct Figure {
     pub signs: Signs,
     /// From -1, to the left, to 1.
     side: f32,
+    /// One sees its back.
+    back: bool,
+    /// It looks at who goes beside it.
+    pub aside: bool,
     pose: Vec<Affine2>,
 }
 
@@ -117,6 +135,8 @@ impl Figure {
             flash: 0.0,
             signs: Signs::default(),
             side: 1.0,
+            back: false,
+            aside: false,
             pose: Vec::new(),
         }
     }
@@ -126,7 +146,7 @@ impl Figure {
 #[derive(Component, Default)]
 pub struct Passerby {
     pub size: f32,
-    pub left: bool,
+    pub facing: Facing,
 }
 
 pub struct FiguresPlugin;
@@ -205,10 +225,12 @@ pub fn load(
     let by_name: HashMap<String, usize> = puppets.iter().enumerate().map(|(i, p)| (p.name.clone(), i)).collect();
     let to_the_left = puppets.iter().enumerate();
     let to_the_left = to_the_left.map(|(i, p)| by_name.get(&format!("{}{TO_THE_LEFT}", p.name)).copied().unwrap_or(i)).collect();
+    let other = |end: &str| puppets.iter().map(|p| by_name.get(&format!("{}{end}", p.name)).copied()).collect();
+    let (from_behind, aside) = (other(FROM_BEHIND), other(ASIDE));
     let puppets = Arc::new(puppets);
     troupe.puppets = puppets.clone();
     let sheet = images.add(all);
-    commands.insert_resource(Figures { puppets, by_name, to_the_left, sheet, size: size.as_vec2(), armies, marks: places });
+    commands.insert_resource(Figures { puppets, by_name, to_the_left, from_behind, aside, sheet, size: size.as_vec2(), armies, marks: places });
 }
 
 /// Put every army's picture on the large one when it has arrived.
@@ -299,7 +321,7 @@ fn lay_out(
     for (body, (who, owner, health), (selected, looked_after, heard, only_seen, dead)) in units.iter_mut() {
         let (mut figure, facing, stance, at, seen) = body;
         let figure = &mut *figure;
-        figure.face(facing.left, turn);
+        figure.face(*facing, &figures, turn);
         if selected.as_ref().is_some_and(|s| s.is_added()) {
             figure.flash = FLASH_SECS;
         }
@@ -336,8 +358,8 @@ fn lay_out(
         figure.lay(&figures, troupe, scale, base);
     }
     for (mut figure, person, at, seen) in others.iter_mut() {
-        figure.face(person.left, turn);
-        if seen.get() && windows.iter().any(|w| w.contains(at.translation.truncate())) {
+        figure.face(person.facing, &figures, turn);
+        if seen.get() && figure.grown > 0.0 && windows.iter().any(|w| w.contains(at.translation.truncate())) {
             let scale = person.size / figures.puppets[figure.puppet].side.max(1.0);
             figure.lay(&figures, troupe, scale, at.translation);
         }
@@ -346,14 +368,27 @@ fn lay_out(
 
 impl Figure {
     /// Turn to a side, as far as the time allows.
-    fn face(&mut self, left: bool, turn: f32) {
-        let goal: f32 = if left { -1.0 } else { 1.0 };
-        self.side += (goal - self.side).clamp(-turn, turn);
+    fn face(&mut self, facing: Facing, figures: &Figures, turn: f32) {
+        let goal: f32 = if facing.left { -1.0 } else { 1.0 };
+        let back = facing.back && figures.from_behind[self.puppet].is_some();
+        if back == self.back {
+            self.side += (goal - self.side).clamp(-turn, turn);
+        } else if self.side.abs() > turn {
+            self.side -= turn.copysign(self.side);
+        } else {
+            // Seen edge on: now the other picture.
+            (self.back, self.side) = (back, 0.01 * goal);
+        }
     }
 
     /// Its corners and those of its outlines, feet at `base`.
     fn lay(&mut self, figures: &Figures, troupe: &mut Troupe, scale: f32, base: Vec3) {
-        let puppet = if self.side < 0.0 { figures.to_the_left[self.puppet] } else { self.puppet };
+        let puppet = match self.back {
+            true => figures.aside[self.puppet].filter(|_| self.aside).or(figures.from_behind[self.puppet]),
+            false => None,
+        };
+        let puppet = puppet.unwrap_or(self.puppet);
+        let puppet = if self.side < 0.0 { figures.to_the_left[puppet] } else { puppet };
         let p = &figures.puppets[puppet];
         let sheet = figures.sheet.id();
         pose(p, &self.moment, &mut self.pose);
@@ -405,5 +440,26 @@ mod tests {
             .filter(|who| !cast.puppets.iter().any(|p| format!("sprites/{}", p.name) == who.art()))
             .collect();
         assert!(missing.is_empty(), "no joints, or not baked: {missing:?}");
+    }
+
+    /// Rex walked through the office as a still picture: his name ended with
+    /// `_idle`, that of his puppet did not.
+    #[test]
+    fn people_in_the_rooms_have_joints() {
+        let cast = read(include_bytes!("../../../../../assets/puppets/puppets.bin")).unwrap();
+        let scenes = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/campaign/scenes");
+        let mut stiff = std::collections::BTreeSet::new();
+        for file in std::fs::read_dir(scenes).unwrap() {
+            let text = std::fs::read_to_string(file.unwrap().path()).unwrap();
+            let scene: cc_core::explore::ExploreScene = ron::from_str(&text).unwrap();
+            let people = scene.npcs.into_iter().filter_map(|n| n.sprite).filter(|p| !p.starts_with("sprites/city/"));
+            for picture in people {
+                let name = picture.strip_suffix(".png").and_then(puppet_name).unwrap_or_default().to_string();
+                if !cast.puppets.iter().any(|p| p.name == name) {
+                    stiff.insert(picture);
+                }
+            }
+        }
+        assert!(stiff.is_empty(), "these slide over the floor: {stiff:?}");
     }
 }

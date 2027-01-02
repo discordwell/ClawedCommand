@@ -2,7 +2,6 @@
 //! machine, and the question never came back. Who was there already could send
 //! Kelpie to it again and again, and nothing happened until they walked away.
 
-use bevy::ecs::message::Messages;
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 
@@ -10,23 +9,19 @@ use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::{HeroIdentity, Position};
 use cc_core::coords::WorldPos;
 use cc_core::hero::HeroId;
-use cc_core::mission::{MissionDefinition, TriggerAction};
+use cc_core::mission::MissionDefinition;
 use cc_sim::campaign::levers::PATIENCE;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
-use cc_sim::campaign::triggers::ScriptEffectEvent;
 use cc_sim::campaign::wave_spawner::mission_setup_system;
 use cc_sim::harness::{headless_sim_app, mission_map, step};
 use cc_sim::resources::CommandQueue;
 
-/// Whether a question comes up within so many ticks. Nobody answers it here,
-/// which is as good as "Not yet".
+/// Whether a question comes up within so many ticks. It is taken away here, which
+/// is as good as "Not yet".
 fn asks(app: &mut App, ticks: u32) -> bool {
     (0..ticks).any(|_| {
         step(app);
-        let mut events = app.world_mut().resource_mut::<Messages<ScriptEffectEvent>>();
-        let asked = |e: ScriptEffectEvent| e.effects.iter().any(|a| matches!(a, TriggerAction::Choice { .. }));
-        // All of them, or what is left over would be taken for the next question.
-        events.drain().map(asked).fold(false, |a, b| a | b)
+        !std::mem::take(&mut app.world_mut().resource_mut::<CampaignState>().questions).is_empty()
     })
 }
 

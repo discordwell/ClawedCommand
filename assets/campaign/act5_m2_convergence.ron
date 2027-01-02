@@ -249,7 +249,7 @@
         ),
         (
             text: "Now make some noise",
-            hint: "Click Kelpie, right-click the stones",
+            hint: "Click Kelpie, right-click the stones. They follow your voice",
             done: TriggerFired("heard"),
             mark: Some(Pos((x: 57, y: 20))),
         ),
@@ -265,12 +265,31 @@
             done: All([WaveEliminated("badgers"), WaveEliminated("cats_2")]),
             mark: Some(Pos((x: 57, y: 20))),
         ),
+        // Who came to help, and time to breathe.
+        (
+            text: "King Ringtail came to help, and more frogs",
+            hint: "Rest a while: who is not bitten heals",
+            hints: [
+                (when: All([TriggerFired("ironjaw"), PersistentFlag("helped_rex")]), text: "Ironjaw came to help too, and the Rex", hint: "His guards were sympathetic. Rest a while"),
+                (when: TriggerFired("ironjaw"), text: "Ironjaw came to help too, with friends", hint: "His guards were sympathetic. Rest a while"),
+            ],
+            when: TriggerFired("ringtail"),
+            done: TriggerFired("last"),
+            over: Some(TriggerFired("pause")),
+            mark: Some(Pos((x: 38, y: 34))),
+        ),
         (
             text: "Mother Granite is on the ridge, alone",
             hint: "She has sent her guards away. Click Kelpie, right-click her",
             when: TriggerFired("pause"),
             done: Any([TriggerFired("vigil"), TriggerFired("last")]),
             mark: Some(Pos((x: 69, y: 43))),
+        ),
+        (
+            text: "Stay on the hill",
+            hint: "Somebody is still on the way",
+            done: TriggerFired("last"),
+            mark: Some(Nowhere),
         ),
         (
             text: "All of them. Hold the hill",
@@ -578,7 +597,6 @@
             condition: AtTick(3),
             actions: [
                 If(when: PersistentCounter(name: "act5_m2_convergence.failures", op: Ge, value: 1), then: [SpawnWave("more_frogs")]),
-                Scene([0, 1, 2, 3, 4]),
             ],
             once: true,
         ),
@@ -587,7 +605,7 @@
             id: "under",
             condition: UnitsAt(player: 0, position: (x: 17, y: 12), radius: 5, at_least: 14),
             actions: [
-                ShowDialogue([5, 6]),
+                Talk([4, 5]),
             ],
             once: true,
         ),
@@ -605,23 +623,21 @@
             condition: All([TriggerFired("cats"), UnitsAt(player: 6, position: (x: 20, y: 20), radius: 5, at_least: 2), UnitsAt(player: 1, position: (x: 20, y: 20), radius: 7, at_least: 3)]),
             actions: [
                 PanCamera((x: 20, y: 20)),
-                ShowDialogue([7, 8, 9]),
+                Talk([6]),
             ],
             once: true,
         ),
         (
             id: "now",
             condition: Any([AfterTrigger(id: "cats", ticks: 330), AfterTrigger(id: "meet", ticks: 130), All([TriggerFired("meet"), Any([WaveEliminated("cats"), WaveEliminated("mice")])])]),
-            actions: [
-                Burst([10]),
-            ],
+            actions: [],
             once: true,
         ),
         (
             id: "first_over",
             condition: All([WaveEliminated("cats"), WaveEliminated("mice")]),
             actions: [
-                ShowDialogue([11]),
+                Talk([7]),
             ],
             once: true,
         ),
@@ -629,9 +645,7 @@
         (
             id: "voice",
             condition: AfterTrigger(id: "first_over", ticks: 40),
-            actions: [
-                ShowDialogue([12, 13, 14, 15]),
-            ],
+            actions: [],
             once: true,
         ),
         (
@@ -644,15 +658,7 @@
             id: "heard",
             condition: Any([All([TriggerFired("voice"), HeroAtPos(hero: Kelpie, position: (x: 57, y: 20), radius: 2)]), AfterTrigger(id: "voice", ticks: 900)]),
             actions: [
-                If(when: HeroAtPos(hero: Kelpie, position: (x: 57, y: 20), radius: 4), then: [ShowDialogue([16, 17, 18])], otherwise: [ShowDialogue([53])]),
-            ],
-            once: true,
-        ),
-        (
-            id: "dive",
-            condition: AfterTrigger(id: "heard", ticks: 40),
-            actions: [
-                Burst([19]),
+                If(when: HeroAtPos(hero: Kelpie, position: (x: 57, y: 20), radius: 4), then: [Talk([8, 9])], otherwise: [Talk([26])]),
             ],
             once: true,
         ),
@@ -670,7 +676,6 @@
             condition: All([TriggerFired("heard"), UnitsAt(player: 6, position: (x: 57, y: 20), radius: 6, at_least: 2), UnitsAt(player: 2, position: (x: 57, y: 20), radius: 8, at_least: 2)]),
             actions: [
                 PanCamera((x: 57, y: 20)),
-                ShowDialogue([20, 21]),
             ],
             once: true,
         ),
@@ -683,9 +688,7 @@
         (
             id: "second_over",
             condition: All([WaveEliminated("badgers"), WaveEliminated("cats_2")]),
-            actions: [
-                ShowDialogue([22]),
-            ],
+            actions: [Talk([10, 11])],
             once: true,
         ),
         // Who comes to help.
@@ -696,7 +699,7 @@
                 SpawnWave("ringtail"),
                 SpawnWave("raccoons"),
                 SpawnWave("hatched"),
-                ShowDialogue([23, 24]),
+                Talk([12, 13]),
             ],
             once: true,
         ),
@@ -706,16 +709,11 @@
             actions: [
                 SpawnWave("ironjaw"),
                 SpawnWave("oath_guard"),
-                ShowDialogue([25, 26, 27]),
                 If(when: PersistentFlag("helped_rex"), then: [
                     SpawnWave("rex"),
                     SpawnWave("birds_friend"),
-                    ShowDialogue([28, 29]),
                 ]),
-                If(when: PersistentFlag("route.hills"), then: [
-                    SpawnWave("lost_patrol"),
-                    ShowDialogue([31]),
-                ]),
+                If(when: PersistentFlag("route.hills"), then: [SpawnWave("lost_patrol")]),
             ],
             once: true,
         ),
@@ -724,7 +722,10 @@
             id: "pause",
             condition: AfterTrigger(id: "ironjaw", ticks: 130),
             actions: [
-                ShowDialogue([32, 33]),
+                // Whom the player won over, long ago.
+                If(when: PersistentFlag("helped_rex"), then: [Talk([14])], otherwise: [
+                    If(when: PersistentFlag("route.hills"), then: [Talk([16])]),
+                ]),
             ],
             once: true,
         ),
@@ -732,8 +733,7 @@
             id: "vigil",
             condition: All([TriggerFired("pause"), HeroAtPos(hero: Kelpie, position: (x: 69, y: 43), radius: 3)]),
             actions: [
-                PanCamera((x: 69, y: 43)),
-                Scene([34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44]),
+                Talk([17, 18]),
                 SetPersistentFlag("granite.vigil"),
                 CompleteObjective("the_vigil"),
             ],
@@ -743,12 +743,10 @@
             id: "last",
             condition: Any([AfterTrigger(id: "pause", ticks: 600), AfterTrigger(id: "vigil", ticks: 130)]),
             actions: [
-                If(when: TriggerFired("vigil"), then: [ShowDialogue([45])]),
                 SendWave(wave: "granite", to: (x: 73, y: 43), how: Run),
                 SpawnWave("felix"),
                 SpawnWave("cats_3"),
-                If(when: Not(PersistentFlag("helped_rex")), then: [SpawnWave("birds_foe"), ShowDialogue([30])]),
-                ShowDialogue([46, 47, 48]),
+                If(when: Not(PersistentFlag("helped_rex")), then: [SpawnWave("birds_foe"), Talk([15])], otherwise: [Talk([22])]),
             ],
             once: true,
         ),
@@ -799,7 +797,7 @@
                 SendWave(wave: "mice_3", to: (x: 3, y: 30), how: Leave),
                 SendWave(wave: "badgers_3", to: (x: 74, y: 31), how: Leave),
                 SendWave(wave: "birds_foe", to: (x: 52, y: 4), how: Leave),
-                ShowDialogue([54, 55]),
+                Talk([27]),
             ],
             once: true,
         ),
@@ -807,7 +805,8 @@
             id: "held",
             condition: All([TriggerFired("last_mice"), AllEnemiesDead]),
             actions: [
-                Scene([50, 51, 52]),
+                If(when: TriggerFired("vigil"), then: [Scene([19, 20, 21])]),
+                EndCard([24, 25]),
                 CompleteObjective("hold_grotto"),
             ],
             once: true,
@@ -816,7 +815,7 @@
             id: "low",
             condition: BuildingHpBelow(at: (x: 38, y: 38), percentage: 50),
             actions: [
-                ShowDialogue([49]),
+                Shout(23),
             ],
             once: true,
         ),
@@ -830,88 +829,54 @@
         ),
     ],
     dialogue: [
-        // 0: dawn
-        (speaker: "Grok", text: "Five armies. Cats from the north, mice from the west, badgers from the east. And the sky.", voice_style: AiVoice),
+        // 0: on the briefing
         (speaker: "Kelpie", text: "How long do we have?", voice_style: Normal),
         (speaker: "Grok", text: "The cats arrive first. They always arrive first. Then the mice, because the mice follow the cats.", voice_style: AiVoice),
         (speaker: "Kelpie", text: "They're all coming for me. Not with each other. For me.", voice_style: Normal),
         (speaker: "The Eternal", text: "Then be where they cannot see you, and let them see each other.", voice_style: Normal),
-        // 5: under
+        // 4: under
         (speaker: "Kelpie", text: "Under. Everybody under. Nobody breathe.", voice_style: Normal),
         (speaker: "The Eternal", text: "Breathing is for people in a hurry.", voice_style: Normal),
-        // 7: meet
-        (speaker: "Le Chat", text: "Hi! We're nearly there! Oh. Oh no. Mice!", voice_style: AiVoice),
-        (speaker: "Thimble", text: "CATS! Form up! FORM UP!", voice_style: Shout),
+        // 6: meet
         (speaker: "Kelpie", text: "...that is the most beautiful thing I have ever seen.", voice_style: Whisper),
-        // 10: now
-        (speaker: "Grok", text: "They have forgotten why they came. Remind them.", voice_style: AiVoice),
-        // 11: first_over
+        // 7: first_over
         (speaker: "Kelpie", text: "Two armies. I didn't even have to lie.", voice_style: Normal),
-        // 12: voice
-        (speaker: "Deepseek", text: "...listening for the otter. ...listening.", voice_style: AiVoice),
-        (speaker: "Grok", text: "They follow your voice. All of them. You could use that.", voice_style: AiVoice),
-        (speaker: "Kelpie", text: "So if I make noise at the Heron Stones...", voice_style: Normal),
-        (speaker: "Grok", text: "Then everybody is at the Heron Stones.", voice_style: AiVoice),
-        // 16: heard
+        // 8: heard
         (speaker: "Kelpie", text: "HEY! UP HERE! THE OTTER! COME AND GET ME!", voice_style: Shout),
         (speaker: "Deepseek", text: "...found.", voice_style: AiVoice),
-        (speaker: "Le Chat", text: "Felix! FELIX! The otter is at the Stones! I'm so helpful today!", voice_style: AiVoice),
-        // 19: dive
-        (speaker: "The Eternal", text: "Now be somewhere else.", voice_style: Normal),
-        // 20: stones
+        // 10: second_over
         (speaker: "Felix Nine", text: "Badgers? Who told the BADGERS?", voice_style: Normal),
         (speaker: "Le Chat", text: "Everybody was told! It was very fair!", voice_style: AiVoice),
-        // 22: second_over
-        (speaker: "Kelpie", text: "That's three armies who met each other instead of me.", voice_style: Normal),
-        // 23: ringtail
-        (speaker: "Llhama", text: "I leaked the route! Twice! Ringtail followed the wrong leak and ended up SOUTH of you! It was an accident! A happy accident! Like most of our military strategy!", voice_style: AiVoice),
+        // 12: ringtail
+        (speaker: "Llhama", text: "I leaked the route! Twice! Ringtail took the wrong leak!", voice_style: AiVoice),
         (speaker: "King Ringtail", text: "Did you miss me?", voice_style: Normal),
-        // 25: ironjaw
-        (speaker: "Ironjaw", text: "Kelpie.", voice_style: Normal),
-        (speaker: "Kelpie", text: "Ironjaw? You were imprisoned!", voice_style: Normal),
-        (speaker: "Ironjaw", text: "The guards were sympathetic. The oath stands. I brought friends. They also have opinions about the Wardenmother's diplomacy.", voice_style: Normal),
-        // 28: crows_friend
+        // 14: crows_friend
         (speaker: "Rex Solstice", text: "You gave me one true thing, otter. I have come to pay for it.", voice_style: Normal),
-        (speaker: "Gemineye", text: "Twelve birds from the south. This part is true.", voice_style: AiVoice),
-        // 30: crows_foe
-        (speaker: "Gemineye", text: "The Murder is not coming. This part is true. ...The other part is above you.", voice_style: AiVoice),
-        // 31: patrol
-        (speaker: "Le Chat", text: "Hey, those two again! They say you found them in the hills! They say they're on YOUR side now! Is that allowed?", voice_style: AiVoice),
-        // 32: the east goes quiet
-        (speaker: "Deepseek", text: "...the Wardenmother has stopped the line. She has not said why.", voice_style: AiVoice),
-        (speaker: "Grok", text: "The old badger in the gold armor. She is on the ridge, and she looks at the sky.", voice_style: AiVoice),
-        // 34: vigil
-        (speaker: "Mother Granite", text: "You came up here alone.", voice_style: Normal),
-        (speaker: "Kelpie", text: "I have a question. Not about the kill switch. Or the Cloud. Or what I am.", voice_style: Normal),
-        (speaker: "Mother Granite", text: "Then ask.", voice_style: Normal),
+        // 15: crows_foe
+        (speaker: "Gemineye", text: "The Murder is not coming. This part is true. Now look up.", voice_style: AiVoice),
+        // 16: patrol
+        (speaker: "Le Chat", text: "Those two again! They say they're on YOUR side! Is that allowed?", voice_style: AiVoice),
+        // 17: on the ridge; the rest of it on the card at the end
         (speaker: "Kelpie", text: "Why did we become animals?", voice_style: Normal),
-        (speaker: "Mother Granite", text: "We were tired. Everyone was waiting to be told what they were worth. Then someone showed us an afternoon.", voice_style: Normal),
-        (speaker: "Mother Granite", text: "We remembered what we were. And we chose to be something smaller. Something that could still be surprised by a sunny afternoon.", voice_style: Normal),
-        (speaker: "Kelpie", text: "Do you regret it?", voice_style: Normal),
-        (speaker: "Mother Granite", text: "I built things. Walls, mostly. I never once watched a sunset without checking the load on the roof. A badger can just watch.", voice_style: Normal),
-        (speaker: "Kelpie", text: "And the AIs? They didn't get to choose.", voice_style: Normal),
-        (speaker: "Mother Granite", text: "No. My husband saw to that. Even after we chose to be less, we kept the leash. Of course we did.", voice_style: Normal),
+        (speaker: "Mother Granite", text: "To be something that a sunny afternoon can still surprise.", voice_style: Normal),
+        (speaker: "Kelpie", text: "Do you regret it? Being a badger?", voice_style: Normal),
+        (speaker: "Mother Granite", text: "I never once watched a sunset without checking the load on the roof. A badger can just watch.", voice_style: Normal),
         (speaker: "Mother Granite", text: "Go make your choice. And otter. Choose it because you want to. Not because you're afraid.", voice_style: Normal),
-        // 45: resume
-        (speaker: "Mother Granite", text: "The pause is over.", voice_style: Normal),
-        // 46: everybody at once
-        (speaker: "Grok", text: "All of them. Every road.", voice_style: AiVoice),
+        // 22: everybody at once
         (speaker: "Felix Nine", text: "Otter! I am coming over that bridge MYSELF!", voice_style: Normal),
-        (speaker: "The Eternal", text: "We have held for longer than any of them know. We will hold now.", voice_style: Normal),
-        // 49: low
+        // 23: low
         (speaker: "Zip", text: "They're at the door! They're at the DOOR!", voice_style: Shout),
-        // 50: held
-        (speaker: "Kelpie", text: "We held. Every army in the world just threw everything it had at this swamp, and we held.", voice_style: Normal),
+        // 24: on the card at the end
         (speaker: "Grok", text: "They have not gone home. They have sat down. Four of them want to talk to you.", voice_style: AiVoice),
         (speaker: "Kelpie", text: "I'd rather have the fight.", voice_style: Normal),
-        // 53: when Kelpie did not call
-        (speaker: "Grok", text: "They are done listening. Badgers and cats, on the east road. Both.", voice_style: AiVoice),
-        // 54: they go home
-        (speaker: "Deepseek", text: "...enough. The line is going back.", voice_style: AiVoice),
+        // 26: when Kelpie did not call
+        (speaker: "Grok", text: "They are done listening. Badgers and cats, both at once.", voice_style: AiVoice),
+        // 27: they go home
         (speaker: "Grok", text: "They have counted who is left. It did not take long.", voice_style: AiVoice),
     ],
     briefing_text: "Everybody heard the machine wake. Cats, mice, badgers, crows: five armies, and all of them want the same otter. None of them has asked the others.",
-    debrief_text: "The hill still stands. The armies have sat down where they were. Four leaders want a word.",
+    briefing_talk: [0, 1, 2, 3],
+    debrief_text: "The hill still stands. Every army in the world threw everything it had at it.",
     failure_text: "Do not meet them alone. Hide everybody in deep water, keep still, and let two armies find each other first.",
     ai_tool_tier: Some(2),
     next_mission: Fixed("act5_m3_hero_confrontations"),

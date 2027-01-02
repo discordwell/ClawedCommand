@@ -117,7 +117,7 @@ fn a_house_shelled_from_out_of_sight_is_heard() {
 #[test]
 fn who_speaks_in_a_scene_gets_up_for_it() {
     let cat = "(kind: Nuisance, position: (x: 30, y: 9), player_id: 0)";
-    let scene = "(id: \"scene\", condition: AtTick(30), actions: [Scene([0])], once: true)";
+    let scene = "(id: \"scene\", condition: AtTick(30), actions: [LastOrder, Scene([0])], once: true)";
     let mut app = field(cat, "", "", scene);
     let mut kelpie = app.world_mut().query_filtered::<(&mut Health, Has<Downed>, &Position), With<HeroIdentity>>();
     kelpie.single_mut(app.world_mut()).expect("Kelpie").0.current = FIXED_ZERO;

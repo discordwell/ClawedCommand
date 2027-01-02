@@ -1513,10 +1513,15 @@ impl<'a> Hand<'a, '_> {
                 Ok(did)
             }
             Act::Take(spot) => {
-                let place = self.spot(spot, from, &walk, false).map_err(|no| match spot {
-                    Spot::House { .. } => Cannot::UnseenHouse,
-                    _ => no,
-                })?;
+                // Nobody attacks a house of his own, whoever's it is called.
+                let seen = |house: House| self.field.houses.iter().any(|h| !h.mine && is_house(h, house));
+                let place = match spot {
+                    Spot::House { house, .. } if !seen(*house) => return Err(Cannot::UnseenHouse),
+                    Spot::House { house, .. } => {
+                        self.spot(&Spot::House { house: *house, theirs: true }, from, &walk, false)?
+                    }
+                    _ => self.spot(spot, from, &walk, false)?,
+                };
                 // "Smash the first tunnel" is a building that has to fall.
                 // So is a barricade that shuts the gate.
                 let near = |h: &&super::field::House| dist2(h.at, place.at) <= if h.bars { 9 } else { 2 };
@@ -1941,8 +1946,8 @@ impl<'a> Hand<'a, '_> {
         let who = self.name(&all);
         let ids = who.ids.clone();
         let but = shut.first().map(|(side, instead)| match instead {
-            Some(other) => format!("There's no way in from the {side}, I looked. So it's the {other}."),
-            None => format!("There's no way in from the {side}. I looked. Rock, water or teeth."),
+            Some(other) => format!("No way in from the {side}, so it's the {other}."),
+            None => format!("No way in from the {side}. Rock, water or teeth."),
         });
         if ways.is_empty() {
             self.order(&ids, GameCommand::AttackMove { unit_ids: ids.clone(), target: goal });
@@ -2328,7 +2333,7 @@ impl<'a> Hand<'a, '_> {
         let ordered = self.out.commands.iter().any(|c| matches!(c, GameCommand::Build { building_kind, .. } if *building_kind == house));
         let comes = ordered || mine().next().is_some() || self.field.plans.contains(&house);
         let name = building_name(house);
-        let but = (!comes).then(|| format!("We need {} for that. Try \"build a {name}\".", article(&name)));
+        let but = (!comes).then(|| format!("Try \"build a {name}\"."));
         let whom = match (kind, count) {
             (None, _) => "an army".into(),
             (Some(k), n) if clause.always || n != 1 => {

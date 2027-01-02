@@ -38,9 +38,9 @@ use crate::renderer::camera::View;
 use crate::renderer::ground::{self, MapVisual};
 use crate::renderer::{fog, minimap, projectiles, rally_flag, vfx, voice_ping};
 use crate::ui::act_title_card::ActTitleTimer;
-use crate::ui::briefing::{BriefingTypewriter, skips_briefing};
+use crate::ui::briefing::{BriefingState, skips_briefing};
 use crate::ui::debrief::DebriefState;
-use crate::ui::dialogue::{DialogueState, HeardLines};
+use crate::ui::dialogue::DialogueState;
 use crate::ui::kit::Fit;
 
 /// Camera zoom used when a mission starts (no cutscene override).
@@ -167,7 +167,7 @@ pub fn process_mission_requests(world: &mut World) {
             };
             match mission {
                 Ok(mission) => {
-                    reset_if_present::<HeardLines>(world);
+                    begin_to_talk(world, false);
                     start_mission(world, mission, entry);
                 }
                 Err(e) => {
@@ -184,15 +184,19 @@ pub fn process_mission_requests(world: &mut World) {
                 .map(|m| (**m).clone());
             match current {
                 Some(mission) => {
-                    if let Some(mut heard) = world.get_resource_mut::<HeardLines>() {
-                        heard.skip = true;
-                    }
+                    begin_to_talk(world, true);
                     start_mission(world, mission, MissionEntry::InMission);
                 }
-                None => start_skirmish(world),
+                None => {
+                    begin_to_talk(world, false);
+                    start_skirmish(world);
+                }
             }
         }
-        MissionRequest::Skirmish => start_skirmish(world),
+        MissionRequest::Skirmish => {
+            begin_to_talk(world, false);
+            start_skirmish(world);
+        }
         MissionRequest::QuitToWorldMap => {
             teardown_world(world);
             reset_session_resources(world, None);
@@ -492,14 +496,22 @@ fn reset_session_resources(world: &mut World, ai_player: Option<u8>) {
     });
 
     reset_if_present::<DialogueState>(world);
+    reset_if_present::<crate::ui::stage::Stage>(world);
     reset_if_present::<DebriefState>(world);
-    reset_if_present::<BriefingTypewriter>(world);
+    reset_if_present::<BriefingState>(world);
     reset_if_present::<ActTitleTimer>(world);
     // Explore scenes rebuild their own state per mission (explore::explore_lifecycle).
     // The Strait resets its own sim per attempt (dream_strait::strait_lifecycle).
     reset_if_present::<StraitInput>(world);
     reset_if_present::<InputMode>(world);
     reset_if_present::<crate::ui::pause_menu::PauseMenuOpen>(world);
+}
+
+/// Whoever tries a mission `again` has heard what was said in it.
+fn begin_to_talk(world: &mut World, again: bool) {
+    if let Some(mut air) = world.get_resource_mut::<cc_sim::campaign::air::Air>() {
+        air.begin_anew(again);
+    }
 }
 
 fn reset_if_present<R: Resource + Default>(world: &mut World) {
@@ -717,17 +729,17 @@ mod tests {
         }
     }
 
-    /// The briefing freezes the clock, so the first lines of a mission play
-    /// after BEGIN. (The office's opening is an explore cutscene now;
-    /// scenarios/bug_opening_dialogue_after_briefing.ron covers it.)
+    /// The briefing freezes the clock, so a scene at the beginning plays after
+    /// BEGIN.
     #[test]
-    fn opening_dialogue_plays_after_the_briefing() {
-        for (id, trigger, ticks) in [("act1_m1_pond_defense", "opening", 5)] {
+    fn an_opening_scene_plays_after_the_briefing() {
+        for (id, trigger, ticks) in [("prologue", "boot", 5)] {
             let mut app = headless_app();
             app.world_mut()
                 .resource_mut::<PendingMissionRequest>()
                 .set(MissionRequest::start_id(id));
             app.update();
+            app.world_mut().resource_mut::<CampaignState>().phase = CampaignPhase::Briefing;
             // A long read of the briefing: nothing simulates.
             for _ in 0..50 {
                 app.world_mut().run_schedule(FixedUpdate);

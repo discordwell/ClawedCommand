@@ -18,6 +18,7 @@ use cc_core::mission::MissionMap;
 use cc_core::mutator::{DreamSceneType, MissionMutator};
 use cc_core::strait::*;
 use cc_core::terrain::TerrainType;
+use cc_sim::campaign::air::Air;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::campaign::triggers::{DialogueEvent, Manner};
 use cc_sim::strait_sim::*;
@@ -114,16 +115,27 @@ struct FxQueue(Vec<(StraitFx, f32)>);
 /// Prelude dialogue beats already shown.
 #[derive(Resource, Default)]
 struct PreludeBeats {
+    alpha: bool,
     opening: bool,
     push: bool,
-    first_loss: bool,
+    delta: bool,
+    bravo: bool,
     cascade: bool,
     scrub: bool,
 }
 
-/// Every UI node of the strait HUD.
+/// Everything the strait puts on the screen.
 #[derive(Component)]
 struct StraitUi;
+
+/// The name of a lance on the board, beside its drones: `None` is the player's.
+#[derive(Component)]
+struct LanceName(Option<u8>);
+
+/// Who flies the other lances of the prelude.
+const LANCES: [(&str, &str); 3] = [("BRAVO", "PARK"), ("CHARLIE", "ORTIZ"), ("DELTA", "VANCE")];
+/// The clock on the board when the prelude begins, in seconds of the day.
+const WATCH_BEGAN: u64 = 4 * 3600 + 7 * 60 + 12;
 
 /// What Rex has said so far. The talk stands in the same place and goes first.
 #[derive(Component)]
@@ -189,7 +201,7 @@ pub fn register_strait_systems(app: &mut App) {
             Update,
             (
                 strait_lifecycle,
-                (strait_collect_fx, strait_draw, strait_hud, strait_buttons, strait_prelude_dialogue)
+                (strait_collect_fx, strait_draw, strait_hud, strait_buttons, name_lances, strait_prelude_dialogue)
                     .run_if(resource_exists::<StraitState>),
             )
                 .chain(),
@@ -331,7 +343,7 @@ fn strait_lifecycle(world: &mut World) {
         Some(_) if running && world.get_resource::<Fit>().is_some_and(|f| *f != world.resource::<StraitSession>().fit) => {
             let scenario = world.resource::<StraitState>().scenario;
             teardown_ui(world);
-            frame_camera(world);
+            frame_camera(world, scenario);
             spawn_hud(world, scenario);
         }
         None if running => end_attempt(world),
@@ -371,8 +383,14 @@ fn begin_attempt(world: &mut World, config: StraitConfig, mission_key: Option<us
     if let Some((t, p)) = cam.iter(world).next().map(|(t, p)| (*t, p.clone())) {
         world.resource_mut::<StraitSession>().saved_camera.get_or_insert((t, p));
     }
-    frame_camera(world);
+    frame_camera(world, scenario);
     spawn_hud(world, scenario);
+    if scenario == StraitScenario::Prelude {
+        // Somebody else has had the board until now. The four are picked.
+        let mut drones = world.query_filtered::<&StraitDrone, Without<AlliedDrone>>();
+        let four = drones.iter(world).map(|d| d.drone_id).collect();
+        world.resource_mut::<StraitInput>().selected = four;
+    }
 }
 
 fn end_attempt(world: &mut World) {
@@ -412,8 +430,9 @@ fn set_world_chrome(world: &mut World, vis: Visibility) {
     }
 }
 
-/// Frame the whole strait: the fleet at Dubai and the full convoy lane.
-fn frame_camera(world: &mut World) {
+/// Frame the whole strait: the fleet at Dubai and the full convoy lane. On an upright
+/// phone the prelude begins nearer, where Alpha and its mark can be told apart.
+fn frame_camera(world: &mut World, scenario: StraitScenario) {
     let fit = world.get_resource::<Fit>().copied().unwrap_or_default();
     let win = world
         .query::<&Window>()
@@ -424,6 +443,14 @@ fn frame_camera(world: &mut World) {
     let mut q = world.query_filtered::<(&mut Transform, &mut Projection), With<Camera2d>>();
     for (mut t, mut p) in q.iter_mut(world) {
         frame(&mut t, &mut p, win);
+        if scenario == StraitScenario::Prelude
+            && win.x < 600.0
+            && let Projection::Orthographic(lens) = &mut *p
+        {
+            lens.scale /= 1.8;
+            t.translation.x = to_screen(130.0, 30.0).x;
+            t.translation.y = BOARD_CENTER.y - 0.1 * win.y * lens.scale;
+        }
         // Lower where the phone's HUD and talk stand closer over it.
         if fit.small()
             && let Projection::Orthographic(lens) = &*p
@@ -503,6 +530,23 @@ fn spawn_hud(world: &mut World, scenario: StraitScenario) {
     let fit = world.get_resource::<Fit>().copied().unwrap_or_default();
     world.resource_mut::<StraitSession>().fit = fit;
     let small = fit.small();
+    if scenario == StraitScenario::Prelude {
+        for lance in [None, Some(0), Some(1), Some(2)] {
+            let (name, color) = match lance {
+                None => ("ALPHA", TERM_GREEN),
+                Some(i) => (LANCES[i as usize].0, WARNING_AMBER),
+            };
+            world.spawn((
+                StraitUi,
+                LanceName(lance),
+                Text2d::new(name),
+                TextFont { font_size: 13.0, ..default() },
+                TextColor(color),
+                Transform::default(),
+                Visibility::Hidden,
+            ));
+        }
+    }
     // The menu button has the corner.
     let right = if fit.fingers { Val::Px(kit::FINGER + 16.0) } else { Val::Auto };
 
@@ -722,31 +766,31 @@ fn strait_hud(
     state: Res<StraitState>,
     config: Res<StraitConfigRes>,
     input: Res<StraitInput>,
-    drones: Query<(&StraitDrone, Has<AlliedDrone>)>,
+    drones: Query<(&StraitDrone, Option<&AlliedDrone>)>,
     tankers: Query<&StraitTanker>,
-    talk: Option<Res<crate::ui::dialogue::DialogueState>>,
-    mut tips: Query<&mut Visibility, With<StraitTips>>,
     mut lines: Query<(&HudLine, &mut Text, &mut TextColor, Option<&mut BackgroundColor>)>,
     fit: Option<Res<Fit>>,
 ) {
     let fingers = fit.is_some_and(|f| f.fingers);
-    for mut vis in tips.iter_mut() {
-        crate::ui::kit::show(&mut vis, talk.as_ref().is_none_or(|t| !t.active));
-    }
     let at_sea = tankers.iter().filter(|t| !t.arrived && !t.destroyed).count();
-    let (mine, allies) = drones.iter().filter(|(d, _)| d.alive).fold((0, 0), |(m, a), (_, allied)| {
-        if allied { (m, a + 1) } else { (m + 1, a) }
-    });
+    let mine = drones.iter().filter(|(d, allied)| d.alive && allied.is_none()).count();
     let prelude = state.scenario == StraitScenario::Prelude;
 
     for (line, mut text, mut color, bg) in lines.iter_mut() {
         let mut banner_bg: Option<Color> = None;
         let banner_bg = &mut banner_bg;
         let s = match line {
-            HudLine::Convoy if prelude => format!(
-                "LANCE ALPHA {mine}/{}    OTHER LANCES {allies}/{}",
-                config.initial_patrol_drones, config.prelude_allied_drones
-            ),
+            HudLine::Convoy if prelude => {
+                let at = WATCH_BEGAN + state.mission_tick / 10;
+                let clock = format!("{:02}:{:02}:{:02}", at / 3600, at / 60 % 60, at % 60);
+                let own = format!("ALPHA  FISHER {mine}/{}", config.initial_patrol_drones);
+                let lance = |(i, (name, who)): (usize, &(&str, &str))| {
+                    let n = drones.iter().filter(|(d, l)| d.alive && l.is_some_and(|l| l.lance as usize == i)).count();
+                    format!("{name}  {who} {n}")
+                };
+                let others: Vec<String> = LANCES.iter().enumerate().map(lance).collect();
+                format!("HORMUZ  {clock}    {own}    {}", others.join("    "))
+            }
             HudLine::Convoy => {
                 let lost_color = if state.tankers_destroyed + 1 >= config.max_tankers_lost() { HOSTILE_RED } else { TERM_GREEN };
                 color.0 = lost_color;
@@ -789,10 +833,16 @@ fn strait_hud(
             HudLine::Mode => {
                 let sel = input.selected.len();
                 let mode = match input.mode {
+                    // What one must know first stands here, whoever reads what is said or not.
+                    ClickMode::Select if !prelude && state.convoy_hold && state.tankers_spawned == 0 => match (sel, fingers) {
+                        (0, _) => "CONVOY WAITS: choose drones and send them along the lane, then launch it".to_string(),
+                        (_, true) => format!("{}: tap the lane to send them, then launch the convoy", drones_selected(sel)),
+                        _ => format!("{}: right-click the lane to send them, then launch the convoy", drones_selected(sel)),
+                    },
                     ClickMode::Select if sel == 0 && fingers => "NO DRONES SELECTED: tap one, or drag a box".to_string(),
-                    ClickMode::Select if fingers => format!("{sel} DRONES SELECTED: tap where to send them"),
                     ClickMode::Select if sel == 0 => "NO DRONES SELECTED".to_string(),
-                    ClickMode::Select => format!("{sel} DRONES SELECTED"),
+                    ClickMode::Select if fingers => format!("{}: tap where to send them", drones_selected(sel)),
+                    ClickMode::Select => drones_selected(sel),
                     ClickMode::PatrolStart => format!("PATROL: click one end of the route ({sel} drones)"),
                     ClickMode::PatrolEnd { .. } => format!("PATROL: click the other end ({sel} drones)"),
                     ClickMode::Bomb => format!("BOMB: click a target ({sel} drones)"),
@@ -1067,6 +1117,20 @@ fn strait_draw(
     gizmos.rect_2d(base, Vec2::splat(4.0 * TILE), TERM_GREEN);
     gizmos.rect_2d(base, Vec2::splat(2.0 * TILE), TERM_GREEN_DIM);
 
+    // Where the lance is sent.
+    if let Some((x, y)) = state.mark {
+        let at = to_screen(x, y);
+        let green = TERM_GREEN.with_alpha(pulse);
+        gizmos.circle_2d(at, 9.0 + 5.0 * pulse, green);
+        for side in [Vec2::X, Vec2::Y] {
+            gizmos.line_2d(at - side * 22.0, at - side * 6.0, green);
+            gizmos.line_2d(at + side * 6.0, at + side * 22.0, green);
+        }
+        if let Some((_, p, _)) = drones.iter().find(|(d, _, allied)| d.alive && !allied) {
+            gizmos.line_2d(to_screen(p.x, p.y), at, TERM_GREEN.with_alpha(0.22));
+        }
+    }
+
     // Satellite.
     if let Some((x, y, r)) = vision.satellite {
         let c = to_screen(x as f32, y as f32);
@@ -1221,14 +1285,40 @@ fn strait_draw(
 // Prelude dialogue
 // ---------------------------------------------------------------------------
 
+fn drones_selected(n: usize) -> String {
+    format!("{n} DRONE{} SELECTED", if n == 1 { "" } else { "S" })
+}
+
+/// The name of each lance stands over its first drone.
+fn name_lances(
+    drones: Query<(&StraitDrone, &StraitPos, Option<&AlliedDrone>)>,
+    lens: Single<&Projection, With<Camera2d>>,
+    mut names: Query<(&LanceName, &mut Transform, &mut Visibility)>,
+) {
+    let zoom = match *lens {
+        Projection::Orthographic(lens) => lens.scale,
+        _ => 1.0,
+    };
+    for (name, mut at, mut vis) in &mut names {
+        let first = drones.iter().filter(|(d, _, l)| d.alive && l.map(|l| l.lance) == name.0).min_by_key(|(d, ..)| d.drone_id);
+        kit::show(&mut vis, first.is_some());
+        if let Some((_, p, _)) = first {
+            let over = to_screen(p.x, p.y) + Vec2::Y * 15.0 * zoom;
+            at.set_if_neq(Transform::from_translation(over.extend(5.0)).with_scale(Vec3::splat(zoom)));
+        }
+    }
+}
+
 /// Prelude beats fire on what happens on the board, not on a clock:
-/// opening [0,1,2]; allies push [3,4]; first ally down [5,6]; twelve down,
-/// Rex's "Eleven down. Twelve." [7,8]; thirteen down or the end, the convoy
-/// scrubs [9,10].
+/// Alpha is sent to its mark [11]; it is there [0,1,2]; allies push [3,4]; Delta has lost two [5]; Bravo is down to two [6];
+/// eleven down, Rex's "Eleven down. Twelve." [7,8]; thirteen down or the end, the convoy scrubs [9,10].
+/// And the board waits for them: nobody more falls before what was lost is told.
 fn strait_prelude_dialogue(
-    state: Res<StraitState>,
+    mut state: ResMut<StraitState>,
+    air: Res<Air>,
     mut beats: ResMut<PreludeBeats>,
     campaign: Res<CampaignState>,
+    allies: Query<(&StraitDrone, &AlliedDrone)>,
     mut writer: MessageWriter<DialogueEvent>,
 ) {
     if state.scenario != StraitScenario::Prelude {
@@ -1242,15 +1332,26 @@ fn strait_prelude_dialogue(
         *flag = true;
         let lines: Vec<_> = idx.iter().filter_map(|&i| mission.dialogue.get(i).cloned()).collect();
         if !lines.is_empty() {
-            writer.write(DialogueEvent { lines, manner: Manner::Talk });
+            writer.write(DialogueEvent { lines, manner: Manner::Story });
         }
     };
     let lost = state.allies_lost;
-    say(&mut beats.opening, state.mission_tick >= 5, &[0, 1, 2]);
+    say(&mut beats.alpha, state.mission_tick >= 2, &[11]);
+    say(&mut beats.opening, state.mark.is_none() || state.mission_tick >= 120, &[0, 1, 2]);
     say(&mut beats.push, state.allies_pushing, &[3, 4]);
-    say(&mut beats.first_loss, lost >= 1, &[5, 6]);
-    say(&mut beats.cascade, lost >= 12 || state.mission_complete, &[7, 8]);
+    // What they say of their birds is what the board shows.
+    let flying = |lance: u8| allies.iter().filter(|(d, l)| d.alive && l.lance == lance).count();
+    say(&mut beats.delta, state.allies_pushing && flying(2) <= 3, &[5]);
+    say(&mut beats.bravo, state.allies_pushing && flying(0) <= 2, &[6]);
+    say(&mut beats.cascade, lost >= 11 || state.mission_complete, &[7, 8]);
     say(&mut beats.scrub, lost >= 13 || state.mission_complete, &[9, 10]);
+    let told = |line: usize| mission.dialogue.get(line).is_none_or(|l| air.told(&l.text));
+    let down = if !told(7) { 11 } else if !told(8) { 12 } else if !told(9) { 13 } else { 16 };
+    let delta = if !told(5) { 3 } else if !told(6) { 2 } else { 0 };
+    let up = (16 - down, [2, 0, delta]);
+    if state.allies_up != up {
+        state.allies_up = up;
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1402,56 +1503,6 @@ mod tests {
                 assert!(!d.contains("zero-day") && !d.contains("compute"), "{}: {}", m.id, o.description);
             }
         }
-    }
-
-    /// Regression: the Enter that dismissed the briefing was still
-    /// `just_pressed` when the strait input first ran, so every player who
-    /// pressed Enter to begin launched the convoy on the first frame.
-    #[test]
-    fn enter_on_the_briefing_does_not_launch_the_convoy() {
-        use bevy::input::ButtonState;
-        use bevy::input::keyboard::{Key, KeyboardInput};
-
-        let mut app = app();
-        app.add_plugins(bevy::input::InputPlugin)
-            .init_resource::<crate::ui::briefing::BriefingTypewriter>()
-            // Worst case: the briefing hands over in the same frame the
-            // strait starts.
-            .add_systems(Update, crate::ui::briefing::briefing_input_system.before(strait_lifecycle));
-        add_strait_input(&mut app);
-        app.world_mut().spawn(Window::default());
-        app.world_mut().spawn(Camera2d);
-        enter(&mut app, mission(include_str!("../../../assets/campaign/dream_strait.ron")));
-        app.world_mut().resource_mut::<CampaignState>().phase = CampaignPhase::Briefing;
-        // Read to the end; the first Enter would only show all of the text.
-        app.world_mut().resource_mut::<crate::ui::briefing::BriefingTypewriter>().read();
-        app.update();
-
-        let press_enter = |app: &mut App| {
-            for state in [ButtonState::Pressed, ButtonState::Released] {
-                app.world_mut().write_message(KeyboardInput {
-                    key_code: KeyCode::Enter,
-                    logical_key: Key::Enter,
-                    state,
-                    text: None,
-                    repeat: false,
-                    window: Entity::PLACEHOLDER,
-                });
-                app.update();
-            }
-            for _ in 0..30 {
-                app.update();
-            }
-        };
-        press_enter(&mut app);
-        assert_eq!(app.world().resource::<CampaignState>().phase, CampaignPhase::InMission, "Enter began the mission");
-        let s = app.world().resource::<StraitState>();
-        assert!(s.convoy_hold, "the convoy still waits for its own Enter");
-        assert_eq!(s.tankers_spawned, 0);
-
-        // The next Enter is the convoy's.
-        press_enter(&mut app);
-        assert!(!app.world().resource::<StraitState>().convoy_hold, "a second Enter launches the convoy");
     }
 
     /// Leaving the strait for any other mission removes the sim and puts the

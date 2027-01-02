@@ -1,0 +1,17 @@
+// Written by tools/draw_officers.py.
+(
+    picture: "heroes/rex_harmon_aside",
+    gait: Stride,
+    blow: Point,
+    heavy: 0.3,
+    step: 1.35,
+    feet: Some((68, 125)),
+    spine: ((67, 76), (67, 43)),
+    joints: [
+        (part: LegFar, behind: true, how: Drawn, along: [(59, 76), (58.5, 94), (58, 108), (66, 109)]),
+        (part: LegNear, behind: true, how: Drawn, along: [(75, 76), (76.5, 99), (77, 115), (86, 116)]),
+        (part: ArmFar, behind: true, how: Drawn, along: [(50, 43), (46.5, 61), (46.5, 78)]),
+        (part: Head, how: Drawn, along: [(66, 38), (66, 18)]),
+        (part: ArmNear, how: Drawn, along: [(85, 43), (91.5, 61), (83.5, 77)]),
+    ],
+)

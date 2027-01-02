@@ -350,7 +350,7 @@ const OBJECTIVE_CONDITIONS = ['EliminateWave','EliminateAll','KillCount','HeroRe
 const TRIGGER_CONDITIONS = ['AtTick','HeroAtPos','EnemyKillCount','AllEnemiesDead','WaveEliminated',
   'FlagSet','TriggerFired','All','Any','HeroHpBelow','PersistentFlag','HazardLevel','Periodic'];
 
-const TRIGGER_ACTIONS = ['ShowDialogue','SpawnWave','SetFlag','CompleteObjective','PanCamera',
+const TRIGGER_ACTIONS = ['Talk','SpawnWave','SetFlag','CompleteObjective','PanCamera',
   'SetPersistentFlag','ToggleMutator','SetTerrain','AreaDamage'];
 
 const MUTATOR_TYPES = ['LavaRise','WindStorm','ToxicTide','Tremors','Flooding','DenseFog',
@@ -1127,7 +1127,7 @@ function serializeTriggerCond(c) {
 function serializeTriggerAction(a) {
   if (!a) return 'SetFlag("unknown")';
   switch (a.type) {
-    case 'ShowDialogue': return `ShowDialogue([${(a.indices||[]).join(', ')}])`;
+    case 'Talk': return `Talk([${(a.indices||[]).join(', ')}])`;
     case 'SpawnWave': return `SpawnWave("${esc(a.wave_id)}")`;
     case 'SetFlag': return `SetFlag("${esc(a.flag)}")`;
     case 'CompleteObjective': return `CompleteObjective("${esc(a.objective_id)}")`;
@@ -1370,7 +1370,7 @@ function parseTriggerCond(c) {
 function parseTriggerAction(a) {
   if (!a) return {type: 'SetFlag', flag: 'unknown'};
   if (typeof a === 'string') return {type: a};
-  if (a._type === 'ShowDialogue') return {type: 'ShowDialogue', indices: a['0'] || []};
+  if (a._type === 'Talk') return {type: 'Talk', indices: a['0'] || []};
   if (a._type === 'SpawnWave') return {type: 'SpawnWave', wave_id: a['0'] || ''};
   if (a._type === 'SetFlag') return {type: 'SetFlag', flag: a['0'] || ''};
   if (a._type === 'CompleteObjective') return {type: 'CompleteObjective', objective_id: a['0'] || ''};
@@ -2509,7 +2509,7 @@ class App {
     overlay.querySelector('#te-add-act-btn').onclick = () => {
       const aType = overlay.querySelector('#te-add-action').value;
       const newAction = {type: aType};
-      if (aType === 'ShowDialogue') newAction.indices = [];
+      if (aType === 'Talk') newAction.indices = [];
       if (aType === 'SpawnWave') newAction.wave_id = '';
       if (aType === 'SetFlag') newAction.flag = '';
       if (aType === 'CompleteObjective') newAction.objective_id = '';

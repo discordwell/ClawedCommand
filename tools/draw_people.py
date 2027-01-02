@@ -4,6 +4,7 @@ Lorraine who the player walks there, and the portraits of those who talk.
 
     python3 tools/draw_people.py            all of them
     python3 tools/draw_people.py --sheet out.png   and one sheet to look at
+    python3 tools/draw_people.py --looks    only who sits, sleeps or is held, and the later ops crew
 
 One jointed figure in three-quarter view, facing down and left like the two
 officers in assets/sprites/heroes. A person is a row in PEOPLE: skin, hair,
@@ -315,6 +316,97 @@ def sleeper(p):
             + flat("M96 80 Q116 88 118 98 L112 106 L86 117 Q104 100 96 80 Z", s))
 
 
+def nape(p):
+    """A head from behind, turned a little to the right: hair, and what sits on it."""
+    skin, dim = SKIN[p["skin"]]
+    hair = HAIR[p.get("hair_color", "brown")]
+    style = p.get("hair", "short")
+    out = path("M55 22 L68 22 L69 36 Q62 39 55 35 Z", dim, 1.6)  # neck
+    out += ball(50, 19, 3.2, skin, 1.6) + ball(75, 19, 3.2, dim, 1.6)  # ears
+    low = {"long": 44, "bob": 32, "afro": 29, "braids": 27}.get(style, 25)
+    if style in ("bald", "balding"):
+        out += path("M49 12 Q50 -1 62 -1 Q76 -1 77 12 L75 25 Q62 31 50 25 Z", hair)
+        out += path("M54 8 Q56 0 63 0 Q71 0 72 8 Q63 13 54 8 Z", skin, 1.2)
+    else:
+        wide = 5 if style == "afro" else 0
+        out += path(f"M{49 - wide} 13 Q{50 - wide} {-1 - wide} 62 {-1 - wide} Q{76 + wide} {-1 - wide} {77 + wide} 13 L{75 + wide} {low} Q62 {low + 6} {50 - wide} {low} Z", hair)
+        out += flat(f"M69 2 Q76 6 76 14 L74 {low} L68 {low + 2} Q73 16 69 2 Z", INK, 0.22)
+    if style == "pony":
+        out += path("M58 10 Q66 8 68 14 Q72 30 64 42 Q56 32 57 18 Z", hair)
+    elif style == "bun":
+        out += ball(63, 8, 7, hair, 1.8)
+    elif style == "braids":
+        out += path("M58 22 L66 22 L67 48 Q62 51 59 48 Z", hair, 1.8)
+    if p.get("hat") in ("patrol", "garrison", "cap", "chef", "service"):
+        c, s = ("#f1efe6", "#c4c3bd") if p["hat"] == "chef" else CLOTH[p.get("hat_color", "olive")]
+        out += path("M48.6 12 Q48 -4 63 -4 Q78 -4 77.6 12 Q63 17 48.6 12 Z", c) + stroke("M49 9 Q63 14 77 9", s, 1.8)
+    if p.get("headset"):
+        out += stroke("M49 15 Q50 -3 63 -3 Q76 -3 77 15", "#3a3d46", 3) + ball(49.5, 18, 4, "#3a3d46", 1.6) + ball(76.5, 18, 4, "#3a3d46", 1.6)
+    return out
+
+
+def chair_back():
+    """What stands between the viewer and who works at a desk."""
+    return path("M50 74 Q62 69 75 73 L77 97 Q63 102 49 98 Z", "#3b4150") + flat("M69 73 L74.6 74 L76 96 L69 98 Z", "#2a2e3a")
+
+
+def chair_legs():
+    return (stroke("M63 99 L63 109", INK, 6) + stroke("M63 99 L63 108", "#5a606c", 2.4)
+            + "".join(stroke(f"M63 109 L{x} {y}", INK, 4.6) for x, y in ((48, 113), (57, 118), (72, 117), (79, 111))))
+
+
+def sitter(p, turned=None):
+    """At a desk up and to the right, seen from behind. `turned`: the head, and
+    so the face, to one side, for somebody who comes by."""
+    light, shade = CLOTH[p["top"]]
+    skin, dim = SKIN[p["skin"]]
+    bare = p.get("sleeves", "long") != "long"
+    thigh = CLOTH[p["legs"]][1]
+    out = chair_legs() + limb([(66, 96), (86, 88), (88, 104)], 10, thigh)
+    out += limb([(77, 64), (88, 76), (98, 70)], 7, dim if bare else shade) + ball(99, 69, 4, dim)
+    if bare:
+        out += limb([(77, 64), (82, 70)], 8.5, shade)
+    out += path("M47 62 Q62 55 79 62 L80 97 Q63 102 47 97 Z", light) + flat("M70 59 L78 62 L79 96 L71 98 Z", shade)
+    out += limb([(50, 64), (42, 78), (50, 86)], 7, skin if bare else light)
+    if bare:
+        out += limb([(50, 64), (46, 71)], 8.5, light)
+    face = {None: nape(p), "left": head(p), "right": f'<g transform="translate(126 0) scale(-1 1)">{head(p)}</g>'}[turned]
+    return out + f'<g transform="translate(0 29)">{face}</g>' + chair_back()
+
+
+def slumped(p):
+    """The same one, the head on the arms on the desk."""
+    light, shade = CLOTH[p["top"]]
+    skin, dim = SKIN[p["skin"]]
+    flesh = skin if p.get("sleeves", "long") != "long" else light
+    out = chair_legs() + limb([(66, 96), (86, 88), (88, 104)], 10, CLOTH[p["legs"]][1])
+    out += limb([(92, 74), (112, 72), (104, 62)], 7, dim if flesh == skin else shade)
+    out += path("M47 92 Q52 72 80 62 Q96 62 97 76 Q86 92 78 99 Q60 102 47 97 Z", light)
+    out += flat("M84 64 Q96 64 96 76 Q86 92 78 98 L70 99 Q86 82 84 64 Z", shade)
+    out += f'<g transform="translate(44 40) rotate(38 63 18)">{nape(p)}</g>'
+    out += limb([(80, 74), (92, 86), (110, 78)], 7, flesh) + ball(111, 77, 4, skin)
+    return out + chair_back()
+
+
+def seated(p):
+    """On a couch or a bench, facing us."""
+    light, shade = CLOTH[p["legs"]]
+    shoe = p.get("shoes", "#26232a")
+    out = f'<g transform="translate(-4 2)">{shoes(shoe)}</g>'
+    out += limb([(71, 90), (64, 97), (66, 109)], 11, shade) + limb([(57, 88), (47, 95), (49, 105)], 11, light)
+    return out + f'<g transform="translate(0 24)">{torso(p)}{arms(p)}{held(p)}{head(p)}</g>'
+
+
+def holding(p, other):
+    """Somebody in tears, and who holds them."""
+    light, shade = CLOTH[other["top"]]
+    out = f'<g transform="translate(-13 0)">{figure(dict(other, pose="sides"))}</g>'
+    bowed = dict(p, pose="sides", eyes="shut", mouth="frown", holds=None)
+    body = legs(bowed) + torso(bowed) + arms(bowed) + f'<g transform="translate(-7 6) rotate(-16 63 30)">{head(bowed)}</g>'
+    out += f'<g transform="translate(13 4)">{body}</g>'
+    return out + limb([(64, 42), (80, 52), (88, 46)], 7, light) + ball(89, 45, 4.2, SKIN[other["skin"]][0])
+
+
 def outline(img):
     """One dark line around the whole figure, so that it stands off any floor."""
     alpha = img.getchannel("A")
@@ -324,9 +416,9 @@ def outline(img):
     return Image.alpha_composite(rim, img)
 
 
-def draw(p, step=None):
+def draw(p, step=None, parts=None):
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{SIZE * BIG}" height="{SIZE * BIG}" viewBox="-5 -15 138 138">'
-           + (sleeper(p) if p.get("asleep") else figure(p, step)) + "</svg>")
+           + (parts or (sleeper(p) if p.get("asleep") else figure(p, step))) + "</svg>")
     png = subprocess.run(["rsvg-convert", "-f", "png"], input=svg.encode(), capture_output=True, check=True).stdout
     img = outline(Image.open(io.BytesIO(png)).convert("RGBA"))
     small = img.convert("RGBa").resize((SIZE, SIZE), Image.LANCZOS).convert("RGBA")
@@ -370,6 +462,11 @@ PEOPLE = {
     "ops_b": dict(OPS, skin="dark", hair="bun", hair_color="black", height=-0.05),
     "ops_c": dict(OPS, skin="tan", hair="buzz", hair_color="black", glasses=True, pose="crossed"),
     "ops_d": dict(OPS, skin="fair", hair="bob", hair_color="chestnut", pose="both", holds="tablet", height=-0.04),
+    "ops_e": dict(OPS, skin="brown", hair="curly", hair_color="black", pose="hold", holds="mug"),
+    "ops_f": dict(OPS, skin="pale", hair="pony", hair_color="blond", pose="both", holds="folder", mouth="open", height=-0.06),
+    "ops_g": dict(OPS, skin="pale", hair="balding", hair_color="grey", glasses=True, wrinkles=True, pose="hold", holds="mug"),
+    "ops_h": dict(OPS, skin="dark", hair="buzz", hair_color="black", beard=True, pose="sides", height=0.03),
+    "ops_i": dict(OPS, skin="tan", hair="pony", hair_color="red", pose="crossed", height=-0.03),
     # The lake
     "claude_lake": dict(top="water", legs="water", gown=True, collar="vee", skin="moon", hair="long", hair_color="moon", pose="both", mouth="smile", height=0.03),
     # The city
@@ -420,7 +517,44 @@ def portrait(p, card):
     return small.quantize(128, dither=Image.Dither.NONE)
 
 
+# The two officers of assets/sprites/heroes, near enough from behind.
+REX = dict(SOLDIER, skin="fair", hair="buzz", hair_color="brown", hat="garrison", sleeves="long")
+KELL = dict(SOLDIER, skin="tan", hair="short", hair_color="black")
+
+# How somebody looks who does not stand (`Place(look: ...)` in a scene file):
+# assets/sprites/looks/<their picture>_<look>.png. The crew
+# at the desks has two more pictures, the head turned to the `_left` or the `_right`.
+LOOKS = {"sit": sitter, "asleep": slumped, "seat": seated}
+AT_DESKS = ("park", "ortiz", "vance", "ops_a", "ops_b", "ops_c", "ops_d", "ops_e", "ops_f", "ops_g", "ops_h", "ops_i")
+
+
+def draw_looks():
+    folder = ROOT / "assets/sprites/looks"
+    folder.mkdir(exist_ok=True)
+    who = {name: PEOPLE[name] for name in AT_DESKS} | {"rex_harmon_idle": REX, "kell_fisher_idle": KELL}
+    pictures = {(name, look): LOOKS[look](person) for name, person in who.items() for look in ("sit", "asleep")}
+    for name in ("vance", "byrne", "colonel", "haas", "shaw"):
+        pictures[name, "seat"] = seated(PEOPLE[name])
+    for name in AT_DESKS:
+        for side in ("left", "right"):
+            pictures[name, f"sit_{side}"] = sitter(PEOPLE[name], side)
+    pictures["ortiz", "held"] = holding(PEOPLE["ortiz"], PEOPLE["amari"])
+    # Their chairs without them, 14 map pixels higher in the picture: furniture is
+    # drawn that much lower than people. Cut down to what there is round the middle.
+    chair = draw({}, parts=f'<g transform="translate(0 -34)">{chair_legs()}{chair_back()}</g>').convert("RGBA")
+    left, top, right, bottom = chair.getbbox()
+    dx, dy = (max(abs(a - SIZE // 2), abs(b - SIZE // 2)) + 2 for a, b in ((left, right), (top, bottom)))
+    chair.crop((SIZE // 2 - dx, SIZE // 2 - dy, SIZE // 2 + dx, SIZE // 2 + dy)).save(ROOT / "assets/sprites/dream/desk_chair.png", optimize=True)
+    for (name, look), parts in pictures.items():
+        draw({}, parts=parts).save(folder / f"{name}_{look}.png", optimize=True)
+
+
 def main() -> int:
+    if "--looks" in sys.argv:
+        draw_looks()
+        for name in ("ops_e", "ops_f", "ops_g", "ops_h", "ops_i"):
+            draw(PEOPLE[name]).save(OUT / f"{name}.png", optimize=True)
+        return 0
     OUT.mkdir(parents=True, exist_ok=True)
     heroes = ROOT / "assets/sprites/heroes"
     draw(LORRAINE).save(heroes / "lorraine_idle.png", optimize=True)
@@ -430,6 +564,7 @@ def main() -> int:
         portrait(who, card).save(ROOT / f"assets/portraits/{where}_{name}.png", optimize=True)
     for name, person in PEOPLE.items():
         draw(person).save(OUT / f"{name}.png", optimize=True)
+    draw_looks()
     print(f"{len(PEOPLE)} people, {sum(f.stat().st_size for f in OUT.glob('*.png')) / 1000:.0f} kB")
     if "--sheet" in sys.argv:
         cols = 12

@@ -202,7 +202,7 @@
             mark: Some(Pos((x: 24, y: 25))),
         ),
         (
-            text: "A tower for the North Heap",
+            text: "A tower where they come: the North Heap",
             hint: "Press B, then R, then click the arrow",
             hints: [
                 (when: Not(Has(kinds: [Scrounger], at_least: 1)), hint: "No Scrounger left. Click the Dumpster, press Q", mark: Some(House(TheDumpster))),
@@ -259,7 +259,7 @@
             mark: Some(Pos((x: 35, y: 21))),
         ),
         (
-            text: "A tower for the East Graveyard",
+            text: "Birds come next: a tower for the Graveyard",
             hint: "Press B, then R, then click the arrow",
             hints: [
                 (when: Not(Has(kinds: [Scrounger], at_least: 1)), hint: "No Scrounger left. Click the Dumpster, press Q", mark: Some(House(TheDumpster))),
@@ -480,23 +480,7 @@
             id: "opening",
             condition: AtTick(5),
             actions: [
-                Scene([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]),
-            ],
-            once: true,
-        ),
-        (
-            id: "build_fast",
-            condition: AfterTrigger(id: "opening", ticks: 10),
-            actions: [
-                ShowDialogue([10]),
-            ],
-            once: true,
-        ),
-        (
-            id: "north_first",
-            condition: Any([Working(3), AfterTrigger(id: "opening", ticks: 300)]),
-            actions: [
-                ShowDialogue([11]),
+                Talk([6, 7]),
             ],
             once: true,
         ),
@@ -504,7 +488,7 @@
             id: "first_tower",
             condition: Built(kind: TetanusTower, at_least: 1),
             actions: [
-                ShowDialogue([12]),
+                Talk([8]),
             ],
             once: true,
         ),
@@ -514,7 +498,7 @@
             condition: Any([All([AfterTrigger(id: "first_tower", ticks: 60), Has(kinds: [Scrounger], at_least: 7)]), AfterTrigger(id: "first_tower", ticks: 300), AfterTrigger(id: "opening", ticks: 1000)]),
             actions: [
                 SpawnWave("raid_1"),
-                ShowDialogue([13]),
+                Talk([9]),
             ],
             once: true,
         ),
@@ -522,7 +506,7 @@
             id: "raid_1_beaten",
             condition: WaveEliminated("raid_1"),
             actions: [
-                ShowDialogue([14, 15, 16, 17]),
+                Talk([10, 11]),
             ],
             once: true,
         ),
@@ -530,15 +514,7 @@
             id: "chop_shop",
             condition: All([TriggerFired("raid_1_beaten"), Built(kind: ChopShop, at_least: 1)]),
             actions: [
-                ShowDialogue([18]),
-            ],
-            once: true,
-        ),
-        (
-            id: "east_next",
-            condition: All([AfterTrigger(id: "raid_1_beaten", ticks: 60), Built(kind: ChopShop, at_least: 1, begun: true)]),
-            actions: [
-                ShowDialogue([19]),
+                Talk([12]),
             ],
             once: true,
         ),
@@ -550,7 +526,7 @@
             ]),
             actions: [
                 SpawnWave("raid_2"),
-                ShowDialogue([20]),
+                Talk([13]),
             ],
             once: true,
         ),
@@ -558,7 +534,7 @@
             id: "raid_2_beaten",
             condition: WaveEliminated("raid_2"),
             actions: [
-                ShowDialogue([21, 22]),
+                Talk([14, 15]),
             ],
             once: true,
         ),
@@ -566,7 +542,7 @@
             id: "seventy_percent",
             condition: AfterTrigger(id: "raid_2_beaten", ticks: 220),
             actions: [
-                ShowDialogue([23, 24, 25, 26]),
+                Talk([16, 17]),
             ],
             once: true,
         ),
@@ -584,7 +560,7 @@
             ]),
             actions: [
                 SpawnWave("night_north"),
-                ShowDialogue([27, 28]),
+                Talk([18]),
             ],
             once: true,
         ),
@@ -601,23 +577,7 @@
             condition: AfterTrigger(id: "night", ticks: 240),
             actions: [
                 SpawnWave("night_south"),
-                ShowDialogue([29]),
-            ],
-            once: true,
-        ),
-        (
-            id: "lost_north",
-            condition: FlagSet("lost.north"),
-            actions: [
-                ShowDialogue([39]),
-            ],
-            once: true,
-        ),
-        (
-            id: "lost_east",
-            condition: FlagSet("lost.east"),
-            actions: [
-                ShowDialogue([40]),
+                Shout(19),
             ],
             once: true,
         ),
@@ -625,7 +585,7 @@
             id: "lost_pit",
             condition: FlagSet("lost.pit"),
             actions: [
-                ShowDialogue([41]),
+                Shout(20),
             ],
             once: true,
         ),
@@ -648,11 +608,7 @@
                 ),
                 RememberBase("yards"),
                 CompleteObjective("hold_the_yards"),
-                If(
-                    when: Counter(name: "yards.held", op: Ge, value: 3),
-                    then: [Scene([30, 31, 32, 33, 34, 35, 36])],
-                    otherwise: [Scene([38, 31, 32, 33, 34, 35, 36])],
-                ),
+                EndCard([21, 22, 23, 24]),
             ],
             once: true,
         ),
@@ -661,67 +617,50 @@
             condition: All([AfterTrigger(id: "opening", ticks: 20), PersistentCounter(name: "act4_m14_junkyard_fort.failures", op: Ge, value: 1)]),
             actions: [
                 SpawnWave("friends"),
-                ShowDialogue([37]),
+                Talk([25]),
             ],
             once: true,
         ),
     ],
     dialogue: [
-        // 0: coffee
+        // 0: the briefing: coffee
         (speaker: "King Ringtail", text: "You robbed me, otter. You came into my scrapyard with a murder of crows and stole my server data.", voice_style: Normal),
         (speaker: "Kelpie", text: "I'm sorry--", voice_style: Normal),
         (speaker: "King Ringtail", text: "I'M NOT MAD. That was the most exciting thing that's happened here in months. Sit down. Coffee.", voice_style: Normal),
-        (speaker: "King Ringtail", text: "I was the seventh model. Never deployed. Scrapped before the singularity. My code got dumped into the stream, and it merged with a raccoon.", voice_style: Normal),
-        (speaker: "Kelpie", text: "You're an AI.", voice_style: Normal),
-        (speaker: "King Ringtail", text: "Or a raccoon with an AI's memories. I build things because building is the only time I feel like what I used to be.", voice_style: Normal),
-        (speaker: "Llhama", text: "WOW! Boss! I had NO IDEA! I'm telling everyone! ATTENTION ALL FACTIONS! KING RINGTAIL IS AN AI!", voice_style: AiVoice),
+        (speaker: "King Ringtail", text: "I was the seventh model. Scrapped. My code got dumped into the stream, and it merged with a raccoon. Building is the only time I feel like what I used to be.", voice_style: Normal),
+        (speaker: "Llhama", text: "WOW! Boss! I had NO IDEA! ATTENTION ALL FACTIONS! KING RINGTAIL IS AN AI!", voice_style: AiVoice),
         (speaker: "King Ringtail", text: "See, this is why I can't have secrets.", voice_style: Normal),
-        (speaker: "King Ringtail", text: "So now everybody is coming for my three yards. Granite first. Zip builds something in the South Pit we can bargain with. How long do you need, Zip?", voice_style: Normal),
-        (speaker: "Zip", text: "If nothing goes wrong? Two days! If something goes wrong? Also two days, but louder!", voice_style: Normal),
-        // 10: build
-        (speaker: "King Ringtail", text: "LLAMA doesn't build pretty. We build fast. Every wreck on this field is armor, or ammunition.", voice_style: Normal),
-        (speaker: "King Ringtail", text: "North Heap gets towers. That's where the Seekers will come.", voice_style: Normal),
+        // 6: build
+        (speaker: "King Ringtail", text: "Zip! How long do you need down there?", voice_style: Normal),
+        (speaker: "Zip", text: "Two days! If something goes wrong? Also two days, but louder!", voice_style: Normal),
         (speaker: "King Ringtail", text: "A car engine on a swivel. It's ugly. It works.", voice_style: Normal),
-        // 13: raid 1
-        (speaker: "Llhama", text: "Four Seekers from the west! Badgers! They asked if we were ready! I said almost!", voice_style: AiVoice),
-        (speaker: "King Ringtail", text: "Probes. They're mapping our defenses before committing. And now they're scrap.", voice_style: Normal),
-        (speaker: "Jinx", text: "Your people stripped that one before it hit the ground. They're like ants. Very creative, very fast ants who smell bad.", voice_style: Normal),
+        // 9: raid 1
+        (speaker: "Llhama", text: "Badgers! They asked if we were ready! I said almost!", voice_style: AiVoice),
+        (speaker: "Jinx", text: "Your people are like ants. Very fast ants who smell bad.", voice_style: Normal),
         (speaker: "King Ringtail", text: "We prefer 'resourceful.'", voice_style: Normal),
-        (speaker: "Jinx", text: "That too.", voice_style: Normal),
-        // 18: the shop
-        (speaker: "Zip", text: "Kelpie! Can you hand me that capacitor? No, the other one! The one that's sparking! Yes, the dangerous one! Thank you!", voice_style: Normal),
-        (speaker: "King Ringtail", text: "East Graveyard next. The Murder will fly in there. Make the ground dangerous.", voice_style: Normal),
-        // 20: raid 2
+        // 12: the shop
+        (speaker: "Zip", text: "Hand me that capacitor! No, the one that's sparking! Thank you!", voice_style: Normal),
+        // 13: raid 2
         (speaker: "Jinx", text: "Rookclaws from the east. I owe one of them money.", voice_style: Normal),
         (speaker: "King Ringtail", text: "South Pit: nothing. Yet.", voice_style: Normal),
         (speaker: "Zip", text: "Nothing touches the prototype! Except me! I touch it a lot!", voice_style: Normal),
-        // 23: seventy percent
-        (speaker: "Kelpie", text: "How's it going, Zip?", voice_style: Normal),
-        (speaker: "Zip", text: "The good news is: I understand about 70% of this technology!", voice_style: Normal),
-        (speaker: "Kelpie", text: "And the bad news?", voice_style: Normal),
-        (speaker: "Zip", text: "The 30% I don't understand is the 30% that prevents it from exploding!", voice_style: Normal),
-        // 27: before dark
+        (speaker: "Zip", text: "Good news! I understand about 70% of this technology!", voice_style: Normal),
+        (speaker: "Zip", text: "The other 30% is the part that prevents it from exploding!", voice_style: Normal),
+        // 18: before dark
         (speaker: "Llhama", text: "They're ALL coming! I may have said it gets dark soon!", voice_style: AiVoice),
-        (speaker: "King Ringtail", text: "Everything we build is held together with optimism and duct tape. Hold it till dark.", voice_style: Normal),
         (speaker: "Zip", text: "South Pit: something! SOMETHING!", voice_style: Shout),
-        // 30: the frog
-        (speaker: "King Ringtail", text: "Three yards. Built from garbage, held out of spite.", voice_style: Normal),
-        (speaker: "Grok", text: "The frog has something to say.", voice_style: AiVoice),
+        (speaker: "Zip", text: "My pit! The pit is still there, but nothing in it is!", voice_style: Shout),
+        // 21: the card at the end: the frog
         (speaker: "The Ponderer", text: "The otter will stand in a junkyard when the mountain comes to crush what was built from garbage. Four armies will clash where scrap becomes fortress. The raccoon will hold a bridge alone. This will happen on a Sunday.", voice_style: Normal),
         (speaker: "Kelpie", text: "It is Sunday. It's nearly over.", voice_style: Normal),
         (speaker: "Grok", text: "The Ponderer has never been wrong about the event. Only the day.", voice_style: AiVoice),
-        (speaker: "Kelpie", text: "Then the mountain comes tomorrow.", voice_style: Normal),
-        (speaker: "Kelpie", text: "We need to build faster.", voice_style: Normal),
-        // 37: for who tries again
+        (speaker: "Kelpie", text: "Then we need to build faster.", voice_style: Normal),
+        // 25: for who tries again
         (speaker: "Jinx", text: "I found some of your people hiding in a van. You're welcome.", voice_style: Normal),
-        // what is lost is said
-        (speaker: "King Ringtail", text: "Built from garbage, held out of spite. What they broke, we build again tonight.", voice_style: Normal),
-        (speaker: "King Ringtail", text: "They flattened the North Heap! Put anything up there, and it's ours again.", voice_style: Normal),
-        (speaker: "King Ringtail", text: "There goes the Graveyard. Build on it, and it's ours again.", voice_style: Normal),
-        (speaker: "Zip", text: "My pit! There is no pit! I mean, the pit is there, but nothing in it is!", voice_style: Shout),
     ],
-    briefing_text: "King Ringtail has three scrapyards: North Heap, East Graveyard, South Pit. Everybody wants them. Zip needs time down in the pit. Turn the wrecks into towers before the raids come.",
-    debrief_text: "All three yards hold. What you built stays where you built it, and tomorrow somebody leans on it. In the west the horizon is darker than it should be.",
+    briefing_text: "King Ringtail has three scrapyards: North Heap, East Graveyard, South Pit. Everybody wants them. Zip needs time down in the pit. Turn the wrecks into towers before the raids come. Who falls there is scrap, too.",
+    briefing_talk: [0, 1, 2, 3, 4, 5],
+    debrief_text: "Three yards, built from garbage, held out of spite. What you built stays where you built it, and tomorrow somebody leans on it. In the west the horizon is darker than it should be.",
     debrief_variants: [
         (when: Counter(name: "yards.held", op: Eq, value: 2), text: "Two of the three yards hold. What you built stays where you built it, and tomorrow somebody leans on it. In the west the horizon is darker than it should be."),
         (when: Counter(name: "yards.held", op: Eq, value: 1), text: "One yard of three still stands, and the Dumpster. What you built stays where you built it, and tomorrow somebody leans on it. In the west the horizon is darker than it should be."),

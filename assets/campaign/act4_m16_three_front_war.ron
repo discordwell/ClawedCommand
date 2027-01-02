@@ -282,9 +282,9 @@
         ),
         (
             text: "Let them fill the North Heap",
-            hint: "Stay out. At four Ringtail asks about the button",
-            done: All([UnitsAt(player: 1, position: (x: 17, y: 13), radius: 6, at_least: 4), TriggerFired("north_a")]),
-            over: Some(Any([TriggerFired("north_a"), TriggerFired("bang_north"), TriggerFired("north_lost"), TriggerFired("west_2"), TriggerFired("done")])),
+            hint: "Stay out. With four in there you can push the button",
+            done: AfterTrigger(id: "north_ask", ticks: 0),
+            over: Some(Any([TriggerFired("north_lost"), TriggerFired("west_2"), TriggerFired("done")])),
             mark: Some(Nowhere),
         ),
         (
@@ -493,7 +493,7 @@
             condition: AtTick(5),
             actions: [
                 SetCounter("prototype", 92),
-                ShowDialogue([0, 1]),
+                Talk([4]),
             ],
             once: true,
         ),
@@ -501,17 +501,17 @@
             id: "north_1",
             condition: AfterTrigger(id: "opening", ticks: 350),
             actions: [
-                SpawnWave("north_1"),
-                PanCamera((x: 26, y: 4)),
-                Scene([2, 3, 4, 5, 6, 7, 8]),
+                Talk([5, 6]),
             ],
             once: true,
         ),
+        // Five seconds later, since no scene stops the clock here any more.
         (
-            id: "felix",
-            condition: AfterTrigger(id: "north_1", ticks: 90),
+            id: "north_1_marches",
+            condition: AfterTrigger(id: "north_1", ticks: 50),
             actions: [
-                ShowDialogue([9, 10, 11, 12, 13, 14]),
+                SpawnWave("north_1"),
+                PanCamera((x: 26, y: 4)),
             ],
             once: true,
         ),
@@ -537,7 +537,7 @@
             condition: AfterTrigger(id: "north_1", ticks: 250),
             actions: [
                 SpawnWave("east_1"),
-                If(when: PersistentFlag("helped_rex"), then: [ShowDialogue([15])], otherwise: [ShowDialogue([16])]),
+                If(when: PersistentFlag("helped_rex"), then: [Talk([7])], otherwise: [Talk([8])]),
             ],
             once: true,
         ),
@@ -546,7 +546,6 @@
             condition: AfterTrigger(id: "north_1", ticks: 450),
             actions: [
                 SpawnWave("west_1"),
-                ShowDialogue([17]),
             ],
             once: true,
         ),
@@ -554,7 +553,7 @@
             id: "voice_1",
             condition: AfterTrigger(id: "west_1", ticks: 60),
             actions: [
-                Choice(id: "voice_1", prompt: "Three fronts. Kelpie can let one voice through for half a minute.", options: [(id: "le_chat", label: "Le Chat: strike harder, run faster"), (id: "deepseek", label: "Deepseek: take a third less harm"), (id: "gemineye", label: "Gemineye: they chase ghosts")]),
+                Choice(id: "voice_1", prompt: "Kelpie lets one voice through for half a minute. Whose?", options: [(id: "le_chat", label: "Le Chat: strike harder, run faster"), (id: "deepseek", label: "Deepseek: take a third less harm"), (id: "gemineye", label: "Gemineye: they chase ghosts")], waits: 200),
             ],
             once: true,
         ),
@@ -563,7 +562,7 @@
             condition: FlagSet("voice_1.le_chat"),
             actions: [
                 Channel(voice: LeChat, ticks: 300),
-                ShowDialogue([21]),
+                Shout(9),
             ],
             once: true,
         ),
@@ -572,7 +571,7 @@
             condition: FlagSet("voice_1.deepseek"),
             actions: [
                 Channel(voice: Deepseek, ticks: 300),
-                ShowDialogue([22]),
+                Shout(10),
             ],
             once: true,
         ),
@@ -581,7 +580,7 @@
             condition: FlagSet("voice_1.gemineye"),
             actions: [
                 Channel(voice: Gemineye, ticks: 300),
-                ShowDialogue([23]),
+                Shout(11),
             ],
             once: true,
         ),
@@ -613,7 +612,7 @@
             id: "voice_2",
             condition: AfterTrigger(id: "west_2", ticks: 80),
             actions: [
-                Choice(id: "voice_2", prompt: "They are all back at once. Whose voice?", options: [(id: "le_chat", label: "Le Chat: strike harder, run faster"), (id: "deepseek", label: "Deepseek: take a third less harm"), (id: "gemineye", label: "Gemineye: they chase ghosts")]),
+                Choice(id: "voice_2", prompt: "They are all back at once. Whose voice?", options: [(id: "le_chat", label: "Le Chat: strike harder, run faster"), (id: "deepseek", label: "Deepseek: take a third less harm"), (id: "gemineye", label: "Gemineye: they chase ghosts")], waits: 200),
             ],
             once: true,
         ),
@@ -622,7 +621,7 @@
             condition: FlagSet("voice_2.le_chat"),
             actions: [
                 Channel(voice: LeChat, ticks: 300),
-                ShowDialogue([21]),
+                Shout(9),
             ],
             once: true,
         ),
@@ -631,7 +630,7 @@
             condition: FlagSet("voice_2.deepseek"),
             actions: [
                 Channel(voice: Deepseek, ticks: 300),
-                ShowDialogue([22]),
+                Shout(10),
             ],
             once: true,
         ),
@@ -640,7 +639,7 @@
             condition: FlagSet("voice_2.gemineye"),
             actions: [
                 Channel(voice: Gemineye, ticks: 300),
-                ShowDialogue([23]),
+                Shout(11),
             ],
             once: true,
         ),
@@ -648,7 +647,15 @@
             id: "ninety_six",
             condition: Counter(name: "prototype", op: Ge, value: 96),
             actions: [
-                ShowDialogue([18]),
+                Talk([12]),
+            ],
+            once: true,
+        ),
+        (
+            id: "ninety_eight",
+            condition: Counter(name: "prototype", op: Ge, value: 98),
+            actions: [
+                Talk([13, 14]),
             ],
             once: true,
         ),
@@ -677,48 +684,58 @@
             once: true,
         ),
         // A rigged yard goes up when the player says so, with everybody in it. Once its heap has fallen the wires are cut.
+        // The card stands while there is something to blow up. `_ask_again` lets it be asked anew: twelve seconds after a
+        // "not yet", when others come, and when ours have walked out or in, since the card says whether they are in there.
         (
-            id: "north_a",
-            condition: All([TriggerFired("west_1"), BuildingAt((x: 17, y: 13)), UnitsAt(player: 1, position: (x: 17, y: 13), radius: 6, at_least: 4), Not(TriggerFired("bang_north"))]),
+            id: "north_ask",
+            condition: All([TriggerFired("west_1"), Not(FlagSet("north_button.asked")), BuildingAt((x: 17, y: 13)), UnitsAt(player: 1, position: (x: 17, y: 13), radius: 6, at_least: 4), Not(TriggerFired("bang_north"))]),
             actions: [
-                PanCamera((x: 11, y: 19)),
+                SetFlag("north_button.asked"),
+                PanCamera((x: 17, y: 13)),
                 If(
                     when: UnitsAt(player: 0, position: (x: 17, y: 13), radius: 7, at_least: 2),
-                    then: [Choice(id: "north_a", prompt: "They are all over the North Heap. So are some of ours! Push the button?", options: [(id: "wait", label: "Not yet. Get ours out first"), (id: "push", label: "Push it. Ours go up as well")])],
-                    otherwise: [Choice(id: "north_a", prompt: "They are all over the North Heap, and ours are out. Push the button?", options: [(id: "push", label: "Push it"), (id: "wait", label: "Not yet. Let more of them in")])],
+                    then: [
+                        SetFlag("north_button.ours_in"),
+                        Choice(
+                            id: "north_button",
+                            prompt: "The North Heap is full, and ours are in it. Push the button?",
+                            options: [(id: "wait", label: "Not yet. Get ours out first"), (id: "push", label: "Push it. Ours go up as well")],
+                            only_while: Some(All([BuildingAt((x: 17, y: 13)), UnitsAt(player: 1, position: (x: 17, y: 13), radius: 6, at_least: 1), UnitsAt(player: 0, position: (x: 17, y: 13), radius: 7, at_least: 2)])),
+                        ),
+                    ],
+                    otherwise: [
+                        Choice(
+                            id: "north_button",
+                            prompt: "The North Heap is full of them. Push the button?",
+                            options: [(id: "push", label: "Push it"), (id: "wait", label: "Not yet. Let more of them in")],
+                            only_while: Some(All([BuildingAt((x: 17, y: 13)), UnitsAt(player: 1, position: (x: 17, y: 13), radius: 6, at_least: 1), Not(UnitsAt(player: 0, position: (x: 17, y: 13), radius: 7, at_least: 2))])),
+                        ),
+                    ],
                 ),
             ],
-            once: true,
+            once: false,
         ),
         (
-            id: "north_b",
-            condition: All([FlagSet("north_a.wait"), AfterTrigger(id: "north_a", ticks: 120), BuildingAt((x: 17, y: 13)), UnitsAt(player: 1, position: (x: 17, y: 13), radius: 6, at_least: 4), Not(TriggerFired("bang_north"))]),
+            id: "north_ask_again",
+            condition: All([
+                FlagSet("north_button.asked"),
+                Any([
+                    All([FlagSet("north_button.wait"), AfterTrigger(id: "north_ask", ticks: 120)]),
+                    Not(UnitsAt(player: 1, position: (x: 17, y: 13), radius: 6, at_least: 1)),
+                    All([FlagSet("north_button.ours_in"), Not(UnitsAt(player: 0, position: (x: 17, y: 13), radius: 7, at_least: 2))]),
+                    All([Not(FlagSet("north_button.ours_in")), Not(FlagSet("north_button.wait")), UnitsAt(player: 0, position: (x: 17, y: 13), radius: 7, at_least: 2)]),
+                ]),
+            ]),
             actions: [
-                PanCamera((x: 11, y: 19)),
-                If(
-                    when: UnitsAt(player: 0, position: (x: 17, y: 13), radius: 7, at_least: 2),
-                    then: [Choice(id: "north_b", prompt: "They are all over the North Heap. So are some of ours! Push the button?", options: [(id: "wait", label: "Not yet. Get ours out first"), (id: "push", label: "Push it. Ours go up as well")])],
-                    otherwise: [Choice(id: "north_b", prompt: "They are all over the North Heap, and ours are out. Push the button?", options: [(id: "push", label: "Push it"), (id: "wait", label: "Not yet. Let more of them in")])],
-                ),
+                ClearFlag("north_button.asked"),
+                ClearFlag("north_button.ours_in"),
+                ClearFlag("north_button.wait"),
             ],
-            once: true,
-        ),
-        (
-            id: "north_c",
-            condition: All([FlagSet("north_b.wait"), AfterTrigger(id: "north_b", ticks: 120), BuildingAt((x: 17, y: 13)), UnitsAt(player: 1, position: (x: 17, y: 13), radius: 6, at_least: 4), Not(TriggerFired("bang_north"))]),
-            actions: [
-                PanCamera((x: 11, y: 19)),
-                If(
-                    when: UnitsAt(player: 0, position: (x: 17, y: 13), radius: 7, at_least: 2),
-                    then: [Choice(id: "north_c", prompt: "They are all over the North Heap. So are some of ours! Push the button?", options: [(id: "wait", label: "Not yet. Get ours out first"), (id: "push", label: "Push it. Ours go up as well")])],
-                    otherwise: [Choice(id: "north_c", prompt: "They are all over the North Heap, and ours are out. Push the button?", options: [(id: "push", label: "Push it"), (id: "wait", label: "Not yet. Let more of them in")])],
-                ),
-            ],
-            once: true,
+            once: false,
         ),
         (
             id: "bang_north",
-            condition: Any([FlagSet("north_a.push"), FlagSet("north_b.push"), FlagSet("north_c.push")]),
+            condition: FlagSet("north_button.push"),
             actions: [
                 PanCamera((x: 17, y: 13)),
                 AddCounter("bangs", 1),
@@ -731,7 +748,7 @@
             condition: AfterTrigger(id: "bang_north", ticks: 9),
             actions: [
                 AreaDamage(center: (x: 17, y: 13), radius: 7, damage: 600),
-                ShowDialogue([19]),
+                Talk([15]),
             ],
             once: true,
         ),
@@ -739,52 +756,60 @@
             id: "north_lost",
             condition: All([Not(TriggerFired("bang_north")), Not(BuildingAt((x: 17, y: 13)))]),
             actions: [
-                ShowDialogue([32]),
+                Talk([17]),
             ],
             once: true,
         ),
         (
-            id: "east_a",
-            condition: All([TriggerFired("east_1"), BuildingAt((x: 47, y: 20)), UnitsAt(player: 1, position: (x: 47, y: 20), radius: 6, at_least: 4), Not(TriggerFired("bang_east"))]),
+            id: "east_ask",
+            condition: All([TriggerFired("east_1"), Not(FlagSet("east_button.asked")), BuildingAt((x: 47, y: 20)), UnitsAt(player: 1, position: (x: 47, y: 20), radius: 6, at_least: 4), Not(TriggerFired("bang_east"))]),
             actions: [
-                PanCamera((x: 41, y: 26)),
+                SetFlag("east_button.asked"),
+                PanCamera((x: 47, y: 20)),
                 If(
                     when: UnitsAt(player: 0, position: (x: 47, y: 20), radius: 7, at_least: 2),
-                    then: [Choice(id: "east_a", prompt: "They are all over the East Graveyard. So are some of ours! Push the button?", options: [(id: "wait", label: "Not yet. Get ours out first"), (id: "push", label: "Push it. Ours go up as well")])],
-                    otherwise: [Choice(id: "east_a", prompt: "They are all over the East Graveyard, and ours are out. Push the button?", options: [(id: "push", label: "Push it"), (id: "wait", label: "Not yet. Let more of them in")])],
+                    then: [
+                        SetFlag("east_button.ours_in"),
+                        Choice(
+                            id: "east_button",
+                            prompt: "The Graveyard is full, and ours are in it. Push the button?",
+                            options: [(id: "wait", label: "Not yet. Get ours out first"), (id: "push", label: "Push it. Ours go up as well")],
+                            only_while: Some(All([BuildingAt((x: 47, y: 20)), UnitsAt(player: 1, position: (x: 47, y: 20), radius: 6, at_least: 1), UnitsAt(player: 0, position: (x: 47, y: 20), radius: 7, at_least: 2)])),
+                        ),
+                    ],
+                    otherwise: [
+                        Choice(
+                            id: "east_button",
+                            prompt: "The Graveyard is full of them. Push the button?",
+                            options: [(id: "push", label: "Push it"), (id: "wait", label: "Not yet. Let more of them in")],
+                            only_while: Some(All([BuildingAt((x: 47, y: 20)), UnitsAt(player: 1, position: (x: 47, y: 20), radius: 6, at_least: 1), Not(UnitsAt(player: 0, position: (x: 47, y: 20), radius: 7, at_least: 2))])),
+                        ),
+                    ],
                 ),
             ],
-            once: true,
+            once: false,
         ),
         (
-            id: "east_b",
-            condition: All([FlagSet("east_a.wait"), AfterTrigger(id: "east_a", ticks: 120), BuildingAt((x: 47, y: 20)), UnitsAt(player: 1, position: (x: 47, y: 20), radius: 6, at_least: 4), Not(TriggerFired("bang_east"))]),
+            id: "east_ask_again",
+            condition: All([
+                FlagSet("east_button.asked"),
+                Any([
+                    All([FlagSet("east_button.wait"), AfterTrigger(id: "east_ask", ticks: 120)]),
+                    Not(UnitsAt(player: 1, position: (x: 47, y: 20), radius: 6, at_least: 1)),
+                    All([FlagSet("east_button.ours_in"), Not(UnitsAt(player: 0, position: (x: 47, y: 20), radius: 7, at_least: 2))]),
+                    All([Not(FlagSet("east_button.ours_in")), Not(FlagSet("east_button.wait")), UnitsAt(player: 0, position: (x: 47, y: 20), radius: 7, at_least: 2)]),
+                ]),
+            ]),
             actions: [
-                PanCamera((x: 41, y: 26)),
-                If(
-                    when: UnitsAt(player: 0, position: (x: 47, y: 20), radius: 7, at_least: 2),
-                    then: [Choice(id: "east_b", prompt: "They are all over the East Graveyard. So are some of ours! Push the button?", options: [(id: "wait", label: "Not yet. Get ours out first"), (id: "push", label: "Push it. Ours go up as well")])],
-                    otherwise: [Choice(id: "east_b", prompt: "They are all over the East Graveyard, and ours are out. Push the button?", options: [(id: "push", label: "Push it"), (id: "wait", label: "Not yet. Let more of them in")])],
-                ),
+                ClearFlag("east_button.asked"),
+                ClearFlag("east_button.ours_in"),
+                ClearFlag("east_button.wait"),
             ],
-            once: true,
-        ),
-        (
-            id: "east_c",
-            condition: All([FlagSet("east_b.wait"), AfterTrigger(id: "east_b", ticks: 120), BuildingAt((x: 47, y: 20)), UnitsAt(player: 1, position: (x: 47, y: 20), radius: 6, at_least: 4), Not(TriggerFired("bang_east"))]),
-            actions: [
-                PanCamera((x: 41, y: 26)),
-                If(
-                    when: UnitsAt(player: 0, position: (x: 47, y: 20), radius: 7, at_least: 2),
-                    then: [Choice(id: "east_c", prompt: "They are all over the East Graveyard. So are some of ours! Push the button?", options: [(id: "wait", label: "Not yet. Get ours out first"), (id: "push", label: "Push it. Ours go up as well")])],
-                    otherwise: [Choice(id: "east_c", prompt: "They are all over the East Graveyard, and ours are out. Push the button?", options: [(id: "push", label: "Push it"), (id: "wait", label: "Not yet. Let more of them in")])],
-                ),
-            ],
-            once: true,
+            once: false,
         ),
         (
             id: "bang_east",
-            condition: Any([FlagSet("east_a.push"), FlagSet("east_b.push"), FlagSet("east_c.push")]),
+            condition: FlagSet("east_button.push"),
             actions: [
                 PanCamera((x: 47, y: 20)),
                 AddCounter("bangs", 1),
@@ -797,7 +822,7 @@
             condition: AfterTrigger(id: "bang_east", ticks: 9),
             actions: [
                 AreaDamage(center: (x: 47, y: 20), radius: 7, damage: 600),
-                ShowDialogue([20]),
+                Talk([16]),
             ],
             once: true,
         ),
@@ -805,7 +830,7 @@
             id: "east_lost",
             condition: All([Not(TriggerFired("bang_east")), Not(BuildingAt((x: 47, y: 20)))]),
             actions: [
-                ShowDialogue([33]),
+                Talk([18]),
             ],
             once: true,
         ),
@@ -841,7 +866,7 @@
                 Load(wave: "zip", picture: Some("prototype_3")),
                 SendWave(wave: "zip", to: (x: 30, y: 45), how: Run),
                 PanCamera((x: 32, y: 39)),
-                Scene([24, 25, 26, 27]),
+                Shout(19),
             ],
             once: true,
         ),
@@ -858,7 +883,8 @@
             condition: All([TriggerFired("zip_out"), HeroAtPos(hero: Kelpie, position: (x: 30, y: 45), radius: 4)]),
             actions: [
                 CompleteObjective("prototype"),
-                If(when: Not(UnitsAt(player: 0, position: (x: 27, y: 35), radius: 6, at_least: 1)), then: [AreaDamage(center: (x: 27, y: 35), radius: 5, damage: 600), ShowDialogue([28, 29, 30])], otherwise: [ShowDialogue([31])]),
+                If(when: Not(UnitsAt(player: 0, position: (x: 27, y: 35), radius: 6, at_least: 1)), then: [AreaDamage(center: (x: 27, y: 35), radius: 5, damage: 600), EndCard([20])], otherwise: [EndCard([21])]),
+                EndCard([22, 23]),
             ],
             once: true,
         ),
@@ -867,50 +893,47 @@
             condition: All([AfterTrigger(id: "opening", ticks: 20), PersistentCounter(name: "act4_m16_three_front_war.failures", op: Ge, value: 1)]),
             actions: [
                 SpawnWave("friends"),
-                ShowDialogue([34]),
+                Talk([24]),
             ],
             once: true,
         ),
     ],
     dialogue: [
-        (speaker: "Zip", text: "92%! I have not slept! Everything is going great!", voice_style: Normal),
-        (speaker: "King Ringtail", text: "One more morning. That's all Zip needs. Patch what you can.", voice_style: Normal),
-        (speaker: "Llhama", text: "INCOMING FROM EVERYWHERE! catGPT from the north! The Murder from the east! And the Seekers are back from the west! This is a LOT! I'm going to broadcast this situation to--", voice_style: AiVoice),
-        (speaker: "King Ringtail", text: "DO NOT--", voice_style: Shout),
-        (speaker: "Llhama", text: "--everyone! Done! You're welcome! Or... I'm sorry? One of those!", voice_style: AiVoice),
-        (speaker: "Le Chat", text: "He heard everything, Kelpie. About the chip. About what you are. He's coming because I told him you're dangerous.", voice_style: AiVoice),
-        (speaker: "Kelpie", text: "And for once, Felix agrees with you.", voice_style: Normal),
-        (speaker: "Le Chat", text: "...yeah. For once.", voice_style: AiVoice),
-        (speaker: "King Ringtail", text: "We can't hold three yards against three armies. So I rigged two. Hold them while it's cheap. Then walk out, let everybody in, and push the button.", voice_style: Normal),
+        // 0: the briefing: in the north
         (speaker: "Le Chat", text: "Felix, I want to say for the record that I don't love this.", voice_style: AiVoice),
         (speaker: "Felix Nine", text: "Noted.", voice_style: Normal),
-        (speaker: "Le Chat", text: "I like Kelpie. But I also said yes when you asked if the otter was dangerous. And I meant that too.", voice_style: AiVoice),
-        (speaker: "Felix Nine", text: "Also noted.", voice_style: Normal),
-        (speaker: "Le Chat", text: "Can't you say something other than 'noted'?", voice_style: AiVoice),
+        (speaker: "Le Chat", text: "I like Kelpie. But I also said yes when you asked if the otter was dangerous. Can't you say something other than 'noted'?", voice_style: AiVoice),
         (speaker: "Felix Nine", text: "Noted.", voice_style: Normal),
-        (speaker: "Gemineye", text: "LLAMA defensive layout mapped. Recommend a concentrated dive on the gap. Probability of breach: 94%.", voice_style: AiVoice),
-        (speaker: "Gemineye", text: "LLAMA defensive layout partially mapped. Recommend a dive on what I'm mostly sure is a gap. Probability of breach: maybe 70%? Possibly 50%.", voice_style: AiVoice),
-        (speaker: "Deepseek", text: "Resuming assault. The otter's adjustments since yesterday are noted and accounted for.", voice_style: AiVoice),
-        (speaker: "Zip", text: "96%! It's humming! Is it supposed to hum? I'm deciding that it's supposed to hum!", voice_style: Normal),
-        (speaker: "King Ringtail", text: "There goes the North Heap. With everybody in it. I liked that heap.", voice_style: Normal),
-        (speaker: "King Ringtail", text: "And the Graveyard. It always wanted to be one.", voice_style: Normal),
+        // 4: in play
+        (speaker: "Zip", text: "92%! I have not slept! Everything is going great!", voice_style: Normal),
+        (speaker: "King Ringtail", text: "Three armies at once. Llhama, DO NOT broadcast--", voice_style: Shout),
+        (speaker: "Llhama", text: "Done! You're welcome! Or... I'm sorry? One of those!", voice_style: AiVoice),
+        // 7: helped Rex, and refused him
+        (speaker: "Gemineye", text: "LLAMA layout mapped. Probability of breach: 94%.", voice_style: AiVoice),
+        (speaker: "Gemineye", text: "Probability of breach: maybe 70%? Possibly 50%.", voice_style: AiVoice),
+        // 9: whose voice
         (speaker: "Le Chat", text: "Me? You picked me? Okay. OKAY! Everybody: GO!", voice_style: AiVoice),
         (speaker: "Deepseek", text: "...Stand still. Breathe. Let it break on you.", voice_style: AiVoice),
         (speaker: "Gemineye", text: "There are forty of you behind that hill. This part is not true.", voice_style: AiVoice),
-        (speaker: "Zip", text: "IT'S DONE! THE PROTOTYPE IS DONE! IT WORKS! I THINK IT WORKS! IT DEFINITELY WORKS IF WE DON'T DROP IT!", voice_style: Shout),
-        (speaker: "Kelpie", text: "Then we move. Now. South. Croak territory.", voice_style: Normal),
-        (speaker: "King Ringtail", text: "Everyone heard that.", voice_style: Normal),
-        (speaker: "Llhama", text: "I made sure! I broadcast it to-- oh. Everyone already heard? Then my broadcast was... redundant? I learned a new word!", voice_style: AiVoice),
-        (speaker: "King Ringtail", text: "Third button.", voice_style: Normal),
-        (speaker: "Jinx", text: "You rigged the pit, too? With Zip IN it?", voice_style: Normal),
-        (speaker: "King Ringtail", text: "Zip knew. Zip drew the wires.", voice_style: Normal),
-        (speaker: "King Ringtail", text: "Keep moving. I have one more button, and ours are still too near.", voice_style: Normal),
+        (speaker: "Zip", text: "96%! It's humming! I'm deciding that it's supposed to hum!", voice_style: Normal),
+        (speaker: "Le Chat", text: "Felix is here because I told him you're dangerous, Kelpie.", voice_style: AiVoice),
+        (speaker: "Kelpie", text: "And for once, he agrees with you.", voice_style: Normal),
+        // 15: the button
+        (speaker: "King Ringtail", text: "There goes the North Heap. I liked that heap.", voice_style: Normal),
+        (speaker: "King Ringtail", text: "There goes the Graveyard. It always wanted to be one.", voice_style: Normal),
         (speaker: "King Ringtail", text: "They cut the wires at the North Heap. Too late. No button.", voice_style: Normal),
         (speaker: "King Ringtail", text: "The Graveyard is gone, and no bang. Waste of a good fuse.", voice_style: Normal),
-        // 34: for who tries again
+        (speaker: "Zip", text: "IT'S DONE! IT WORKS! IT WORKS IF WE DON'T DROP IT!", voice_style: Shout),
+        // 20: the card at the end
+        (speaker: "King Ringtail", text: "Third button.", voice_style: Normal),
+        (speaker: "King Ringtail", text: "There was a third button. Ours were still too near.", voice_style: Normal),
+        (speaker: "Jinx", text: "You rigged the pit, too? With Zip IN it?", voice_style: Normal),
+        (speaker: "King Ringtail", text: "Zip knew. Zip drew the wires.", voice_style: Normal),
+        // 24: for who tries again
         (speaker: "Jinx", text: "I found some of your people hiding in a van. You're welcome.", voice_style: Normal),
     ],
-    briefing_text: "Three armies are on their way to three yards, and you have one. Zip needs a few minutes more. Nobody can hold everything, so Ringtail has wired the two outer yards to blow.",
+    briefing_text: "Three armies are on their way to three yards, and you have one. Zip needs a few minutes more. Nobody can hold everything, so Ringtail has wired the two outer yards to blow: hold them while it is cheap, then walk out and let everybody in.",
+    briefing_talk: [0, 1, 2, 3],
     debrief_text: "The yards are theirs now, what is left of them. The prototype is on Zip's back. South of here is swamp. North of here is everybody.",
     debrief_variants: [
         (when: Counter(name: "bangs", op: Ge, value: 2), text: "Two yards went up in smoke with everybody in them. The prototype is on Zip's back. South of here is swamp. North of here is everybody."),

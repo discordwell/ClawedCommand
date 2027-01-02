@@ -20,7 +20,7 @@ Scenario(
         WaitUntil(TextVisible("everyone hold the line|"), 2),
         Shot("typed"),
         Key(Enter),
-        WaitUntil(TextVisible("Le Chat: "), 2),
+        WaitUntil(TextVisible("Le Chat  "), 2),
         WaitUntil(UnitsWith(player: 0, order: Holding, at_least: 10), 5),
         Shot("answered"),
     ],

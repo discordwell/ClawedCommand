@@ -90,6 +90,10 @@ pub enum Sound {
     NotUnderstood,
     Letter,
     Radio,
+    /// Four hours at the desk are over.
+    Blink,
+    /// A door falls shut.
+    Door,
     Talk(Talker, Vowel),
     Select(Animal),
     Accept(Animal),
@@ -328,6 +332,11 @@ struct Mix {
 }
 
 impl Sound {
+    /// What a scene asks for by name (`TriggerAction::Sound`).
+    pub fn named(name: &str) -> Option<Self> {
+        [Self::Blink, Self::Door, Self::Radio, Self::Alarm].into_iter().find(|s| s.file() == name)
+    }
+
     fn mix(self) -> Mix {
         use Bus::*;
         let (bus, gain, gap) = match self {
@@ -340,6 +349,8 @@ impl Sound {
             Self::NotUnderstood => (Interface, 0.45, 0.3),
             Self::Letter => (Talk, 0.1, 0.045),
             Self::Radio => (Interface, 0.3, 1.0),
+            Self::Blink => (Interface, 0.5, 0.2),
+            Self::Door => (Interface, 0.6, 0.3),
             Self::Talk(..) => (Talk, 0.34, 0.05),
             Self::Select(_) => (Answer, 0.6, 0.22),
             Self::Accept(_) => (Answer, 0.5, 0.22),
@@ -390,6 +401,8 @@ impl Sound {
             Self::NotUnderstood => "not_understood",
             Self::Letter => "text",
             Self::Radio => "radio",
+            Self::Blink => "blink",
+            Self::Door => "door",
             Self::Talk(who, _) => return format!("talk_{}", who.name()),
             Self::Select(animal) => return format!("select_{}", animal.name()),
             Self::Accept(animal) => return format!("accept_{}", animal.name()),

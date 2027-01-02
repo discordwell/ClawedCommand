@@ -63,7 +63,7 @@ fn no_choice_open(explore: Option<Res<crate::explore::ExploreState>>) -> bool {
 }
 
 /// Who types on while a scene begins gives no orders by letters.
-fn no_scene_runs(scene: Option<Res<crate::ui::letterbox::InScene>>) -> bool {
+fn no_scene_runs(scene: Option<Res<crate::ui::stage::InScene>>) -> bool {
     scene.is_none_or(|s| !s.0)
 }
 
@@ -78,6 +78,7 @@ impl Plugin for InputPlugin {
             .init_resource::<DoubleClickState>()
             .init_resource::<CursorGridPos>()
             .init_resource::<pick::Hovered>()
+            .init_resource::<pick::OwnHovered>()
             .init_resource::<orders::OrderCard>()
             .init_resource::<orders::TrickKeys>()
             .init_resource::<aim::Aimed>()

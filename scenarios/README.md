@@ -22,7 +22,8 @@ FAIL control_must_fail (exit 1, 1s) <repo>/target/scenario-out/control_must_fail
 It exits 1 if any scenario failed. `CC_SCENARIO_FLAGS=--visible` shows the window (do not touch
 the mouse over it). `CC_SCENARIO_NO_BUILD=1` reuses the existing binary. `CC_SCENARIO_DRAW=shots`
 draws only the frames somebody looks at, which makes a run on a machine without a graphics card
-many times faster.
+many times faster. A machine without a screen needs `xvfb-run -a -s "-screen 0 1280x720x24"` before the
+script.
 
 Each output dir holds the PNGs, `report.json` (every step with status, frames, game and wall time,
 observed values) and `client.log`. A failed step also writes `FAIL_<step>.png`. Read the PNGs you
@@ -36,7 +37,7 @@ The client alone: `cc_client --script <file.ron> [--out <dir>] [--visible]`. Exi
 
 ```ron
 Scenario(
-    args: ["--demo", "dream", "office"], // replaces the process args
+    args: ["--mission", "you_are_a_cat"], // replaces the process args
     fixed_dt: Some(0.0166667),           // game seconds per frame (default 1/60); None = real time
     timeout_secs: 240,                   // wall clock for the whole run (default 300)
     steps: [
@@ -44,8 +45,7 @@ Scenario(
         Click(UiText("BEGIN MISSION")),
         WaitUntil(Phase(InMission), 5),
         PressUntil(Space, Not(DialogueActive), 40),
-        Click(Grid(40, 34)),
-        WaitUntil(HeroNear(KellFisher, 40, 34, 1.5), 30),
+        WalkTo(8, 12),
         Shot("walked"),
     ],
 )
@@ -69,6 +69,8 @@ It clicks floor only: a click on the picture of a thing or a person would use it
 
 `FollowGoal(cond, game_secs)` plays an explore scene as somebody who only follows the arrow of the
 goal line: it clicks what the arrow points at, and clicks the talk away, until the condition holds.
+In the Strait and in battles the talk stands in a strip of its own: look for it with `TextVisible`,
+since `DialogueActive` and `DialogueContains` only know the box of the explore scenes.
 
 `StraitPolicy(level)` hands the Strait to the hint-ladder policy that knows the first `level`
 hints (0 = the naive player, 5 = every hint; `docs/design/strait_hints.md`). It plays every
@@ -98,14 +100,29 @@ and add a unit test there.
 
 ## Files
 
-- `smoke_*.ron`: fast checks that must pass. `control_must_fail.ron` must fail.
-- `dream_base_tour.ron`: all 26 rooms of the dream base, a prop in each, a few people.
-- `dream_first_pass.ron`: the dream played straight: rant, twenty sessions with the forced
-  drinks and workouts, pass-out, lake, Prelude, the Strait's C2 briefing.
-- `dream_by_the_arrow.ron`, `yaac_by_the_arrow.ron`: the dream and "You Are a Cat" played by
-  somebody who only clicks what the arrow points at (`FollowGoal`).
-- `dream_strait_loop.ron`: two Strait failures, two wakes, two hints, the C2 console back in.
-- `dream_strait_win.ron`: a won Strait continues to the next campaign mission.
-- `bug_*.ron`: a known bug; fails until it is fixed. The header says where.
-- `yaac_*.ron`: "You Are a Cat": pass 1 (flat to the mug), pass 2 (a vet, the fragments), both
-  pier branches end to end through the coda, and a tour of the city.
+The dream, in the order of the game (the Prelude, the office, the lake, the office again, the Strait):
+
+- `dream_by_the_arrow.ron`: all of it up to the first look at the Strait, played by somebody who only
+  clicks what the arrow points at (`FollowGoal`): five sittings of 1, 2, 3, 4 and 10 sessions, and what
+  each break asks for.
+- `smoke_dream_office.ron`: the first session in a quarter of a minute. Esc ends the walk to the desk,
+  nothing but the desk answers, the pause menu stops the work, and then the doors are open.
+- `dream_base_tour.ron`: the first break, a walk through every room with one thing or person used in each.
+- `dream_strait_loop.ron`: two Straits lost, two wakes at 03:40 on day 5, two hints, the C2 console back in.
+- `dream_strait_win.ron`: a won Strait goes on to the next mission of the campaign.
+
+"You Are a Cat":
+
+- `yaac_by_the_arrow.ron`: all three passes, the boat from Daly City and the coda, by the arrow.
+- `yaac_branch_rockets.ron`: the other boat, from pass 3 to the end of its coda.
+- `yaac_tour.ron`: what lies beside the arrow's way in pass 2: fragments of the video, a vet, the park, the pier.
+
+Voice (`voice_wav_*` need the Whisper model, `scripts/fetch_voice_model.sh`):
+
+- `voice_explore_misheard.ron`, `voice_wav_talk_to_rex.ron`: spoken orders in the office.
+- `voice_explore_choice.ron`: a choice read aloud, in a small test scene.
+- `voice_wav_strait.ron`: spoken orders in the Strait.
+- `smoke_voice_text.ron`, `voice_wav_hold.ron`: spoken orders to an army.
+
+The rest: `smoke_canyon.ron` is a fast check of a battle, `balance_canyon_fight.ron` plays that battle
+for the balance notes, and `control_must_fail.ron` must fail.

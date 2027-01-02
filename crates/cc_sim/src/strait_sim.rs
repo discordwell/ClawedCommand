@@ -253,6 +253,13 @@ pub struct StraitState {
     pub convoy_ticks: u64,
     /// Prelude allies have started their push north.
     pub allies_pushing: bool,
+    /// Where the player's lance is to go, until it is there.
+    pub mark: Option<(f32, f32)>,
+    /// The tick in which the allies push.
+    pub push_at: u64,
+    /// So many of all the allies, and of each lance, stay up for now: nobody falls
+    /// before the voices have told of those before.
+    pub allies_up: (usize, [usize; 3]),
 
     // Drone rebuilding
     pub drone_rebuilding: bool,
@@ -300,6 +307,9 @@ impl StraitState {
             convoy_hold: true,
             convoy_ticks: 0,
             allies_pushing: false,
+            mark: (config.scenario == StraitScenario::Prelude).then_some(config.prelude_mark),
+            push_at: config.prelude_push_tick,
+            allies_up: (0, [0; 3]),
             drone_rebuilding: false,
             drone_rebuild_timer: 0,
             pending_airstrikes: Vec::new(),
@@ -415,7 +425,15 @@ pub fn start_strait(world: &mut World, config: StraitConfig) {
         0
     };
     for i in 0..config.initial_patrol_drones + allies {
-        let (x, y) = (bx + (i % 5) as f32 * 2.0 - 4.0, by + (i / 5) as f32 * 2.0 - 4.0);
+        let mut spot = (bx + (i % 5) as f32 * 2.0 - 4.0, by + (i / 5) as f32 * 2.0 - 4.0);
+        // The watch has begun long before anybody takes over: they are in the air.
+        if config.scenario == StraitScenario::Prelude {
+            spot = match i.checked_sub(config.initial_patrol_drones) {
+                None => (110.0 + (i % 2) as f32 * 4.0, 46.0 + (i / 2) as f32 * 4.0),
+                Some(n) => (prelude_lane((n * 3 / allies.max(1)) as u8, i + 1), 46.0),
+            };
+        }
+        let (x, y) = spot;
         let drone = spawn_drone_world(world, &mut state, x, y);
         if i >= config.initial_patrol_drones {
             let lance = ((i - config.initial_patrol_drones) * 3 / allies.max(1)) as u8;
@@ -960,22 +978,48 @@ fn spawn_shaheed(commands: &mut Commands, state: &mut StraitState, x: f32, y: f3
     ));
 }
 
+/// The column a prelude drone keeps: each lance is spread across its sector, so
+/// that they arrive one at a time.
+fn prelude_lane(lance: u8, drone: u32) -> f32 {
+    (80 + lance as i32 * 80 + (drone as i32 % 6) * 6 - 15) as f32
+}
+
+/// Of Bravo two come back.
+const BRAVO_COMES_BACK: usize = 2;
+/// In the prelude the enemy does not follow south of here: who holds the median lives.
+const MEDIAN: f32 = 33.0;
+
+/// So near to its mark the player's lance is there, in tiles.
+const ON_THE_MARK: f32 = 5.0;
+
 /// Prelude only: the other three lances hold the median, then push north in
-/// singles. No bombs, no swarming, no falling back.
+/// singles. No bombs, no swarming; only what is left of Bravo falls back. They wait for the
+/// player's lance to be where it was sent, but not for ever.
 fn strait_prelude_allies(
     mut state: ResMut<StraitState>,
     config: Res<StraitConfigRes>,
     mut allies: Query<(&mut StraitDrone, &AlliedDrone)>,
+    mine: Query<(&StraitDrone, &StraitPos), Without<AlliedDrone>>,
 ) {
     if state.mission_complete || config.scenario != StraitScenario::Prelude { return; }
-    let pushing = state.mission_tick >= config.prelude_push_tick;
+    if let Some((x, y)) = state.mark
+        && mine.iter().any(|(d, at)| d.alive && (at.x - x).hypot(at.y - y) < ON_THE_MARK)
+    {
+        state.mark = None;
+        state.push_at = state.push_at.min(state.mission_tick + config.prelude_mark_ticks);
+    }
+    let pushing = state.mission_tick >= state.push_at;
+    if pushing {
+        state.mark = None;
+    }
     state.allies_pushing = pushing;
+    let bravo = allies.iter().filter(|(d, a)| d.alive && a.lance == 0).count();
 
     for (mut drone, ally) in allies.iter_mut() {
         if !drone.alive { continue; }
-        // Spread each lance across its sector so they arrive one at a time.
-        let lane_x = 80 + ally.lance as i32 * 80 + (drone.drone_id as i32 % 6) * 6 - 15;
-        let y = if pushing { 10 } else { 35 };
+        let lane_x = prelude_lane(ally.lance, drone.drone_id) as i32;
+        let back = ally.lance == 0 && bravo <= BRAVO_COMES_BACK;
+        let y = if back { 46 } else if pushing { 10 } else { 35 };
         drone.patrol_waypoints = vec![GridPos::new(lane_x, y)];
         drone.current_wp_index = 0;
         drone.mode = DroneMode::Patrol;
@@ -1167,19 +1211,20 @@ fn strait_missile_impact(
 /// range overwhelm it.
 fn strait_enemy_aa(
     mut aa_drones: Query<(&mut StraitAaDrone, &mut StraitPos), Without<StraitDrone>>,
-    mut drones: Query<(Entity, &mut StraitDrone, &StraitPos, Has<AlliedDrone>), Without<StraitAaDrone>>,
+    mut drones: Query<(Entity, &mut StraitDrone, &StraitPos, Option<&AlliedDrone>), Without<StraitAaDrone>>,
     mut state: ResMut<StraitState>,
     config: Res<StraitConfigRes>,
 ) {
     if state.mission_complete { return; }
     let suppress_range_sq = config.aa_suppress_range * config.aa_suppress_range;
+    let prelude = config.scenario == StraitScenario::Prelude;
 
     for (mut aa, mut aa_pos) in aa_drones.iter_mut() {
         if !aa.alive { continue; }
 
         let mut nearest: Option<(Entity, f32, StraitPos)> = None;
         for (entity, drone, dpos, _) in drones.iter() {
-            if !drone.alive { continue; }
+            if !drone.alive || prelude && dpos.y > MEDIAN { continue; }
             let d2 = aa_pos.dist_sq(dpos);
             if nearest.is_none_or(|(_, nd, _)| d2 < nd) {
                 nearest = Some((entity, d2, *dpos));
@@ -1219,15 +1264,23 @@ fn strait_enemy_aa(
         aa.suppress_timer += 1;
         if aa.suppress_timer < config.aa_engagement_ticks { continue; }
         aa.suppress_timer = 0;
+        let up = |lance: Option<u8>| {
+            drones.iter().filter(|(_, d, _, a)| d.alive && a.is_some_and(|a| lance.is_none_or(|l| l == a.lance))).count()
+        };
+        let spared = drones.get(target_entity).ok().and_then(|(.., a)| a).is_some_and(|a| {
+            let (all, lances) = state.allies_up;
+            let floor = if a.lance == 0 { BRAVO_COMES_BACK } else { lances[a.lance as usize] };
+            up(Some(a.lance)) <= floor || up(None) <= all
+        });
         if let Ok((_, mut drone, dpos, allied)) = drones.get_mut(target_entity)
             && drone.alive
         {
-            if drone.flare_cooldown == 0 {
+            if drone.flare_cooldown == 0 || spared {
                 drone.flare_cooldown = config.drone_flare_cooldown;
             } else {
                 drone.alive = false;
                 state.drones_alive = state.drones_alive.saturating_sub(1);
-                if allied {
+                if allied.is_some() {
                     state.allies_lost += 1;
                 }
                 state.push_fx(StraitFx::DroneLost { x: dpos.x, y: dpos.y });
@@ -1392,7 +1445,7 @@ fn strait_check_win_lose(mut state: ResMut<StraitState>, config: Res<StraitConfi
     if state.mission_complete { return; }
 
     if config.scenario == StraitScenario::Prelude {
-        let time_up = state.mission_tick >= config.prelude_push_tick + 1200;
+        let time_up = state.mission_tick >= state.push_at + 1200;
         if state.drones_alive <= config.prelude_end_alive || time_up {
             state.finish(StraitOutcome::PreludeOver);
         }
@@ -1452,6 +1505,9 @@ pub fn strait_report_outcome(
                 .unwrap_or_default();
             for id in primary {
                 campaign.complete_objective(&id);
+            }
+            if matches!(outcome, StraitOutcome::Win { .. }) {
+                campaign.persistent.set_flag("dream_strait.won".into());
             }
         }
         StraitOutcome::Lose(loss) => {

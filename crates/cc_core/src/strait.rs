@@ -358,6 +358,10 @@ pub struct StraitConfig {
     pub prelude_allied_drones: u32,
     /// Allies hold the median until this tick, then push north in singles.
     pub prelude_push_tick: u64,
+    /// Where the player's lance is sent first, and so many ticks after it is
+    /// there the others push. Who never goes there waits until `prelude_push_tick`.
+    pub prelude_mark: (f32, f32),
+    pub prelude_mark_ticks: u64,
     /// The prelude ends when this many drones or fewer are still flying.
     pub prelude_end_alive: u32,
     /// The AA screen the allies fly into.
@@ -437,8 +441,10 @@ impl Default for StraitConfig {
             zeroday_ticks_brick: 400.0,
 
             prelude_allied_drones: 16,
-            prelude_push_tick: 150,
-            prelude_end_alive: 5,
+            prelude_push_tick: 300,
+            prelude_mark: (120.0, 34.0),
+            prelude_mark_ticks: 60,
+            prelude_end_alive: 6,
             prelude_aa: vec![
                 (70.0, 14.0), (90.0, 14.0), (150.0, 14.0), (170.0, 14.0),
                 (230.0, 14.0), (250.0, 14.0), (80.0, 8.0), (160.0, 8.0), (240.0, 8.0),

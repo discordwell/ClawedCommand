@@ -16,7 +16,7 @@ use crate::LOCAL_PLAYER;
 use crate::renderer::ground::relief::{on_ground, pick, tile_at};
 use crate::renderer::minimap::MinimapClickConsumed;
 
-use super::pick::{Hovered, Target, body_height};
+use super::pick::{Hovered, OwnHovered, Target, body_height};
 use crate::explore::pointer::Spot;
 use super::{DoubleClickState, DragSelectState, InputMode, PlacementPreview};
 use crate::renderer::camera::View;
@@ -37,6 +37,7 @@ const DOUBLE_TAP_WINDOW: f64 = 0.45;
 #[derive(SystemParam)]
 pub struct InputState<'w, 's> {
     hovered: Res<'w, Hovered>,
+    own_hovered: Res<'w, OwnHovered>,
     /// Buttons and panels, which keep a press on them from the map.
     hud: Query<'w, 's, &'static Interaction>,
     cmd_queue: ResMut<'w, CommandQueue>,
@@ -177,13 +178,6 @@ pub fn handle_mouse_input(
             ))
         });
     if is_dream {
-        return;
-    }
-
-    // A scene holds the fight, and with it who is selected.
-    if state.talk.as_ref().is_some_and(|t| t.holds) {
-        state.drag_state.start = None;
-        state.drag_state.active = false;
         return;
     }
 
@@ -407,8 +401,8 @@ pub fn handle_mouse_input(
         } else if tap != Tap::Picks {
             tapped = true;
         } else {
-            // Click select: whatever is under the pointer
-            let clicked = hovered;
+            // Click select: one's own under the pointer, else whatever is there
+            let clicked = state.own_hovered.0.filter(|_| to_open.is_none()).or(hovered);
             let clicked_entity = clicked.map(|t| t.entity);
             // A hero is a cat of some kind inside, but nobody takes one for it.
             let hero = clicked_entity.is_some_and(|e| state.heroes.contains(e));
@@ -662,6 +656,7 @@ mod tests {
             .init_resource::<Time>()
             .init_resource::<CommandQueue>()
             .init_resource::<Hovered>()
+            .init_resource::<OwnHovered>()
             .init_resource::<DragSelectState>()
             .init_resource::<InputMode>()
             .init_resource::<PlacementPreview>()

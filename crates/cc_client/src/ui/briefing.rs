@@ -1,44 +1,29 @@
-//! The briefing: one screen, a few sentences and the goals. A click anywhere
-//! shows all of the text; the next one begins.
+//! The briefing: one screen, a few sentences, what people say to them, and the
+//! goals. One press begins, wherever.
 
 use bevy::prelude::*;
 
 use cc_core::mission::{MissionDefinition, ObjectiveCondition};
 use cc_core::mutator::MissionMutator;
+use cc_sim::campaign::air::{Air, Chatter};
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
+use cc_sim::resources::SimClock;
 
 use super::cinematic::{act_display_name, faction_accent_color, faction_hero_portrait};
 use super::dialogue::PortraitHandles;
-use super::kit;
+use super::{kit, portraits};
 
-const LETTERS_A_SECOND: f32 = 90.0;
-
-/// Briefing typewriter state.
+/// How long the briefing has been up, in seconds.
 #[derive(Resource, Default)]
-pub struct BriefingTypewriter {
-    /// Seconds the briefing has been up.
+pub struct BriefingState {
     shown_for: f32,
-    /// All of the text is asked for.
-    complete: bool,
-    full_text: String,
 }
 
-impl BriefingTypewriter {
-    /// How many letters have appeared.
-    pub fn letters(&self) -> usize {
-        let all = self.full_text.chars().count();
-        if self.complete { all } else { all.min((self.shown_for * LETTERS_A_SECOND) as usize) }
-    }
-
-    /// Show all of the text, as after a click.
-    #[cfg(test)]
+#[cfg(test)]
+impl BriefingState {
+    /// It has been there long enough for a press.
     pub fn read(&mut self) {
         self.shown_for = 1.0;
-        self.complete = true;
-    }
-
-    fn all_there(&self) -> bool {
-        self.letters() == self.full_text.chars().count()
     }
 }
 
@@ -58,10 +43,9 @@ pub enum BriefingLine {
     Goals,
 }
 
-/// The part of the text that has not appeared yet: it keeps its place, so the
-/// card does not grow while one reads.
+/// What people say under the text.
 #[derive(Component)]
-pub struct BriefingRest;
+pub struct BriefingTalk;
 
 /// Marker for the BEGIN MISSION button.
 #[derive(Component)]
@@ -105,16 +89,8 @@ pub fn spawn_briefing(mut commands: Commands) {
                         ),
                     ],
                 )),
-                Spawn((
-                    BriefingLine::Text,
-                    kit::label("", 17.0, kit::INK),
-                    children![(
-                        BriefingRest,
-                        TextSpan::new(""),
-                        TextColor(Color::NONE),
-                        TextFont { font_size: 17.0, ..default() },
-                    )],
-                )),
+                Spawn((BriefingLine::Text, kit::label("", 17.0, kit::INK))),
+                Spawn((BriefingTalk, portraits::talk_column())),
                 Spawn((BriefingLine::Goals, kit::label("", 15.0, kit::GOLD))),
                 Spawn((
                     Node { align_self: AlignSelf::Center, ..default() },
@@ -138,16 +114,18 @@ fn goals(mission: &MissionDefinition) -> String {
 }
 
 pub fn update_briefing(
+    mut commands: Commands,
     time: Res<Time<Real>>,
     campaign: Res<CampaignState>,
-    mut typewriter: ResMut<BriefingTypewriter>,
+    (chatter, clock, mut air): (Res<Chatter>, Res<SimClock>, ResMut<Air>),
+    mut state: ResMut<BriefingState>,
     mut root: Query<&mut Visibility, With<BriefingRoot>>,
     mut card: Query<&mut BorderColor, With<BriefingCard>>,
     mut lines: Query<(&BriefingLine, &mut Text, &mut TextColor)>,
-    mut rest: Query<&mut TextSpan, With<BriefingRest>>,
+    talk: Single<Entity, With<BriefingTalk>>,
     mut portrait: Query<&mut ImageNode, With<BriefingPortrait>>,
     asset_server: Res<AssetServer>,
-    mut portraits: ResMut<PortraitHandles>,
+    mut faces: ResMut<PortraitHandles>,
     scenes: Option<Res<crate::explore::ExploreScenes>>,
 ) {
     let mission =
@@ -156,22 +134,18 @@ pub fn update_briefing(
         kit::show(&mut vis, mission.is_some());
     }
     let Some(mission) = mission else {
-        if typewriter.shown_for > 0.0 {
-            *typewriter = BriefingTypewriter::default();
-        }
+        state.shown_for = 0.0;
         return;
     };
-    if typewriter.shown_for == 0.0 {
-        typewriter.full_text = mission.briefing_for(&*campaign).to_string();
+    let first = state.shown_for == 0.0;
+    state.shown_for += time.delta_secs().max(0.001);
+    if !first {
+        return;
     }
-    typewriter.shown_for += time.delta_secs().max(0.001);
-
     let accent = faction_accent_color(mission.act);
     for mut border in card.iter_mut() {
         border.set_all(accent);
     }
-    let cut = typewriter.letters();
-    let shown: String = typewriter.full_text.chars().take(cut).collect();
     for (line, mut text, mut color) in lines.iter_mut() {
         match line {
             BriefingLine::Act => {
@@ -179,15 +153,15 @@ pub fn update_briefing(
                 color.0 = accent;
             }
             BriefingLine::Name => kit::put(&mut text, &mission.name),
-            BriefingLine::Text => kit::put(&mut text, &shown),
+            BriefingLine::Text => kit::put(&mut text, mission.briefing_for(&*campaign)),
             BriefingLine::Goals => kit::put(&mut text, &goals(mission)),
         }
     }
-    if let Ok(mut rest) = rest.single_mut() {
-        let hidden: String = typewriter.full_text.chars().skip(cut).collect();
-        if rest.0 != hidden {
-            rest.0 = hidden;
-        }
+    let said: Vec<_> = mission.briefing_talk.iter().filter_map(|i| mission.dialogue.get(*i).cloned()).collect();
+    let shown = if *chatter == Chatter::None { &[] } else { &said[..] };
+    portraits::show_talk(&mut commands.entity(*talk), shown, &mut faces, &asset_server);
+    for line in said {
+        air.note(line, clock.tick, *chatter != Chatter::None, false);
     }
     if let Ok(mut img) = portrait.single_mut() {
         // Explore scenes name their own portrait (Kell, not the act's hero).
@@ -196,7 +170,7 @@ pub fn update_briefing(
             .and_then(|sc| sc.get(&mission.id))
             .and_then(|sc| sc.portrait.clone());
         let act = mission.act;
-        img.image = briefing_portrait(scene_portrait.as_deref(), act, &mut portraits, &asset_server);
+        img.image = briefing_portrait(scene_portrait.as_deref(), act, &mut faces, &asset_server);
     }
 }
 
@@ -232,14 +206,12 @@ pub fn skips_briefing(mission: &MissionDefinition, campaign: &CampaignState) -> 
             .any(|m| matches!(m, MissionMutator::DreamSequence { skip_briefing: true, .. }))
 }
 
-/// Click, Enter or Space: first all of the text, then the mission. The button
-/// begins at once.
+/// Click, Enter or Space begins the mission.
 pub fn briefing_input_system(
     keys: Res<ButtonInput<KeyCode>>,
     mut mouse: ResMut<ButtonInput<MouseButton>>,
     mut campaign: ResMut<CampaignState>,
-    mut typewriter: ResMut<BriefingTypewriter>,
-    start: Query<&Interaction, (With<BriefingStartButton>, Changed<Interaction>)>,
+    state: Res<BriefingState>,
 ) {
     if campaign.phase != CampaignPhase::Briefing {
         return;
@@ -249,18 +221,13 @@ pub fn briefing_input_system(
         return;
     }
     // The click that opened the briefing is not one for it.
-    if typewriter.shown_for < 0.15 {
+    if state.shown_for < 0.15 {
         return;
     }
-    let start = start.iter().any(|i| *i == Interaction::Pressed);
-    let go_on = mouse.just_pressed(MouseButton::Left)
-        || keys.any_just_pressed([KeyCode::Enter, KeyCode::Space]);
-    if start || go_on && typewriter.all_there() {
+    if mouse.just_pressed(MouseButton::Left) || keys.any_just_pressed([KeyCode::Enter, KeyCode::Space]) {
         campaign.phase = CampaignPhase::InMission;
         // The click is used up here: the map must not take it for an order.
         mouse.reset(MouseButton::Left);
-    } else if go_on {
-        typewriter.complete = true;
     }
 }
 
@@ -274,10 +241,10 @@ mod portrait_tests {
     fn the_click_that_begins_the_mission_is_no_order() {
         let mut app = App::new();
         let mut campaign = CampaignState::default();
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/campaign/dream_office.ron");
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/campaign/you_are_a_cat.ron");
         campaign.load_mission(ron::from_str(&std::fs::read_to_string(path).unwrap()).unwrap());
         campaign.phase = CampaignPhase::Briefing;
-        let mut read = BriefingTypewriter::default();
+        let mut read = BriefingState::default();
         read.read();
         app.init_resource::<ButtonInput<KeyCode>>()
             .init_resource::<ButtonInput<MouseButton>>()

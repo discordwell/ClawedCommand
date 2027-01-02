@@ -7,7 +7,7 @@ use bevy::prelude::*;
 use cc_core::components::{
     Backdrop, Building, Dead, Downed, Faction, HeroIdentity, Look, Owner, Position, UnitType,
 };
-use cc_sim::campaign::triggers::{DialogueEvent, Manner};
+use cc_sim::campaign::air::Air;
 use cc_sim::resources::{MapResource, SimClock};
 use cc_voice::VoiceScene;
 use cc_voice::events::VoiceOutcome;
@@ -127,14 +127,16 @@ pub fn hear_orders(
     }
 }
 
-pub fn hear_talk(mut events: MessageReader<DialogueEvent>, mut battle: ResMut<Battle>) {
-    for event in events.read().filter(|e| e.manner != Manner::Burst) {
-        battle.spoken.extend(event.lines.iter().map(|line| Spoken {
-            speaker: line.speaker.clone(),
-            portrait: line.portrait.clone(),
-            text: line.text.clone(),
-        }));
+pub fn hear_talk(air: Res<Air>, mut battle: ResMut<Battle>, mut read: Local<usize>) {
+    *read = (*read).min(air.log.len());
+    for said in air.log[*read..].iter().filter(|s| s.heard && !s.order) {
+        battle.spoken.push(Spoken {
+            speaker: said.line.speaker.clone(),
+            portrait: said.line.portrait.clone(),
+            text: said.line.text.clone(),
+        });
     }
+    *read = air.log.len();
 }
 
 fn animal(faction: Faction) -> Option<Animal> {

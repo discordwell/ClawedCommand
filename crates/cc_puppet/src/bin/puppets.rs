@@ -9,7 +9,8 @@
 //! `assets/puppets/puppets.bin`. `ruler` shows a picture eight times as large
 //! with a grid in its own pixels, the joints and the outlines. `strip` paints a
 //! row per figure: standing, a round of steps, a blow, a hit, a fall; with
-//! `TRICKS=1` before it: braced, sitting, asleep, stunned.
+//! `TRICKS=1` before it: braced, sitting, asleep, stunned; with `WALK=1`: a whole
+//! round of steps in twenty-four pictures, down a `SLOPE` of the screen.
 //! Options: `-o FILE`, `-z ZOOM` (3: three times game size).
 
 use std::path::{Path, PathBuf};
@@ -208,6 +209,10 @@ fn moments() -> Vec<Moment> {
     }
     for b in [-0.6, -0.1, 0.06, 0.2, 0.45, 0.75] {
         all.push(Moment { clock: 9.0, blow: Some(b), ..Default::default() });
+    }
+    if std::env::var_os("WALK").is_some() {
+        let slope = std::env::var("SLOPE").ok().and_then(|s| s.parse().ok()).unwrap_or(0.0);
+        return (0..24).map(|i| Moment { clock: 9.0, stride: i as f32 / 24.0, walk: 1.0, slope, ..Default::default() }).collect();
     }
     if std::env::var_os("WORK").is_some() {
         all.truncate(4);

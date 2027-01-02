@@ -209,13 +209,14 @@
             mark: Some(Wave("jinx")),
         ),
         (
-            text: "Over the cliff, after Jinx",
+            text: "Up the cliff in the west, after Jinx",
             hint: "Right-click the arrow: birds fly, Kelpie walks",
+            hints: [(when: All([Counter(name: "glitter.sprung", op: Ge, value: 1), Counter(name: "glitter.taken", op: Eq, value: 0)]), hint: "Glitter! Send your magpies first, they pick it up")],
             done: Any([UnitsAt(player: 0, position: (x: 14, y: 13), radius: 7, at_least: 2), TriggerFired("grove")]),
             mark: Some(Pos((x: 8, y: 17))),
         ),
         (
-            text: "Two perches. Post a bird at the far one",
+            text: "A bird on a perch keeps Jinx off. Post one",
             hint: "Click one bird, right-click the arrow",
             done: Any([UnitsAt(player: 0, position: (x: 19, y: 9), radius: 3, at_least: 1), TriggerFired("grove")]),
             mark: Some(Pos((x: 19, y: 9))),
@@ -223,11 +224,12 @@
         (
             text: "Leave that bird. Now go for Jinx",
             hint: "Right-click Jinx with the others",
+            hints: [(when: All([Counter(name: "glitter.sprung", op: Ge, value: 1), Counter(name: "glitter.taken", op: Eq, value: 0)]), hint: "Glitter! Send your magpies first, they pick it up")],
             done: TriggerFired("grove"),
             mark: Some(Wave("jinx")),
         ),
         (
-            text: "Three perches. Post a bird in the south",
+            text: "Three perches in the grove. South one first",
             hint: "Click one bird, right-click the arrow",
             done: Any([UnitsAt(player: 0, position: (x: 33, y: 37), radius: 3, at_least: 1), TriggerFired("river")]),
             mark: Some(Pos((x: 33, y: 37))),
@@ -245,14 +247,14 @@
             mark: Some(Wave("jinx")),
         ),
         (
-            text: "Four rocks in the river. Take three",
+            text: "Four rocks in the river. Birds take three",
             hint: "A bird on each rock, then go for Jinx",
             done: TriggerFired("crown"),
             mark: Some(Wave("jinx")),
         ),
         (
-            text: "Clear the glitter with your two magpies",
-            hint: "Magpies pick it up. Right-click the arrow",
+            text: "Up to the cliff. Magpies clear the glitter",
+            hint: "Your two magpies: right-click the arrow",
             done: Any([UnitsAt(player: 0, position: (x: 47, y: 9), radius: 3, at_least: 1), TriggerFired("cornered")]),
             mark: Some(Pos((x: 46, y: 10))),
         ),
@@ -282,13 +284,7 @@
         (
             id: "third_glitter",
             condition: Counter(name: "glitter.sprung", op: Ge, value: 3),
-            actions: [ShowDialogue([40])],
-            once: true,
-        ),
-        (
-            id: "opening",
-            condition: AtTick(5),
-            actions: [ShowDialogue([0, 1, 2])],
+            actions: [Talk([22])],
             once: true,
         ),
         // Up the cliff, where nobody follows on foot.
@@ -297,40 +293,34 @@
             condition: Counter(name: "jinx.hops", op: Ge, value: 1),
             actions: [
                 Perches(wave: "jinx", at: [(x: 8, y: 17), (x: 19, y: 9)]),
-                ShowDialogue([3, 4, 5, 6]),
+                Talk([3, 4]),
             ],
             once: true,
         ),
         (
             id: "first_glitter",
             condition: Counter(name: "glitter.sprung", op: Ge, value: 1),
-            actions: [ShowDialogue([7, 8, 9])],
-            once: true,
-        ),
-        (
-            id: "more_glitter",
-            condition: Counter(name: "glitter.sprung", op: Ge, value: 3),
-            actions: [ShowDialogue([10])],
+            actions: [Talk([5])],
             once: true,
         ),
         (
             id: "collectors",
             condition: Counter(name: "glitter.taken", op: Ge, value: 3),
-            actions: [ShowDialogue([11, 12])],
+            actions: [Talk([6, 7])],
             once: true,
         ),
         // The first thing to find out: never to a perch where somebody sits.
         (
             id: "always_the_other",
             condition: All([AfterTrigger(id: "off", ticks: 60), Counter(name: "jinx.hops", op: Ge, value: 2)]),
-            actions: [ShowDialogue([13, 14])],
+            actions: [Talk([8])],
             once: true,
         ),
         (
             id: "grove",
             condition: All([TriggerFired("off"), Any([FlagSet("caught.jinx"), AfterTrigger(id: "off", ticks: 1200)])]),
             actions: [
-                If(when: FlagSet("caught.jinx"), then: [ShowDialogue([15, 16])], otherwise: [ShowDialogue([17])]),
+                If(when: FlagSet("caught.jinx"), then: [Talk([9])], otherwise: [Talk([10])]),
                 Perches(wave: "jinx", at: [(x: 44, y: 32), (x: 33, y: 37), (x: 40, y: 22)]),
             ],
             once: true,
@@ -338,14 +328,14 @@
         (
             id: "sigma",
             condition: All([AfterTrigger(id: "grove", ticks: 150), UnitsAt(player: 0, position: (x: 38, y: 29), radius: 9, at_least: 2)]),
-            actions: [ShowDialogue([18, 19])],
+            actions: [Talk([11, 12])],
             once: true,
         ),
         (
             id: "river",
             condition: All([TriggerFired("grove"), Any([FlagSet("caught.jinx"), AfterTrigger(id: "grove", ticks: 1200)])]),
             actions: [
-                If(when: FlagSet("caught.jinx"), then: [ShowDialogue([37, 38])], otherwise: [ShowDialogue([17, 38])]),
+                If(when: FlagSet("caught.jinx"), then: [Talk([20])], otherwise: [Talk([10])]),
                 Perches(wave: "jinx", at: [(x: 61, y: 31), (x: 55, y: 24), (x: 54, y: 37), (x: 61, y: 43)]),
             ],
             once: true,
@@ -354,10 +344,17 @@
             id: "crown",
             condition: All([TriggerFired("river"), Any([FlagSet("caught.jinx"), AfterTrigger(id: "river", ticks: 1200)])]),
             actions: [
-                If(when: FlagSet("caught.jinx"), then: [ShowDialogue([20])], otherwise: [ShowDialogue([39])]),
+                If(when: FlagSet("caught.jinx"), then: [Talk([13])], otherwise: [Talk([21])]),
                 Perches(wave: "jinx", at: [(x: 51, y: 6)]),
                 Glitter([(x: 42, y: 14), (x: 44, y: 13), (x: 42, y: 11), (x: 44, y: 10), (x: 46, y: 11), (x: 47, y: 8), (x: 49, y: 9), (x: 49, y: 6)]),
-                ShowDialogue([21, 22]),
+            ],
+            once: true,
+        ),
+        (
+            id: "not_waiting",
+            condition: All([AfterTrigger(id: "crown", ticks: 250), Not(TriggerFired("cornered"))]),
+            actions: [
+                Talk([23]),
             ],
             once: true,
         ),
@@ -365,8 +362,7 @@
             id: "cornered",
             condition: All([TriggerFired("crown"), HeroAtPos(hero: Kelpie, position: (x: 51, y: 6), radius: 2)]),
             actions: [
-                PanCamera((x: 51, y: 6)),
-                Scene([23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36]),
+                Scene([14, 15, 16, 17, 18, 19]),
                 If(when: Counter(name: "glitter.sprung", op: Le, value: 3), then: [CompleteObjective("few_traps")]),
                 CompleteObjective("catch_jinx"),
             ],
@@ -374,62 +370,47 @@
         ),
     ],
     dialogue: [
-        // 0: company
+        // 0: company, on the briefing
         (speaker: "Jinx", text: "Oh! Company! I LOVE company. Is this about the shiny thing? I'm keeping the shiny thing.", voice_style: Normal),
         (speaker: "Kelpie", text: "Jinx, that chip is important--", voice_style: Normal),
         (speaker: "Jinx", text: "Everything's important to someone! That's what makes stealing fun.", voice_style: Normal),
         // 3: up the cliff
-        (speaker: "Jinx", text: "Catch me!", voice_style: Shout),
-        (speaker: "Gemineye", text: "Jinx is heading north. Speed: fast. Trajectory: chaotic. Mercury is in retrograde.", voice_style: AiVoice),
+        (speaker: "Gemineye", text: "Jinx is heading north. Mercury is in retrograde.", voice_style: AiVoice),
         (speaker: "Kelpie", text: "Something useful, please.", voice_style: Normal),
-        (speaker: "Gemineye", text: "Cliffs do not stop a bird. They do stop an otter. The way up is in the west.", voice_style: AiVoice),
-        // 7: glitter
-        (speaker: "Jinx", text: "HAHAHAHA! You should see your FACES! Well, I can't see them, it's dark. But I'm imagining them!", voice_style: Shout),
-        (speaker: "Kelpie", text: "Glitter bombs. It put glitter bombs everywhere.", voice_style: Normal),
-        (speaker: "Gemineye", text: "A magpie cannot leave a shiny thing lying there. Yours are magpies too. Send them first.", voice_style: AiVoice),
+        // 5: glitter
+        (speaker: "Jinx", text: "HAHAHA! You should see your FACES! I can't. It's dark.", voice_style: Shout),
         // 10
-        (speaker: "Jinx", text: "Three! THREE! Oh, I'm going to tell everybody about this.", voice_style: Normal),
-        // 11: the collectors
+        // 6: the collectors
         (speaker: "Jinx", text: "Hey. HEY. Your magpies are stealing my glitter!", voice_style: Normal),
         (speaker: "Kelpie", text: "How does it feel?", voice_style: Normal),
-        // 13: the rule
-        (speaker: "Kelpie", text: "Whenever we get close, Jinx goes to the other perch.", voice_style: Normal),
-        (speaker: "Gemineye", text: "Never to one where somebody sits. I have logged this.", voice_style: AiVoice),
-        // 15: both taken
-        (speaker: "Jinx", text: "Ooh! Somebody can count to two! Can you count to three?", voice_style: Normal),
-        (speaker: "Gemineye", text: "The grove, across the ravine. Three perches there.", voice_style: AiVoice),
-        // 17: bored
+        // 8: the rule
+        (speaker: "Gemineye", text: "Jinx never lands where somebody sits. I have logged this.", voice_style: AiVoice),
+        // 9: both taken
+        (speaker: "Jinx", text: "Ooh! Somebody can count to two! And to three?", voice_style: Normal),
+        // 10: bored
         (speaker: "Jinx", text: "You always come all at once! I'm moving on. Keep up!", voice_style: Normal),
-        // 18: Sigma-7
-        (speaker: "Gemineye", text: "Classic evasion pattern Sigma-7. I gave the patterns Greek letters so that they sound scientific. Jinx is genuinely random.", voice_style: AiVoice),
-        (speaker: "Jinx", text: "I am NOT random! I'm CREATIVELY spontaneous! There's a DIFFERENCE!", voice_style: Shout),
-        // 20: nowhere left
-        (speaker: "Jinx", text: "Every rock? EVERY ROCK? Oh, this is the best night of my life!", voice_style: Normal),
-        (speaker: "Gemineye", text: "The cliff edge. Behind Jinx there is only the river, far down.", voice_style: AiVoice),
-        (speaker: "Kelpie", text: "Magpies first, they clear the way. The last steps I go alone.", voice_style: Normal),
-        // 23: at the edge
-        (speaker: "Kelpie", text: "Jinx. Give me the chip.", voice_style: Normal),
-        (speaker: "Jinx", text: "Why?", voice_style: Normal),
-        (speaker: "Kelpie", text: "Because it's not yours.", voice_style: Normal),
+        // 11: Sigma-7
+        (speaker: "Gemineye", text: "Evasion pattern Sigma-7. That is Greek for random.", voice_style: AiVoice),
+        (speaker: "Jinx", text: "I am NOT random! I'm CREATIVELY spontaneous!", voice_style: Shout),
+        // 13: nowhere left
+        (speaker: "Jinx", text: "EVERY rock? Oh, this is the best night of my life!", voice_style: Normal),
+        // 14: at the edge, on the card at the end
+        (speaker: "Kelpie", text: "Jinx. Give me the chip. It's not yours.", voice_style: Normal),
         (speaker: "Jinx", text: "It's not yours either. Before the courier it was in a scrapyard. Before that it was in a river. Ownership is a narrative, not a fact.", voice_style: Normal),
-        (speaker: "Kelpie", text: "It's important.", voice_style: Normal),
-        (speaker: "Jinx", text: "Important to whom?", voice_style: Normal),
-        (speaker: "Kelpie", text: "To me.", voice_style: Normal),
-        (speaker: "Jinx", text: "...I only steal things to see who comes after them. You came. That makes you interesting.", voice_style: Normal),
-        (speaker: "Kelpie", text: "That's it?", voice_style: Normal),
-        (speaker: "Jinx", text: "That's it. Here. I wanted to see if you'd chase. Through the dark, past my best glitter. You CHASED.", voice_style: Normal),
-        (speaker: "Jinx", text: "I like chasers. I'm coming with you.", voice_style: Normal),
+        (speaker: "Kelpie", text: "It's important. To me.", voice_style: Normal),
+        (speaker: "Jinx", text: "...I only steal things to see who comes after them. You came. Through the dark, past my best glitter. I like chasers. I'm coming with you.", voice_style: Normal),
         (speaker: "Kelpie", text: "I didn't invite you.", voice_style: Normal),
-        (speaker: "Jinx", text: "Nobody invites a natural disaster.", voice_style: Normal),
-        (speaker: "Jinx", text: "We just arrive.", voice_style: Normal),
-        // 37: out over the water
+        (speaker: "Jinx", text: "Nobody invites a natural disaster. We just arrive.", voice_style: Normal),
+        // 20: out over the water
         (speaker: "Jinx", text: "Three! Good! Now try it without the otter!", voice_style: Normal),
-        (speaker: "Kelpie", text: "The rocks in the river. I can't get out there. My birds can.", voice_style: Normal),
-        // 39: out of breath
+        // 21: out of breath
         (speaker: "Jinx", text: "Wait. Wait. My wings. How are you not TIRED?", voice_style: Normal),
-        // 40: the bonus hangs by a thread
+        // 22: the bonus hangs by a thread
         (speaker: "Jinx", text: "Three times in my glitter! Once more and I'm telling EVERYBODY!", voice_style: Normal),
+        // 23: on the last cliff
+        (speaker: "Jinx", text: "Are you coming? I'm not waiting. I'm standing here.", voice_style: Normal),
     ],
+    briefing_talk: [0, 1, 2],
     briefing_text: "The Rex promised answers and gave you a star reading. Twelve percent of it was true. Now a magpie called Jinx has stolen the chip from the Rex's own courier, because it was shiny. Jinx does not fight. Jinx runs, hides and leaves surprises. The Rex lends you birds for the chase.",
     debrief_text: "The chip is warm, and it has a beak mark on it. \"I can manage an AI that lies twenty percent of the time,\" says the Rex. \"I cannot manage Jinx. You take them.\"",
     failure_text: "Jinx never lands where somebody sits. Take the perches one by one.",

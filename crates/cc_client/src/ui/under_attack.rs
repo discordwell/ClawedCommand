@@ -1,5 +1,5 @@
-//! Says what of the player's is hit out of view, over the small map. A click
-//! goes there.
+//! Says what of the player's is hit out of view, over the small map. A click on
+//! it goes there, and so does Space.
 
 use bevy::prelude::*;
 
@@ -68,6 +68,8 @@ pub fn spawn_notice(mut commands: Commands) {
         Node {
             position_type: PositionType::Absolute,
             padding: UiRect::axes(Val::Px(12.0), Val::Px(7.0)),
+            column_gap: Val::Px(10.0),
+            align_items: AlignItems::Center,
             border: UiRect::left(Val::Px(4.0)),
             border_radius: BorderRadius::all(Val::Px(6.0)),
             ..default()
@@ -77,7 +79,10 @@ pub fn spawn_notice(mut commands: Commands) {
         Visibility::Hidden,
         // Over the arrow, which may point the same way.
         ZIndex(45),
-        children![(NoticeText, kit::Letters(15.0, 12.0), kit::label("", 15.0, kit::RED))],
+        children![
+            (NoticeText, kit::Letters(15.0, 12.0), kit::label("", 15.0, kit::RED)),
+            (kit::KeyName, kit::label("Space", 11.0, kit::FAINT)),
+        ],
     ));
 }
 
@@ -92,7 +97,7 @@ pub fn tell_of_attacks(
     explore: Option<Res<ExploreState>>,
     map: Res<MapResource>,
     window: Single<&Window>,
-    (fit, curtain): (Res<kit::Fit>, Res<super::letterbox::InScene>),
+    (fit, curtain): (Res<kit::Fit>, Res<super::stage::InScene>),
     buildings: Query<(&Position, &Owner, &Building), Without<Dead>>,
     units: Query<(&Position, &Owner, &UnitType, Option<&HeroIdentity>, Option<&Look>), Without<Dead>>,
     (mut camera, mut whose): (Single<(&mut Transform, &Projection), With<Camera2d>>, ResMut<View>),
@@ -100,7 +105,7 @@ pub fn tell_of_attacks(
     text: Single<(&mut Text, &mut TextColor), With<NoticeText>>,
     mut edge: Single<&mut BorderColor, With<Notice>>,
     (mut alarm, mut losses): (Local<Alarm>, ResMut<Losses>),
-    game: Res<GameState>,
+    (game, keys): (Res<GameState>, Res<ButtonInput<KeyCode>>),
 ) {
     let (mut text, mut ink) = text.into_inner();
     let (ref mut eye, projection) = *camera;
@@ -167,7 +172,8 @@ pub fn tell_of_attacks(
     let told = alarm.at.filter(|at| alarm.left > 0.0 && !scene && (alarm.loss || out_of_view(*at)));
     // In a scene nobody can go there.
     kit::show(vis, told.is_some() && !curtain.0);
-    if let Some(at) = told.filter(|_| touch.is_changed() && **touch == Interaction::Pressed) {
+    let space = keys.just_pressed(KeyCode::Space) && *game == GameState::Playing && !curtain.0;
+    if let Some(at) = told.filter(|_| space || touch.is_changed() && **touch == Interaction::Pressed) {
         eye.translation = (on_ground(&map.map, at) - middle_off).extend(eye.translation.z);
         whose.hold();
         alarm.left = 0.0;

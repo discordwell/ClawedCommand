@@ -58,7 +58,7 @@ pub fn spawn_everybody(mut commands: Commands) {
 pub fn show_everybody(
     campaign: Res<CampaignState>,
     explore: Option<Res<ExploreState>>,
-    scene: Option<Res<super::letterbox::InScene>>,
+    scene: Option<Res<super::stage::InScene>>,
     game: Res<GameState>,
     mut button: Query<&mut Visibility, With<EverybodyButton>>,
 ) {

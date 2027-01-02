@@ -245,6 +245,17 @@ initial tiles for portraits. Generate the real art and drop it at the same paths
 ## Dream base art (2026-12-06, dreambase stream)
 - [ ] Painted art for the dream base props that `tools/draw_dream_props.py` draws from flat-shaded boxes (humvee, helicopter, Patriot launchers, drone airframes, pumps, washers, mess tables, door frames and the rest). They read at a glance but are plainer than the painted sprites beside them. A painted replacement keeps the file name and the anchor (tile centre 12 px below the image centre at scale 0.5).
 
+## From "less chatter" (2027-01-02)
+
+- [ ] An army that is sent far away turns round for some seconds to gather (`cc_sim/src/campaign/front.rs`); a player thought it ran away
+- [ ] The poster at the end quotes Le Chat's answer to the funniest order, which is mostly a plain yes now: let it pick a joke for that one
+- [ ] Mission 16 has about two minutes without an enemy, mission 15 a good minute until Kelpie is sent; the run south in 16 meets nobody. Left as it was: balance
+- [ ] A house that falls far away is told only in the small notices at the lower left, which a fighting player does not see
+- [ ] The goal line runs behind a player who is faster than it (Granite's goals in mission 15)
+- [ ] In the Strait Rex explains keys; on a phone there are none (his lines are `human-requested`; the line above the board says it in taps)
+- [ ] The Patriots shoot from 14 down to 4 before the first tanker is under way, and nobody says why
+- [ ] The five new faces of the ops floor have no joints, and only Kell and Rex have a picture from behind
+
 ## From the January polish (2027-01-01)
 
 - [ ] Listen to the sounds (`tools/` makes them; only spectrograms were looked at) and set their levels by ear

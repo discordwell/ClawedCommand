@@ -11,7 +11,6 @@ use cc_core::components::{
 };
 use cc_core::coords::WorldPos;
 use cc_core::map::GameMap;
-use cc_sim::campaign::state::Talk;
 use cc_sim::resources::{CommandQueue, MapResource};
 use cc_sim::tricks::fur_tiles;
 
@@ -120,12 +119,11 @@ pub(super) fn shoot(
     keys: Res<ButtonInput<KeyCode>>,
     hud: Query<&Interaction>,
     on_minimap: Res<MinimapClickConsumed>,
-    talk: Option<Res<Talk>>,
     mut queue: ResMut<CommandQueue>,
     mut sounds: MessageWriter<PlaySound>,
 ) {
     let (InputMode::Aim { .. }, Some(shot)) = (*mode, aimed.0) else { return };
-    if talk.is_some_and(|t| t.holds) || mouse.just_pressed(MouseButton::Right) {
+    if mouse.just_pressed(MouseButton::Right) {
         *mode = InputMode::Normal;
         return;
     }

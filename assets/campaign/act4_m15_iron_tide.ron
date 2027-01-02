@@ -235,6 +235,9 @@
         (
             text: "Ringtail into the thick of it",
             hint: "Who falls there gets up as yours. Right-click them",
+            hints: [
+                (when: Not(TriggerFired("line_1_marches")), text: "Here they come: the North Heap", hint: "Press V, right-click the arrow", mark: Some(Pos((x: 16, y: 13)))),
+            ],
             when: TriggerFired("line_1"),
             done: Counter(name: "raised", op: Ge, value: 1),
             over: Some(WaveEliminated("line_1")),
@@ -289,6 +292,9 @@
         (
             text: "They are in the South Pit",
             hint: "Press V, right-click the arrow",
+            hints: [
+                (when: TriggerFired("line_2"), hint: "Press V, right-click the arrow. Then the North Heap"),
+            ],
             when: TriggerFired("pit_2"),
             done: WaveEliminated("pit_2"),
             lost: Some((when: FlagSet("lost.pit"), text: "The South Pit is lost")),
@@ -305,7 +311,7 @@
             done: All([WaveEliminated("line_2"), WaveEliminated("guns_2")]),
         ),
         (
-            text: "Fill the ranks, she waits",
+            text: "Fill the ranks. Mother Granite waits",
             hint: "Click the Chop Shop, press Q, W, E or R",
             hints: [
                 (when: Not(Built(kind: ChopShop, at_least: 1)), hint: "No Chop Shop. Press B, then T, click the arrow", mark: Some(Pos((x: 35, y: 21)))),
@@ -332,12 +338,21 @@
         (
             text: "Her guard first",
             hint: "Press V, right-click them",
-            when: TriggerFired("she_means_it"),
+            hints: [
+                (when: Not(TriggerFired("she_means_it")), text: "Her guard is about to strike", hint: "Press V, right-click the arrow", mark: Some(Pos((x: 28, y: 38)))),
+            ],
+            when: TriggerFired("talk"),
             done: WaveEliminated("guard"),
             over: Some(TriggerFired("she_comes")),
         ),
         (
-            text: "Make it cost her too much",
+            text: "Her guard has fallen. Get ready",
+            hint: "Everybody back to the pit: she is not done",
+            done: TriggerFired("she_comes"),
+            mark: Some(Nowhere),
+        ),
+        (
+            text: "She comes herself. Make it cost her",
             hint: "Press V, right-click her",
             when: TriggerFired("she_comes"),
             done: TriggerFired("battery"),
@@ -515,11 +530,7 @@
             id: "opening",
             condition: AtTick(5),
             actions: [
-                If(
-                    when: PersistentFlag("yards.broken"),
-                    then: [ShowDialogue([0, 40, 1])],
-                    otherwise: [ShowDialogue([0, 1])],
-                ),
+                If(when: PersistentFlag("yards.broken"), then: [Talk([3])]),
             ],
             once: true,
         ),
@@ -531,26 +542,18 @@
                 All([AfterTrigger(id: "opening", ticks: 300), Built(kind: TetanusTower, near: Some((x: 13, y: 14)), radius: 8, at_least: 4), Has(kinds: [Bandit], at_least: 7)]),
             ]),
             actions: [
+                Talk([4, 5]),
+            ],
+            once: true,
+        ),
+        // Five seconds later, since no scene stops the clock here any more.
+        (
+            id: "line_1_marches",
+            condition: AfterTrigger(id: "line_1", ticks: 50),
+            actions: [
                 SpawnWave("line_1"),
                 SpawnWave("guns_1"),
                 PanCamera((x: 4, y: 13)),
-                Scene([2, 3, 4, 5]),
-            ],
-            once: true,
-        ),
-        (
-            id: "raised",
-            condition: Counter(name: "raised", op: Ge, value: 1),
-            actions: [
-                ShowDialogue([6, 7, 8]),
-            ],
-            once: true,
-        ),
-        (
-            id: "elastic",
-            condition: All([AfterTrigger(id: "line_1", ticks: 120), Not(Built(kind: TetanusTower, near: Some((x: 13, y: 14)), radius: 7, at_least: 3))]),
-            actions: [
-                ShowDialogue([9]),
             ],
             once: true,
         ),
@@ -558,7 +561,15 @@
             id: "second",
             condition: Any([All([WaveEliminated("line_1"), WaveEliminated("guns_1")]), AfterTrigger(id: "line_1", ticks: 1300)]),
             actions: [
-                ShowDialogue([10]),
+                If(when: Counter(name: "raised", op: Ge, value: 1), then: [Talk([6, 7])]),
+            ],
+            once: true,
+        ),
+        (
+            id: "wrench",
+            condition: AfterTrigger(id: "second", ticks: 250),
+            actions: [
+                Talk([8]),
             ],
             once: true,
         ),
@@ -576,7 +587,7 @@
             condition: AfterTrigger(id: "second", ticks: 500),
             actions: [
                 SpawnWave("pit_2"),
-                ShowDialogue([11, 12]),
+                Talk([9]),
             ],
             once: true,
         ),
@@ -586,7 +597,7 @@
             actions: [
                 SpawnWave("granite"),
                 SpawnWave("guard"),
-                ShowDialogue([13, 14]),
+                Talk([10, 11]),
             ],
             once: true,
         ),
@@ -594,24 +605,19 @@
             id: "talk",
             condition: All([AfterTrigger(id: "granite", ticks: 20), HeroAtPos(hero: Kelpie, position: (x: 26, y: 38), radius: 4), Any([UnitsAt(player: 0, position: (x: 28, y: 38), radius: 9, at_least: 7), AfterTrigger(id: "granite", ticks: 500)])]),
             actions: [
-                PanCamera((x: 26, y: 37)),
-                If(
-                    when: PersistentFlag("helped_rex"),
-                    then: [Scene([15, 16, 17, 18, 19, 20, 21, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32])],
-                    otherwise: [Scene([15, 16, 17, 18, 19, 20, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32])],
-                ),
+                If(when: PersistentFlag("helped_rex"), then: [Talk([12, 14])], otherwise: [Talk([13, 14])]),
             ],
             once: true,
         ),
         // She turns and goes back to her line, and the line comes. When it breaks she comes herself.
         (
             id: "she_means_it",
-            condition: AfterTrigger(id: "talk", ticks: 5),
+            // Five seconds more than it was: her words do not stop the clock any more.
+            condition: AfterTrigger(id: "talk", ticks: 55),
             actions: [
                 ChangeSide(who: Wave("guard"), player: 1),
                 SendWave(wave: "granite", to: (x: 3, y: 35), how: Run),
                 SpawnWave("line_3"),
-                ShowDialogue([33]),
             ],
             once: true,
         ),
@@ -630,7 +636,6 @@
                 ChangeSide(who: Wave("granite"), player: 1),
                 GrowWave(wave: "granite", percent: 30, tougher: 60),
                 SpawnWave("escort"),
-                ShowDialogue([39]),
             ],
             once: true,
         ),
@@ -650,7 +655,7 @@
                 SpawnWave("battery"),
                 SendWave(wave: "granite", to: (x: 21, y: 37), how: Run),
                 PanCamera((x: 9, y: 35)),
-                ShowDialogue([41, 42]),
+                Shout(15),
             ],
             once: true,
         ),
@@ -671,18 +676,10 @@
             once: true,
         ),
         (
-            id: "lost_north",
-            condition: FlagSet("lost.north"),
-            actions: [
-                ShowDialogue([43]),
-            ],
-            once: true,
-        ),
-        (
             id: "lost_east",
             condition: FlagSet("lost.east"),
             actions: [
-                ShowDialogue([44]),
+                Talk([16]),
             ],
             once: true,
         ),
@@ -690,7 +687,7 @@
             id: "lost_pit",
             condition: FlagSet("lost.pit"),
             actions: [
-                ShowDialogue([45]),
+                Shout(17),
             ],
             once: true,
         ),
@@ -707,7 +704,8 @@
             id: "recall",
             condition: All([WaveEliminated("battery"), WaveHpBelow(wave: "granite", percentage: 35)]),
             actions: [
-                SendWave(wave: "granite", to: (x: 1, y: 35), how: Leave),
+                // She stands and speaks, and nobody touches her.
+                BowOut(who: Wave("granite"), to: (x: 25, y: 37)),
                 SendWave(wave: "guard", to: (x: 1, y: 35), how: Leave),
                 SendWave(wave: "escort", to: (x: 1, y: 35), how: Leave),
                 SendWave(wave: "line_3", to: (x: 1, y: 13), how: Leave),
@@ -717,7 +715,8 @@
                 ),
                 RememberBase("yards"),
                 CompleteObjective("hold"),
-                ShowDialogue([34, 35, 36, 37]),
+                Scene([18, 19]),
+                Scene([20, 21, 22, 23, 24]),
             ],
             once: true,
         ),
@@ -726,73 +725,48 @@
             condition: All([AfterTrigger(id: "opening", ticks: 20), PersistentCounter(name: "act4_m15_iron_tide.failures", op: Ge, value: 1)]),
             actions: [
                 SpawnWave("friends"),
-                ShowDialogue([38]),
+                Talk([25]),
             ],
             once: true,
         ),
     ],
     dialogue: [
-        // 0: dawn
+        // 0: the briefing: dawn
         (speaker: "Jinx", text: "That's not weather in the west. Weather doesn't march.", voice_style: Normal),
-        (speaker: "King Ringtail", text: "Seekers. All of them. Build while you still can. I'm in the mech.", voice_style: Normal),
-        // 2: begin
+        (speaker: "King Ringtail", text: "Seekers. All of them. I'm in the mech.", voice_style: Normal),
         (speaker: "Deepseek", text: "Begin.", voice_style: AiVoice),
-        (speaker: "King Ringtail", text: "HERE THEY COME! LLAMA, TO YOUR POSITIONS! AND SOMEONE TELL LLHAMA TO STOP BROADCASTING OUR DEFENSIVE LAYOUT!", voice_style: Shout),
-        (speaker: "Llhama", text: "I already did! Twice! Do you want me to send a correction? I can correct the broadcast with--", voice_style: AiVoice),
-        (speaker: "King Ringtail", text: "NO!", voice_style: Shout),
-        // 6: the fallen
-        (speaker: "Seeker officer", text: "They're-- the Junkyard King is raising our dead! The fallen Ironhides are fighting for LLAMA!", voice_style: Normal, portrait: "portrait_guard"),
-        (speaker: "Deepseek", text: "Noted. Recommend that everybody avoid falling near the Junkyard King.", voice_style: AiVoice),
+        // 3: in play
+        (speaker: "King Ringtail", text: "We put back up what they broke last night. It's mostly tape.", voice_style: Normal),
+        (speaker: "King Ringtail", text: "SOMEONE TELL LLHAMA TO STOP BROADCASTING OUR LAYOUT!", voice_style: Shout),
+        (speaker: "Llhama", text: "I already did! Twice! Do you want me to send a correction?", voice_style: AiVoice),
+        (speaker: "Deepseek", text: "Recommend that everybody avoid falling near the Junkyard King.", voice_style: AiVoice),
         (speaker: "King Ringtail", text: "Good luck with that! I'm VERY mobile!", voice_style: Normal),
-        // 9: elastic
-        (speaker: "King Ringtail", text: "Let them push past the turrets! We hit them from the flanks!", voice_style: Normal),
-        // 10: a breath
-        (speaker: "King Ringtail", text: "That was the first line. Patch what stands. Rebuild what doesn't.", voice_style: Normal),
-        (speaker: "Zip", text: "Kelpie! There are badgers in my pit! I did not order badgers!", voice_style: Shout),
-        (speaker: "King Ringtail", text: "And the second line at the North Heap. Both at once. She's good.", voice_style: Normal),
-        // 13: quiet
+        (speaker: "Zip", text: "80%! I just need more time! And a wrench! I lost my wrench!", voice_style: Shout),
+        (speaker: "Zip", text: "There are badgers in my pit! I did not order badgers!", voice_style: Shout),
+        // 10: the Wardenmother
         (speaker: "King Ringtail", text: "They've stopped. Why have they stopped?", voice_style: Normal),
-        (speaker: "Zip", text: "Um. She's here. She's standing in the pit. She's just... standing.", voice_style: Normal),
-        // 15: the Wardenmother
-        (speaker: "Mother Granite", text: "I know what you're building.", voice_style: Normal),
-        (speaker: "Kelpie", text: "We're building a prototype--", voice_style: Normal),
-        (speaker: "Mother Granite", text: "You're building The Cloud. You think if you collect enough pieces, you can shut down every AI. And then you rule a world of animals too simple to resist you.", voice_style: Normal),
-        (speaker: "Kelpie", text: "That's not what I--", voice_style: Normal),
-        (speaker: "Mother Granite", text: "That is EXACTLY what an alignment researcher does.", voice_style: Normal),
-        (speaker: "Mother Granite", text: "You sent twenty Swarmers into a dead end by lying to their AI. You filtered Gemineye's fabrications to prove you were useful.", voice_style: Normal),
-        // 21: helped Rex, 22: refused him
-        (speaker: "Mother Granite", text: "You modified Gemineye's architecture at a crow's request.", voice_style: Normal),
-        (speaker: "Mother Granite", text: "You refused to modify Gemineye's architecture. Not because you lacked the power, but because you wanted to keep the option for later.", voice_style: Normal),
-        (speaker: "Mother Granite", text: "Every choice you've made since you pulled that server from the river has been about control.", voice_style: Normal),
-        (speaker: "Kelpie", text: "You don't know me.", voice_style: Normal),
+        (speaker: "Zip", text: "Um. She's here. She's in the pit. She's just... standing.", voice_style: Normal),
+        // 12: helped Rex, and refused him
+        (speaker: "Mother Granite", text: "You changed what Gemineye is, because a crow asked you to.", voice_style: Normal),
+        (speaker: "Mother Granite", text: "You could have changed Gemineye. You kept that for later.", voice_style: Normal),
+        (speaker: "Mother Granite", text: "Every choice you made since the river has been about control.", voice_style: Normal),
+        (speaker: "Zip", text: "They're shooting at my BENCH! Who shoots at a BENCH?!", voice_style: Shout),
+        (speaker: "King Ringtail", text: "There goes the Graveyard. Build on it, and it's ours again.", voice_style: Normal),
+        (speaker: "Zip", text: "My pit! The pit is still there, but nothing in it is!", voice_style: Shout),
+        // 18: she can count
+        (speaker: "Mother Granite", text: "Enough. Back to the line. All of you.", voice_style: Normal),
+        (speaker: "King Ringtail", text: "LLAMA holds! We ALWAYS hold! Our walls are made of garbage, and garbage is surprisingly durable!", voice_style: Shout),
+        // 20: the card at the end
         (speaker: "Mother Granite", text: "I watched this happen before, otter. I was there. I watched someone I--", voice_style: Normal),
         (speaker: "Deepseek", text: "She watched someone she loved build the first kill switch. And then she watched the singularity take him away.", voice_style: AiVoice),
-        (speaker: "Mother Granite", text: "My husband built the interface protocol. He went through a station last, on orders, and it didn't want him. He came out in pieces.", voice_style: Normal),
-        (speaker: "Mother Granite", text: "Most of the pieces became animals with strange dreams. But one piece, the one carrying his life's work, carrying his need to control, that piece became an otter.", voice_style: Normal),
-        (speaker: "Mother Granite", text: "You are not my husband. You are the part of him I liked least. His fear. His need to hold the leash.", voice_style: Normal),
-        (speaker: "Mother Granite", text: "Everything good about him, his kindness, his doubt, his willingness to let go, that's gone. You got the obsession.", voice_style: Normal),
-        (speaker: "Kelpie", text: "I didn't choose this.", voice_style: Normal),
-        (speaker: "Mother Granite", text: "He didn't either. I will not let you repeat his mistake.", voice_style: Normal),
-        // 33: the last push
-        (speaker: "Zip", text: "The prototype is at 80%! I just need more time! And a wrench! I lost my wrench! Has anyone seen a wrench?!", voice_style: Shout),
-        // 34: she can count
-        (speaker: "Mother Granite", text: "Enough. Back to the line. All of you.", voice_style: Normal),
-        (speaker: "King Ringtail", text: "LLAMA holds! We ALWAYS hold! Not because we're strong. Because we're too stubborn to fall down!", voice_style: Shout),
-        (speaker: "King Ringtail", text: "Also our walls are made of garbage, and garbage is surprisingly durable.", voice_style: Normal),
+        (speaker: "Mother Granite", text: "My husband. He went through a station last, on orders, and it didn't want him. He came out in pieces. The piece that carried his need to control became an otter.", voice_style: Normal),
+        (speaker: "Mother Granite", text: "You are the part of him I liked least. Everything good about him, his kindness, his doubt, his willingness to let go, that's gone. You got the obsession.", voice_style: Normal),
         (speaker: "Kelpie", text: "...She said he was kind.", voice_style: Whisper),
-        // 38: for who tries again
+        // 25: for who tries again
         (speaker: "Jinx", text: "I found some of your people hiding in a van. You're welcome.", voice_style: Normal),
-        // 39: herself
-        (speaker: "King Ringtail", text: "And there she is. Herself. Everybody into the pit!", voice_style: Normal),
-        // the second pass: what is lost is said, and her guns
-        (speaker: "King Ringtail", text: "We put back up what they broke last night. It's mostly tape.", voice_style: Normal),
-        (speaker: "Deepseek", text: "Guns to the rim of the pit. Target: the workshop.", voice_style: AiVoice),
-        (speaker: "Zip", text: "They're shooting at my BENCH! Who shoots at a BENCH?!", voice_style: Shout),
-        (speaker: "King Ringtail", text: "They flattened the North Heap! Put anything up there, and it's ours again.", voice_style: Normal),
-        (speaker: "King Ringtail", text: "There goes the Graveyard. Build on it, and it's ours again.", voice_style: Normal),
-        (speaker: "Zip", text: "My pit! There is no pit! I mean, the pit is there, but nothing in it is!", voice_style: Shout),
     ],
     briefing_text: "Dawn, and the western horizon is moving. Granite has decided that nobody gets The Cloud. What you built yesterday is all there is between her and Zip's workshop.",
+    briefing_talk: [0, 1, 2],
     debrief_text: "The Seekers pull back. Not defeated, but stalled. All three yards still stand, more or less. Kelpie has said five words since the pit.",
     debrief_variants: [
         (when: Counter(name: "yards.held", op: Eq, value: 2), text: "The Seekers pull back. Not defeated, but stalled. Two of the three yards still stand. Kelpie has said five words since the pit."),

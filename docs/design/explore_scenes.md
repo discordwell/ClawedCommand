@@ -62,6 +62,9 @@ fails with a readable list when:
     decor: [...],
     cutscenes: [...],
     rules: [...],
+    doors: [(tiles: [(x: 44, y: 15), (x: 45, y: 15)], sprite: "sprites/dream/door_u.png",
+             shut: FlagSet("door_shut"))],                    // see "Doors"
+    only: (when: FlagSet("door_shut"), ids: ["work"], otherwise: "Work first."), // while it holds nothing else can be used
     places: [(name: "break room", pos: (x: 20, y: 12), aliases: ["kitchen"])],  // for voice
 )
 ```
@@ -87,6 +90,8 @@ The HUD template accepts these placeholders:
     style: Muted,                       // Normal | Muted | Urgent | Disabled
     sprite: "sprites/dream/bulletin_board.png",   // or a marker:
     // marker: (color: (0.4, 0.6, 0.3), label: "[TRACK]"),
+    // Other pictures of it; the first whose `when` holds takes the place of `sprite`.
+    looks: [(when: Counter(name: "sittings", op: Eq, value: 3), sprite: "sprites/dream/photo_down.png")],
     sprite_scale: 0.5,
     radius: 1,                          // default: the scene's interact_radius
     priority: 0,                        // breaks ties between close props
@@ -99,6 +104,8 @@ The HUD template accepts these placeholders:
     ],
 )
 ```
+
+A second click on the same goal, or Shift held, and the hero walks twice as fast.
 
 Pressing F runs the **first response whose `when` holds**. A response with no
 `when` always matches, so put it last as the default.
@@ -166,6 +173,17 @@ The dream base's furniture is drawn by `tools/draw_dream_props.py` (boxes and
 cylinders projected to the game's view, used at `scale: 0.5`) and placed by
 `tools/gen_dream_base.py`.
 
+`flat: true` is for what lies on the floor, under everybody: light, a rug. Nobody
+walks around it. Of two things on one tile the later one lies on the earlier
+one, such as cans on a desk. People walk around furniture only while it is there.
+
+## Doors
+
+A door stands in a gap of the map (`tiles`) and is shut while `shut` holds.
+Nobody sets out through a shut door. Somebody already on the way out gets
+through, and the leaf (`sprite`) falls shut behind them: send them with `MoveNpc`
+and set the flag in the next step.
+
 ## Rules
 
 Rules are checked every frame.
@@ -194,6 +212,48 @@ Start one with `PlayCutscene("id")`.
     EndMission(result: Victory),
 ]),
 ```
+
+### Two people who walk and talk
+
+`WalkTogether` takes the scene's hero and one NPC along a way while the lines of
+the mission's `dialogue` list go by in the box. The opening of the office is one.
+
+```ron
+WalkTogether(with: "rex", side: Left, from: (x: 95, y: 20), zoom: 0.5, way: [
+    (says: 0, to: [(x: 89, y: 20)]),
+    (says: 2, to: [(x: 80, y: 20), (x: 80, y: 26)], meanwhile: [MoveNpc(npc: "ortiz", to: (x: 83, y: 26))]),
+    (says: 6, ahead: 0.8, stays: 3.2),
+    (says: 7, after: 3.2, to: [(x: 61, y: 29)]),
+    (says: 11, ahead: -3.4, look: (x: 57, y: 27), meanwhile: [MoveNpc(npc: "rex", via: [(x: 64, y: 39)], to: (x: 13, y: 26))]),
+]),
+```
+
+Each row of `way` is one line and what the two do while it is on show:
+
+| Field | What it does |
+|---|---|
+| `says` | the line, by its place in `dialogue` |
+| `to` | the corners the hero passes. Without it they stand and look at each other |
+| `after` | they set out so many seconds into the line: first the hero, a step later the other |
+| `stays` | the line stays at least so many seconds: a silence after it |
+| `ahead` | where they stand, the other is so many tiles ahead of the hero, or behind (below 0) |
+| `look` | where they stand, the hero looks at this tile and not at the other |
+| `meanwhile` | happens when the line begins. Nothing that waits. A `MoveNpc` for the one who walks along sends them off on their own |
+
+- **The pace comes from the words.** A line stays as long as it takes to read
+  (`0.9 + letters / 17` seconds), and the two walk its stretch in that time. Give
+  a line about as many tiles as it has seconds: 1 tile a second is a walk, 1.3 is
+  brisk. `cargo test -p cc_client stroll` says when it comes out wrong.
+- Before a row without `to` the line waits until both have arrived. No line is cut.
+- A press brings the next line, and the two hurry after it. Esc ends the walk:
+  both are where it ends, and every `meanwhile` still happens.
+- The other walks one tile beside the hero, so both lanes have to be free. The
+  validation test names a tile in a wall.
+- Everybody within five tiles looks at them, also who sits at a desk. Nobody else
+  has to be told.
+- Who goes up the screen is seen from behind, if there is such a picture
+  (`<picture>_back`, and `_aside` with the head turned to the other). Kell and Rex
+  have them (`tools/draw_officers.py`). Send others down or across the screen.
 
 ## Conditions
 
@@ -225,7 +285,7 @@ work in explore scenes.
 | `Say("text")` | a line over the hero's head for a few seconds | no |
 | `SayAs(who: "npc_id", text: "...")` | a line over an NPC's head | no |
 | `Dialogue([(speaker: "Lt. Rex Harmon", text: "..."), ...])` | the dialogue box. `portrait` and `voice_style` (`Normal`, `AiVoice`, `Whisper`, `Shout`) are optional; the portrait comes from `speakers` or the NPC with that name | until closed |
-| `ShowDialogue([0, 1, 2])` | lines from the mission's `dialogue` list | until closed |
+| `Talk([0, 1, 2])` | lines from the mission's `dialogue` list | until closed |
 | `Choice(id: "boat", prompt: "...", options: [(id: "earned", label: "...", effects: [...]), ...])` | a choice. Keys 1-9, arrows and Enter, or a click. Picking sets the mission **and** persistent flag `boat.earned`, then runs that option's effects | until picked |
 | `SetFlag` / `ClearFlag` / `SetPersistentFlag` / `ClearPersistentFlag` `("x")` | flags | no |
 | `AddCounter("x", 1)` / `SetCounter("x", 0)` | mission counters | no |
@@ -233,11 +293,16 @@ work in explore scenes.
 | `AdvanceClock(4.0)` | move the clock forward by hours | no |
 | `Busy(seconds: 2.5, label: "Working")` | a progress bar, the hero is busy | yes |
 | `Wait(1.5)` | pause | yes |
+| `Look(1.5)` | pause over a picture to look at. A press goes on earlier, after a third of a second at the least | yes |
+| `Sound("blink")` | a sound of `assets/audio`: `blink`, `door`, `radio`, `alarm` | no |
 | `PlayCutscene("id")` | run a cutscene inside this script | its steps wait |
-| `Hide("id")` / `Show("id")` | hide or show a prop or NPC | no |
-| `MoveNpc(npc: "rex", to: (x: 23, y: 13), wait: true)` | walk an NPC around walls and furniture | with `wait` |
+| `Hide("id")` / `Show("id")` | hide or show a prop or NPC, or the `"hero"` while a picture stands for him | no |
+| `MoveNpc(npc: "rex", to: (x: 23, y: 13), wait: true)` | walk an NPC around walls and furniture. `via: [(x: 64, y: 39)]` names tiles they pass first | with `wait` |
+| `WalkTogether(with: "rex", side: Left, from: (x: 95, y: 20), way: [...])` | the hero and an NPC walk and talk, see above | until they are there |
 | `MoveHero(to: (x: 5, y: 5), wait: true)` | walk the hero | with `wait` |
+| `Place(npc: "rex", at: (x: 61, y: 28), look: "sit")` | somebody is there from one picture to the next, also if they were hidden. Without `look` they stand; `right: true` turns them to the right. A look is a picture `sprites/looks/<their picture>_<look>.png`: `sit` and `asleep` at a desk up to the right, `seat` on a couch, `held` (`tools/draw_people.py --looks`) | no |
 | `CameraFocus(Npc("claude"))` | point the camera at `Hero`, `Npc("id")`, `Interactable("id")` or `Pos((x: 1, y: 2))`. It stays there until the next `CameraFocus(Hero)` | no |
+| `Zoom(0.7)` | the camera comes nearer; `Zoom(1.0)` is the scene's `camera_zoom` again | no |
 | `Fade(to: 1.0, seconds: 2.0)` | fade toward black (`to: 0.0` fades back in) | no; add a `Wait` |
 | `Card(text: "ELEVEN DAYS LATER", seconds: 2.5)` | a full-screen title card. Add `image: "sprites/city/cards/perch.png"` to show a picture behind the text (a path under `assets/`; validation checks it exists), and `low: true` to put the words at its foot. A click or Space passes a card | yes |
 | `CompleteObjective("id")` | complete a mission objective. When every primary objective is done, the mission is won | no |
@@ -267,8 +332,8 @@ the map.
 ```
 
 These effects only work in explore scenes, and mission validation rejects them
-in `triggers`: `Hide`, `Show`, `MoveNpc`, `MoveHero`, `SayAs`,
-`PlayCutscene`, `AdvanceClock`.
+in `triggers`: `Hide`, `Show`, `MoveNpc`, `WalkTogether`, `MoveHero`, `SayAs`,
+`PlayCutscene`, `AdvanceClock`, `Place`, `Look`, `Sound`, `Zoom`.
 
 ## Briefings that change
 

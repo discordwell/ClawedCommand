@@ -4,6 +4,7 @@
 //! cargo run -p cc_voice --example words                      # writes docs/design/words.md
 //! cargo run -p cc_voice --example words -- "hold the pond"   # tries sentences
 //! cargo run -p cc_voice --example words -- --on prologue --heard "now let's attack"
+//! cargo run -p cc_voice --example words -- --play            # 40 orders in a row, as a player hears them
 //! ```
 //!
 //! Each block of `examples/words.txt` names a field and lists sentences.
@@ -24,7 +25,7 @@ use cc_sim::campaign::mutator_state::ControlRestrictions;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::resources::{ControlGroups, MapResource, PlayerResources, SpawnPositions};
 use cc_voice::words::act::{Listening, Memory, carry_out};
-use cc_voice::words::answer::{self, Wit};
+use cc_voice::words::answer::{self, Moment, Wit};
 use cc_voice::words::duties::{Duties, describe};
 use cc_voice::words::field::{Field, center, dist};
 use cc_voice::words::read::Said;
@@ -43,6 +44,7 @@ fn main() {
         match arg.as_str() {
             "--on" => mission = words.next().expect("--on needs a field"),
             "--heard" => heard = true,
+            "--play" => return ["act1_m1_pond_defense", "skirmish"].into_iter().for_each(play),
             _ => said.push(arg),
         }
     }
@@ -98,6 +100,32 @@ fn main() {
     println!("{rows} sentences, {lost} without a result -> docs/design/words.md");
 }
 
+/// Seconds between two orders of somebody who plays with words.
+const BETWEEN: u64 = 8;
+
+/// The first 40 orders of the list for this field, one after the other, with
+/// what was answered: how long it is and how long it stands there.
+fn play(name: &str) {
+    let list = include_str!("words.txt");
+    let of_this = list.lines().map(str::trim).skip_while(|l| l.strip_prefix("# ").is_none_or(|l| l.split(':').next() != Some(name)));
+    let field = field_of(name);
+    let is_order = |l: &&str| matches!(read(l, &field).said, Said::Orders(_));
+    let orders: Vec<&str> =
+        of_this.skip(1).take_while(|l| !l.starts_with("# ")).filter(|l| !l.is_empty()).filter(is_order).collect();
+    let mut table = Table::new(false);
+    let (mut letters, mut words, mut secs) = (0, 0, 0.0);
+    println!("\n{name}");
+    for order in orders.iter().cycle().take(40) {
+        let answer = table.row(order, &field).answer;
+        let long = answer.chars().count();
+        // `reading_time` in the client's command line.
+        let stands = 2.0 + 0.05 * long as f32;
+        println!("{long:4} {stands:4.1} s  {order}  ->  {answer}");
+        (letters, words, secs) = (letters + long, words + answer.split_whitespace().count(), secs + stands);
+    }
+    println!("an answer: {} letters, {} words, {:.1} s", letters / 40, words / 40, secs / 40.0);
+}
+
 struct Row {
     reading: String,
     orders: String,
@@ -122,7 +150,8 @@ impl Table {
     fn row(&mut self, sentence: &str, field: &Field) -> Row {
         let reading = if self.heard { read_heard(sentence, field) } else { read(sentence, field) };
         let listening = if self.heard { Listening::All } else { Listening::Selected };
-        self.tick += 1;
+        self.tick += BETWEEN * 10;
+        let now = Moment { tick: self.tick, ..Moment::default() };
         let (orders, answer) = match &reading.said {
             Said::Orders(clauses) => {
                 let outcome = carry_out(clauses, field, &mut self.memory, listening);
@@ -132,7 +161,7 @@ impl Table {
                 if orders.is_empty() {
                     orders.push("nothing".into());
                 }
-                (orders.join("; "), answer::to_orders(&outcome, &reading, field, &mut self.wit))
+                (orders.join("; "), answer::to_orders(&outcome, &reading, field, now, &mut self.wit))
             }
             said => {
                 let what = match said {
@@ -140,7 +169,7 @@ impl Table {
                     Said::Talk(_) => "talk",
                     _ => "nothing",
                 };
-                (what.into(), answer::to_words(said, sentence, field, &self.duties, &mut self.wit))
+                (what.into(), answer::to_words(said, sentence, field, &self.duties, now, &mut self.wit))
             }
         };
         Row { reading: format!("{:?} loose={}", reading.said, reading.loose), orders, answer: answer.text, ok: answer.ok }

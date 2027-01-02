@@ -5,11 +5,11 @@ use std::collections::VecDeque;
 
 use bevy::prelude::*;
 
-use cc_core::coords::{GridPos, TILE_HALF_WIDTH, WorldPos, depth_z};
+use cc_core::coords::{GridPos, TILE_HALF_HEIGHT, TILE_HALF_WIDTH, WorldPos, depth_z};
 use cc_core::explore::{Npc, NpcMovement};
 use cc_core::map::GameMap;
 use cc_core::math::Fixed;
-use cc_puppet::motion::cadence;
+use cc_puppet::motion::{cadence, lengthened, slope};
 use cc_sim::campaign::state::CampaignState;
 use cc_sim::pathfinding::find_path_basic;
 use cc_sim::resources::MapResource;
@@ -31,8 +31,14 @@ pub struct ExploreNpc {
     movement: NpcMovement,
     speed: f32,
     path: VecDeque<GridPos>,
+    /// Somebody else says where they are: they walk beside the hero.
+    led: bool,
+    /// Where they look, whichever way they go.
+    pub looks: Option<Vec2>,
     /// Walking a script's MoveNpc; report arrival when done.
     scripted: bool,
+    /// Sits, sleeps and the like: a picture of its own instead of the figure.
+    pub look: Option<String>,
     pause: f32,
     route_index: usize,
     rng: u64,
@@ -47,7 +53,10 @@ impl ExploreNpc {
             movement: def.movement.clone(),
             speed: def.speed.unwrap_or(NPC_SPEED),
             path: VecDeque::new(),
+            led: false,
+            looks: None,
             scripted: false,
+            look: None,
             pause: 1.0 + (seed % 3) as f32,
             route_index: 0,
             rng: seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407),
@@ -70,18 +79,44 @@ impl ExploreNpc {
         iso_on(map, self.world())
     }
 
-    /// Path to a tile, over the free floor if there is a way; the NPC adopts
-    /// it as its new home.
-    pub fn walk_to(&mut self, to: GridPos, floor: &GameMap, map: &GameMap) {
-        self.scripted = true;
+    /// They are here now, and nowhere else until they get an order of their own.
+    pub fn led(&mut self, at: Vec2) {
+        (self.pos, self.home, self.led) = (at, GridPos::new(at.x.round() as i32, at.y.round() as i32), true);
+        self.path.clear();
+    }
+
+    /// Path to a tile past others, over the first of these maps on which there is
+    /// a way; the NPC adopts it as its new home.
+    pub fn walk_to(&mut self, via: &[GridPos], to: GridPos, maps: &[&GameMap]) {
+        (self.scripted, self.led, self.looks) = (true, false, None);
+        self.look = None;
         self.home = to;
-        self.path = find_path_basic(floor, self.tile(), to)
-            .or_else(|| find_path_basic(map, self.tile(), to))
-            .map(VecDeque::from)
-            .unwrap_or_else(|| VecDeque::from([to]));
+        self.path.clear();
+        let mut from = self.tile();
+        for &next in via.iter().chain([&to]) {
+            let way = maps.iter().find_map(|map| find_path_basic(map, from, next));
+            self.path.extend(way.unwrap_or_else(|| vec![next]));
+            from = next;
+        }
         if self.path.front() == Some(&self.tile()) {
             self.path.pop_front();
         }
+    }
+
+    /// Be somewhere else from one picture to the next. Who had a round to walk
+    /// stays there.
+    pub fn place(&mut self, at: GridPos, look: Option<String>) {
+        self.pos = Vec2::new(at.x as f32, at.y as f32);
+        (self.home, self.look, self.scripted) = (at, look, false);
+        self.path.clear();
+        if matches!(self.movement, NpcMovement::Route { .. }) {
+            self.movement = NpcMovement::Idle;
+        }
+    }
+
+    /// On the way through one of these tiles.
+    pub fn goes_through(&self, tiles: &[GridPos]) -> bool {
+        self.path.iter().chain([&self.tile()]).any(|t| tiles.contains(t))
     }
 
     fn next_random(&mut self) -> u64 {
@@ -132,6 +167,9 @@ impl ExploreNpc {
 
     /// Step along the path. Returns true when a scripted walk just ended.
     fn advance(&mut self, dt: f32, map: &GameMap, ambient: bool) -> bool {
+        if self.led {
+            return false;
+        }
         if let Some(next) = self.path.front().copied() {
             let goal = Vec2::new(next.x as f32, next.y as f32);
             let delta = goal - self.pos;
@@ -149,7 +187,7 @@ impl ExploreNpc {
             }
             return false;
         }
-        if !ambient {
+        if !ambient || self.look.is_some() {
             return false;
         }
         self.pause -= dt;
@@ -168,21 +206,77 @@ impl ExploreNpc {
 }
 
 /// Move NPCs. Ambient wandering pauses while a script runs so nobody walks
-/// out of their own conversation.
+/// out of their own conversation, and whom the hero is on the way to waits.
 pub fn npc_movement(
     time: Res<Time>,
     mut state: ResMut<ExploreState>,
     map: Res<MapResource>,
     mut npcs: Query<&mut ExploreNpc>,
 ) {
-    let ambient = state.runtime.as_ref().is_some_and(|r| !r.is_busy());
+    let ambient = state.together.is_some() || state.runtime.as_ref().is_some_and(|r| !r.is_busy());
     let dt = time.delta_secs();
-    let floor = state.floor.as_ref().unwrap_or(&map.map);
+    let floor = state.ground.as_ref().map_or(&map.map, |g| &g.floor);
     let arrived: Vec<String> = npcs
         .iter_mut()
-        .filter_map(|mut npc| npc.advance(dt, floor, ambient).then(|| npc.id.clone()))
+        .filter_map(|mut npc| {
+            let wanted = !npc.scripted && state.interact_request.as_ref() == Some(&npc.id);
+            if wanted && npc.path.len() > 1 {
+                npc.path.truncate(1);
+            }
+            npc.advance(dt, floor, ambient && !wanted).then(|| npc.id.clone())
+        })
         .collect();
     state.npc_arrivals.extend(arrived);
+}
+
+/// The picture of somebody who sits or sleeps, and which one it shows
+/// (`ExploreNpc::look`).
+#[derive(Component, Default)]
+pub struct LookPicture(Option<String>);
+
+/// Somebody has drawn them that way.
+pub fn has_look(npc: &Npc, look: &str) -> bool {
+    npc.looks(look).is_some_and(|path| crate::content::asset_exists(&path))
+}
+
+/// Who sits or sleeps is a picture; who stands again is a figure, or the picture
+/// of themselves if they have no joints. Who sits turns the head to what they look at.
+pub fn npc_looks(
+    state: Res<ExploreState>,
+    assets: Res<AssetServer>,
+    mut npcs: Query<(&ExploreNpc, &Children, Option<&mut Figure>)>,
+    mut pictures: Query<(&mut LookPicture, &mut Sprite, &mut Visibility)>,
+) {
+    let Some(runtime) = state.runtime.as_ref() else {
+        return;
+    };
+    for (npc, children, mut figure) in npcs.iter_mut() {
+        for child in children.iter() {
+            let Ok((mut picture, mut sprite, mut shown)) = pictures.get_mut(child) else {
+                continue;
+            };
+            let def = || runtime.scene().npcs.iter().find(|n| n.id == npc.id);
+            let wanted = npc.look.as_ref().map(|look| {
+                let side = npc.looks.map(|way| if way.x < way.y { "left" } else { "right" });
+                let turned = side.map(|side| format!("{look}_{side}"));
+                turned.filter(|turned| def().is_some_and(|d| has_look(d, turned))).unwrap_or(look.clone())
+            });
+            if picture.0 == wanted {
+                continue;
+            }
+            let (def, look) = (def(), wanted.as_ref().and_then(|look| def()?.looks(look)));
+            picture.0 = wanted;
+            if let Some(figure) = figure.as_mut() {
+                figure.grown = if look.is_some() { 0.0 } else { 1.0 };
+            }
+            let standing = def.and_then(|d| d.sprite.clone()).filter(|_| figure.is_none());
+            let picture = look.or(standing);
+            *shown = if picture.is_some() { Visibility::Inherited } else { Visibility::Hidden };
+            if let Some(picture) = picture {
+                sprite.image = assets.load(picture);
+            }
+        }
+    }
 }
 
 /// Their legs move as fast as they go, and they look where they walk.
@@ -200,19 +294,28 @@ pub fn npc_steps(
         let m = &mut figure.moment;
         m.clock += dt;
         let across = (way.x - way.y) * TILE_HALF_WIDTH;
-        if across.abs() > 0.05 {
-            person.left = across < 0.0;
+        let on_foot = way.length() > 0.001 && pixels_of(way) < 40.0;
+        if let Some(way) = npc.looks.or(on_foot.then_some(way)) {
+            person.facing.look(way);
         }
-        // Up and down count double: the ground is seen from the side.
-        let pixels = Vec2::new(across, (way.x + way.y) * TILE_HALF_WIDTH).length();
+        let pixels = pixels_of(way);
         let speed = if dt > 0.0 && pixels < 40.0 { pixels / dt / person.size } else { 0.0 };
         let walks = if speed > 0.2 { 1.0 } else { 0.0 };
         m.walk += (walks - m.walk) * (dt * 9.0).min(1.0);
         let puppet = figure.puppet;
         if walks > 0.0 {
-            figure.moment.stride += cadence(figures.puppet_at(puppet), speed) * dt;
+            let (p, m) = (figures.puppet_at(puppet), &mut figure.moment);
+            m.stride += cadence(p, speed) * dt;
+            m.long = lengthened(p, speed);
+            m.slope += (slope(Vec2::new(across, (way.x + way.y) * TILE_HALF_HEIGHT)) - m.slope) * (dt * 9.0).min(1.0);
         }
     }
+}
+
+/// How far a step goes on the screen. Up and down count double: the ground is
+/// seen from the side.
+fn pixels_of(way: Vec2) -> f32 {
+    Vec2::new((way.x - way.y) * TILE_HALF_WIDTH, (way.x + way.y) * TILE_HALF_WIDTH).length()
 }
 
 /// Where somebody was in the last picture.
@@ -271,7 +374,7 @@ mod tests {
     fn scripted_walks_go_around_walls_and_report_arrival_once() {
         let map = walled_map();
         let mut n = npc("Idle");
-        n.walk_to(GridPos::new(6, 2), &map, &map);
+        n.walk_to(&[], GridPos::new(6, 2), &[&map]);
         let mut arrived = 0;
         for _ in 0..600 {
             if n.advance(0.05, &map, true) {

@@ -19,6 +19,7 @@ use cc_core::coords::{WorldPos, world_to_screen};
 use cc_core::math::Fixed;
 use cc_core::mission::VoiceStyle;
 use cc_core::status_effects::StatusEffectId;
+use cc_sim::campaign::air::Air;
 use cc_sim::campaign::state::{
     CampaignPhase, CampaignState, MissionResult, TimeLimitWarningEvent,
 };
@@ -32,7 +33,6 @@ use crate::LOCAL_PLAYER;
 use crate::explore::ExploreState;
 use crate::input::InputMode;
 use crate::renderer::fog::FogOfWar;
-use crate::ui::briefing::BriefingTypewriter;
 use crate::ui::debrief::skips_debrief;
 use crate::ui::dialogue::DialogueState;
 use crate::ui::pause_menu::PauseMenuOpen;
@@ -59,7 +59,6 @@ pub(super) fn register(app: &mut App) {
                 news,
                 dialogue,
                 bubbles,
-                typing,
             )
                 .in_set(Hear::Cues),
         );
@@ -570,11 +569,14 @@ fn syllable(talker: Talker) -> f32 {
     }
 }
 
-/// Lines over heads appear whole; whoever says one mumbles its first vowels.
+/// Lines over heads and in the bar appear whole; whoever says one mumbles its
+/// first vowels.
 fn bubbles(
     mut sounds: Sounds,
     time: Res<Time<Real>>,
     explore: Res<ExploreState>,
+    air: Res<Air>,
+    mut on_air: Local<u64>,
     mut heard: Local<Vec<Arc<str>>>,
     mut mumbling: Local<Option<(Talker, f32, Vec<Vowel>, f32)>>,
 ) {
@@ -590,6 +592,13 @@ fn bubbles(
         vowels.reverse();
         *mumbling = Some((talker, rate, vowels, 0.0));
     }
+    if let Some(line) = air.line().filter(|_| air.number != *on_air) {
+        *on_air = air.number;
+        let (talker, rate) = Talker::of(&line.speaker);
+        let mut vowels: Vec<Vowel> = line.text.chars().filter_map(Vowel::of).take(6).collect();
+        vowels.reverse();
+        *mumbling = Some((talker, rate, vowels, 0.0));
+    }
     let Some((talker, rate, vowels, next)) = mumbling.as_mut() else { return };
     let now = time.elapsed_secs();
     if now < *next {
@@ -602,18 +611,4 @@ fn bubbles(
         }
         None => *mumbling = None,
     }
-}
-
-/// Briefings, typed by a machine.
-fn typing(
-    mut sounds: Sounds,
-    time: Res<Time<Real>>,
-    briefing: Res<BriefingTypewriter>,
-    mut was: Local<usize>,
-) {
-    let now = briefing.letters();
-    if now > *was && !skipped(now - *was, &time) {
-        sounds.write(PlaySound::new(Sound::Letter));
-    }
-    *was = now;
 }

@@ -19,7 +19,7 @@ cannot be reached from Kell's desk, or a prop or person stands in a wall.
 Layout (x right, y down; 112 x 84 tiles):
 
     west yard        main building (x 21-104)                       east path
-    gate             comms | briefing | CO | SCIF | server room
+    gate             comms | briefing | CO | SCIF | bathroom | server room
     courtyard        -------------- north corridor ---------------
     and track        break room | ops floor          | C2 floor
                      vending    |                    |
@@ -148,7 +148,8 @@ room("comms", "Comms room", (25, 2, 34, 12), L)
 room("briefing", "Briefing room", (35, 2, 47, 12), T)
 room("co_office", "CO's office", (48, 2, 58, 12), T)
 room("scif", "SCIF", (59, 2, 69, 12), M)
-room("server_room", "Server room", (70, 2, 104, 12), M)
+room("bathroom", "Bathroom", (70, 5, 77, 12), L)
+room("server_room", "Server room", (78, 2, 104, 12), M)
 
 # Middle band.
 room("break_room", "Break room", (25, 16, 37, 27), L)
@@ -178,7 +179,7 @@ door(22, 62, True, "exit")   # south yard
 door(104, 38, False, "exit")  # east path
 
 # North rooms onto the north corridor (wall y 12).
-for x in (29, 40, 52, 63, 86):
+for x in (29, 40, 52, 63, 72, 86):
     door(x, 12, True, "scif" if x == 63 else "")
 # Middle rooms onto the north corridor (wall y 15).
 for x in (30, 44, 68, 89):
@@ -287,10 +288,14 @@ OPS_DESK_YS = (19, 23, 27, 31, 34)
 for y in OPS_DESK_YS:
     for x in OPS_DESK_XS:
         prop(x, y, "sprites/dream/desk_pc.png")
+        prop(x, y + 1, "sprites/dream/desk_chair.png", 0.44)
 for y in (19, 23, 31, 34):
     prop(57, y, "sprites/dream/desk_pc.png")
-# C2 floor: a wall of screens and the consoles facing it.
-grid(range(80, 103, 4), (17,), "sprites/dream/briefing_map.png", 0.35, DIM)
+    prop(57, y + 1, "sprites/dream/desk_chair.png", 0.44)
+# C2 floor: screens on the wall at the back, left and right of the door, and the
+# consoles facing them.
+for x, shows in ((80, "strait"), (84, "sky"), (94, "strait"), (98, "list"), (102, "sky")):
+    drawn(x, 16, f"big_screen_{shows}")
 grid(range(82, 101, 4), (24, 28), "sprites/dream/desk_pc.png", 0.35, DIM)
 # Break room: a second couch and a table.
 prop(26, 25, "sprites/dream/couch.png", 0.35, DIM)
@@ -310,7 +315,11 @@ prop(49, 10, "sprites/dream/couch.png", 0.3)
 # SCIF.
 grid((61, 67), (4, 9), "sprites/dream/desk_pc.png", 0.3, DIM)
 # Server room: racks in rows.
-grid(range(73, 103, 4), (4, 7), "sprites/dream/server_rack.png", 0.4)
+grid(range(81, 103, 4), (4, 7), "sprites/dream/server_rack.png", 0.4)
+# Bathroom: cubicles along the back wall, basins on the left.
+for x in (71, 75):
+    drawn(x, 5, "toilet")
+drawn(70, 10, "basin")
 # Medical: beds.
 grid(range(81, 103, 5), (60,), "sprites/dream/bunk_bed.png", 0.3, (0.9, 0.95, 1.0, 1.0))
 # Armory and supply: weapon lockers, shelves.

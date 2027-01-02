@@ -1,29 +1,30 @@
-// Dream office smoke: begin the mission from the briefing card, walk Kell away from his desk and
-// back by clicking map tiles and the desk, and see one work session finish on the HUD.
+// Dream office smoke: Esc ends the walk to the desk; nothing but the desk answers; the
+// first session, with a pause in the middle; then the room is open and Kell walks away by a click.
+// The pause is a regression: the office kept running behind the pause menu, and a session finished
+// under PAUSED.
 Scenario(
-    args: ["--demo", "dream", "office"],
+    args: ["--mission", "dream_office"],
     timeout_secs: 900,
     steps: [
         WaitUntil(LoadingDone, 900),
-        WaitUntil(TextVisible("BEGIN MISSION"), 10),
-        Assert(Phase(Briefing)),
-        Shot("01_briefing"),
-        Click(UiText("BEGIN MISSION")),
-        WaitUntil(Phase(InMission), 5),
-        // The opening dialogue fires at tick 5, and only if the mission began before then (see
-        // bug_opening_dialogue_after_briefing.ron). Read through it if it is up.
-        WaitUntil(SimTick(6), 5),
-        PressUntil(Space, Not(DialogueActive), 40),
-        WaitUntil(TextVisible("SESSION 0/20"), 5),
-        Click(Grid(51, 31)),
-        WaitUntil(HeroNear(KellFisher, 51, 31, 1.5), 30),
-        Shot("02_away_from_desk"),
-        // A click on the desk walks there and sits down to work.
-        Click(Thing("work")),
-        WaitUntil(TextVisible("Working"), 30),
-        Shot("03_at_desk"),
-        Assert(Not(TextVisible("SESSION 1/20"))),
+        WaitUntil(DialogueActive, 10),
+        Key(Escape),
+        WaitUntil(TextVisible("[F]  Work"), 10),
+        Assert(TextVisible("SESSION 0/20")),
+        Click(Thing("desk_photo")),
+        WaitUntil(TextVisible("Work first."), 5),
+        Shot("01_only_the_desk"),
+        Key(KeyF),
+        WaitFrames(2),
+        Key(Escape),
+        WaitUntil(TextVisible("PAUSED"), 2),
+        Wait(6),
+        Assert(Counter(name: "work_sessions", op: Eq, value: 0)),
+        Key(Escape),
         WaitUntil(TextVisible("SESSION 1/20"), 10),
-        Shot("04_after_work"),
+        WaitUntil(TextVisible("Look around, or go back to work."), 10),
+        Click(Grid(51, 30)),
+        WaitUntil(HeroNear(KellFisher, 51, 30, 1.5), 30),
+        Shot("02_the_first_break"),
     ],
 )

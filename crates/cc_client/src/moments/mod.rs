@@ -20,7 +20,7 @@ use cc_sim::campaign::state::{CampaignPhase, CampaignState, MissionResult};
 use cc_sim::resources::GameState;
 
 use crate::LOCAL_PLAYER;
-use crate::ui::debrief::{DebriefCard, skips_debrief};
+use crate::ui::debrief::{DebriefBody, DebriefCard, skips_debrief};
 use crate::ui::kit::{self, Fit};
 
 pub struct MomentsPlugin;
@@ -90,7 +90,8 @@ fn fit_poster(
     fit: Res<Fit>,
     mut rows: Query<&mut Node, (With<PosterRow>, Without<PosterPlace>, Without<DebriefCard>)>,
     mut places: Query<&mut Node, (With<PosterPlace>, Without<DebriefCard>)>,
-    mut cards: Query<&mut Node, With<DebriefCard>>,
+    mut cards: Query<&mut Node, (With<DebriefCard>, Without<DebriefBody>)>,
+    mut bodies: Query<&mut Node, (With<DebriefBody>, Without<PosterRow>, Without<PosterPlace>)>,
 ) {
     if !fit.is_changed() {
         return;
@@ -102,11 +103,16 @@ fn fit_poster(
         row.flex_direction = if upright { FlexDirection::Column } else { FlexDirection::Row };
         row.justify_content = if upright { JustifyContent::Start } else { JustifyContent::Center };
         row.overflow = if upright { moves } else { stays };
+        row.height = if upright { Val::Auto } else { Val::Percent(100.0) };
     }
     for mut card in &mut cards {
-        card.overflow = if upright { stays } else { moves };
+        card.overflow = stays;
         card.max_height = if upright { Val::Auto } else { Val::Percent(100.0) };
         card.flex_shrink = if upright { 0.0 } else { 1.0 };
+    }
+    for mut body in &mut bodies {
+        body.overflow = if upright { stays } else { moves };
+        body.flex_shrink = if upright { 0.0 } else { 1.0 };
     }
     let width = if fit.low { 290.0 } else if fit.narrow { 330.0 } else { 432.0 };
     for mut place in &mut places {

@@ -10,6 +10,7 @@
 
 mod npc;
 pub mod pointer;
+mod stroll;
 mod ui;
 
 use std::collections::{HashMap, VecDeque};
@@ -25,13 +26,16 @@ use cc_core::explore::{
 };
 use cc_core::math::Fixed;
 use cc_core::mission::{FocusTarget, TriggerAction};
+use cc_core::stroll::Stroll;
 use cc_sim::campaign::mutator_state::MutatorState;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::campaign::triggers::{ScriptEffectEvent, end_mission};
 
 use crate::LOCAL_PLAYER;
+use crate::audio::{PlaySound, Sound};
 use crate::content;
 use crate::ui::dialogue::DialogueState;
+use crate::renderer::units::Facing;
 use crate::ui::goals::FreeStep;
 
 pub use npc::ExploreNpc;
@@ -39,6 +43,13 @@ use pointer::{Pictures, Spot};
 
 /// Under the first goal of a scene, until the first click on the map.
 const FIRST_HINT: &str = "Click where to go. Click a thing or a person to use it.";
+
+/// On the way to something that has been used before, until somebody has done it.
+const HURRY_HINT: &str = "Click it again to walk faster.";
+/// What a script's `Zoom` leaves on the screen at the least, across, in map pixels.
+const NEAREST: f32 = 800.0;
+/// How much faster.
+const HURRY: f32 = 2.0;
 
 /// Every loaded explore scene by mission id.
 #[derive(Resource, Default)]
@@ -109,19 +120,48 @@ pub fn stand_tile(map: &cc_core::map::GameMap, hero: GridPos, target: GridPos, r
 /// Pictures one walks over or through.
 const OPEN: [&str; 5] = ["door", "sunbeam", "blanket", "smoke", "rug"];
 
-/// The map with the scene's furniture in the way, so that nobody walks through
-/// a desk while there is a way around it.
-fn furnished(map: &GameMap, scene: &ExploreScene) -> GameMap {
-    let things = scene.interactables.iter().map(|i| (i.pos, &i.sprite));
-    let decor = scene.decor.iter().map(|d| (d.pos, &d.sprite));
-    let mut floor = map.clone();
-    for (at, picture) in things.chain(decor) {
-        let solid = picture.as_ref().is_some_and(|p| !OPEN.iter().any(|open| p.contains(open)));
-        if let Some(tile) = floor.get_mut(at).filter(|_| solid) {
-            tile.terrain = cc_core::terrain::TerrainType::Rock;
+/// Where one can walk in a scene as it is now.
+pub struct Ground {
+    /// The map, with a wall where a door is shut.
+    pub walls: GameMap,
+    /// The same with the furniture in the way, so that nobody walks through a
+    /// desk while there is a way around it.
+    pub floor: GameMap,
+    /// What was shut and what was there when this was made.
+    made_for: Vec<bool>,
+}
+
+impl Ground {
+    fn new(map: &GameMap, scene: &ExploreScene, now: Vec<bool>) -> Self {
+        let wall = |map: &mut GameMap, at: GridPos| {
+            if let Some(tile) = map.get_mut(at) {
+                tile.terrain = cc_core::terrain::TerrainType::Rock;
+            }
+        };
+        let (shut, there) = now.split_at(scene.doors.len());
+        let mut walls = map.clone();
+        for (door, _) in scene.doors.iter().zip(shut).filter(|(_, shut)| **shut) {
+            door.tiles.iter().for_each(|at| wall(&mut walls, *at));
         }
+        let mut floor = walls.clone();
+        let things = scene.interactables.iter().map(|i| (i.pos, &i.sprite));
+        let decor = scene.decor.iter().map(|d| (d.pos, if d.flat { &None } else { &d.sprite }));
+        for ((at, picture), _) in things.chain(decor).zip(there).filter(|(_, there)| **there) {
+            if picture.as_ref().is_some_and(|p| !OPEN.iter().any(|open| p.contains(open))) {
+                wall(&mut floor, at);
+            }
+        }
+        Self { walls, floor, made_for: now }
     }
-    floor
+
+    /// Which doors are shut, and which things are there.
+    fn now(runtime: &ExploreRuntime, store: &dyn ScriptStore) -> Vec<bool> {
+        let scene = runtime.scene();
+        let doors = (0..scene.doors.len()).map(|i| runtime.door_shut(i, store));
+        let things = scene.interactables.iter().map(|i| runtime.is_visible(&i.id, store, None));
+        let decor = (0..scene.decor.len()).map(|i| runtime.decor_visible(i, store));
+        doors.chain(things).chain(decor).collect()
+    }
 }
 
 /// Add a line over someone's head. A line replaces what that speaker was
@@ -203,13 +243,19 @@ pub struct ExploreState {
     mission_key: usize,
     /// A real scene, not the bare RTS runner.
     pub is_scene: bool,
-    /// Where one walks without going through the furniture.
-    floor: Option<GameMap>,
+    pub ground: Option<Ground>,
+    /// The pictures of who sits and sleeps, kept ready: from one picture to the
+    /// next there is no time to load them.
+    looks: Vec<Handle<Image>>,
     pub hero: Option<Entity>,
-    hero_speed_set: bool,
+    hero_found: bool,
     camera_zoom_set: bool,
+    /// How near the camera is to be, from a script (`Zoom`).
+    zoom_to: Option<f32>,
     pub focus: Option<Focus>,
     pub camera_target: Option<FocusTarget>,
+    /// The hero and somebody else walk and talk.
+    pub together: Option<stroll::Together>,
     hero_move_target: Option<GridPos>,
     dialogue_open: bool,
     pub fade_alpha: f32,
@@ -243,6 +289,12 @@ pub struct ExploreState {
     pub interact_request: Option<String>,
     /// Where the one of the request stood when the hero set out for it.
     request_at: Option<GridPos>,
+    /// Where the last click sends the hero, and whether a second one on the
+    /// same goal has made him run.
+    walks_to: Option<GridPos>,
+    hurries: bool,
+    /// The player has found out that one can.
+    hurried: bool,
 }
 
 impl ExploreState {
@@ -274,17 +326,28 @@ impl Plugin for ExplorePlugin {
                     // The pause menu freezes the scene: no walking, no script
                     // time, no wandering, no choices. Drawing keeps running.
                     explore_hero_walk.run_if(cc_sim::systems::game_is_playing),
+                    stroll::walk_together.run_if(cc_sim::systems::game_is_playing),
                     explore_tick.run_if(cc_sim::systems::game_is_playing),
                     npc::npc_movement.run_if(cc_sim::systems::game_is_playing),
-                    (npc::npc_transforms, npc::npc_steps.after(npc::npc_movement)),
+                    (npc::npc_transforms, npc::npc_steps.after(npc::npc_movement), npc::npc_looks),
+                    (ui::door_leaves, hero_shown, stroll::hide_names),
                     ui::choice_input.run_if(cc_sim::systems::game_is_playing),
                     ui::press_prompt.run_if(cc_sim::systems::game_is_playing),
+                    ui::dress_props,
                     ui::update_explore_ui,
                     ui::place_card_text,
                     ui::place_hud,
                 )
                     .chain()
-                    .after(crate::ui::dialogue::update_dialogue),
+                    .after(crate::ui::dialogue::update_dialogue)
+                    .before(crate::renderer::units::sync_unit_sprites),
+            )
+            .add_systems(
+                PreUpdate,
+                stroll::skip_walk
+                    .run_if(cc_sim::systems::game_is_playing)
+                    .after(crate::ui::command_line::take_keys)
+                    .before(crate::ui::pause_menu::pause_menu_toggle),
             )
             .add_systems(
                 Update,
@@ -344,7 +407,7 @@ fn explore_lifecycle(
         Some(scene) => {
             state.runtime = Some(ExploreRuntime::from_arc(Arc::clone(scene)));
             state.is_scene = true;
-            state.floor = Some(furnished(&map.map, scene));
+            state.looks = looks_of(scene).map(|path| asset_server.load(path)).collect();
             ui::spawn_scene(&mut commands, scene, &map.map, &asset_server, &mut meshes, &mut materials, figures.as_deref());
         }
         None => state.runtime = Some(ExploreRuntime::bare()),
@@ -352,29 +415,53 @@ fn explore_lifecycle(
     ui::spawn_overlays(&mut commands);
 }
 
-/// Find the hero, set its walk speed, drop its selection ring.
+/// The pictures of everybody who sits or sleeps somewhere in a scene.
+fn looks_of(scene: &ExploreScene) -> impl Iterator<Item = String> {
+    let mut found = std::collections::BTreeSet::new();
+    for step in scene.cutscenes.iter().flat_map(|c| &c.steps) {
+        step.visit(&mut |a| {
+            if let TriggerAction::Place { npc, look: Some(look), .. } = a {
+                let Some(npc) = scene.npcs.iter().find(|n| &n.id == npc) else { return };
+                found.extend(npc.looks(look));
+                let turned = ["left", "right"].map(|side| format!("{look}_{side}"));
+                found.extend(turned.iter().filter(|look| npc::has_look(npc, look)).filter_map(|look| npc.looks(look)));
+            }
+        });
+    }
+    found.into_iter()
+}
+
+/// Find the hero, drop its selection ring.
 fn explore_hero_setup(
     mut commands: Commands,
     mut state: ResMut<ExploreState>,
-    mut heroes: Query<(Entity, &HeroIdentity, &Owner, &mut MovementSpeed)>,
+    heroes: Query<(Entity, &HeroIdentity, &Owner)>,
 ) {
-    if !state.is_scene || state.hero_speed_set {
+    if !state.is_scene || state.hero_found {
         return;
     }
     let Some(hero_id) = state.runtime.as_ref().map(|r| r.scene().hero) else {
         return;
     };
-    let speed = state.runtime.as_ref().map(|r| r.scene().walk_speed).unwrap_or(3.5);
-    for (entity, identity, owner, mut movement) in heroes.iter_mut() {
+    for (entity, identity, owner) in heroes.iter() {
         if identity.hero_id == hero_id && owner.player_id == LOCAL_PLAYER {
-            // The sim moves units 10 times a second.
-            movement.speed = Fixed::from_num(speed / 10.0);
             commands.entity(entity).remove::<Selected>();
             state.hero = Some(entity);
-            state.hero_speed_set = true;
+            state.hero_found = true;
             return;
         }
     }
+}
+
+/// A script can take the hero away while a picture stands for him.
+fn hero_shown(state: Res<ExploreState>, mut heroes: Query<&mut Visibility>, mut was: Local<bool>) {
+    let hidden = state.runtime.as_ref().is_some_and(|r| !r.hero_shown());
+    if (hidden || *was)
+        && let Some(mut shown) = state.hero.and_then(|h| heroes.get_mut(h).ok())
+    {
+        *shown = if hidden { Visibility::Hidden } else { Visibility::Inherited };
+    }
+    *was = hidden;
 }
 
 /// Screen-relative WASD/arrow walking. Up on screen is grid (-1, -1).
@@ -412,18 +499,25 @@ fn explore_hero_walk(
     keys: Res<ButtonInput<KeyCode>>,
     mut state: ResMut<ExploreState>,
     dialogue: Res<DialogueState>,
-    heroes: Query<&Position>,
+    mut heroes: Query<(&Position, &mut MovementSpeed)>,
     map: Res<cc_sim::resources::MapResource>,
 ) {
     let Some(hero) = state.hero else {
         return;
     };
-    let Ok(pos) = heroes.get(hero) else {
+    let Ok((pos, mut pace)) = heroes.get_mut(hero) else {
         return;
     };
+    // The sim moves units 10 times a second.
+    let usual = state.runtime.as_ref().map_or(3.5, |r| r.scene().walk_speed) / 10.0;
+    let hurries = state.hurries || state.player_can_move() && keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    let speed = Fixed::from_num(if hurries { usual * HURRY } else { usual });
+    if pace.speed != speed {
+        pace.speed = speed;
+    }
     if let Some(to) = state.walk_to.take() {
         state.last_step_target = None;
-        let floor = state.floor.as_ref().unwrap_or(&map.map);
+        let (floor, walls) = state.ground.as_ref().map_or((&map.map, &map.map), |g| (&g.floor, &g.walls));
         // Where nobody gets to, as near to it as one can walk.
         let near = |map: &GameMap, most: i32| {
             let apart = |p: &GridPos| ((p.x - to.x).pow(2) + (p.y - to.y).pow(2), p.x, p.y);
@@ -432,8 +526,8 @@ fn explore_hero_walk(
         };
         let way = walk_path(floor, pos.world, to)
             .or_else(|| near(floor, 4))
-            .or_else(|| walk_path(&map.map, pos.world, to))
-            .or_else(|| near(&map.map, i32::MAX));
+            .or_else(|| walk_path(walls, pos.world, to))
+            .or_else(|| near(walls, i32::MAX));
         if let Some(waypoints) = way {
             commands.entity(hero).insert((
                 MoveTarget {
@@ -465,8 +559,10 @@ fn explore_hero_walk(
     } else {
         // Walking off by hand takes back a click on something.
         state.interact_request = None;
+        state.hurries = false;
         state.walked = true;
-        let Some(t) = wasd_target(&map.map, pos.world, dir) else {
+        let walls = state.ground.as_ref().map_or(&map.map, |g| &g.walls);
+        let Some(t) = wasd_target(walls, pos.world, dir) else {
             return;
         };
         if state.last_step_target == Some(t) {
@@ -590,15 +686,16 @@ fn explore_tick(
     heroes: Query<(&Position, Has<cc_core::components::MoveTarget>)>,
     mut mutators: Option<ResMut<MutatorState>>,
     map: Res<cc_sim::resources::MapResource>,
-    mut npc_q: Query<&mut ExploreNpc>,
+    mut npc_q: Query<(&mut ExploreNpc, Option<&mut crate::renderer::figures::Passerby>)>,
     asset_server: Res<AssetServer>,
     pictures: Pictures,
+    mut sounds: MessageWriter<PlaySound>,
 ) {
     let forwarded: Vec<Vec<TriggerAction>> = script_events.read().map(|e| e.effects.clone()).collect();
     let Some(mut runtime) = state.runtime.take() else {
         return;
     };
-    let furniture = state.floor.take();
+    let ground = state.ground.take();
     // A click passes a card that has been up for a moment.
     let onward = mouse.just_pressed(MouseButton::Left)
         || keys.any_just_pressed([KeyCode::Space, KeyCode::Enter]);
@@ -606,9 +703,12 @@ fn explore_tick(
         card.left = card.left.min(0.4);
         runtime.hurry(0.4);
     }
+    if onward {
+        runtime.seen_enough();
+    }
     let hero_info = state.hero.and_then(|h| heroes.get(h).ok());
     let hero_pos = hero_info.map(|(p, _)| p.world.to_grid());
-    let npc_pos: HashMap<String, GridPos> = npc_q.iter().map(|n| (n.id.clone(), n.tile())).collect();
+    let npc_pos: HashMap<String, GridPos> = npc_q.iter().map(|(n, _)| (n.id.clone(), n.tile())).collect();
     {
         let store: &mut dyn ScriptStore = &mut *campaign;
         let mut ctx = Ctx {
@@ -622,6 +722,19 @@ fn explore_tick(
         if state.dialogue_open && !dialogue.active {
             state.dialogue_open = false;
             runtime.dialogue_closed(&mut ctx);
+        }
+        let walk = state.together.as_ref().map(|w| &w.stroll);
+        if let Some(walk) = walk {
+            match dialogue.number() {
+                Some(line) => runtime.walk_says(line, &mut ctx),
+                None if walk.is_there() => runtime.walk_over(&mut ctx),
+                None => {}
+            }
+            if !matches!(runtime.wait(), Some(cc_core::explore::Wait::Walk { .. })) {
+                state.together = None;
+                state.zoom_to = Some(runtime.scene().camera_zoom.unwrap_or(0.9));
+                npc_q.iter_mut().for_each(|(mut npc, _)| npc.looks = None);
+            }
         }
         if let Some(target) = state.hero_move_target
             && let Some((_, moving)) = hero_info
@@ -650,9 +763,9 @@ fn explore_tick(
             (true, Some(h)) => runtime.focus(&*ctx.store, h, &npc_pos),
             _ => None,
         };
-        let floor = furniture.as_ref().unwrap_or(&map.map);
+        let (floor, walls) = ground.as_ref().map_or((&map.map, &map.map), |g| (&g.floor, &g.walls));
         let beside = |hero: GridPos, at: GridPos| match stand_tile(floor, hero, at, 1) {
-            tile if tile == at => stand_tile(&map.map, hero, at, 1),
+            tile if tile == at => stand_tile(walls, hero, at, 1),
             tile => tile,
         };
         // What a spot is meant for: whose picture is there, or who stands on
@@ -668,9 +781,29 @@ fn explore_tick(
                 .or_else(|| runtime.focus(&*ctx.store, spot.tile, &npc_pos).filter(|f| f.pos == spot.tile))
         };
         state.pointed = state.pointer.take().filter(|_| can_interact).and_then(on);
-        if let (Some(spot), Some(h)) = (state.clicked.take(), hero_pos) {
-            let thing = on(spot);
-            let to = thing.as_ref().map_or(spot.tile, |f| beside(h, f.pos));
+        let clicked = state.clicked.take();
+        let only_there = clicked.is_some_and(|spot| spot.at.is_none()) && runtime.no_hurry(&*ctx.store);
+        let thing = clicked.filter(|_| !only_there).and_then(on);
+        let refused = clicked.is_some_and(|spot| {
+            let at = spot.at.and_then(|at| pictures.at(at)).map(String::from);
+            at.is_some_and(|id| runtime.refuses(&id, &*ctx.store))
+        });
+        if let (Some(spot), Some(h)) = (clicked.filter(|_| !refused), hero_pos) {
+            let to = match &thing {
+                Some(thing) => beside(h, thing.pos),
+                None if only_there => beside(h, spot.tile),
+                None => spot.tile,
+            };
+            // Once more on the same goal: faster.
+            let moving = hero_info.is_some_and(|(_, moving)| moving);
+            state.hurries = moving
+                && match (&thing, &state.interact_request) {
+                    (Some(f), Some(id)) => f.id == *id,
+                    (None, None) => state.walks_to.is_some_and(|t| (t.x - to.x).abs().max((t.y - to.y).abs()) <= 1),
+                    _ => false,
+                };
+            state.hurried |= state.hurries;
+            state.walks_to = Some(to);
             state.walked = true;
             state.walk_to = Some(to);
             state.request_at = thing.as_ref().map(|f| f.pos);
@@ -706,12 +839,23 @@ fn explore_tick(
     }
     let outputs = runtime.take_outputs();
     let goal = runtime.goal(&*campaign).filter(|_| state.is_scene);
-    (state.runtime, state.floor) = (Some(runtime), furniture);
+    let now = if state.is_scene { Ground::now(&runtime, &*campaign) } else { Vec::new() };
+    let same = ground.filter(|g| g.made_for == now || !state.is_scene);
+    state.ground = same.or_else(|| state.is_scene.then(|| Ground::new(&map.map, runtime.scene(), now)));
+    state.runtime = Some(runtime);
     let free = state.player_can_move() && !dialogue.active;
     // It makes room for what a script shows, but not for a moment's work.
+    let known = state.interact_request.as_ref().is_some_and(|id| {
+        state.runtime.as_ref().is_some_and(|r| r.seen.get(id).is_some_and(|n| *n > 0))
+    });
+    let hint = match (state.walked, state.hurried) {
+        (false, _) => FIRST_HINT,
+        (_, false) if known => HURRY_HINT,
+        _ => "",
+    };
     state.goal = goal.filter(|_| free || state.busy.is_some()).map(|(text, at)| FreeStep {
         text,
-        hint: if state.walked { String::new() } else { FIRST_HINT.to_string() },
+        hint: hint.to_string(),
         mark: free.then(|| WorldPos::from_grid(at)),
     });
 
@@ -750,12 +894,46 @@ fn explore_tick(
                 });
             }
             ExploreOutput::Busy { seconds, label } => state.busy = Some((label, seconds, seconds)),
-            ExploreOutput::MoveNpc { npc, to } => {
-                if let Some(mut n) = npc_q.iter_mut().find(|n| n.id == npc) {
-                    n.walk_to(to, state.floor.as_ref().unwrap_or(&map.map), &map.map);
+            ExploreOutput::WalkTogether { with, side, from, zoom, way } => {
+                let mission = campaign.current_mission.as_ref();
+                let lines: Vec<_> = way.iter().filter_map(|s| mission?.dialogue.get(s.says).cloned()).collect();
+                let seconds = lines.iter().map(crate::ui::dialogue::time_of).collect();
+                let lines = state.runtime.as_ref().map_or(lines.clone(), |r| r.resolve_portraits(&lines));
+                state.says.clear();
+                dialogue.push_lines(&lines);
+                state.together = Some(stroll::Together::new(Stroll::new(from, side, way, seconds), with, zoom));
+            }
+            ExploreOutput::MoveNpc { npc, via, to } => {
+                // Who walked beside the hero goes his own way from here.
+                if let Some(walk) = state.together.as_mut() {
+                    walk.part(&npc);
+                }
+                if let Some((mut n, _)) = npc_q.iter_mut().find(|(n, _)| n.id == npc) {
+                    let (floor, walls) = state.ground.as_ref().map_or((&map.map, &map.map), |g| (&g.floor, &g.walls));
+                    // A door that is shut for the hero is not for everybody.
+                    n.walk_to(&via, to, &[floor, walls, &map.map]);
                 }
             }
+            ExploreOutput::Place { npc, at, look, right } => {
+                if let Some((mut n, person)) = npc_q.iter_mut().find(|(n, _)| n.id == npc) {
+                    n.place(at, look);
+                    if let Some(mut person) = person {
+                        person.facing = Facing { left: !right, back: false };
+                    }
+                }
+            }
+            ExploreOutput::Sound(name) => match Sound::named(&name) {
+                Some(sound) => {
+                    sounds.write(PlaySound::new(sound));
+                }
+                None => warn!("explore: no sound '{name}'"),
+            },
+            ExploreOutput::Zoom(part) => {
+                let usual = state.runtime.as_ref().and_then(|r| r.scene().camera_zoom).unwrap_or(0.9);
+                state.zoom_to = Some(usual * part);
+            }
             ExploreOutput::MoveHero { to } => {
+                state.hurries = false;
                 if state.hero.is_some() {
                     state.walk_to = Some(to);
                     state.hero_move_target = Some(to);
@@ -837,6 +1015,7 @@ fn explore_camera_follow(
     heroes: Query<&Position>,
     npcs: Query<&ExploreNpc>,
     map: Res<cc_sim::resources::MapResource>,
+    window: Single<&Window>,
     mut camera: Single<(&mut Transform, &mut Projection), With<Camera2d>>,
 ) {
     let Some(runtime) = state.runtime.as_ref() else {
@@ -861,7 +1040,27 @@ fn explore_camera_follow(
             .map(|i| iso_on(&map.map, WorldPos::from_grid(i.pos))),
         Some(FocusTarget::Hero) => None,
     };
+    let walk = stroll::view(&mut state, &map);
     let (ref mut transform, ref mut projection) = *camera;
+    if let (Some((at, close, first)), Projection::Orthographic(ortho)) = (walk, &mut **projection) {
+        let to = close.unwrap_or(zoom);
+        ortho.scale += (to - ortho.scale) * (time.delta_secs() * 2.5).min(1.0);
+        if first {
+            ortho.scale = to;
+            transform.translation = at.extend(transform.translation.z);
+            state.camera_zoom_set = true;
+        }
+    }
+    let target_world = walk.map(|(at, ..)| at).or(target_world);
+    if let (Some(to), Projection::Orthographic(ortho)) = (state.zoom_to, &mut **projection) {
+        // On a narrow screen it does not come so near that the room is lost.
+        let to = to.max((NEAREST / window.width()).min(zoom));
+        ortho.scale += (to - ortho.scale) * (time.delta_secs() * 5.0).min(1.0);
+        if (to - ortho.scale).abs() < 0.002 {
+            ortho.scale = to;
+            state.zoom_to = None;
+        }
+    }
     if !state.camera_zoom_set
         && let Projection::Orthographic(ortho) = &mut **projection
     {
@@ -1053,7 +1252,7 @@ mod tests {
         .unwrap();
         let map = GameMap::new(64, 64);
         let (mut app, hero) = walk_app(map.clone(), None, Some(GridPos::new(40, 32)));
-        app.world_mut().resource_mut::<ExploreState>().floor = Some(furnished(&map, &scene));
+        app.world_mut().resource_mut::<ExploreState>().ground = Some(Ground::new(&map, &scene, vec![true; 2]));
         for _ in 0..60 {
             app.update();
             assert_ne!(nearest_tile(hero_at(&app, hero)), GridPos::new(36, 32), "over the desk");

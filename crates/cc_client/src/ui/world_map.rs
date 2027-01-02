@@ -614,8 +614,8 @@ mod tests {
         let nodes: Vec<&MapNode> = columns.iter().flat_map(|c| &c.nodes).collect();
         let interludes: Vec<&&MapNode> = nodes.iter().filter(|n| n.label == "Interlude").collect();
         assert_eq!(interludes.len(), 1);
-        assert_eq!(interludes[0].mission_id, "dream_office");
-        for hidden in ["dream_lake", "dream_strait_prelude", "dream_strait"] {
+        assert_eq!(interludes[0].mission_id, "dream_strait_prelude");
+        for hidden in ["dream_office", "dream_lake", "dream_strait"] {
             assert!(nodes.iter().all(|n| n.mission_id != hidden), "{hidden} shown");
         }
         let unlocked: Vec<&str> = nodes

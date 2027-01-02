@@ -19,7 +19,7 @@ pub struct PauseMenuOpen(pub bool);
 pub struct PauseMenuRoot;
 
 /// HUD systems that turn keys and clicks into orders (command card, ability
-/// bar, dialogue Space, agent quick commands, construct mode). They run only
+/// bar, agent quick commands, construct mode). They run only
 /// while the menu is closed, and after the menu has taken its own click.
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct GameHotkeys;
@@ -56,6 +56,7 @@ fn fold_pause_menu(fit: Res<super::kit::Fit>, mut panel: Query<&mut Node, With<P
 pub enum PauseButton {
     Resume,
     Restart,
+    Log,
     QuitToWorldMap,
     QuitToTitle,
 }
@@ -142,6 +143,7 @@ pub fn spawn_pause_menu(mut commands: Commands) {
                     ));
                     for (button, label) in [
                         (PauseButton::Resume, "RESUME"),
+                        (PauseButton::Log, "WHAT WAS SAID"),
                         (PauseButton::Restart, "RESTART MISSION"),
                         (PauseButton::QuitToWorldMap, "QUIT TO WORLD MAP"),
                         (PauseButton::QuitToTitle, "QUIT TO TITLE"),
@@ -179,6 +181,7 @@ pub fn spawn_pause_menu(mut commands: Commands) {
                     })
                     .with_children(|side| {
                         crate::audio::volume::spawn_controls(side);
+                        super::chatter::spawn_row(side);
                         for line in FINGERS {
                             side.spawn((
                                 super::kit::FingersOnly,
@@ -213,7 +216,7 @@ pub fn register_pause_systems(app: &mut App) {
 }
 
 /// True while the player is actually playing: a mission in progress or a skirmish.
-fn is_playing(campaign: &CampaignState) -> bool {
+pub fn is_playing(campaign: &CampaignState) -> bool {
     match campaign.phase {
         CampaignPhase::InMission => true,
         CampaignPhase::Inactive => true,
@@ -290,6 +293,7 @@ pub fn update_pause_menu(
     mut game_state: ResMut<GameState>,
     mut requests: ResMut<PendingMissionRequest>,
     mut mouse: ResMut<ButtonInput<MouseButton>>,
+    mut log: Option<ResMut<super::talk_log::LogPage>>,
     mut root_vis: Query<&mut Visibility, (With<PauseMenuRoot>, Without<PauseButton>)>,
     mut buttons: Query<
         (
@@ -301,7 +305,7 @@ pub fn update_pause_menu(
         Without<PauseMenuRoot>,
     >,
 ) {
-    let show = open.0 && is_playing(&campaign);
+    let show = open.0 && is_playing(&campaign) && !log.as_ref().is_some_and(|l| l.0);
     for mut vis in root_vis.iter_mut() {
         *vis = if show {
             Visibility::Inherited
@@ -339,10 +343,16 @@ pub fn update_pause_menu(
     // The click belongs to the menu: drop the press so neither game input
     // later this frame nor the release that follows acts on it.
     mouse.reset(MouseButton::Left);
+    if button == PauseButton::Log {
+        if let Some(log) = log.as_mut() {
+            log.0 = true;
+        }
+        return;
+    }
     open.0 = false;
     set_paused(&mut game_state, false);
     match button {
-        PauseButton::Resume => {}
+        PauseButton::Resume | PauseButton::Log => {}
         PauseButton::Restart => requests.set(MissionRequest::Restart),
         PauseButton::QuitToWorldMap => requests.set(MissionRequest::QuitToWorldMap),
         PauseButton::QuitToTitle => requests.set(MissionRequest::QuitToTitle),
@@ -374,7 +384,7 @@ pub fn press_menu_button(
 pub fn hud_visibility(
     campaign: Res<CampaignState>,
     game: Res<GameState>,
-    scene: Option<Res<super::letterbox::InScene>>,
+    scene: Option<Res<super::stage::InScene>>,
     mut hud: Query<
         (
             &mut Node,
@@ -684,7 +694,6 @@ mod tests {
         let mut app = native_app();
         app.add_plugins(AssetPlugin::default())
             .init_resource::<crate::ui::dialogue::DialogueState>()
-            .init_resource::<crate::ui::dialogue::HeardLines>()
             .init_resource::<crate::ui::dialogue::PortraitHandles>();
         crate::ui::add_hud_input_systems(&mut app);
         let world = app.world_mut();

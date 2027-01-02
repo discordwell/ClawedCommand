@@ -82,6 +82,12 @@
     ],
     guide: [
         (
+            text: "Which way to the mountain?",
+            hint: "Click an answer",
+            done: Any([FlagSet("route.highway"), FlagSet("route.hills")]),
+            mark: Some(Nowhere),
+        ),
+        (
             text: "Follow the highway",
             hint: "Right-click the arrow. Let the Chonk go first",
             when: Any([FlagSet("route.highway"), FlagSet("route.hills")]),
@@ -114,6 +120,12 @@
             ],
             done: UnitsAt(player: 0, position: (x: 44, y: 20), radius: 3, at_least: 3),
             mark: Some(Pos((x: 44, y: 20))),
+        ),
+        (
+            text: "They block the pass. Lie, or call for help?",
+            hint: "Click an answer",
+            done: TriggerFired("answered"),
+            mark: Some(Nowhere),
         ),
         (
             text: "Bring Kelpie to the pillar",
@@ -271,7 +283,7 @@
             wave_id: "ironhides",
             trigger: OnTrigger("ironhides"),
             units: [
-                (kind: Ironhide, position: (x: 61, y: 18), player_id: 0),
+                (kind: Ironhide, position: (x: 61, y: 18), player_id: 0, look: Some(Hero(Ironjaw))),
                 (kind: Ironhide, position: (x: 60, y: 18), player_id: 0),
                 (kind: Ironhide, position: (x: 61, y: 21), player_id: 0),
                 (kind: Ironhide, position: (x: 61, y: 22), player_id: 0),
@@ -284,20 +296,12 @@
         (id: "kelpie_survives", description: "Kelpie must survive", primary: true, condition: HeroDied(Kelpie)),
     ],
     triggers: [
-        (
-            id: "opening",
-            condition: AtTick(5),
-            actions: [
-                ShowDialogue([0, 1, 2]),
-            ],
-            once: true,
-        ),
         // The first choice.
         (
             id: "route",
             condition: AtTick(20),
             actions: [
-                Choice(id: "route", prompt: "Two ways to the mountain.", options: [(id: "highway", label: "THE HIGHWAY: short, through a ruined town"), (id: "hills", label: "THE HILLS: long, past the woods")]),
+                Choice(id: "route", prompt: "Two ways to the mountain.", options: [(id: "highway", label: "THE HIGHWAY: short, through ruins"), (id: "hills", label: "THE HILLS: long, through woods")], waits: 200),
             ],
             once: true,
         ),
@@ -307,7 +311,7 @@
             actions: [
                 SpawnWave("town_north"),
                 SpawnWave("town_south"),
-                ShowDialogue([3, 4, 5, 6]),
+                Shout(3),
             ],
             once: true,
         ),
@@ -316,7 +320,7 @@
             condition: All([FlagSet("route.hills"), UnitsAt(player: 0, position: (x: 19, y: 29), radius: 3, at_least: 2)]),
             actions: [
                 SpawnWave("lost_patrol"),
-                ShowDialogue([7]),
+                Talk([4]),
             ],
             once: true,
         ),
@@ -326,7 +330,7 @@
             actions: [
                 SpawnWave("hills_far"),
                 SpawnWave("hills_near"),
-                ShowDialogue([8, 9]),
+                Shout(5),
             ],
             once: true,
         ),
@@ -337,7 +341,6 @@
                 SpawnWave("block"),
                 SpawnWave("block_2"),
                 PanCamera((x: 53, y: 20)),
-                Scene([10, 11, 12]),
             ],
             once: true,
         ),
@@ -346,7 +349,7 @@
             id: "ask",
             condition: AfterTrigger(id: "pass", ticks: 8),
             actions: [
-                Choice(id: "pass", prompt: "Claudeus Maximus would believe you again.", options: [(id: "lie", label: "LIE TO IT: send half of them away"), (id: "honest", label: "NO TRICKS: call Felix's outpost for help")]),
+                Choice(id: "pass", prompt: "Mice in the pass. Claudeus Maximus would believe you again.", options: [(id: "lie", label: "LIE TO IT: send half of them away"), (id: "honest", label: "NO TRICKS: call Felix for help")], waits: 200),
             ],
             once: true,
         ),
@@ -356,7 +359,7 @@
             actions: [
                 SetPersistentFlag("act1.lied_twice"),
                 SendWave(wave: "block_2", to: (x: 62, y: 20), how: Leave),
-                ShowDialogue([13, 14, 15]),
+                Shout(6),
             ],
             once: true,
         ),
@@ -365,7 +368,7 @@
             condition: FlagSet("pass.honest"),
             actions: [
                 SpawnWave("help"),
-                ShowDialogue([16, 17]),
+                Shout(7),
             ],
             once: true,
         ),
@@ -381,7 +384,7 @@
             condition: AfterTrigger(id: "answered", ticks: 80),
             actions: [
                 SpawnWave("behind"),
-                ShowDialogue([18]),
+                Shout(8),
             ],
             once: true,
         ),
@@ -390,7 +393,7 @@
             condition: All([TriggerFired("pass"), UnitsAlive(player: 0, op: Lt, value: 5)]),
             actions: [
                 SpawnWave("rescue"),
-                ShowDialogue([19]),
+                Shout(9),
             ],
             once: true,
         ),
@@ -400,56 +403,34 @@
             actions: [
                 SpawnWave("ironhides"),
                 PanCamera((x: 58, y: 20)),
-                Scene([20]),
+                Scene([10]),
                 SendWave(wave: "block", to: (x: 46, y: 20), how: Leave),
                 SendWave(wave: "block_2", to: (x: 46, y: 20), how: Leave),
                 SendWave(wave: "behind", to: (x: 44, y: 20), how: Leave),
                 CompleteObjective("reach_border"),
-            ],
-            once: true,
-        ),
-        (
-            id: "an_otter",
-            condition: AfterTrigger(id: "pillar", ticks: 5),
-            actions: [
-                ShowDialogue([21, 22, 23, 24, 25, 26]),
+                Scene([11, 12, 13, 14, 15, 16]),
             ],
             once: true,
         ),
     ],
     dialogue: [
-        // 0: the borderlands
+        // 0: under the briefing
         (speaker: "Patches", text: "So. The Seekers. Badgers. Big. Slow. Patient.", voice_style: Normal),
         (speaker: "Kelpie", text: "Sounds boring.", voice_style: Normal),
         (speaker: "Patches", text: "Sounds safe.", voice_style: Normal),
-        // 3: ambush
-        (speaker: "Claudeus Maximus", text: "--ambush positioned both flanks, fifteen units, Thimble authorized intercept--", voice_style: AiVoice),
-        (speaker: "Kelpie", text: "COVER! Both sides! NOW!", voice_style: Shout),
-        (speaker: "Patches", text: "How'd you KNOW?", voice_style: Normal),
-        (speaker: "Kelpie", text: "I have good ears.", voice_style: Normal),
-        // 7: the lost patrol
-        (speaker: "Le Chat", text: "Hey, I know those two! They went out for a nap in April!", voice_style: AiVoice),
-        // 8: across the stream
-        (speaker: "Patches", text: "Shriekers, across the stream. And something in the woods.", voice_style: Normal),
+        // 3: the town
+        (speaker: "Kelpie", text: "COVER! Both sides! NOW!", voice_style: Normal),
+        // 4: the hills
+        (speaker: "Le Chat", text: "I know those two! They went out for a nap in April!", voice_style: AiVoice),
         (speaker: "Le Chat", text: "I would like to file a complaint about the woods.", voice_style: AiVoice),
-        // 10: the pass
-        (speaker: "Le Chat", text: "They're in the pass. Ahead. And behind. Thimble REALLY doesn't want you to get there.", voice_style: AiVoice),
-        (speaker: "Claudeus Maximus", text: "--seventeen ahead, eight behind, intercept probability 90%--", voice_style: AiVoice),
-        (speaker: "Patches", text: "We can not fight all of that. Not in a choke.", voice_style: Normal),
-        // 13: again
-        (speaker: "Kelpie", text: "Claudeus Maximus. Revised survey: the envoy takes the northern ridge.", voice_style: Normal),
-        (speaker: "Claudeus Maximus", text: "--revision accepted--", voice_style: AiVoice),
-        (speaker: "Patches", text: "You did it again. You didn't even blink.", voice_style: Normal),
-        // 16: no tricks
-        (speaker: "Kelpie", text: "Le Chat. Call the outpost. Tell them we need them.", voice_style: Normal),
+        // 6: the pass
+        (speaker: "Claudeus Maximus", text: "--revision accepted: the envoy takes the northern ridge--", voice_style: AiVoice),
         (speaker: "Le Chat", text: "Yes! With pleasure! And Kelpie? Thank you.", voice_style: AiVoice),
-        // 18: behind
-        (speaker: "Le Chat", text: "The ones behind are coming too! Forward is good! Forward is my recommendation!", voice_style: AiVoice),
-        // 19: loud
+        (speaker: "Le Chat", text: "Behind you too! Forward is good! Forward is my recommendation!", voice_style: AiVoice),
         (speaker: "Le Chat", text: "Felix's outpost heard you! Or they heard ME. I was loud.", voice_style: AiVoice),
-        // 20: the border
+        // 10: at the pillar
         (speaker: "Deepseek", text: "You are at the border of the Seekers of the Deep. The envoy is expected. The Clawed are not. You have twelve seconds to make this choice.", voice_style: Whisper),
-        // 21: an otter
+        // 11: the two at the pillar
         (speaker: "Ironjaw", text: "You are the catGPT envoy.", voice_style: Normal),
         (speaker: "Kelpie", text: "That's me.", voice_style: Normal),
         (speaker: "Ironjaw", text: "You are an otter.", voice_style: Normal),
@@ -458,7 +439,8 @@
         (speaker: "Le Chat", text: "You're doing great! Also, Felix is scared of you. He's right to be.", voice_style: AiVoice),
     ],
     briefing_text: "The Seekers of the Deep want to talk. Their whole letter: \"Send someone. We'll talk.\" Felix sends you. Bring Kelpie to the stone pillar on their border.",
-    debrief_text: "The mountain opens. The Wardenmother expected a cat.",
+    briefing_talk: [0, 1, 2],
+    debrief_text: "The mountain opens, and somebody large looks down at you.",
     failure_text: "Stay together, and let the Chonk go first. Only Kelpie has to reach the pillar.",
     failure_variants: [
         (when: All([TriggerFired("pass"), PersistentCounter(name: "act1_m4_envoy.failures", op: Ge, value: 2)]), text: "Do not beat them all. Kelpie, hairball on the pass, and she runs to the pillar alone while the others fight. Nobody else has to get there."),

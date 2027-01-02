@@ -16,6 +16,11 @@ use crate::ui::kit::Fit;
 #[derive(Resource, Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Hovered(pub Option<Target>);
 
+/// The player's own unit under the pointer, also where an enemy is nearer to it:
+/// a click that picks somebody means one's own.
+#[derive(Resource, Default, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OwnHovered(pub Option<Target>);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Target {
     pub entity: Entity,
@@ -54,8 +59,9 @@ pub fn find_hovered(
     picked: Query<&Owner, (With<Selected>, With<UnitType>)>,
     fit: Option<Res<Fit>>,
     campaign: Res<CampaignState>,
-    mut hovered: ResMut<Hovered>,
+    (mut hovered, mut own): (ResMut<Hovered>, ResMut<OwnHovered>),
 ) {
+    let mut mine: Option<(f32, Target)> = None;
     // In a skirmish and where the mission lets one build.
     let base = campaign.current_mission.as_ref().is_none_or(|m| !m.builds.is_empty());
     // A finger is broad. While it has somebody to send it means an enemy before
@@ -88,6 +94,9 @@ pub fn find_hovered(
             let half = Vec2::new(0.6, 0.75) * tween.size + GRACE;
             let half = if sends && target.side == Side::Mine { half } else { half.max(Vec2::splat(least)) };
             let how_far = oval(point, middle, half);
+            if target.side == Side::Mine && how_far < 1.0 && mine.is_none_or(|(b, _)| how_far < b) {
+                mine = Some((how_far, target));
+            }
             if sends {
                 let enemy = target.side == Side::Enemy;
                 offer(if enemy { how_far / NEAR_MISS - 1.0 } else { how_far }, target);
@@ -116,6 +125,7 @@ pub fn find_hovered(
         }
     }
     hovered.set_if_neq(Hovered(best.map(|(_, target)| target)));
+    own.set_if_neq(OwnHovered(mine.map(|(_, target)| target)));
 }
 
 #[cfg(test)]
@@ -140,7 +150,9 @@ mod tests {
         ];
         for (text, unit_wins) in missions {
             let mut app = App::new();
-            app.init_resource::<Hovered>().init_resource::<CampaignState>().add_systems(Update, find_hovered);
+            app.init_resource::<Hovered>()
+                .init_resource::<OwnHovered>()
+                .init_resource::<CampaignState>().add_systems(Update, find_hovered);
             let mission: MissionDefinition = ron::from_str(text).expect("a mission");
             let mut campaign = app.world_mut().resource_mut::<CampaignState>();
             campaign.load_mission(mission);

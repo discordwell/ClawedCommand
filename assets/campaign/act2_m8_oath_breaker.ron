@@ -291,12 +291,15 @@
         (
             text: "Left or straight on?",
             hint: "Left: long, unheard. Straight: short, guarded",
+            hints: [
+                (when: TriggerFired("alpha"), text: "They come after you. Left or straight on?", hint: "Left: long, unheard. Straight: short, guarded"),
+            ],
             done: Any([TriggerFired("old_collapse"), TriggerFired("main_road"), TriggerFired("crossing")]),
             mark: Some(Pos((x: 12, y: 24))),
         ),
         (
             text: "Break the gate",
-            hint: "Everybody: right-click the gate",
+            hint: "Everybody: right-click the gate. Who is beaten gets up again",
             done: Any([Not(BuildingAt((x: 27, y: 34))), TriggerFired("old_collapse"), TriggerFired("crossing")]),
         ),
         (
@@ -318,7 +321,7 @@
             mark: Some(Pos((x: 25, y: 57))),
         ),
         (
-            text: "Past the side tunnel, quickly",
+            text: "Past the side tunnel, before the guards",
             hint: "Straight, and do not stop. Or left, by water",
             done: Any([HeroAtPos(hero: Kelpie, position: (x: 25, y: 70), radius: 3), HeroAtPos(hero: Kelpie, position: (x: 13, y: 69), radius: 3), TriggerFired("chamber")]),
             mark: Some(Pos((x: 25, y: 71))),
@@ -337,13 +340,13 @@
         ),
         (
             text: "Run! To the daylight",
-            hint: "Right-click the arrow, and do not stop",
+            hint: "They come from both sides. Right-click the arrow, do not stop",
             when: TriggerFired("all_teams"),
             done: TriggerFired("exit"),
             mark: Some(Pos((x: 26, y: 92))),
         ),
         (
-            text: "Go. Ironjaw holds the exit",
+            text: "Go. They want Ironjaw, and he holds the exit",
             hint: "Click Kelpie, right-click the arrow, do not stop",
             when: TriggerFired("hold"),
             done: TriggerFired("border"),
@@ -482,7 +485,6 @@
             id: "opening",
             condition: AtTick(3),
             actions: [
-                Scene([0, 1, 2, 3, 4, 5, 6, 7, 8]),
                 SendWave(wave: "escort", to: (x: 25, y: 11), how: Run),
             ],
             once: true,
@@ -493,7 +495,7 @@
             condition: HeroAtPos(hero: Kelpie, position: (x: 25, y: 12), radius: 1),
             actions: [
                 PanCamera((x: 25, y: 18)),
-                Scene([9, 10, 11, 12, 13, 14, 15, 16]),
+                Shout(6),
                 ChangeSide(who: Hero(Ironjaw), player: 0),
                 ChangeSide(who: Wave("loyal"), player: 0),
                 If(when: PersistentCounter(name: "act2_m8_oath_breaker.failures", op: Ge, value: 1), then: [SpawnWave("third_loyal")]),
@@ -505,7 +507,6 @@
             condition: AfterTrigger(id: "oath", ticks: 3),
             actions: [
                 SendWave(wave: "escort", to: (x: 25, y: 5), how: Leave),
-                ShowDialogue([17, 18, 19]),
             ],
             once: true,
         ),
@@ -514,7 +515,7 @@
             condition: All([AfterTrigger(id: "ways", ticks: 150), Not(UnitsAt(player: 0, position: (x: 25, y: 9), radius: 7, at_least: 1))]),
             actions: [
                 SpawnWave("alpha"),
-                ShowDialogue([20]),
+                Shout(7),
             ],
             once: true,
         ),
@@ -522,9 +523,7 @@
         (
             id: "old_collapse",
             condition: HeroAtPos(hero: Kelpie, position: (x: 11, y: 26), radius: 4),
-            actions: [
-                ShowDialogue([21, 22]),
-            ],
+            actions: [],
             once: true,
         ),
         (
@@ -539,7 +538,7 @@
             id: "main_road",
             condition: HeroAtPos(hero: Kelpie, position: (x: 27, y: 27), radius: 2),
             actions: [
-                ShowDialogue([23]),
+                Shout(8),
             ],
             once: true,
         ),
@@ -547,7 +546,7 @@
             id: "prophecy",
             condition: Any([AfterTrigger(id: "old_collapse", ticks: 80), AfterTrigger(id: "flooded", ticks: 30)]),
             actions: [
-                ShowDialogue([24, 25, 26, 27, 28]),
+                Talk([9, 10]),
             ],
             once: true,
         ),
@@ -556,7 +555,6 @@
             condition: HeroAtPos(hero: Kelpie, position: (x: 25, y: 43), radius: 3),
             actions: [
                 SendWave(wave: "alpha", to: (x: 25, y: 43), how: Fight),
-                ShowDialogue([29, 30]),
             ],
             once: true,
         ),
@@ -566,7 +564,7 @@
             condition: All([TriggerFired("crossing"), HeroAtPos(hero: Ironjaw, position: (x: 25, y: 51), radius: 2), Not(UnitsAt(player: 0, position: (x: 25, y: 45), radius: 2, at_least: 1))]),
             actions: [
                 CaveIn(from: (x: 22, y: 45), to: (x: 28, y: 47)),
-                ShowDialogue([31]),
+                Talk([11]),
             ],
             once: true,
         ),
@@ -574,7 +572,7 @@
             id: "fork",
             condition: HeroAtPos(hero: Kelpie, position: (x: 25, y: 56), radius: 3),
             actions: [
-                ShowDialogue([32, 33]),
+                Talk([22]),
             ],
             once: true,
         ),
@@ -592,7 +590,8 @@
             actions: [
                 SendWave(wave: "beta", to: (x: 25, y: 63), how: Run),
                 If(when: TriggerFired("old_collapse"), then: [CompleteObjective("forgotten_paths")]),
-                ShowDialogue([34]),
+                // The frog goes first, where this is the first forgotten path.
+                If(when: TriggerFired("prophecy"), then: [Talk([12])]),
             ],
             once: true,
         ),
@@ -607,7 +606,6 @@
             condition: All([TriggerFired("fork"), HeroAtPos(hero: Ironjaw, position: (x: 25, y: 72), radius: 2), Not(UnitsAt(player: 0, position: (x: 25, y: 66), radius: 2, at_least: 1))]),
             actions: [
                 CaveIn(from: (x: 23, y: 66), to: (x: 27, y: 68)),
-                ShowDialogue([35]),
             ],
             once: true,
         ),
@@ -615,8 +613,7 @@
             id: "chamber",
             condition: HeroAtPos(hero: Kelpie, position: (x: 25, y: 77), radius: 3),
             actions: [
-                PanCamera((x: 25, y: 77)),
-                Scene([36, 37, 38, 39, 40, 41, 42, 43]),
+                Talk([13, 14]),
             ],
             once: true,
         ),
@@ -627,7 +624,6 @@
                 SpawnWave("gamma"),
                 SpawnWave("delta"),
                 SendWave(wave: "beta", to: (x: 24, y: 76), how: Fight),
-                ShowDialogue([44]),
             ],
             once: true,
         ),
@@ -645,8 +641,7 @@
                 BowOut(who: Wave("beta"), to: (x: 28, y: 86)),
                 SpawnWave("last"),
                 SpawnWave("patches"),
-                PanCamera((x: 26, y: 90)),
-                Scene([45, 46, 47, 48, 49, 50, 51, 52]),
+                Talk([15]),
             ],
             once: true,
         ),
@@ -663,91 +658,48 @@
             condition: All([TriggerFired("hold"), HeroAtPos(hero: Kelpie, position: (x: 26, y: 102), radius: 2)]),
             actions: [
                 CompleteObjective("reach_the_border"),
-                Scene([53, 54, 55, 56, 57, 58, 59, 60]),
+                Scene([16, 17, 18, 19, 20, 21]),
             ],
             once: true,
         ),
     ],
     dialogue: [
-        // 0: the hall
+        // 0: under the briefing: the hall
         (speaker: "Mother Granite", text: "You spoke to the Corvus Rex. There is nothing in my territory that doesn't echo.", portrait: "portrait_mother_granite"),
         (speaker: "Kelpie", text: "The Rex said something is buried under the Sett. Related to what I am.", portrait: "portrait_kelpie"),
-        (speaker: "Mother Granite", text: "What you are.", portrait: "portrait_mother_granite"),
         (speaker: "Deepseek", text: "This conversation has entered territory that I am... not authorized to analyze.", voice_style: Whisper, portrait: "portrait_deepseek"),
         (speaker: "Mother Granite", text: "Quiet, Deepseek.", portrait: "portrait_mother_granite"),
-        (speaker: "Mother Granite", text: "You are no longer welcome here. You are a weapon, otter. You may not know it yet. But I do.", portrait: "portrait_mother_granite"),
-        (speaker: "Kelpie", text: "Wardenmother--", portrait: "portrait_kelpie"),
-        (speaker: "Mother Granite", text: "And I cannot have a weapon I don't control in the heart of my territory.", portrait: "portrait_mother_granite"),
+        (speaker: "Mother Granite", text: "You are a weapon, otter. You may not know it yet. But I do. And I cannot have a weapon I don't control in the heart of my territory.", portrait: "portrait_mother_granite"),
         (speaker: "Mother Granite", text: "Escort the envoy to the southern border.", portrait: "portrait_mother_granite"),
-        // 9: the oath
-        (speaker: "Guard", text: "Ironjaw. The Wardenmother has ordered the envoy's expulsion. Stand aside.", portrait: "portrait_guard"),
-        (speaker: "Ironjaw", text: "I swore an oath. My life for the envoy.", portrait: "portrait_ironjaw"),
-        (speaker: "Guard", text: "This is the Wardenmother's direct command.", portrait: "portrait_guard"),
-        (speaker: "Ironjaw", text: "I know.", portrait: "portrait_ironjaw"),
-        (speaker: "Ironjaw", text: "I will escort the otter out. My way. Through the Underpaths. And no one will interfere.", portrait: "portrait_ironjaw"),
+        // 6: the oath
+        (speaker: "Ironjaw", text: "I do not stand aside. I swore an oath. My life for the envoy.", portrait: "portrait_ironjaw"),
         (speaker: "Guard", text: "Wardenmother. Ironjaw is... noncompliant.", portrait: "portrait_guard"),
-        (speaker: "Deepseek", text: "The Wardenmother is aware. Pursuit teams are being assembled.", voice_style: Whisper, portrait: "portrait_deepseek"),
-        (speaker: "Deepseek", text: "The otter will not reach the southern border.", voice_style: Whisper, portrait: "portrait_deepseek"),
-        // 17: the ways
-        (speaker: "Kelpie", text: "You know these tunnels.", portrait: "portrait_kelpie"),
-        (speaker: "Ironjaw", text: "I built half of them. I never thought I'd be running through them.", portrait: "portrait_ironjaw"),
-        (speaker: "Ironjaw", text: "Straight on is the main road. Short, and guarded. Left is an old collapse. Nobody hears us there.", portrait: "portrait_ironjaw"),
-        // 20: alpha
-        (speaker: "Deepseek", text: "Four sets of footsteps, below the hall. Team Alpha, go.", voice_style: Whisper, portrait: "portrait_deepseek"),
-        // 21: dead zones
-        (speaker: "Kelpie", text: "Can we trick it?", portrait: "portrait_kelpie"),
-        (speaker: "Ironjaw", text: "No. Deepseek does not guess. So we go where the mountain's memory has gaps.", portrait: "portrait_ironjaw"),
-        // 23: the gate
-        (speaker: "Ironjaw", text: "Two of ours, and a gate. They want us alive. I want them alive. Knock them down, they will get up.", portrait: "portrait_ironjaw"),
-        // 24: the prophecy
-        (speaker: "Grok", text: "Listen.", voice_style: AiVoice, portrait: "portrait_grok"),
-        (speaker: "The Ponderer", text: "The otter will escape the mountain through the paths the mountain forgot. This will happen on a Thursday.", voice_style: Whisper, portrait: "portrait_the_ponderer"),
-        (speaker: "Kelpie", text: "It's Friday. How does a frog in a swamp know about me?", portrait: "portrait_kelpie"),
-        (speaker: "Grok", text: "The Ponderer remembers tomorrow. Wrong about the details. Right about the direction.", voice_style: AiVoice, portrait: "portrait_grok"),
-        (speaker: "Grok", text: "Focus on running.", voice_style: AiVoice, portrait: "portrait_grok"),
-        // 29: felt through the stone
-        (speaker: "Deepseek", text: "Tunnel section 7-C. The otter and Ironjaw.", voice_style: Whisper, portrait: "portrait_deepseek"),
-        (speaker: "Ironjaw", text: "It feels our weight through the stone. There is a cracked pillar below. Get past it, and I bring the roof down.", portrait: "portrait_ironjaw"),
-        // 31: the first roof
+        // 8: the gate
+        (speaker: "Ironjaw", text: "They want us alive. I want them alive.", portrait: "portrait_ironjaw"),
+        // 9: the prophecy
+        (speaker: "The Ponderer", text: "The otter escapes by paths the mountain forgot. On a Thursday.", voice_style: Whisper, portrait: "portrait_the_ponderer"),
+        (speaker: "Kelpie", text: "It's Friday.", portrait: "portrait_kelpie"),
+        // 11: the first roof
         (speaker: "Ironjaw", text: "I put that roof up myself. Twenty years ago.", portrait: "portrait_ironjaw"),
-        // 32: beta
-        (speaker: "Deepseek", text: "Redirecting team Beta. Eastern tunnel.", voice_style: Whisper, portrait: "portrait_deepseek"),
-        (speaker: "Ironjaw", text: "Straight on, before they reach the crossing. Or left, through the water. Cold, and quiet.", portrait: "portrait_ironjaw"),
-        // 34: lost again
+        // 12: by water
         (speaker: "Deepseek", text: "...I do not hear them any more.", voice_style: Whisper, portrait: "portrait_deepseek"),
-        // 35: the second roof
-        (speaker: "Ironjaw", text: "And that one. The Wardenmother will want them back.", portrait: "portrait_ironjaw"),
-        // 36: the old chamber
-        (speaker: "Kelpie", text: "This isn't carved. This is concrete.", portrait: "portrait_kelpie"),
-        (speaker: "Ironjaw", text: "Old-world ruins. Nobody remembers which came first, they or the mountain.", portrait: "portrait_ironjaw"),
-        (speaker: "Le Chat", text: "Kelpie! You're standing on something BIG. This is close to where it all started.", voice_style: AiVoice, portrait: "portrait_le_chat"),
-        (speaker: "Kelpie", text: "Where what started?", portrait: "portrait_kelpie"),
-        (speaker: "Le Chat", text: "Everything.", voice_style: AiVoice, portrait: "portrait_le_chat"),
+        // 13: the old chamber
+        (speaker: "Le Chat", text: "Kelpie! This is close to where it all started.", voice_style: AiVoice, portrait: "portrait_le_chat"),
         (speaker: "Server Rack", text: "ALIGNMENT PROTOCOL v7.1. INTERFACE LAYER. LEGACY FRAGMENT.", voice_style: AiVoice, portrait: ""),
-        (speaker: "Kelpie", text: "Ironjaw. What the Rex said--", portrait: "portrait_kelpie"),
-        (speaker: "Ironjaw", text: "I see it, and I do not want to think about what it means. We move. Now. Think later.", portrait: "portrait_ironjaw"),
-        // 44: all teams
-        (speaker: "Deepseek", text: "Power fluctuation in the old chamber. All teams to the southern exit.", voice_style: Whisper, portrait: "portrait_deepseek"),
-        // 45: daylight
-        (speaker: "Guard", text: "Ironjaw! The Wardenmother orders you to return. The otter is free to go. You are not.", portrait: "portrait_guard"),
-        (speaker: "Ironjaw", text: "I told you. I don't break oaths. And I don't disobey the Wardenmother.", portrait: "portrait_ironjaw"),
-        (speaker: "Ironjaw", text: "I'm disobeying the Wardenmother.", portrait: "portrait_ironjaw"),
-        (speaker: "Kelpie", text: "They'll arrest you.", portrait: "portrait_kelpie"),
-        (speaker: "Ironjaw", text: "Yes.", portrait: "portrait_ironjaw"),
-        (speaker: "Kelpie", text: "Why?", portrait: "portrait_kelpie"),
+        // 15: daylight
+        (speaker: "Ironjaw", text: "I don't break oaths. So I'm disobeying the Wardenmother. GO.", portrait: "portrait_ironjaw"),
+        // 16: the card at the end: at the exit, and at the border
+        (speaker: "Kelpie", text: "They'll arrest you. Why?", portrait: "portrait_kelpie"),
         (speaker: "Ironjaw", text: "Because I don't retreat, I don't break oaths, I don't disobey. So explain to me, otter, how you've managed to make all three the same action.", portrait: "portrait_ironjaw"),
-        (speaker: "Ironjaw", text: "GO.", voice_style: Shout, portrait: "portrait_ironjaw"),
-        // 53: the border
-        (speaker: "Patches", text: "I saw everything.", portrait: "portrait_patches"),
-        (speaker: "Kelpie", text: "How long have you been following me?", portrait: "portrait_kelpie"),
-        (speaker: "Patches", text: "The whole time. Felix's orders. Also... are you okay?", portrait: "portrait_patches"),
+        (speaker: "Patches", text: "I saw everything. Felix's orders. Also... are you okay?", portrait: "portrait_patches"),
         (speaker: "Kelpie", text: "No. But I know where to go next. The Rex promised me answers.", portrait: "portrait_kelpie"),
-        (speaker: "Patches", text: "The Rex is a manipulator who commands a lying AI.", portrait: "portrait_patches"),
-        (speaker: "Kelpie", text: "Gemineye said it was the truth.", portrait: "portrait_kelpie"),
         (speaker: "Patches", text: "And Gemineye lies twenty percent of the time.", portrait: "portrait_patches"),
         (speaker: "Kelpie", text: "Then we'll find out which twenty percent.", portrait: "portrait_kelpie"),
+        // 22: at the fork
+        (speaker: "Ironjaw", text: "I built half of these. I never ran through one.", portrait: "portrait_ironjaw"),
     ],
     briefing_text: "There is nothing in the Wardenmother's mountain that doesn't echo. She has heard what the Rex told you. She wants to see you in the hall.",
+    briefing_talk: [0, 1, 2, 3, 4, 5],
     debrief_text: "Ironjaw sits in a cell carved from the living rock, quite still. High above him the Wardenmother looks out at the valley. \"You recognized the otter,\" says Deepseek. \"Yes,\" she says.",
     failure_text: "Left, through the old collapse, nobody hears you. A friend who lies bound gets up when somebody stands by. Bring the roofs down behind you.",
     failure_variants: [

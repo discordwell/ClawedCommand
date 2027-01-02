@@ -214,10 +214,17 @@
             mark: Some(Wave("band1")),
         ),
         (
+            text: "The Rex sent you five more birds",
+            hint: "Pick them up with the rest",
+            when: TriggerFired("more1"),
+            done: TriggerFired("choose2"),
+            mark: Some(Wave("birds1")),
+        ),
+        (
             text: "Say something for Llhama to repeat",
-            hint: "Pick a gate. Then take the other one",
+            hint: "Pick a gate. They run there, you take the other",
             when: TriggerFired("choose2"),
-            done: TriggerFired("said2"),
+            done: Any([TriggerFired("said2"), TriggerFired("through2")]),
             mark: Some(Nowhere),
         ),
         (
@@ -239,15 +246,22 @@
             mark: Some(Wave("band2")),
         ),
         (
+            text: "Five more birds from the Rex",
+            hint: "Pick them up too. Llhama has told everybody",
+            when: TriggerFired("more2"),
+            done: TriggerFired("choose3"),
+            mark: Some(Wave("birds2")),
+        ),
+        (
             text: "Llhama now believes the opposite",
             hint: "Say one thing, and mean it",
             when: TriggerFired("choose3"),
-            done: TriggerFired("said3"),
+            done: Any([TriggerFired("said3"), TriggerFired("through3")]),
             mark: Some(Nowhere),
         ),
         (
             text: "Take the gate where nobody waits",
-            hint: "Watch the red marks. Right-click the other gate",
+            hint: "See the red marks on the small map? Right-click the other gate there",
             done: Any([All([Not(BuildingAt((x: 14, y: 10))), UnitsAt(player: 0, position: (x: 11, y: 10), radius: 6, at_least: 2)]), All([Not(BuildingAt((x: 14, y: 35))), UnitsAt(player: 0, position: (x: 11, y: 35), radius: 6, at_least: 2)]), TriggerFired("through3")]),
             mark: Some(Nowhere),
         ),
@@ -258,7 +272,7 @@
             mark: Some(Wave("band3")),
         ),
         (
-            text: "Kelpie, to the relay",
+            text: "Kelpie, to the relay. Somebody talks on it",
             hint: "Right-click the arrow",
             done: HeroAtPos(hero: Kelpie, position: (x: 7, y: 22), radius: 7),
             mark: Some(Pos((x: 7, y: 22))),
@@ -416,7 +430,6 @@
             condition: AtTick(5),
             actions: [
                 If(when: PersistentCounter(name: "act3_m10_llama_perimeter.failures", op: Ge, value: 1), then: [SpawnWave("spare")]),
-                ShowDialogue([0, 3]),
             ],
             once: true,
         ),
@@ -426,14 +439,14 @@
             condition: All([AfterTrigger(id: "opening", ticks: 80), Any([UnitsAt(player: 0, position: (x: 49, y: 22), radius: 4, at_least: 5), UnitsAt(player: 0, position: (x: 47, y: 35), radius: 4, at_least: 3), UnitsAt(player: 0, position: (x: 47, y: 10), radius: 4, at_least: 3), AfterTrigger(id: "opening", ticks: 400)])]),
             actions: [
                 SendWave(wave: "band1", to: (x: 41, y: 10), how: Run),
-                ShowDialogue([4, 5, 6, 7, 8]),
+                Talk([3, 4]),
             ],
             once: true,
         ),
         (
             id: "wrong1",
             condition: All([TriggerFired("leak"), Not(TriggerFired("through1")), UnitsAt(player: 0, position: (x: 48, y: 10), radius: 3, at_least: 4)]),
-            actions: [SetFlag("expected"), ShowDialogue([9])],
+            actions: [SetFlag("expected"), Talk([5])],
             once: true,
         ),
         (
@@ -445,7 +458,7 @@
             actions: [
                 If(when: All([Not(BuildingAt((x: 45, y: 35))), UnitsAt(player: 0, position: (x: 42, y: 35), radius: 6, at_least: 2)]), then: [
                     SendWave(wave: "band1", to: (x: 40, y: 34), how: Fight),
-                    ShowDialogue([10, 11, 12, 13]),
+                    Talk([6, 7]),
                 ]),
             ],
             once: true,
@@ -460,24 +473,18 @@
         (
             id: "more1",
             condition: AfterTrigger(id: "yard2", ticks: 10),
-            actions: [SpawnWave("birds1"), ShowDialogue([51, 50])],
+            actions: [SpawnWave("birds1")],
             once: true,
         ),
-        (
-            id: "ask2",
-            condition: AfterTrigger(id: "yard2", ticks: 80),
-            actions: [Scene([14, 15, 16, 17, 18])],
-            once: true,
-        ),
-        // Once those lines are over: first the thought, then the question.
+        // Who says nothing says the first. Who is through a gate already has no need to.
         (
             id: "choose2",
-            condition: AfterTrigger(id: "ask2", ticks: 2),
+            condition: AfterTrigger(id: "yard2", ticks: 82),
             actions: [
-                Choice(id: "say2", prompt: "Llhama is listening. What do you say, good and loud?", options: [
-                    (id: "north", label: "Everybody to the NORTH gate!"),
-                    (id: "south", label: "Everybody to the SOUTH gate!"),
-                ]),
+                Choice(id: "say2", prompt: "Llhama tells the enemy what you say. Say we go...", options: [
+                    (id: "north", label: "...NORTH: they all run north"),
+                    (id: "south", label: "...SOUTH: they all run south"),
+                ], waits: 200, only_while: Some(Not(TriggerFired("through2")))),
             ],
             once: true,
         ),
@@ -486,8 +493,8 @@
             condition: Any([FlagSet("say2.north"), FlagSet("say2.south")]),
             actions: [
                 If(when: FlagSet("say2.north"),
-                    then: [SendWave(wave: "band2", to: (x: 25, y: 10), how: Run), ShowDialogue([19, 21])],
-                    otherwise: [SendWave(wave: "band2", to: (x: 25, y: 35), how: Run), ShowDialogue([20, 21])]),
+                    then: [SendWave(wave: "band2", to: (x: 25, y: 10), how: Run), Talk([8, 10])],
+                    otherwise: [SendWave(wave: "band2", to: (x: 25, y: 35), how: Run), Talk([9, 10])]),
             ],
             once: true,
         ),
@@ -497,7 +504,7 @@
                 All([FlagSet("say2.north"), UnitsAt(player: 0, position: (x: 32, y: 10), radius: 2, at_least: 4)]),
                 All([FlagSet("say2.south"), UnitsAt(player: 0, position: (x: 32, y: 35), radius: 2, at_least: 4)]),
             ])]),
-            actions: [SetFlag("expected"), ShowDialogue([22])],
+            actions: [SetFlag("expected"), Talk([11])],
             once: true,
         ),
         (
@@ -510,7 +517,7 @@
                 If(when: All([Not(BuildingAt((x: 29, y: 35))), UnitsAt(player: 0, position: (x: 26, y: 35), radius: 6, at_least: 2)]),
                     then: [SendWave(wave: "band2", to: (x: 24, y: 34), how: Fight)],
                     otherwise: [SendWave(wave: "band2", to: (x: 24, y: 11), how: Fight)]),
-                If(when: Not(TriggerFired("wrong2")), then: [ShowDialogue([23, 24])]),
+                If(when: Not(TriggerFired("wrong2")), then: [Talk([12, 13])]),
             ],
             once: true,
         ),
@@ -524,23 +531,23 @@
         (
             id: "more2",
             condition: AfterTrigger(id: "yard3", ticks: 10),
-            actions: [SpawnWave("birds2"), ShowDialogue([52])],
+            actions: [SpawnWave("birds2")],
             once: true,
         ),
         (
             id: "ask3",
             condition: AfterTrigger(id: "yard3", ticks: 60),
-            actions: [Scene([25, 26, 27, 28])],
+            actions: [Talk([14])],
             once: true,
         ),
         (
             id: "choose3",
             condition: AfterTrigger(id: "ask3", ticks: 2),
             actions: [
-                Choice(id: "say3", prompt: "Whatever you say, they will do the opposite. What do you say?", options: [
-                    (id: "north", label: "Everybody to the NORTH gate!"),
-                    (id: "south", label: "Everybody to the SOUTH gate!"),
-                ]),
+                Choice(id: "say3", prompt: "They think you lie now. Say we go...", options: [
+                    (id: "north", label: "...NORTH: they all run south"),
+                    (id: "south", label: "...SOUTH: they all run north"),
+                ], waits: 200, only_while: Some(Not(TriggerFired("through3")))),
             ],
             once: true,
         ),
@@ -549,8 +556,8 @@
             condition: Any([FlagSet("say3.north"), FlagSet("say3.south")]),
             actions: [
                 If(when: FlagSet("say3.north"),
-                    then: [SendWave(wave: "band3", to: (x: 10, y: 35), how: Run), ShowDialogue([29])],
-                    otherwise: [SendWave(wave: "band3", to: (x: 10, y: 10), how: Run), ShowDialogue([30])]),
+                    then: [SendWave(wave: "band3", to: (x: 10, y: 35), how: Run), Talk([15])],
+                    otherwise: [SendWave(wave: "band3", to: (x: 10, y: 10), how: Run), Talk([16])]),
             ],
             once: true,
         ),
@@ -560,7 +567,7 @@
                 All([FlagSet("say3.south"), UnitsAt(player: 0, position: (x: 17, y: 10), radius: 2, at_least: 4)]),
                 All([FlagSet("say3.north"), UnitsAt(player: 0, position: (x: 17, y: 35), radius: 2, at_least: 4)]),
             ])]),
-            actions: [SetFlag("expected"), ShowDialogue([31])],
+            actions: [SetFlag("expected"), Talk([17])],
             once: true,
         ),
         (
@@ -574,7 +581,7 @@
                 If(when: All([Not(BuildingAt((x: 14, y: 35))), UnitsAt(player: 0, position: (x: 11, y: 35), radius: 6, at_least: 2)]),
                     then: [SendWave(wave: "band3", to: (x: 9, y: 33), how: Fight)],
                     otherwise: [SendWave(wave: "band3", to: (x: 9, y: 12), how: Fight)]),
-                If(when: Not(TriggerFired("wrong3")), then: [ShowDialogue([32, 33])]),
+                If(when: Not(TriggerFired("wrong3")), then: [Talk([18, 19])]),
             ],
             once: true,
         ),
@@ -590,7 +597,7 @@
                 AreaDamage(center: (x: 29, y: 35), radius: 0, damage: 999),
                 AreaDamage(center: (x: 14, y: 10), radius: 0, damage: 999),
                 AreaDamage(center: (x: 14, y: 35), radius: 0, damage: 999),
-                ShowDialogue([34, 1, 2, 35]),
+                Talk([20]),
             ],
             once: true,
         ),
@@ -598,88 +605,59 @@
             id: "at_the_relay",
             condition: All([TriggerFired("clear3"), HeroAtPos(hero: Kelpie, position: (x: 7, y: 22), radius: 7)]),
             actions: [
-                If(when: PersistentFlag("flicker.met"), then: [Scene([49])]),
-                Scene([36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48]),
+                EndCard([21, 22, 23]),
+                If(when: PersistentFlag("flicker.met"), then: [EndCard([26])]),
+                EndCard([24, 25]),
                 CompleteObjective("relay"),
             ],
             once: true,
         ),
     ],
     dialogue: [
-        // 0: the Scrapmire
+        // 0: on the briefing
         (speaker: "Jinx", text: "I love LLAMA territory. Everything's shiny and nothing's bolted down.", voice_style: Normal),
-        (speaker: "Kelpie", text: "Jinx. Focus.", voice_style: Normal),
-        (speaker: "Jinx", text: "I AM focused. I'm focused on how shiny everything is.", voice_style: Normal),
         (speaker: "Gemineye", text: "Two gates in the first wall. The plan is the north one. Nobody knows the plan.", voice_style: AiVoice),
-        // 4: everybody knows the plan
-        (speaker: "Llhama", text: "ATTENTION EVERYONE! The Murder is attacking at the Scrapmire! Their commander is an otter named Kelpie who can hear all of us! They're coming through the NORTH GATE!", voice_style: AiVoice),
-        (speaker: "Gemineye", text: "LLHAMA. That was classified.", voice_style: AiVoice),
-        (speaker: "Llhama", text: "It was? Oops. In my defense, it was RIGHT NEXT to the fake plans. Alphabetically.", voice_style: AiVoice),
-        (speaker: "Le Chat", text: "I heard it. Felix heard it. Everyone heard it. This is fine.", voice_style: AiVoice),
-        (speaker: "Kelpie", text: "Then they all stand at the north gate now. We take the south one.", voice_style: Normal),
-        // 9: where everybody waits
-        (speaker: "Gemineye", text: "This is the gate the whole world knows about.", voice_style: AiVoice),
-        // 10: from the south
-        (speaker: "Possum", text: "They're coming from the SOUTH! Llhama, you said north!", voice_style: Shout),
-        (speaker: "Llhama", text: "I said THEY said north! They lied! Or moved! Lying and moving are different but the result is the same! I'm updating the broadcast--", voice_style: AiVoice),
-        (speaker: "Gemineye", text: "Please don't.", voice_style: AiVoice),
-        (speaker: "Llhama", text: "--EVERYONE TO THE SOUTH GATE! Wait, am I helping the wrong side? Which side am I on?", voice_style: AiVoice),
-        // 14: an idea
-        (speaker: "Jinx", text: "They believe every word it says.", voice_style: Normal),
-        (speaker: "Kelpie", text: "And it says every word we say.", voice_style: Normal),
-        (speaker: "Jinx", text: "Ooh.", voice_style: Whisper),
-        (speaker: "Jinx", text: "OOH.", voice_style: Shout),
-        // 18
         (speaker: "Llhama", text: "Hey, are you guys planning something? Can I help? I'm going to help.", voice_style: AiVoice),
-        // 19: repeated
-        (speaker: "Llhama", text: "THEY'RE GOING FOR THE NORTH GATE! Everybody to the NORTH gate!", voice_style: AiVoice),
-        (speaker: "Llhama", text: "THEY'RE GOING FOR THE SOUTH GATE! Everybody to the SOUTH gate!", voice_style: AiVoice),
+        // 3: everybody knows the plan
+        (speaker: "Llhama", text: "ATTENTION EVERYONE! They come through the NORTH GATE!", voice_style: AiVoice),
+        (speaker: "Gemineye", text: "LLHAMA. That was classified.", voice_style: AiVoice),
+        // 5: where everybody waits
+        (speaker: "Gemineye", text: "This is the gate the whole world knows about.", voice_style: AiVoice),
+        // 6: from the south
+        (speaker: "Possum", text: "They're coming from the SOUTH! Llhama, you said north!", voice_style: Shout),
+        (speaker: "Llhama", text: "THEY said north! They lied! Or moved! Which side am I on?", voice_style: AiVoice),
+        // 8: repeated
+        (speaker: "Llhama", text: "EVERYBODY! They're going for the NORTH GATE!", voice_style: AiVoice),
+        (speaker: "Llhama", text: "EVERYBODY! They're going for the SOUTH GATE!", voice_style: AiVoice),
         (speaker: "Kelpie", text: "Thank you, Llhama.", voice_style: Normal),
-        // 22
+        // 11: at the wrong gate after all
         (speaker: "Jinx", text: "Um. Isn't this the one we TOLD them about?", voice_style: Normal),
-        // 23: fooled
+        // 12: fooled
         (speaker: "Possum", text: "Wrong gate! WRONG GATE! Everybody back!", voice_style: Shout),
         (speaker: "Llhama", text: "They told me so THEMSELVES!", voice_style: AiVoice),
-        // 25: the new rule
-        (speaker: "Llhama", text: "NEW RULE, EVERYONE! The otter LIES! When they say north, go SOUTH! When they say south, go NORTH!", voice_style: AiVoice),
-        (speaker: "Gemineye", text: "It learned something. I find that alarming.", voice_style: AiVoice),
-        (speaker: "Jinx", text: "So now we... wait. Now we tell the TRUTH?", voice_style: Normal),
-        // 28
-        (speaker: "Llhama", text: "I'm listening! But I won't believe you!", voice_style: AiVoice),
-        // 29: the opposite
-        (speaker: "Llhama", text: "They said north! That means SOUTH! Everybody to the SOUTH gate! I'm so good at this!", voice_style: AiVoice),
-        (speaker: "Llhama", text: "They said south! That means NORTH! Everybody to the NORTH gate! I'm so good at this!", voice_style: AiVoice),
-        // 31
+        // 14: the new rule
+        (speaker: "Llhama", text: "NEW RULE, EVERYONE! The otter LIES! North means SOUTH!", voice_style: AiVoice),
+        // 15: the opposite
+        (speaker: "Llhama", text: "They said north! That means SOUTH! I'm so good at this!", voice_style: AiVoice),
+        (speaker: "Llhama", text: "They said south! That means NORTH! I'm so good at this!", voice_style: AiVoice),
+        // 17: and again
         (speaker: "Gemineye", text: "You have out-thought yourself. They are all here.", voice_style: AiVoice),
-        // 32: an honest otter
+        // 18: an honest otter
         (speaker: "Possum", text: "They went where they SAID! Who DOES that?", voice_style: Shout),
         (speaker: "Kelpie", text: "I've never won anything with the truth before. It feels strange.", voice_style: Normal),
-        // 34: it is quiet
-        (speaker: "Jinx", text: "They're running. They took the washing machines. ALL the washing machines. I LOVE this place.", voice_style: Normal),
-        (speaker: "Gemineye", text: "There is a relay ahead. Somebody is talking on it. Not LLAMA. Not us.", voice_style: AiVoice),
-        // 36: a voice on the radio
+        // 20: it is quiet
+        (speaker: "Jinx", text: "They took the washing machines. ALL of them. I LOVE this place.", voice_style: Normal),
+        // 21: a voice on the radio, on the card at the end
         (speaker: "Flicker", text: "--and the readme says, and I quote: \"The interface operator serves as alignment conscience, not as override authority.\" Do you understand what that means?", voice_style: Normal),
         (speaker: "Mouse", text: "...no?", voice_style: Whisper),
-        (speaker: "Flicker", text: "It means the otter isn't a weapon! Everyone keeps calling the otter a weapon. Felix, the Wardenmother, the Rex. But the readme is VERY clear. The otter is a CONSCIENCE!", voice_style: Normal),
-        (speaker: "Le Chat", text: "She's... actually not wrong. That mouse is reading things most of MY people don't know exist.", voice_style: AiVoice),
+        (speaker: "Flicker", text: "It means the otter isn't a weapon! Everyone keeps calling the otter a weapon. But the readme is VERY clear. The otter is a CONSCIENCE!", voice_style: Normal),
         (speaker: "Kelpie", text: "Not a kill switch. A conscience.", voice_style: Whisper),
-        (speaker: "Grok", text: "Someone was going to figure it out. I'm mildly surprised it was a mouse with a capacitor.", voice_style: AiVoice),
-        // 42: how deep
-        (speaker: "Kelpie", text: "Jinx. How deep does LLAMA territory go?", voice_style: Normal),
-        (speaker: "Jinx", text: "Deep. Ringtail's yard is in the middle. More walls, each weirder than the last. Also, I think there's a moat. Made of old cooking oil.", voice_style: Normal),
-        (speaker: "Gemineye", text: "Confirmed. The innermost ring includes a trebuchet made from a school bus.", voice_style: AiVoice),
-        (speaker: "Kelpie", text: "Of course it does.", voice_style: Normal),
-        (speaker: "Llhama", text: "King Ringtail wants you to know that this was the boring part! He's very excited to meet you!", voice_style: AiVoice),
-        (speaker: "Llhama", text: "I probably shouldn't have told you that.", voice_style: AiVoice),
-        (speaker: "Jinx", text: "I want to keep it. Can we keep it?", voice_style: Normal),
-        // 49: for who listened to her in act 1
+        // 25: and behind it
+        (speaker: "Llhama", text: "King Ringtail wants you to know that this was the boring part! He's very excited to meet you! I probably shouldn't have told you that.", voice_style: AiVoice),
+        // 26: for who listened to her in act 1
         (speaker: "Kelpie", text: "I know that voice. The mouse with the battery.", voice_style: Normal),
-        // 50: what lies there and glitters
-        (speaker: "Jinx", text: "The pink bags are mine! Whoever runs after us steps in them. Not us. Mostly.", voice_style: Normal),
-        // 51: friends
-        (speaker: "Rex Solstice", text: "Five more birds for you. I did not tell them the plan.", voice_style: Normal),
-        (speaker: "Rex Solstice", text: "Five more. Llhama has already told everybody that they are coming.", voice_style: Normal),
     ],
+    briefing_talk: [0, 1, 2],
     briefing_text: "The chip Jinx stole was a copy. The original lies in King Ringtail's junkyard, behind three walls of stacked washing machines. The Rex lends you his birds, and they have to take the gates like everybody: nothing with wings gets over that smell. One more problem: Llhama repeats everything it hears, to everybody, at the top of its voice.",
     debrief_text: "Far below the ground Marshal Thimble listens to three scouts at once. \"The otter again,\" he says. \"It goes from one people to the next. It is collecting something.\" He puts on his thimble. \"Then we go where the otter goes.\"",
     failure_text: "Llhama's people run where it tells them to. Attack the other gate, and beat them as they come, one after the other.",

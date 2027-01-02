@@ -2,7 +2,7 @@
 //! mission: ids resolve, everything is reachable from the hero spawn,
 //! overlapping prompts have priorities, portraits and sprites exist.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use cc_core::coords::GridPos;
@@ -203,63 +203,254 @@ fn drain(rt: &mut ExploreRuntime, c: &mut Ctx) -> Vec<String> {
             }
             ExploreOutput::MissionDialogue(_) => rt.dialogue_closed(c),
             ExploreOutput::MoveHero { .. } => rt.hero_arrived(c),
+            ExploreOutput::WalkTogether { .. } => rt.walk_over(c),
             _ => {}
         }
     }
     said
 }
 
-/// The full office grind, driven through the real scene data: work whenever
-/// allowed, otherwise do what Kell needs. It must pass out at 20 sessions
-/// after the forced drinks and workouts.
-#[test]
-fn office_grind_forces_drinks_and_workouts_then_passes_out_at_twenty() {
-    let mut rt = ExploreRuntime::new(office());
-    let mut store = MemoryStore::default();
-    let npcs = HashMap::new();
-    let (mut work, mut trips) = (0, 0);
-    let mut first_forced_at = None;
-    for _ in 0..20_000 {
-        if rt.ended() {
-            break;
-        }
-        let mut c = Ctx {
-            store: &mut store,
-            hero_pos: Some(GridPos::new(57, 28)),
-            npc_pos: &npcs,
-        };
-        drain(&mut rt, &mut c);
-        let need_drink = c.store.flag("need_drink");
-        let need_workout = c.store.flag("need_workout");
-        if (need_drink || need_workout) && first_forced_at.is_none() {
-            first_forced_at = Some(c.store.counter("work_sessions"));
-        }
-        let target = if need_drink {
-            "energy_drink"
-        } else if need_workout {
-            "work_out"
-        } else {
-            "work"
-        };
-        if rt.interact(target, &mut c) {
-            match target {
-                "work" => work += 1,
-                _ => trips += 1,
+/// Somebody who plays the first pass of the office, and who is where meanwhile.
+struct Shift {
+    rt: ExploreRuntime,
+    store: MemoryStore,
+    people: HashMap<String, GridPos>,
+    said: Vec<String>,
+    won: bool,
+}
+
+impl Shift {
+    /// Nothing is asked of him but to work, whether the door is open or not.
+    fn may_work(&self) -> bool {
+        ["Work at your desk.", "Look around, or go back to work."].contains(&self.goal().as_str())
+    }
+
+    fn new() -> Self {
+        let scene = office();
+        let people = scene.npcs.iter().map(|n| (n.id.clone(), n.home)).collect();
+        let mut shift =
+            Self { rt: ExploreRuntime::new(scene), store: MemoryStore::default(), people, said: Vec::new(), won: false };
+        shift.until_free();
+        shift
+    }
+
+    fn tick(&mut self, dt: f32) {
+        let people = self.people.clone();
+        let mut c = Ctx { store: &mut self.store, hero_pos: Some(GridPos::new(57, 28)), npc_pos: &people };
+        self.rt.tick(dt, &mut c);
+        for o in self.rt.take_outputs() {
+            match o {
+                ExploreOutput::Say { text, .. } => self.said.push(text),
+                ExploreOutput::Dialogue(lines) => {
+                    self.said.extend(lines.into_iter().map(|l| l.text));
+                    self.rt.dialogue_closed(&mut c);
+                }
+                ExploreOutput::MissionDialogue(_) => self.rt.dialogue_closed(&mut c),
+                ExploreOutput::WalkTogether { .. } => self.rt.walk_over(&mut c),
+                ExploreOutput::MoveHero { .. } => self.rt.hero_arrived(&mut c),
+                ExploreOutput::MoveNpc { npc, to, .. } | ExploreOutput::Place { npc, at: to, .. } => {
+                    self.people.insert(npc, to);
+                }
+                ExploreOutput::EndMission { result, .. } => {
+                    self.won = result == cc_core::mission::MissionOutcome::Victory;
+                }
+                _ => {}
             }
         }
-        rt.tick(0.25, &mut c);
     }
-    assert!(rt.ended(), "never passed out");
-    assert_eq!(work, 20);
-    assert_eq!(trips, 2, "one walk to the machine and one to the gym, then cuts");
-    let (drinks, workouts) = (store.counter("drinks"), store.counter("workouts"));
-    assert_eq!(store.counter("work_sessions"), 20);
-    assert_eq!(first_forced_at, Some(6), "forcing starts after six sessions");
-    assert!((4..=7).contains(&drinks), "drinks every 2-3 sessions: {drinks}");
-    assert!((2..=5).contains(&workouts), "workouts every 3-4 sessions: {workouts}");
-    // A session is four hours, a drink half an hour, a workout one.
-    let hours = 8.0 + 4.0 * work as f32 + 0.5 * drinks as f32 + 1.0 * workouts as f32;
-    assert_eq!(rt.day, 1 + (hours / 24.0).floor() as u32);
+
+    /// Until the player has Kell in hand again. Returns the seconds it took.
+    fn until_free(&mut self) -> f32 {
+        self.tick(0.05);
+        let mut seconds = 0.0;
+        while self.rt.is_busy() && !self.rt.ended() {
+            self.tick(0.05);
+            seconds += 0.05;
+            assert!(seconds < 120.0, "stuck at {:?}", self.rt.wait());
+        }
+        seconds
+    }
+
+    /// Use something, standing beside it, and wait until Kell is free again.
+    fn go(&mut self, id: &str) -> f32 {
+        let people = self.people.clone();
+        let at = self.rt.scene().interactables.iter().find(|i| i.id == id).unwrap().pos;
+        let mut c = Ctx { store: &mut self.store, hero_pos: Some(at), npc_pos: &people };
+        assert!(self.rt.interact(id, &mut c), "{id} does nothing");
+        self.until_free()
+    }
+
+    fn sessions(&self) -> i64 {
+        self.store.counter("work_sessions")
+    }
+
+    fn goal(&self) -> String {
+        self.rt.goal(&self.store).expect("there is always something to do next").0
+    }
+
+    /// Who stands or sits on the ops floor.
+    fn on_the_floor(&self) -> Vec<String> {
+        let floor = |p: &GridPos| (38..76).contains(&p.x) && (16..37).contains(&p.y);
+        let mut ids: Vec<String> = self.people.iter().filter(|(_, p)| floor(p)).map(|(id, _)| id.clone()).collect();
+        ids.retain(|id| id != "kell_seated" && self.rt.is_visible(id, &self.store, None));
+        ids.sort();
+        ids
+    }
+}
+
+/// Five sittings of 1, 2, 3, 4 and 10 sessions. The second, third and fourth end
+/// with something Kell needs before the desk takes him again; after the last he
+/// passes out.
+#[test]
+fn the_office_is_five_sittings_and_three_breaks_ask_for_one_thing() {
+    let mut shift = Shift::new();
+    assert_eq!(shift.goal(), "Work at your desk.");
+    for (sessions, asks) in [(1, None), (3, Some("energy_drink")), (6, Some("work_out")), (10, Some("toilet"))] {
+        shift.go("work");
+        assert_eq!(shift.sessions(), sessions);
+        let free = shift.may_work();
+        assert_eq!(free, asks.is_none(), "after {sessions}: {}", shift.goal());
+        let Some(what) = asks else { continue };
+        let hour = (shift.rt.day, shift.rt.hour);
+        shift.go("work");
+        assert_eq!(shift.sessions(), sessions, "the desk does not take him before he has been there");
+        shift.go(what);
+        assert!(shift.may_work());
+        assert_eq!((shift.rt.day, shift.rt.hour), hour, "time stands still in a break");
+    }
+    shift.go("work");
+    assert_eq!((shift.sessions(), shift.store.counter("sittings")), (20, 5));
+    assert!(shift.rt.ended() && shift.won);
+    // Twenty times four hours after eight in the morning.
+    assert_eq!((shift.rt.day, shift.rt.hour), (4, 16.0));
+}
+
+/// Whoever looks at everything and talks to everybody in every break: each
+/// time everybody has something to say he has not heard, and so have most
+/// things. `-- --nocapture` prints the table.
+#[test]
+fn every_break_has_something_new_to_say() {
+    let scene = office();
+    let names: Vec<(String, String)> =
+        scene.npcs.iter().filter(|n| !n.talk.is_empty()).map(|n| (n.id.clone(), n.name.clone())).collect();
+    let things: Vec<String> = scene.interactables.iter().map(|i| i.id.clone()).filter(|id| id != "work").collect();
+    let mut shift = Shift::new();
+    let mut heard = HashSet::new();
+    println!("break | things there, with something new | people there, with something new | new lines");
+    for sitting in 1..=4 {
+        shift.go("work");
+        let there = |id: &str| shift.rt.is_visible(id, &shift.store, None);
+        let seen: Vec<&String> = things.iter().filter(|id| there(id)).collect();
+        let met: Vec<&(String, String)> = names.iter().filter(|(id, _)| there(id)).collect();
+        // Uses it until it has nothing else to say; how many of the lines are new.
+        let mut ask = |id: &str| {
+            let from = shift.said.len();
+            for _ in 0..8 {
+                let people = shift.people.clone();
+                let at = people.get(id).copied().or_else(|| scene.interactables.iter().find(|i| i.id == id).map(|i| i.pos));
+                shift.rt.interact(id, &mut Ctx { store: &mut shift.store, hero_pos: at, npc_pos: &people });
+                shift.until_free();
+            }
+            shift.said[from..].iter().filter(|line| heard.insert(line.to_string())).count()
+        };
+        let new_things: Vec<usize> = seen.iter().map(|id| ask(id)).filter(|n| *n > 0).collect();
+        let talks: Vec<(&str, usize)> = met.iter().map(|(id, name)| (name.as_str(), ask(id))).collect();
+        let silent: Vec<&str> = talks.iter().filter(|(_, n)| *n == 0).map(|(name, _)| *name).collect();
+        let lines = new_things.iter().sum::<usize>() + talks.iter().map(|(_, n)| n).sum::<usize>();
+        println!("{sitting} | {}, {} | {}, {} | {lines}", seen.len(), new_things.len(), met.len(), met.len() - silent.len());
+        assert!(silent.is_empty(), "break {sitting}: nothing new from {silent:?}");
+        assert!(new_things.len() >= 40, "break {sitting}: only {} things have something new", new_things.len());
+    }
+}
+
+/// Who has done it by himself is not asked for it any more.
+#[test]
+fn a_break_does_not_ask_for_what_was_done_already() {
+    let mut shift = Shift::new();
+    shift.go("work");
+    for what in ["work_out", "toilet", "energy_drink"] {
+        shift.go(what);
+    }
+    for sessions in [3, 6, 10, 20] {
+        assert!(shift.may_work(), "before {sessions}");
+        shift.go("work");
+        assert_eq!(shift.sessions(), sessions);
+    }
+}
+
+/// The first time the doors are shut and only the desk can be used.
+#[test]
+fn the_door_is_shut_until_the_first_session_is_over() {
+    let mut shift = Shift::new();
+    let scene = office();
+    let shut = |shift: &Shift| (0..scene.doors.len()).filter(|i| shift.rt.door_shut(*i, &shift.store)).count();
+    let usable = |shift: &Shift| {
+        let ids = scene.interactables.iter().map(|i| (&i.id, i.pos)).chain(scene.npcs.iter().map(|n| (&n.id, n.home)));
+        ids.filter(|(id, at)| shift.rt.focus_on(id, &shift.store, *at, &shift.people).is_some()).count()
+    };
+    assert_eq!((shut(&shift), usable(&shift)), (scene.doors.len(), 1));
+    // No way out of the room past them.
+    let (_, _, mission) = scenes().into_iter().find(|s| s.0 == "dream_office").unwrap();
+    let mut map = inline_map(&mission).unwrap();
+    for tile in scene.doors.iter().flat_map(|d| &d.tiles) {
+        map.get_mut(*tile).unwrap().terrain = cc_core::terrain::TerrainType::Rock;
+    }
+    let inside = cc_core::explore::reachable_tiles(&map, GridPos::new(57, 28));
+    assert!(inside.iter().all(|p| (38..76).contains(&p.x) && (16..37).contains(&p.y)), "a way out is open");
+    shift.go("work");
+    assert_eq!(shut(&shift), 0);
+    assert!(usable(&shift) > 60);
+}
+
+/// A press passes a picture sooner, but a screen that flashes more than three
+/// times a second can hurt somebody.
+#[test]
+fn pressing_on_hurries_the_sessions_and_never_flashes_too_fast() {
+    let mut calm = Shift::new();
+    let mut hasty = Shift::new();
+    for shift in [&mut calm, &mut hasty] {
+        for what in ["work", "work_out", "toilet", "energy_drink"] {
+            shift.go(what);
+        }
+    }
+    let seconds = calm.go("work") + calm.go("work") + calm.go("work");
+    let (mut time, mut blinks) = (0.0, Vec::new());
+    while hasty.sessions() < 10 {
+        if !hasty.rt.is_busy() {
+            let people = hasty.people.clone();
+            let at = Some(GridPos::new(57, 28));
+            hasty.rt.interact("work", &mut Ctx { store: &mut hasty.store, hero_pos: at, npc_pos: &people });
+        }
+        let before = hasty.sessions();
+        hasty.rt.seen_enough();
+        hasty.tick(0.02);
+        time += 0.02;
+        if hasty.sessions() > before {
+            blinks.push(time);
+        }
+    }
+    assert!(time < seconds * 0.6, "{time} against {seconds}");
+    assert!(blinks.windows(2).all(|w| w[1] - w[0] > 0.34), "{blinks:?}");
+}
+
+/// After the last session it goes straight on into the lake.
+#[test]
+fn nothing_stands_between_the_desk_and_the_lake() {
+    use cc_core::mission::NextMission;
+    use cc_core::mutator::MissionMutator;
+    let dream = |id: &str| {
+        let (_, _, mission) = scenes().into_iter().find(|s| s.0 == id).unwrap();
+        let skips = mission.mutators.iter().find_map(|m| match m {
+            MissionMutator::DreamSequence { skip_briefing, skip_debrief, .. } => Some((*skip_briefing, *skip_debrief)),
+            _ => None,
+        });
+        (mission, skips.unwrap())
+    };
+    let (office, (_, no_debrief)) = dream("dream_office");
+    let (lake, (no_briefing, _)) = dream("dream_lake");
+    assert!(matches!(office.next_mission, NextMission::Branching { ref on_false, .. } if on_false == "dream_lake"));
+    assert!(no_debrief && office.debrief_text.is_empty());
+    assert!(no_briefing && lake.briefing_text.is_empty());
 }
 
 /// Every interactable the script lists (`- **`id`** ·` rows) is in the scene.
@@ -331,7 +522,7 @@ fn wake(f: i64, last_loss: i64) -> (ExploreRuntime, MemoryStore, Vec<String>) {
     (rt, store, said)
 }
 
-/// A failed Strait wakes Kell at 03:40 on day 4 at session 19, Rex gives the
+/// A failed Strait wakes Kell at 03:40 on day 5 at session 19, Rex gives the
 /// hint for that failure, and each wake is a different scene.
 #[test]
 fn each_failure_wakes_kell_with_the_next_hint() {
@@ -341,7 +532,7 @@ fn each_failure_wakes_kell_with_the_next_hint() {
     let mut previous: Option<Vec<String>> = None;
     for f in 1..=hints.len() as i64 {
         let (rt, store, said) = wake(f, 1);
-        assert_eq!((rt.day, format_clock(rt.hour).as_str()), (4, "03:40"), "f={f}");
+        assert_eq!((rt.day, format_clock(rt.hour).as_str()), (5, "03:40"), "f={f}");
         assert_eq!(store.counter("work_sessions"), 19);
         assert!(store.persistent_flag("dream_strait.looping"), "the base routes back to the Strait");
         assert!(!rt.is_busy(), "f={f}: the wake ends and the player can walk");
@@ -406,10 +597,9 @@ fn the_c2_console_takes_kell_back_to_the_strait() {
     assert!(drain(&mut rt, &mut c).contains(&"Not yet. Harmon has the watch.".to_string()));
 }
 
-/// The base empties a little with every failure, and the ops floor fills and
-/// empties with the clock.
+/// The base empties a little with every failure.
 #[test]
-fn the_base_empties_with_failures_and_the_ops_floor_follows_the_clock() {
+fn the_base_empties_with_failures() {
     let scene = office();
     let present = |f: i64, hour: f32, prefix: &str| -> usize {
         let mut rt = ExploreRuntime::new(scene.clone());
@@ -427,30 +617,6 @@ fn the_base_empties_with_failures_and_the_ops_floor_follows_the_clock() {
     let at_night: Vec<usize> = (1..=8).map(|f| present(f, 3.67, "")).collect();
     assert!(at_night.windows(2).all(|w| w[1] <= w[0]), "{at_night:?}");
     assert!(at_night[7] + 8 <= at_night[0], "f=8 should be clearly emptier: {at_night:?}");
-    let ops = |hour| present(0, hour, "ops_");
-    assert!(ops(8.0) >= 6 && ops(12.0) >= 6, "day shift");
-    assert!(ops(20.0) < ops(12.0) && ops(0.5) < ops(20.0) && ops(4.0) == 0, "{} {} {}", ops(20.0), ops(0.5), ops(4.0));
-    assert!(present(6, 12.0, "ops_") < ops(12.0), "a desk empties per two failures");
-
-    // What the player sees from Kell's desk: the day shift sits around him, the
-    // night shift further out (regression: the day shift sat off screen, so the
-    // floor looked fuller at 22:00 than at noon).
-    let near_desk = |f: i64, hour: f32| -> Vec<&str> {
-        let mut rt = ExploreRuntime::new(scene.clone());
-        rt.hour = hour;
-        let mut store = MemoryStore::default();
-        store.set_persistent_counter("dream_strait.failures", f);
-        scene
-            .npcs
-            .iter()
-            .filter(|n| (n.home.x - 57).abs() <= 8 && (n.home.y - 27).abs() <= 8)
-            .filter(|n| rt.is_visible(&n.id, &store, None))
-            .map(|n| n.id.as_str())
-            .collect()
-    };
-    let (noon, late) = (near_desk(0, 12.0), near_desk(0, 22.0));
-    assert!(near_desk(0, 8.0).len() >= 9, "Rex, Park, Ortiz and six more at 08:00: {:?}", near_desk(0, 8.0));
-    assert!(noon.len() > late.len() + 2, "noon {noon:?} should be fuller than 22:00 {late:?}");
     // Failures empty the desks furthest from Kell first.
     let dist = |id: &str| {
         let n = scene.npcs.iter().find(|n| n.id == id).unwrap();
@@ -460,80 +626,92 @@ fn the_base_empties_with_failures_and_the_ops_floor_follows_the_clock() {
     assert!(day.windows(2).all(|w| w[1] <= w[0]), "ops_d1..d6 leave furthest first: {day:?}");
 }
 
-/// A straight first pass (work whenever allowed, walk to the drink or the
-/// gym when forced) takes about three minutes: the rant, the walks at walk speed
-/// along the shortest path, and every progress bar. It took five to seven, and a
-/// player would have closed the tab in the third.
+/// The ops floor is full in the first picture and thins out in the last ten
+/// until nobody but Kell is there.
 #[test]
-fn a_straight_first_pass_takes_about_three_minutes() {
+fn the_ops_floor_empties_until_kell_is_alone() {
+    let mut shift = Shift::new();
+    let mut floor = vec![shift.on_the_floor().len()];
+    for what in ["energy_drink", "work_out", "toilet"] {
+        shift.store.set_flag(match what { "energy_drink" => "drank", "work_out" => "trained", _ => "washed" }, true);
+    }
+    while !shift.rt.ended() {
+        let people = shift.people.clone();
+        let at = Some(GridPos::new(57, 28));
+        shift.rt.interact("work", &mut Ctx { store: &mut shift.store, hero_pos: at, npc_pos: &people });
+        let before = shift.sessions();
+        shift.tick(0.05);
+        if shift.sessions() > before {
+            floor.push(shift.on_the_floor().len());
+        }
+    }
+    eprintln!("on the floor after each session: {floor:?}");
+    assert_eq!(floor.len(), 21);
+    assert!(floor[0] >= 9, "{floor:?}");
+    assert!(floor[12..].windows(2).all(|w| w[1] <= w[0]), "{floor:?}");
+    assert_eq!(floor[20], 0, "{:?}", shift.on_the_floor());
+}
+
+/// Straight on, without a look at anything: what the scripts take and the three
+/// ways at walking speed.
+#[test]
+fn a_straight_first_pass_takes_about_two_minutes() {
     let (_, scene, mission) = scenes().into_iter().find(|s| s.0 == "dream_office").unwrap();
     let map = inline_map(&mission).unwrap();
-    // Shortest 8-way walk in tiles (a diagonal step is 1.41).
-    let walk = |from: GridPos, to: GridPos| -> f32 {
-        use std::cmp::Reverse;
-        // Dijkstra in thousandths of a tile.
-        let mut best: HashMap<GridPos, u32> = HashMap::from([(from, 0)]);
-        let mut open = std::collections::BinaryHeap::from([(Reverse(0u32), from.x, from.y)]);
-        while let Some((Reverse(d), x, y)) = open.pop() {
-            let p = GridPos::new(x, y);
-            if p == to {
-                return d as f32 / 1000.0;
-            }
-            if best.get(&p).is_some_and(|&b| d > b) {
+    let pos = |id: &str| scene.interactables.iter().find(|i| i.id == id).unwrap().pos;
+    let walk = |id: &str| 2.0 * steps(&map, GridPos::new(57, 28), pos(id)) / scene.walk_speed;
+    let ways: f32 = ["energy_drink", "work_out", "toilet"].into_iter().map(walk).sum();
+    let mut shift = Shift::new();
+    let played: f32 = ["work", "work", "energy_drink", "work", "work_out", "work", "toilet", "work"]
+        .into_iter()
+        .map(|what| shift.go(what))
+        .sum();
+    assert!(shift.rt.ended());
+    eprintln!("straight on after the opening: {played:.0} s of scripts, {ways:.0} s on the way");
+    assert!((60.0..=150.0).contains(&(played + ways)), "{played:.0} s and {ways:.0} s");
+}
+
+/// The shortest 8-way walk in tiles (a diagonal step is 1.41).
+fn steps(map: &cc_core::map::GameMap, from: GridPos, to: GridPos) -> f32 {
+    use std::cmp::Reverse;
+    // Dijkstra in thousandths of a tile.
+    let mut best: HashMap<GridPos, u32> = HashMap::from([(from, 0)]);
+    let mut open = std::collections::BinaryHeap::from([(Reverse(0u32), from.x, from.y)]);
+    while let Some((Reverse(d), x, y)) = open.pop() {
+        let p = GridPos::new(x, y);
+        if p == to {
+            return d as f32 / 1000.0;
+        }
+        if best.get(&p).is_some_and(|&b| d > b) {
+            continue;
+        }
+        for n in map.neighbors(p) {
+            if !map.can_move_between(p, n) {
                 continue;
             }
-            for n in map.neighbors(p) {
-                if !map.can_move_between(p, n) {
-                    continue;
-                }
-                let nd = d + if n.x != p.x && n.y != p.y { 1414 } else { 1000 };
-                if best.get(&n).is_none_or(|&b| nd < b) {
-                    best.insert(n, nd);
-                    open.push((Reverse(nd), n.x, n.y));
-                }
+            let nd = d + if n.x != p.x && n.y != p.y { 1414 } else { 1000 };
+            if best.get(&n).is_none_or(|&b| nd < b) {
+                best.insert(n, nd);
+                open.push((Reverse(nd), n.x, n.y));
             }
         }
-        panic!("no path to {to:?}");
-    };
-    let pos = |id: &str| scene.interactables.iter().find(|i| i.id == id).unwrap().pos;
-    let desk = GridPos::new(57, 28);
-    let drink_trip = 2.0 * walk(desk, pos("energy_drink")) / scene.walk_speed;
-    let gym_trip = 2.0 * walk(desk, pos("work_out")) / scene.walk_speed;
-    // Reading the rant: about 15 characters a second.
-    let rant: usize = mission.dialogue.iter().map(|l| l.text.len()).sum();
-    let read = rant as f32 / 15.0;
-
-    // Count the forced trips by playing the grind.
-    let mut rt = ExploreRuntime::new(scene.clone());
-    let mut store = MemoryStore::default();
-    let npcs = HashMap::new();
-    let (mut drinks, mut workouts, mut played) = (0, 0, 0.0);
-    for _ in 0..20_000 {
-        if rt.ended() {
-            break;
-        }
-        let mut c = Ctx { store: &mut store, hero_pos: Some(desk), npc_pos: &npcs };
-        drain(&mut rt, &mut c);
-        let target = if c.store.flag("need_drink") {
-            "energy_drink"
-        } else if c.store.flag("need_workout") {
-            "work_out"
-        } else {
-            "work"
-        };
-        if rt.interact(target, &mut c) {
-            match target {
-                "energy_drink" => drinks += 1,
-                "work_out" => workouts += 1,
-                _ => {}
-            }
-        }
-        rt.tick(0.25, &mut c);
-        played += 0.25;
     }
-    let total = read + played + drinks as f32 * drink_trip + workouts as f32 * gym_trip;
-    eprintln!(
-        "straight run: {total:.0} s (rant {read:.0} s, at work {played:.0} s, {drinks} walks to the machine of {drink_trip:.1} s, {workouts} to the gym of {gym_trip:.1} s)"
-    );
-    assert!((140.0..=220.0).contains(&total), "straight run takes {total:.0} s");
+    panic!("no path to {to:?}");
+}
+
+/// Back from the lake the office has one scene at the big boards, at half past
+/// four, and nobody of the first pass stands about.
+#[test]
+fn after_the_lake_only_the_big_boards_play() {
+    let mut store = MemoryStore::default();
+    store.set_persistent_flag("code_sword_acquired", true);
+    let scene = office();
+    let people = scene.npcs.iter().map(|n| (n.id.clone(), n.home)).collect();
+    let mut shift = Shift { rt: ExploreRuntime::new(scene), store, people, said: Vec::new(), won: false };
+    shift.tick(0.05);
+    assert_eq!(shift.on_the_floor(), Vec::<String>::new());
+    assert_eq!((shift.rt.day, shift.rt.hour), (5, 4.5));
+    shift.until_free();
+    assert!(shift.rt.ended() && shift.won);
+    assert_eq!(shift.sessions(), 20);
 }

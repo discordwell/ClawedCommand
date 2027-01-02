@@ -14,10 +14,25 @@
 //!   `done: Any([..])`.
 //! - **Time**: ten ticks are a second. Count from what happened
 //!   (`AfterTrigger`), not from the start (`AtTick`).
-//! - **Talk**: `ShowDialogue` goes on over the fight, `Burst` shows its lines all
-//!   at once. `Scene` holds the fight; `PanCamera` beside it looks at a place
-//!   until the scene is over. `Choice` holds it too and sets the flag
-//!   `<id>.<option>` for a trigger to act on.
+//! - **Talk** never gets in the way of play. What to do stands in the guide, so
+//!   that a mission can be won by somebody who reads nothing else; a talk is
+//!   the story and the jokes. There are three places for it:
+//!   - *In play*, one short line at the edge of the screen. `Shout(3)` is about
+//!     this fight and comes in it, if nobody spoke just now. `Talk([4, 5])` waits
+//!     for a lull, and is left out when none comes soon. Two lines at most, and
+//!     none longer than [`LONGEST_LINE`]: `talk_in_the_way` says so, in a test.
+//!   - *On the stage*, `Scene` and `Burst`: before the first order (a trigger
+//!     `AtTick` of up to [`FIRST_TICKS`], the clock waits for it) and after the
+//!     last one (the mission is won, or a trigger said `LastOrder`). `PanCamera`
+//!     moves the view only there; in play it rings on the small map. One press
+//!     skips all of it.
+//!   - *On the cards*: `briefing_talk` under the briefing, `EndCard([6, 7])` on
+//!     the card at the end. That is the place for what needs reading.
+//! - **Questions**: `Choice` stands at the edge while the fight goes on, and sets
+//!   the flag `<id>.<option>` for a trigger to act on. With `waits: 200` the first
+//!   answer is taken after twenty seconds: say it there, and put the answer first
+//!   that somebody would want who does not look. `only_while` takes it away when
+//!   it is about nothing any more.
 //! - **Waves**: `Hunt` comes to the player. `Raid(place)` goes there first, then
 //!   hunts. `Idle` stands until somebody comes within six tiles; `Defend` never
 //!   leaves its tile; a `Backdrop` is only looked at. A wave of player 0 is help. `SendWave` sends one off later:
@@ -82,8 +97,9 @@
 //! - **Units help themselves** (`cc_sim::campaign::instincts`): they fight back,
 //!   keep apart, walk at one pace and recover out of the fight. A hero who falls
 //!   gets up when a friend stands by; the mission is lost only when nobody can.
-//! - **The end**: a won mission closes after its last lines. One with a timed
-//!   wave to come is not won yet. A retry skips the lines already heard, and
+//! - **The end**: a won mission closes after two seconds, or after the scene that
+//!   its end set off. One with a timed wave to come is not won yet. A retry skips
+//!   the lines already heard, and
 //!   `PersistentCounter("<id>.failures")` can send more help. `failure_variants`
 //!   say what this defeat teaches: ask how far it went (`TriggerFired`), what
 //!   still stands, and whether a trick was used (counter `tricks.Hairball`).
@@ -98,7 +114,7 @@ use serde::{Deserialize, Serialize};
 use crate::components::{BuildingKind, Look, ResourceType, UnitKind};
 use crate::coords::GridPos;
 use crate::hero::HeroId;
-use crate::mutator::MissionMutator;
+use crate::mutator::{MissionMutator, is_dream_mission};
 use crate::terrain::TerrainType;
 
 /// A complete mission definition, loadable from RON files.
@@ -136,6 +152,9 @@ pub struct MissionDefinition {
     /// `PersistentCounter(name: "dream_strait.failures", ...)`.
     #[serde(default)]
     pub briefing_variants: Vec<BriefingVariant>,
+    /// Lines that stand under the briefing, each with the face of its speaker.
+    #[serde(default)]
+    pub briefing_talk: Vec<usize>,
     /// Text shown after mission completion.
     pub debrief_text: String,
     /// AI tool tier allowed in this mission (None = default/all).
@@ -421,6 +440,7 @@ impl GuideStep {
 impl Default for MissionDefinition {
     fn default() -> Self {
         Self {
+            briefing_talk: Vec::new(),
             id: String::new(),
             name: String::new(),
             act: 0,
@@ -1064,14 +1084,22 @@ pub enum Errand {
 /// Actions performed when a trigger fires.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum TriggerAction {
-    /// Show dialogue lines (by indices into mission dialogue array). The
-    /// fight goes on meanwhile.
-    ShowDialogue(Vec<usize>),
-    /// Show dialogue lines and hold the fight until they are over.
+    /// Lines of the mission (by their place in `dialogue`) for the next lull.
+    /// When none comes soon they are left out. In a scene one walks through they
+    /// wait for the reader.
+    Talk(Vec<usize>),
+    /// One line about this fight, now.
+    Shout(usize),
+    /// Lines on the stage: before the first order, with the clock standing, or
+    /// after the last one.
     Scene(Vec<usize>),
-    /// Show dialogue lines all at once, over each other, for a few seconds:
-    /// voices that do not let each other finish. The fight goes on.
+    /// Lines on the stage all at once, over each other, for a few seconds:
+    /// voices that do not let each other finish.
     Burst(Vec<usize>),
+    /// Lines for the card at the end.
+    EndCard(Vec<usize>),
+    /// Nothing is left to order: the stage is free.
+    LastOrder,
     /// Send what lives of a wave to a place.
     SendWave { wave: String, to: GridPos, how: Errand },
     /// Somebody takes the side of a player. 0 is the one who plays.
@@ -1102,7 +1130,8 @@ pub enum TriggerAction {
     SetFlag(String),
     /// Mark an objective as complete by objective_id.
     CompleteObjective(String),
-    /// Pan the camera to a position.
+    /// On the stage the view goes to a place. In play a ring on the small map
+    /// points at it, and the view stays the player's.
     PanCamera(GridPos),
     /// Set a persistent campaign flag (survives across missions).
     SetPersistentFlag(String),
@@ -1128,10 +1157,18 @@ pub enum TriggerAction {
     Dialogue(Vec<DialogueLine>),
     /// A prompt with options. Scripts wait for the pick. Picking sets the
     /// mission and persistent flag `<id>.<option id>`, then runs the option's effects.
+    ///
+    /// In a mission the fight goes on meanwhile. After `waits` ticks the first
+    /// option is taken (0: it waits for good), and the question goes unanswered
+    /// when `only_while` no longer holds.
     Choice {
         id: String,
         prompt: String,
         options: Vec<ChoiceOption>,
+        #[serde(default)]
+        waits: u64,
+        #[serde(default)]
+        only_while: Option<TriggerCondition>,
     },
     /// Clear a mission flag.
     ClearFlag(String),
@@ -1151,18 +1188,51 @@ pub enum TriggerAction {
     Busy { seconds: f32, label: String },
     /// Pause the script.
     Wait(f32),
+    /// Pause the script over a picture to look at. A press goes on earlier.
+    Look(f32),
+    /// A sound, by the name of its files in `assets/audio`: "blink", "door".
+    Sound(String),
     /// Run an explore cutscene by id. It blocks free movement until done.
     PlayCutscene(String),
-    /// Hide an explore interactable or NPC by id.
+    /// Hide an explore interactable or NPC by id, or the "hero".
     Hide(String),
     /// Show an explore interactable or NPC by id.
     Show(String),
+    /// Two people walk a way together and talk meanwhile, in an explore scene:
+    /// the scene's hero and an NPC beside them (`crate::stroll`). Both stand at
+    /// `from` at once. The lines go on by themselves; the script waits for the
+    /// end of the way.
+    WalkTogether {
+        with: String,
+        /// At which hand of the hero the other walks.
+        side: Side,
+        from: GridPos,
+        /// How close the view is meanwhile, as `camera_zoom` of the scene.
+        #[serde(default)]
+        zoom: Option<f32>,
+        way: Vec<Stretch>,
+    },
     /// Walk an explore NPC to a tile. With `wait`, the script waits for arrival.
     MoveNpc {
         npc: String,
+        /// Where they pass first, when it is not to be the shortest way.
+        #[serde(default)]
+        via: Vec<GridPos>,
         to: GridPos,
         #[serde(default)]
         wait: bool,
+    },
+    /// An explore NPC is there from one picture to the next, wherever they were,
+    /// also if they were hidden. With a look such as "sit" they are a picture of
+    /// that (`Npc::looks`) until they walk or are placed again.
+    Place {
+        npc: String,
+        at: GridPos,
+        #[serde(default)]
+        look: Option<String>,
+        /// They face to the right, and not to the left as they are drawn.
+        #[serde(default)]
+        right: bool,
     },
     /// Walk the scene's hero to a tile. With `wait`, the script waits for arrival.
     MoveHero {
@@ -1172,6 +1242,9 @@ pub enum TriggerAction {
     },
     /// Point the camera at something until the next `CameraFocus`.
     CameraFocus(FocusTarget),
+    /// How near the camera of an explore scene is: below 1 nearer than the
+    /// scene's `camera_zoom`, 1 as usual.
+    Zoom(f32),
     /// Fade the screen toward black: `to` is the final opacity (0 clear, 1 black).
     Fade { to: f32, seconds: f32 },
     /// A full-screen title card with centred text, over a picture when `image`
@@ -1213,6 +1286,40 @@ pub enum TriggerAction {
     BowOut { who: Who, to: GridPos },
 }
 
+/// A hand of somebody.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Side {
+    Left,
+    Right,
+}
+
+/// A part of a way two people walk together, and the line that is said on it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Stretch {
+    /// The line, by its place in the mission's `dialogue`.
+    pub says: usize,
+    /// The corners the hero passes meanwhile. None: they stand and look at each
+    /// other.
+    #[serde(default)]
+    pub to: Vec<GridPos>,
+    /// They set out so many seconds after the line has begun.
+    #[serde(default)]
+    pub after: f32,
+    /// The line stays at least so many seconds: a silence after it.
+    #[serde(default)]
+    pub stays: f32,
+    /// Where they stand, the other is so many tiles ahead of the hero (or
+    /// behind, below 0).
+    #[serde(default)]
+    pub ahead: f32,
+    /// Where they stand, the hero looks there and not at the other.
+    #[serde(default)]
+    pub look: Option<GridPos>,
+    /// Happens when the line begins. Nothing here may wait.
+    #[serde(default)]
+    pub meanwhile: Vec<TriggerAction>,
+}
+
 /// Whom Kelpie can let through (`TriggerAction::Channel`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Voice {
@@ -1225,8 +1332,20 @@ pub enum Voice {
 }
 
 impl TriggerAction {
+    /// The lines it says, by their place in the mission's `dialogue`.
+    pub fn lines(&self) -> &[usize] {
+        match self {
+            TriggerAction::Talk(lines)
+            | TriggerAction::Scene(lines)
+            | TriggerAction::Burst(lines)
+            | TriggerAction::EndCard(lines) => lines,
+            TriggerAction::Shout(line) => std::slice::from_ref(line),
+            _ => &[],
+        }
+    }
+
     /// Visit this action and every action nested inside it (If branches,
-    /// Choice options), depth first.
+    /// Choice options, what happens along a walk), depth first.
     pub fn visit<'a>(&'a self, f: &mut dyn FnMut(&'a TriggerAction)) {
         f(self);
         match self {
@@ -1239,6 +1358,11 @@ impl TriggerAction {
             }
             TriggerAction::Choice { options, .. } => {
                 for a in options.iter().flat_map(|o| &o.effects) {
+                    a.visit(f);
+                }
+            }
+            TriggerAction::WalkTogether { way, .. } => {
+                for a in way.iter().flat_map(|s| &s.meanwhile) {
                     a.visit(f);
                 }
             }
@@ -1313,6 +1437,13 @@ impl NextMission {
 // Dialogue
 // ---------------------------------------------------------------------------
 
+/// A line in play is not longer than this, in letters: one reads it in passing.
+pub const LONGEST_LINE: usize = 64;
+/// A talk in play has so many lines at most.
+pub const LONGEST_TALK: usize = 2;
+/// A scene may come before the first order: in a trigger of these ticks.
+pub const FIRST_TICKS: u64 = 5;
+
 /// A single line of dialogue.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DialogueLine {
@@ -1348,6 +1479,103 @@ pub enum VoiceStyle {
 // ---------------------------------------------------------------------------
 
 impl MissionDefinition {
+    /// The triggers whose talk has the stage: they come before the first order,
+    /// end the mission or say that no order counts any more, or only follow one
+    /// that does.
+    fn on_stage(&self, trigger: &ScriptedTrigger) -> bool {
+        fn opens(c: &TriggerCondition) -> bool {
+            match c {
+                TriggerCondition::AtTick(t) => *t <= FIRST_TICKS,
+                TriggerCondition::All(cs) => cs.iter().any(opens),
+                _ => false,
+            }
+        }
+        let wins: Vec<&str> = self
+            .objectives
+            .iter()
+            .filter(|o| o.primary && matches!(o.condition, ObjectiveCondition::Manual))
+            .map(|o| o.id.as_str())
+            .collect();
+        let ends = |t: &ScriptedTrigger| {
+            t.actions.iter().any(|a| match a {
+                TriggerAction::LastOrder => true,
+                TriggerAction::CompleteObjective(id) => wins.last() == Some(&id.as_str()),
+                _ => false,
+            })
+        };
+        fn follows<'a>(c: &'a TriggerCondition, found: &mut Vec<&'a str>) -> bool {
+            match c {
+                TriggerCondition::AfterTrigger { id, .. } | TriggerCondition::TriggerFired(id) => {
+                    found.push(id);
+                    true
+                }
+                TriggerCondition::Any(cs) => cs.iter().all(|c| follows(c, found)),
+                TriggerCondition::All(cs) => cs.iter().filter(|c| follows(c, found)).count() > 0,
+                _ => false,
+            }
+        }
+        let mut open = vec![trigger];
+        let mut seen: Vec<&str> = Vec::new();
+        while let Some(t) = open.pop() {
+            if opens(&t.condition) || ends(t) || seen.contains(&t.id.as_str()) {
+                continue;
+            }
+            seen.push(&t.id);
+            let mut before = Vec::new();
+            if !follows(&t.condition, &mut before) {
+                return false;
+            }
+            open.extend(self.triggers.iter().filter(|t| before.contains(&t.id.as_str())));
+        }
+        true
+    }
+
+    /// What is said where somebody plays, and is too long for it or wants more
+    /// than to be heard.
+    pub fn talk_in_the_way(&self) -> Vec<String> {
+        let mut errors = Vec::new();
+        // In the dreams the lines are the owner's story, and stand below the board.
+        if is_dream_mission(&self.mutators) {
+            return errors;
+        }
+        for trigger in &self.triggers {
+            if self.on_stage(trigger) {
+                continue;
+            }
+            let mut actions = Vec::new();
+            trigger.actions.iter().for_each(|a| a.visit(&mut |a| actions.push(a)));
+            for action in actions {
+                let id = &trigger.id;
+                match action {
+                    TriggerAction::Talk(_) | TriggerAction::Shout(_) => {
+                        if action.lines().len() > LONGEST_TALK {
+                            errors.push(format!("Trigger '{id}': {} lines in one breath", action.lines().len()));
+                        }
+                        for line in action.lines().iter().filter_map(|i| self.dialogue.get(*i)) {
+                            let letters = line.text.chars().count();
+                            if letters > LONGEST_LINE {
+                                errors.push(format!("Trigger '{id}': {letters} letters in play: {}", line.text));
+                            }
+                        }
+                    }
+                    TriggerAction::Scene(_)
+                    | TriggerAction::Burst(_)
+                    | TriggerAction::Dialogue(_)
+                    | TriggerAction::Busy { .. }
+                    | TriggerAction::CameraFocus(_)
+                    | TriggerAction::Fade { .. }
+                    | TriggerAction::Card { .. } => {
+                        let what = format!("{action:?}");
+                        let what = what.split(['(', ' ']).next().unwrap_or_default();
+                        errors.push(format!("Trigger '{id}': a {what} while somebody plays"));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        errors
+    }
+
     /// Validate internal consistency of the mission definition.
     /// All trigger action checks (dialogue indices, wave refs, objective refs)
     /// are performed in a single pass over triggers.
@@ -1418,10 +1646,12 @@ impl MissionDefinition {
             }
             for action in nested {
                 match action {
-                    TriggerAction::ShowDialogue(indices)
-                    | TriggerAction::Scene(indices)
-                    | TriggerAction::Burst(indices) => {
-                        for &idx in indices {
+                    TriggerAction::Talk(_)
+                    | TriggerAction::Shout(_)
+                    | TriggerAction::Scene(_)
+                    | TriggerAction::Burst(_)
+                    | TriggerAction::EndCard(_) => {
+                        for &idx in action.lines() {
                             if idx >= self.dialogue.len() {
                                 errors.push(format!(
                                     "Trigger '{}' references dialogue index {} but only {} lines exist",
@@ -1469,6 +1699,11 @@ impl MissionDefinition {
                     | TriggerAction::Hide(_)
                     | TriggerAction::Show(_)
                     | TriggerAction::MoveNpc { .. }
+                    | TriggerAction::WalkTogether { .. }
+                    | TriggerAction::Place { .. }
+                    | TriggerAction::Look(_)
+                    | TriggerAction::Sound(_)
+                    | TriggerAction::Zoom(_)
                     | TriggerAction::MoveHero { .. }
                     | TriggerAction::SayAs { .. }
                     | TriggerAction::AdvanceClock(_) => {
@@ -1478,6 +1713,7 @@ impl MissionDefinition {
                         ));
                     }
                     TriggerAction::SetFlag(_)
+                    | TriggerAction::LastOrder
                     | TriggerAction::Glitter(_)
                     | TriggerAction::RememberBase(_)
                     | TriggerAction::Channel { .. }
@@ -1507,6 +1743,12 @@ impl MissionDefinition {
                     | TriggerAction::EndMission { .. }
                     | TriggerAction::If { .. } => {}
                 }
+            }
+        }
+
+        for &line in &self.briefing_talk {
+            if line >= self.dialogue.len() {
+                errors.push(format!("briefing_talk has dialogue index {line} but only {} lines exist", self.dialogue.len()));
             }
         }
 
@@ -1661,7 +1903,7 @@ mod tests {
             triggers: vec![ScriptedTrigger {
                 id: "t1".into(),
                 condition: TriggerCondition::AtTick(10),
-                actions: vec![TriggerAction::ShowDialogue(vec![0])],
+                actions: vec![TriggerAction::Talk(vec![0])],
                 once: true,
             }],
             dialogue: vec![DialogueLine {
@@ -1701,7 +1943,7 @@ mod tests {
     #[test]
     fn validation_catches_bad_dialogue_index() {
         let mut mission = minimal_mission();
-        mission.triggers[0].actions = vec![TriggerAction::ShowDialogue(vec![99])];
+        mission.triggers[0].actions = vec![TriggerAction::Talk(vec![99])];
         let errs = mission.validate().unwrap_err();
         assert!(errs.iter().any(|e| e.contains("dialogue index 99")));
     }
@@ -1763,7 +2005,7 @@ mod tests {
             id: "multi_error".into(),
             condition: TriggerCondition::AtTick(1),
             actions: vec![
-                TriggerAction::ShowDialogue(vec![42]),
+                TriggerAction::Talk(vec![42]),
                 TriggerAction::SpawnWave("phantom_wave".into()),
                 TriggerAction::CompleteObjective("phantom_obj".into()),
             ],
@@ -2300,8 +2542,8 @@ mod tests {
             ron::from_str(ron_str).expect("Failed to parse dream_office.ron");
         assert_eq!(mission.id, "dream_office");
         assert_eq!(mission.act, 3);
-        // First pass: the lake. After a failed Strait (the wake sets the
-        // flag): straight back to the Strait.
+        // First pass: the lake. From the big boards, after the lake and after a
+        // failed Strait: the Strait.
         assert!(matches!(
             mission.next_mission,
             NextMission::Branching { ref flag, ref on_true, ref on_false }
@@ -2344,7 +2586,7 @@ mod tests {
         assert_eq!(mission.act, 3);
         assert!(matches!(
             mission.next_mission,
-            NextMission::Fixed(ref id) if id == "dream_strait_prelude"
+            NextMission::Fixed(ref id) if id == "dream_office"
         ));
         // Must have DreamSequence mutator with Lake scene type
         assert!(mission.mutators.iter().any(|m| matches!(
@@ -2402,20 +2644,13 @@ mod tests {
         assert_eq!(mission.dialogue.len(), 11);
         mission.validate().expect("dream_strait validation failed");
 
-        // Pre-mission scene: the briefing renders Kell clearing the C2 floor and
-        // delivering the Mass Effect 2 reference. This text plays right before
-        // the mission proper begins.
-        assert!(
-            mission.briefing_text.contains("I am assuming direct control."),
-            "briefing_text must include the iconic line, got: {:?}",
-            mission.briefing_text
-        );
-        assert!(
-            mission.briefing_text.to_lowercase().contains("off your console")
-                || mission.briefing_text.to_lowercase().contains("clear the floor"),
-            "briefing_text must include the operator dismissal, got: {:?}",
-            mission.briefing_text
-        );
+        // No page stands before it: he clears the floor and takes control in the scene that leads here.
+        assert!(mission.briefing_text.is_empty());
+        let office = include_str!("../../../assets/campaign/scenes/dream_office.ron");
+        let control = office.split_once("(id: \"control\", steps: [").expect("the scene at the big boards").1;
+        let sends_them = control.find("clear the floor").expect("he sends the others away");
+        let takes_it = control.find("I am assuming direct control.").expect("and takes control");
+        assert!(sends_them < takes_it);
     }
 
     #[test]
@@ -2427,7 +2662,7 @@ mod tests {
         assert_eq!(mission.act, 3);
         assert!(matches!(
             mission.next_mission,
-            NextMission::Fixed(ref id) if id == "dream_strait"
+            NextMission::Fixed(ref id) if id == "dream_office"
         ));
         // Same map dimensions as the full strait.
         if let MissionMap::Inline { width, height, .. } = &mission.map {

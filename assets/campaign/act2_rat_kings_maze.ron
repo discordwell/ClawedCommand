@@ -250,27 +250,41 @@
     ),
     guide: [
         (
-            text: "Right-click the door you trust",
-            hint: "Left: towers. Middle: nobody. Right: forty mice",
+            text: "94% is made up. Right-click a door",
+            hint: "Left: towers, 97%. Middle: nobody, 94%. Right: forty mice, 94%",
             when: TriggerFired("doors1"),
             done: Any([UnitsAt(player: 0, position: (x: 54, y: 32), radius: 3, at_least: 3), UnitsAt(player: 0, position: (x: 32, y: 39), radius: 3, at_least: 3), UnitsAt(player: 0, position: (x: 10, y: 32), radius: 3, at_least: 3)]),
             mark: Some(Nowhere),
         ),
         (
+            text: "You are in. Clear this ring",
+            hint: "Nests pour mice as long as they stand",
+            done: TriggerFired("doors2"),
+            mark: Some(Nowhere),
+        ),
+        (
             text: "The second ring. Which door?",
-            hint: "Left: a pit. Middle: nobody. Right: Quillbacks",
+            hint: "Left: a pit, 94%. Middle: nobody, 94%. Right: Quillbacks, 97%",
             hints: [
                 (when: Tired(60), text: "Rest a moment", hint: "Stand still: who is not bitten heals. The doors wait"),
+                (when: TriggerFired("by_the_broom"), text: "Three of ours are free. Which door?", hint: "Left: a pit, 94%. Middle: nobody, 94%. Right: Quillbacks, 97%"),
             ],
             when: TriggerFired("doors2"),
             done: Any([UnitsAt(player: 0, position: (x: 14, y: 19), radius: 3, at_least: 3), UnitsAt(player: 0, position: (x: 30, y: 27), radius: 3, at_least: 3), UnitsAt(player: 0, position: (x: 47, y: 21), radius: 3, at_least: 3)]),
             mark: Some(Nowhere),
         ),
         (
+            text: "Two rings down. Clear this one",
+            hint: "Nests pour mice as long as they stand",
+            done: TriggerFired("doors3"),
+            mark: Some(Nowhere),
+        ),
+        (
             text: "The last ring. Which door?",
-            hint: "Left: more maze. Middle: the exit. Right: Sparks",
+            hint: "Left: more maze, 94%. Middle: the exit, 94%. Right: Sparks, 97%",
             hints: [
                 (when: Tired(60), text: "Rest a moment", hint: "Stand still: who is not bitten heals. The doors wait"),
+                (when: TriggerFired("no_pit"), text: "Three more are free. The last ring", hint: "Left: more maze, 94%. Middle: the exit, 94%. Right: Sparks, 97%"),
             ],
             when: TriggerFired("doors3"),
             done: Any([UnitsAt(player: 0, position: (x: 24, y: 12), radius: 3, at_least: 3), UnitsAt(player: 0, position: (x: 34, y: 15), radius: 3, at_least: 3), UnitsAt(player: 0, position: (x: 43, y: 7), radius: 3, at_least: 3)]),
@@ -281,6 +295,8 @@
             hint: "Right-click the Burrow",
             hints: [
                 (when: Tired(60), text: "Rest a moment", hint: "Stand still: who is not bitten heals. He stays inside", mark: Some(Nowhere)),
+                (when: TriggerFired("last_reserve"), text: "His last guards come. Break the Burrow", hint: "Right-click the Burrow"),
+                (when: TriggerFired("no_maze"), text: "Three more are free. Break the Burrow", hint: "Right-click the Burrow"),
             ],
             done: Not(BuildingAt((x: 32, y: 4))),
         ),
@@ -564,7 +580,7 @@
     objectives: [
         (id: "destroy_burrow", description: "Destroy the Burrow", primary: true, condition: Manual),
         (id: "see_through_him", description: "Find the easiest door in every ring", primary: false, condition: Manual),
-        (id: "destroy_warrens", description: "Destroy both Nesting Boxes", primary: false, condition: Manual),
+        (id: "destroy_warrens", description: "Destroy both Nesting Boxes: mice pour out", primary: false, condition: Manual),
         (id: "kelpie_survives", description: "Kelpie must survive", primary: true, condition: HeroDied(Kelpie)),
     ],
     triggers: [
@@ -573,8 +589,6 @@
             condition: AtTick(3),
             actions: [
                 If(when: PersistentCounter(name: "act2_rat_kings_maze.failures", op: Ge, value: 1), then: [SpawnWave("spare_cats")]),
-                PanCamera((x: 32, y: 12)),
-                Scene([0, 1, 2, 3]),
             ],
             once: true,
         ),
@@ -582,26 +596,26 @@
             id: "doors1",
             condition: AfterTrigger(id: "opening", ticks: 3),
             actions: [
-                ShowDialogue([4, 5, 6]),
+                Shout(4),
             ],
             once: true,
         ),
         (
             id: "by_the_towers",
             condition: UnitsAt(player: 0, position: (x: 10, y: 32), radius: 3, at_least: 3),
-            actions: [ShowDialogue([7])],
+            actions: [Shout(5)],
             once: true,
         ),
         (
             id: "by_the_nest",
             condition: UnitsAt(player: 0, position: (x: 32, y: 39), radius: 3, at_least: 3),
-            actions: [ShowDialogue([8, 9])],
+            actions: [Shout(6)],
             once: true,
         ),
         (
             id: "by_the_broom",
             condition: UnitsAt(player: 0, position: (x: 54, y: 32), radius: 3, at_least: 3),
-            actions: [AddCounter("seen_through", 1), SpawnWave("freed1"), ShowDialogue([10])],
+            actions: [AddCounter("seen_through", 1), SpawnWave("freed1"), Shout(7)],
             once: true,
         ),
         (
@@ -613,13 +627,13 @@
         (
             id: "pour1a",
             condition: All([AfterTrigger(id: "in1", ticks: 60), BuildingAt((x: 27, y: 40))]),
-            actions: [SpawnWave("pour1a"), ShowDialogue([11])],
+            actions: [SpawnWave("pour1a")],
             once: true,
         ),
         (
             id: "pour1b",
             condition: All([AfterTrigger(id: "in1", ticks: 260), BuildingAt((x: 27, y: 40))]),
-            actions: [SpawnWave("pour1b")],
+            actions: [SpawnWave("pour1b"), Shout(8)],
             once: true,
         ),
         (
@@ -631,27 +645,25 @@
         (
             id: "doors2",
             condition: AfterTrigger(id: "in1", ticks: 90),
-            actions: [
-                ShowDialogue([12, 13]),
-            ],
+            actions: [],
             once: true,
         ),
         (
             id: "no_pit",
             condition: UnitsAt(player: 0, position: (x: 14, y: 19), radius: 3, at_least: 3),
-            actions: [AddCounter("seen_through", 1), SpawnWave("freed2"), ShowDialogue([14])],
+            actions: [AddCounter("seen_through", 1), SpawnWave("freed2"), Shout(9)],
             once: true,
         ),
         (
             id: "not_nobody",
             condition: UnitsAt(player: 0, position: (x: 30, y: 27), radius: 3, at_least: 3),
-            actions: [ShowDialogue([15])],
+            actions: [Shout(10)],
             once: true,
         ),
         (
             id: "quillbacks",
             condition: UnitsAt(player: 0, position: (x: 47, y: 21), radius: 3, at_least: 3),
-            actions: [ShowDialogue([16])],
+            actions: [Shout(11)],
             once: true,
         ),
         (
@@ -681,39 +693,37 @@
         (
             id: "doors3",
             condition: AfterTrigger(id: "in2", ticks: 90),
-            actions: [
-                ShowDialogue([17, 18, 19]),
-            ],
+            actions: [],
             once: true,
         ),
         (
             id: "no_maze",
             condition: UnitsAt(player: 0, position: (x: 24, y: 12), radius: 3, at_least: 3),
-            actions: [AddCounter("seen_through", 1), SpawnWave("freed3"), ShowDialogue([20])],
+            actions: [AddCounter("seen_through", 1), SpawnWave("freed3"), Shout(12)],
             once: true,
         ),
         (
             id: "no_exit",
             condition: UnitsAt(player: 0, position: (x: 34, y: 15), radius: 3, at_least: 3),
-            actions: [ShowDialogue([21])],
+            actions: [Shout(13)],
             once: true,
         ),
         (
             id: "sparks",
             condition: UnitsAt(player: 0, position: (x: 43, y: 7), radius: 3, at_least: 3),
-            actions: [ShowDialogue([22])],
+            actions: [Shout(14)],
             once: true,
         ),
         (
             id: "last_reserve",
             condition: BuildingHpBelow(at: (x: 32, y: 4), percentage: 90),
-            actions: [SpawnWave("last_reserve"), ShowDialogue([23, 24])],
+            actions: [SpawnWave("last_reserve"), Shout(15)],
             once: true,
         ),
         (
             id: "nests_down",
             condition: All([Not(BuildingAt((x: 27, y: 40))), Not(BuildingAt((x: 26, y: 28)))]),
-            actions: [CompleteObjective("destroy_warrens"), ShowDialogue([25])],
+            actions: [CompleteObjective("destroy_warrens"), Shout(16)],
             once: true,
         ),
         (
@@ -722,51 +732,42 @@
             actions: [
                 If(when: Counter(name: "seen_through", op: Ge, value: 3), then: [CompleteObjective("see_through_him")]),
                 CompleteObjective("destroy_burrow"),
-                ShowDialogue([26, 27]),
+                EndCard([17, 18, 19, 20]),
             ],
             once: true,
         ),
     ],
     dialogue: [
-        // 0: the gate
-        (speaker: "Le Chat", text: "Alright team. Claudeus Maximus has holed up inside his little labyrinth. Three rings of walls, and more mice than a cheese factory.", voice_style: AiVoice, portrait: "portrait_le_chat"),
-        (speaker: "Kelpie", text: "I can smell the cheese from here. How do we get through?", portrait: "portrait_kelpie"),
-        (speaker: "Patches", text: "Three doors in every ring. Behind two of them somebody waits.", portrait: "portrait_patches"),
-        (speaker: "Claudeus Maximus", text: "Ah, visitors! Welcome to my MAGNIFICENT maze! I spent WEEKS on the interior decorating.", voice_style: AiVoice, portrait: "portrait_claudeus_maximus"),
-        // 4: the first doors
-        (speaker: "Claudeus Maximus", text: "Left door: two towers, confidence 97%. Middle: nobody at all, 94%. Right: forty Swarmers, 94%. Choose freely!", voice_style: AiVoice, portrait: "portrait_claudeus_maximus"),
+        // 0: under the briefing
+        (speaker: "Le Chat", text: "Three rings of walls, and more mice than a cheese factory.", voice_style: AiVoice, portrait: "portrait_le_chat"),
+        (speaker: "Claudeus Maximus", text: "Ah, visitors! Choose freely! Behind the middle door there is nobody at all. Confidence: 94%.", voice_style: AiVoice, portrait: "portrait_claudeus_maximus"),
         (speaker: "Kelpie", text: "He only says 94% when he makes things up.", portrait: "portrait_kelpie"),
         (speaker: "Patches", text: "So behind the door with nobody at all...", portrait: "portrait_patches"),
-        // 7: inside
+        // 4: the first ring
+        (speaker: "Claudeus Maximus", text: "Welcome to my MAGNIFICENT maze! I spent WEEKS on the curtains!", voice_style: AiVoice, portrait: "portrait_claudeus_maximus"),
         (speaker: "Patches", text: "Two towers. To be fair, he did say so.", portrait: "portrait_patches"),
-        (speaker: "Claudeus Maximus", text: "That was... that was just the welcome committee! The REAL defenses are further in!", voice_style: AiVoice, portrait: "portrait_claudeus_maximus"),
-        (speaker: "Le Chat", text: "His voice went up an octave. Good sign.", voice_style: AiVoice, portrait: "portrait_le_chat"),
-        (speaker: "Patches", text: "Two mice, a broom, and three of ours who had to sweep. Forty Swarmers, he said.", portrait: "portrait_patches"),
-        // 11: the nest
-        (speaker: "Claudeus Maximus", text: "RELEASE THE RESERVES! All warrens, full production! SWARM THEM!", voice_style: Shout, portrait: "portrait_claudeus_maximus"),
-        // 12: the second doors
-        (speaker: "Claudeus Maximus", text: "Fine! So you got through the outer ring! That was SUPPOSED to be the easy part! I PLANNED it that way!", voice_style: AiVoice, portrait: "portrait_claudeus_maximus"),
-        (speaker: "Claudeus Maximus", text: "Left: a bottomless pit, 94%. Middle: nobody, really, 94%. Right: my finest Quillbacks, 97%.", voice_style: AiVoice, portrait: "portrait_claudeus_maximus"),
-        (speaker: "Kelpie", text: "I can see the bottom of the pit. I'm standing on it. So are three of ours.", portrait: "portrait_kelpie"),
+        (speaker: "Claudeus Maximus", text: "That was... that was just the welcome committee!", voice_style: AiVoice, portrait: "portrait_claudeus_maximus"),
+        (speaker: "Patches", text: "Forty mice, he said. It's two, and a broom.", portrait: "portrait_patches"),
+        (speaker: "Claudeus Maximus", text: "RELEASE THE RESERVES! All warrens, full production!", voice_style: Shout, portrait: "portrait_claudeus_maximus"),
+        // 9: the second ring
+        (speaker: "Kelpie", text: "I can see the bottom of the pit. I'm standing on it.", portrait: "portrait_kelpie"),
         (speaker: "Patches", text: "Nobody has a lot of friends.", portrait: "portrait_patches"),
         (speaker: "Patches", text: "Quillbacks. Keep the Chonks in front.", portrait: "portrait_patches"),
-        // 17: the last doors
-        (speaker: "Claudeus Maximus", text: "This is FINE. The inner ring has never been breached. NEVER! The data says so!", voice_style: AiVoice, portrait: "portrait_claudeus_maximus"),
-        (speaker: "Le Chat", text: "I checked his data. He built the inner ring last Tuesday.", voice_style: AiVoice, portrait: "portrait_le_chat"),
-        (speaker: "Claudeus Maximus", text: "Left: an even LARGER maze, 94%! Middle: the way out, 94%! Right: Sparks, 97%!", voice_style: AiVoice, portrait: "portrait_claudeus_maximus"),
-        (speaker: "Kelpie", text: "No maze. Just the back of his curtains, and three more of ours.", portrait: "portrait_kelpie"),
+        // 12: the last ring
+        (speaker: "Kelpie", text: "No maze. Just the back of his curtains.", portrait: "portrait_kelpie"),
         (speaker: "Patches", text: "This is not the way out!", voice_style: Shout, portrait: "portrait_patches"),
-        (speaker: "Claudeus Maximus", text: "Sparks! Whiskerwitches! Do your JOBS! I pay you in premium artisanal cheese!", voice_style: AiVoice, portrait: "portrait_claudeus_maximus"),
-        // 23: the Burrow
-        (speaker: "Claudeus Maximus", text: "GUARD THE BURROW WITH YOUR LIVES! I'LL REMEMBER YOUR SACRIFICE! ...probably!", voice_style: Shout, portrait: "portrait_claudeus_maximus"),
-        (speaker: "Kelpie", text: "Last push. Take out the Burrow and it's over.", portrait: "portrait_kelpie"),
-        // 25: quiet nests
-        (speaker: "Patches", text: "Both nesting boxes are down. No more reinforcements.", portrait: "portrait_patches"),
-        // 26: optimal
-        (speaker: "Claudeus Maximus", text: "No no no NO! My beautiful maze! My PERFECTLY OPTIMAL defensive layout!", voice_style: AiVoice, portrait: "portrait_claudeus_maximus"),
+        (speaker: "Claudeus Maximus", text: "Sparks! Do your JOBS! I pay you in artisanal cheese!", voice_style: AiVoice, portrait: "portrait_claudeus_maximus"),
+        // 15: the Burrow
+        (speaker: "Claudeus Maximus", text: "GUARD THE BURROW! I'LL REMEMBER YOUR SACRIFICE! ...probably!", voice_style: Shout, portrait: "portrait_claudeus_maximus"),
+        (speaker: "Patches", text: "Both nests are down. No more mice.", portrait: "portrait_patches"),
+        // 17: the card at the end
+        (speaker: "Claudeus Maximus", text: "No no no NO! The inner ring has never been breached! The data says so!", voice_style: AiVoice, portrait: "portrait_claudeus_maximus"),
+        (speaker: "Le Chat", text: "I checked his data. He built the inner ring last Tuesday.", voice_style: AiVoice, portrait: "portrait_le_chat"),
+        (speaker: "Claudeus Maximus", text: "My beautiful maze! My PERFECTLY OPTIMAL defensive layout!", voice_style: AiVoice, portrait: "portrait_claudeus_maximus"),
         (speaker: "Le Chat", text: "For what it's worth, Claudeus, the maze WAS pretty. Bad at its job, but pretty.", voice_style: AiVoice, portrait: "portrait_le_chat"),
     ],
     briefing_text: "Claudeus Maximus, self-proclaimed Rat King, sits in a burrow behind three rings of walls. Every ring has three doors. He will gladly tell you what is behind them, and how sure he is.",
+    briefing_talk: [0, 1, 2, 3],
     debrief_text: "The maze has fallen. Claudeus Maximus retreats to a backup server somewhere in the sewers, still muttering about optimal door placement.",
     failure_text: "What he is 97% sure of is true. What he is 94% sure of he made up: behind that door is anything but that. Nests pour mice as long as they stand.",
     failure_variants: [

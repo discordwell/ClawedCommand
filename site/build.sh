@@ -22,8 +22,11 @@ if [ "$out" = wasm-release ]; then
   for tool in wasm-opt brotli pngquant; do wants "$tool" "Or build with --fast, which goes without."; done
 fi
 
-# The program names its source files when it fails. Not with the folders of whoever built it.
-export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$root=."$'\x1f'"--remap-path-prefix=$HOME=~"
+# The program names its source files when it fails. Not with the folders of whoever built it. To try
+# things out it may, and then several copies of the repository can share what is built.
+if [ "$profile" != dev ]; then
+  export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$root=."$'\x1f'"--remap-path-prefix=$HOME=~"
+fi
 cargo build -p cc_client --bin cc_client --target wasm32-unknown-unknown \
   --no-default-features --features wasm-agent --profile "$profile" --target-dir "$target_dir"
 

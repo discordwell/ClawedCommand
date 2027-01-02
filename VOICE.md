@@ -44,6 +44,10 @@ While the line is open every key goes to it and nowhere else, and the world runs
 speed. Above it stand up to three sentences that would work right now; a click says them. An answer
 that suggests something has it as a button, too. A click on the bar never reaches the map.
 
+An order is answered with a short yes that says what was understood: "Hissers to Lily Pond." About every
+fifth order gets a joke, at most one in 25 seconds and none while somebody fights. `Chatter` in the pause menu
+changes that: `all` is a joke for every order, `none` only the short yes.
+
 Each order leaves its mark on the map. Orders to attack give the units a golden +50% speed buff for
 15 s; another such order refreshes it, it never stacks.
 

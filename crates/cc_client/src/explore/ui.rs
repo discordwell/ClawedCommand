@@ -11,10 +11,12 @@ use cc_core::explore::{ExploreScene, Marker, PromptStyle, day_night_tint};
 use cc_core::mutator::is_dream_mission;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 
-use super::npc::ExploreNpc;
+use super::npc::{ExploreNpc, LookPicture};
 use super::pointer::PersonId;
 use super::{ExploreEntity, ExploreScenes, ExploreState, iso_on, is_explore_mission};
+use crate::audio::{PlaySound, Sound};
 use crate::renderer::figures::{Figure, Figures, Passerby};
+use crate::renderer::units::Facing;
 use crate::renderer::minimap::MinimapNode;
 use crate::ui::agent_chat::AgentChatRoot;
 use crate::ui::kit;
@@ -28,6 +30,10 @@ pub struct ExploreProp {
 
 #[derive(Component)]
 pub struct ExploreDecor(pub usize);
+
+/// The leaf of a door, by its place in the scene's list.
+#[derive(Component)]
+pub struct DoorLeaf(usize);
 
 #[derive(Component)]
 pub struct FocusRing;
@@ -68,6 +74,10 @@ pub struct ChoicePromptText;
 pub struct ChoiceButton(pub usize);
 #[derive(Component)]
 pub struct SayNode(pub usize);
+
+/// A thing is sorted with the people: whoever stands behind it is behind it. On the same
+/// tile the person is in front. (A step of one tile is 0.01.)
+const BEHIND: f32 = 0.006;
 
 const SAY_SLOTS: usize = 6;
 const SAY_WIDTH: f32 = 340.0;
@@ -157,7 +167,7 @@ pub fn spawn_scene(
     for it in &scene.interactables {
         let world = WorldPos::from_grid(it.pos);
         let p = iso_on(map, world);
-        let z = depth_z(world) - 1.0;
+        let z = depth_z(world) - BEHIND;
         let sprite = it
             .sprite
             .as_ref()
@@ -196,7 +206,8 @@ pub fn spawn_scene(
     for (i, d) in scene.decor.iter().enumerate() {
         let world = WorldPos::from_grid(d.pos);
         let p = iso_on(map, world);
-        let z = depth_z(world) - 1.0;
+        // Later ones lie on earlier ones, such as a cup on a desk.
+        let z = depth_z(world) - BEHIND + i as f32 * 1e-5 - if d.flat { 3.0 } else { 0.0 };
         let sprite = d
             .sprite
             .as_ref()
@@ -217,6 +228,19 @@ pub fn spawn_scene(
         } else if let Some(marker) = &d.marker {
             spawn_marker(commands, meshes, materials, Vec3::new(p.x, p.y, z), marker, ExploreDecor(i));
         }
+    }
+
+    for (i, door) in scene.doors.iter().enumerate() {
+        let world = WorldPos::from_grid(door.tiles[0]);
+        let p = iso_on(map, world);
+        commands.spawn((
+            ExploreEntity,
+            DoorLeaf(i),
+            Sprite { image: asset_server.load(door.sprite.clone()), ..default() },
+            // In its frame, which is a piece of decor on the same tile.
+            Transform::from_xyz(p.x, p.y + 6.0, depth_z(world) - BEHIND + 1e-3).with_scale(Vec3::splat(0.5)),
+            Visibility::Hidden,
+        ));
     }
 
     let body = meshes.add(Capsule2d::new(5.0, 12.0));
@@ -244,7 +268,7 @@ pub fn spawn_scene(
         ));
         if let Some((puppet, side)) = puppet {
             let seed = i as u32 * 31 + 7;
-            person.insert((Figure::new(puppet, seed), Passerby { size: side * npc.sprite_scale, left: true }));
+            person.insert((Figure::new(puppet, seed), Passerby { size: side * npc.sprite_scale, facing: Facing { left: true, back: false } }));
         }
         person
             .with_children(|p| {
@@ -254,14 +278,16 @@ pub fn spawn_scene(
                     Transform::from_xyz(0.0, 0.0, -0.01),
                 ));
                 match sprite {
-                    Some(_) if puppet.is_some() => {}
                     Some(path) => {
+                        let still = puppet.is_none();
                         p.spawn((
+                            LookPicture::default(),
                             Sprite {
-                                image: asset_server.load(path.clone()),
+                                image: if still { asset_server.load(path.clone()) } else { Handle::default() },
                                 ..default()
                             },
                             Transform::from_xyz(0.0, 20.0, 0.0).with_scale(Vec3::splat(npc.sprite_scale)),
+                            if still { Visibility::Inherited } else { Visibility::Hidden },
                         ));
                     }
                     None => {
@@ -282,6 +308,7 @@ pub fn spawn_scene(
                 }
                 // A dark tag keeps the name legible over white walls and props.
                 p.spawn((
+                    super::stroll::NameTag,
                     Text2d::new(format!(" {} ", npc.name)),
                     TextColor(Color::srgba(0.97, 0.97, 0.88, 1.0)),
                     TextBackgroundColor(Color::srgba(0.02, 0.02, 0.05, 0.72)),
@@ -746,6 +773,25 @@ fn style_color(style: PromptStyle) -> Color {
     }
 }
 
+/// Give the props whose picture changes (`looks`) the one of this moment.
+pub fn dress_props(
+    state: Res<ExploreState>,
+    campaign: Res<CampaignState>,
+    asset_server: Res<AssetServer>,
+    mut props: Query<(&ExploreProp, &mut Sprite)>,
+) {
+    let Some(runtime) = state.runtime.as_ref() else {
+        return;
+    };
+    for (prop, mut sprite) in &mut props {
+        if let Some(path) = runtime.prop_sprite(&prop.id, &*campaign)
+            && sprite.image.path().is_none_or(|p| p.path() != std::path::Path::new(path))
+        {
+            sprite.image = asset_server.load(path.to_string());
+        }
+    }
+}
+
 /// Entity lookups for the explore UI (read-only, so they never conflict with
 /// the component writers in [`update_explore_ui`]).
 #[derive(SystemParam)]
@@ -1005,6 +1051,27 @@ pub fn update_explore_ui(
             {
                 w.text(*leaf, &text);
             }
+        }
+    }
+}
+
+/// A shut door falls shut once whoever was on the way through it is through.
+pub fn door_leaves(
+    state: Res<ExploreState>,
+    campaign: Res<CampaignState>,
+    npcs: Query<(&ExploreNpc, &InheritedVisibility)>,
+    mut leaves: Query<(&DoorLeaf, &mut Visibility)>,
+    mut sounds: MessageWriter<PlaySound>,
+) {
+    let Some(runtime) = state.runtime.as_ref() else {
+        return;
+    };
+    for (leaf, mut shown) in leaves.iter_mut() {
+        let tiles = &runtime.scene().doors[leaf.0].tiles;
+        let free = || !npcs.iter().any(|(n, seen)| seen.get() && n.goes_through(tiles));
+        let shut = runtime.door_shut(leaf.0, &*campaign) && (*shown != Visibility::Hidden || free());
+        if shown.set_if_neq(if shut { Visibility::Inherited } else { Visibility::Hidden }) && shut {
+            sounds.write(PlaySound::new(Sound::Door));
         }
     }
 }

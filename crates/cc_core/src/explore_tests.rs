@@ -281,6 +281,7 @@ fn cutscene_steps_run_in_order_and_wait_for_time_dialogue_and_arrival() {
         rt.take_outputs(),
         vec![ExploreOutput::MoveNpc {
             npc: "rex".into(),
+            via: Vec::new(),
             to: GridPos::new(8, 8)
         }]
     );

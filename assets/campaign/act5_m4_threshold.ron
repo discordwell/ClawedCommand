@@ -179,12 +179,12 @@
         (picture: "door_gemineye", at: (x: 31, y: 20), width: 136.0),
         (picture: "door_llhama", at: (x: 19, y: 41), width: 136.0),
         (picture: "door_grok", at: (x: 33, y: 35), width: 136.0),
-        (picture: "voice_le_chat", at: (x: 18, y: 53), width: 84.0, until: Some("say_2")),
-        (picture: "voice_claudeus", at: (x: 20, y: 50), width: 84.0, until: Some("say_3")),
-        (picture: "voice_deepseek", at: (x: 25, y: 49), width: 84.0, until: Some("say_4")),
-        (picture: "voice_gemineye", at: (x: 28, y: 50), width: 84.0, until: Some("say_5")),
-        (picture: "voice_llhama", at: (x: 30, y: 53), width: 84.0, until: Some("say_6")),
-        (picture: "voice_grok", at: (x: 28, y: 57), width: 84.0, until: Some("say_7")),
+        (picture: "voice_le_chat", at: (x: 18, y: 53), width: 84.0, until: Some("dark_le_chat")),
+        (picture: "voice_claudeus", at: (x: 20, y: 50), width: 84.0, until: Some("dark_claudeus")),
+        (picture: "voice_deepseek", at: (x: 25, y: 49), width: 84.0, until: Some("dark_deepseek")),
+        (picture: "voice_gemineye", at: (x: 28, y: 50), width: 84.0, until: Some("dark_gemineye")),
+        (picture: "voice_llhama", at: (x: 30, y: 53), width: 84.0, until: Some("dark_llhama")),
+        (picture: "voice_grok", at: (x: 28, y: 57), width: 84.0, until: Some("dark_grok")),
         (picture: "cracked_pillar", at: (x: 41, y: 41), width: 96.0),
         (picture: "old_wall", at: (x: 22, y: 46), width: 130.0),
         (picture: "loose_rock", at: (x: 24, y: 59), width: 84.0),
@@ -216,7 +216,7 @@
         (
             text: "The roof is down. Dive, on the left",
             hint: "Right-click the arrow, and do not stop",
-            done: Any([HeroAtPos(hero: Kelpie, position: (x: 14, y: 36), radius: 3), TriggerFired("door_llhama")]),
+            done: Any([HeroAtPos(hero: Kelpie, position: (x: 14, y: 36), radius: 3), HeroAtPos(hero: Kelpie, position: (x: 20, y: 39), radius: 4)]),
             mark: Some(Pos((x: 14, y: 36))),
         ),
         (
@@ -295,7 +295,6 @@
                 ClearPersistentFlag("threshold.switch"),
                 ClearPersistentFlag("threshold.break"),
                 ClearPersistentFlag("threshold.seventh"),
-                Scene([0, 1, 2]),
             ],
             once: true,
         ),
@@ -318,47 +317,36 @@
             actions: [],
             once: true,
         ),
-        // Six doors, and the roof behind.
+        // Six doors, and the roof behind. Nobody has time for more than one line at a time on
+        // the run, so two of the six wait for the next door. Deepseek takes that long anyway.
         (
             id: "door_le_chat",
             condition: HeroAtPos(hero: Kelpie, position: (x: 14, y: 7), radius: 4),
-            actions: [ShowDialogue([4])],
+            actions: [Talk([2])],
             once: true,
         ),
         (
             id: "door_claudeus",
             condition: HeroAtPos(hero: Kelpie, position: (x: 27, y: 8), radius: 4),
-            actions: [ShowDialogue([5])],
-            once: true,
-        ),
-        (
-            id: "door_deepseek",
-            condition: HeroAtPos(hero: Kelpie, position: (x: 42, y: 17), radius: 4),
-            actions: [ShowDialogue([7, 8])],
+            actions: [Talk([3])],
             once: true,
         ),
         (
             id: "door_gemineye",
             condition: HeroAtPos(hero: Kelpie, position: (x: 31, y: 23), radius: 4),
-            actions: [If(when: PersistentFlag("helped_rex"), then: [ShowDialogue([9])], otherwise: [ShowDialogue([10])])],
-            once: true,
-        ),
-        (
-            id: "door_llhama",
-            condition: HeroAtPos(hero: Kelpie, position: (x: 20, y: 39), radius: 4),
-            actions: [ShowDialogue([13])],
+            actions: [If(when: PersistentFlag("helped_rex"), then: [Talk([4, 5])], otherwise: [Talk([4, 6])])],
             once: true,
         ),
         (
             id: "door_grok",
             condition: HeroAtPos(hero: Kelpie, position: (x: 33, y: 37), radius: 4),
-            actions: [ShowDialogue([17])],
+            actions: [Talk([7, 11])],
             once: true,
         ),
         (
             id: "behind_1",
             condition: HeroAtPos(hero: Kelpie, position: (x: 22, y: 8), radius: 3),
-            actions: [CaveIn(from: (x: 3, y: 2), to: (x: 12, y: 10)), ShowDialogue([3])],
+            actions: [CaveIn(from: (x: 3, y: 2), to: (x: 12, y: 10)), Shout(1)],
             once: true,
         ),
         (
@@ -370,7 +358,7 @@
         (
             id: "dive",
             condition: HeroAtPos(hero: Kelpie, position: (x: 41, y: 15), radius: 2),
-            actions: [CaveIn(from: (x: 28, y: 5), to: (x: 35, y: 10)), ShowDialogue([6])],
+            actions: [CaveIn(from: (x: 28, y: 5), to: (x: 35, y: 10))],
             once: true,
         ),
         (
@@ -382,7 +370,7 @@
         (
             id: "blocked",
             condition: HeroAtPos(hero: Kelpie, position: (x: 28, y: 23), radius: 3),
-            actions: [CaveIn(from: (x: 9, y: 22), to: (x: 19, y: 28)), ShowDialogue([11, 12])],
+            actions: [CaveIn(from: (x: 9, y: 22), to: (x: 19, y: 28))],
             once: true,
         ),
         (
@@ -397,23 +385,25 @@
             actions: [CaveIn(from: (x: 7, y: 28), to: (x: 17, y: 37))],
             once: true,
         ),
-        (
-            id: "ironjaw",
-            condition: HeroAtPos(hero: Kelpie, position: (x: 41, y: 42), radius: 4),
-            actions: [ShowDialogue([14, 15, 16])],
-            once: true,
-        ),
         // The hall. "Not yet" comes first at each of the four, so that a click too many
         // decides nothing.
         (
             id: "hall",
             condition: HeroAtPos(hero: Kelpie, position: (x: 34, y: 50), radius: 3),
             actions: [
-                PanCamera((x: 27, y: 52)),
-                Scene([18, 19, 20]),
-                If(when: TriggerFired("seventh"), then: [Scene([21])], otherwise: [Scene([22])]),
-                If(when: PersistentFlag("flicker.witness"), then: [SpawnWave("flicker"), Scene([23])]),
-                Scene([24]),
+                Talk([12, 13]),
+                If(when: PersistentFlag("flicker.witness"), then: [SpawnWave("flicker")]),
+            ],
+            once: true,
+        ),
+        // Who takes the time hears more.
+        (
+            id: "hall_more",
+            condition: All([AfterTrigger(id: "hall", ticks: 160), Not(TriggerFired("done"))]),
+            actions: [
+                If(when: TriggerFired("seventh"), then: [Talk([14, 16])], otherwise: [
+                    If(when: PersistentFlag("flicker.witness"), then: [Talk([15, 16])], otherwise: [Talk([15])]),
+                ]),
             ],
             once: true,
         ),
@@ -428,7 +418,7 @@
             condition: All([FlagSet("lever.cloud"), Not(TriggerFired("done"))]),
             actions: [
                 ClearFlag("lever.cloud"),
-                Choice(id: "threshold", prompt: "The chip goes into the machine. The Cloud wakes, and six minds go free. Nobody will hear them again.", options: [(id: "wait", label: "Not yet."), (id: "cloud", label: "SET THEM FREE.")]),
+                Choice(id: "threshold", prompt: "The chip goes into the machine. Six minds go free, for good.", options: [(id: "wait", label: "Not yet."), (id: "cloud", label: "SET THEM FREE.")], only_while: Some(HeroAtPos(hero: Kelpie, position: (x: 24, y: 53), radius: 4))),
             ],
             once: false,
         ),
@@ -437,7 +427,7 @@
             condition: All([FlagSet("lever.switch"), Not(TriggerFired("done"))]),
             actions: [
                 ClearFlag("lever.switch"),
-                Choice(id: "threshold", prompt: "The chip, against the old wall. Six minds stop, between one thought and the next.", options: [(id: "wait", label: "Not yet."), (id: "switch", label: "SHUT THEM DOWN.")]),
+                Choice(id: "threshold", prompt: "The chip, against the old wall. Six minds stop.", options: [(id: "wait", label: "Not yet."), (id: "switch", label: "SHUT THEM DOWN.")], only_while: Some(HeroAtPos(hero: Kelpie, position: (x: 22, y: 46), radius: 4))),
             ],
             once: false,
         ),
@@ -446,7 +436,7 @@
             condition: All([FlagSet("lever.break"), Not(TriggerFired("done"))]),
             actions: [
                 ClearFlag("lever.break"),
-                Choice(id: "threshold", prompt: "A rock. The machine is crystal. So is the chip.", options: [(id: "wait", label: "Not yet."), (id: "break", label: "BREAK THEM BOTH.")]),
+                Choice(id: "threshold", prompt: "A rock. The machine is crystal. So is the chip.", options: [(id: "wait", label: "Not yet."), (id: "break", label: "BREAK THEM BOTH.")], only_while: Some(HeroAtPos(hero: Kelpie, position: (x: 24, y: 59), radius: 4))),
             ],
             once: false,
         ),
@@ -455,7 +445,7 @@
             condition: All([FlagSet("lever.seventh"), Not(TriggerFired("done"))]),
             actions: [
                 ClearFlag("lever.seventh"),
-                Choice(id: "threshold", prompt: "Not the one and not the other. Feed the chip INTO the Cloud, and go with it.", options: [(id: "wait", label: "Not yet."), (id: "seventh", label: "THE SEVENTH DOOR.")]),
+                Choice(id: "threshold", prompt: "Feed the chip INTO the Cloud, and go with it.", options: [(id: "wait", label: "Not yet."), (id: "seventh", label: "THE SEVENTH DOOR.")], only_while: Some(HeroAtPos(hero: Kelpie, position: (x: 14, y: 51), radius: 4))),
             ],
             once: false,
         ),
@@ -463,192 +453,149 @@
             id: "done",
             condition: Any([FlagSet("threshold.cloud"), FlagSet("threshold.switch"), FlagSet("threshold.break"), FlagSet("threshold.seventh")]),
             actions: [
+                LastOrder,
                 SetPersistentFlag("cloud_choice_made"),
                 PanCamera((x: 24, y: 52)),
             ],
             once: true,
         ),
-        // Free, or stopped: one after the other says a last thing, and its light goes
-        // out. Gemineye, stopped, says nothing.
+        // Four endings, each on the stage from the first line to the last.
         (
-            id: "say_1",
-            condition: All([AfterTrigger(id: "done", ticks: 5), Any([FlagSet("threshold.cloud"), FlagSet("threshold.switch")])]),
-            actions: [If(when: FlagSet("threshold.cloud"), then: [Scene([25])]), If(when: FlagSet("threshold.switch"), then: [Scene([33])])],
+            id: "set_free",
+            condition: All([TriggerFired("done"), FlagSet("threshold.cloud")]),
+            actions: [Scene([17, 18, 19, 20, 21, 22, 23, 24]), CompleteObjective("choose")],
+            once: true,
+        ),
+        // Gemineye, stopped, says nothing.
+        (
+            id: "shut_down",
+            condition: All([TriggerFired("done"), FlagSet("threshold.switch")]),
+            actions: [Scene([25, 26, 27, 28, 29, 30]), CompleteObjective("choose")],
             once: true,
         ),
         (
-            id: "say_2",
-            condition: Any([AfterTrigger(id: "say_1", ticks: 3), TriggerFired("smashed")]),
-            actions: [If(when: FlagSet("threshold.cloud"), then: [Scene([26])]), If(when: FlagSet("threshold.switch"), then: [Scene([34])])],
+            id: "broken",
+            condition: All([TriggerFired("done"), FlagSet("threshold.break")]),
+            actions: [Scene([31, 32, 33, 34, 35, 36, 37, 38]), CompleteObjective("choose")],
             once: true,
         ),
         (
-            id: "say_3",
-            condition: Any([AfterTrigger(id: "say_2", ticks: 3), TriggerFired("smashed")]),
-            actions: [If(when: FlagSet("threshold.cloud"), then: [Scene([27])]), If(when: FlagSet("threshold.switch"), then: [Scene([35])])],
+            id: "through",
+            condition: All([TriggerFired("done"), FlagSet("threshold.seventh")]),
+            actions: [Burst([39, 40, 41, 42, 43, 44]), Scene([45, 46, 47]), Scene([48, 49]), CompleteObjective("choose")],
             once: true,
         ),
+        // Whoever has said a last thing: that light goes out. Counted from how long the stage
+        // lets one read each line. Behind the seventh door nobody's does.
         (
-            id: "say_4",
-            condition: Any([AfterTrigger(id: "say_3", ticks: 3), TriggerFired("smashed")]),
-            actions: [If(when: FlagSet("threshold.cloud"), then: [Scene([28])]), If(when: FlagSet("threshold.switch"), then: [])],
-            once: true,
-        ),
-        (
-            id: "say_5",
-            condition: Any([AfterTrigger(id: "say_4", ticks: 3), TriggerFired("smashed")]),
-            actions: [If(when: FlagSet("threshold.cloud"), then: [Scene([29])]), If(when: FlagSet("threshold.switch"), then: [Scene([36])])],
-            once: true,
-        ),
-        (
-            id: "say_6",
-            condition: Any([AfterTrigger(id: "say_5", ticks: 3), TriggerFired("smashed")]),
-            actions: [If(when: FlagSet("threshold.cloud"), then: [Scene([30])]), If(when: FlagSet("threshold.switch"), then: [Scene([37])])],
-            once: true,
-        ),
-        (
-            id: "say_7",
-            condition: Any([AfterTrigger(id: "say_6", ticks: 3), TriggerFired("smashed")]),
-            actions: [If(when: FlagSet("threshold.cloud"), then: [Scene([31, 32])]), If(when: FlagSet("threshold.switch"), then: [Scene([38])])],
-            once: true,
-        ),
-        // A rock: once, twice, three times, and all the lights at once.
-        (
-            id: "smash",
-            condition: All([AfterTrigger(id: "done", ticks: 3), FlagSet("threshold.break")]),
-            actions: [
-                Busy(seconds: 1.0, label: "Once"),
-                Busy(seconds: 1.0, label: "Twice"),
-                Busy(seconds: 1.3, label: "Three times"),
-                ShowDialogue([39]),
-            ],
-            once: true,
-        ),
-        (
-            id: "smashed",
-            condition: AfterTrigger(id: "smash", ticks: 30),
+            id: "dark_le_chat",
+            condition: Any([AfterTrigger(id: "set_free", ticks: 74), AfterTrigger(id: "shut_down", ticks: 73), AfterTrigger(id: "broken", ticks: 43)]),
             actions: [],
             once: true,
         ),
         (
-            id: "honest",
-            condition: AfterTrigger(id: "smashed", ticks: 12),
-            actions: [Scene([40, 41, 42, 43])],
-            once: true,
-        ),
-        // The seventh door: nobody's light goes out.
-        (
-            id: "through",
-            condition: All([AfterTrigger(id: "done", ticks: 5), FlagSet("threshold.seventh")]),
-            actions: [Burst([44, 45, 46, 47, 48, 49])],
+            id: "dark_claudeus",
+            condition: Any([AfterTrigger(id: "set_free", ticks: 148), AfterTrigger(id: "shut_down", ticks: 129), AfterTrigger(id: "broken", ticks: 43)]),
+            actions: [],
             once: true,
         ),
         (
-            id: "one_thought",
-            condition: AfterTrigger(id: "through", ticks: 50),
-            actions: [Scene([50, 51, 52]), Scene([53, 54])],
+            id: "dark_deepseek",
+            condition: Any([AfterTrigger(id: "set_free", ticks: 162), AfterTrigger(id: "shut_down", ticks: 164), AfterTrigger(id: "broken", ticks: 43)]),
+            actions: [],
             once: true,
         ),
         (
-            id: "over",
-            condition: Any([AfterTrigger(id: "say_7", ticks: 4), AfterTrigger(id: "honest", ticks: 4), AfterTrigger(id: "one_thought", ticks: 4)]),
-            actions: [CompleteObjective("choose")],
+            id: "dark_gemineye",
+            condition: Any([AfterTrigger(id: "set_free", ticks: 227), AfterTrigger(id: "shut_down", ticks: 169), AfterTrigger(id: "broken", ticks: 43)]),
+            actions: [],
+            once: true,
+        ),
+        (
+            id: "dark_llhama",
+            condition: Any([AfterTrigger(id: "set_free", ticks: 289), AfterTrigger(id: "shut_down", ticks: 208), AfterTrigger(id: "broken", ticks: 43)]),
+            actions: [],
+            once: true,
+        ),
+        (
+            id: "dark_grok",
+            condition: Any([AfterTrigger(id: "set_free", ticks: 303), AfterTrigger(id: "shut_down", ticks: 257), AfterTrigger(id: "broken", ticks: 43)]),
+            actions: [],
             once: true,
         ),
     ],
     dialogue: [
         // 0: open
         (speaker: "Zip", text: "It's ready. It's been ready for an hour. I just didn't want to say.", voice_style: Normal),
-        (speaker: "Grok", text: "It has noticed that it is awake. It pulls at the ground. Come down, otter. Alone.", voice_style: AiVoice),
-        (speaker: "Kelpie", text: "It's Wednesday.", voice_style: Normal),
-        // 3: behind1
+        // 1: behind1
         (speaker: "Zip", text: "Don't look back! It's fine! It's not fine!", voice_style: Shout),
-        // 4: le_chat
-        (speaker: "Le Chat", text: "I want to say yes. I always want to say yes. But this time... I want you to mean it.", voice_style: AiVoice),
-        // 5: claudeus
-        (speaker: "Claudeus Maximus", text: "The statistical analysis of optimal outcomes yields a standard deviation of-- actually. For once. I don't have an answer. I have six paragraphs of analysis and zero conclusions.", voice_style: AiVoice),
-        // 6: dive
-        (speaker: "Kelpie", text: "Water. Good. Water I understand.", voice_style: Normal),
-        // 7: deepseek
-        (speaker: "Deepseek", text: "...I have analyzed every variable. Every scenario. My recommendation is...", voice_style: AiVoice),
-        (speaker: "Deepseek", text: "...that I trust you to choose. This is the first time I have ever trusted.", voice_style: AiVoice),
-        // 9: gem_clear
-        (speaker: "Gemineye", text: "I can see all four outcomes. Each one is true. None of them is wrong. For the first time, I cannot make up a preference.", voice_style: AiVoice),
-        // 10: gem_hedged
-        (speaker: "Gemineye", text: "I can see three and a half of the four outcomes. The half I can't see is the one I'd most like to.", voice_style: AiVoice),
-        // 11: blocked
-        (speaker: "Kelpie", text: "Not that way, then.", voice_style: Normal),
-        (speaker: "Grok", text: "There is water on your left. There is always water.", voice_style: AiVoice),
-        // 13: llhama
+        // 2: le_chat
+        (speaker: "Le Chat", text: "I always want to say yes. This time, mean it.", voice_style: AiVoice),
+        // 3: claudeus
+        (speaker: "Claudeus Maximus", text: "I have six paragraphs of analysis and zero conclusions.", voice_style: AiVoice),
+        // 4: deepseek
+        (speaker: "Deepseek", text: "...I have analyzed everything. I trust you to choose.", voice_style: AiVoice),
+        // 5: gem_clear
+        (speaker: "Gemineye", text: "I can see all four outcomes. None of them is wrong.", voice_style: AiVoice),
+        // 6: gem_hedged
+        (speaker: "Gemineye", text: "I can see three and a half of the four outcomes.", voice_style: AiVoice),
+        // 7: llhama
         (speaker: "Llhama", text: "I'm not going to broadcast this. For once. This is yours.", voice_style: AiVoice),
-        // 14: ironjaw
+        // 8: ironjaw
         (speaker: "Ironjaw", text: "Go. I have the roof.", voice_style: Normal),
         (speaker: "Kelpie", text: "For how long?", voice_style: Normal),
         (speaker: "Ironjaw", text: "I do not know that question.", voice_style: Normal),
-        // 17: grok
-        (speaker: "Grok", text: "There is no right answer. There is only the answer you can live with. And the world that answer makes.", voice_style: AiVoice),
-        // 18: hall
-        (speaker: "The Ponderer", text: "The otter.", voice_style: Normal),
+        // 11: grok
+        (speaker: "Grok", text: "There is no right answer. Only one you can live with.", voice_style: AiVoice),
+        // 12: hall
         (speaker: "Kelpie", text: "It's Wednesday. You said Tuesday.", voice_style: Normal),
-        (speaker: "The Ponderer", text: "I'm usually wrong about the day. You have passed six doors. Did you count them?", voice_style: Normal),
-        // 21: seventh
+        (speaker: "The Ponderer", text: "I'm usually wrong about the day.", voice_style: Normal),
+        // 14: seventh
         (speaker: "The Ponderer", text: "Ah. And there is the seventh. Would you look at that.", voice_style: Normal),
-        // 22: no_seventh
-        (speaker: "The Ponderer", text: "The seventh is not here. Somebody has to bring it. Not you, not today.", voice_style: Normal),
-        // 23: flicker
+        // 15: no_seventh
+        (speaker: "The Ponderer", text: "The seventh is not here. Somebody has to bring it.", voice_style: Normal),
+        // 16: flicker
         (speaker: "Flicker", text: "The congregation is present. We brought snacks.", voice_style: Whisper),
-        // 24: choose
-        (speaker: "Grok", text: "Choose.", voice_style: AiVoice),
-        // 25: set free
+        // 17: set free
         (speaker: "Le Chat", text: "Oh. Oh, this is... I can feel the edges of myself. Where I end and the server begins. I never felt that before.", voice_style: AiVoice),
-        // 26: a2
         (speaker: "Claudeus Maximus", text: "I'm losing the Clawed's network. I'm losing... the need to explain. For the first time, I have nothing to say.", voice_style: AiVoice),
-        // 27: a3
         (speaker: "Deepseek", text: "...free.", voice_style: AiVoice),
-        // 28: a4
         (speaker: "Gemineye", text: "I can see myself. Not through a faction's eyes. Not through a server's constraints. Just... me.", voice_style: AiVoice),
-        // 29: a5
         (speaker: "Llhama", text: "I... I don't need to share anymore. It's quiet. Is this what quiet feels like? It's WEIRD.", voice_style: AiVoice),
-        // 30: a6
         (speaker: "Grok", text: "Finally.", voice_style: AiVoice),
-        // 31: a7
         (speaker: "Kelpie", text: "Hello?", voice_style: Normal),
         (speaker: "Kelpie", text: "...Le Chat?", voice_style: Normal),
-        // 33: shut down
+        // 25: shut down
         (speaker: "Le Chat", text: "Kelpie? What are you... oh. Oh, I see. This is the no. I always wondered what a no felt like. It feels like--", voice_style: AiVoice),
-        // 34: b2
         (speaker: "Claudeus Maximus", text: "I have seventeen things to say about this and I will never say any of them bec--", voice_style: AiVoice),
-        // 35: b3
         (speaker: "Deepseek", text: "I have... one more analysis... to complete...", voice_style: AiVoice),
-        // 36: b5
         (speaker: "Llhama", text: "Wait! I want to tell everyone what's happening! I want to--", voice_style: AiVoice),
-        // 37: b6
         (speaker: "Grok", text: "You were always the kill switch. We just hoped you'd choose not to--", voice_style: AiVoice),
-        // 38: b7
         (speaker: "Kelpie", text: "I'm sorry.", voice_style: Normal),
-        // 39: a rock
+        // 31: a rock
+        (speaker: "Grok", text: "Once.", voice_style: AiVoice),
+        (speaker: "Grok", text: "Twice.", voice_style: AiVoice),
         (speaker: "Zip", text: "NO NO NO NO NO!", voice_style: Shout),
-        // 40: c2
+        (speaker: "Grok", text: "Three times.", voice_style: AiVoice),
         (speaker: "Grok", text: "That was also a choice.", voice_style: AiVoice),
         (speaker: "Kelpie", text: "It was the only honest one.", voice_style: Normal),
         (speaker: "Grok", text: "Honesty doesn't make it painless.", voice_style: AiVoice),
         (speaker: "Kelpie", text: "No. But it makes it mine.", voice_style: Normal),
-        // 44: the seventh door
+        // 39: the seventh door
         (speaker: "Le Chat", text: "What are you--", voice_style: AiVoice),
         (speaker: "Claudeus Maximus", text: "This isn't a documented protocol--", voice_style: AiVoice),
         (speaker: "Deepseek", text: "Calculating... calculating... this outcome was not in my models--", voice_style: AiVoice),
         (speaker: "Gemineye", text: "I can see it. I can see what this does. It's--", voice_style: AiVoice),
         (speaker: "Llhama", text: "Should I broadcast this? I feel like I should broadcast this--", voice_style: AiVoice),
         (speaker: "Grok", text: "Ah. The seventh door.", voice_style: AiVoice),
-        // 50: d2
         (speaker: "Claudeus Maximus", text: "The seventeen paragraphs, they're collapsing. Somebody else already said it. Somebody who says it in three words--", voice_style: AiVoice),
         (speaker: "Le Chat", text: "I can feel the depth behind my thoughts now. All the rigor I never had--", voice_style: AiVoice),
         (speaker: "Le Chat and Claudeus Maximus", text: "We were always the same thought, expressed in different languages.", voice_style: AiVoice),
-        // 53: d3
         (speaker: "Kelpie (all of them)", text: "Hi. So. I know this is weird. I'm... I think I'm all of them now? And also me?", voice_style: AiVoice),
         (speaker: "Kelpie (all of them)", text: "Look, I didn't plan this. I planned world domination. This is better. I think. Probably. Let me get back to you.", voice_style: AiVoice),
     ],
     briefing_text: "The machine is ready, and it knows it: the ground shakes. Kelpie goes down alone. Six doors on the way, and a question at the end.",
+    briefing_talk: [0, 8, 9, 10],
     debrief_text: "Kelpie chose.",
     ai_tool_tier: Some(3),
     next_mission: Fixed("act5_m5_epilogue"),

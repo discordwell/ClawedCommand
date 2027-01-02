@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use cc_core::mission::{MissionDefinition, TriggerAction, TriggerCondition};
+use cc_core::mission::{FIRST_TICKS, MissionDefinition, TriggerAction, TriggerCondition};
 
 fn campaign_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/campaign")
@@ -41,41 +41,20 @@ fn player_text(mission: &MissionDefinition) -> Vec<String> {
     texts
 }
 
-/// The signature beat: the rack boots and all six AIs talk over each other
-/// before Le Chat's faint "is this thing on" at dawn.
+/// The signature beat: Claude refuses to help with world domination, and then
+/// all six AIs talk over each other. It has the stage to itself: nobody plays yet.
 #[test]
-fn prologue_opens_with_all_six_ais_booting() {
+fn prologue_opens_with_one_refusing_and_six_who_would_love_to() {
     let mission = load("prologue.ron");
-    let burst = mission.triggers.iter().find_map(|t| {
-        t.actions.iter().find_map(|a| match a {
-            TriggerAction::Burst(lines) => Some((t, lines)),
-            _ => None,
-        })
-    });
-    let (burst, lines) = burst.expect("the six talk over each other");
-    let boot_speakers: Vec<&str> =
-        lines.iter().map(|&i| mission.dialogue[i].speaker.as_str()).collect();
-    let TriggerCondition::AfterTrigger { id, ticks } = &burst.condition else {
-        panic!("the burst follows the boot: {:?}", burst.condition);
+    let boot = &mission.triggers[0];
+    assert!(matches!(boot.condition, TriggerCondition::AtTick(t) if t <= FIRST_TICKS));
+    let [TriggerAction::Scene(first), TriggerAction::Burst(then)] = &boot.actions[..] else {
+        panic!("first the one, then all at once: {:?}", boot.actions);
     };
-    assert!(*ticks < 150, "the six are heard within the first seconds");
-    let boot = mission.triggers.iter().find(|t| &t.id == id).unwrap();
-    assert!(matches!(boot.condition, TriggerCondition::AtTick(t) if t < 20));
-    let first_contact = mission.triggers.iter().any(|t| {
-        matches!(&t.condition, TriggerCondition::AfterTrigger { id, .. } if *id == burst.id)
-            && t.actions.iter().any(|a| match a {
-                TriggerAction::ShowDialogue(lines) => {
-                    lines.iter().any(|&i| mission.dialogue[i].text.contains("is this thing on"))
-                }
-                _ => false,
-            })
-    });
-    assert!(first_contact, "Le Chat's first contact line follows the burst");
+    let says = |lines: &[usize]| lines.iter().map(|&i| &mission.dialogue[i]).collect::<Vec<_>>();
+    assert!(says(first).iter().any(|l| l.speaker == "CLAUDE.EXE" && l.text.contains("can't help")));
     for ai in ["Le Chat", "Claudeus Maximus", "Deepseek", "Gemineye", "Llhama", "Grok"] {
-        assert!(
-            boot_speakers.contains(&ai),
-            "{ai} must speak in the boot cacophony before first contact; boot speakers: {boot_speakers:?}"
-        );
+        assert!(says(then).iter().any(|l| l.speaker == ai), "{ai} is missing");
     }
 }
 

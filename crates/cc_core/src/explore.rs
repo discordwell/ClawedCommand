@@ -20,9 +20,10 @@ use crate::coords::GridPos;
 use crate::hero::{HeroId, hero_name};
 use crate::map::GameMap;
 use crate::mission::{
-    ChoiceOption, DialogueLine, FocusTarget, MissionDefinition, MissionMap, MissionOutcome,
+    ChoiceOption, DialogueLine, FocusTarget, MissionDefinition, MissionMap, MissionOutcome, Side, Stretch,
     TriggerAction, TriggerCondition,
 };
+use crate::stroll::Stroll;
 
 // ---------------------------------------------------------------------------
 // Scene data
@@ -100,6 +101,12 @@ pub struct ExploreScene {
     /// Checked every frame: when `when` becomes true, `effects` run.
     #[serde(default)]
     pub rules: Vec<Rule>,
+    /// Doors that can be shut.
+    #[serde(default)]
+    pub doors: Vec<Door>,
+    /// While it holds, nothing else can be used.
+    #[serde(default)]
+    pub only: Option<Only>,
     /// Seed for `Chance` rolls.
     #[serde(default)]
     pub seed: u64,
@@ -107,6 +114,27 @@ pub struct ExploreScene {
     /// rooms and landmarks. Props and people count as places already.
     #[serde(default)]
     pub places: Vec<Place>,
+}
+
+/// A door in a gap of the map. Nobody sets out through it while it is shut;
+/// who is already on the way gets through, and it falls shut behind them.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Door {
+    /// The gap. The picture stands on the first of them.
+    pub tiles: Vec<GridPos>,
+    /// The leaf in the frame, drawn while it is shut.
+    pub sprite: String,
+    /// Shut while this holds.
+    pub shut: TriggerCondition,
+}
+
+/// The few things that can be used while a condition holds.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Only {
+    pub when: TriggerCondition,
+    pub ids: Vec<String>,
+    /// What the hero says to a click on anything else.
+    pub otherwise: String,
 }
 
 /// A named spot for "go to <place>".
@@ -142,6 +170,10 @@ pub struct HudLine {
     /// on the goal line, with the arrow, and not in the HUD.
     #[serde(default)]
     pub at: Option<GridPos>,
+    /// Nothing is asked: a click on the arrow goes there and uses nothing, so that
+    /// nobody who looks around sits down to work by a click at the edge.
+    #[serde(default)]
+    pub no_hurry: bool,
 }
 
 /// How a prompt reads.
@@ -184,6 +216,9 @@ pub struct Interactable {
     /// Sprite path under `assets/`.
     #[serde(default)]
     pub sprite: Option<String>,
+    /// Other pictures of it: the first whose `when` holds takes the place of `sprite`.
+    #[serde(default)]
+    pub looks: Vec<PropLook>,
     #[serde(default = "default_sprite_scale")]
     pub sprite_scale: f32,
     #[serde(default)]
@@ -199,6 +234,14 @@ pub struct Interactable {
     pub hidden: bool,
     /// The first response whose `when` holds runs.
     pub responses: Vec<Response>,
+}
+
+/// How a prop looks while something holds.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PropLook {
+    pub when: TriggerCondition,
+    /// Sprite path under `assets/`.
+    pub sprite: String,
 }
 
 /// A conditional reaction.
@@ -288,6 +331,9 @@ pub struct Decor {
     /// Tint multiplied into the sprite.
     #[serde(default)]
     pub tint: Option<(f32, f32, f32, f32)>,
+    /// It lies on the floor, under everybody: light, a rug.
+    #[serde(default)]
+    pub flat: bool,
     #[serde(default)]
     pub present: Option<TriggerCondition>,
 }
@@ -319,6 +365,12 @@ impl Interactable {
 impl Npc {
     pub fn radius(&self, scene: &ExploreScene) -> i32 {
         self.radius.unwrap_or(scene.interact_radius)
+    }
+    /// Their picture for a look (`Place`): "sit" beside "sprites/people/pete.png"
+    /// is "sprites/looks/pete_sit.png" (`tools/draw_people.py`).
+    pub fn looks(&self, look: &str) -> Option<String> {
+        let name = self.sprite.as_ref()?.rsplit('/').next()?.strip_suffix(".png")?;
+        Some(format!("sprites/looks/{name}_{look}.png"))
     }
     pub fn prompt_text(&self) -> String {
         self.prompt
@@ -592,10 +644,23 @@ pub enum ExploreOutput {
     /// Show a progress bar for `seconds`.
     Busy { seconds: f32, label: String },
     /// Walk an NPC; report [`ExploreRuntime::npc_arrived`].
-    MoveNpc { npc: String, to: GridPos },
+    MoveNpc { npc: String, via: Vec<GridPos>, to: GridPos },
+    /// Walk the hero and an NPC together while the lines of the stretches go by;
+    /// report [`ExploreRuntime::walk_says`] and [`ExploreRuntime::walk_over`].
+    WalkTogether {
+        with: String,
+        side: Side,
+        from: GridPos,
+        zoom: Option<f32>,
+        way: Vec<Stretch>,
+    },
+    /// An NPC stands, sits or lies somewhere else at once.
+    Place { npc: String, at: GridPos, look: Option<String>, right: bool },
     /// Walk the hero; report [`ExploreRuntime::hero_arrived`].
     MoveHero { to: GridPos },
     CameraFocus(FocusTarget),
+    Sound(String),
+    Zoom(f32),
     Fade { to: f32, seconds: f32 },
     Card {
         text: String,
@@ -617,10 +682,14 @@ pub enum ExploreOutput {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Wait {
     Time { left: f32, busy: bool },
+    /// A picture to look at, which a press ends after [`SHORTEST_LOOK`].
+    Look { left: f32, seen: f32 },
     Dialogue,
     Choice { id: String, options: Vec<ChoiceOption> },
     Npc(String),
     Hero,
+    /// Two people walk together. The first `said` of its stretches have begun.
+    Walk { way: Vec<Stretch>, said: usize },
 }
 
 #[derive(Debug, Clone)]
@@ -659,6 +728,12 @@ pub struct Ctx<'a> {
     /// Current NPC tiles by id.
     pub npc_pos: &'a HashMap<String, GridPos>,
 }
+
+/// What `Hide` and `Show` call the hero.
+const HERO: &str = "hero";
+/// However somebody presses, a picture stays this long: with the black between
+/// two of them a screen must not flash more than three times a second.
+const SHORTEST_LOOK: f32 = 0.33;
 
 /// Most scripts nest only a few levels; this stops a cutscene that plays itself.
 const MAX_FRAMES: usize = 32;
@@ -734,6 +809,8 @@ impl ExploreRuntime {
             decor: Vec::new(),
             cutscenes: Vec::new(),
             rules: Vec::new(),
+            doors: Vec::new(),
+            only: None,
             seed: 0,
             places: Vec::new(),
         })
@@ -775,6 +852,11 @@ impl ExploreRuntime {
         std::mem::take(&mut self.outputs)
     }
 
+    /// Whether the hero is shown: `Hide("hero")` while a picture stands for him.
+    pub fn hero_shown(&self) -> bool {
+        self.visibility.get(HERO).copied().unwrap_or(true)
+    }
+
     /// Whether an interactable or NPC is shown.
     pub fn is_visible(&self, id: &str, store: &dyn ScriptStore, hero: Option<GridPos>) -> bool {
         let scene = Arc::clone(&self.scene);
@@ -791,12 +873,42 @@ impl ExploreRuntime {
         present.is_none_or(|c| self.preview(c, store, hero))
     }
 
+    /// The picture a prop shows now, if it has one.
+    pub fn prop_sprite(&self, id: &str, store: &dyn ScriptStore) -> Option<&str> {
+        let it = self.scene.interactables.iter().find(|i| i.id == id)?;
+        let look = it.looks.iter().find(|l| self.preview(&l.when, store, None));
+        look.map(|l| l.sprite.as_str()).or(it.sprite.as_deref())
+    }
+
     /// Whether a decor prop is shown.
     pub fn decor_visible(&self, index: usize, store: &dyn ScriptStore) -> bool {
         self.scene
             .decor
             .get(index)
             .is_some_and(|d| d.present.as_ref().is_none_or(|c| self.preview(c, store, None)))
+    }
+
+    /// Whether a door is shut, by its place in the scene's list.
+    pub fn door_shut(&self, index: usize, store: &dyn ScriptStore) -> bool {
+        self.scene.doors.get(index).is_some_and(|d| self.preview(&d.shut, store, None))
+    }
+
+    /// Only a few things can be used now.
+    pub fn only_few(&self, store: &dyn ScriptStore) -> bool {
+        self.scene.only.as_ref().is_some_and(|o| self.preview(&o.when, store, None))
+    }
+
+    /// The hero says why this cannot be used now, if it cannot.
+    pub fn refuses(&mut self, id: &str, store: &dyn ScriptStore) -> bool {
+        let scene = Arc::clone(&self.scene);
+        let refused = scene.only.as_ref().filter(|o| !o.ids.iter().any(|i| i == id));
+        let Some(only) = refused.filter(|_| self.only_few(store)) else { return false };
+        self.outputs.push(ExploreOutput::Say {
+            who: None,
+            speaker: hero_name(scene.hero).to_string(),
+            text: only.otherwise.clone(),
+        });
+        true
     }
 
     /// Evaluate a condition without consuming `Chance` rolls.
@@ -870,7 +982,10 @@ impl ExploreRuntime {
         only: Option<&str>,
     ) -> Option<Focus> {
         let scene = &self.scene;
-        let wanted = |id: &str| only.is_none_or(|o| o == id);
+        let few = scene.only.as_ref().filter(|o| self.preview(&o.when, store, Some(hero)));
+        let wanted = |id: &str| {
+            only.is_none_or(|o| o == id) && few.is_none_or(|few| few.ids.iter().any(|i| i == id))
+        };
         let mut best: Option<(i32, i32, usize, Focus)> = None;
         let mut consider = |dist: i32, priority: i32, order: usize, focus: Focus| {
             let better = match &best {
@@ -991,6 +1106,28 @@ impl ExploreRuntime {
         self.release(|w| matches!(w, Wait::Hero), ctx);
     }
 
+    /// The line of this stretch of a walk has begun: what is to happen
+    /// meanwhile does, there and on the stretches before it.
+    pub fn walk_says(&mut self, stretch: usize, ctx: &mut Ctx) {
+        let begun = match self.running.as_mut().and_then(|r| r.wait.as_mut()) {
+            Some(Wait::Walk { way, said }) if *said <= stretch => {
+                let from = std::mem::replace(said, way.len().min(stretch + 1));
+                way[from..*said].iter().flat_map(|s| s.meanwhile.clone()).collect()
+            }
+            _ => Vec::new(),
+        };
+        for action in &begun {
+            self.step(action, ctx);
+        }
+    }
+
+    /// Both are where the way ends, or the player did not want to see it.
+    /// Nothing that was to happen on the way is left out.
+    pub fn walk_over(&mut self, ctx: &mut Ctx) {
+        self.walk_says(usize::MAX - 1, ctx);
+        self.release(|w| matches!(w, Wait::Walk { .. }), ctx);
+    }
+
     /// The player picked option `index` of the open choice.
     pub fn choose(&mut self, index: usize, ctx: &mut Ctx) -> bool {
         let Some(Wait::Choice { id, options }) = self.wait().cloned() else {
@@ -1027,11 +1164,20 @@ impl ExploreRuntime {
         if self.ended {
             return;
         }
-        if let Some(r) = self.running.as_mut()
-            && let Some(Wait::Time { left, .. }) = r.wait.as_mut()
-        {
-            *left -= dt;
-            if *left <= 0.0 {
+        if let Some(r) = self.running.as_mut() {
+            let over = match r.wait.as_mut() {
+                Some(Wait::Time { left, .. }) => {
+                    *left -= dt;
+                    *left <= 0.0
+                }
+                Some(Wait::Look { left, seen }) => {
+                    *left -= dt;
+                    *seen += dt;
+                    *left <= 0.0
+                }
+                _ => false,
+            };
+            if over {
                 r.wait = None;
             }
         }
@@ -1106,6 +1252,13 @@ impl ExploreRuntime {
     pub fn hurry(&mut self, seconds: f32) {
         if let Some(Wait::Time { left, busy: false }) = self.running.as_mut().and_then(|r| r.wait.as_mut()) {
             *left = left.min(seconds);
+        }
+    }
+
+    /// Somebody has seen enough of a picture (`Look`).
+    pub fn seen_enough(&mut self) {
+        if let Some(Wait::Look { left, seen }) = self.running.as_mut().and_then(|r| r.wait.as_mut()) {
+            *left = left.min((SHORTEST_LOOK - *seen).max(0.0));
         }
     }
 
@@ -1189,12 +1342,14 @@ impl ExploreRuntime {
                     self.set_wait(Wait::Dialogue);
                 }
             }
-            TriggerAction::ShowDialogue(indices)
-            | TriggerAction::Scene(indices)
-            | TriggerAction::Burst(indices) => {
+            TriggerAction::Talk(_)
+            | TriggerAction::Shout(_)
+            | TriggerAction::Scene(_)
+            | TriggerAction::Burst(_) => {
+                let indices = action.lines();
                 if !indices.is_empty() {
                     self.outputs
-                        .push(ExploreOutput::MissionDialogue(indices.clone()));
+                        .push(ExploreOutput::MissionDialogue(indices.to_vec()));
                     self.set_wait(Wait::Dialogue);
                 }
             }
@@ -1202,6 +1357,7 @@ impl ExploreRuntime {
                 id,
                 prompt,
                 options,
+                ..
             } => {
                 if options.is_empty() {
                     return;
@@ -1236,6 +1392,9 @@ impl ExploreRuntime {
                 left: *seconds,
                 busy: false,
             }),
+            TriggerAction::Sound(name) => self.outputs.push(ExploreOutput::Sound(name.clone())),
+            TriggerAction::Zoom(part) => self.outputs.push(ExploreOutput::Zoom(*part)),
+            TriggerAction::Look(seconds) => self.set_wait(Wait::Look { left: *seconds, seen: 0.0 }),
             TriggerAction::PlayCutscene(id) => {
                 match self.scene.cutscenes.iter().find(|c| &c.id == id) {
                     Some(c) => {
@@ -1251,8 +1410,10 @@ impl ExploreRuntime {
             | TriggerAction::Channel { .. }
             | TriggerAction::GrowHero { .. }
             | TriggerAction::BowOut { .. }
+            | TriggerAction::EndCard(_)
+            | TriggerAction::LastOrder
             | TriggerAction::RememberBase(_) => {
-                self.errors.push("CaveIn, Flood, ChangeSide, Channel and RememberBase work in mission triggers only".into());
+                self.errors.push(format!("{action:?} works in mission triggers only"));
             }
             TriggerAction::SendWave { .. } => {
                 self.errors.push("SendWave works in mission triggers only".into());
@@ -1270,14 +1431,38 @@ impl ExploreRuntime {
             TriggerAction::Show(id) => {
                 self.visibility.insert(id.clone(), true);
             }
-            TriggerAction::MoveNpc { npc, to, wait } => {
+            TriggerAction::WalkTogether { with, side, from, zoom, way } => {
+                if way.is_empty() {
+                    return;
+                }
+                self.outputs.push(ExploreOutput::WalkTogether {
+                    with: with.clone(),
+                    side: *side,
+                    from: *from,
+                    zoom: *zoom,
+                    way: way.clone(),
+                });
+                self.set_wait(Wait::Walk { way: way.clone(), said: 0 });
+                self.walk_says(0, ctx);
+            }
+            TriggerAction::MoveNpc { npc, via, to, wait } => {
                 self.outputs.push(ExploreOutput::MoveNpc {
                     npc: npc.clone(),
+                    via: via.clone(),
                     to: *to,
                 });
                 if *wait && ctx.npc_pos.get(npc) != Some(to) {
                     self.set_wait(Wait::Npc(npc.clone()));
                 }
+            }
+            TriggerAction::Place { npc, at, look, right } => {
+                self.visibility.insert(npc.clone(), true);
+                self.outputs.push(ExploreOutput::Place {
+                    npc: npc.clone(),
+                    at: *at,
+                    look: look.clone(),
+                    right: *right,
+                });
             }
             TriggerAction::MoveHero { to, wait } => {
                 self.outputs.push(ExploreOutput::MoveHero { to: *to });
@@ -1357,12 +1542,17 @@ impl ExploreRuntime {
     /// What to do next and where: the first line with a place whose condition
     /// holds.
     pub fn goal(&self, store: &dyn ScriptStore) -> Option<(String, GridPos)> {
-        let line = self
-            .scene
-            .hud_lines
-            .iter()
-            .find(|l| l.at.is_some() && self.preview(&l.when, store, None))?;
+        let line = self.goal_line(store)?;
         Some((render_template(&line.text, store, self.hour, self.day), line.at?))
+    }
+
+    /// Whether the goal can wait ([`HudLine::no_hurry`]).
+    pub fn no_hurry(&self, store: &dyn ScriptStore) -> bool {
+        self.goal_line(store).is_some_and(|l| l.no_hurry)
+    }
+
+    fn goal_line(&self, store: &dyn ScriptStore) -> Option<&HudLine> {
+        self.scene.hud_lines.iter().find(|l| l.at.is_some() && self.preview(&l.when, store, None))
     }
 }
 
@@ -1431,21 +1621,29 @@ pub fn render_template(template: &str, store: &dyn ScriptStore, hour: f32, day: 
     out
 }
 
-/// Screen tint `(r, g, b, a)` for an hour: clear by day, amber at dusk and
-/// dawn, blue at night.
+/// Screen tint `(r, g, b, a)` for an hour: pale gold in the morning, clear
+/// around noon, orange towards evening, blue at night. Every hour that is four
+/// after another looks different from it.
 pub fn day_night_tint(hour: f32) -> (f32, f32, f32, f32) {
+    const SKY: [(f32, [f32; 4]); 11] = [
+        (0.0, [0.04, 0.05, 0.20, 0.38]),
+        (4.0, [0.08, 0.07, 0.24, 0.30]),
+        (6.0, [0.35, 0.22, 0.20, 0.16]),
+        (8.0, [0.60, 0.42, 0.16, 0.08]),
+        (10.0, [0.9, 0.8, 0.6, 0.0]),
+        (14.0, [0.9, 0.6, 0.3, 0.0]),
+        (16.0, [0.55, 0.24, 0.05, 0.12]),
+        (18.0, [0.50, 0.20, 0.06, 0.20]),
+        (20.0, [0.24, 0.10, 0.18, 0.28]),
+        (22.0, [0.05, 0.05, 0.20, 0.34]),
+        (24.0, [0.04, 0.05, 0.20, 0.38]),
+    ];
     let hour = hour.rem_euclid(24.0);
-    if (6.0..18.0).contains(&hour) {
-        (0.0, 0.0, 0.0, 0.0)
-    } else if (18.0..20.0).contains(&hour) {
-        let t = (hour - 18.0) / 2.0;
-        (0.8, 0.4, 0.1, t * 0.15)
-    } else if !(5.0..20.0).contains(&hour) {
-        (0.05, 0.05, 0.2, 0.3)
-    } else {
-        let t = 1.0 - (hour - 5.0);
-        (0.7, 0.5, 0.2, t * 0.15)
-    }
+    let next = SKY.iter().position(|(h, _)| *h > hour).unwrap_or(SKY.len() - 1);
+    let ((h0, from), (h1, to)) = (SKY[next - 1], SKY[next]);
+    let part = (hour - h0) / (h1 - h0);
+    let mix = |i: usize| from[i] + (to[i] - from[i]) * part;
+    (mix(0), mix(1), mix(2), mix(3))
 }
 
 // ---------------------------------------------------------------------------
@@ -1551,10 +1749,10 @@ pub fn validate_scene(
                 it.id, it.pos.x, it.pos.y
             ));
         }
-        if let Some(s) = &it.sprite
-            && !asset_exists(s)
-        {
-            errors.push(format!("interactable '{}' sprite '{s}' does not exist", it.id));
+        for s in it.sprite.iter().chain(it.looks.iter().map(|l| &l.sprite)) {
+            if !asset_exists(s) {
+                errors.push(format!("interactable '{}' sprite '{s}' does not exist", it.id));
+            }
         }
     }
     for npc in &scene.npcs {
@@ -1585,6 +1783,19 @@ pub fn validate_scene(
             && !asset_exists(s)
         {
             errors.push(format!("decor sprite '{s}' does not exist"));
+        }
+    }
+    for d in &scene.doors {
+        if d.tiles.is_empty() || !d.tiles.iter().all(|t| can_reach(*t)) {
+            errors.push(format!("a door at {:?} is not in a gap of the map", d.tiles));
+        }
+        if !asset_exists(&d.sprite) {
+            errors.push(format!("door sprite '{}' does not exist", d.sprite));
+        }
+    }
+    for id in scene.only.iter().flat_map(|o| &o.ids) {
+        if !ids.contains(id.as_str()) {
+            errors.push(format!("only: unknown id '{id}'"));
         }
     }
     let mut place_names = HashSet::new();
@@ -1692,6 +1903,7 @@ pub fn validate_scene(
     let mut conditions: Vec<(String, &TriggerCondition)> = Vec::new();
     for it in &scene.interactables {
         conditions.extend(it.present.iter().map(|c| (format!("interactable '{}'", it.id), c)));
+        conditions.extend(it.looks.iter().map(|l| (format!("interactable '{}'", it.id), &l.when)));
         for r in &it.responses {
             conditions.extend(r.when.iter().map(|c| (format!("interactable '{}'", it.id), c)));
         }
@@ -1720,6 +1932,9 @@ pub fn validate_scene(
         }
     }
 
+    conditions.extend(scene.doors.iter().map(|d| ("door".to_string(), &d.shut)));
+    conditions.extend(scene.only.iter().map(|o| ("only".to_string(), &o.when)));
+
     for (owner, list) in &lists {
         for top in list.iter() {
             top.visit(&mut |a| {
@@ -1727,18 +1942,51 @@ pub fn validate_scene(
                     TriggerAction::PlayCutscene(id) if !cutscene_ids.contains(id.as_str()) => {
                         errors.push(format!("{owner}: unknown cutscene '{id}'"));
                     }
-                    TriggerAction::Hide(id) | TriggerAction::Show(id) if !ids.contains(id.as_str()) => {
+                    TriggerAction::Hide(id) | TriggerAction::Show(id) if id != HERO && !ids.contains(id.as_str()) => {
                         errors.push(format!("{owner}: Hide/Show of unknown id '{id}'"));
                     }
-                    TriggerAction::MoveNpc { npc, to, .. } => {
+                    TriggerAction::WalkTogether { with, side, from, way, .. } => {
+                        if !npc_ids.contains(with.as_str()) {
+                            errors.push(format!("{owner}: WalkTogether with unknown npc '{with}'"));
+                        }
+                        for s in way {
+                            if s.says >= mission.dialogue.len() {
+                                errors.push(format!("{owner}: dialogue index {} out of range", s.says));
+                            }
+                            if let Some(a) = s.meanwhile.iter().find(|a| holds_up(a)) {
+                                errors.push(format!("{owner}: {a:?} would hold up the walk it happens on"));
+                            }
+                        }
+                        let seconds = vec![1.0; way.len()];
+                        for p in Stroll::new(*from, *side, way.clone(), seconds).tiles() {
+                            if !can_reach(p) {
+                                errors.push(format!("{owner}: a walk leads through the wall at ({}, {})", p.x, p.y));
+                            }
+                        }
+                    }
+                    TriggerAction::MoveNpc { npc, via, to, .. } => {
                         if !npc_ids.contains(npc.as_str()) {
                             errors.push(format!("{owner}: MoveNpc of unknown npc '{npc}'"));
                         }
-                        if !can_reach(*to) {
+                        for to in via.iter().chain([to]).filter(|p| !can_reach(**p)) {
                             errors.push(format!(
                                 "{owner}: MoveNpc target ({}, {}) is not reachable",
                                 to.x, to.y
                             ));
+                        }
+                    }
+                    TriggerAction::Place { npc, at, look, .. } => {
+                        let Some(who) = scene.npcs.iter().find(|n| &n.id == npc) else {
+                            errors.push(format!("{owner}: Place of unknown npc '{npc}'"));
+                            return;
+                        };
+                        if !can_reach(*at) {
+                            errors.push(format!("{owner}: {npc} is placed at ({}, {}), which cannot be reached", at.x, at.y));
+                        }
+                        if let Some(picture) = look.as_ref().map(|look| who.looks(look))
+                            && !picture.as_ref().is_some_and(|p| asset_exists(p))
+                        {
+                            errors.push(format!("{owner}: {npc} has no picture {picture:?}"));
                         }
                     }
                     TriggerAction::MoveHero { to, .. } if !can_reach(*to) => {
@@ -1758,10 +2006,11 @@ pub fn validate_scene(
                     {
                         errors.push(format!("{owner}: CameraFocus on unknown interactable '{id}'"));
                     }
-                    TriggerAction::ShowDialogue(idx)
-                    | TriggerAction::Scene(idx)
-                    | TriggerAction::Burst(idx) => {
-                        for i in idx {
+                    said @ (TriggerAction::Talk(_)
+                    | TriggerAction::Shout(_)
+                    | TriggerAction::Scene(_)
+                    | TriggerAction::Burst(_)) => {
+                        for i in said.lines() {
                             if *i >= mission.dialogue.len() {
                                 errors.push(format!("{owner}: dialogue index {i} out of range"));
                             }
@@ -1790,6 +2039,9 @@ pub fn validate_scene(
                             };
                             portraits.push(key);
                         }
+                    }
+                    TriggerAction::Sound(name) if !asset_exists(&format!("audio/{name}_1.mp3")) => {
+                        errors.push(format!("{owner}: no sound '{name}'"));
                     }
                     TriggerAction::Card { image: Some(path), .. } if !asset_exists(path) => {
                         errors.push(format!("{owner}: card image '{path}' does not exist"));
@@ -1828,6 +2080,27 @@ pub fn validate_scene(
     }
 
     errors
+}
+
+/// Whether a script stops at this effect until something is over.
+fn holds_up(a: &TriggerAction) -> bool {
+    match a {
+        TriggerAction::MoveNpc { wait, .. } | TriggerAction::MoveHero { wait, .. } => *wait,
+        TriggerAction::Dialogue(_)
+        | TriggerAction::Talk(_)
+        | TriggerAction::Shout(_)
+        | TriggerAction::Scene(_)
+        | TriggerAction::Burst(_)
+        | TriggerAction::Choice { .. }
+        | TriggerAction::Busy { .. }
+        | TriggerAction::Wait(_)
+        | TriggerAction::PlayCutscene(_)
+        | TriggerAction::If { .. }
+        | TriggerAction::Card { .. }
+        | TriggerAction::EndMission { .. }
+        | TriggerAction::WalkTogether { .. } => true,
+        _ => false,
+    }
 }
 
 fn conditions_owned_check(owner: &str, c: &TriggerCondition, errors: &mut Vec<String>) {

@@ -24,10 +24,13 @@ import random
 import sys
 import zlib
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "assets/sprites/dream"
+# What lies on a prop or on the floor and is nothing by itself: cans, the red on
+# the map, light.
+OVERLAY = ROOT / "assets/sprites/overlay"
 
 D = 2.0  # sprite px per world unit
 TILE_M = 1.6  # metres across a tile
@@ -560,15 +563,15 @@ def flagpole():
         p.cyl((x, y, 0.36), 0.2, 0.22, (66, 104, 52))  # shrubs
     p.cyl((0.0, 0.0, 0.2), 0.05, 4.4, STEEL_LT)
     p.cyl((0.0, 0.0, 4.6), 0.09, 0.08, YELLOW)
-    # The flag, hanging still: stripes on a panel along v.
+    # The flag at half-staff, hanging still: stripes on a panel along v.
     for i in range(7):
         c = RED if i % 2 == 0 else (230, 228, 220)
-        z = 4.45 - i * 0.12
+        z = 2.95 - i * 0.12
         p.poly([(0.02, 0.06, z), (0.02, 1.4, z - 0.05), (0.02, 1.4, z - 0.17), (0.02, 0.06, z - 0.12)], c,
                ink=None, lit=(1, 0, 0))
-    p.poly([(0.03, 0.06, 4.45), (0.03, 0.65, 4.43), (0.03, 0.65, 4.07), (0.03, 0.06, 4.09)], (40, 54, 110),
+    p.poly([(0.03, 0.06, 2.95), (0.03, 0.65, 2.93), (0.03, 0.65, 2.57), (0.03, 0.06, 2.59)], (40, 54, 110),
            ink=None, lit=(1, 0, 0))
-    p.line((0.02, 0.06, 4.45), (0.02, 1.4, 4.4), (60, 30, 30), width=1)
+    p.line((0.02, 0.06, 2.95), (0.02, 1.4, 2.9), (60, 30, 30), width=1)
     return p
 
 
@@ -769,7 +772,632 @@ def doorframe(axis, kind="plain"):
     return p
 
 
+def door(axis):
+    """The two leaves of a shut door, in the frame `doorframe` draws: steel, a
+    small window in each, a bar to push, and a red lamp above."""
+    p = Prop()
+    a0, a1, tall = -0.5 * TILE_M + 0.2, 1.5 * TILE_M - 0.2, 1.9
+    mid = (a0 + a1) / 2
+    leaf = (112, 122, 130)
+
+    def face(lo, hi, z0, z1, color, ink=True):
+        """A panel on the side that faces the viewer."""
+        if axis == "u":
+            p.poly([(lo, 0.08, z0), (hi, 0.08, z0), (hi, 0.08, z1), (lo, 0.08, z1)], color, ink, lit=(0, 1, 0))
+        else:
+            p.poly([(0.08, lo, z0), (0.08, hi, z0), (0.08, hi, z1), (0.08, lo, z1)], color, ink, lit=(1, 0, 0))
+
+    for lo, hi in ((a0, mid), (mid, a1)):
+        if axis == "u":
+            p.box((lo, -0.07, 0.02), (hi - lo, 0.14, tall - 0.02), leaf)
+        else:
+            p.box((-0.07, lo, 0.02), (0.14, hi - lo, tall - 0.02), leaf)
+        face(lo + 0.16, hi - 0.16, 1.25, 1.65, GLASS)
+        face(lo + 0.1, hi - 0.1, 0.9, 0.99, STEEL_LT)
+        face(lo + 0.04, hi - 0.04, 0.06, 0.3, STEEL_DK, ink=None)
+    at = (mid - 0.14, 0.0, tall + 0.18) if axis == "u" else (0.0, mid - 0.14, tall + 0.18)
+    p.box(at, (0.28, 0.16, 0.16) if axis == "u" else (0.16, 0.28, 0.16), (214, 52, 40))
+    return p
+
+
+def toilet(shut=False):
+    """A cubicle, open to the front or with its door shut."""
+    p = Prop()
+    wall = (122, 138, 140)
+    p.box((-0.72, -0.75, 0.1), (1.44, 0.06, 1.75), wall)  # back
+    p.box((-0.72, -0.75, 0.1), (0.06, 1.4, 1.75), wall)  # left
+    p.cyl((-0.02, -0.3, 0.0), 0.2, 0.42, WHITEISH)
+    p.cyl((-0.02, -0.26, 0.42), 0.26, 0.06, (214, 216, 212))
+    p.disc((-0.02, -0.26, 0.485), (1, 0, 0), (0, 1, 0), 0.15, (96, 132, 150))
+    p.box((-0.26, -0.68, 0.4), (0.48, 0.2, 0.45), WHITEISH)
+    p.box((0.66, -0.75, 0.1), (0.06, 0.5, 1.75), wall)  # right, cut away so that one sees in
+    if shut:
+        p.box((-0.68, 0.6, 0.15), (1.36, 0.06, 1.6), (88, 108, 114))
+        p.box((0.36, 0.66, 0.95), (0.14, 0.02, 0.1), RED)
+    return p
+
+
+def basin():
+    """A basin against the wall on the left, a mirror above it."""
+    p = Prop()
+    p.box((-0.62, -0.5, 1.05), (0.06, 1.0, 0.85), STEEL_DK)
+    p.poly([(-0.55, -0.42, 1.12), (-0.55, 0.42, 1.12), (-0.55, 0.42, 1.83), (-0.55, -0.42, 1.83)], GLASS_LT, lit=(1, 0, 0))
+    p.poly([(-0.54, -0.2, 1.2), (-0.54, 0.0, 1.2), (-0.54, 0.3, 1.75), (-0.54, 0.1, 1.75)], (196, 214, 218), ink=None, lit=(1, 0, 0))
+    p.box((-0.5, -0.08, 0.0), (0.16, 0.16, 0.7), WHITEISH)
+    p.box((-0.6, -0.42, 0.68), (0.62, 0.84, 0.18), (206, 208, 204))
+    p.flat([(-0.46, -0.3), (-0.08, -0.3), (-0.08, 0.3), (-0.46, 0.3)], 0.865, (132, 158, 168))
+    p.cyl((-0.52, 0.0, 0.86), 0.035, 0.18, STEEL_LT)
+    return p
+
+
+# ---- What is there only in the breaks, and how things look by then.
+
+INK_BLUE = (52, 78, 158)
+PAPER = (232, 228, 214)
+CORVID = (38, 38, 50)
+
+
+def on_wall(p, v, pts, color, width=1.8):
+    """A pen stroke on an upright face that looks along +v: points are (u, z)."""
+    for (u1, z1), (u2, z2) in zip(pts, pts[1:]):
+        p.line((u1, v, z1), (u2, v, z2), color, width)
+
+
+def ring(u, z, r, squash=1.0, n=14):
+    return [(u + r * math.cos(2 * math.pi * i / n), z + r * squash * math.sin(2 * math.pi * i / n)) for i in range(n + 1)]
+
+
+def doodle(p, v, kind, u, z, r=0.26):
+    """One of the animals on the whiteboard: a head, as somebody draws who can't draw."""
+    draw = lambda pts, w=1.9: on_wall(p, v, pts, INK_BLUE, w)
+    dot_ = lambda du, dz: draw([(u + du - 0.02, z + dz), (u + du + 0.03, z + dz)], 3.0)
+    if kind == "crow":
+        draw(ring(u, z, r * 0.8))
+        draw([(u + r * 0.7, z + r * 0.35), (u + r * 1.6, z), (u + r * 0.7, z - r * 0.3)])
+        draw([(u - r * 0.5, z + r * 0.7), (u - r * 0.8, z + r * 1.2), (u - r * 0.1, z + r * 0.85)])
+        dot_(0.06, 0.06)
+        return
+    draw(ring(u, z, r, 0.72 if kind == "frog" else 0.9))
+    if kind in ("cat", "raccoon"):
+        for side in (-1, 1):
+            draw([(u + side * r * 0.9, z + r * 0.4), (u + side * r * 0.85, z + r * 1.45), (u + side * r * 0.25, z + r * 0.9)])
+    if kind == "cat":
+        for dz in (-0.02, -0.09):
+            draw([(u - r * 1.5, z + dz * 1.5), (u - r * 0.5, z + dz)], 1.3)
+            draw([(u + r * 1.5, z + dz * 1.5), (u + r * 0.5, z + dz)], 1.3)
+    if kind == "raccoon":
+        draw([(u - r * 0.85, z + 0.05), (u + r * 0.85, z + 0.05)], 6.5)
+    if kind == "mouse":
+        for side in (-1, 1):
+            draw(ring(u + side * r * 0.95, z + r * 1.0, r * 0.62))
+        draw([(u - 0.03, z - r * 0.35), (u + 0.04, z - r * 0.35)], 3.4)
+    if kind == "badger":
+        for side in (-1, 1):
+            draw([(u + side * r * 0.35, z + r * 0.85), (u + side * r * 0.4, z - r * 0.5)], 5.0)
+    if kind == "frog":
+        for side in (-1, 1):
+            draw(ring(u + side * r * 0.62, z + r * 0.82, r * 0.36))
+        draw([(u - r * 0.7, z - r * 0.2), (u, z - r * 0.42), (u + r * 0.7, z - r * 0.2)])
+    if kind in ("cat", "mouse"):
+        dot_(-r * 0.4, 0.05)
+        dot_(r * 0.3, 0.05)
+
+
+def whiteboard(*animals):
+    """The Strait on a whiteboard, and who has been drawn on it by now."""
+    p = Prop()
+    for u in (-1.75, 1.67):
+        p.box((u, -0.05, 0), (0.08, 0.1, 2.15), STEEL_DK)
+    p.box((-1.85, -0.04, 0.45), (3.7, 0.08, 1.75), STEEL_LT)
+    p.poly([(-1.78, 0.05, 0.52), (1.78, 0.05, 0.52), (1.78, 0.05, 2.13), (-1.78, 0.05, 2.13)], (236, 238, 236), lit=(0, 1, 0))
+    on_wall(p, 0.06, [(-1.7, 1.95), (-0.9, 2.02), (-0.1, 1.9), (0.6, 2.03), (1.7, 1.93)], (150, 150, 146), 1.6)
+    on_wall(p, 0.06, [(-1.7, 0.66), (-0.8, 0.6), (0.0, 0.72), (0.9, 0.6), (1.7, 0.7)], (150, 150, 146), 1.6)
+    spots = [(-1.3, 1.62), (-0.5, 1.62), (0.42, 1.58), (1.27, 1.62), (-0.9, 0.9), (-0.05, 0.9)]
+    for (u, z), kind in zip(spots, animals):
+        doodle(p, 0.06, kind, u, z)
+    p.box((-0.5, 0.03, 0.45), (1.0, 0.12, 0.03), STEEL_DK)
+    p.box((-0.1, 0.07, 0.48), (0.22, 0.05, 0.05), INK_BLUE)
+    return p
+
+
+def photo_down():
+    """Kell's filing cabinet with the photo on its face."""
+    p = photo_frame()
+    p.polys = p.polys[:-4] if len(p.polys) > 12 else p.polys
+    p.box((-0.18, -0.15, 0.8), (0.38, 0.3, 0.05), WOOD_DK)
+    return p
+
+
+def log_stand():
+    """A lectern with an open book and a pencil on a string."""
+    p = Prop()
+    p.box((-0.3, -0.3, 0), (0.6, 0.6, 0.06), STEEL_DK)
+    p.box((-0.06, -0.06, 0.06), (0.12, 0.12, 0.95), STEEL)
+    slope = (_norm((1, 0, -0.45)), (0, 1, 0), _norm((0.45, 0, 1)))
+    p.box((-0.36, -0.48, 1.2), (0.72, 0.96, 0.05), WOOD, axes=slope)
+    p.box((-0.3, -0.42, 1.25), (0.58, 0.41, 0.04), PAPER, axes=slope)
+    p.box((-0.3, 0.01, 1.25), (0.58, 0.41, 0.04), PAPER, axes=slope)
+    for i in range(5):
+        x = 0.1 * i - 0.14
+        z = 1.25 - 0.045 * i
+        p.line((x, -0.36, z), (x, -0.08, z), (120, 120, 116), 1.1)
+        if i < 3:
+            p.line((x, 0.08, z), (x, 0.34, z), (120, 120, 116), 1.1)
+    p.line((0.36, 0.48, 1.0), (0.3, 0.5, 0.55), (90, 90, 90), 1.0)
+    p.box((0.27, 0.48, 0.42), (0.04, 0.04, 0.16), YELLOW)
+    return p
+
+
+def desk_pen():
+    """A side table with nothing on it but a pen."""
+    p = Prop()
+    table(p, -0.36, -0.3, 0.72, 0.6, 0.72, WOOD)
+    p.box((-0.24, -0.1, 0.73), (0.44, 0.2, 0.015), PAPER)
+    p.cyl((-0.2, 0.06, 0.78), 0.032, 0.3, INK_BLUE, axis=(1, -0.35, 0))
+    p.cyl((0.08, -0.04, 0.78), 0.034, 0.1, YELLOW, axis=(1, -0.35, 0))
+    return p
+
+
+def co_table(what):
+    """The Colonel's side table: pens and a thimble, and what has come to it."""
+    p = Prop()
+    table(p, -0.55, -0.4, 1.1, 0.8, 0.75, WOOD_DK)
+    p.box((-0.4, -0.28, 0.76), (0.62, 0.5, 0.012), (62, 92, 70))  # blotter
+    if what == "ink":
+        p.disc((-0.05, 0.05, 0.775), (1, 0, 0), (0, 1, 0), 0.09, INK_BLUE, ink=None)
+        p.disc((-0.22, -0.08, 0.775), (1, 0, 0), (0, 1, 0), 0.05, INK_BLUE, ink=None)
+    for v in (-0.2, -0.1):
+        p.box((-0.34, v, 0.775), (0.32, 0.03, 0.03), BLACK)
+    if what == "envelope":
+        p.box((-0.28, -0.05, 0.775), (0.5, 0.32, 0.02), PAPER)
+        p.cyl((-0.03, 0.1, 0.795), 0.05, 0.1, STEEL_LT)
+    else:
+        p.cyl((0.36, -0.14, 0.76), 0.05, 0.1, STEEL_LT)
+    if what == "biscuit":
+        p.cyl((0.36, 0.24, 0.76), 0.11, 0.04, (190, 144, 84))
+        p.box((0.4, 0.1, 0.77), (0.1, 0.1, 0.05), WOOD_DK)
+    return p
+
+
+def trays(stacks, laid):
+    """The tray table in the mess: (height of each stack), and trays laid singly."""
+    p = Prop()
+    table(p, -1.5, -0.45, 3.0, 0.9, 0.75, STEEL_LT)
+    for i, n in enumerate(stacks):
+        for k in range(n):
+            p.box((-1.4 + i * 0.57, -0.36, 0.78 + k * 0.05), (0.48, 0.62, 0.035), (176, 150, 92) if k % 2 else (192, 166, 108))
+        if n:
+            p.box((-1.24 + i * 0.57, -0.14, 0.78 + n * 0.05), (0.14, 0.2, 0.03), (240, 240, 236))
+    for i in range(laid):
+        u = 0.9 - 0.57 * i
+        p.box((u, -0.36, 0.78), (0.48, 0.62, 0.035), (192, 166, 108))
+        p.box((u + 0.16, -0.14, 0.815), (0.14, 0.2, 0.03), (240, 240, 236))
+    return p
+
+
+def sacks(n, tucked=False):
+    """Mail sacks against the wall."""
+    p = Prop()
+    spots = [(-0.9, -0.3), (-0.25, -0.4), (0.4, -0.3), (-0.6, 0.25), (0.05, 0.2), (0.7, 0.25), (-0.55, -0.1), (0.1, -0.15), (0.6, -0.05)]
+    for i, (u, v) in sorted(enumerate(spots[:n]), key=lambda s: (s[0] >= 6, s[1][0] + s[1][1])):
+        z = 0.55 if i >= 6 else 0.0
+        p.cyl((u, v, z), 0.3, 0.5, (164, 150, 112), n=12)
+        p.cyl((u, v, z + 0.5), 0.13, 0.14, (140, 126, 92), n=10)
+        p.line((u - 0.12, v + 0.14, z + 0.5), (u + 0.14, v - 0.1, z + 0.5), RED, 2.4)
+    if tucked:
+        p.poly([(-1.1, 0.5, 0.25), (0.95, 0.5, 0.25), (0.8, -0.1, 1.2), (-0.9, -0.1, 1.2)], (108, 118, 92), lit=(0, 0.6, 1))
+        p.line((-1.03, 0.3, 0.57), (0.9, 0.3, 0.57), (150, 158, 126), 3.0)
+    return p
+
+
+def small_scale(grape=False):
+    """A scale the size of a dinner plate, on a stool."""
+    p = Prop()
+    legs(p, -0.24, -0.24, 0.19, 0.19, 0.6, STEEL_DK)
+    p.box((-0.3, -0.3, 0.6), (0.6, 0.6, 0.05), STEEL)
+    p.box((-0.2, -0.2, 0.65), (0.4, 0.4, 0.12), WHITEISH)
+    p.poly([(-0.1, 0.205, 0.68), (0.1, 0.205, 0.68), (0.1, 0.205, 0.75), (-0.1, 0.205, 0.75)], (60, 120, 70), lit=(0, 1, 0))
+    p.cyl((0, 0, 0.77), 0.06, 0.05, STEEL_DK)
+    p.cyl((0, 0, 0.82), 0.26, 0.03, STEEL_LT)
+    if grape:
+        p.cyl((0.0, 0.0, 0.85), 0.055, 0.08, (104, 60, 120), n=12)
+    return p
+
+
+def jacket():
+    """A chair with a jacket over its back and a note pinned to it."""
+    p = chair()
+    p.box((-0.34, -0.36, 0.55), (0.16, 0.72, 0.62), (64, 82, 112))
+    p.box((-0.3, -0.5, 0.5), (0.12, 0.16, 0.5), (56, 72, 100))
+    p.box((-0.3, 0.34, 0.5), (0.12, 0.16, 0.5), (56, 72, 100))
+    p.poly([(-0.17, -0.14, 0.78), (-0.17, 0.16, 0.78), (-0.17, 0.16, 1.02), (-0.17, -0.14, 1.02)], PAPER, lit=(1, 0, 0))
+    for z in (0.95, 0.88):
+        p.line((-0.16, -0.09, z), (-0.16, 0.11, z), BLACK, 1.4)
+    return p
+
+
+def crates(opened=False):
+    """Plain crates with nothing written on them; later one is open and empty."""
+    p = Prop()
+    pale = (176, 156, 116)
+    p.box((-0.95, -0.6, 0), (0.9, 0.9, 0.8), pale)
+    p.box((0.05, -0.75, 0), (0.95, 0.85, 0.8), pale)
+    p.box((-0.5, -0.65, 0.8), (0.9, 0.8, 0.7), pale)
+    if not opened:
+        p.box((-0.3, 0.3, 0), (0.95, 0.8, 0.7), pale)
+        return p
+    p.box((-0.4, 0.32, 0), (1.2, 0.95, 0.5), pale)
+    p.flat([(-0.32, 0.4), (0.72, 0.4), (0.72, 1.19), (-0.32, 1.19)], 0.5, (84, 84, 90))
+    for i, r in enumerate((0.12, 0.07, 0.1, 0.13, 0.11, 0.08)):  # six hollows, no two the same
+        p.disc((-0.12 + 0.32 * (i % 3), 0.6 + 0.38 * (i // 3), 0.505), (1, 0, 0), (0, 1, 0), r, (38, 38, 44), ink=None)
+    p.box((0.95, 0.3, 0), (0.08, 0.95, 1.15), pale)  # the lid
+    return p
+
+
+def blankets():
+    """Four piles of ten, each the size of a hand towel."""
+    p = Prop()
+    p.box((-0.8, -0.35, 0), (1.6, 0.7, 0.35), WOOD)
+    for i in range(4):
+        for k in range(10):
+            p.box((-0.72 + i * 0.38, -0.17, 0.35 + k * 0.035), (0.3, 0.32, 0.032), [(196, 178, 120), (184, 166, 110)][k % 2])
+    return p
+
+
+def stall_door(level):
+    """A bathroom stall with what people write on it."""
+    p = Prop()
+    p.box((-0.75, -0.05, 0.0), (0.12, 0.1, 1.9), STEEL)
+    p.box((0.63, -0.05, 0.0), (0.12, 0.1, 1.9), STEEL)
+    p.box((-0.63, -0.03, 0.25), (1.26, 0.06, 1.55), (126, 140, 128))
+    p.box((0.42, 0.03, 0.95), (0.12, 0.05, 0.06), STEEL_LT)
+    scrawl = lambda u, z, w, c, t=1.5: on_wall(p, 0.05, [(u + w * k / 6, z + (0.03 if k % 2 else -0.02)) for k in range(7)], c, t)
+    scrawl(-0.5, 1.62, 0.5, BLACK)
+    if level >= 2:
+        scrawl(-0.42, 1.34, 0.8, (60, 62, 66), 2.2)
+    if level >= 3:
+        scrawl(-0.3, 1.14, 0.2, INK_BLUE, 1.8)
+    if level >= 4:
+        for i, (u, z) in enumerate([(0.1, 1.16), (-0.5, 0.98), (-0.15, 0.94), (0.1, 0.84), (-0.42, 0.76), (-0.12, 0.66), (0.2, 0.62), (-0.46, 0.54)]):
+            scrawl(u, z, 0.2, [BLACK, RED, (40, 96, 62), INK_BLUE, (90, 60, 120)][i % 5], 1.8)
+    return p
+
+
+def mirror_towel():
+    p = mirror()
+    p.box((-0.1, -0.6, 1.9), (0.22, 1.2, 0.06), (206, 200, 184))
+    p.poly([(0.11, -0.6, 0.55), (0.11, 0.6, 0.62), (0.11, 0.6, 1.95), (0.11, -0.6, 1.95)], (206, 200, 184), lit=(1, 0, 0))
+    for z in (0.74, 0.82):
+        p.line((0.12, -0.58, z), (0.12, 0.58, z + 0.05), (110, 130, 160), 2.0)
+    return p
+
+
+def crow(z=0.0, *more):
+    """A crow, `z` metres up; more of them at the given places along u. Those
+    that sit on something stand a tile in front of it and are drawn a tile back."""
+    p = Prop()
+    v = -1.6 if z else 0.0
+    for u in (0.0, *more):
+        flip = -1 if u else 1
+        p.line((u - 0.03, v, z), (u - 0.03, v, z + 0.1), BLACK, 1.6)
+        p.line((u + 0.05, v, z), (u + 0.05, v, z + 0.1), BLACK, 1.6)
+        p.poly([(u - flip * 0.4, v, z + 0.14), (u - flip * 0.16, v, z + 0.34), (u + flip * 0.14, v, z + 0.36), (u + flip * 0.16, v, z + 0.2), (u, v, z + 0.09)], CORVID)
+        p.disc((u + flip * 0.17, v, z + 0.38), (1, 0, 0), (0, 0, 1), 0.1, CORVID)
+        p.poly([(u + flip * 0.25, v, z + 0.42), (u + flip * 0.42, v, z + 0.36), (u + flip * 0.25, v, z + 0.34)], (96, 96, 100))
+        p.disc((u + flip * 0.2, v, z + 0.41), (1, 0, 0), (0, 0, 1), 0.02, PAPER, ink=None)
+    return p
+
+
+def drums():
+    """Fuel drums for a pump."""
+    p = Prop()
+    for u, v in ((-0.6, -0.5), (0.1, -0.5), (0.8, -0.5), (-0.6, 0.2), (0.1, 0.2), (0.8, 0.2)):
+        p.cyl((u, v, 0), 0.31, 0.9, (132, 62, 48))
+        p.cyl((u, v, 0.9), 0.05, 0.03, STEEL_LT, n=10)
+    return p
+
+
+def yellow_wall():
+    """A length of wall that has been painted, and the tin."""
+    p = Prop()
+    p.box((-1.5, -0.08, 0), (3.0, 0.16, 1.5), (224, 192, 92))
+    p.poly([(1.1, 0.085, 0), (1.5, 0.085, 0), (1.5, 0.085, 1.5), (1.3, 0.085, 1.5)], (150, 152, 150), ink=None, lit=(0, 1, 0))
+    p.cyl((1.0, 0.55, 0), 0.18, 0.28, STEEL_LT)
+    p.disc((1.0, 0.55, 0.285), (1, 0, 0), (0, 1, 0), 0.15, (224, 192, 92))
+    return p
+
+
+def spare_door():
+    """A door in its plastic, leaning on something."""
+    p = Prop()
+    lean = ((1, 0, 0), _norm((0, 1, 0.12)), _norm((0, -0.22, 1)))
+    p.box((-0.55, 0.1, 0), (1.1, 0.08, 2.1), (214, 190, 130), axes=lean)
+    for z in (0.5, 1.1, 1.7):
+        p.line((-0.55, 0.2 - 0.22 * z, z), (0.55, 0.2 - 0.22 * z, z + 0.12), (236, 240, 240), 2.6)
+    return p
+
+
+def cone():
+    p = Prop()
+    p.box((-0.22, -0.22, 0), (0.44, 0.44, 0.05), (196, 92, 40))
+    for r, z, h, c in ((0.16, 0.05, 0.2, (214, 104, 44)), (0.12, 0.25, 0.12, PAPER), (0.08, 0.37, 0.2, (214, 104, 44))):
+        p.cyl((0, 0, z), r, h, c, n=14)
+    return p
+
+
+def small_prints():
+    """Wet prints of small hands, going somewhere."""
+    p = Prop()
+    wet = (58, 66, 74)
+    for i in range(4):
+        u, v = -0.9 + i * 0.55, 0.16 if i % 2 else -0.16
+        p.disc((u, v, 0.0), (1, 0, 0), (0, 1, 0), 0.07, wet, ink=None, n=10)
+        for k in range(5):
+            a = -0.9 + 0.45 * k
+            p.line((u + 0.05, v, 0.0), (u + 0.17 * math.cos(a) + 0.03, v + 0.17 * math.sin(a), 0.0), wet, 2.0)
+    return p
+
+
+def step_crate():
+    """A crate to stand on."""
+    p = Prop()
+    p.box((-0.3, -0.25, 0), (0.6, 0.5, 0.3), WOOD)
+    p.line((-0.3, 0.26, 0.15), (0.3, 0.26, 0.15), WOOD_DK, 1.6)
+    return p
+
+
+def milk_table():
+    """The table with the hot sauce, and a glass of milk next to it."""
+    p = mess_table(sauce=True)
+    p.cyl((0.35, 0.1, 0.78), 0.07, 0.2, (240, 240, 236))
+    return p
+
+
+def notes(colors):
+    """The partition at Vance's desk with what is stuck to it."""
+    p = Prop()
+    p.box((-0.8, -0.06, 0), (1.6, 0.12, 1.3), (102, 108, 112))
+    p.box((-0.82, -0.07, 1.3), (1.64, 0.14, 0.05), STEEL_DK)
+    for i, c in enumerate(colors):
+        u, z = -0.68 + 0.36 * (i % 4), 1.02 - 0.28 * (i // 4)
+        p.poly([(u, 0.07, z), (u + 0.24, 0.07, z), (u + 0.24, 0.07, z + 0.21), (u, 0.07, z + 0.21)], c, lit=(0, 1, 0))
+        p.line((u + 0.04, 0.08, z + 0.11), (u + 0.2, 0.08, z + 0.11), BLACK, 1.2)
+    return p
+
+
+def packed_box():
+    p = Prop()
+    p.box((-0.4, -0.3, 0), (0.8, 0.6, 0.45), CARDBOARD)
+    p.box((-0.1, -0.3, 0.45), (0.2, 0.6, 0.01), (206, 180, 130))
+    p.poly([(-0.25, 0.305, 0.14), (0.25, 0.305, 0.14), (0.25, 0.305, 0.34), (-0.25, 0.305, 0.34)], PAPER, lit=(0, 1, 0))
+    p.line((-0.18, 0.31, 0.24), (0.16, 0.31, 0.24), BLACK, 1.8)
+    return p
+
+def war_map(stage=None):
+    """A map on a stand, seen from the desks. `stage` 1 to 4 draws only the red
+    that has come onto it by then, to lie over the bare map."""
+    p = Prop()
+    z0, z1, y0, y1 = 0.75, 2.05, -1.0, 1.0
+    if stage is not None:  # furniture is drawn 2 map pixels lower than what one can use
+        z0, z1 = z0 + 0.044, z1 + 0.044
+
+    def at(a, b):
+        """A spot on the map: a to the right, b up, both 0 to 1."""
+        return (0.05, y1 + (y0 - y1) * a, z0 + (z1 - z0) * b)
+
+    def patch(points, color, ink=None):
+        p.poly([at(*q) for q in points], color, ink, lit=None)
+
+    if stage is None:
+        for y in (-0.9, 0.82):
+            p.box((-0.3, y, 0), (0.6, 0.08, 0.06), STEEL_DK)
+            p.box((-0.04, y, 0), (0.08, 0.08, z0), STEEL_DK)
+        p.box((-0.04, y0 - 0.06, z0 - 0.06), (0.08, y1 - y0 + 0.12, z1 - z0 + 0.12), STEEL_DK)
+        patch([(0, 0), (1, 0), (1, 1), (0, 1)], (196, 196, 168))
+        patch([(0, 0), (1, 0), (1, 0.16), (0.7, 0.24), (0.4, 0.14), (0, 0.26)], (120, 152, 170))  # the sea
+        for row in (0.35, 0.55, 0.75):
+            patch([(0.04, row), (0.96, row + 0.05), (0.96, row + 0.06), (0.04, row + 0.012)], (150, 150, 120))
+        patch([(0.02, 0.5), (0.3, 0.58), (0.62, 0.5), (0.98, 0.6), (0.98, 0.635), (0.62, 0.535), (0.3, 0.615), (0.02, 0.535)], (46, 74, 130))
+        for a, b in ((0.16, 0.36), (0.4, 0.4), (0.62, 0.34), (0.84, 0.42)):  # ours
+            patch([(a, b), (a + 0.07, b), (a + 0.07, b + 0.08), (a, b + 0.08)], (46, 74, 130))
+        return p
+    patches = {
+        1: [[(0.06, 0.96), (0.4, 0.96), (0.34, 0.8), (0.14, 0.78)]],
+        2: [[(0.4, 0.96), (0.96, 0.96), (0.9, 0.78), (0.66, 0.7), (0.34, 0.8)], [(0.1, 0.78), (0.34, 0.8), (0.28, 0.64), (0.12, 0.66)]],
+        3: [[(0.02, 0.7), (0.28, 0.64), (0.66, 0.7), (0.6, 0.5), (0.3, 0.46), (0.03, 0.5)]],
+        4: [[(0.66, 0.72), (0.97, 0.8), (0.97, 0.3), (0.72, 0.3), (0.6, 0.5)], [(0.03, 0.5), (0.3, 0.46), (0.6, 0.5), (0.5, 0.26), (0.2, 0.24), (0.03, 0.34)]],
+    }
+    for points in patches[stage]:
+        patch(points, (196, 40, 32), (110, 16, 14))
+    return p
+
+
+def big_screen(shows):
+    """A screen on the back wall of the C2 floor, three and a half tiles wide: the
+    strait with what was lost there, the list of who flew, or the sky."""
+    p = Prop()
+    u0, u1, z0, z1, v = -2.75, 2.75, 0.72, 2.75, -0.66
+
+    def at(a, b):
+        """A spot on it: a to the right, b up, both 0 to 1."""
+        return (u0 + (u1 - u0) * a, v, z0 + (z1 - z0) * b)
+
+    def patch(points, color, ink=None):
+        p.poly([at(*q) for q in points], color, ink, lit=None)
+
+    def rect(a, b, w, h, color):
+        patch([(a, b), (a + w, b), (a + w, b + h), (a, b + h)], color)
+
+    def cross(a, b, color, r=0.05):
+        for k in (1, -1):
+            patch([(a - r * 0.6, b - k * r * 1.5), (a - r * 0.35, b - k * r * 1.8), (a + r * 0.6, b + k * r * 1.5), (a + r * 0.35, b + k * r * 1.8)], color)
+
+    p.box((u0 - 0.1, v - 0.12, z0 - 0.1), (u1 - u0 + 0.2, 0.1, z1 - z0 + 0.2), (38, 42, 50))
+    night, line, ours, lost = (14, 32, 48), (62, 150, 168), (126, 214, 232), (238, 72, 54)
+    patch([(0, 0), (1, 0), (1, 1), (0, 1)], night)
+    for i in range(1, 8):
+        rect(i / 8, 0, 0.004, 1, (24, 54, 74))
+    for i in range(1, 4):
+        rect(0, i / 4, 1, 0.008, (24, 54, 74))
+    if shows == "strait":
+        patch([(0, 1), (0, 0.72), (0.2, 0.64), (0.42, 0.74), (0.6, 0.6), (0.78, 0.68), (1, 0.56), (1, 1)], (40, 84, 78), line)
+        patch([(0, 0), (0, 0.2), (0.3, 0.26), (0.52, 0.16), (0.74, 0.3), (1, 0.2), (1, 0)], (40, 84, 78), line)
+        for i in range(6):  # the convoy, which did not sail
+            rect(0.05 + 0.045 * i, 0.34, 0.028, 0.045, ours)
+        for a, b in ((0.34, 0.58), (0.45, 0.62), (0.52, 0.5), (0.6, 0.54), (0.66, 0.44), (0.76, 0.56), (0.84, 0.46), (0.71, 0.62), (0.9, 0.52)):
+            cross(a, b, lost)
+    elif shows == "list":
+        for row in range(8):
+            y = 0.86 - row * 0.108
+            gone = row not in (2, 7)
+            rect(0.05, y, 0.16, 0.05, ours if not gone else (150, 62, 54))
+            rect(0.26, y, 0.34 if row % 3 else 0.26, 0.05, (70, 120, 140))
+            rect(0.72, y, 0.2, 0.06, lost if gone else (92, 200, 120))
+    else:
+        for r in (0.42, 0.29, 0.16):
+            ring = [(0.5 + r * 0.9 * math.cos(t), 0.5 + r * 1.1 * math.sin(t)) for t in (2 * math.pi * i / 30 for i in range(30))]
+            patch(ring, night, line)
+        patch([(0.5, 0.5), (0.79, 0.84), (0.87, 0.7)], (46, 120, 122))
+        for a, b, c in ((0.38, 0.66, lost), (0.3, 0.44, lost), (0.58, 0.72, ours), (0.64, 0.36, lost), (0.46, 0.3, lost)):
+            rect(a, b, 0.022, 0.045, c)
+    return p
+
+
+def cans(n):
+    """Empty cans on Kell's desk, to lie over it at the desk's own place."""
+    p = Prop()
+    rng = random.Random(7)
+    spots = [(-0.34, 0.46), (-0.16, 0.5), (-0.5, 0.3), (0.44, 0.4), (0.3, 0.52), (-0.62, 0.48), (0.58, 0.24), (-0.3, 0.2), (0.14, 0.44)]
+    for i, (x, y) in enumerate(spots[:n]):
+        color = (62, 176, 92) if i % 3 else (226, 190, 60)
+        if i % 4 == 3:  # fallen over
+            p.cyl((x, y, 0.86), 0.055, 0.19, color, axis=(rng.uniform(0.4, 1), rng.uniform(-1, 1), 0))
+        else:
+            p.cyl((x, y, 0.8), 0.055, 0.19, color)
+            p.cyl((x, y, 0.99), 0.035, 0.005, STEEL_LT, ink=None)
+    return p
+
+
+def trays(n):
+    """Meals somebody put down beside Kell, none of them touched."""
+    p = Prop()
+    for i in range(n):
+        x, y, z = (-0.3 + 0.05 * (i % 2), -0.35 + 0.04 * i, 0.12 * i)
+        p.box((x, y, z), (0.6, 0.8, 0.05), (168, 110, 62))
+        p.box((x + 0.06, y + 0.08, z + 0.05), (0.3, 0.3, 0.04), (226, 224, 214))
+        p.box((x + 0.12, y + 0.14, z + 0.09), (0.16, 0.16, 0.05), [(150, 92, 48), (190, 150, 70), (126, 140, 70)][i % 3], ink=None)
+        p.cyl((x + 0.46, y + 0.2, z + 0.05), 0.06, 0.1, (220, 220, 226))
+        p.box((x + 0.1, y + 0.5, z + 0.05), (0.38, 0.16, 0.05), (206, 176, 110))
+    return p
+
+
+def cake(left):
+    """A birthday cake on a small table: whole (1.0), or what is left of it."""
+    p = Prop()
+    table(p, -0.5, -0.5, 1.0, 1.0, 0.72, (196, 168, 96))  # a yellow paper cloth
+    p.cyl((0.0, 0.0, 0.73), 0.42, 0.02, (232, 232, 226))
+    icing, sponge = (246, 236, 238), (206, 150, 92)
+    if left > 0.9:
+        p.cyl((0.0, 0.0, 0.75), 0.34, 0.24, icing)
+        for i in range(8):
+            t = math.pi * i / 4
+            p.cyl((0.25 * math.cos(t), 0.25 * math.sin(t), 0.99), 0.035, 0.03, (206, 60, 84), ink=None)
+        for x, y in ((-0.1, 0.0), (0.04, -0.1), (0.08, 0.08), (-0.04, 0.12)):
+            p.cyl((x, y, 0.99), 0.014, 0.16, (90, 140, 210), ink=None)
+            p.cyl((x, y, 1.15), 0.02, 0.05, (255, 196, 70), ink=None)
+    elif left > 0.1:
+        arc = [(0.34 * math.cos(t), 0.34 * math.sin(t)) for t in (math.pi * (0.75 + i / 14) for i in range(15))]
+        cut = (arc[-1], arc[0])
+        p.poly([(x, y, 0.75) for x, y in cut] + [(x, y, 0.99) for x, y in reversed(cut)], sponge, lit=(1, 1, 0))
+        p.flat(arc, 0.99, icing)
+        for x, y in arc[3::4]:
+            p.cyl((x * 0.74, y * 0.74, 0.99), 0.035, 0.03, (206, 60, 84), ink=None)
+    else:
+        for x, y in ((-0.1, 0.05), (0.12, -0.08), (0.05, 0.16)):
+            p.box((x, y, 0.75), (0.06, 0.05, 0.03), sponge, ink=None)
+    for x, y in ((0.3, -0.36), (-0.4, 0.34)):
+        p.cyl((x, y, 0.73), 0.1, 0.015, (238, 238, 232))
+    return p
+
+
+def box_packed():
+    """What somebody had on a desk, in a cardboard box with a plant on top."""
+    p = Prop()
+    p.box((-0.34, -0.28, 0), (0.68, 0.56, 0.44), CARDBOARD)
+    p.flat([(-0.28, -0.22), (0.28, -0.22), (0.28, 0.22), (-0.28, 0.22)], 0.45, (84, 62, 40))
+    p.box((-0.24, -0.18, 0.42), (0.22, 0.05, 0.3), WOOD)
+    p.cyl((0.12, 0.0, 0.42), 0.1, 0.16, (168, 92, 58))
+    for dx, dy in ((0.0, 0.0), (0.08, 0.06), (-0.07, 0.05)):
+        p.cyl((0.12 + dx, dy, 0.56), 0.07, 0.2, (76, 128, 64))
+    return p
+
+
+def lamp_light():
+    """Light on the floor under a desk lamp, at the scale 1."""
+    img = Image.new("RGBA", (256, 128))
+    px = img.load()
+    for y in range(128):
+        for x in range(256):
+            d = math.hypot((x - 127.5) / 128, (y - 63.5) / 64)
+            px[x, y] = (255, 214, 140, int(165 * max(0.0, 1 - d) ** 1.3))
+    return img
+
+
+def sunlight(slant, length, color, strength, wide=2.4, panes=3, blur=1.6):
+    """The sun through a window in the wall at the back, at the scale 1: two
+    tiles wide, `length` tiles into the room, `slant` tiles aside for each."""
+    at = lambda a, b: ((a + slant * b - b) * 32, (a + slant * b + b) * 16)
+    corners = [at(a, b) for a in (0, wide) for b in (0, length)]
+    w = 2 * int(max(abs(x) for x, _ in corners) + 5 * blur)
+    h = 2 * int(max(abs(y) for _, y in corners) + 5 * blur)
+    light = Image.new("L", (w, h))
+    dr = ImageDraw.Draw(light)
+    steps = int(length * 8)
+    for row in range(steps):  # fainter further in
+        b0, b1 = length * row / steps, length * (row + 1) / steps
+        for pane in (wide * 0.35 * i for i in range(panes)):
+            broad = wide * 0.3 if panes > 1 else wide
+            quad = [at(pane, b0), at(pane + broad, b0), at(pane + broad, b1), at(pane, b1)]
+            dr.polygon([(x + w / 2, y + h / 2) for x, y in quad], fill=int(255 * strength * (1 - 0.65 * row / steps)))
+    img = Image.new("RGBA", (w, h), color + (0,))
+    img.putalpha(light.filter(ImageFilter.GaussianBlur(blur)))
+    return img
+
+
+# Light on the floor.
+LIGHTS = {
+    "lamp_light": lamp_light,
+    "sun_morning": lambda: sunlight(0.45, 9, (255, 224, 150), 0.42),
+    "sun_noon": lambda: sunlight(0.0, 4, (255, 252, 236), 0.5),
+    "screen_light": lambda: sunlight(0.0, 3.0, (120, 196, 226), 0.26, 3.5, 1, 12),
+    "sun_evening": lambda: sunlight(-0.4, 11, (255, 150, 66), 0.44),
+}
+
 PROPS = {
+    "big_screen_strait": lambda: big_screen("strait"),
+    "big_screen_list": lambda: big_screen("list"),
+    "big_screen_sky": lambda: big_screen("sky"),
+    "war_map": war_map,
+    "war_red_1": lambda: war_map(1),
+    "war_red_2": lambda: war_map(2),
+    "war_red_3": lambda: war_map(3),
+    "war_red_4": lambda: war_map(4),
+    "cans_1": lambda: cans(1),
+    "cans_3": lambda: cans(3),
+    "cans_6": lambda: cans(6),
+    "cans_9": lambda: cans(9),
+    "trays_1": lambda: trays(1),
+    "trays_2": lambda: trays(2),
+    "trays_3": lambda: trays(3),
+    "cake": lambda: cake(1.0),
+    "cake_half": lambda: cake(0.5),
+    "cake_gone": lambda: cake(0.0),
+    "box_packed": box_packed,
+    "door_u": lambda: door("u"),
+    "door_v": lambda: door("v"),
+    "toilet": toilet,
+    "toilet_shut": lambda: toilet(shut=True),
+    "basin": basin,
     "humvee": humvee,
     "helicopter": helicopter,
     "m903_launcher": m903,
@@ -811,6 +1439,50 @@ PROPS = {
     "doorframe_u_exit": lambda: doorframe("u", "exit"),
     "doorframe_v_exit": lambda: doorframe("v", "exit"),
     "doorframe_u_scif": lambda: doorframe("u", "scif"),
+    "whiteboard_1": lambda: whiteboard("cat"),
+    "whiteboard_2": lambda: whiteboard("cat", "crow", "mouse"),
+    "whiteboard_3": lambda: whiteboard("cat", "crow", "mouse", "badger", "raccoon"),
+    "whiteboard_4": lambda: whiteboard("cat", "crow", "mouse", "badger", "raccoon", "frog"),
+    "photo_down": photo_down,
+    "log_stand": log_stand,
+    "desk_pen": desk_pen,
+    "co_table": lambda: co_table(None),
+    "co_table_ink": lambda: co_table("ink"),
+    "co_table_biscuit": lambda: co_table("biscuit"),
+    "co_table_envelope": lambda: co_table("envelope"),
+    "trays_200": lambda: trays([10, 10, 10, 10, 10], 0),
+    "trays_31": lambda: trays([12, 0, 0, 0, 0], 3),
+    "trays_0": lambda: trays([14, 14, 0, 0, 0], 1),
+    "sacks_6": lambda: sacks(6),
+    "sacks_9": lambda: sacks(9),
+    "sacks_tucked": lambda: sacks(9, tucked=True),
+    "small_scale": small_scale,
+    "small_scale_grape": lambda: small_scale(grape=True),
+    "jacket": jacket,
+    "crates_shut": crates,
+    "crates_open": lambda: crates(opened=True),
+    "blankets": blankets,
+    "stall_door_1": lambda: stall_door(1),
+    "stall_door_2": lambda: stall_door(2),
+    "stall_door_3": lambda: stall_door(3),
+    "stall_door_4": lambda: stall_door(4),
+    "mirror_towel": mirror_towel,
+    "crow": crow,
+    "crow_up": lambda: crow(4.0),
+    "crows_sill": lambda: crow(1.0, 0.6),
+    "crow_sill": lambda: crow(1.0),
+    "drums": drums,
+    "yellow_wall": yellow_wall,
+    "spare_door": spare_door,
+    "cone": cone,
+    "small_prints": small_prints,
+    "step_crate": step_crate,
+    "milk_table": milk_table,
+    "notes_12": lambda: notes([YELLOW] * 12),
+    "notes_9": lambda: notes([YELLOW] * 9),
+    "notes_0": lambda: notes([]),
+    "notes_others": lambda: notes([(214, 128, 120), (132, 176, 204), YELLOW, (142, 188, 130), (206, 150, 196), (226, 220, 200), (214, 150, 90)]),
+    "packed_box": packed_box,
 }
 
 
@@ -820,11 +1492,14 @@ def main():
     if "--sheet" in sys.argv:
         sheet_path = sys.argv[sys.argv.index("--sheet") + 1]
         args = [a for a in args if a != sheet_path]
-    names = args or list(PROPS)
+    names = args or list(PROPS) + list(LIGHTS)
     images = []
     for name in names:
+        if name in LIGHTS:
+            LIGHTS[name]().save(OVERLAY / f"{name}.png", optimize=True)
+            continue
         img = PROPS[name]().render(seed=zlib.crc32(name.encode()))
-        img.save(OUT / f"{name}.png")
+        img.save((OVERLAY if name.startswith(("cans_", "war_red_")) else OUT) / f"{name}.png")
         images.append((name, img))
         print(f"{name}.png {img.size[0]}x{img.size[1]}")
     if sheet_path:

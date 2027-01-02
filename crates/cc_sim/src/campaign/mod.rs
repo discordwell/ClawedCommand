@@ -1,3 +1,4 @@
+pub mod air;
 pub mod barriers;
 pub mod birds;
 pub mod contacts;
@@ -35,6 +36,8 @@ impl Plugin for CampaignPlugin {
             .init_resource::<mutator_state::MutatorState>()
             .init_resource::<mutator_state::FogState>()
             .init_resource::<front::Marches>()
+            .init_resource::<air::Air>()
+            .init_resource::<air::Chatter>()
             .add_message::<triggers::DialogueEvent>()
             .add_message::<triggers::TriggerFiredEvent>()
             .add_message::<triggers::ObjectiveCompleteEvent>()
@@ -58,6 +61,7 @@ impl Plugin for CampaignPlugin {
                     wave_spawner::wave_spawner_system,
                     wave_spawner::sandbox_system,
                     triggers::guide_system,
+                    triggers::question_system,
                     state::mission_objective_system,
                     mutator_systems::environmental_hazard_system,
                     mutator_systems::wind_displacement_system,
@@ -67,6 +71,13 @@ impl Plugin for CampaignPlugin {
                     .chain()
                     .after(cleanup_system::cleanup_system)
                     .run_if(crate::systems::sim_advances),
+            )
+            .add_systems(
+                FixedUpdate,
+                air::air_system
+                    .after(mutator_systems::mutator_tick_system)
+                    .run_if(crate::systems::sim_advances)
+                    .run_if(watched),
             )
             .add_systems(
                 FixedUpdate,

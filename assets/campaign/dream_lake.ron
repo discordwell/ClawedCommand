@@ -5,7 +5,7 @@
     id: "dream_lake",
     name: "The Lake",
     act: 3,
-    mission_index: 15,
+    mission_index: 16,
     category: Interlude,
     map: Inline(
         width: 20,
@@ -145,7 +145,8 @@
     ],
     briefing_text: "",
     debrief_text: "",
-    next_mission: Fixed("dream_strait_prelude"),
+    // To the big boards: scenes/dream_office.ron, "control".
+    next_mission: Fixed("dream_office"),
     mutators: [
         DreamSequence(
             skip_briefing: true,

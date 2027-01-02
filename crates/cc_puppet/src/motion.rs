@@ -21,6 +21,13 @@ pub struct Moment {
     pub stride: f32,
     /// 0 standing, 1 walking.
     pub walk: f32,
+    /// How long the steps are, against the usual ([`lengthened`]).
+    pub long: f32,
+    /// How far down the screen it goes for each pixel to the side: the feet of
+    /// who has knees step along the ground that way.
+    pub slope: f32,
+    /// 1 while it says something.
+    pub talk: f32,
     /// -1 to 0: draws back. 0: the blow lands. Up to 1: comes back from it.
     pub blow: Option<f32>,
     /// 1 while it works: picks, digs, carries out.
@@ -47,6 +54,9 @@ impl Default for Moment {
             clock: 0.0,
             stride: 0.0,
             walk: 0.0,
+            long: 1.0,
+            slope: 0.0,
+            talk: 0.0,
             blow: None,
             work: 0.0,
             hit: 0.0,
@@ -73,6 +83,8 @@ struct Moves {
     wide: [f32; PARTS],
     /// How far the four feet are from where they stand in the picture.
     foot: [Vec2; 4],
+    /// How far the two feet of who has ankles are turned: below 0 the toes point up.
+    tilt: [f32; 2],
     /// 1 when the feet go with the body and no longer stand on the ground.
     loose_feet: f32,
     /// Of the whole figure, around a point.
@@ -89,6 +101,7 @@ impl Moves {
             long: [1.0; PARTS],
             wide: [1.0; PARTS],
             foot: [Vec2::ZERO; 4],
+            tilt: [0.0; 2],
             loose_feet: 0.0,
             whole: Affine2::IDENTITY,
         }
@@ -174,6 +187,24 @@ fn tread(at: f32, length: f32, height: f32, ground: f32) -> Vec2 {
     }
 }
 
+/// How a foot of a person rolls in its round, in degrees: down on the heel with
+/// the toes up, flat under the body, off on the toes, and the toes up again
+/// before it comes down.
+fn roll(at: f32, ground: f32) -> f32 {
+    let at = at.rem_euclid(1.0);
+    let off = ground * 0.6;
+    if at < ground * 0.2 {
+        -16.0 * (1.0 - smooth(at / (ground * 0.2)))
+    } else if at < off {
+        0.0
+    } else if at < ground {
+        34.0 * smooth((at - off) / (ground - off))
+    } else {
+        let t = (at - ground) / (1.0 - ground);
+        34.0 * (1.0 - smooth(t / 0.45)) - 16.0 * smooth((t - 0.55) / 0.45)
+    }
+}
+
 /// Map pixels one round of steps covers, in sizes of the figure.
 pub fn reach(gait: Gait) -> f32 {
     match gait {
@@ -198,7 +229,23 @@ pub fn reach(gait: Gait) -> f32 {
 /// Rounds of steps a second at a speed, in sizes of the figure per second.
 pub fn cadence(p: &Puppet, speed: f32) -> f32 {
     let fastest = 2.9 - 1.3 * p.heavy;
-    (speed / (reach(p.gait) * p.step.max(0.3))).clamp(0.5, fastest)
+    (speed / (reach(p.gait) * p.step.max(0.3)) / lengthened(p, speed)).clamp(0.5, fastest)
+}
+
+/// How much longer than usual the steps are at a speed. Who has knees takes
+/// longer ones before the legs go faster than legs can, and shorter ones for a
+/// stroll.
+pub fn lengthened(p: &Puppet, speed: f32) -> f32 {
+    if !p.kneed() {
+        return 1.0;
+    }
+    let usual = speed / (reach(p.gait) * p.step.max(0.3));
+    (0.62 + 0.38 * usual).clamp(0.75, 1.45)
+}
+
+/// [`Moment::slope`] of a way on the screen, y down.
+pub fn slope(way: Vec2) -> f32 {
+    if way.length() < 0.01 { 0.0 } else { (0.8 * way.y / way.x.abs().max(0.5 * way.y.abs()).max(0.01)).clamp(-0.45, 0.45) }
 }
 
 /// Whether its front feet stand on the ground: then they are legs, no arms.
@@ -225,6 +272,7 @@ pub fn pose(p: &Puppet, m: &Moment, out: &mut Vec<Affine2>) {
     stand(p, m, (1.0 - m.walk) * alive, &mut v);
     walk(p, m, m.walk * alive, &mut v);
     toil(p, m, m.work * (1.0 - m.walk) * alive, &mut v);
+    speak(p, m, m.talk * alive, &mut v);
     sit(p, m.low * alive, &mut v);
     nod(p, m, m.doze * alive, &mut v);
     sway(p, m, m.reel * alive, &mut v);
@@ -317,6 +365,25 @@ fn stand(p: &Puppet, m: &Moment, much: f32, v: &mut Moves) {
     }
 }
 
+/// Small nods with the words, and the hands say it too, now and then.
+fn speak(p: &Puppet, m: &Moment, much: f32, v: &mut Moves) {
+    if much <= 0.0 {
+        return;
+    }
+    // Two rhythms that do not meet, so that no nod is like the last.
+    let word = (m.clock * 7.3).sin() * (0.6 + 0.4 * (m.clock * 2.9).sin());
+    let point = smooth(((m.clock * 1.35).sin() - 0.15) * 1.6) * much;
+    v.turn(Part::Head, 2.6 * word * much);
+    v.slide(Part::Head, 0.0, 0.5 * word.max(0.0) * much);
+    v.turn(Part::Weapon, -7.0 * point);
+    let (_, bends) = p.arm(Part::ArmNear);
+    if bends != 0.0 {
+        let free = 1.0 - 0.75 * m.walk;
+        v.turn(Part::ArmNear, -9.0 * point * free);
+        v.turn[Part::ArmNear as usize][1] -= 34.0 * point * free;
+    }
+}
+
 /// Bends down to what it gathers, pulls, straightens up again.
 fn toil(p: &Puppet, m: &Moment, much: f32, v: &mut Moves) {
     if much <= 0.0 {
@@ -392,6 +459,38 @@ fn flap(clock: f32, speed: f32, much: f32, v: &mut Moves) {
     v.slide(Part::Body, 0.0, 2.6 * (clock * TAU * 2.1 * speed - 0.9).cos() * much);
 }
 
+/// The walk of a person, with knees and elbows.
+fn go(p: &Puppet, m: &Moment, much: f32, v: &mut Moves) {
+    const GROUND: f32 = 0.58;
+    let at = m.stride * TAU;
+    let long = m.long.clamp(0.5, 1.6);
+    for (i, part) in [Part::LegNear, Part::LegFar].into_iter().enumerate() {
+        let round = m.stride + 0.5 * i as f32;
+        let (hip, ankle) = (p.joint_of(part, 0), p.joint_of(part, 2));
+        let tilt = roll(round, GROUND) * long.min(1.15);
+        // Under the hip and not where the picture has put it. The heel comes up
+        // over the toes.
+        let under = vec2((hip.x - ankle.x) * 0.8, -8.0 * tilt.max(0.0).to_radians().sin());
+        let step = tread(round, 24.0 * p.step * long, 4.5 + 2.0 * long, GROUND);
+        v.foot[i] += (step + vec2(0.0, step.x * m.slope) + under) * much;
+        v.tilt[i] += tilt * much;
+    }
+    // Lowest with both feet on the ground, highest over the standing leg.
+    let low = (2.0 * at - 0.35).cos();
+    v.slide(Part::Body, 0.0, (1.3 + 1.5 * low * long) * much);
+    v.turn(Part::Body, (1.4 * long + 0.9 * (2.0 * at + 0.6).sin()) * much);
+    v.turn(Part::Head, (-1.0 - 1.1 * (2.0 * at + 0.2).sin()) * much);
+    // Each arm goes with the other leg, the forearm a little after it.
+    for (part, side) in [(Part::ArmNear, 1.0), (Part::ArmFar, -1.0)] {
+        let swing = 17.0 * long * side * (at + 0.1).cos();
+        let after = 17.0 * long * side * (at - 0.5).cos();
+        let (hangs, bends) = p.arm(part);
+        v.turn(part, (swing - 0.85 * hangs) * much);
+        v.turn[part as usize][1] += (-13.0 + 0.5 * after - bends) * much;
+    }
+    v.turn(Part::Weapon, (3.5 * (at - 0.4).cos() + 1.5 * low) * much);
+}
+
 fn walk(p: &Puppet, m: &Moment, much: f32, v: &mut Moves) {
     if much <= 0.0 {
         return;
@@ -399,6 +498,9 @@ fn walk(p: &Puppet, m: &Moment, much: f32, v: &mut Moves) {
     let at = m.stride * TAU;
     let k = p.step * much;
     let light = 1.0 - p.heavy;
+    if p.kneed() {
+        return go(p, m, much, v);
+    }
     let mut feet = |offsets: [f32; 4], length: f32, height: f32, ground: f32, lifted: f32| {
         for (foot, offset) in v.foot.iter_mut().zip(offsets) {
             *foot += tread(m.stride + offset, length * p.step, height, ground) * much
@@ -933,7 +1035,8 @@ fn go_down(p: &Puppet, m: &Moment, v: &mut Moves) {
 /// From the moves of the pieces to one transform per bone.
 fn place(p: &Puppet, v: &Moves, out: &mut Vec<Affine2>) {
     out.clear();
-    for bone in &p.bones {
+    let mut leg = [Affine2::IDENTITY; 3];
+    for (i, bone) in p.bones.iter().enumerate() {
         let part = bone.part as usize;
         let own = if bone.link == 0 {
             let along = (bone.tip - bone.joint).normalize_or(Vec2::NEG_Y);
@@ -947,6 +1050,17 @@ fn place(p: &Puppet, v: &Moves, out: &mut Vec<Affine2>) {
             continue;
         }
         let parent = out[bone.parent as usize];
+        if p.kneed() && matches!(bone.part, Part::LegNear | Part::LegFar) {
+            if bone.link == 0 {
+                let foot = usize::from(bone.part == Part::LegFar);
+                let ankle = p.bones[i + 1].tip + v.foot[foot];
+                let ankle = ankle.lerp(parent.transform_point2(ankle), v.loose_feet);
+                let tilt = v.tilt[foot].to_radians() + v.loose_feet * parent.matrix2.x_axis.to_angle();
+                leg = kneel([bone.joint, bone.tip, p.bones[i + 1].tip], parent.transform_point2(bone.joint), ankle, tilt);
+            }
+            out.push(leg[(bone.link as usize).min(2)]);
+            continue;
+        }
         let Some(foot) = stands_on(p.gait, bone.part).filter(|_| bone.link == 0) else {
             out.push(parent * own);
             continue;
@@ -968,6 +1082,37 @@ fn place(p: &Puppet, v: &Moves, out: &mut Vec<Affine2>) {
                 * Affine2::from_translation(-bone.joint),
         );
     }
+}
+
+/// A leg from where the hip is to where the ankle is to be: thigh, shin and
+/// foot. The knee goes forward, to the right. `from`: hip, knee and ankle as in
+/// the picture.
+fn kneel(from: [Vec2; 3], hip: Vec2, ankle: Vec2, tilt: f32) -> [Affine2; 3] {
+    let (thigh, shin) = (from[1] - from[0], from[2] - from[1]);
+    let (a, b) = (thigh.length().max(1.0), shin.length().max(1.0));
+    let way = ankle - hip;
+    let far = way.length().max(1.0);
+    // A leg that is too short for it gets a little longer and does not tear off.
+    let long = (far / (a + b) * 1.001).clamp(1.0, 1.2);
+    let (a, b) = (a * long, b * long);
+    let far = far.clamp((a - b).abs() + 0.5, a + b);
+    let ahead = (far * far + a * a - b * b) / (2.0 * far);
+    let out = (a * a - ahead * ahead).max(0.0).sqrt();
+    let along = way.normalize_or(Vec2::Y);
+    // To the right of somebody who looks right: up the other side of the leg.
+    let front = if along.perp().x > 0.0 { along.perp() } else { -along.perp() };
+    let knee = hip + along * ahead + front * out;
+    let link = |was: Vec2, at: Vec2, start: Vec2, is: Vec2| {
+        Affine2::from_translation(start)
+            * Affine2::from_mat2(Mat2::from_angle(was.angle_to(is)) * stretch(was.normalize_or(Vec2::Y), long, 1.0))
+            * Affine2::from_translation(-at)
+    };
+    let end = hip + along * far;
+    [
+        link(thigh, from[0], hip, knee - hip),
+        link(shin, from[1], knee, end - knee),
+        Affine2::from_translation(end) * Affine2::from_angle(tilt) * Affine2::from_translation(-from[2]),
+    ]
 }
 
 /// `long` along a direction, `wide` across it.

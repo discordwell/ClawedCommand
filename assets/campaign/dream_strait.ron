@@ -45,41 +45,41 @@
         (
             id: "opening",
             condition: All([AtTick(5), PersistentCounter(name: "dream_strait.failures", op: Eq, value: 0)]),
-            actions: [ShowDialogue([0, 1, 2, 3])],
+            actions: [Talk([0, 1, 2, 3])],
             once: true,
         ),
         (
             id: "opening_loop",
             condition: All([AtTick(5), PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1)]),
-            actions: [ShowDialogue([1, 2, 3])],
+            actions: [Talk([1, 2, 3])],
             once: true,
         ),
         // Deployment hint
         (
             id: "deploy_hint",
             condition: AtTick(60),
-            actions: [ShowDialogue([4, 5])],
+            actions: [Talk([4, 5])],
             once: true,
         ),
         // Mid-mission: escalation
         (
             id: "escalation_wave2",
             condition: AtTick(2000),
-            actions: [ShowDialogue([6, 7])],
+            actions: [Talk([6, 7])],
             once: true,
         ),
         // Rex check-in
         (
             id: "rex_check_in",
             condition: AtTick(4000),
-            actions: [ShowDialogue([8])],
+            actions: [Talk([8])],
             once: true,
         ),
         // Late game
         (
             id: "late_game",
             condition: AtTick(6000),
-            actions: [ShowDialogue([9, 10])],
+            actions: [Talk([9, 10])],
             once: true,
         ),
     ],
@@ -163,19 +163,16 @@
         ),
     ],
     // human-requested text (2026-05-02): "I am assuming direct control."
-    briefing_text: "You wake at the C2 console, the dream of the code-sword still cooling in your fingers. The floor is full — operators on every shift, headsets, glowing boards, the hum of a hundred screens.\n\nYou don\'t need them.\n\n\"All other stations, off your consoles. Lt. Harmon stays. The rest of you — clear the floor.\"\n\nBoots. Doors. Then quiet.\n\n\"I am assuming direct control.\"",
+    // He says it on the C2 floor right before this (scenes/dream_office.ron, "control" and "c2_loop"), so no page
+    // stands between him and the board.
+    briefing_text: "",
     debrief_text: "",
-    // On a loop the C2 beat plays on the base (scenes/dream_office.ron), so
-    // the Strait opens straight onto the board.
-    briefing_variants: [
-        (when: PersistentCounter(name: "dream_strait.failures", op: Ge, value: 1)),
-    ],
     next_mission: Fixed("act4_m14_junkyard_fort"),
     // A loss wakes Kell at his desk: it was a dream. He goes back in.
     next_on_failure: Some(Fixed("dream_office")),
     mutators: [
         DreamSequence(
-            skip_briefing: false,
+            skip_briefing: true,
             skip_debrief: true,
             scene_type: Strait,
         ),

@@ -6,10 +6,11 @@ use bevy::prelude::*;
 use cc_core::components::{Faction, Position};
 use cc_core::coords::{GridPos, WorldPos, depth_z};
 use cc_core::map::GameMap;
+use cc_sim::campaign::air::{self, Air, Chatter};
+use cc_sim::campaign::triggers::Manner;
 use cc_sim::resources::MapResource;
 use cc_sim::systems::parcel_system::{PARCEL_FOOD, Parcel, ParcelNews};
 use cc_voice::words::places::find_places;
-use cc_voice::words::world::LeChat;
 
 use super::{SkirmishSetup, Turns};
 use crate::LOCAL_PLAYER;
@@ -29,25 +30,23 @@ const OVER_THE_FOG: f32 = 101.5;
 const ABOVE: f32 = 46.0;
 
 const FELL: [&str; 5] = [
-    "A parcel, {where}. Nobody ordered it. {much} inside.",
-    "Something fell from the sky {where}. It says THIS WAY UP. It didn't listen.",
+    "A parcel {where}. Whoever stands on it signs for it.",
+    "A parcel {where}. It says THIS WAY UP. It didn't listen.",
     "A parcel {where}. No return address, so it's ours.",
-    "Another parcel {where}. Whoever stands on it signs for it.",
     "The courier threw a parcel {where}. Five stars.",
+    "A parcel {where}. Nobody ordered it.",
 ];
-const OURS: [&str; 5] = [
+const OURS: [&str; 4] = [
+    "The card says \"for Kevin\". Sorry, Kevin.",
+    "{much}, and a box. Mostly I wanted the box.",
     "{much}, all ours. I signed with a paw.",
-    "We have the parcel. {much}. The card says \"for Kevin\". Sorry, Kevin.",
-    "Parcel's ours. {much}, and a box. Mostly I wanted the box.",
-    "{much} from the sky. I could get used to this.",
-    "Ours. I have already sat in it.",
+    "Ours. I'm already sitting in it.",
 ];
-const THEIRS: [&str; 5] = [
+const THEIRS: [&str; 4] = [
     "They took the parcel. I had plans for that box.",
-    "The parcel is theirs. They even took the tape.",
     "They signed for our parcel. With our name.",
-    "Gone. {much}, and it was going to be such a good lunch.",
-    "They were faster. There will be another parcel. There is always another parcel.",
+    "The parcel is theirs. They even took the tape.",
+    "They were faster. There is always another parcel.",
 ];
 
 /// How much longer it falls, in seconds.
@@ -123,21 +122,30 @@ pub fn tell_of_parcels(
     map: Res<MapResource>,
     setup: Res<SkirmishSetup>,
     (mut turns, mut notices): (ResMut<Turns>, ResMut<Losses>),
-    mut le_chat: ResMut<LeChat>,
+    (mut air, chatter): (ResMut<Air>, Res<Chatter>),
+    mut fallen: Local<usize>,
     mut pings: Option<ResMut<MinimapPings>>,
     mut sounds: MessageWriter<PlaySound>,
 ) {
     for news in news.read() {
-        let (at, line, sound) = match *news {
-            ParcelNews::Fell { at } => (at, turns.next("parcel", &FELL), Sound::Thump),
-            ParcelNews::Taken { at, by: LOCAL_PLAYER } => (at, turns.next("ours", &OURS), Sound::Objective),
-            ParcelNews::Taken { at, .. } => (at, turns.next("theirs", &THEIRS), Sound::Hairball),
+        // The notice is for who wants to go there, or need not any more.
+        let (at, of, lines, sound, notice): (_, _, &[&str], _, _) = match *news {
+            ParcelNews::Fell { at } => {
+                *fallen += 1;
+                (at, "parcel", &FELL, Sound::Thump, Some(format!("Parcel: {}", much(setup.mine))))
+            }
+            ParcelNews::Taken { at, by: LOCAL_PLAYER } => (at, "ours", &OURS, Sound::Objective, None),
+            ParcelNews::Taken { at, .. } => (at, "theirs", &THEIRS, Sound::Hairball, Some("They have the parcel".into())),
         };
-        le_chat.speak_up(line.replace("{where}", &whereabouts(&map.map, at)).replace("{much}", &much(setup.mine)));
+        let fell = of == "parcel";
+        // One line for each is enough: for one when it falls, for the next when somebody has it.
+        if *chatter == Chatter::All || fell == (*fallen % 2 == 1) {
+            let line = turns.next(of, lines).replace("{where}", &whereabouts(&map.map, at)).replace("{much}", &much(setup.mine));
+            air.hear(&[air::line("Le Chat", line)], Manner::Talk);
+        }
         sounds.write(PlaySound::new(sound));
-        if let ParcelNews::Fell { at } = *news {
-            // A click on it goes there.
-            notices.0.push(Loss { told: format!("Parcel: {}", much(setup.mine)), at: WorldPos::from_grid(at), good: true });
+        if let Some(told) = notice {
+            notices.0.push(Loss { told, at: WorldPos::from_grid(at), good: fell });
         }
         if let Some(pings) = pings.as_mut() {
             pings.add(WorldPos::from_grid(at), GIFT);

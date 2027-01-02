@@ -158,7 +158,7 @@
         ),
         (
             text: "Keep them off Zip while he tapes",
-            hint: "Press V, right-click whoever is nearest to Zip",
+            hint: "Press V, right-click the nearest: birds, then badgers",
             done: TriggerFired("clear_2"),
             mark: Some(Pos((x: 16, y: 51))),
         ),
@@ -190,7 +190,7 @@
         (
             text: "Hold the bridge, Ringtail",
             hint: "Right-click them. Who falls there gets up as yours",
-            when: TriggerFired("stand"),
+            when: TriggerFired("bridge"),
             done: AfterTrigger(id: "stand", ticks: 1400),
             mark: Some(Pos((x: 20, y: 69))),
         ),
@@ -431,7 +431,6 @@
             actions: [
                 Load(wave: "zip", picture: Some("prototype_3")),
                 Load(wave: "carts", picture: Some("wreck_servers")),
-                Scene([0, 1, 2, 3]),
                 SendWave(wave: "zip", to: (x: 20, y: 27), how: Run),
                 SendWave(wave: "carts", to: (x: 20, y: 29), how: Run),
             ],
@@ -439,18 +438,19 @@
         ),
         (
             id: "chase_1",
-            condition: AfterTrigger(id: "opening", ticks: 60),
+            // Both chases five seconds later than they were: no scene stops the clock at the start any more.
+            condition: AfterTrigger(id: "opening", ticks: 110),
             actions: [
                 SpawnWave("chase_1"),
-                ShowDialogue([4]),
             ],
             once: true,
         ),
         (
             id: "chase_2",
-            condition: AfterTrigger(id: "opening", ticks: 230),
+            condition: AfterTrigger(id: "opening", ticks: 280),
             actions: [
                 SpawnWave("chase_2"),
+                Shout(3),
             ],
             once: true,
         ),
@@ -458,7 +458,7 @@
             id: "stop_1",
             condition: WaveAt(wave: "zip", position: (x: 20, y: 27), radius: 2),
             actions: [
-                ShowDialogue([5]),
+                Talk([2]),
             ],
             once: true,
         ),
@@ -466,7 +466,7 @@
             id: "clear_1",
             condition: Any([All([AfterTrigger(id: "stop_1", ticks: 300), WaveEliminated("chase_1"), WaveEliminated("chase_2")]), AfterTrigger(id: "stop_1", ticks: 650)]),
             actions: [
-                ShowDialogue([6]),
+                Talk([4]),
                 SendWave(wave: "zip", to: (x: 19, y: 56), how: Run),
                 SendWave(wave: "carts", to: (x: 19, y: 58), how: Run),
             ],
@@ -476,7 +476,7 @@
             id: "stop_2",
             condition: WaveAt(wave: "zip", position: (x: 19, y: 56), radius: 2),
             actions: [
-                ShowDialogue([7, 8]),
+                Talk([5]),
             ],
             once: true,
         ),
@@ -500,7 +500,7 @@
             id: "clear_2",
             condition: Any([All([AfterTrigger(id: "stop_2", ticks: 350), WaveEliminated("birds"), WaveEliminated("side")]), AfterTrigger(id: "stop_2", ticks: 800)]),
             actions: [
-                ShowDialogue([9]),
+                Talk([6]),
                 SendWave(wave: "zip", to: (x: 20, y: 80), how: Run),
                 SendWave(wave: "carts", to: (x: 20, y: 82), how: Run),
             ],
@@ -511,7 +511,6 @@
             condition: AfterTrigger(id: "clear_2", ticks: 40),
             actions: [
                 SpawnWave("all"),
-                ShowDialogue([10]),
             ],
             once: true,
         ),
@@ -528,13 +527,14 @@
             condition: All([TriggerFired("across"), HeroAtPos(hero: KingRingtail, position: (x: 20, y: 68), radius: 5), Not(UnitsAt(player: 1, position: (x: 20, y: 67), radius: 5, at_least: 1))]),
             actions: [
                 PanCamera((x: 20, y: 69)),
-                Scene([11, 12, 13, 14, 15, 16]),
+                Talk([7, 8]),
             ],
             once: true,
         ),
         (
             id: "stand",
-            condition: AfterTrigger(id: "bridge", ticks: 5),
+            // Five seconds more than it was: what they say at the bridge does not stop the clock any more.
+            condition: AfterTrigger(id: "bridge", ticks: 55),
             actions: [
                 BowOut(who: Hero(Kelpie), to: (x: 18, y: 79)),
                 BowOut(who: Hero(Jinx), to: (x: 22, y: 79)),
@@ -542,7 +542,6 @@
                 BowOut(who: Wave("carts"), to: (x: 20, y: 86)),
                 GrowHero(hero: KingRingtail, percent: 250),
                 If(when: PersistentCounter(name: "act4_m17_long_retreat.failures", op: Ge, value: 1), then: [GrowHero(hero: KingRingtail, percent: 90)]),
-                ShowDialogue([17]),
             ],
             once: true,
         ),
@@ -559,6 +558,7 @@
             condition: AfterTrigger(id: "stand", ticks: 200),
             actions: [
                 SpawnWave("b_2"),
+                Shout(9),
             ],
             once: true,
         ),
@@ -606,7 +606,7 @@
             id: "used",
             condition: AfterTrigger(id: "stand", ticks: 480),
             actions: [
-                ShowDialogue([18]),
+                Talk([10]),
             ],
             once: true,
         ),
@@ -614,7 +614,7 @@
             id: "my_bridge",
             condition: AfterTrigger(id: "stand", ticks: 830),
             actions: [
-                ShowDialogue([19]),
+                Shout(11),
             ],
             once: true,
         ),
@@ -622,7 +622,7 @@
             id: "me_too",
             condition: AfterTrigger(id: "stand", ticks: 1050),
             actions: [
-                ShowDialogue([20]),
+                Shout(12),
             ],
             once: true,
         ),
@@ -667,35 +667,31 @@
                 SendWave(wave: "b_6", to: (x: 13, y: 38), how: Leave),
                 SendWave(wave: "b_7", to: (x: 13, y: 38), how: Leave),
                 CompleteObjective("hold_the_bridge"),
-                ShowDialogue([21, 22, 23, 24, 25, 26, 27]),
+                Scene([13]),
+                Scene([14, 15, 16, 17, 18]),
             ],
             once: true,
         ),
     ],
     dialogue: [
-        (speaker: "King Ringtail", text: "Keep moving! Don't stop for anything!", voice_style: Normal),
+        // 0: the briefing
         (speaker: "Kelpie", text: "Ringtail, walk with us.", voice_style: Normal),
         (speaker: "King Ringtail", text: "Someone has to hold the rear. And my mech is too slow to retreat and too angry to stop.", voice_style: Normal),
-        (speaker: "King Ringtail", text: "LLAMA REARGUARD! ON ME! We buy the column time!", voice_style: Shout),
-        (speaker: "Llhama", text: "catGPT is behind us! I told them we went north! They said 'thank you' and went south!", voice_style: AiVoice),
-        (speaker: "Zip", text: "There's a truck on the road! A whole truck! I need half a minute and a very long stick!", voice_style: Normal),
+        // 2: on the road
+        (speaker: "Zip", text: "A truck on the road! I need half a minute and a very long stick!", voice_style: Normal),
+        (speaker: "Llhama", text: "I told catGPT we went north! They said thanks and went south!", voice_style: AiVoice),
         (speaker: "Zip", text: "Truck moved! Mostly! Go go go!", voice_style: Normal),
-        (speaker: "Zip", text: "One of the tapes came off! I used seven kinds of tape! It was the GOOD one!", voice_style: Normal),
-        (speaker: "Jinx", text: "Birds. Over the rocks. And something heavy from the side road.", voice_style: Normal),
+        (speaker: "Zip", text: "I used seven kinds of tape, and the GOOD one came off!", voice_style: Normal),
         (speaker: "Zip", text: "Eight kinds of tape! Moving!", voice_style: Normal),
-        (speaker: "King Ringtail", text: "That's all three of them. TO THE BRIDGE!", voice_style: Shout),
-        (speaker: "King Ringtail", text: "The column's across. Two minutes behind us.", voice_style: Normal),
-        (speaker: "Kelpie", text: "Then cross with us.", voice_style: Normal),
-        (speaker: "King Ringtail", text: "If I cross, they follow. The bridge is narrow. One mech can hold it.", voice_style: Normal),
-        (speaker: "Kelpie", text: "Ringtail--", voice_style: Normal),
-        (speaker: "King Ringtail", text: "I'm a prototype too, Kelpie. Everything about me, the AI, the raccoon, the mech, it's all jury-rigged. It was never supposed to last forever.", voice_style: Normal),
-        (speaker: "King Ringtail", text: "But it lasted long enough.", voice_style: Normal),
+        // 7: the bridge
+        (speaker: "Kelpie", text: "Ringtail, cross with us.", voice_style: Normal),
+        (speaker: "King Ringtail", text: "If I cross, they follow. One mech can hold this bridge.", voice_style: Normal),
         (speaker: "King Ringtail", text: "LLAMA stands! LLAMA ALWAYS stands!", voice_style: Shout),
-        (speaker: "King Ringtail", text: "Also, does anyone want to buy slightly used Cloud components? No? Okay, just checking.", voice_style: Normal),
+        (speaker: "King Ringtail", text: "Does anyone want to buy slightly used Cloud components? No?", voice_style: Normal),
         (speaker: "King Ringtail", text: "Nobody falls on my bridge.", voice_style: Normal),
         (speaker: "King Ringtail", text: "Everything's a prototype. Including me.", voice_style: Normal),
+        // 13: they turn round, and the card at the end
         (speaker: "King Ringtail", text: "That's what I thought.", voice_style: Normal),
-        (speaker: "Zip", text: "Boss...", voice_style: Normal),
         (speaker: "Llhama", text: "...boss? Are you okay?", voice_style: AiVoice),
         (speaker: "King Ringtail", text: "I'm a prototype, Llhama. Prototypes don't last forever.", voice_style: Normal),
         (speaker: "Llhama", text: "Do you want me to tell everyone you're okay?", voice_style: AiVoice),
@@ -703,6 +699,7 @@
         (speaker: "Llhama", text: "Okay, boss.", voice_style: AiVoice),
     ],
     briefing_text: "South, to the swamp. Zip carries the prototype and cannot run. Three armies can. Between them is a road full of junk, one bridge, and a raccoon in a machine that should not work.",
+    briefing_talk: [0, 1],
     debrief_text: "Nobody crosses. Three armies look at one raccoon on a bridge and go home. On the other side begins the swamp.",
     failure_text: "Zip walks by himself and stops twice. Stand between him and them, and go on when he does. On the bridge keep Ringtail where they fall: he needs the parts.",
     // Le Chat offers "You Are a Cat" here, once (story/canon_bible.md, Placement).

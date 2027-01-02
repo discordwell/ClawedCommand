@@ -307,18 +307,10 @@
     ],
     triggers: [
         (
-            id: "opening",
-            condition: AtTick(5),
-            actions: [
-                ShowDialogue([0, 1, 2]),
-            ],
-            once: true,
-        ),
-        (
             id: "patrol_ahead",
             condition: HeroAtPos(hero: Kelpie, position: (x: 10, y: 34), radius: 2),
             actions: [
-                ShowDialogue([3, 4]),
+                Talk([3, 4]),
             ],
             once: true,
         ),
@@ -326,7 +318,7 @@
             id: "sentry_ahead",
             condition: HeroAtPos(hero: Kelpie, position: (x: 16, y: 22), radius: 3),
             actions: [
-                ShowDialogue([5]),
+                Talk([5]),
             ],
             once: true,
         ),
@@ -334,7 +326,7 @@
             id: "marked",
             condition: UnitsAt(player: 0, position: (x: 26, y: 26), radius: 1, at_least: 1),
             actions: [
-                ShowDialogue([6]),
+                Talk([6]),
             ],
             once: true,
         ),
@@ -342,7 +334,7 @@
             id: "ghosts",
             condition: HeroAtPos(hero: Kelpie, position: (x: 26, y: 21), radius: 3),
             actions: [
-                ShowDialogue([7, 8, 9, 10]),
+                Talk([7, 8]),
             ],
             once: true,
         ),
@@ -350,7 +342,7 @@
             id: "alarm",
             condition: Counter(name: "alarms", op: Ge, value: 1),
             actions: [
-                ShowDialogue([11, 20]),
+                Shout(9),
                 SpawnWave("called_1"),
             ],
             once: true,
@@ -359,7 +351,7 @@
             id: "alarm_again",
             condition: Counter(name: "alarms", op: Ge, value: 2),
             actions: [
-                ShowDialogue([21]),
+                Shout(10),
                 SpawnWave("called_2"),
             ],
             once: true,
@@ -379,7 +371,7 @@
                 If(when: Counter(name: "alarms", op: Eq, value: 0), then: [CompleteObjective("no_alarm")]),
                 SpawnWave("post"),
                 PanCamera((x: 45, y: 11)),
-                Scene([12, 13, 14]),
+                Shout(11),
             ],
             once: true,
         ),
@@ -388,7 +380,6 @@
             condition: AfterTrigger(id: "ridge", ticks: 5),
             actions: [
                 SendWave(wave: "camp", to: (x: 41, y: 11), how: Run),
-                ShowDialogue([15]),
             ],
             once: true,
         ),
@@ -405,7 +396,7 @@
             condition: AfterTrigger(id: "seen", ticks: 90),
             actions: [
                 SpawnWave("chase_2"),
-                ShowDialogue([16]),
+                Shout(12),
             ],
             once: true,
         ),
@@ -414,7 +405,7 @@
             condition: All([AfterTrigger(id: "seen", ticks: 150), UnitsAt(player: 0, position: (x: 35, y: 11), radius: 5, at_least: 1)]),
             actions: [
                 SpawnWave("over_the_rocks"),
-                ShowDialogue([22]),
+                Shout(13),
             ],
             once: true,
         ),
@@ -423,49 +414,39 @@
             condition: HeroAtPos(hero: Kelpie, position: (x: 8, y: 10), radius: 3),
             actions: [
                 CompleteObjective("get_home"),
-                ShowDialogue([17, 18, 19]),
+                Scene([14, 15, 16, 17]),
             ],
             once: true,
         ),
     ],
     dialogue: [
-        // 0: the Darkhollow
-        (speaker: "Patches", text: "The Darkhollow. Move when I move. Stop when I stop.", voice_style: Normal),
+        // 0: under the briefing
+        (speaker: "Patches", text: "Move when I move. Stop when I stop.", voice_style: Normal),
         (speaker: "Le Chat", text: "I'll be super quiet. Like this. Is this quiet?", voice_style: AiVoice),
         (speaker: "Patches", text: "Le Chat. Please.", voice_style: Normal),
-        // 3: the yellow ring
+        // 3: on the way in
         (speaker: "Kelpie", text: "I can hear them. Their AI never stops talking.", voice_style: Normal),
-        (speaker: "Patches", text: "You can hear their-- Later. Stay out of the ring. In the trees, hold still.", voice_style: Normal),
-        // 5: one alone
-        (speaker: "Patches", text: "One sentry, alone, in the only gap. We jump it together. It must not shout.", voice_style: Normal),
-        // 6: the dead drop
-        (speaker: "Patches", text: "A tunnel. Fresh. My mark stays here: whatever comes out of it, we will know.", voice_style: Normal),
-        // 7: ghosts
-        (speaker: "Claudeus Maximus", text: "--sixteen Swarmers in the clearing, which I am 94% confident in--", voice_style: AiVoice),
+        (speaker: "Patches", text: "You can hear their-- Later. Stay out of the ring.", voice_style: Normal),
+        (speaker: "Patches", text: "One sentry, alone, in the only gap. It must not shout.", voice_style: Normal),
+        (speaker: "Patches", text: "A tunnel. Fresh. Now it has my mark.", voice_style: Normal),
+        // 7: the clearing
+        (speaker: "Claudeus Maximus", text: "--sixteen Swarmers here, which I am 94% confident in--", voice_style: AiVoice),
         (speaker: "Kelpie", text: "Four. It only says 94% when it makes things up.", voice_style: Normal),
-        (speaker: "Patches", text: "You're going to be a problem, aren't you.", voice_style: Normal),
-        (speaker: "Kelpie", text: "I prefer 'asset'.", voice_style: Normal),
-        // 11: they shout
-        (speaker: "Patches", text: "They saw us! Take them down, quickly!", voice_style: Normal),
-        // 12: a staging army
-        (speaker: "Patches", text: "Forty... fifty Swarmers. Drills. That is not a camp.", voice_style: Normal),
-        (speaker: "Kelpie", text: "That's an army.", voice_style: Normal),
-        (speaker: "Le Chat", text: "Um. One of them is looking at you.", voice_style: AiVoice),
-        // 15: run
-        (speaker: "Patches", text: "Go. GO!", voice_style: Shout),
-        // 16: like a movie
+        // 9: when they are seen
+        (speaker: "Patches", text: "They saw us! More are coming, out of the ground!", voice_style: Normal),
+        (speaker: "Kelpie", text: "Again! Could we please be quiet?", voice_style: Normal),
+        // 11: the ridge, and home
+        (speaker: "Le Chat", text: "Fifty Swarmers! Um. One of them is looking at you.", voice_style: AiVoice),
         (speaker: "Le Chat", text: "This is like a movie! I love movies!", voice_style: AiVoice),
-        // 17: home
-        (speaker: "Kelpie", text: "Hissers! Behind us!", voice_style: Normal),
-        (speaker: "Patches", text: "That was too close.", voice_style: Normal),
+        (speaker: "Le Chat", text: "They climb! I did not know mice climb! Why are you still HERE?", voice_style: AiVoice),
+        // 14: on the card
+        (speaker: "Patches", text: "Forty... fifty Swarmers. Drills. That is not a camp. That is an army.", voice_style: Normal),
+        (speaker: "Patches", text: "And that was too close.", voice_style: Normal),
         (speaker: "Kelpie", text: "That was exactly close enough.", voice_style: Normal),
-        // 20: what an alarm costs
-        (speaker: "Kelpie", text: "More are coming, out of the ground. Three.", voice_style: Normal),
-        (speaker: "Kelpie", text: "Again! Four of them. Could we please be quiet?", voice_style: Normal),
-        // 22: who stands and looks
-        (speaker: "Le Chat", text: "They climb over the rocks! I did not know mice climb! Why are you still HERE?", voice_style: AiVoice),
+        (speaker: "Patches", text: "You're going to be a problem, aren't you.", voice_style: Normal),
     ],
     briefing_text: "The raids hide something bigger. Somewhere in the Darkhollow, Thimble gathers his mice. Find out where, count them, and come home. Do not fight.",
+    briefing_talk: [0, 1, 2],
     debrief_text: "Fifty Swarmers and drills to carry them under our feet. Felix's ears go flat. For once he does not want to wait.",
     failure_text: "In the trees, standing still, nobody sees you. One lone sentry falls before it can shout.",
     failure_variants: [

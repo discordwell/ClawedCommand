@@ -690,6 +690,12 @@ def sfx(rng, name, i):
         chop = 0.45 + 0.55 * (drift(rng, len(t), 60, 1) > -0.3)
         beep = 0.16 * np.sin(2 * np.pi * 1320 * t) * ((t > 0.33) & (t < 0.38))
         return (hiss * band(chop, None, 300) * curve(t, [(0, 0), (0.02, 1), (0.3, 0.7), (dur, 0)])) + beep
+    if name == "blink":  # all the lamps of a room go out and on again
+        t = seconds(0.02)
+        snap = 0.5 * rng.normal(0, 1, len(t)) * decay(t, 0.002)
+        return place(0.3, (0, wood(150 + 14 * i, 0.16, 4)), (0.002, snap), (0.17, 0.3 * wood(980 + 90 * i, 0.05)))
+    if name == "door":  # steel leaves fall shut, and the latch
+        return place(0.7, (0, 0.9 * thump(rng, i)), (0.01, 0.6 * wood(118, 0.3, 6)), (0.13, 0.5 * wood(640, 0.12, 3)), (0.2, 0.3 * wood(900, 0.1, 2)))
     if name == "place":
         return place(0.26, (0, 0.9 * thump(rng, i)), (0.05, 0.6 * wood(310, 0.12, 2)), (0.11, 0.35 * wood(420, 0.1, 2)))
     if name == "built":
@@ -729,7 +735,7 @@ def sfx(rng, name, i):
 
 SFX = {
     "hover": 1, "click": 1, "mark": 1, "pause": 1, "console": 1, "understood": 1, "not_understood": 1,
-    "text": 3, "radio": 2, "place": 2, "built": 1, "collapse": 2, "ready": 1, "deliver": 2, "research": 1,
+    "text": 3, "radio": 2, "blink": 3, "door": 1, "place": 2, "built": 1, "collapse": 2, "ready": 1, "deliver": 2, "research": 1,
     "alarm": 1, "warning": 1, "objective": 1, "victory": 1, "defeat": 1, "splash": 1,
     "claw": 3, "spit": 2, "splat": 2, "sonic": 2, "thump": 2, "laser": 2, "shot": 2, "explosion": 2,
     "hit": 3, "zap": 2,

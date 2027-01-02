@@ -209,6 +209,9 @@
         (
             text: "Shell the tower",
             hint: "Double-click a Cragback, right-click the tower",
+            hints: [
+                (when: All([TriggerFired("dive1"), Not(WaveEliminated("dive1"))]), text: "Crows from the right! Guard the guns", hint: "Cragbacks: right-click the tower. The others stand by them"),
+            ],
             // Without guns left, the hedge is the way.
             done: Any([Not(BuildingAt((x: 20, y: 42))), Not(Has(kinds: [Cragback], at_least: 1))]),
             mark: Some(Pos((x: 20, y: 42))),
@@ -230,6 +233,10 @@
         (
             text: "Shell the second tower",
             hint: "Double-click a Cragback, right-click the tower",
+            hints: [
+                (when: All([TriggerFired("dive2_west"), Not(WaveEliminated("dive2_west"))]), text: "Crows from the left, and then the right", hint: "Cragbacks: right-click the tower. The others stand by them"),
+                (when: All([TriggerFired("dive2_east"), Not(WaveEliminated("dive2_east"))]), text: "Now from the right! Guard the guns", hint: "Cragbacks: right-click the tower. The others stand by them"),
+            ],
             // Without guns left, the hedge is the way.
             done: Any([Not(BuildingAt((x: 26, y: 27))), Not(Has(kinds: [Cragback], at_least: 1))]),
             mark: Some(Pos((x: 26, y: 27))),
@@ -251,6 +258,10 @@
         (
             text: "Shell the left tower",
             hint: "Double-click a Cragback, right-click the tower",
+            hints: [
+                (when: All([TriggerFired("dive3_west"), Not(WaveEliminated("dive3_west"))]), text: "Crows from the left, and then the right", hint: "Cragbacks: right-click the tower. The others stand by them"),
+                (when: All([TriggerFired("dive3_east"), Not(WaveEliminated("dive3_east"))]), text: "Now from the right! Guard the guns", hint: "Cragbacks: right-click the tower. The others stand by them"),
+            ],
             // Without guns left, the hedge is the way.
             done: Any([Not(BuildingAt((x: 23, y: 12))), Not(Has(kinds: [Cragback], at_least: 1))]),
             mark: Some(Pos((x: 23, y: 12))),
@@ -258,6 +269,10 @@
         (
             text: "Shell the right tower",
             hint: "Double-click a Cragback, right-click the tower",
+            hints: [
+                (when: All([TriggerFired("dive3_west"), Not(WaveEliminated("dive3_west"))]), text: "Crows from the left, and then the right", hint: "Cragbacks: right-click the tower. The others stand by them"),
+                (when: All([TriggerFired("dive3_east"), Not(WaveEliminated("dive3_east"))]), text: "Now from the right! Guard the guns", hint: "Cragbacks: right-click the tower. The others stand by them"),
+            ],
             // Without guns left, the hedge is the way.
             done: Any([Not(BuildingAt((x: 31, y: 12))), Not(Has(kinds: [Cragback], at_least: 1))]),
             mark: Some(Pos((x: 31, y: 12))),
@@ -276,7 +291,7 @@
         (
             text: "Bring down the relay",
             hint: "Everybody: right-click the antenna",
-            when: TriggerFired("rex_gone"),
+            when: TriggerFired("rex"),
             done: Not(BuildingAt((x: 23, y: 6))),
         ),
     ],
@@ -434,9 +449,7 @@
             condition: AtTick(3),
             actions: [
                 If(when: PersistentCounter(name: "act2_m7_rexs_whisper.failures", op: Ge, value: 1), then: [SpawnWave("spare_badgers")]),
-                PanCamera((x: 24, y: 9)),
-                Scene([0, 1, 2]),
-                ShowDialogue([3, 4]),
+                Shout(2),
             ],
             once: true,
         ),
@@ -445,7 +458,7 @@
             condition: Any([BuildingHpBelow(at: (x: 20, y: 42), percentage: 80), WaveEliminated("line1")]),
             actions: [
                 SpawnWave("dive1"),
-                ShowDialogue([5]),
+                Shout(3),
             ],
             once: true,
         ),
@@ -453,7 +466,7 @@
             id: "first_step",
             condition: UnitsAt(player: 0, position: (x: 21, y: 42), radius: 3, at_least: 5),
             actions: [
-                ShowDialogue([6, 7, 8, 9]),
+                Shout(4),
             ],
             once: true,
         ),
@@ -462,7 +475,7 @@
             condition: Any([BuildingHpBelow(at: (x: 26, y: 27), percentage: 80), WaveEliminated("line2")]),
             actions: [
                 SpawnWave("dive2_west"),
-                ShowDialogue([10]),
+                Shout(5),
             ],
             once: true,
         ),
@@ -479,7 +492,7 @@
             id: "second_step",
             condition: UnitsAt(player: 0, position: (x: 27, y: 27), radius: 3, at_least: 5),
             actions: [
-                ShowDialogue([11, 12, 13]),
+                Shout(6),
             ],
             once: true,
         ),
@@ -488,7 +501,7 @@
             condition: Any([BuildingHpBelow(at: (x: 23, y: 12), percentage: 80), BuildingHpBelow(at: (x: 31, y: 12), percentage: 80)]),
             actions: [
                 SpawnWave("dive3_west"),
-                ShowDialogue([14]),
+                Shout(7),
             ],
             once: true,
         ),
@@ -511,7 +524,6 @@
                 SendWave(wave: "line2_claws", to: (x: 26, y: 24), how: Leave),
                 SendWave(wave: "line3", to: (x: 28, y: 4), how: Leave),
                 SendWave(wave: "line3_claws", to: (x: 28, y: 4), how: Leave),
-                ShowDialogue([15]),
             ],
             once: true,
         ),
@@ -523,75 +535,62 @@
                 If(when: UnitsAlive(player: 0, op: Ge, value: 10), then: [CompleteObjective("slow_and_whole")]),
                 SpawnWave("rex"),
                 PanCamera((x: 26, y: 8)),
-                Scene([16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28]),
+                Shout(8),
             ],
             once: true,
         ),
+        // He stands there while his relay falls. Then he has something to say.
+        (
+            id: "relay_down",
+            condition: All([TriggerFired("rex"), Not(BuildingAt((x: 23, y: 6)))]),
+            actions: [
+                CompleteObjective("relay_down"),
+                LastOrder,
+                PanCamera((x: 26, y: 8)),
+                Scene([9, 10, 11, 12, 13, 14, 15, 16]),
+                EndCard([17, 18, 19, 20]),
+            ],
+            once: true,
+        ),
+        // With his last words, if nobody skips them.
         (
             id: "rex_gone",
-            condition: AfterTrigger(id: "rex", ticks: 3),
+            condition: AfterTrigger(id: "relay_down", ticks: 250),
             actions: [
                 SendWave(wave: "rex", to: (x: 16, y: 5), how: Leave),
             ],
             once: true,
         ),
-        (
-            id: "relay_down",
-            condition: All([TriggerFired("rex_gone"), Not(BuildingAt((x: 23, y: 6)))]),
-            actions: [
-                CompleteObjective("relay_down"),
-                ShowDialogue([29, 30, 31, 32, 33, 34]),
-            ],
-            once: true,
-        ),
     ],
     dialogue: [
-        // 0: orders
-        (speaker: "Mother Granite", text: "Gemineye's lies come from a relay on Ravencrag. Take a full assault team. Destroy it.", portrait: "portrait_mother_granite"),
+        // 0: under the briefing
         (speaker: "Ironjaw", text: "Ravencrag is fortified. It will not be a quick battle.", portrait: "portrait_ironjaw"),
         (speaker: "Mother Granite", text: "I did not ask for quick. I asked for thorough.", portrait: "portrait_mother_granite"),
-        (speaker: "Ironjaw", text: "Cragbacks open the way. The rest of us keep the crows off them.", portrait: "portrait_ironjaw"),
+        // 2: the climb
         (speaker: "Ironjaw", text: "Stay together. Stay grounded. Be the mountain.", portrait: "portrait_ironjaw"),
-        // 5: the first dive
         (speaker: "Ironjaw", text: "They dive! From the right! Stand by the Cragbacks!", voice_style: Shout, portrait: "portrait_ironjaw"),
-        // 6: certainty
-        (speaker: "Kelpie", text: "They're slowing us. We're not even halfway.", portrait: "portrait_kelpie"),
         (speaker: "Ironjaw", text: "The Seekers do not hurry. We advance at the speed of certainty.", portrait: "portrait_ironjaw"),
-        (speaker: "Kelpie", text: "Certainty might not have time.", portrait: "portrait_kelpie"),
-        (speaker: "Ironjaw", text: "Certainty always has time. That is the point of certainty.", portrait: "portrait_ironjaw"),
-        // 10: the second
         (speaker: "Ironjaw", text: "Again! Left, and then right!", voice_style: Shout, portrait: "portrait_ironjaw"),
-        // 11: seen
-        (speaker: "Gemineye", text: "The otter. I wondered when they'd come to me directly. Rex, the otter is in the assault force.", voice_style: AiVoice, portrait: "portrait_gemineye"),
-        (speaker: "Rex Solstice", text: "I know. Let them come.", portrait: "portrait_rex_solstice"),
-        (speaker: "Kelpie", text: "Somebody just said my name. Sort of.", portrait: "portrait_kelpie"),
-        // 14: the third
+        (speaker: "Gemineye", text: "The otter. Rex, the otter is in the assault force.", voice_style: AiVoice, portrait: "portrait_gemineye"),
         (speaker: "Ironjaw", text: "The last dive! Hold the ring!", voice_style: Shout, portrait: "portrait_ironjaw"),
-        // 15: they leave
-        (speaker: "Ironjaw", text: "They break off. All of them. That was too easy.", portrait: "portrait_ironjaw"),
-        // 16: the Rex
-        (speaker: "Ironjaw", text: "Rex Solstice. The Corvus Rex.", portrait: "portrait_ironjaw"),
-        (speaker: "Rex Solstice", text: "Ironjaw. Oathkeeper of the Sett. You look tired. Long climb?", portrait: "portrait_rex_solstice"),
-        (speaker: "Ironjaw", text: "Surrender the relay station.", portrait: "portrait_ironjaw"),
-        (speaker: "Rex Solstice", text: "It's already yours. I ordered the withdrawal ten minutes ago. I wanted to see who the Wardenmother sent against me.", portrait: "portrait_rex_solstice"),
+        (speaker: "Rex Solstice", text: "Long climb, Ironjaw? The relay is already yours.", portrait: "portrait_rex_solstice"),
+        // 9: the Rex, when the relay is down
         (speaker: "Rex Solstice", text: "And there you are. The otter who can see through my lies.", portrait: "portrait_rex_solstice"),
         (speaker: "Kelpie", text: "What do you want?", portrait: "portrait_kelpie"),
-        (speaker: "Rex Solstice", text: "What if I offered you truths instead of lies? There is something buried under the Sett. The Wardenmother has been hiding it for years.", portrait: "portrait_rex_solstice"),
+        (speaker: "Rex Solstice", text: "What if I offered you truths instead? Something is buried under the Sett. The Wardenmother has been hiding it for years.", portrait: "portrait_rex_solstice"),
         (speaker: "Rex Solstice", text: "Related to what you are.", voice_style: Whisper, portrait: "portrait_rex_solstice"),
-        (speaker: "Kelpie", text: "You don't know what I am.", portrait: "portrait_kelpie"),
-        (speaker: "Rex Solstice", text: "No. But ask yourself why she assigned an Oathkeeper to the one envoy she doesn't trust.", portrait: "portrait_rex_solstice"),
+        (speaker: "Rex Solstice", text: "Ask yourself why she assigned an Oathkeeper to the one envoy she doesn't trust.", portrait: "portrait_rex_solstice"),
         (speaker: "Ironjaw", text: "Kelpie. Step away from the Rex.", portrait: "portrait_ironjaw"),
         (speaker: "Rex Solstice", text: "When you're ready to learn what you are, come find me.", portrait: "portrait_rex_solstice"),
         (speaker: "Gemineye", text: "This part is true.", voice_style: Whisper, portrait: "portrait_gemineye"),
-        // 29: the weight of words
+        // 17: the card at the end: the weight of words
         (speaker: "Kelpie", text: "Ironjaw. What do you think is under the Sett?", portrait: "portrait_kelpie"),
-        (speaker: "Ironjaw", text: "In twenty-three years she has never told me what I was guarding. And I have never asked.", portrait: "portrait_ironjaw"),
-        (speaker: "Kelpie", text: "Why not?", portrait: "portrait_kelpie"),
-        (speaker: "Ironjaw", text: "Because my oath is to protect. Not to know. Protecting is simpler.", portrait: "portrait_ironjaw"),
+        (speaker: "Ironjaw", text: "Twenty-three years, and I never asked what I was guarding. My oath is to protect. Not to know.", portrait: "portrait_ironjaw"),
         (speaker: "Ironjaw", text: "But I heard a crow whose AI lies twenty percent of the time, and the AI said: true. I do not like that math.", portrait: "portrait_ironjaw"),
         (speaker: "Kelpie", text: "Me neither.", portrait: "portrait_kelpie"),
     ],
     briefing_text: "Every made-up crow comes from one relay, at the top of a ridge called Ravencrag. Three steps lead up, each with hedges and towers. Badgers are slow. The crows know it.",
+    briefing_talk: [0, 1],
     debrief_text: "The relay sparks and dies, and the noise in Deepseek's sensors with it. Ironjaw says nothing on the whole way down. Under the Sett, the water goes on whispering.",
     failure_text: "Cragbacks reach further than towers: stop short of the tower and let them shell it. Keep the others close, the crows dive at the Cragbacks.",
     failure_variants: [

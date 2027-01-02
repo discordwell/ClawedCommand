@@ -30,7 +30,7 @@
     cutscenes: [
         (id: "opening", steps: [
             // Rex and Kell at the desk. The lines live in dream_office.ron `dialogue`.
-            ShowDialogue([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]),
+            Talk([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]),
             MoveNpc(npc: "rex", to: (x: 27, y: 15)),
         ]),
         (id: "passout", steps: [
