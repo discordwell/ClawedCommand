@@ -156,11 +156,13 @@ function between(now) {
   watchThePace(now);
   const was = here;
   here = window.cc.cc_claude_here();
+  watches = window.cc.cc_claude_watches();
   if (here !== was) draw();
   if (fingers.matches) sign?.classList.toggle('battle', window.cc.cc_place(...corner) === BUTTON);
   if (was === 0 && here === 1 && dialog?.open) setTimeout(() => dialog.close(), 1200);
 }
 let here = 0; // 0 nobody yet, 1 Claude, 2 it was here
+let watches = false; // it waits for what happens, or else it thinks
 
 addEventListener('online', () => { if (on && cut) retryAt = 0; });
 addEventListener('visibilitychange', () => { if (on && cut && !document.hidden) retryAt = 0; });
@@ -203,10 +205,10 @@ const LINES = {
   PowerShell: () => `Set-Content "$env:TEMP\\clawed.json" '${config('"')}'; claude '${TASK}' --mcp-config "$env:TEMP\\clawed.json" --allowedTools 'mcp__${NAME}__*'`,
   cmd: () => `claude "${TASK}" --mcp-config "${config('\\"')}" --allowedTools "mcp__${NAME}__*"`,
   // A session that runs takes no new server. But it can ask one.
-  'Open session': () => `${TASK} The game is an MCP server at ${address} without sign-in. Talk to it with curl: one JSON-RPC message per POST, initialize and tools/list first, then tools/call until the battle is over.`,
+  'Already open': () => `${TASK} The game is an MCP server at ${address} without sign-in. Talk to it with curl: one JSON-RPC message per POST, initialize and tools/list first, then tools/call until the battle is over.`,
 };
 const windows = /^win/i.test(navigator.userAgentData?.platform ?? navigator.platform ?? '');
-const choices = windows ? ['PowerShell', 'cmd', 'Open session'] : ['Terminal', 'Open session'];
+const choices = windows ? ['PowerShell', 'cmd', 'Already open'] : ['Terminal', 'Already open'];
 let chosen = choices[0];
 
 // ---------------------------------------------------------------- what one sees of it
@@ -322,7 +324,7 @@ function build() {
   make('button', { into: dialog, type: 'button', className: 'x', text: '\u2715', ariaLabel: 'Close', press: () => dialog.close() });
 
   const terminal = make('section', { into: dialog, className: 'terminal' });
-  make('p', { into: terminal, text: 'Claude Code: paste this' });
+  make('p', { into: terminal, text: 'Claude Code: paste this. It starts by itself, and you can join in or talk to it' });
   const line = copyBox(terminal, () => LINES[chosen]());
   const row = make('div', { into: terminal, className: 'choices' });
   const buttons = choices.map((name) => make('button', { into: row, type: 'button', text: name, press: () => { chosen = name; draw(); } }));
@@ -341,13 +343,13 @@ function build() {
 
   sign = make('button', { into: document.body, id: 'claude-sign', type: 'button', press: open });
   const signDot = make('i', { into: sign });
-  make('span', { into: sign, text: 'Claude' });
+  const signWords = make('span', { into: sign, text: 'Claude' });
 
   dialog.addEventListener('click', (e) => { if (e.target === dialog && outside(e)) dialog.close(); });
   dialog.addEventListener('close', () => document.getElementById('game-canvas').focus());
   // The game takes the browser's menu away, but here one copies.
   dialog.addEventListener('contextmenu', (e) => e.stopPropagation());
-  parts = { line, url, buttons, dot, words, back, fresh, signDot };
+  parts = { line, url, buttons, dot, words, back, fresh, signDot, signWords };
   addEventListener('resize', fit);
   fit();
 }
@@ -385,6 +387,9 @@ function draw() {
   if (parts.words.textContent !== WORDS[state]) parts.words.textContent = WORDS[state];
   sign.ariaLabel = WORDS[state];
   sign.hidden = !on;
+  // On a phone there is only room for the name.
+  const does = state === 'here' && !sign.classList.contains('narrow') ? (watches ? ' watches' : ' thinks') : '';
+  if (parts.signWords.textContent !== `Claude${does}`) parts.signWords.textContent = `Claude${does}`;
   parts.back.hidden = !elsewhere;
   parts.fresh.hidden = elsewhere;
   dialog.classList.toggle('elsewhere', elsewhere);

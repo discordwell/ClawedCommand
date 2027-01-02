@@ -203,6 +203,11 @@ pub enum Talk {
     No,
     Meow,
     Dance,
+    Jump,
+    /// "Who is a good kitty?"
+    GoodKitty,
+    /// "Roll over", "play dead".
+    PlayDead,
     Joke,
     Pet,
     Treat,
@@ -236,7 +241,10 @@ const TALK: &[(Talk, &[&str])] = &[
     (Talk::Yes, &["yes", "yeah", "yep", "yup", "ok", "okay", "sure", "of course", "right", "alright", "do it", "affirmative", "roger", "aye", "aye aye", "yes please", "k", "got it", "go on", "sounds good", "absolutely"]),
     (Talk::No, &["no", "nope", "nah", "no way", "no thanks", "negative", "not now"]),
     (Talk::Meow, &["meow", "meow meow", "mew", "miau", "miaow", "purr", "hiss", "nya", "mrow", "mrrp", "meow meow meow", "woof", "bark", "squeak", "quack", "moo", "roar", "ribbit", "caw", "nom", "nom nom", "nom nom nom"]),
-    (Talk::Dance, &["dance", "do a dance", "everybody dance", "party", "lets party", "party time", "dance party", "do a barrel roll", "barrel roll", "do a flip", "backflip", "do a trick", "roll over", "sit up", "play dead", "breakdance", "conga", "twerk"]),
+    (Talk::Dance, &["dance", "do a dance", "everybody dance", "party", "lets party", "party time", "dance party", "do a barrel roll", "barrel roll", "do a flip", "backflip", "do a trick", "sit up", "breakdance", "lets dance", "dance dance", "dance dance dance", "start dancing", "disco", "conga", "twerk"]),
+    (Talk::Jump, &["jump", "jump jump", "jump jump jump", "everybody jump", "jump up", "jump around", "jump for joy", "hop", "hop hop", "bounce", "jump up and down", "boo", "surprise"]),
+    (Talk::GoodKitty, &["who is a good kitty", "whos a good kitty", "who a good kitty", "it was a good kitty", "is a good kitty", "was a good kitty", "who is a good cat", "whos a good cat", "who is a good katie", "who is a good boy", "whos a good boy", "who is a good girl", "whos a good girl", "who is a good", "whos a good", "who are good kitties", "who wants a treat", "who wants treats", "good kitties"]),
+    (Talk::PlayDead, &["play dead", "roll over", "roll around", "belly up", "faint", "bang bang", "bang", "pretend to be dead"]),
     (Talk::Joke, &["tell me a joke", "tell a joke", "joke", "make me laugh", "say something funny", "another joke", "tell me something", "tell me a story", "entertain me", "im bored"]),
     (Talk::Sing, &["sing", "sing a song", "sing for me", "play music", "music"]),
     (Talk::Pet, &["pet the cat", "pet", "pet cat", "pet the cats", "pet them", "scratch behind the ears", "belly rub", "belly rubs", "pat", "pspsps", "psps", "pspspsps", "here kitty kitty", "here kitty", "kitty kitty", "boop", "cuddle", "hug", "group hug", "can i pet the cat", "can i pet the cats", "pet kelpie", "pat the cat", "pet the otter"]),

@@ -12,11 +12,14 @@ use bevy::image::ImageSampler;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
-use cc_core::mission::{DialogueLine, Mood, TriggerAction};
+use cc_core::explore::ExploreScene;
+use cc_core::hero::hero_name;
+use cc_core::mission::{Asker, DialogueLine, MissionDefinition, Mood, TriggerAction};
 use cc_sim::campaign::state::CampaignState;
 use serde::Deserialize;
 
 use crate::explore::ExploreScenes;
+use crate::ui::cinematic::face_of_act;
 use crate::ui::{kit, voices};
 
 const MANIFEST: &str = include_str!("../../../../assets/portraits/portraits.ron");
@@ -70,21 +73,37 @@ pub fn fetch_cast(
     // He answers orders, in a skirmish too.
     face("Le Chat", Mood::Calm, &mut handles, &server);
     let Some(mission) = &campaign.current_mission else { return };
-    let mut fetch = |lines: &[DialogueLine]| {
-        for line in lines {
-            face(&line.speaker, line.look(), &mut handles, &server);
-        }
-    };
-    fetch(&mission.dialogue);
     let scene = scenes.as_ref().and_then(|s| s.get(&mission.id));
-    for effect in scene.iter().flat_map(|s| s.effects()).flat_map(|(_, effects)| effects) {
-        effect.visit(&mut |a| {
-            if let TriggerAction::Dialogue(lines) = a {
-                fetch(lines);
+    let mut fetch = |name: &str, mood| {
+        face(name, mood, &mut handles, &server);
+    };
+    fetch(briefs(mission, scene.map(|s| &**s)), Mood::Calm);
+    for line in &mission.dialogue {
+        fetch(&line.speaker, line.look());
+    }
+    let asked = mission.triggers.iter().flat_map(|t| &t.actions);
+    let acted = scene.iter().flat_map(|s| s.effects()).flat_map(|(_, effects)| effects);
+    for action in asked.chain(acted) {
+        action.visit(&mut |a| match a {
+            TriggerAction::Dialogue(lines) => lines.iter().for_each(|l| fetch(&l.speaker, l.look())),
+            TriggerAction::Choice { asks: Some(Asker { speaker, mood }), .. } => fetch(speaker, *mood),
+            TriggerAction::SayAs { who, .. } => {
+                let npc = scene.and_then(|s| s.npcs.iter().find(|n| n.id == *who));
+                npc.iter().for_each(|n| fetch(&n.name, Mood::Calm));
             }
+            _ => {}
         });
     }
 }
+
+/// Whose face is the large one on the briefing: in a scene one walks through who walks there
+/// (Kell, not the act's hero), else who stands for the act.
+pub fn briefs(mission: &MissionDefinition, scene: Option<&ExploreScene>) -> &'static str {
+    scene.map_or(face_of_act(mission.act), |scene| hero_name(scene.hero))
+}
+
+/// Seen for the moment in which a face is still on its way: a place for it, and not a hole.
+pub const PLACE: BackgroundColor = BackgroundColor(Color::srgba(0.2, 0.2, 0.3, 0.5));
 
 /// Where the lines of a card stand.
 pub fn talk_column() -> Node {
@@ -117,7 +136,7 @@ pub fn spawn_line(
 ) {
     column.spawn(Node { column_gap: Val::Px(10.0), align_items: AlignItems::Center, ..default() }).with_children(|row| {
         let place = Node { width: Val::Px(34.0), height: Val::Px(34.0), flex_shrink: 0.0, ..default() };
-        row.spawn((ImageNode::new(face(&line.speaker, line.look(), handles, server)), place));
+        row.spawn((ImageNode::new(face(&line.speaker, line.look(), handles, server)), place, PLACE));
         row.spawn((
             kit::label(format!("{}  ", line.speaker), 15.0, voices::color_of(&line.speaker)),
             Node { flex_shrink: 1.0, ..default() },
@@ -290,7 +309,19 @@ mod tests {
         let said = |text: &str| -> Vec<String> {
             text.split("speaker: \"").skip(1).map(|t| t.split('"').next().unwrap().to_string()).collect()
         };
-        sources.iter().flat_map(|text| said(text)).collect()
+        let mut names: BTreeSet<String> = sources.iter().flat_map(|text| said(text)).collect();
+        // Over a head stands the name of who it belongs to.
+        for entry in std::fs::read_dir(format!("{root}/assets/campaign/scenes")).unwrap() {
+            let scene: ExploreScene = ron::from_str(&std::fs::read_to_string(entry.unwrap().path()).unwrap()).unwrap();
+            for action in scene.effects().into_iter().flat_map(|(_, effects)| effects) {
+                action.visit(&mut |a| {
+                    if let TriggerAction::SayAs { who, .. } = a {
+                        names.extend(scene.npcs.iter().find(|n| n.id == *who).map(|n| n.name.clone()));
+                    }
+                });
+            }
+        }
+        names
     }
 
     /// Regression: each line brought its picture along, written by hand, and in the first watch

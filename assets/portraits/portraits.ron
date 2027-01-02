@@ -74,6 +74,8 @@
     "PFC Byrne": (face: "byrne"),
     "PFC Silva": (face: "silva"),
     "Claude of the Lake": (face: "claude_lake"),
+    // The one that commands. Nobody's face: its sign (tools/draw_claude_sign.py).
+    "Claude": (face: "claude_sign"),
 
     "Lorraine": (face: "lorraine", moods: [Uneasy, Glad]),
     "Felix": (face: "felix", moods: [Uneasy, Glad]),
@@ -83,4 +85,7 @@
     "Juno": (face: "juno"),
     "Okafor": (face: "okafor"),
     "Bao": (face: "bao"),
+    "The Couple": (face: "couple"),
+    "STOP": (face: "stop"),
+    "FASTER": (face: "faster"),
 }

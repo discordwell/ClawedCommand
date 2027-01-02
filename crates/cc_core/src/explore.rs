@@ -20,7 +20,7 @@ use crate::coords::GridPos;
 use crate::hero::{HeroId, hero_name};
 use crate::map::GameMap;
 use crate::mission::{
-    ChoiceOption, DialogueLine, FocusTarget, MissionDefinition, MissionMap, MissionOutcome, Side, Stretch,
+    Asker, ChoiceOption, DialogueLine, FocusTarget, MissionDefinition, MissionMap, MissionOutcome, Side, Stretch,
     TriggerAction, TriggerCondition,
 };
 use crate::stroll::Stroll;
@@ -628,6 +628,7 @@ pub enum ExploreOutput {
     Choice {
         id: String,
         prompt: String,
+        asks: Option<Asker>,
         options: Vec<String>,
     },
     /// Show a progress bar for `seconds`.
@@ -1316,6 +1317,7 @@ impl ExploreRuntime {
             TriggerAction::Choice {
                 id,
                 prompt,
+                asks,
                 options,
                 ..
             } => {
@@ -1325,6 +1327,7 @@ impl ExploreRuntime {
                 self.outputs.push(ExploreOutput::Choice {
                     id: id.clone(),
                     prompt: prompt.clone(),
+                    asks: asks.clone(),
                     options: options.iter().map(|o| o.label.clone()).collect(),
                 });
                 self.set_wait(Wait::Choice {

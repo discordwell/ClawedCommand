@@ -56,6 +56,7 @@ touchAsMouse(canvas, {
 const claude = () => import('./claude.js');
 const letClaude = () => claude().then((c) => c.open(), console.error);
 document.getElementById('let-claude').addEventListener('click', letClaude);
+if (new URLSearchParams(location.search).has('claude')) letClaude(); // from the start page
 try {
   if (sessionStorage.getItem('cc_claude_on')) claude().then((c) => c.resume(), console.error);
 } catch { /* this browser keeps nothing */ }

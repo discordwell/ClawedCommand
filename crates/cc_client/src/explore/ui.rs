@@ -8,6 +8,7 @@ use bevy::prelude::*;
 use cc_core::components::Position;
 use cc_core::coords::{WorldPos, depth_z};
 use cc_core::explore::{ExploreScene, Marker, PromptStyle, day_night_tint};
+use cc_core::mission::{Asker, Mood};
 use cc_core::mutator::is_dream_mission;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 
@@ -20,6 +21,7 @@ use crate::renderer::units::Facing;
 use crate::renderer::minimap::MinimapNode;
 use crate::ui::agent_chat::AgentChatRoot;
 use crate::ui::kit;
+use crate::ui::portraits::{self, PortraitHandles};
 use crate::ui::resource_bar::ResourceBarRoot;
 use crate::ui::unit_panel::UnitPanelRoot;
 
@@ -70,17 +72,26 @@ pub struct CardImage;
 pub struct ChoiceRoot;
 #[derive(Component)]
 pub struct ChoicePromptText;
+/// The face of who asks.
+#[derive(Component)]
+pub struct ChoiceFace;
 #[derive(Component)]
 pub struct ChoiceButton(pub usize);
 #[derive(Component)]
 pub struct SayNode(pub usize);
+/// The words of a line over a head, and the face before them.
+#[derive(Component)]
+pub struct SayText(usize);
+#[derive(Component)]
+pub struct SayFace(usize);
 
 /// A thing is sorted with the people: whoever stands behind it is behind it. On the same
 /// tile the person is in front. (A step of one tile is 0.01.)
 const BEHIND: f32 = 0.006;
 
 const SAY_SLOTS: usize = 6;
-const SAY_WIDTH: f32 = 340.0;
+const SAY_WIDTH: f32 = 380.0;
+const SAY_FACE: f32 = 40.0;
 
 fn marker_color(m: &Marker) -> Color {
     Color::srgb(m.color.0, m.color.1, m.color.2)
@@ -487,7 +498,9 @@ pub fn spawn_overlays(commands: &mut Commands) {
             .with_children(|p| {
                 p.spawn((
                     Node {
-                        padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
+                        padding: UiRect::new(Val::Px(6.0), Val::Px(12.0), Val::Px(6.0), Val::Px(6.0)),
+                        column_gap: Val::Px(10.0),
+                        align_items: AlignItems::Center,
                         max_width: Val::Px(SAY_WIDTH),
                         border_radius: BorderRadius::all(Val::Px(6.0)),
                         ..default()
@@ -496,13 +509,20 @@ pub fn spawn_overlays(commands: &mut Commands) {
                 ))
                 .with_children(|p| {
                     p.spawn((
+                        SayFace(i),
+                        ImageNode::default(),
+                        Node { width: Val::Px(SAY_FACE), height: Val::Px(SAY_FACE), flex_shrink: 0.0, ..default() },
+                        portraits::PLACE,
+                    ));
+                    p.spawn((
+                        SayText(i),
+                        Node { flex_shrink: 1.0, ..default() },
                         Text::new(""),
                         TextColor(Color::srgb(0.98, 0.95, 0.85)),
                         TextFont {
                             font_size: 15.0,
                             ..default()
                         },
-                        TextLayout::new_with_justify(Justify::Center),
                     ));
                 });
             });
@@ -587,19 +607,36 @@ pub fn spawn_overlays(commands: &mut Commands) {
                 BackgroundColor(Color::srgba(0.05, 0.05, 0.09, 0.96)),
             ))
             .with_children(|p| {
-                p.spawn((
-                    ChoicePromptText,
-                    Text::new(""),
-                    TextColor(Color::WHITE),
-                    TextFont {
-                        font_size: 20.0,
-                        ..default()
-                    },
-                    Node {
-                        margin: UiRect::bottom(Val::Px(8.0)),
-                        ..default()
-                    },
-                ));
+                p.spawn(Node {
+                    column_gap: Val::Px(14.0),
+                    align_items: AlignItems::Center,
+                    margin: UiRect::bottom(Val::Px(8.0)),
+                    ..default()
+                })
+                .with_children(|p| {
+                    p.spawn((
+                        ChoiceFace,
+                        ImageNode::default(),
+                        Node {
+                            width: Val::Px(64.0),
+                            height: Val::Px(64.0),
+                            flex_shrink: 0.0,
+                            display: Display::None,
+                            ..default()
+                        },
+                        portraits::PLACE,
+                    ));
+                    p.spawn((
+                        ChoicePromptText,
+                        Text::new(""),
+                        TextColor(Color::WHITE),
+                        TextFont {
+                            font_size: 20.0,
+                            ..default()
+                        },
+                        Node { flex_shrink: 1.0, ..default() },
+                    ));
+                });
                 for i in 0..9 {
                     p.spawn((
                         ChoiceButton(i),
@@ -813,8 +850,10 @@ pub struct ExploreUiMarks<'w, 's> {
     choice_root: Query<'w, 's, Entity, With<ChoiceRoot>>,
     choice_prompt: Query<'w, 's, Entity, With<ChoicePromptText>>,
     choice_buttons: Query<'w, 's, (Entity, &'static ChoiceButton, &'static Children)>,
-    say_nodes: Query<'w, 's, (Entity, &'static SayNode, &'static Children, &'static ComputedNode)>,
-    children: Query<'w, 's, &'static Children>,
+    choice_face: Query<'w, 's, Entity, With<ChoiceFace>>,
+    say_nodes: Query<'w, 's, (Entity, &'static SayNode, &'static ComputedNode)>,
+    say_texts: Query<'w, 's, (Entity, &'static SayText)>,
+    say_faces: Query<'w, 's, (Entity, &'static SayFace)>,
 }
 
 /// Component writers for the explore UI.
@@ -845,6 +884,13 @@ impl ExploreUiWriters<'_, '_> {
             t.0 = s.to_string();
         }
     }
+    fn image(&mut self, e: Entity, picture: Handle<Image>) {
+        if let Ok(mut node) = self.image.get_mut(e)
+            && node.image != picture
+        {
+            node.image = picture;
+        }
+    }
     fn color(&mut self, e: Entity, c: Color) {
         if let Ok(mut t) = self.color.get_mut(e) {
             t.0 = c;
@@ -871,6 +917,7 @@ pub fn update_explore_ui(
     mut w: ExploreUiWriters,
     mut fingers: Local<Option<bool>>,
     line: Option<Res<crate::ui::command_line::CommandLine>>,
+    (mut faces, server): (ResMut<PortraitHandles>, Res<AssetServer>),
 ) {
     let Some(runtime) = state.runtime.as_ref() else {
         return;
@@ -984,6 +1031,14 @@ pub fn update_explore_ui(
         for e in m.choice_prompt.iter() {
             w.text(e, &choice.prompt);
         }
+        for e in m.choice_face.iter() {
+            if let Ok(mut node) = w.node.get_mut(e) {
+                node.display = if choice.asks.is_some() { Display::Flex } else { Display::None };
+            }
+            if let Some(Asker { speaker, mood }) = &choice.asks {
+                w.image(e, portraits::face(speaker, *mood, &mut faces, &server));
+            }
+        }
         for (e, button, children) in m.choice_buttons.iter() {
             let label = choice.options.get(button.0);
             if let Ok(mut node) = w.node.get_mut(e) {
@@ -1011,7 +1066,7 @@ pub fn update_explore_ui(
     let scale = scale.map_or(1.0, |s| s.0);
     let (width, height) = (window.width() / scale, window.height() / scale);
     let mut taken: Vec<Rect> = Vec::new();
-    for (e, slot, children, laid_out) in m.say_nodes.iter() {
+    for (e, slot, laid_out) in m.say_nodes.iter() {
         let i = slot.0;
         let size = laid_out.size() * laid_out.inverse_scale_factor();
         let placed = state.says.iter().filter(|b| b.shown()).nth(i).map(|b| {
@@ -1023,7 +1078,8 @@ pub fn update_explore_ui(
                 None => format!("\"{}\"", b.text),
                 Some(_) => format!("{}: \"{}\"", b.speaker, b.text),
             };
-            match anchor.and_then(|a| cam.world_to_viewport(cam_t, a.extend(0.0) + Vec3::Y * 64.0).ok()) {
+            let picture = portraits::face(&b.speaker, Mood::Calm, &mut faces, &server);
+            let (x, y) = match anchor.and_then(|a| cam.world_to_viewport(cam_t, a.extend(0.0) + Vec3::Y * 64.0).ok()) {
                 Some(vp) => {
                     let left = (vp.x / scale - SAY_WIDTH / 2.0).clamp(8.0, (width - SAY_WIDTH - 8.0).max(8.0));
                     // Its foot over the head, and over whatever somebody beside says.
@@ -1033,23 +1089,24 @@ pub fn update_explore_ui(
                         foot = other.min.y - 4.0;
                     }
                     taken.push(over(foot));
-                    (left, (foot - size.y).max(8.0), text)
+                    (left, (foot - size.y).max(8.0))
                 }
                 // Off screen or no anchor: bottom centre.
-                None => ((width - SAY_WIDTH) / 2.0, height - 230.0, text),
-            }
+                None => ((width - SAY_WIDTH) / 2.0, height - 230.0),
+            };
+            (x, y, text, picture)
         });
         w.show(e, placed.is_some());
-        if let Some((x, y, text)) = placed {
+        if let Some((x, y, text, picture)) = placed {
             if let Ok(mut node) = w.node.get_mut(e) {
                 node.left = Val::Px(x);
                 node.top = Val::Px(y);
             }
-            if let Some(panel) = children.first()
-                && let Ok(kids) = m.children.get(*panel)
-                && let Some(leaf) = kids.first()
-            {
-                w.text(*leaf, &text);
+            for (words, _) in m.say_texts.iter().filter(|(_, of)| of.0 == i) {
+                w.text(words, &text);
+            }
+            for (face, _) in m.say_faces.iter().filter(|(_, of)| of.0 == i) {
+                w.image(face, picture.clone());
             }
         }
     }
@@ -1215,6 +1272,7 @@ mod tests {
             .insert_resource(ExploreState {
                 choice: Some(super::super::ChoicePrompt {
                     prompt: "Help Rex?".into(),
+                    asks: None,
                     options: vec!["Help him.".into(), "Walk away.".into()],
                     selected: None,
                 }),
@@ -1248,6 +1306,7 @@ mod tests {
             .insert_resource(ExploreState {
                 choice: Some(super::super::ChoicePrompt {
                     prompt: "Whose voice?".into(),
+                    asks: None,
                     options: vec!["Le Chat".into(), "Deepseek".into()],
                     selected: None,
                 }),

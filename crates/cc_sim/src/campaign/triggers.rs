@@ -269,11 +269,12 @@ impl ActionSink<'_> {
                     self.campaign.last_order = true;
                     self.campaign.questions.clear();
                 }
-                TriggerAction::Choice { id, prompt, options, waits, only_while } => {
+                TriggerAction::Choice { id, prompt, asks, options, waits, only_while } => {
                     self.campaign.questions.retain(|q| q.id != *id);
                     self.campaign.questions.push(Question {
                         id: id.clone(),
                         prompt: prompt.clone(),
+                        asks: asks.clone(),
                         options: options.clone(),
                         until: (*waits > 0).then(|| self.tick + waits),
                         since: self.tick,

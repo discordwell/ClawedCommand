@@ -337,6 +337,9 @@ pub struct GuideStep {
     /// What takes its place while something holds, the first that does.
     #[serde(default)]
     pub hints: Vec<HintWhile>,
+    /// What to yell here. It stands large over the map with the button beside it.
+    #[serde(default)]
+    pub yell: String,
     /// Holds the step back until this is true.
     #[serde(default = "always")]
     pub when: TriggerCondition,
@@ -1039,6 +1042,14 @@ pub enum FocusTarget {
     Pos(GridPos),
 }
 
+/// Who asks in a `Choice`, and the face they make.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Asker {
+    pub speaker: String,
+    #[serde(default)]
+    pub mood: Mood,
+}
+
 /// One option of a `Choice` prompt.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChoiceOption {
@@ -1164,6 +1175,9 @@ pub enum TriggerAction {
     Choice {
         id: String,
         prompt: String,
+        /// Whose words the prompt has: their face stands beside it.
+        #[serde(default)]
+        asks: Option<Asker>,
         options: Vec<ChoiceOption>,
         #[serde(default)]
         waits: u64,

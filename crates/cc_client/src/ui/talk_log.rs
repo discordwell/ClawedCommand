@@ -6,12 +6,14 @@ use bevy::prelude::*;
 
 use cc_sim::campaign::air::Air;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
-use cc_sim::resources::GameState;
+use cc_sim::resources::{GameState, SimClock};
 
+use super::dialogue::DialogueState;
 use super::portraits::PortraitHandles;
 use super::pause_menu::{PauseMenuOpen, close_pause_menu, is_playing, open_pause_menu};
 use super::stage::Stage;
 use super::{chatter, kit, portraits};
+use crate::explore::ExploreState;
 
 /// The pause menu shows this page.
 #[derive(Resource, Default)]
@@ -90,6 +92,23 @@ pub fn spawn_log(mut commands: Commands) {
     });
 }
 
+/// What people say where one walks about stands in the log too: in the box, as far as one has
+/// come, and over heads. The lines of the stage are there from its beginning.
+pub fn keep_talk(
+    dialogue: Res<DialogueState>,
+    explore: Res<ExploreState>,
+    stage: Res<Stage>,
+    clock: Res<SimClock>,
+    mut air: ResMut<Air>,
+) {
+    if let Some(line) = dialogue.line().filter(|_| !stage.is_up()) {
+        air.keep(line, clock.tick);
+    }
+    for said in explore.says.iter().filter(|s| s.shown()) {
+        air.keep(&said.line(), clock.tick);
+    }
+}
+
 /// J opens and closes it, and so do its buttons.
 pub fn open_log(
     keys: Res<ButtonInput<KeyCode>>,
@@ -163,5 +182,45 @@ pub fn show_log(
     if *pictures < SETTLES {
         *pictures += 1;
         scroll.y = 1e6;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::explore::SayBubble;
+    use cc_sim::campaign::air;
+
+    /// Regression: in Kell's office, where all is said in the box and over heads, the log said
+    /// that nobody had said anything yet.
+    #[test]
+    fn talk_where_one_walks_about_stands_in_the_log() {
+        let mut app = App::new();
+        app.init_resource::<DialogueState>()
+            .init_resource::<Stage>()
+            .init_resource::<SimClock>()
+            .init_resource::<Air>()
+            .init_resource::<ExploreState>()
+            .add_systems(Update, keep_talk);
+        app.world_mut().resource_mut::<ExploreState>().says.push(SayBubble {
+            who: None,
+            speaker: "Mess Sgt. Tran".into(),
+            text: "Chicken.".into(),
+            delay: 0.0,
+            left: 3.0,
+        });
+        // The same talk twice, as when one clicks on somebody again.
+        for _ in 0..2 {
+            let lines = [air::line("Pvt. Kim", "Sir!"), air::line("Cmdr. Kell Fisher", "Then don't.")];
+            app.world_mut().resource_mut::<DialogueState>().push_lines(&lines);
+            app.update();
+            let log = &app.world().resource::<Air>().log;
+            assert!(log.iter().any(|said| said.line.text == "Sir!"));
+            app.world_mut().resource_mut::<DialogueState>().next_line();
+            app.update();
+            app.world_mut().resource_mut::<DialogueState>().next_line();
+        }
+        let log: Vec<_> = app.world().resource::<Air>().log.iter().map(|said| said.line.text.as_str()).collect();
+        assert_eq!(log, ["Sir!", "Chicken.", "Then don't."]);
     }
 }

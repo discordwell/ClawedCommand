@@ -36,10 +36,13 @@ use super::answer::{self, Answer, Moment, Wit};
 use super::duties::{Duties, waiting};
 use super::field::{Deposit, Field, House, Purse, Unit, center};
 use super::places::{NamedSpot, find_places};
-use super::read::{Said, read};
+use super::read::{Said, read, tokens};
 use super::{act, careful};
-use crate::events::{Heard, VoiceCommandEvent, VoiceOutcome, VoicePingRequest};
+use super::read::{Act, Clause};
+use super::talk::Talk;
+use crate::events::{Antic, Echo, Heard, VoiceCommandEvent, VoiceOutcome, VoicePingRequest, Volume};
 use crate::grammar::VoiceScene;
+use crate::status::VoiceStatus;
 use crate::intent::{apply_voice_buff_to_entities, infer_faction_from_hq, parse_voice_command};
 
 /// The words are the local player's.
@@ -431,7 +434,7 @@ impl Hands<'_, '_> {
 #[derive(Resource, Default)]
 pub struct ClaudeListens(pub bool);
 
-const CLAUDE_HEARD: &str = "Claude heard you.";
+pub const CLAUDE_HEARD: &str = "Claude heard you.";
 
 /// Whether somebody speaks to Claude: "Claude, hold the ford", "hey claude". The
 /// microphone writes the name in ways of its own.
@@ -470,7 +473,8 @@ pub fn hear_words(
         if claude && to_claude(event) {
             le_chat.say(Answer::new(true, CLAUDE_HEARD), Some(&event.text));
             let (text, result) = (event.text.clone(), Ok(CLAUDE_HEARD.into()));
-            outcomes.write(VoiceOutcome { text, result, heard: Heard::Unparsed, told: true });
+            let echo = Echo { volume: event.volume, typed: event.typed, ..Echo::default() };
+            outcomes.write(VoiceOutcome { text, result, heard: Heard::Unparsed, echo, told: true });
             continue;
         }
         if eyes.restrictions.as_ref().is_some_and(|r| !r.voice_enabled) {
@@ -480,11 +484,22 @@ pub fn hear_words(
             continue;
         }
         let field = le_chat.recall(eyes.field(event.typed, le_chat.start));
-        let (reading, listening) = if event.typed {
-            (read(&event.text, &field), Listening::Selected)
+        let (caught, listening) = if event.typed {
+            (careful::Caught { reading: read(&event.text, &field), meant: None }, Listening::Selected)
         } else {
-            (careful::read_heard(&event.text, &field), Listening::All)
+            let heard: Vec<String> = std::iter::once(&event.text).chain(&event.or).cloned().collect();
+            (careful::catch(&heard, &field), Listening::All)
         };
+        let careful::Caught { mut reading, meant } = caught;
+        let meant = if event.typed { meant } else { names_right(meant.as_deref().unwrap_or(&event.text)).or(meant) };
+        // An open ear hears the whole room.
+        if event.overheard && matches!(reading.said, Said::Lost { word: None } | Said::Ask(super::talk::Question::Dunno)) {
+            continue;
+        }
+        if let Said::Orders(clauses) = &mut reading.said {
+            as_it_was_said(clauses, event, &field);
+        }
+        let mut echo = Echo { meant, volume: event.volume, typed: event.typed, ..Echo::default() };
         let le_chat = &mut *le_chat;
         if le_chat.line.is_none() {
             // Nobody gives the first order at the same moment twice.
@@ -492,8 +507,14 @@ pub fn hear_words(
         }
         let (answer, heard) = match &reading.said {
             Said::Orders(clauses) => {
-                let outcome = carry_out(clauses, &field, &mut le_chat.memory, listening);
+                let mut outcome = carry_out(clauses, &field, &mut le_chat.memory, listening);
+                match event.volume {
+                    Volume::Yelled => outcome.fired_up.clone_from(&outcome.ordered),
+                    Volume::Whispered => outcome.fired_up.clear(),
+                    Volume::Said => {}
+                }
                 hands.apply(&outcome, &field);
+                echo.who = outcome.results.iter().flatten().flat_map(|did| did.who.ids.iter().copied()).collect();
                 // The mission counts orders in words by their commands
                 // (`word_order_system`). "Protect Kelpie" may have none yet.
                 if outcome.commands.is_empty() && outcome.results.iter().any(Result::is_ok) {
@@ -507,6 +528,10 @@ pub fn hear_words(
                 (answer::to_orders(&outcome, &reading, &field, eyes.moment(now), &mut le_chat.wit), Heard::Order)
             }
             said => {
+                echo.antic = antic(said);
+                if echo.antic.is_some() {
+                    echo.who = field.mine.iter().map(|u| u.id).collect();
+                }
                 let (duties, wit) = (&le_chat.duties, &mut le_chat.wit);
                 let answer = answer::to_words(said, &event.text, &field, duties, eyes.moment(now), wit);
                 // An order verb in words that made no order: a connected
@@ -517,12 +542,109 @@ pub fn hear_words(
             }
         };
         let told = claude && heard != Heard::Order && !answer.ok;
-        let answer = if told { Answer::new(true, CLAUDE_HEARD) } else { answer.in_words_of(field.faction) };
+        let answer = if told {
+            Answer::new(true, CLAUDE_HEARD)
+        } else {
+            answer.in_words_of(field.faction).after(event, &echo)
+        };
         info!("Words: \"{}\" -> {}", event.text, answer.text);
         let result = if answer.ok { Ok(answer.text.clone()) } else { Err(answer.text.clone()) };
-        outcomes.write(VoiceOutcome { text: event.text.clone(), result, heard, told });
+        outcomes.write(VoiceOutcome { text: event.text.clone(), result, heard, echo, told });
         le_chat.say(answer, Some(&event.text));
     }
+}
+
+/// The same words mean something else when they are whispered, or yelled in a fight.
+fn as_it_was_said(clauses: &mut [Clause], event: &VoiceCommandEvent, field: &Field) {
+    // "RUN!" in the middle of it is not for more of it.
+    let run = tokens(&event.text).iter().filter(|w| *w != "." && *w != ",").all(|w| w == "run");
+    for clause in clauses {
+        match &mut clause.act {
+            act @ Act::Go(None) if run && field.mine.iter().any(|u| u.fights) => *act = Act::Retreat,
+            act @ Act::Go(Some(_)) if event.volume == Volume::Whispered => {
+                let Act::Go(spot) = std::mem::replace(act, Act::Stop) else { unreachable!() };
+                *act = Act::Sneak(spot);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// What they do about words that are no order.
+fn antic(said: &Said) -> Option<Antic> {
+    match said {
+        Said::Lost { .. } => Some(Antic::Puzzled),
+        Said::Talk(Talk::Jump) => Some(Antic::Jump),
+        Said::Talk(Talk::Dance | Talk::Sing | Talk::Win) => Some(Antic::Dance),
+        Said::Talk(Talk::GoodKitty | Talk::Pet | Talk::Treat | Talk::Love | Talk::Praise) => Some(Antic::Purr),
+        Said::Talk(Talk::PlayDead) => Some(Antic::PlayDead),
+        Said::Talk(Talk::Meow) => Some(Antic::Meow),
+        _ => None,
+    }
+}
+
+/// The sentence with the names of the units as they are, if they were not.
+fn names_right(text: &str) -> Option<String> {
+    let mut changed = false;
+    let words: Vec<String> = text
+        .split_whitespace()
+        .map(|word| {
+            let bare = word.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+            match super::read::name_right(&bare) {
+                Some(right) => {
+                    changed = true;
+                    word.to_lowercase().replace(&bare, &right)
+                }
+                None => word.to_string(),
+            }
+        })
+        .collect();
+    changed.then(|| words.join(" "))
+}
+
+/// Who is meant by what somebody is saying, while it is still being said.
+#[derive(Resource, Debug, Default, PartialEq)]
+pub struct Meant {
+    pub who: Vec<EntityId>,
+    /// The words so far, with the names they stand for.
+    pub words: String,
+}
+
+/// Look up who the words so far are for.
+pub fn listen_in(
+    scene: Res<VoiceScene>,
+    status: Res<VoiceStatus>,
+    eyes: Eyes,
+    le_chat: Res<LeChat>,
+    mut meant: ResMut<Meant>,
+    mut read_last: Local<String>,
+) {
+    let partial = status.partial.as_deref().filter(|_| *scene == VoiceScene::Rts).unwrap_or_default();
+    if *read_last == partial {
+        return;
+    }
+    partial.clone_into(&mut read_last);
+    let field = eyes.field(false, le_chat.start);
+    let words: Vec<&str> = partial.split_whitespace().collect();
+    // "Hissers hold the" says already whom it is for.
+    let who = (0..words.len().min(3)).find_map(|less| {
+        let (part, rest) = words.split_at(words.len() - less);
+        let caught = careful::catch(&[part.join(" ")], &field);
+        let who: Vec<EntityId> = match caught.reading.said {
+            Said::Orders(clauses) => {
+                let outcome = carry_out(&clauses, &field, &mut le_chat.memory.clone(), Listening::All);
+                outcome.results.iter().flatten().flat_map(|did| did.who.ids.iter().copied()).collect()
+            }
+            Said::Called(who) => act::members(&who, &field).iter().map(|u| u.id).collect(),
+            _ => return None,
+        };
+        let said = caught.meant.into_iter().chain(rest.iter().map(|w| (*w).to_string())).collect::<Vec<_>>();
+        let said = if said.len() > rest.len() { said.join(" ") } else { partial.to_string() };
+        Some((who, said))
+    });
+    let (who, said) = who.unwrap_or_else(|| (Vec::new(), partial.to_string()));
+    let said = names_right(&said).unwrap_or(said);
+    meant.set_if_neq(Meant { who, words: said });
 }
 
 /// How often the standing orders look around, in ticks.

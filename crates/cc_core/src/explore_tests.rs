@@ -314,6 +314,7 @@ fn choice_waits_sets_flags_and_runs_the_picked_option() {
         vec![ExploreOutput::Choice {
             id: "boat".into(),
             prompt: "Which one gets me?".into(),
+            asks: None,
             options: vec![
                 "The ones who earned it.".into(),
                 "The ones with a sister in Daly City.".into()

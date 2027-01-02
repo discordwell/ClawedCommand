@@ -12,7 +12,7 @@ use cc_voice::words::answer::{self, Moment, Wit};
 use cc_voice::words::duties::{Duties, Job};
 use cc_voice::words::field::{Field, House, Purse, Unit};
 use cc_voice::words::places::{NamedSpot, find_places};
-use cc_voice::words::read;
+use cc_voice::words::{read, read_heard};
 use cc_voice::words::read::{Act, Said};
 
 fn unit(id: u64, kind: UnitKind, x: i32, y: i32) -> Unit {
@@ -321,4 +321,25 @@ fn nobody_attacks_a_house_of_their_own() {
     let out = order("everybody attack the barracks", &field);
     let [GameCommand::Attack { target, .. }] = &out.commands[..] else { panic!("{:?}", out.commands) };
     assert_eq!(*target, EntityId(202));
+}
+
+/// Regression: spoken, the second half of this was taken for a misheard name and the whole refused. A browser
+/// writes no comma, and seldom "hissers".
+#[test]
+fn some_hold_the_bridge_and_everybody_else_attacks_when_it_is_said_aloud() {
+    let mut field = Field::new(GameMap::new(48, 48));
+    field.places = find_places(&field.map, &[NamedSpot { name: "Lily Pond".into(), also: vec!["pond".into()], at: GridPos::new(20, 20) }]);
+    field.mine = (0..3).map(|i| unit(1 + i, UnitKind::Hisser, 8 + i as i32, 10)).collect();
+    field.mine.extend((0..4).map(|i| unit(10 + i, UnitKind::Nuisance, 8 + i as i32, 12)));
+    field.foes = vec![unit(50, UnitKind::Swarmer, 30, 30)];
+    for heard in [
+        "hissers hold the pond, everybody else attack",
+        "hissers hold the pond everybody else attack",
+        "he says hold the pond everybody else attack",
+    ] {
+        let Said::Orders(clauses) = read_heard(heard, &field).said else { panic!("{heard:?} is no order") };
+        let outcome = carry_out(&clauses, &field, &mut Memory::default(), Listening::All);
+        let sent: Vec<usize> = outcome.results.iter().map(|r| r.as_ref().map_or(0, |d| d.who.ids.len())).collect();
+        assert_eq!(sent, [3, 4], "{heard:?}");
+    }
 }

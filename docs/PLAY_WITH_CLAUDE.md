@@ -16,7 +16,7 @@ Press LET YOUR CLAUDE COMMAND on the title or in the pause. The dialog has
 what to paste, and each of these comes to the same battle in your tab:
 
 - **Claude Code:** one line for a terminal (bash, zsh, PowerShell or cmd).
-- **Claude Code, a session that is already open:** "Open session", a sentence
+- **Claude Code, a session that is already open:** "Already open", a sentence
   with the address. That Claude talks to the game with `curl`, and asks you
   whether it may.
 - **claude.ai:** the address, as a custom connector without sign-in.
@@ -87,11 +87,13 @@ to the game's HTTP endpoint with `mcp-remote`:
 }
 ```
 
-**No window at all:** the headless sim speaks MCP on stdio, with the same
-tools plus `sandbox` to set up fights:
+**No window at all:** the headless game speaks MCP on stdio and runs in real
+time from the first call on. `--skirmish [ford|terraces|woods] --as cats
+--against mice --level hard`, `--mission ID` or `--strait`. Without any of
+these it is an empty field with one more tool, `sandbox`, to set up fights.
 
 ```bash
-claude mcp add clawed-sim -- cargo run -q -p cc_harness -- --skirmish
+claude mcp add clawed-sim -- cargo run -q -p cc_harness -- --skirmish --level hard
 ```
 
 ## 3. What the tools do (frontier profile)

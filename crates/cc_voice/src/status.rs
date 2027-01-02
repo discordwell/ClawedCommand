@@ -104,6 +104,8 @@ pub struct VoiceStatus {
     /// The words so far, while somebody is still speaking. Only the browser's
     /// ear gives them; Whisper waits for the end.
     pub partial: Option<String>,
+    /// How loud somebody speaks right now, 0 to 1, where that is known.
+    pub loudness: Option<f32>,
     pub last: Option<Heard>,
     /// Transcription time of the last utterance, in milliseconds.
     pub last_latency_ms: Option<u32>,
@@ -116,6 +118,7 @@ impl Default for VoiceStatus {
             mode: MicMode::PushToTalk,
             activity: Activity::Idle,
             partial: None,
+            loudness: None,
             last: None,
             last_latency_ms: None,
         }

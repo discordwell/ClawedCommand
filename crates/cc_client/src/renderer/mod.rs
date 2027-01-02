@@ -7,6 +7,7 @@ pub mod camera;
 pub mod crowd;
 pub mod cursor;
 pub mod death;
+pub mod ears;
 pub mod figures;
 pub mod fog;
 pub mod fonts;
@@ -45,6 +46,7 @@ impl Plugin for RenderPlugin {
             health_bars::HealthBarPlugin,
             selection::GroundMarksPlugin,
             highlight::HighlightPlugin,
+            ears::EarsPlugin,
             figures::FiguresPlugin,
             (crate::orders_given::OrdersGivenPlugin, order_marks::OrderMarksPlugin),
             hits::HitsPlugin,

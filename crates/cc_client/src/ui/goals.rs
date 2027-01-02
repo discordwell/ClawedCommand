@@ -129,6 +129,11 @@ pub struct GoalLine {
 #[derive(Resource, Default, PartialEq)]
 pub struct FreeGoal(pub Option<FreeStep>);
 
+/// A Claude commands: which key to press is for nobody then, and its own plan
+/// stands under the goal (`plan_line.rs`).
+#[derive(Resource, Default, PartialEq)]
+pub struct Commanded(pub bool);
+
 #[derive(Clone, PartialEq)]
 pub struct FreeStep {
     pub text: String,
@@ -481,7 +486,7 @@ pub fn update_goals(
     time: Res<Time>,
     campaign: Res<CampaignState>,
     explore: Option<Res<ExploreState>>,
-    (free, scene, fit): (Res<FreeGoal>, Res<super::stage::InScene>, Res<kit::Fit>),
+    (free, scene, fit, commanded): (Res<FreeGoal>, Res<super::stage::InScene>, Res<kit::Fit>, Res<Commanded>),
     unproven: Query<(), With<Unproven>>,
     pictures: Res<GoalPictures>,
     field: Field,
@@ -599,7 +604,11 @@ pub fn update_goals(
         kit::put(&mut line, &full);
         color.0 = if lost { kit::RED } else if done { kit::ACCENT } else { kit::INK };
     }
-    let hint = if speaks_of && goal.off_screen { by_the_arrow(hint) } else { hint };
+    let hint = match () {
+        _ if commanded.0 => String::new(),
+        _ if speaks_of && goal.off_screen => by_the_arrow(hint),
+        _ => hint,
+    };
     if let Ok(mut line) = hint_q.single_mut() {
         kit::put(&mut line, &if fit.fingers { kit::finger_words(&hint) } else { hint.clone() });
     }

@@ -42,6 +42,12 @@ pub struct Moment {
     pub doze: f32,
     /// 1 when it sees stars and can hardly stand.
     pub reel: f32,
+    /// 1 while it listens to somebody: ears up, head up.
+    pub heed: f32,
+    /// 1 when nobody is to hear it go.
+    pub tiptoe: f32,
+    /// 1 while it dances.
+    pub dance: f32,
     /// Different for every unit: who looks around when.
     pub seed: u32,
     /// What it is painted with in its hand lies somewhere else.
@@ -64,6 +70,9 @@ impl Default for Moment {
             low: 0.0,
             doze: 0.0,
             reel: 0.0,
+            heed: 0.0,
+            tiptoe: 0.0,
+            dance: 0.0,
             seed: 0,
             empty_handed: false,
         }
@@ -276,6 +285,9 @@ pub fn pose(p: &Puppet, m: &Moment, out: &mut Vec<Affine2>) {
     sit(p, m.low * alive, &mut v);
     nod(p, m, m.doze * alive, &mut v);
     sway(p, m, m.reel * alive, &mut v);
+    heed(p, m, m.heed * alive, &mut v);
+    tiptoe(p, m, m.tiptoe * alive, &mut v);
+    dance(p, m, m.dance * alive, &mut v);
     // Out at once, and gone before the next blow is drawn back.
     let burst = m.blow.filter(|&b| b > 0.0).map_or(0.0, |b| (0.4 + 0.7 * ease_out(b / 0.15)) * (1.0 - smooth((b - 0.5) / 0.2)));
     v.grow(Part::Burst, burst);
@@ -450,6 +462,62 @@ fn sway(p: &Puppet, m: &Moment, much: f32, v: &mut Moves) {
     let arms = if on_four(p.gait) { 0.0 } else { 14.0 };
     v.turn(Part::ArmNear, arms * x);
     v.turn(Part::ArmFar, arms * y);
+}
+
+/// All ears: as tall as it gets, the head turned up to who speaks.
+fn heed(p: &Puppet, m: &Moment, much: f32, v: &mut Moves) {
+    if much <= 0.0 {
+        return;
+    }
+    v.squash(Part::Body, -0.07 * much);
+    v.slide(Part::Head, -0.02 * p.height * much, -0.05 * p.height * much);
+    v.turn(Part::Head, (-13.0 + 2.0 * (m.clock * 6.0).sin()) * much);
+    for ear in [Part::EarNear, Part::EarFar] {
+        v.long[ear as usize] *= 1.0 + 0.35 * much;
+    }
+    v.turn(Part::EarNear, 7.0 * (m.clock * 19.0).sin() * much);
+    v.curl(Part::Tail, -7.0 * much);
+}
+
+/// Who goes on four legs stalks, close to the ground. Who goes on two draws up its arms and its toes.
+fn tiptoe(p: &Puppet, m: &Moment, much: f32, v: &mut Moves) {
+    if much <= 0.0 {
+        return;
+    }
+    let careful = (m.clock * 3.0).sin() * much;
+    v.turn(Part::EarNear, -18.0 * much);
+    v.turn(Part::EarFar, -14.0 * much);
+    if on_four(p.gait) {
+        v.slide(Part::Body, 0.0, (0.07 * p.height).min(p.long(Part::LegNear) * 0.35) * much);
+        v.squash(Part::Body, 0.10 * much);
+        v.slide(Part::Head, 0.03 * p.height * much, 0.06 * p.height * much);
+        v.wave(Part::Tail, 11.0 * much, m.clock * 5.0, 1.3);
+    } else {
+        v.slide(Part::Body, 0.0, (-0.05 * p.height + 0.8 * careful) * much);
+        v.squash(Part::Body, -0.09 * much);
+        v.turn(Part::ArmNear, -42.0 * much * p.swing(Part::ArmNear).max(0.5));
+        v.turn(Part::ArmFar, -38.0 * much * p.swing(Part::ArmFar).max(0.5));
+        v.turn(Part::Head, 6.0 * careful);
+    }
+}
+
+/// From one foot to the other, twice a second, everybody on the same beat.
+fn dance(p: &Puppet, m: &Moment, much: f32, v: &mut Moves) {
+    if much <= 0.0 {
+        return;
+    }
+    let beat = m.clock * TAU;
+    let (side, down) = (beat.sin(), (2.0 * beat).cos());
+    v.turn(Part::Body, 13.0 * side * much);
+    v.slide(Part::Body, 3.5 * side * much, 1.6 * down * much);
+    v.squash(Part::Body, 0.05 * down * much);
+    v.turn(Part::Head, -17.0 * side * much);
+    let arms = if on_four(p.gait) { 16.0 } else { 46.0 };
+    v.turn(Part::ArmNear, -arms * side.max(0.0) * much);
+    v.turn(Part::ArmFar, -arms * (-side).max(0.0) * much);
+    v.wave(Part::Tail, 24.0 * much, beat, 0.9);
+    v.turn(Part::EarNear, 14.0 * side * much);
+    v.turn(Part::EarFar, -14.0 * side * much);
 }
 
 fn flap(clock: f32, speed: f32, much: f32, v: &mut Moves) {

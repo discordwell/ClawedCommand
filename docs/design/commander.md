@@ -56,7 +56,7 @@ seconds per call and has no time tool.
 
 ## What Claude taught these tools
 
-On 2 January 2027 Claude played 24 battles in real time, as it comes out of the box: nothing but the
+On 2 January 2027 Claude played 42 battles in real time, as it comes out of the box: nothing but the
 connection and one sentence. `cargo run -p cc_harness -- --skirmish ford --level hard --port 7777 --log diary.jsonl`
 runs such a battle and writes down each call, order and event.
 
@@ -66,14 +66,14 @@ finished) to Claude's next order or lieutenant; the lieutenants act within half 
 | | Before | Act | With these tools | Act |
 |---|---|---|---|---|
 | Opus (high), easy and normal skirmish | won 2 of 2 | 10 to 15 s | not played again | |
-| Opus, hard, six army and map pairs | won 1 of 1 | 6 s | won 5 of 7 | 3.5 to 9 s |
+| Opus, hard, five armies, all maps | won 1 of 1 | 6 s | won 10 of 13 | 3 to 9 s |
 | Haiku, easy and normal | won 2 of 2 | 6 to 8 s | won 2 of 2 | 2 to 6 s |
-| Haiku, hard | lost 1 of 1 | 5 s | won 4 of 7 | 3 to 5.5 s |
+| Haiku, hard | lost 1 of 1 | 5 s | won 4 of 8 | 3 to 5.5 s |
 | A mission without a base (Counter-raid) | both won | | | |
 | A mission with a base (Iron Tide) | neither could end it | | both won, 4:29 and 5:13 | 2 to 4 s |
 | The Strait | nobody could give an order | | Opus 2 of 2, all twelve tankers; Haiku 0 of 4, it sails at once | |
 
-Of the five hard battles that were lost, four were against the crows in the woods, who come with twenty at 2:30.
+Of the seven hard battles that were lost, six were against the crows in the woods, who come with twenty at 2:30.
 Out of the box Haiku used lieutenants in one of five battles; now everybody has two within ten seconds.
 
 | What went wrong | What is there now |

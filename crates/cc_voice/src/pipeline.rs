@@ -71,8 +71,12 @@ pub struct VoiceKeysBlocked(pub bool);
 
 /// Set by the client while its talk button is held; the same as holding the
 /// push-to-talk key.
-#[derive(Resource, Default)]
-pub struct TalkButton(pub bool);
+#[derive(Resource, Default, PartialEq)]
+pub struct TalkButton {
+    pub held: bool,
+    /// A short press leaves the ear open. Not every key that is held may do that.
+    pub stays: bool,
+}
 
 /// Without Whisper the client may have another ear (the browser's); until
 /// then voice is off.
@@ -283,7 +287,7 @@ pub fn voice_keys(
             .store(status.mode == MicMode::OpenMic, Ordering::Relaxed);
         log::info!("Voice: {:?}", status.mode);
     }
-    let button = *scene != VoiceScene::Off && button.is_some_and(|b| b.0);
+    let button = *scene != VoiceScene::Off && button.is_some_and(|b| b.held);
     let held = button || !blocked && !shift && keyboard.pressed(key);
     control.ptt_held.store(held, Ordering::Relaxed);
 }

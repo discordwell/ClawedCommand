@@ -150,6 +150,7 @@ mod tests {
         if choice_open {
             explore.choice = Some(ChoicePrompt {
                 prompt: "Which?".into(),
+                asks: None,
                 options: vec!["One".into(), "Two".into()],
                 selected: None,
             });

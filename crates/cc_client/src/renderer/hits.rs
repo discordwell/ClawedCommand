@@ -318,10 +318,17 @@ fn drift_numbers(
 /// Jolt of the picture after a hard blow: how much is left, and how far the
 /// camera is from where it belongs.
 #[derive(Resource, Default)]
-struct Shake {
+pub struct Shake {
     left: f32,
     clock: f32,
     moved: Vec2,
+}
+
+impl Shake {
+    /// Shake at least so much, 1 for the hardest.
+    pub fn by(&mut self, force: f32) {
+        self.left = self.left.max(force.min(1.0));
+    }
 }
 
 /// Most the picture moves, in screen pixels.
@@ -338,7 +345,7 @@ fn jolt(mut hits: MessageReader<UnitHit>, units: Query<(&Who, &Owner)>, mut shak
             _ if hit.damage >= 20.0 => 0.35,
             _ => 0.0,
         };
-        shake.left = shake.left.max(force.min(1.0));
+        shake.by(force);
     }
 }
 

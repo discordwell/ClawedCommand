@@ -23,6 +23,7 @@ OUT = ROOT / "assets/sprites/people"
 SIZE = 128
 BIG = 4  # drawn this much larger, then made small
 INK = "#15131a"
+PHONES = "#8e9db0"  # light, to be seen on dark hair
 
 SKIN = {
     "pale": ("#f0c9a8", "#d49f7c"),
@@ -230,7 +231,7 @@ def head(p):
         "long": "M50 10 Q62 -1 76 8 Q82 20 79 40 Q70 46 66 36 L52 36 Q47 24 50 10 Z",
         "pony": "M72 8 Q90 8 86 34 Q80 38 78 28 Q78 18 70 14 Z",
         "bob": "M50 9 Q62 -2 76 8 Q81 18 78 31 L52 31 Q47 20 50 9 Z",
-        "bun": "M70 5 Q82 -2 84 9 Q82 17 73 14 Z",
+        "bun": "M70 3 Q68 -9 78 -9 Q88 -8 87 2 Q84 10 74 8 Z",
         "afro": "M62 -4 Q84 -4 84 14 Q84 27 74 29 L52 27 Q43 20 45 9 Q48 -3 62 -4 Z",
         "braids": "M72 10 Q82 12 80 44 L75 44 Q76 26 70 18 Z",
     }.get(style)
@@ -295,7 +296,8 @@ def head(p):
         c, s = CLOTH[p.get("hat_color", "cream")]
         out += path("M36 12 Q50 4 64 6 Q84 6 92 14 Q76 12 64 11 Q48 11 36 12 Z", c) + path("M50 8 Q51 -4 64 -4 Q77 -3 77 9 Q64 5 50 8 Z", c) + stroke("M50.6 6.4 Q64 2.6 77 7.6", s, 2)
     if p.get("headset"):
-        out += stroke("M53 4 Q64 -4 76 8", "#3a3d46", 3) + ball(76, 18, 4, "#3a3d46", 1.6) + stroke("M74 22 Q66 30 58 27", "#3a3d46", 1.8)
+        out += stroke("M53 3 Q64 -5 76 8", INK, 4.6) + stroke("M53 3 Q64 -5 76 8", PHONES, 2.6)
+        out += ball(76, 18, 4.4, PHONES, 1.8) + stroke("M74 22 Q66 30 58 27", "#3a3d46", 1.8)
     return out
 
 
@@ -334,14 +336,15 @@ def nape(p):
     if style == "pony":
         out += path("M58 10 Q66 8 68 14 Q72 30 64 42 Q56 32 57 18 Z", hair)
     elif style == "bun":
-        out += ball(63, 8, 7, hair, 1.8)
+        out += ball(66, -2, 7.4, hair, 1.8)
     elif style == "braids":
         out += path("M58 22 L66 22 L67 48 Q62 51 59 48 Z", hair, 1.8)
     if p.get("hat") in ("patrol", "garrison", "cap", "chef", "service"):
         c, s = ("#f1efe6", "#c4c3bd") if p["hat"] == "chef" else CLOTH[p.get("hat_color", "olive")]
         out += path("M48.6 12 Q48 -4 63 -4 Q78 -4 77.6 12 Q63 17 48.6 12 Z", c) + stroke("M49 9 Q63 14 77 9", s, 1.8)
     if p.get("headset"):
-        out += stroke("M49 15 Q50 -3 63 -3 Q76 -3 77 15", "#3a3d46", 3) + ball(49.5, 18, 4, "#3a3d46", 1.6) + ball(76.5, 18, 4, "#3a3d46", 1.6)
+        out += stroke("M49 15 Q50 -3 63 -3 Q76 -3 77 15", INK, 4.6) + stroke("M49 15 Q50 -3 63 -3 Q76 -3 77 15", PHONES, 2.6)
+        out += ball(49.5, 18, 4.4, PHONES, 1.8) + ball(76.5, 18, 4.4, PHONES, 1.8)
     return out
 
 

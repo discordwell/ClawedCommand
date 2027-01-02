@@ -240,6 +240,7 @@ fn main() {
         VoicePlugin,
         ui::voice_hud::VoiceHudPlugin,
         ui::command_line::CommandLinePlugin,
+        ui::shout::ShoutPlugin,
         cc_client::voice_scenes::VoiceScenesPlugin,
     ));
     #[cfg(target_arch = "wasm32")]
@@ -261,6 +262,13 @@ fn main() {
     }
     #[cfg(all(target_arch = "wasm32", feature = "wasm-agent", debug_assertions))]
     app.add_systems(First, cc_client::web::play_claude);
+    // `&film=30`: every picture is a thirtieth of a second after the one before,
+    // however long it takes to draw (tools/film.mjs). Only in --fast builds.
+    #[cfg(all(target_arch = "wasm32", debug_assertions))]
+    if let Some(rate) = cc_client::web::query_value("film").and_then(|rate| rate.parse::<f64>().ok()) {
+        let step = std::time::Duration::from_secs_f64(1.0 / rate);
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(step));
+    }
 
     let exit = app.run();
     #[cfg(not(target_arch = "wasm32"))]

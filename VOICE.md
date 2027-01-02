@@ -4,11 +4,11 @@ Type "hissers attack" or yell it, and the hissers attack. No language model is b
 words are looked up in tables, on the player's machine, natively and in the browser.
 
 - **Typing**: Enter (or `/`) opens the line at the bottom of the screen in every RTS mission.
-- **Talking, native**: hold a key; Whisper (whisper.cpp, on the GPU on macOS) writes down what it
+- **Yelling, native**: hold Space; Whisper (whisper.cpp, on the GPU on macOS) writes down what it
   hears, on this machine.
-- **Talking, browser**: hold the Talk button or the same key; the browser's own speech recognition
-  does the writing. Chrome sends the sound to Google for that, and the game says so once before
-  the first time.
+- **Yelling, browser**: hold Space or the button `Yell`; the browser's own speech recognition does
+  the writing. Chrome sends the sound to Google for that. The game says so beside the button until
+  somebody has talked once, and Chrome's own question for the microphone comes before the first sound.
 
 All three write the same `VoiceCommandEvent`, and Le Chat answers every one of them.
 
@@ -30,15 +30,16 @@ the game uses it. No other native library is needed.
 ## The line
 
 One slim bar at the bottom of an RTS mission (`crates/cc_client/src/ui/command_line.rs`): the
-button `Tell them`, the button `Talk` where something can listen, and what Le Chat said last.
+button `Yell` where something can listen, the button `Tell them`, and what Le Chat said last.
 
 | Key | What it does |
 |---|---|
 | Enter or `/` | Open the line; Enter again sends, Esc closes |
 | Up, Down | What was said before |
 | Tab | Take a suggestion |
-| `` ` `` (hold) | Talk while holding, let go when done; the same as holding `Talk` |
-| Shift + `` ` `` | Open mic, native only: speech is picked up without a key |
+| Space (hold) | Yell, let go when done; the same as holding `Yell` or `` ` `` |
+| `` ` ``, or a tap on `Yell` | The ear stays open until the next tap, 90 s without a word, or the end of play. What is no order is then ignored |
+| Shift + `` ` `` | The same in the native build |
 
 While the line is open every key goes to it and nowhere else, and the world runs at a third of its
 speed. Above it stand up to three sentences that would work right now; a click says them. An answer
@@ -63,6 +64,30 @@ In the dream and the Strait a voice panel says what is heard, as before:
 | `heard: "talk to Dobbs" -> Pvt. Dobbs isn't here` | What it heard and what came of it (6 s) |
 | `didn't catch that` | Nothing usable was said |
 | red dot, `Voice off: <reason>. <fix>` | Voice cannot work this session, and how to fix it |
+
+## Yelling
+
+What is said stands large over those it is for (`ui/shout.rs`), grows with how loud it is, and bursts
+over the field when it is obeyed; what nobody understood falls down. A cry before the first word is
+written down is an `AAAA`. Who is meant lights up and pricks up its ears while the sentence is still
+being said (`Meant` in `words/world.rs`, `renderer/ears.rs`).
+
+| How | What one sees | What it does |
+|---|---|---|
+| yelled | everybody jumps, large gold words, Le Chat in capitals | everybody who is told hurries: the golden +50% speed for 15 s, whatever the order |
+| said | | an attack gets the golden hurry, as before |
+| whispered | small blue words, tiptoe, Le Chat in brackets | "go to" becomes "sneak to": by the trees and around the enemy. No hurry |
+
+`RUN!` goes forward, and back when they are in a fight. `jump`, `dance`, `play dead`, `meow` and
+`who is a good kitty` are done, too. Typed in CAPITALS is yelled.
+
+How loud it was the page measures beside the recogniser (`site/play/speech.js`): against what is usual
+for this player, since microphones differ more than voices; a whisper is what has no tone in it. Only
+Chrome and Edge on a computer let two listen at once. On a phone what is three words or shorter counts
+as yelled.
+
+The first mission asks for the first yell: a guide step with `yell: "everybody attack"` shows the
+words with the button beside them. Without an ear it says to type them.
 
 ## What you can say in a mission
 
@@ -106,9 +131,23 @@ cargo run -p cc_voice --example words          # writes docs/design/words.md
 ## Speech is read with care
 
 Typed words say what they say, and a slip of the finger is forgiven ("atack the hiser"). A heard word
-may be a unit name gone wrong. So speech is acted on only when every word of it reads cleanly
-(`words/careful.rs`); otherwise the older, narrower grammar in `intent.rs` has the last word. It
-knows `[who] verb [what] [direction]`, guesses misheard unit names by edit distance ("hisers" ->
+may be a unit name gone wrong. `words/careful.rs` tries one after the other, and the first that is an
+order through and through is done:
+
+1. The sentence as it was heard, also with the pause between two orders that a browser does not write
+   down, and without what one calls out before an order ("oh my god run", "no no no come back"; "let's"
+   and "now" only where no yowlers or pawdlers are, see below).
+2. The browser's other guesses, the likeliest first (up to six).
+3. The older, narrower grammar in `intent.rs`.
+4. The sentence with names put back by how they sound (`words/mishear.rs`): "he says attack" is
+   "hissers attack", "protect kill pie" is "protect Kelpie", "fun" is "run". What can be put back is who
+   is here, the places, and the plain orders. Le Chat then quotes what he heard: `"He says attack"?
+   Hissers at the nearest monkey.` A name of which a piece is left over never becomes an order for
+   everybody.
+
+What is still not understood is answered with the nearest sentence that works, as a button.
+
+The narrower grammar knows `[who] verb [what] [direction]`, guesses misheard unit names by edit distance ("hisers" ->
 hisser, "cat napper" -> catnapper, "chunks" -> chonk), and refuses the rest.
 
 **Safety rule**: in front of the verb, a word must name units or be a lead-in (`hey`, `okay`,
@@ -120,8 +159,8 @@ east."), a direction, a number with no "group" in front ("two attack"), `except`
 determiner with no name after it ("yowlers attack" as "your attack"). "The hissers", "you guys"
 and "Nuisance is fall back" (Whisper's split of "nuisances") still work. In that grammar only the first unit name
 counts.
-`let's` and `now` are not lead-ins: Whisper writes them for the "-lers" and first syllable of
-yowlers and pawdlers, so "let's attack" is refused; say "attack". A second, different verb means
+`let's` and `now` are not lead-ins for it: Whisper writes them for the "-lers" and first syllable of
+yowlers and pawdlers, so "let's attack" is refused while some of them are in the army. A second, different verb means
 the first was a misheard name ("pawdlers gather" heard as "Hold. Let's gather."): the first verb
 counts as an unheard name and the second is the order. "Hold your fire", "stop moving", "cease
 fire" and "attack move" are single orders. After `build`, `train` and `research` a verb is part
@@ -210,7 +249,7 @@ are.
 ```
 mic (cpal, 16 kHz mono)  ─┐
 WAV files (test input)   ─┴─► ring buffer ─► endpointer ─► Whisper ─┐
-browser: SpeechRecognition (site/play/speech.js, browser_ear.rs) ───┤
+browser: SpeechRecognition (site/play/speech.js, browser_ear.rs) ───┤  with how loud it was
 the line: typed words (ui/command_line.rs) ─────────────────────────┤
                                                                     ▼
                                                            VoiceCommandEvent
@@ -412,3 +451,6 @@ These are TTS voices. Real yelled and accented speech has not been scored yet.
 - Drone patrols by voice in the Strait ("patrol the north shore"): patrols take two clicks.
 - Per-command buffs (only the attack speed buff exists).
 - Scoring real recorded human commands; an Info.plist microphone description for a bundled app.
+- How loud it was in the native build: everything counts as said.
+- The recogniser on the player's own machine that newer Chromes have (`processLocally`, with `phrases`
+  for the names): then the sound would go nowhere.

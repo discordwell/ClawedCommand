@@ -62,6 +62,7 @@ impl Plugin for VoicePlugin {
             .init_resource::<VoiceGrammars>()
             .init_resource::<words::world::LeChat>()
             .init_resource::<words::world::Sight>()
+            .init_resource::<words::world::Meant>()
             .init_resource::<pipeline::VoiceKeysBlocked>()
             .init_resource::<pipeline::TalkButton>()
             .init_resource::<scene::VoiceOnlyMission>();
@@ -82,7 +83,7 @@ impl Plugin for VoicePlugin {
                 (pipeline::voice_keys, pipeline::poll_pipeline)
                     .chain()
                     .in_set(VoiceSet::Input),
-                (words::world::hear_words, words::world::keep_duties, grammar::route_voice_intents)
+                (words::world::listen_in, words::world::hear_words, words::world::keep_duties, grammar::route_voice_intents)
                     .chain()
                     .in_set(VoiceSet::Consume),
                 (

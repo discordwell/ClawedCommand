@@ -15,6 +15,7 @@ const TEAL = '#73d9c7';
 const GOLD = '#ffd14d';
 const RED = '#ff6b5c';
 const NIGHT = '#090d14';
+const HUSH = '#b3d6ff';
 
 const canvas = document.getElementById('game-canvas');
 const box = document.getElementById('moment');
@@ -106,12 +107,65 @@ function stamp(c, won, x, y, down) {
   c.restore();
 }
 
+/** The balloon of a yell: teeth all around. Each tooth is a little off, always the same way. */
+function teeth(c, x, y, wide, high) {
+  const many = 46;
+  c.beginPath();
+  for (let i = 0; i < many; i++) {
+    const a = (i / many) * 2 * Math.PI;
+    const far = i % 2 ? 0.86 : 1 + 0.05 * Math.sin(i * 12.9898);
+    // Nearer to a box than to an egg, so that a long order fits.
+    const box = 1 / Math.max(Math.abs(Math.cos(a)) ** 0.7, Math.abs(Math.sin(a)) ** 0.7);
+    c.lineTo(x + Math.cos(a) * wide * far * Math.min(box, 1.16), y + Math.sin(a) * high * far * Math.min(box, 1.16));
+  }
+  c.closePath();
+}
+
+/** What was ordered, as loud as it was. `seen`: 0 to 1, how far it is out. */
+function balloon(c, plan, seen) {
+  const { order, loud } = plan;
+  if (!loud || seen <= 0) {
+    write(c, order, EDGE, 54, INK, seen);
+    return;
+  }
+  const x = W / 2;
+  const y = 24 + loud.high / 2;
+  c.save();
+  c.translate(x, y);
+  if (loud.yelled) {
+    const t = Math.min(1, seen * 1.6) - 1;
+    const size = Math.max(0.01, 1 + 2.7 * t ** 3 + 1.7 * t ** 2);
+    c.scale(size, size);
+    if (seen < 1) c.rotate(0.03 * Math.sin(seen * 60) * (1 - seen));
+    teeth(c, 0, 0, W / 2 - 44, loud.high / 2 - 8);
+    c.fillStyle = GOLD;
+    c.fill();
+  } else {
+    c.beginPath();
+    c.roundRect(EDGE - x, 10 - loud.high / 2, W - 2 * EDGE, loud.high - 20, 60);
+    c.setLineDash([10, 16]);
+    c.lineWidth = 4;
+    c.strokeStyle = HUSH;
+    c.globalAlpha = seen;
+    c.stroke();
+  }
+  c.font = font(order.size);
+  c.textAlign = 'center';
+  c.fillStyle = loud.yelled ? NIGHT : HUSH;
+  order.lines.forEach((line, i) => c.fillText(line, 0, order.size * 0.82 - order.height / 2 + i * order.step));
+  c.restore();
+}
+
 /** Where everything stands: three boxes, as in a comic. What was said, what it looked like, what came of it. */
 function layout(c, words, face) {
   const inner = W - 2 * EDGE;
-  const order = fitted(c, words.by ? `\u201c${words.said}\u201d` : words.said, { width: inner, height: 330, largest: 88, smallest: 40, lead: 1.14 });
+  const yelled = words.how === 'yelled';
+  const order = yelled ? fitted(c, words.said, { width: W - 250, height: 250, largest: 124, smallest: 44, lead: 1.06 })
+    : words.how ? fitted(c, words.said, { width: inner - 90, height: 190, largest: 58, smallest: 32, lead: 1.2 })
+      : fitted(c, words.by ? `\u201c${words.said}\u201d` : words.said, { width: inner, height: 330, largest: 88, smallest: 40, lead: 1.14 });
   const plan = { words, face, order, color: words.won ? GOLD : RED };
-  let y = 54 + order.height + 30;
+  if (words.how) plan.loud = { yelled, high: order.height + (yelled ? 150 : 90) };
+  let y = plan.loud ? plan.loud.high + 44 : 54 + order.height + 30;
   // Le Chat answers an order; a line of the story has only its speaker.
   const reply = words.answer || words.by;
   if (reply) {
@@ -134,7 +188,7 @@ function draw(c, plan, scene, seen = ALL) {
   const { words, top, bottom, reply, color } = plan;
   c.fillStyle = NIGHT;
   c.fillRect(0, 0, W, H);
-  write(c, plan.order, EDGE, 54, INK, seen.order);
+  balloon(c, plan, seen.order);
   if (reply && seen.reply > 0) {
     if (plan.face) drawFace(c, plan.face, EDGE, reply.face, 100);
     write(c, reply.text, reply.left, reply.top, TEAL, seen.reply);
@@ -213,7 +267,7 @@ const part = (now, from, length) => Math.min(1, Math.max(0, (now - from) / lengt
 
 /** First the order as if typed, then the answer, then it happens, then what came of it. In seconds. */
 function beats({ now, first, cut }) {
-  const typed = Math.min(1.5, 0.35 + plan.order.lines.join('').length * 0.03);
+  const typed = plan.loud ? 0.6 : Math.min(1.5, 0.35 + plan.order.lines.join('').length * 0.03);
   return {
     order: part(now, 0.1, typed),
     reply: part(now, typed + 0.45, 0.5),

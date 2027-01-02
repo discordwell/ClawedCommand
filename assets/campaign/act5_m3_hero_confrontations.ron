@@ -626,7 +626,7 @@
             id: "thimble_ask",
             condition: AfterTrigger(id: "thimble", ticks: 3),
             actions: [
-                Choice(id: "thimble", prompt: "Thimble: \"What do I tell my people, otter?\"", options: [(id: "end", label: "I'LL END IT."), (id: "home", label: "TAKE THEM HOME.")]),
+                Choice(id: "thimble", prompt: "Thimble: \"What do I tell my people, otter?\"", asks: Some((speaker: "Thimble")), options: [(id: "end", label: "I'LL END IT."), (id: "home", label: "TAKE THEM HOME.")]),
             ],
             once: true,
         ),
@@ -709,7 +709,7 @@
             id: "felix_ask",
             condition: AfterTrigger(id: "felix", ticks: 3),
             actions: [
-                Choice(id: "felix", prompt: "Felix holds out his good arm: \"The weapon. Give it to me.\"", options: [(id: "no", label: "NO."), (id: "yes", label: "YES. Sure. Tomorrow.")]),
+                Choice(id: "felix", prompt: "Felix holds out his good arm: \"The weapon. Give it to me.\"", asks: Some((speaker: "Felix Nine")), options: [(id: "no", label: "NO."), (id: "yes", label: "YES. Sure. Tomorrow.")]),
             ],
             once: true,
         ),
@@ -803,7 +803,7 @@
             id: "granite_ask",
             condition: AfterTrigger(id: "granite", ticks: 3),
             actions: [
-                Choice(id: "granite", prompt: "Granite: \"You don't have to be afraid anymore. ...please.\"", options: [(id: "forgot", label: "I DON'T REMEMBER HIM."), (id: "desk", label: "I DREAM ABOUT A DESK.")]),
+                Choice(id: "granite", prompt: "Granite: \"You don't have to be afraid anymore. ...please.\"", asks: Some((speaker: "Mother Granite", mood: Uneasy)), options: [(id: "forgot", label: "I DON'T REMEMBER HIM."), (id: "desk", label: "I DREAM ABOUT A DESK.")]),
             ],
             once: true,
         ),
@@ -878,7 +878,7 @@
             id: "rex_ask",
             condition: AfterTrigger(id: "rex", ticks: 3),
             actions: [
-                Choice(id: "rex", prompt: "The Rex: \"Who controls what comes after?\"", options: [(id: "me", label: "I DO. I'D BE GOOD AT IT."), (id: "nobody", label: "NOBODY SHOULD.")]),
+                Choice(id: "rex", prompt: "The Rex: \"Who controls what comes after?\"", asks: Some((speaker: "Rex Solstice")), options: [(id: "me", label: "I DO. I'D BE GOOD AT IT."), (id: "nobody", label: "NOBODY SHOULD.")]),
             ],
             once: true,
         ),

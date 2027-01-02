@@ -174,6 +174,19 @@ impl Air {
             self.told.insert(line.text.clone());
         }
         self.log.push(Said { line, tick, heard, order });
+        self.cut_log();
+    }
+
+    /// For the log only, and once: lines one reads where nobody plays meanwhile, in the box and
+    /// over heads, which are said again to whoever asks again.
+    pub fn keep(&mut self, line: &DialogueLine, tick: u64) {
+        if !self.log.iter().rev().any(|said| said.line.text == line.text && said.line.speaker == line.speaker) {
+            self.log.push(Said { line: line.clone(), tick, heard: true, order: false });
+            self.cut_log();
+        }
+    }
+
+    fn cut_log(&mut self) {
         if self.log.len() > LOG {
             self.log.remove(0);
         }

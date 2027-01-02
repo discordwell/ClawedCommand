@@ -4,10 +4,12 @@
 
 use bevy::prelude::*;
 
+use cc_core::mission::Asker;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState, Question};
 use cc_sim::resources::SimClock;
 
 use super::goals::Head;
+use super::portraits::{self, PortraitHandles};
 use super::kit;
 use super::stage::InScene;
 use crate::audio::{PlaySound, Sound};
@@ -27,6 +29,8 @@ pub struct AnswerButton {
 pub struct TimeLeft(String);
 
 const WIDTH: f32 = 324.0;
+/// The face of who asks.
+const FACE: f32 = 52.0;
 
 pub fn spawn_column(mut commands: Commands) {
     commands.spawn((
@@ -51,6 +55,7 @@ pub fn show_questions(
     mut left: Query<(&TimeLeft, &mut Node), Without<QuestionColumn>>,
     mut shown: Local<Vec<String>>,
     mut sounds: MessageWriter<PlaySound>,
+    (mut faces, server): (ResMut<PortraitHandles>, Res<AssetServer>),
 ) {
     let up = campaign.phase == CampaignPhase::InMission && !scene.0;
     let open: Vec<&Question> = campaign.questions.iter().filter(|_| up).collect();
@@ -69,7 +74,7 @@ pub fn show_questions(
         *shown = now;
         commands.entity(*column).despawn_children().with_children(|column| {
             for question in &open {
-                spawn_card(column, question, narrow);
+                spawn_card(column, question, narrow, &mut faces, &server);
             }
         });
         return;
@@ -85,7 +90,13 @@ pub fn show_questions(
     }
 }
 
-fn spawn_card(column: &mut ChildSpawnerCommands, question: &Question, narrow: bool) {
+fn spawn_card(
+    column: &mut ChildSpawnerCommands,
+    question: &Question,
+    narrow: bool,
+    faces: &mut PortraitHandles,
+    server: &AssetServer,
+) {
     column
         .spawn((
             // A click between the buttons is no order either.
@@ -103,7 +114,20 @@ fn spawn_card(column: &mut ChildSpawnerCommands, question: &Question, narrow: bo
             BorderColor::all(kit::GOLD),
         ))
         .with_children(|card| {
-            card.spawn(kit::label(&question.prompt, 14.0, kit::INK));
+            let ask = |prompt: &mut ChildSpawnerCommands| {
+                prompt.spawn((kit::label(&question.prompt, 14.0, kit::INK), Node { flex_shrink: 1.0, ..default() }));
+            };
+            match &question.asks {
+                Some(Asker { speaker, mood }) => {
+                    let row = Node { column_gap: Val::Px(10.0), align_items: AlignItems::Center, ..default() };
+                    card.spawn(row).with_children(|row| {
+                        let place = Node { width: Val::Px(FACE), height: Val::Px(FACE), flex_shrink: 0.0, ..default() };
+                        row.spawn((ImageNode::new(portraits::face(speaker, *mood, faces, server)), place, portraits::PLACE));
+                        ask(row);
+                    });
+                }
+                None => ask(card),
+            }
             for (i, option) in question.options.iter().enumerate() {
                 card.spawn((
                     AnswerButton { question: question.id.clone(), option: i },

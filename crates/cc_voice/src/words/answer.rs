@@ -25,6 +25,7 @@ use super::lexicon::buildings_of;
 use super::read::{House, Prey, Reading, Said, Spot, Target, words_of_name};
 use super::suggest;
 use super::talk::{About, Question, Talk};
+use crate::events::{Echo, Volume, VoiceCommandEvent};
 use crate::intent::unit_word;
 
 /// One line back to the player.
@@ -42,6 +43,20 @@ impl Answer {
     pub fn in_words_of(mut self, side: cc_core::components::Faction) -> Self {
         if side == cc_core::components::Faction::Llama {
             self.text = self.text.replace(" food", " scrap").replace("Food", "Scrap");
+        }
+        self
+    }
+
+    /// What he says back to who yells or whispers, and what he heard where it
+    /// was other words.
+    pub fn after(mut self, event: &VoiceCommandEvent, echo: &Echo) -> Self {
+        self.text = match echo.volume {
+            Volume::Yelled if self.ok && echo.antic.is_none() => self.text.to_uppercase().replace('.', "!"),
+            Volume::Whispered if self.ok => format!("({})", self.text.to_lowercase().trim_end_matches('.')),
+            _ => self.text,
+        };
+        if echo.meant.is_some() {
+            self.text = format!("\"{}\"? {}", capital(event.text.trim()), self.text);
         }
         self
     }
@@ -524,7 +539,10 @@ const TALK: &[(Talk, &[&str])] = &[
     (Talk::Yes, &["Yes! What are we agreeing to?", "I like you. You say it too.", "Great! Now the part where you tell me what."]),
     (Talk::No, &["Fine! I'll say yes for both of us.", "No? I don't have that button."]),
     (Talk::Meow, &["Your accent is terrible. They loved it.", "They say: \"same\".", "Careful, that means something rude in Hisser."]),
-    (Talk::Dance, &["They'd need music. And knees.", "Kelpie said \"later\". Kelpie always says later.", "I did a little spin. You can't see it. It was good."]),
+    (Talk::Dance, &["That's dancing. I asked.", "No music, no shame. I love this army.", "I did a little spin. You can't see it. It was good."]),
+    (Talk::Jump, &["Jumped! Nobody asked why.", "As high as they care to. Higher than that is a cat secret.", "Up! And down. That part is free."]),
+    (Talk::GoodKitty, &["All of them. Each one thinks you mean only them.", "They voted. It's everybody.", "You are! No. Wait. They are.", "Now look what you did. They're purring. In a war."]),
+    (Talk::PlayDead, &["Very convincing. Please get up.", "They were born for this role.", "That's their best trick. They charge for it."]),
     (Talk::Joke, &[
         "Why did the Chonk cross the road? He is the road.",
         "An otter walks into a server rack. That's our origin story.",
@@ -978,6 +996,7 @@ pub fn to_words(said: &Said, text: &str, field: &Field, duties: &Duties, now: Mo
     wit.now = now;
     match said {
         Said::Talk(talk) => {
+            // One word of it: "I want pizza".
             let rows = TALK.iter().find(|(t, _)| t == talk).map_or(LOST, |(_, rows)| rows);
             Answer::new(true, wit.choose(rows, text.len()).to_string())
         }

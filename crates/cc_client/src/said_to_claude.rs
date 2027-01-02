@@ -18,20 +18,25 @@ use cc_voice::status::VoiceStatus;
 use cc_voice::words::world::ClaudeListens;
 
 use crate::LOCAL_PLAYER;
+use crate::ui::goals::Commanded;
 
 pub struct SaidToClaudePlugin;
 
 impl Plugin for SaidToClaudePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ClaudeListens>()
+            .init_resource::<Commanded>()
             .init_resource::<CommanderLink>()
             .init_resource::<CommanderEvents>()
             .init_resource::<ManualScriptTriggers>()
             .add_systems(
                 Update,
                 (
-                    (|link: Res<CommanderLink>, mut claude: ResMut<ClaudeListens>| claude.0 = link.here)
-                        .before(VoiceSet::Consume),
+                    (|link: Res<CommanderLink>, mut claude: ResMut<ClaudeListens>, mut commanded: ResMut<Commanded>| {
+                        claude.0 = link.here;
+                        commanded.set_if_neq(Commanded(link.here));
+                    })
+                    .before(VoiceSet::Consume),
                     words_to_claude.after(cc_voice::pipeline::record_outcomes),
                 ),
             )

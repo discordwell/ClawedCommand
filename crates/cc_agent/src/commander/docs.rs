@@ -6,8 +6,9 @@ use std::fmt::Write;
 use bevy::prelude::*;
 
 use cc_core::building_stats::building_stats;
-use cc_core::components::{BuildingKind, UnitKind};
+use cc_core::components::{BuildingKind, Faction, UnitKind};
 use cc_core::unit_stats::base_stats;
+use cc_sim::ai::fsm::faction_map;
 use cc_sim::campaign::state::CampaignState;
 
 use super::ResourceSpec;
@@ -16,20 +17,19 @@ use crate::ctx_api::ctx_functions;
 use crate::snapshot::visible_snapshot;
 
 const LUA_PROMPT: &str = include_str!("../../../../training/data/system_prompt_v2.txt");
-/// Every unit and building kind, read from their `FromStr` arms, so the
-/// stats table covers enemy factions a player has not met yet.
-const COMPONENTS: &str = include_str!("../../../cc_core/src/components.rs");
-
-/// The quoted names in the `FromStr` impl for `type_name`.
-fn kind_names(type_name: &str) -> Vec<String> {
-    let start = format!("impl std::str::FromStr for {type_name}");
-    let Some(body) = COMPONENTS.split_once(&start).map(|(_, b)| b) else {
-        return Vec::new();
-    };
-    let body = body.split("\nimpl ").next().unwrap_or(body);
-    body.lines()
-        .filter_map(|l| l.trim().strip_prefix('"')?.split_once('"').map(|(n, _)| n.to_string()))
-        .collect()
+/// What the six armies can build and train, so that the table covers enemies a
+/// player has not met yet.
+fn all_kinds() -> (Vec<UnitKind>, Vec<BuildingKind>) {
+    let armies = [
+        Faction::CatGpt, Faction::TheClawed, Faction::SeekersOfTheDeep, Faction::TheMurder, Faction::Llama, Faction::Croak,
+    ];
+    let houses: Vec<BuildingKind> = armies
+        .into_iter()
+        .map(faction_map)
+        .flat_map(|s| [s.hq, s.barracks, s.supply, s.resource_depot, s.tech, s.research, s.defense_tower, s.garrison])
+        .collect();
+    let trained = houses.iter().flat_map(|house| building_stats(*house).can_produce).copied().collect();
+    (trained, houses)
 }
 
 pub fn resources() -> Vec<ResourceSpec> {
@@ -74,8 +74,9 @@ pub fn read(w: &mut World, uri: &str) -> Result<String, String> {
                     units.push(k.to_string());
                 }
             }
-            units.extend(kind_names("UnitKind"));
-            buildings.extend(kind_names("BuildingKind"));
+            let (trained, houses) = all_kinds();
+            units.extend(trained.iter().map(|k| k.to_string()));
+            buildings.extend(houses.iter().map(|k| k.to_string()));
             let mut seen = BTreeSet::new();
             units.retain(|k| seen.insert(k.clone()));
             let mut seen = BTreeSet::new();

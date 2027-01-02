@@ -572,6 +572,31 @@ a { color: var(--accent); text-decoration: none; }
 }
 
 /* ==========================================
+   CLAUDE
+   ========================================== */
+#claude { padding: 56px 24px 64px; }
+#claude .screenshot-frame { position: relative; max-width: 960px; margin: 0 auto; }
+#claude .screenshot-frame img, #claude .screenshot-frame video { aspect-ratio: 16 / 9; object-fit: cover; }
+/* The film lies over its first picture once it runs. */
+#claude .screenshot-frame video { position: absolute; top: 0; left: 0; opacity: 0; transition: opacity 0.4s; }
+#claude .screenshot-frame video.runs { opacity: 1; }
+.claude-ways { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; margin-top: 24px; }
+.claude-ways a {
+  padding: 14px 26px;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  font-family: var(--display);
+  font-weight: 900;
+  font-size: 0.95rem;
+  letter-spacing: 0.08em;
+  text-align: center;
+  transition: box-shadow 0.2s, transform 0.2s;
+}
+@media (max-width: 700px) { .claude-ways a { padding: 14px 16px; font-size: 0.8rem; letter-spacing: 0.04em; } }
+.claude-ways a.main { background: var(--accent); color: #0a0e14; }
+.claude-ways a:hover, .claude-ways a:focus-visible { box-shadow: 0 0 36px rgba(66, 165, 245, 0.55); transform: translateY(-1px); }
+
+/* ==========================================
    STORY
    ========================================== */
 #story {
@@ -744,6 +769,7 @@ a { color: var(--accent); text-decoration: none; }
   transform: translateY(-1px);
   text-decoration: none;
 }
+.claude-plays { display: block; width: fit-content; margin: 14px auto 0; padding: 6px 10px; color: var(--accent); font-size: 0.95rem; text-decoration: underline; text-underline-offset: 4px; }
 .play-note { margin-top: 12px; font-size: 0.8rem; color: var(--text-dim); }
 .dl-btn .dl-meta {
   font-size: 0.7rem;
@@ -853,6 +879,7 @@ footer .end-tx {
   <div class="hero-punchline glitch">It said yes.</div>
 
   <a href="play/" class="play-btn">PLAY</a>
+  <a href="play/?claude" class="claude-plays">or let your Claude play</a>
   <div class="play-note">A strategy game. In the browser. Free. <span class="by-mouse">Best with a mouse.</span><span class="by-finger">Plays with a finger too.</span></div>
   </div>
 
@@ -864,6 +891,20 @@ footer .end-tx {
   </figure>
 
   <div class="scroll-hint" aria-hidden="true">&#x25BE;</div>
+</section>
+
+<!-- ===== CLAUDE ===== -->
+<section id="claude">
+  <div class="reveal">
+    <figure class="screenshot-frame">
+      <img src="assets/screenshots/watch.webp" alt="Twenty mice run at a base of cats, and at the side stands what Claude orders" width="960" height="540" loading="lazy">
+      <figcaption>Claude commands these cats. It won.</figcaption>
+    </figure>
+    <div class="claude-ways">
+      <a class="main" href="play/?watch">WATCH CLAUDE PLAY</a>
+      <a href="play/?claude">LET YOUR CLAUDE COMMAND</a>
+    </div>
+  </div>
 </section>
 
 <!-- ===== THE GAME ===== -->
@@ -1092,6 +1133,31 @@ footer .end-tx {
     });
   }, { threshold: 0.1, rootMargin: '0px 0px -30px 0px' });
   document.querySelectorAll('.reveal').forEach(function(el) { obs.observe(el); });
+})();
+
+/* The film of Claude's battle comes when its picture is looked at, and not for who saves data or wants
+   nothing to move. */
+(function() {
+  var frame = document.querySelector('#claude .screenshot-frame');
+  if ((navigator.connection || {}).saveData || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var film = null;
+  new IntersectionObserver(function(entries) {
+    var seen = entries[entries.length - 1].isIntersecting;
+    if (film) { if (seen) film.play().catch(function() {}); else film.pause(); return; }
+    if (!seen) return;
+    film = document.createElement('video');
+    film.muted = film.loop = film.playsInline = true;
+    film.setAttribute('aria-hidden', 'true');
+    [['webm', 'video/webm'], ['mp4', 'video/mp4']].forEach(function(kind) {
+      var source = document.createElement('source');
+      source.src = 'assets/screenshots/watch.' + kind[0];
+      source.type = kind[1];
+      film.appendChild(source);
+    });
+    film.addEventListener('playing', function() { film.classList.add('runs'); }, { once: true });
+    frame.insertBefore(film, frame.querySelector('figcaption'));
+    film.play().catch(function() {});
+  }, { threshold: 0.35 }).observe(frame);
 })();
 
 /* Hex background */

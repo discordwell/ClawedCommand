@@ -15,7 +15,7 @@ use cc_core::coords::GridPos;
 use cc_core::hero::HeroId;
 use cc_sim::ai::fsm::faction_map;
 
-use super::act::faction_of;
+use super::act::{faction_of, plural};
 use super::field::{Field, Side, dist2};
 use super::phrases::plainly;
 use super::places::PlaceKind;
@@ -570,6 +570,28 @@ pub fn is_order(word: &str) -> bool {
 pub fn known(word: &str) -> bool {
     let stems = stem_candidates(word);
     static_rows().iter().any(|r| matches!(&r.phrase[..], [one] if stems.contains(one)))
+}
+
+/// Does this word stand anywhere in what can be said?
+pub fn heard_of(word: &str) -> bool {
+    let stems = stem_candidates(word);
+    static_rows().iter().any(|r| r.phrase.iter().any(|w| stems.contains(w)))
+}
+
+/// The name of the units a word is a slip for: "hissers" for "hisses".
+pub fn name_right(word: &str) -> Option<String> {
+    let stems = stem_candidates(word);
+    let kind = match static_rows().iter().find(|r| matches!(&r.phrase[..], [one] if stems.contains(one))) {
+        Some(row) => if let Word::Kind(kind) = row.word { kind } else { return None },
+        // "Kissers"
+        None if word.len() > 5 && !heard_of(word) => {
+            let near = |kind: &UnitKind| edit_distance(word, &plural(unit_word(*kind))) == 1;
+            return super::careful::ROSTER.iter().find(|k| near(k)).map(|k| plural(unit_word(*k)));
+        }
+        None => return None,
+    };
+    let (one, many) = (unit_word(kind), plural(unit_word(kind)));
+    (word != one && word != many && word[..1] == one[..1]).then_some(many)
 }
 
 /// A slip of the finger: the one-word row nearest to `token` that begins the
@@ -1927,7 +1949,10 @@ impl Reader<'_> {
                 .flatten();
             match as_people {
                 Some(named) if who.is_none() => {
-                    if named.parts.iter().any(|p| matches!(p.head, Head::Them | Head::Me | Head::Listeners | Head::Rest)) {
+                    // "Hissers hold the bridge, everybody else attack": the others are those not named before.
+                    let vague = |p: &Part| matches!(p.head, Head::Them | Head::Me | Head::Listeners)
+                        || p.head == Head::Rest && before.is_none();
+                    if named.parts.iter().any(vague) {
                         self.loose = true;
                     }
                     if phrase.items.iter().any(|n| n.head == NounHead::None && n.quals.is_empty()) {

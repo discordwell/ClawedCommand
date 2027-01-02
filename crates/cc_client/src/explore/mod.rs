@@ -25,7 +25,7 @@ use cc_core::explore::{
     Ctx, ExploreOutput, ExploreRuntime, ExploreScene, Focus, ScriptStore,
 };
 use cc_core::math::Fixed;
-use cc_core::mission::{FocusTarget, TriggerAction};
+use cc_core::mission::{Asker, DialogueLine, FocusTarget, TriggerAction};
 use cc_core::stroll::Stroll;
 use cc_sim::campaign::mutator_state::MutatorState;
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
@@ -98,6 +98,11 @@ pub struct SayBubble {
 }
 
 impl SayBubble {
+    /// It as a line.
+    pub fn line(&self) -> DialogueLine {
+        DialogueLine { speaker: self.speaker.clone(), text: self.text.clone(), ..default() }
+    }
+
     pub fn shown(&self) -> bool {
         self.delay <= 0.0
     }
@@ -210,6 +215,7 @@ fn tick_says(says: &mut Vec<SayBubble>, dt: f32) {
 #[derive(Debug, Clone)]
 pub struct ChoicePrompt {
     pub prompt: String,
+    pub asks: Option<Asker>,
     pub options: Vec<String>,
     /// Which one Enter takes. In a mission none, until an arrow key or the
     /// pointer has been at one: there Enter begins an order in words.
@@ -881,9 +887,10 @@ fn explore_tick(
                 dialogue.push_lines(&lines);
                 state.dialogue_open = true;
             }
-            ExploreOutput::Choice { prompt, options, .. } => {
+            ExploreOutput::Choice { prompt, asks, options, .. } => {
                 state.choice = Some(ChoicePrompt {
                     prompt,
+                    asks,
                     options,
                     selected: state.is_scene.then_some(0),
                 });

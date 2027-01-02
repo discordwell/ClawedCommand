@@ -30,7 +30,7 @@ use cc_voice::words::duties::{Duties, describe};
 use cc_voice::words::field::{Field, center, dist};
 use cc_voice::words::read::Said;
 use cc_voice::words::world::{Eyes, Sight, TrickLines};
-use cc_voice::words::{read, read_heard};
+use cc_voice::words::{catch, read};
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 
@@ -148,7 +148,9 @@ impl Table {
     }
 
     fn row(&mut self, sentence: &str, field: &Field) -> Row {
-        let reading = if self.heard { read_heard(sentence, field) } else { read(sentence, field) };
+        let caught = self.heard.then(|| catch(&[sentence.to_string()], field));
+        let meant = caught.as_ref().and_then(|c| c.meant.clone()).map_or(String::new(), |m| format!("[{m}] "));
+        let reading = caught.map_or_else(|| read(sentence, field), |c| c.reading);
         let listening = if self.heard { Listening::All } else { Listening::Selected };
         self.tick += BETWEEN * 10;
         let now = Moment { tick: self.tick, ..Moment::default() };
@@ -172,7 +174,7 @@ impl Table {
                 (what.into(), answer::to_words(said, sentence, field, &self.duties, now, &mut self.wit))
             }
         };
-        Row { reading: format!("{:?} loose={}", reading.said, reading.loose), orders, answer: answer.text, ok: answer.ok }
+        Row { reading: format!("{:?} loose={}", reading.said, reading.loose), orders, answer: meant + &answer.text, ok: answer.ok }
     }
 }
 

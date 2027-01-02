@@ -14,6 +14,8 @@ use cc_core::coords::GridPos;
 use cc_core::unit_stats::base_stats;
 use cc_core::upgrade_stats::upgrade_stats;
 use cc_sim::ai::fsm::{FactionMap, faction_map};
+use cc_core::mission::DialogueLine;
+use cc_sim::campaign::air::Air;
 use cc_sim::campaign::mutator_state::ControlRestrictions;
 use cc_sim::resources::{CommandQueue, Hand, Holds, MapResource, PlayerResourceState, SimClock};
 
@@ -280,7 +282,11 @@ pub fn note_plan(world: &mut World, args: &Value) {
     }
     let tick = world.resource::<SimClock>().tick;
     let mut plan = world.resource_mut::<Plan>();
-    *plan = Plan { text, tick, number: plan.number + 1 };
+    *plan = Plan { text: text.clone(), tick, number: plan.number + 1 };
+    // Who wants to read what it was up to finds it in the log.
+    if let Some(mut air) = world.get_resource_mut::<Air>() {
+        air.note(DialogueLine { speaker: "Claude".into(), text, ..Default::default() }, tick, true, false);
+    }
 }
 
 /// A selector's units. Who is gone, or of whom there is none, is left out and named.

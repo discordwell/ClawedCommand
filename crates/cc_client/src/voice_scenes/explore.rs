@@ -851,6 +851,7 @@ mod tests {
 
         world.resource_mut::<ExploreState>().choice = Some(crate::explore::ChoicePrompt {
             prompt: "Which boat?".into(),
+            asks: None,
             options: vec!["The rope side.".into(), "The folding table.".into()],
             selected: None,
         });

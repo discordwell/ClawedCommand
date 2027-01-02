@@ -252,7 +252,7 @@ const VERBS: Rows<Verb> = &[
         "retreat", "fall back", "pull back", "pull out", "back off", "back up", "back away", "get back",
         "go back", "come back", "run away", "withdraw", "flee", "escape", "go home", "come home",
         "head home", "head back", "move back", "get out", "get out of there", "get out of here", "run for it",
-        "run for your lives", "bail", "bail out", "disengage", "retire", "abort mission", "fallback",
+        "run for your lives", "bail", "bail out", "disengage", "retire", "abort mission", "fallback", "comeback",
         "pullback", "save yourselves", "return", "return to base", "return home", "leave", "bring home",
         "stay away", "keep away", "get away", "stay clear", "stay out", "keep out", "avoid", "run back", "hurry back", "rush back", "get yourselves back", "turn back", "keep back", "stay back", "hold back", "skedaddle",
     ]),

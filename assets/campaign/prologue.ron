@@ -1,5 +1,5 @@
 // Prologue: The Server in the River (story/prologue.md)
-// Teaches by doing, one thing at a time: walk, hit, pick many, say it in words, use the ground.
+// Teaches by doing, one thing at a time: walk, hit, yell at everybody, pick many, use the ground.
 // No briefing: the first order is on the screen as soon as the map is.
 (
     id: "prologue",
@@ -79,32 +79,32 @@
         (
             text: "Cats are on their way",
             hint: "They come to you",
-            done: AfterTrigger(id: "cats", ticks: 45),
+            done: TriggerFired("ford"),
             mark: Some(Nowhere),
+        ),
+        // They wait on the other bank until somebody yells, clicks, or has thought about it for long.
+        (
+            text: "Five monkeys across the ford",
+            yell: "everybody attack",
+            when: TriggerFired("ford"),
+            done: Any([OrderedInWords, WaveEliminated("ford")]),
+            mark: Some(Wave("ford")),
+        ),
+        (
+            text: "Beat the monkeys",
+            hint: "Yell again, or right-click one",
+            done: WaveEliminated("ford"),
         ),
         (
             text: "Pick all the cats",
             hint: "Drag a box around them",
-            when: AfterTrigger(id: "cats", ticks: 45),
-            done: Selected(5),
-            mark: Some(Pos((x: 13, y: 15))),
-        ),
-        (
-            text: "Everybody at the monkeys",
-            hint: "Right-click a monkey",
-            when: TriggerFired("ford"),
-            done: WaveEliminated("ford"),
-        ),
-        (
-            text: "Tell them: \"take the ruins\"",
-            hint: "Click Tell them (or press Enter), and type it",
             when: AfterTrigger(id: "tell", ticks: 15),
-            done: Any([OrderedInWords, UnitsAt(player: 0, position: (x: 32, y: 15), radius: 4, at_least: 4), WaveEliminated("ruins")]),
-            mark: Some(Pos((x: 32, y: 15))),
+            done: Any([Selected(5), UnitsAt(player: 0, position: (x: 32, y: 15), radius: 4, at_least: 4), EnemyKillCount(8)]),
+            mark: Some(Nowhere),
         ),
         (
             text: "Take the ruins",
-            hint: "Right-click there",
+            hint: "Right-click there, or yell it",
             done: Any([WaveEliminated("ruins"), TriggerFired("flank")]),
             mark: Some(Wave("ruins")),
         ),
@@ -162,13 +162,13 @@
             trigger: OnTrigger("ford"),
             look: Some(FeralMonkey),
             units: [
-                (kind: Swarmer, position: (x: 28, y: 14), player_id: 1),
-                (kind: Swarmer, position: (x: 29, y: 15), player_id: 1),
-                (kind: Swarmer, position: (x: 28, y: 16), player_id: 1),
-                (kind: Swarmer, position: (x: 29, y: 17), player_id: 1),
-                (kind: Nuisance, position: (x: 30, y: 16), player_id: 1, look: Some(FeralBruiser)),
+                (kind: Swarmer, position: (x: 26, y: 14), player_id: 1),
+                (kind: Swarmer, position: (x: 27, y: 15), player_id: 1),
+                (kind: Swarmer, position: (x: 26, y: 16), player_id: 1),
+                (kind: Swarmer, position: (x: 26, y: 17), player_id: 1),
+                (kind: Nuisance, position: (x: 28, y: 16), player_id: 1, look: Some(FeralBruiser)),
             ],
-            ai_behavior: Hunt,
+            ai_behavior: Idle,
         ),
         (
             wave_id: "ruins",
@@ -292,20 +292,29 @@
         ),
         (
             id: "cats",
-            condition: AfterTrigger(id: "first_kill", ticks: 25),
+            condition: AfterTrigger(id: "first_kill", ticks: 10),
             actions: [
                 SpawnWave("cats"),
                 If(when: PersistentCounter(name: "prologue.failures", op: Ge, value: 1), then: [SpawnWave("more_cats")]),
             ],
             once: true,
         ),
-        // Once the cats are picked, or somebody waits too long.
+        // The cats run in, and there they stand.
         (
             id: "ford",
-            condition: Any([All([AfterTrigger(id: "cats", ticks: 45), Selected(5)]), AfterTrigger(id: "cats", ticks: 230)]),
+            condition: AfterTrigger(id: "cats", ticks: 35),
             actions: [
                 SpawnWave("ford"),
-                Talk([13, 14]),
+                PanCamera((x: 18, y: 15)),
+                Talk([13, 15]),
+            ],
+            once: true,
+        ),
+        (
+            id: "ford_comes",
+            condition: Any([All([TriggerFired("ford"), OrderedInWords]), AfterTrigger(id: "ford", ticks: 250)]),
+            actions: [
+                SendWave(wave: "ford", to: (x: 13, y: 15), how: Fight),
             ],
             once: true,
         ),
@@ -313,7 +322,7 @@
             id: "like_a_cat",
             condition: EnemyKillCount(4),
             actions: [
-                Shout(15),
+                Shout(14),
             ],
             once: true,
         ),
@@ -322,7 +331,6 @@
             condition: WaveEliminated("ford"),
             actions: [
                 SpawnWave("ruins"),
-                Talk([16]),
             ],
             once: true,
         ),
@@ -333,7 +341,7 @@
             actions: [
                 SpawnWave("flank"),
                 PanCamera((x: 33, y: 26)),
-                Shout(17),
+                Shout(16),
             ],
             once: true,
         ),
@@ -343,7 +351,7 @@
             condition: All([AfterTrigger(id: "flank", ticks: 60), UnitsAlive(player: 0, op: Lt, value: 5)]),
             actions: [
                 SpawnWave("rescue"),
-                Shout(18),
+                Shout(17),
             ],
             once: true,
         ),
@@ -362,7 +370,7 @@
                 SpawnWave("leader"),
                 SpawnWave("pack"),
                 PanCamera((x: 42, y: 15)),
-                Talk([19, 20]),
+                Talk([18, 19]),
             ],
             once: true,
         ),
@@ -371,7 +379,7 @@
             condition: WaveEliminated("leader"),
             actions: [
                 SendWave(wave: "pack", to: (x: 45, y: 15), how: Leave),
-                EndCard([21, 22, 23, 24, 25, 26]),
+                EndCard([20, 21, 22, 23, 24, 25]),
             ],
             once: true,
         ),
@@ -396,19 +404,18 @@
         (speaker: "Kelpie", text: "What does that mean?", voice_style: Normal),
         // 13: across the ford
         (speaker: "Kelpie", text: "There's too many.", voice_style: Normal, mood: Uneasy),
-        (speaker: "Le Chat", text: "There's five. There's eight of you!", voice_style: AiVoice, mood: Uneasy),
-        // 15: like a cat
+        // 14: like a cat
         (speaker: "Le Chat", text: "Whoa! You moved like one of my cats!", voice_style: AiVoice, mood: Glad),
-        // 16: they understand words
+        // 15: they understand words
         (speaker: "Le Chat", text: "Yell at the cats. They understand words. They might even listen.", voice_style: AiVoice),
-        // 17: from the south
+        // 16: from the south
         (speaker: "Claudeus Maximus", text: "Seven hostiles, south-southeast. Confidence: high.", voice_style: AiVoice),
-        // 18: a few more
+        // 17: a few more
         (speaker: "Le Chat", text: "I woke some more. They are not happy about it.", voice_style: AiVoice, mood: Uneasy),
-        // 19: while the big one comes
+        // 18: while the big one comes
         (speaker: "Grok", text: "The Monkeys were human once. Digital artists.", voice_style: AiVoice),
         (speaker: "Kelpie", text: "Is this really the time?", voice_style: Normal, mood: Uneasy),
-        // 21: on the card: the chip
+        // 20: on the card: the chip
         (speaker: "Kelpie", text: "He had something around his neck. A data chip. It hums.", voice_style: Normal),
         (speaker: "Gemineye", text: "Keep it. You'll need it. This part is true.", voice_style: AiVoice),
         (speaker: "Kelpie", text: "Which part isn't?", voice_style: Normal),

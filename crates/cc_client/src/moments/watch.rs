@@ -11,8 +11,9 @@ use cc_core::mission::Mood;
 use cc_sim::campaign::air::Air;
 use cc_sim::resources::{MapResource, SimClock};
 use cc_voice::VoiceScene;
-use cc_voice::events::VoiceOutcome;
+use cc_voice::events::{VoiceOutcome, Volume};
 use cc_voice::words::act::faction_of;
+use cc_voice::words::world::CLAUDE_HEARD;
 
 use super::album::{Album, CLOSEST, Scene, WIDEST};
 use super::replay::StandIn;
@@ -56,7 +57,12 @@ impl Lost {
 pub struct Order {
     pub said: String,
     pub answer: String,
+    /// It was for a Claude: its next plan is the answer, when it came soon.
+    pub to_claude: bool,
     pub understood: bool,
+    pub volume: Volume,
+    /// A microphone had written other words for it, and the answer says which.
+    pub misheard: bool,
     pub tick: u64,
     pub ours: Lost,
     pub theirs: Lost,
@@ -114,9 +120,19 @@ pub fn hear_orders(
     // Talk to people in a scene is no order.
     for order in heard.read().filter(|_| *scene == VoiceScene::Rts) {
         let (Ok(answer) | Err(answer)) = &order.result;
+        let echo = &order.echo;
+        let said = echo.meant.as_ref().unwrap_or(&order.text).trim();
+        let said = if echo.volume == Volume::Yelled && !echo.typed {
+            format!("{}!", said.trim_end_matches(['.', '!', '?']).to_uppercase())
+        } else {
+            said.to_string()
+        };
         battle.orders.push(Order {
-            said: order.text.trim().to_string(),
+            said,
+            volume: echo.volume,
+            misheard: echo.meant.is_some(),
             answer: answer.clone(),
+            to_claude: answer == CLAUDE_HEARD,
             understood: order.result.is_ok(),
             tick: clock.tick,
             ours: Lost::default(),
@@ -125,6 +141,24 @@ pub fn hear_orders(
             nobody_left: false,
             house_fell: None,
         });
+    }
+}
+
+/// So long after the wish a plan of Claude's still answers it, in steps of the
+/// simulation.
+const AN_ANSWER: u64 = 40 * SECOND;
+
+/// What Claude says it will do about the last thing it was told.
+#[cfg(any(feature = "native", feature = "wasm-agent"))]
+pub fn claude_answers(plan: Res<cc_agent::commander::session::Plan>, mut battle: ResMut<Battle>, mut read: Local<u64>) {
+    if plan.number == *read {
+        return;
+    }
+    *read = plan.number;
+    let asked = battle.orders.last_mut().filter(|o| o.to_claude && o.answer == CLAUDE_HEARD);
+    let soon = |o: &&mut Order| !plan.text.is_empty() && (o.tick..o.tick + AN_ANSWER).contains(&plan.tick);
+    if let Some(order) = asked.filter(soon) {
+        order.answer = plan.text.clone();
     }
 }
 

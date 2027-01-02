@@ -3,14 +3,13 @@
 
 use bevy::prelude::*;
 
-use cc_core::hero::hero_name;
 use cc_core::mission::{MissionDefinition, Mood, ObjectiveCondition};
 use cc_core::mutator::MissionMutator;
 use cc_sim::campaign::air::{Air, Chatter};
 use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_sim::resources::SimClock;
 
-use super::cinematic::{act_display_name, faction_accent_color, face_of_act};
+use super::cinematic::{act_display_name, faction_accent_color};
 use super::portraits::PortraitHandles;
 use super::{kit, portraits};
 
@@ -40,6 +39,8 @@ pub struct BriefingCard;
 pub enum BriefingLine {
     Act,
     Name,
+    /// Whose face it is that stands beside the name.
+    Who,
     Text,
     Goals,
 }
@@ -63,6 +64,7 @@ pub fn spawn_briefing(mut commands: Commands) {
             BriefingCard,
             kit::card(660.0),
             Children::spawn((
+                Spawn((kit::scroll_body(), Children::spawn((
                 Spawn((
                     Node { column_gap: Val::Px(14.0), align_items: AlignItems::Center, ..default() },
                     children![
@@ -75,6 +77,7 @@ pub fn spawn_briefing(mut commands: Commands) {
                                 flex_shrink: 0.0,
                                 ..default()
                             },
+                            portraits::PLACE,
                         ),
                         (
                             Node {
@@ -86,6 +89,7 @@ pub fn spawn_briefing(mut commands: Commands) {
                             children![
                                 (BriefingLine::Act, kit::label("", 13.0, kit::ACCENT)),
                                 (BriefingLine::Name, kit::label("", 26.0, kit::INK)),
+                                (BriefingLine::Who, kit::label("", 13.0, kit::FAINT)),
                             ],
                         ),
                     ],
@@ -93,8 +97,10 @@ pub fn spawn_briefing(mut commands: Commands) {
                 Spawn((BriefingLine::Text, kit::label("", 17.0, kit::INK))),
                 Spawn((BriefingTalk, portraits::talk_column())),
                 Spawn((BriefingLine::Goals, kit::label("", 15.0, kit::GOLD))),
+                )))),
+                // It stands below what moves, however much there is to read.
                 Spawn((
-                    Node { align_self: AlignSelf::Center, ..default() },
+                    Node { align_self: AlignSelf::Center, flex_shrink: 0.0, ..default() },
                     children![kit::button(BriefingStartButton, "BEGIN MISSION", kit::MAIN)],
                 )),
             )),
@@ -143,6 +149,7 @@ pub fn update_briefing(
     if !first {
         return;
     }
+    let who = portraits::briefs(mission, scenes.as_ref().and_then(|s| s.get(&mission.id)).map(|s| &**s));
     let accent = faction_accent_color(mission.act);
     for mut border in card.iter_mut() {
         border.set_all(accent);
@@ -154,6 +161,7 @@ pub fn update_briefing(
                 color.0 = accent;
             }
             BriefingLine::Name => kit::put(&mut text, &mission.name),
+            BriefingLine::Who => kit::put(&mut text, who),
             BriefingLine::Text => kit::put(&mut text, mission.briefing_for(&*campaign)),
             BriefingLine::Goals => kit::put(&mut text, &goals(mission)),
         }
@@ -165,9 +173,6 @@ pub fn update_briefing(
         air.note(line, clock.tick, *chatter != Chatter::None, false);
     }
     if let Ok(mut img) = portrait.single_mut() {
-        // In a scene one walks through it is who walks there (Kell, not the act's hero).
-        let scene = scenes.as_ref().and_then(|sc| sc.get(&mission.id));
-        let who = scene.map_or(face_of_act(mission.act), |sc| hero_name(sc.hero));
         img.image = portraits::face(who, Mood::Calm, &mut faces, &asset_server);
     }
 }

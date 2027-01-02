@@ -34,6 +34,8 @@ pub struct PlanText;
 const SECS: f32 = 5.0;
 const SECS_PER_LETTER: f32 = 0.06;
 const PALES: f32 = 0.6;
+/// So pale the last one stays, until the next: one always sees what it is about.
+const STAYS: f32 = 0.5;
 const WIDEST: f32 = 720.0;
 const SIGN: f32 = 20.0;
 const GAP: f32 = 8.0;
@@ -75,6 +77,9 @@ pub fn sign_is_up(link: &CommanderLink) -> bool {
 /// So wide it is on a phone, where it stands beside the line.
 const PAGE_SIGN: f32 = 110.0;
 
+/// On the board of the Strait it stands below the numbers, in pixels.
+const UNDER_THE_BOARD: f32 = 138.0;
+
 /// The line on show, and for how long it has been.
 #[derive(Default)]
 pub struct Shown {
@@ -96,7 +101,8 @@ pub fn draw_plan_line(
     let (mut vis, mut place) = strip.into_inner();
     // In a scene and in the pause it waits, and so it does when the player is
     // asked something in the same place.
-    let plays = *bar == VoiceScene::Rts && *game == GameState::Playing && !stage.is_up();
+    let board = *bar == VoiceScene::Strait;
+    let plays = (board || *bar == VoiceScene::Rts) && *game == GameState::Playing && !stage.is_up();
     let free = plays && campaign.questions.is_empty();
     let Some(plan) = plan.filter(|p| free && p.number > 0) else {
         kit::show(&mut vis, false);
@@ -106,14 +112,16 @@ pub fn draw_plan_line(
         *shown = Shown { number: plan.number, age: 0.0 };
     }
     let left = SECS + SECS_PER_LETTER * plan.text.chars().count() as f32 - shown.age;
-    kit::show(&mut vis, left > 0.0);
-    if left <= 0.0 {
+    let stays = if link.here { STAYS } else { 0.0 };
+    kit::show(&mut vis, left > 0.0 || stays > 0.0);
+    if left <= 0.0 && stays == 0.0 {
         return;
     }
     shown.age += time.delta_secs();
     let beside = fit.narrow && fit.fingers && sign_is_up(&link);
     let (left_side, right_side) = (head.sides.0, if beside { PAGE_SIGN } else { head.sides.1 });
-    let at = UiRect { top: Val::Px(head.below), left: Val::Px(left_side), right: Val::Px(right_side), ..default() };
+    let top = if board { UNDER_THE_BOARD } else { head.below };
+    let at = UiRect { top: Val::Px(top), left: Val::Px(left_side), right: Val::Px(right_side), ..default() };
     if place.padding != at {
         place.padding = at;
     }
@@ -124,7 +132,7 @@ pub fn draw_plan_line(
     let wide = (window.width() / scale.0 - sides).min(WIDEST);
     let room = (wide - 2.0 * SIDES - SIGN - GAP) / (letters * kit::LETTER);
     kit::put(&mut text, &kit::cut(&plan.text, room as usize));
-    let there = (left / PALES).min(1.0);
+    let there = (left / PALES).clamp(stays, 1.0);
     ink.set_if_neq(TextColor(kit::INK.with_alpha(there)));
     plate.set_if_neq(BackgroundColor(kit::PANEL.with_alpha(kit::PANEL.alpha() * there)));
     if sign.color.alpha() != there {

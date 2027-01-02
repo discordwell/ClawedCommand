@@ -104,7 +104,7 @@ pub fn tell_of_attacks(
     mut notice: Single<(&mut Visibility, Ref<Interaction>, &mut BackgroundColor), With<Notice>>,
     text: Single<(&mut Text, &mut TextColor), With<NoticeText>>,
     mut edge: Single<&mut BorderColor, With<Notice>>,
-    (mut alarm, mut losses): (Local<Alarm>, ResMut<Losses>),
+    (mut alarm, mut losses, mut pressed): (Local<Alarm>, ResMut<Losses>, Local<f32>),
     (game, keys): (Res<GameState>, Res<ButtonInput<KeyCode>>),
 ) {
     let (mut text, mut ink) = text.into_inner();
@@ -172,7 +172,12 @@ pub fn tell_of_attacks(
     let told = alarm.at.filter(|at| alarm.left > 0.0 && !scene && (alarm.loss || out_of_view(*at)));
     // In a scene nobody can go there.
     kit::show(vis, told.is_some() && !curtain.0);
-    let space = keys.just_pressed(KeyCode::Space) && *game == GameState::Playing && !curtain.0;
+    // Held it is for yelling.
+    if keys.just_pressed(KeyCode::Space) {
+        *pressed = time.elapsed_secs();
+    }
+    let tapped = keys.just_released(KeyCode::Space) && time.elapsed_secs() - *pressed < 0.35;
+    let space = tapped && *game == GameState::Playing && !curtain.0;
     if let Some(at) = told.filter(|_| space || touch.is_changed() && **touch == Interaction::Pressed) {
         eye.translation = (on_ground(&map.map, at) - middle_off).extend(eye.translation.z);
         whose.hold();

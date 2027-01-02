@@ -29,7 +29,7 @@ use crate::input::orders::food_word;
 use crate::mission_loader::{MissionRequest, PendingMissionRequest};
 use crate::moments;
 use crate::renderer::minimap::{picture_of, to_minimap};
-use crate::ui::goals::{FreeGoal, FreeStep};
+use crate::ui::goals::{Commanded, FreeGoal, FreeStep};
 use crate::ui::{kit, portraits};
 use crate::ui::under_attack::{Loss, Losses};
 
@@ -517,6 +517,7 @@ fn name_the_next_step(
     plans: Query<(&BuildOrder, &Owner)>,
     units: Query<(&UnitType, &Owner), Without<Dead>>,
     (raid, fallen, way): (Res<Raid>, Res<Fallen>, Res<foes_come::OnTheWay>),
+    commanded: Res<Commanded>,
     mut advice: ResMut<NextStep>,
     mut goal: ResMut<FreeGoal>,
     mut strong: Local<bool>,
@@ -601,6 +602,13 @@ fn name_the_next_step(
         ),
     });
     advice.set_if_neq(NextStep(format!("{}. {}", next.text.trim_end_matches('!'), next.hint)));
+    // What to build next is the Claude's own business. Who comes, and what it is all about, is not.
+    let lesson = raid.now <= 1 && way.army.is_none() && !*strong;
+    let next = if commanded.0 && lesson {
+        step(format!("Break {}", faction_map(setup.enemy).hq.display_name()), String::new())
+    } else {
+        next
+    };
     goal.set_if_neq(FreeGoal(Some(next)));
 }
 
@@ -1069,7 +1077,7 @@ fn update_end_screen(
     setup: Res<SkirmishSetup>,
     clock: Res<SimClock>,
     raid: Res<Raid>,
-    (most, fallen): (Res<Most>, Res<Fallen>),
+    (most, fallen, commanded): (Res<Most>, Res<Fallen>, Res<Commanded>),
     mut root: Single<&mut Visibility, With<EndRoot>>,
     mut texts: Query<(&EndText, &mut Text, &mut TextColor)>,
     mut buttons: Query<(&EndButton, &mut Node, &Children)>,
@@ -1118,7 +1126,8 @@ fn update_end_screen(
                 let time = format!("{}:{:02}", secs / 60, secs % 60);
                 text.0 = if won {
                     let (theirs, ours) = (fallen.theirs, fallen.ours);
-                    format!("{foe} lost their base. {time}\n\nFallen: {theirs} of theirs, {ours} of yours")
+                    let whose = if commanded.0 { "Claude commanded. " } else { "" };
+                    format!("{foe} lost their base. {time}\n\n{whose}Fallen: {theirs} of theirs, {ours} of yours")
                 } else {
                     format!("{} is gone. {time}\n\n{}", faction_map(setup.mine).hq.display_name(), what_helps(&setup, &raid, &most))
                 };

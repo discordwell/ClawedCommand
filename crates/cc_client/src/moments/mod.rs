@@ -51,6 +51,13 @@ impl Plugin for MomentsPlugin {
             .add_systems(Update, fit_poster.run_if(resource_exists::<Fit>))
             // After everything has moved and before anything is drawn.
             .add_systems(SpawnScene, album::take.run_if(nobody_watches));
+        #[cfg(any(feature = "native", feature = "wasm-agent"))]
+        app.add_systems(
+            Update,
+            watch::claude_answers
+                .after(watch::hear_orders)
+                .run_if(resource_exists::<cc_agent::commander::session::Plan>),
+        );
         #[cfg(target_arch = "wasm32")]
         page::register(app);
     }

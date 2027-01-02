@@ -50,7 +50,7 @@
             ])]),
             // Lorraine's phone buzzes.
             Busy(seconds: 1.2, label: "Buzz"),
-            Choice(id: "yaac_boats", prompt: "Le Chat: Two boats! Which one gets me?", options: [
+            Choice(id: "yaac_boats", prompt: "Le Chat: Two boats! Which one gets me?", asks: Some((speaker: "Le Chat", mood: Glad)), options: [
                 (id: "earned", label: "The ones who earned it.", effects: [
                     // A replay the other way replaces the first answer.
                     SetPersistentFlag("yaac_rockets"),

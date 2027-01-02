@@ -10,9 +10,9 @@ Mine: Kelpie, six nuisances and eight hissers. Theirs in sight: one monkey; out 
 
 | You type | It becomes | Le Chat says |
 |---|---|---|
-| take the ruins | Kelpie, six nuisances and eight hissers attack-move to 32,15 | The goal! I love goals. Everyone to the ruins. |
-| Take the Ruins! | Kelpie, six nuisances and eight hissers attack-move to 32,15 | Everyone to the ruins. |
-| attack the ruins | Kelpie, six nuisances and eight hissers attack-move to 32,15 | On it. Everyone to the ruins. |
+| take the ruins | Kelpie, six nuisances and eight hissers attack-move to 32,15 | Everyone takes the ruins. We have paperwork. It's claws. |
+| Take the Ruins! | Kelpie, six nuisances and eight hissers attack-move to 32,15 | Everyone takes the ruins. |
+| attack the ruins | Kelpie, six nuisances and eight hissers attack-move to 32,15 | On it. Everyone takes the ruins. |
 | attack | Kelpie, six nuisances and eight hissers attack-move to 14,16 | Everyone at the nearest monkey. |
 | attack the monkeys | Kelpie, six nuisances and eight hissers attack-move to 14,16 | Yes. Everyone at the nearest monkey. |
 | go to the old ruins | Kelpie, six nuisances and eight hissers move to 32,15 | Everyone to the ruins. Bring me a stick, please. |
@@ -21,9 +21,9 @@ Mine: Kelpie, six nuisances and eight hissers. Theirs in sight: one monkey; out 
 | kill the pack leader | Kelpie, six nuisances and eight hissers attack the swarmer at 14,16 | Everyone at whichever monkey looks most in charge. |
 | Kelpie stay here, cats attack | Kelpie hold position; six nuisances and eight hissers attack-move to 14,16 | Kelpie holds, everyone but Kelpie at the nearest monkey. |
 | hide in the woods | Kelpie, six nuisances and eight hissers move to 5,21 | Everyone hides in the west woods. |
-| do it | Kelpie, six nuisances and eight hissers attack-move to 32,15 | Exactly as the sign says. Everyone to the arrow. |
+| do it | talk | Yes! What are we agreeing to? |
 | where is the bridge? | a question | The bridge is south-east of us. |
-| what should I do? | a question | The goal: Tell them: "take the ruins". I'd start with "take the ruins". |
+| what should I do? | a question | The goal: Beat the monkeys. I'd start with "beat the monkeys". |
 
 ## act1_m1_pond_defense
 
@@ -182,13 +182,13 @@ Mine: Kelpie, Patches, six chonks, six hissers, one Commander Felix Nine and six
 
 To the mountain, by the highway or through the hills.
 
-Mine: Kelpie, Patches, eight hissers, two chonks, five nuisances, four ironhides and one mouser. Theirs in sight: three swarmers; out of sight: 3. Places: the highway, the hills, the pass, the pillar, the stream, the north ruins, the north-east ruins, the east ruins, the west ruins, the south-west ruins, the south ruins, the north woods, the south-east woods, the south-east woods, the west woods, the south-west woods, the south woods.
+Mine: Kelpie, Patches, one Ironjaw, eight hissers, two chonks, five nuisances, three ironhides and one mouser. Theirs in sight: three swarmers; out of sight: 3. Places: the highway, the hills, the pass, the pillar, the stream, the north ruins, the north-east ruins, the east ruins, the west ruins, the south-west ruins, the south ruins, the north woods, the south-east woods, the south-east woods, the west woods, the south-west woods, the south woods.
 
 | You type | It becomes | Le Chat says |
 |---|---|---|
-| follow the highway | Kelpie, Patches, eight hissers, two chonks, five nuisances, four ironhides and one mouser move to 26,13 | Best idea in ten seconds. Everyone to the highway. |
-| go through the hills | Kelpie, Patches, eight hissers, two chonks, five nuisances, four ironhides and one mouser move to 27,30 | Everyone to the hills. |
-| run to the pass | Kelpie, Patches, eight hissers, two chonks, five nuisances, four ironhides and one mouser move to 47,20 | On it. Everyone to the pass. |
+| follow the highway | Kelpie, Patches, one Ironjaw, eight hissers, two chonks, five nuisances, three ironhides and one mouser move to 26,13 | Best idea in ten seconds. Everyone to the highway. |
+| go through the hills | Kelpie, Patches, one Ironjaw, eight hissers, two chonks, five nuisances, three ironhides and one mouser move to 27,30 | Everyone to the hills. |
+| run to the pass | Kelpie, Patches, one Ironjaw, eight hissers, two chonks, five nuisances, three ironhides and one mouser move to 47,20 | On it. Everyone to the pass. |
 | bring Kelpie to the pillar | Kelpie move to 60,20 | Kelpie to the pillar. |
 | chonk goes first | two chonks attack-move to 12,20 | Yes. Chonks go forward. |
 
@@ -271,19 +271,19 @@ Mine: Kelpie, Patches, nine hissers, two chonks, 13 nuisances and two mousers. T
 | hissers attack | nine hissers attack-move to 13,18 | Nine of us, four of them. I like our number better. |
 | Hissers, attack! | nine hissers attack-move to 13,18 | Hissers at the nearest swarmer. |
 | hisers attack | nine hissers attack-move to 13,18 | On it. Hissers at the nearest swarmer. |
-| this is attack | nothing | That went over my head. I don't have a head. Try "all attack". |
-| now let's move east | nothing | I like the sound of it. No idea what it means. Try "move east". |
-| hold, let's gather | nothing | We'd need workers for that. |
-| toddlers attack | nothing | "toddlers"? I asked around. Nobody knew. Try "hissers attack". |
-| hissers go to the pond | nine hissers move to 13,26 | Hissers to Lily Pond. |
-| Kelpie, go to the ruins | Kelpie move to 36,18 | Yes. Kelpie to the ruins. |
-| two attack | nothing | The cats looked at me. I looked at the cats. Try "all attack". |
-| everyone except the hissers attack | Kelpie, Patches, two chonks, 13 nuisances and two mousers attack-move to 13,18 | Yes! 19 of you at the nearest swarmer. |
-| select all hisons | nothing | I know a lot of words. Not "hisons". Try "select all hissers". |
-| the attack | nothing | Yes! To what, though? Try "all attack". |
+| this is attack | nine hissers attack-move to 13,18 | [hissers attack] Hissers at the nearest swarmer. |
+| now let's move east | Kelpie, Patches, nine hissers, two chonks, 13 nuisances and two mousers move to 15,11 | Yes. Everyone goes east. |
+| hold, let's gather | nothing | We'd need workers for that. We have attitude. |
+| toddlers attack | nothing | [pawdlers attack] No pawdlers here. We have Kelpie, Patches, nine hissers, two chonks, 13 nuisances and two mousers. |
+| hissers go to the pond | nine hissers move to 13,26 | Yes! Hissers to Lily Pond. |
+| Kelpie, go to the ruins | Kelpie move to 36,18 | Kelpie to the ruins. |
+| two attack | nothing | That went over my head. I don't have a head. Try "all attack". |
+| everyone except the hissers attack | Kelpie, Patches, two chonks, 13 nuisances and two mousers attack-move to 13,18 | On it. 19 of you at the nearest swarmer. |
+| select all hisons | deselect; select nine hissers | [select all hissers] Hissers selected. |
+| the attack | Kelpie, Patches, nine hissers, two chonks, 13 nuisances and two mousers attack-move to 13,18 | [attack] Yes. Everyone at the nearest swarmer. |
 | hissers hold here and nuisances attack | nine hissers hold position; 13 nuisances attack-move to 13,18 | Hissers hold, nuisances at the nearest swarmer. |
-| protect Kelpie | five hissers and seven nuisances move to 6,19; *everyone but Kelpie protects Kelpie* | Everyone else protects Kelpie. |
-| retreat | Kelpie, Patches, nine hissers, two chonks, 13 nuisances and two mousers move to 2,19 | On it. Everyone goes back. |
+| protect Kelpie | five hissers and seven nuisances move to 6,19; *everyone but Kelpie protects Kelpie* | Everyone else protects Kelpie, who will pretend not to need it. |
+| retreat | Kelpie, Patches, nine hissers, two chonks, 13 nuisances and two mousers move to 2,19 | Yes! Everyone goes back. |
 
 ## act3_m9_jinx
 
@@ -393,14 +393,14 @@ Mine: four pawdlers, two nuisances, two hissers and two chonks. Theirs in sight:
 
 And on the road
 
-Mine: Kelpie, Patches, eight hissers, two chonks, five nuisances, four ironhides and one mouser. Theirs in sight: three swarmers; out of sight: 3. Places: the highway, the hills, the pass, the pillar, the stream, the north ruins, the north-east ruins, the east ruins, the west ruins, the south-west ruins, the south ruins, the north woods, the south-east woods, the south-east woods, the west woods, the south-west woods, the south woods.
+Mine: Kelpie, Patches, one Ironjaw, eight hissers, two chonks, five nuisances, three ironhides and one mouser. Theirs in sight: three swarmers; out of sight: 3. Places: the highway, the hills, the pass, the pillar, the stream, the north ruins, the north-east ruins, the east ruins, the west ruins, the south-west ruins, the south ruins, the north woods, the south-east woods, the south-east woods, the west woods, the south-west woods, the south woods.
 
 | You type | It becomes | Le Chat says |
 |---|---|---|
 | off we go, down the highway, chonk in front | two chonks move to 26,13 | Best idea in ten seconds. Chonks to the highway. |
-| it's a trap! fight back! | Kelpie, Patches, eight hissers, two chonks, five nuisances, four ironhides and one mouser attack-move to 12,20 | Everyone at the nearest swarmer. |
-| CHARGE! attack everything between us and the pillar | Kelpie, Patches, eight hissers, two chonks, five nuisances, four ironhides and one mouser attack-move to 12,20; *everyone hunts everything* | On it. Everyone hunts all of them. |
-| kelpie, run to the pillar, rest of you stay with her | Kelpie move to 60,20; six hissers, one chonk, three nuisances, four ironhides and one mouser move to 7,21; *everyone but Kelpie protects Kelpie* | Kelpie to the pillar, everyone else protects Kelpie. |
+| it's a trap! fight back! | Kelpie, Patches, one Ironjaw, eight hissers, two chonks, five nuisances, three ironhides and one mouser attack-move to 12,20 | Everyone at the nearest swarmer. |
+| CHARGE! attack everything between us and the pillar | Kelpie, Patches, one Ironjaw, eight hissers, two chonks, five nuisances, three ironhides and one mouser attack-move to 12,20; *everyone hunts everything* | On it. Everyone hunts all of them. |
+| kelpie, run to the pillar, rest of you stay with her | Kelpie move to 60,20; one Ironjaw, six hissers, one chonk, three nuisances, three ironhides and one mouser move to 8,20; *everyone but Kelpie protects Kelpie* | Kelpie to the pillar, everyone else protects Kelpie. |
 
 ## act4_m14_junkyard_fort
 
@@ -518,12 +518,12 @@ Mine: four pawdlers, two nuisances, two hissers and two chonks. Theirs in sight:
 
 To the pillar
 
-Mine: Kelpie, Patches, eight hissers, two chonks, five nuisances, four ironhides and one mouser. Theirs in sight: three swarmers; out of sight: 3. Places: the highway, the hills, the pass, the pillar, the stream, the north ruins, the north-east ruins, the east ruins, the west ruins, the south-west ruins, the south ruins, the north woods, the south-east woods, the south-east woods, the west woods, the south-west woods, the south woods.
+Mine: Kelpie, Patches, one Ironjaw, eight hissers, two chonks, five nuisances, three ironhides and one mouser. Theirs in sight: three swarmers; out of sight: 3. Places: the highway, the hills, the pass, the pillar, the stream, the north ruins, the north-east ruins, the east ruins, the west ruins, the south-west ruins, the south ruins, the north woods, the south-east woods, the south-east woods, the west woods, the south-west woods, the south woods.
 
 | You type | It becomes | Le Chat says |
 |---|---|---|
-| onward to the pass my little warriors | Kelpie, Patches, eight hissers, two chonks, five nuisances, four ironhides and one mouser move to 47,20 | Best idea in ten seconds. Everyone to the pass. |
-| everybody to the pillar, protect kelpie | Kelpie, Patches, eight hissers, two chonks, five nuisances, four ironhides and one mouser move to 60,20; *everyone still on the way* | Everyone to the pillar, then protects Kelpie. |
+| onward to the pass my little warriors | Kelpie, Patches, one Ironjaw, eight hissers, two chonks, five nuisances, three ironhides and one mouser move to 47,20 | Best idea in ten seconds. Everyone to the pass. |
+| everybody to the pillar, protect kelpie | Kelpie, Patches, one Ironjaw, eight hissers, two chonks, five nuisances, three ironhides and one mouser move to 60,20; *everyone still on the way* | Everyone to the pillar, then protects Kelpie. |
 | hissers behind the chonks | eight hissers move to 25,20; *the hissers follow the chonks* | Hissers follow the chonks. |
 
 ## skirmish
@@ -605,11 +605,11 @@ Mine: Kelpie, six nuisances and eight hissers. Theirs in sight: one monkey; out 
 
 The highway
 
-Mine: Kelpie, Patches, eight hissers, two chonks, five nuisances, four ironhides and one mouser. Theirs in sight: three swarmers; out of sight: 3. Places: the highway, the hills, the pass, the pillar, the stream, the north ruins, the north-east ruins, the east ruins, the west ruins, the south-west ruins, the south ruins, the north woods, the south-east woods, the south-east woods, the west woods, the south-west woods, the south woods.
+Mine: Kelpie, Patches, one Ironjaw, eight hissers, two chonks, five nuisances, three ironhides and one mouser. Theirs in sight: three swarmers; out of sight: 3. Places: the highway, the hills, the pass, the pillar, the stream, the north ruins, the north-east ruins, the east ruins, the west ruins, the south-west ruins, the south ruins, the north woods, the south-east woods, the south-east woods, the west woods, the south-west woods, the south woods.
 
 | You type | It becomes | Le Chat says |
 |---|---|---|
-| follow the highway, attack anything on the way | Kelpie, Patches, eight hissers, two chonks, five nuisances, four ironhides and one mouser attack-move to 26,13 | Knock knock, the highway. Nobody waits for an answer. |
+| follow the highway, attack anything on the way | Kelpie, Patches, one Ironjaw, eight hissers, two chonks, five nuisances, three ironhides and one mouser attack-move to 26,13 | Knock knock, the highway. Nobody waits for an answer. |
 
 ## skirmish
 
@@ -841,4 +841,4 @@ Mine: four pawdlers, two nuisances, two hissers and two chonks. Theirs in sight:
 | build a litter box and train a hisser | build a Litter Box at 9,39; Cat Tree trains a Hisser | Building a litter box, training a hisser. |
 | when we have 12 fighters attack their base | *an order when we have twelve to fight* | When we have twelve to fight: everyone takes their base. |
 
-425 sentences, 400 of them understood and done or answered.
+425 sentences, 404 of them understood and done or answered.

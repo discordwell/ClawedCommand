@@ -29,7 +29,8 @@ claude --mcp-config '{"mcpServers":{"clawed-command":{"type":"http","url":"ADDRE
 node --test server/*.test.mjs
 ```
 
-`PORT`, `PUBLIC_URL` and `ORIGINS` (with commas) are all there is to set. The limits stand at the top of `relay.mjs`,
+`PORT`, `PUBLIC_URL` and `ORIGINS` (with commas) are all there is to set. On the server it is 8792 (`relay.service`,
+`Caddyfile.part`), since 8790 and 8791 belong to others there; without `PORT` it is 8790. The limits stand at the top of `relay.mjs`,
 each with its reason.
 
 ## What the tab does

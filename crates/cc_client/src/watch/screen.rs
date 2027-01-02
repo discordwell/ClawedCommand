@@ -12,6 +12,7 @@ use bevy::ui::{FocusPolicy, UiSystems, Val2};
 use cc_sim::record::{Line, Record, Replay};
 use cc_sim::resources::{GameState, SimClock};
 
+use super::pace::Pace;
 use super::{Follows, Watch, Watching, clock, over};
 use crate::mission_loader::{MissionRequest, PendingMissionRequest};
 use crate::orders_given::{Given, look_at_orders};
@@ -66,12 +67,15 @@ enum Words {
 enum Press {
     Fold,
     Pause,
-    Speed(f32),
+    Pace(Pace),
     Follow,
     Leave,
     Another,
     LetClaude,
 }
+
+const PACES: [(Pace, &str); 4] =
+    [(Pace::Auto, "Auto"), (Pace::Times(1.0), "1x"), (Pace::Times(2.0), "2x"), (Pace::Times(4.0), "4x")];
 
 /// The panel's width beside the map, in the units of the screens.
 const WIDE: f32 = 330.0;
@@ -88,11 +92,11 @@ const LAST_LOOK: f32 = 2.2;
 const AWAY: Val2 = Val2::px(-20000.0, 0.0);
 
 pub fn register(app: &mut App) {
-    app.add_systems(
+    app.init_resource::<Reading>().add_systems(
         Update,
         (
             open.run_if(resource_added::<Watching>),
-            (fit_panel, write, show_lieutenants, press, show_the_end).run_if(resource_exists::<Watching>),
+            (fit_panel, read, write, show_lieutenants, press, show_the_end).run_if(resource_exists::<Watching>),
         )
             .chain()
             .after(look_at_orders),
@@ -130,7 +134,8 @@ fn button(press: Press) -> impl Bundle {
     )
 }
 
-fn open(mut commands: Commands, replay: Res<Replay>, images: Res<MarkImages>) {
+fn open(mut commands: Commands, replay: Res<Replay>, images: Res<MarkImages>, mut reading: ResMut<Reading>) {
+    *reading = Reading::default();
     commands
         .spawn((
             Stays,
@@ -187,8 +192,8 @@ fn open(mut commands: Commands, replay: Res<Replay>, images: Res<MarkImages>) {
     commands.spawn((Stays, kit::strip(45), Bar)).with_children(|strip| {
         strip.spawn(Node { column_gap: Val::Px(6.0), ..default() }).with_children(|row| {
             row.spawn((button(Press::Pause), children![(Words::Pause, kit::label("Pause", 15.0, kit::INK))]));
-            for (speed, name) in [(1.0, "1x"), (2.0, "2x"), (4.0, "4x")] {
-                row.spawn((button(Press::Speed(speed)), children![kit::label(name, 15.0, kit::INK)]));
+            for (pace, name) in PACES {
+                row.spawn((button(Press::Pace(pace)), children![kit::label(name, 15.0, kit::INK)]));
             }
             row.spawn((button(Press::Follow), children![kit::label("Follow", 15.0, kit::INK)]));
             row.spawn((button(Press::Leave), children![kit::label("Leave", 15.0, kit::INK)]));
@@ -271,18 +276,57 @@ fn fit_panel(
             Press::Follow if follows.0 => node.display = Display::None,
             _ => {
                 node.display = Display::Flex;
+                node.padding = UiRect::axes(Val::Px(if fit.narrow { 8.0 } else { 11.0 }), Val::Px(9.0));
                 node.min_height = Val::Px(fit.button(38.0));
             }
         }
     }
 }
 
-/// What it said until now, the newest first, each with its tick.
-fn said(record: &Record, now: u64) -> impl Iterator<Item = (u64, &str)> {
-    record.lines.iter().rev().filter(move |(tick, _)| *tick <= now).filter_map(|(tick, line)| match line {
+/// Everything it said, each with its tick.
+fn said(record: &Record) -> impl DoubleEndedIterator<Item = (u64, &str)> {
+    record.lines.iter().filter_map(|(tick, line)| match line {
         Line::Says(text) | Line::Plans(text) => Some((*tick, text.as_str())),
         _ => None,
     })
+}
+
+/// A line stands at least so long, in seconds, however fast the battle goes.
+const READ: f32 = 3.0;
+/// What it said within so many ticks is one thing in two lines.
+const ONE_THING: u64 = 10;
+
+/// The line one reads.
+#[derive(Resource, Default)]
+pub struct Reading {
+    /// It is the so-manieth it said.
+    line: usize,
+    at: u64,
+    since: f32,
+}
+
+impl Reading {
+    /// How fast the battle may go, so that this line has its time before the
+    /// next one comes.
+    pub fn lets(&self, record: &Record, now: u64) -> f32 {
+        let left = READ - self.since;
+        let next = said(record).map(|(tick, _)| tick).find(|tick| *tick > now.max(self.at + ONE_THING));
+        match next {
+            Some(next) if left > 0.0 && self.line > 0 => ((next - now) as f32 / 10.0 / left).max(1.0),
+            _ => f32::INFINITY,
+        }
+    }
+}
+
+pub fn read(time: Res<Time<Real>>, now: Res<SimClock>, replay: Res<Replay>, mut reading: ResMut<Reading>) {
+    reading.since += time.delta_secs().min(0.1);
+    let until_now = || said(&replay.record).take_while(|(tick, _)| *tick <= now.tick);
+    let newest = until_now().count();
+    let Some((tick, _)) = until_now().last().filter(|_| newest != reading.line) else { return };
+    let same = reading.line > 0 && tick < reading.at + ONE_THING;
+    if same || reading.line == 0 || reading.since >= READ {
+        *reading = Reading { line: newest, at: tick, since: if same { reading.since } else { 0.0 } };
+    }
 }
 
 fn did(record: &Record, now: u64) -> Option<&str> {
@@ -295,12 +339,14 @@ fn did(record: &Record, now: u64) -> Option<&str> {
 fn write(
     replay: Res<Replay>,
     now: Res<SimClock>,
-    (watching, fit): (Res<Watching>, Res<Fit>),
+    (watching, fit, reading): (Res<Watching>, Res<Fit>, Res<Reading>),
     mut texts: Query<(&Words, &mut Text, Option<&mut Node>)>,
     mut speeds: Query<(&Press, &mut kit::Shades, &mut BackgroundColor)>,
 ) {
     let record = &replay.record;
-    let mut lines = said(record, now.tick).map(|(tick, text)| format!("{}  {text}", clock(tick)));
+    let read = said(record).take(reading.line).skip(reading.line.saturating_sub(2));
+    let read: Vec<String> = read.map(|(tick, text)| format!("{}  {text}", clock(tick))).collect();
+    let mut lines = read.into_iter().rev();
     let last = lines.next().unwrap_or_default();
     // Under the map of a phone there is room for the one or for a third lieutenant.
     let crowded = fit.small() && lieutenants(record, now.tick).len() > 2;
@@ -326,8 +372,8 @@ fn write(
     }
     if watching.is_changed() {
         for (press, mut shades, mut color) in &mut speeds {
-            if let Press::Speed(speed) = press {
-                *shades = if *speed == watching.speed { kit::MAIN } else { kit::PLAIN };
+            if let Press::Pace(pace) = press {
+                *shades = if *pace == watching.pace { kit::MAIN } else { kit::PLAIN };
                 color.0 = shades.idle;
             }
         }
@@ -442,7 +488,6 @@ fn press(
     mut watching: ResMut<Watching>,
     mut watch: ResMut<Watch>,
     (mut view, mut follows): (ResMut<View>, ResMut<Follows>),
-    mut time: ResMut<Time<Virtual>>,
     mut requests: ResMut<PendingMissionRequest>,
     keys: Res<ButtonInput<KeyCode>>,
     buttons: Query<(&Press, &Interaction), Changed<Interaction>>,
@@ -450,24 +495,18 @@ fn press(
     let clicked = buttons.iter().find(|(_, touch)| **touch == Interaction::Pressed).map(|(press, _)| *press);
     let typed = [
         (KeyCode::Space, Press::Pause),
-        (KeyCode::Digit1, Press::Speed(1.0)),
-        (KeyCode::Digit2, Press::Speed(2.0)),
-        (KeyCode::Digit4, Press::Speed(4.0)),
+        (KeyCode::KeyA, Press::Pace(Pace::Auto)),
+        (KeyCode::Digit1, Press::Pace(Pace::Times(1.0))),
+        (KeyCode::Digit2, Press::Pace(Pace::Times(2.0))),
+        (KeyCode::Digit4, Press::Pace(Pace::Times(4.0))),
         (KeyCode::Escape, Press::Leave),
     ];
     let typed = typed.into_iter().find(|(key, _)| keys.just_pressed(*key)).map(|(_, press)| press);
     match clicked.or(typed) {
         None => {}
         Some(Press::Fold) => watching.folded = !watching.folded,
-        Some(Press::Pause) => {
-            watching.paused = !watching.paused;
-            if watching.paused { time.pause() } else { time.unpause() }
-        }
-        Some(Press::Speed(speed)) => {
-            (watching.speed, watching.paused) = (speed, false);
-            time.set_relative_speed(speed);
-            time.unpause();
-        }
+        Some(Press::Pause) => watching.paused = !watching.paused,
+        Some(Press::Pace(pace)) => (watching.pace, watching.paused) = (pace, false),
         Some(Press::Follow) => {
             *follows = Follows(true);
             *view = View::default();
@@ -516,7 +555,7 @@ fn show_the_end(
             Words::Took => kit::put(&mut text, &format!("in {}", clock(end))),
             // What it said about it.
             Words::Last => {
-                let last = said(&replay.record, u64::MAX).next().filter(|(tick, _)| *tick >= end);
+                let last = said(&replay.record).next_back().filter(|(tick, _)| *tick >= end);
                 kit::put(&mut text, last.map_or("", |(_, text)| text));
             }
             _ => {}

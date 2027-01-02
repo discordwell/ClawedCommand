@@ -64,6 +64,7 @@ enum Began {
 thread_local! {
     static LINE: RefCell<Line> = RefCell::new(Line::default());
     static HERE: Cell<Here> = const { Cell::new(Here::Nobody) };
+    static WATCHES: Cell<bool> = const { Cell::new(false) };
     static ASKED: Cell<bool> = const { Cell::new(false) };
 }
 
@@ -116,6 +117,13 @@ pub fn cc_claude_answers() -> Vec<String> {
 #[wasm_bindgen]
 pub fn cc_claude_here() -> u8 {
     HERE.get() as u8
+}
+
+/// For the page: Claude waits for an answer of ours, so it watches. Otherwise it
+/// thinks.
+#[wasm_bindgen]
+pub fn cc_claude_watches() -> bool {
+    WATCHES.get()
 }
 
 /// For the page: take a picture of the screen now. Says so once for each.
@@ -275,6 +283,7 @@ fn answer_claude(world: &mut World) {
         }
     }
     HERE.set(chair.here(now));
+    WATCHES.set(!chair.waiting.is_empty());
     let here = HERE.get() == Here::Claude;
     if here && !world.resource::<CommanderLink>().here {
         // It will have lieutenants in a moment.

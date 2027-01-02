@@ -29,7 +29,7 @@ use cc_voice::scene::VoiceOnlyMission;
 use cc_voice::status::{Activity, Availability, MicMode};
 use cc_voice::words::suggest::suggest;
 use cc_voice::words::world::{Eyes, LeChat, Sight, TrickLines};
-use cc_voice::{VoiceConfig, VoiceScene, VoiceSet, VoiceStatus};
+use cc_voice::{VoiceScene, VoiceSet, VoiceStatus};
 
 use crate::audio::{PlaySound, Sound};
 use crate::input::InputMode;
@@ -43,7 +43,7 @@ use crate::ui::kit::Scrolls;
 use crate::ui::stage::Stage;
 use crate::ui::pause_menu::{PauseMenuOpen, close_pause_menu, pause_menu_toggle};
 use crate::ui::unit_panel::{PanelBody, UnitPanelRoot};
-use crate::ui::voice_hud::key_label;
+use crate::ui::shout;
 
 /// The line and what is in it.
 #[derive(Resource, Default)]
@@ -86,6 +86,8 @@ fn field_news() -> Vec<Field> {
 const LONGEST: usize = 120;
 /// So long after the last letter somebody is no longer typing, in seconds.
 const STILL_TYPES: f32 = 1.2;
+/// The key to yell with, held: the largest one, and where everybody finds it.
+const YELL_KEY: KeyCode = KeyCode::Space;
 /// How fast the world runs while somebody is typing.
 const HUSH: f32 = 0.3;
 /// How long an answer stays, and how much longer for each letter. One that asks
@@ -108,6 +110,7 @@ pub struct CommandLinePlugin;
 impl Plugin for CommandLinePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<CommandLine>()
+            .init_resource::<TalkNotice>()
             .insert_resource(TrickLines(crate::tricks::what_it_does))
             .add_systems(Startup, spawn)
             // Before every reader of keys, so that a typed W moves no camera.
@@ -421,7 +424,9 @@ fn hush(
     mut time: ResMut<Time<Virtual>>,
     mut before: Local<Option<f32>>,
 ) {
-    let talking = status.activity == Activity::Listening && status.mode == MicMode::PushToTalk;
+    // With an open ear the world waits only while there are words.
+    let talking = status.activity == Activity::Listening
+        && (status.mode == MicMode::PushToTalk || status.partial.as_ref().is_some_and(|p| !p.is_empty()));
     let quiet = *scene == VoiceScene::Rts && (line.open || talking);
     match (*before, quiet) {
         (None, true) => {
@@ -614,6 +619,10 @@ const FACE: f32 = 28.0;
 #[derive(Component)]
 struct IdeaRow;
 
+/// How loud somebody is, on the button to talk.
+#[derive(Component)]
+struct TalkBars;
+
 /// The part of the bar that holds the words; a click opens the line.
 #[derive(Component)]
 struct WordsArea;
@@ -630,6 +639,8 @@ pub enum BarButton {
 enum BarText {
     /// "Tell them" or "Send".
     Tell,
+    /// "Yell", or how to end it.
+    Talk,
     /// The key on the talk button.
     TalkKey,
     /// What stands in the line, in pieces of their own colour.
@@ -716,13 +727,14 @@ fn spawn(mut commands: Commands) {
                 BackgroundColor(BAR),
             ))
             .with_children(|bar| {
+                bar.spawn(button(BarButton::Talk)).with_children(|b| {
+                    b.spawn((BarText::Talk, Text::new("Yell"), font(17.0), TextColor(PALE)));
+                    b.spawn((TalkBars, shout::bars(18.0))).with_children(|row| shout::one_by_one(row, 3.0));
+                    b.spawn((KeyName, BarText::TalkKey, Text::new("Space"), font(12.0), TextColor(PALE)));
+                });
                 bar.spawn(button(BarButton::Tell)).with_children(|b| {
                     b.spawn((BarText::Tell, Text::new("Tell them"), font(15.0), TextColor(PALE)));
                     b.spawn((KeyName, Text::new("Enter"), font(11.0), TextColor(DIM)));
-                });
-                bar.spawn(button(BarButton::Talk)).with_children(|b| {
-                    b.spawn((Text::new("Talk"), font(15.0), TextColor(PALE)));
-                    b.spawn((KeyName, BarText::TalkKey, Text::new(""), font(11.0), TextColor(DIM)));
                 });
                 bar.spawn((
                     LogButton,
@@ -834,7 +846,12 @@ fn press_buttons(
     mut mouse: ResMut<ButtonInput<MouseButton>>,
     mut buttons: Query<(&BarButton, Ref<Interaction>, &mut BackgroundColor)>,
     status: Res<VoiceStatus>,
+    (keys, scene, curtain): (Res<ButtonInput<KeyCode>>, Res<VoiceScene>, Res<super::stage::InScene>),
+    mut space: Local<bool>,
 ) {
+    // In a scene Space goes on to the next line, and in the line it is a blank.
+    let may = *scene == VoiceScene::Rts && !curtain.0 && !line.open;
+    *space = may && (keys.just_pressed(YELL_KEY) || *space && keys.pressed(YELL_KEY));
     let mut held = false;
     for (button, interaction, mut color) in &mut buttons {
         let pressed = *interaction == Interaction::Pressed;
@@ -843,6 +860,8 @@ fn press_buttons(
             // `fold` gives it its plate.
             BarButton::Words => color.0,
             BarButton::Talk if status.activity == Activity::Listening => LISTENING,
+            BarButton::Talk if *interaction == Interaction::None => kit::BUTTON_MAIN,
+            BarButton::Talk => kit::BUTTON_MAIN_HOVER,
             _ if *interaction == Interaction::None => BUTTON,
             _ => BUTTON_HOVER,
         };
@@ -878,8 +897,9 @@ fn press_buttons(
             }
         }
     }
-    if talk.0 != held {
-        talk.0 = held;
+    let now = TalkButton { held: held || *space, stays: held };
+    if *talk != now {
+        *talk = now;
     }
 }
 
@@ -923,7 +943,8 @@ fn pieces(
         let at = line.byte(line.caret);
         return [(line.text[..at].into(), PALE), ("|".into(), LE_CHAT), (line.text[at..].into(), PALE)];
     }
-    if status.activity == Activity::Listening {
+    let open = status.mode == MicMode::OpenMic;
+    if status.activity == Activity::Listening && (!open || status.partial.is_some()) {
         let so_far = status.partial.clone().unwrap_or_default();
         let dots = if so_far.is_empty() { "Listening..." } else { "..." };
         return [(so_far, PALE), (dots.into(), LE_CHAT), none()];
@@ -940,24 +961,25 @@ fn pieces(
             let color = if said.answer.ok { PALE } else { PUZZLED };
             [name("Le Chat"), (said.answer.text.clone(), color), none()]
         }
+        None if status.activity == Activity::Listening => [("I hear everything. Just yell.".into(), LE_CHAT), none(), none()],
         None => [(hint.into(), DIM), none(), none()],
     }
 }
 
 /// What the bar says before anything was said.
-fn hint(status: &VoiceStatus, mission: VoiceOnlyMission, key: &str, fit: Fit) -> String {
+fn hint(status: &VoiceStatus, mission: VoiceOnlyMission, notice: &TalkNotice, fit: Fit) -> String {
     let talk = matches!(status.availability, Availability::Ready { .. });
     if fit.low && !mission.active {
         // The map needs the room more.
         return String::new();
     }
     if fit.small() || fit.fingers {
-        return if talk { "Hold Talk and say what to do, or tap Tell them." } else { "Tap Tell them for ideas." }.into();
+        return if talk { format!("Hold Yell and say what to do. {}", notice.where_to()) } else { "Tap Tell them for ideas.".into() };
     }
     match (mission.active, talk) {
-        (true, true) => format!("Words only here: press Enter and type, or hold {key} and talk."),
+        (true, true) => format!("Words only here: hold Space and yell, or press Enter and type. {}", notice.where_to()),
         (true, false) => "They listen to words here: press Enter and type.".into(),
-        (false, true) => format!("Press Enter and tell them what to do, or hold {key} and say it."),
+        (false, true) => format!("Hold Space and yell what to do. {}", notice.where_to()),
         (false, false) => "Press Enter and tell them what to do.".into(),
     }
 }
@@ -969,8 +991,7 @@ fn draw_bar(
     le_chat: Res<LeChat>,
     scene: Res<VoiceScene>,
     mission: Res<VoiceOnlyMission>,
-    config: Res<VoiceConfig>,
-    notice: Option<Res<TalkNotice>>,
+    notice: Res<TalkNotice>,
     fit: Res<Fit>,
     (curtain, air): (Res<super::stage::InScene>, Res<Air>),
     time: Res<Time<Real>>,
@@ -978,7 +999,7 @@ fn draw_bar(
     mut buttons: Query<(&BarButton, &mut Node), Without<BarRoot>>,
     mut texts: Query<(&BarText, Option<&mut Text>, Option<&mut TextSpan>, &mut TextColor)>,
     mut since: Local<(u64, Duration)>,
-    mut noticed: Local<Duration>,
+    mut noticed: Local<(usize, Duration)>,
 ) {
     let show = |node: &mut Mut<Node>, on: bool| {
         let want = if on { Display::Flex } else { Display::None };
@@ -1008,28 +1029,34 @@ fn draw_bar(
         .line
         .as_ref()
         .is_some_and(|l| time.elapsed() < since.1 + reading_time(&l.answer.text, l.answer.ok));
-    let key = key_label(config.push_to_talk_key);
     let first = if number == 0 || mission.active {
-        hint(&status, *mission, &key, *fit)
+        hint(&status, *mission, &notice, *fit)
     } else if le_chat.waiting.is_empty() {
         String::new()
     } else {
         le_chat.waiting.clone()
     };
     let mut shown = pieces(&line, &status, air.line(), fresh.then_some(&*le_chat), &first);
-    if notice.as_ref().is_some_and(|n| n.is_changed()) {
-        *noticed = time.elapsed();
+    if noticed.0 != notice.turn {
+        *noticed = (notice.turn, time.elapsed());
     }
-    let answered = number > 0 && since.1 > *noticed;
-    if let Some(notice) = notice.filter(|n| time.elapsed() < *noticed + n.stays() && !answered && !line.open) {
-        shown = [(notice.text().into(), PUZZLED), (String::new(), PALE), (String::new(), PALE)];
+    let answered = number > 0 && since.1 > noticed.1;
+    let listens = status.activity == Activity::Listening;
+    if let Some(failed) = notice.failed.filter(|f| time.elapsed() < noticed.1 + reading_time(f, false) && !answered && !line.open && !listens) {
+        shown = [(failed.into(), PUZZLED), (String::new(), PALE), (String::new(), PALE)];
     }
     let [a, b, c] = shown;
     let ideas = if line.open || fresh && air.line().is_none() { shown_ideas(&line, &le_chat) } else { Vec::new() };
     for (kind, text, span, mut color) in &mut texts {
         let (want, tint) = match kind {
             BarText::Tell => (if line.shown() { "Send" } else { "Tell them" }.to_string(), PALE),
-            BarText::TalkKey => (key.clone(), DIM),
+            BarText::Talk => (match status.mode {
+                MicMode::OpenMic if fit.small() => "Stop",
+                MicMode::OpenMic => "Stop listening",
+                _ => "Yell",
+            }.to_string(), PALE),
+            // The open ear is ended by the button, and Space goes on being held.
+            BarText::TalkKey => (if status.activity == Activity::Listening { "" } else { "Space" }.to_string(), PALE),
             BarText::First => a.clone(),
             BarText::Second => b.clone(),
             BarText::Third => c.clone(),
@@ -1075,32 +1102,51 @@ fn draw_ideas(
     }
 }
 
-/// One line of the talk button. It goes by itself, and an answer takes its place.
+/// What the player has to know about the ear.
 #[derive(Resource, Default, PartialEq, Debug)]
-pub enum TalkNotice {
-    #[default]
-    None,
-    /// Before it listens: who the browser sends the sound to.
-    Asks(String),
-    /// Why nothing was heard.
-    Failed(&'static str),
+pub struct TalkNotice {
+    /// Who writes the speech down, said beside the button until somebody has talked here once.
+    pub goes_to: Option<String>,
+    /// The browser is asking the player for the microphone.
+    pub asks: bool,
+    /// Why nothing was heard the last time.
+    pub failed: Option<&'static str>,
+    /// Nobody will be heard here: then it is typed.
+    pub deaf: bool,
+    /// Counts the failures, so that no two in a row read alike.
+    turn: usize,
 }
 
+/// Nobody said anything.
+const SILENCE: &[&str] = &[
+    "I heard nothing. Hold, yell, let go.",
+    "Not a sound. Louder! The cats are asleep.",
+    "Very mysterious. Now with words.",
+    "Silence. Is the microphone on the otter's side?",
+];
+
 impl TalkNotice {
-    fn text(&self) -> &str {
-        match self {
-            TalkNotice::None => "",
-            TalkNotice::Asks(text) => text,
-            TalkNotice::Failed(why) => why,
-        }
+    /// "Google writes it down."
+    fn where_to(&self) -> String {
+        self.goes_to.as_ref().map_or(String::new(), |maker| format!("{maker} writes it down."))
     }
 
-    fn stays(&self) -> Duration {
-        match self {
-            TalkNotice::None => Duration::ZERO,
-            TalkNotice::Asks(text) => 2 * reading_time(text, false),
-            TalkNotice::Failed(_) => Duration::from_secs(4),
+    /// The ear is shut: `why` as the browser says it, or nothing when all went well.
+    pub fn over(&mut self, why: &str) {
+        self.failed = None;
+        if why.is_empty() {
+            self.deaf = false;
+            return;
         }
+        self.turn += 1;
+        self.deaf = why != "no-speech";
+        self.failed = Some(match why {
+            "no-speech" => SILENCE[(self.turn - 1) % SILENCE.len()],
+            "not-allowed" => "The microphone is blocked. Allow it beside the address, or press Enter and type.",
+            "audio-capture" => "No microphone here. Press Enter and type it.",
+            "network" => "Nobody writes it down: no connection. Press Enter and type it.",
+            _ => "The ear is broken. Press Enter and type it.",
+        });
     }
 }
 

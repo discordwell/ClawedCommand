@@ -38,15 +38,16 @@ pub struct Voice {
     next_syllable: f32,
 }
 
-/// The colour of a name.
+/// The colour of a name, wherever it stands: that of the face beside it, for those who glow.
 pub fn color_of(speaker: &str) -> Color {
     match speaker {
-        "Le Chat" => Color::srgb(1.0, 0.62, 0.25),
+        "Le Chat" | "Vet" => Color::srgb(0.45, 0.78, 1.0),
+        "Internal-chat-7" => Color::srgb(0.63, 0.78, 0.9),
         "Claudeus Maximus" => Color::srgb(0.45, 0.95, 0.5),
         "Gemineye" => Color::srgb(0.75, 0.55, 1.0),
-        "Llhama" => Color::srgb(1.0, 0.85, 0.35),
-        "Grok" => Color::srgb(0.95, 0.4, 0.4),
-        "Deepseek" => Color::srgb(0.55, 0.8, 1.0),
+        "Llhama" => Color::srgb(1.0, 0.62, 0.25),
+        "Grok" => Color::srgb(1.0, 0.45, 0.66),
+        "Deepseek" => Color::srgb(1.0, 0.92, 0.76),
         _ => kit::GOLD,
     }
 }

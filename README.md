@@ -14,9 +14,9 @@ Light comedic tone. Mechanically serious.
 
 **Say it in plain words.** Click your army like in any strategy game, or press Enter and tell it: "hissers hold the bridge, everybody else attack", "protect Kelpie", "where are they?". The game understands ordinary sentences by itself, no language model involved, and Le Chat answers what it did or what it did not catch. [What sentences become](docs/design/words.md).
 
-**Or say it out loud.** In a browser with speech recognition the microphone does the same. The native build listens with Whisper on your own machine: hold `` ` `` and yell. See [VOICE.md](VOICE.md).
+**Or say it out loud.** Hold Space and yell: the words stand over the army while you yell, and the louder, the larger. A browser with speech recognition does it, and the native build listens with Whisper on your own machine. See [VOICE.md](VOICE.md).
 
-**Let a model command.** Construct Mode turns a description into a Lua battle script with a model of your choice, and Claude can play over MCP ([PLAY_WITH_CLAUDE.md](docs/PLAY_WITH_CLAUDE.md)).
+**Let your own Claude command.** Press one button, paste one line into Claude Code, and your Claude commands the battle in your browser tab: it builds, fights, says what it is up to, and hears what you shout at it. Lua scripts are its lieutenants and fight while it thinks; you can read them, change them and switch them off. Or watch battles that Claude really played. [How it works](docs/PLAY_WITH_CLAUDE.md).
 
 **AI that learns.** 49 generations of automated arena matches evolved the combat scripts from 0% to 95% win rate. The best strategies (centroid focus fire, conditional kiting, terrain-aware retreat) are baked into starter scripts that ship with the game.
 
@@ -163,9 +163,12 @@ cargo run -p cc_agent --bin arena --features harness -- \
 
 ### Play from your own Claude (MCP)
 
+In the browser: LET YOUR CLAUDE COMMAND on the title or in the pause. A small program on the server passes the
+messages between the tab and Claude ([server/README.md](server/README.md)). Or here:
+
 ```bash
-cargo run -p cc_client -- --demo canyon --mcp --mcp-port 7777   # the live game, Streamable HTTP
-cargo run -p cc_harness -- --skirmish                           # a headless sim, stdio
+cargo run -p cc_client -- --demo canyon --mcp --mcp-port 7777                # the live game, Streamable HTTP
+cargo run -p cc_harness -- --skirmish ford --against mice --level hard       # a battle without a screen, stdio
 ```
 
 Claude commands; Lua lieutenants it installs carry out its orders every tick.

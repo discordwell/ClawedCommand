@@ -8,7 +8,7 @@ use cc_core::components::{Backdrop, Dead, Downed, HeroIdentity, Owner, Position,
 use cc_core::coords::GridPos;
 use cc_core::hero::hero_data;
 use cc_core::mission::{
-    ChoiceOption, DialogueLine, Errand, FIRST_TICKS, MissionDefinition, ObjectiveCondition, TriggerAction,
+    Asker, ChoiceOption, DialogueLine, Errand, FIRST_TICKS, MissionDefinition, ObjectiveCondition, TriggerAction,
     TriggerCondition, Voice, Who,
 };
 
@@ -167,6 +167,7 @@ const LAST_LOOK_TICKS: u64 = 20;
 pub struct Question {
     pub id: String,
     pub prompt: String,
+    pub asks: Option<Asker>,
     pub options: Vec<ChoiceOption>,
     /// The tick in which the first option is taken, and when it was asked.
     pub until: Option<u64>,

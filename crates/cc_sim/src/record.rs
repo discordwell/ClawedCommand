@@ -141,6 +141,10 @@ fn stand(at: &Position, health: &Health) -> Stand {
     [parts(at.world.x), parts(at.world.y), share.ceil().to_num::<i32>()]
 }
 
+fn part_of(health: &Health, share: i32) -> Fixed {
+    health.max * (Fixed::from_num(share) / 100)
+}
+
 fn purses(world: &World) -> [[u32; 5]; 2] {
     let players = &world.resource::<PlayerResources>().players;
     [0, 1].map(|p| players.get(p).map_or([0; 5], |p| [p.food, p.gpu_cores, p.nfts, p.supply, p.supply_cap]))
@@ -243,17 +247,12 @@ pub fn orders_from_outside(world: &World) -> Vec<(By, GameCommand)> {
 // Playing it again
 // ---------------------------------------------------------------------------
 
-/// Somebody who walks over to where they should be, a little every tick.
-struct Nudge {
-    who: Entity,
-    step: (Fixed, Fixed),
-    left: i32,
-}
-const NUDGES: i32 = 15;
-/// Nearer than this, in parts of a tile, is near enough. Farther than that they
-/// are put there.
-const NEAR: i32 = PARTS * 3 / 2;
-const FAR: i32 = PARTS * 8;
+/// Nearer than this to where they should be, in tiles, is near enough.
+const NEAR: i32 = 1;
+/// Who is elsewhere makes up for so much of the way in a tick, in parts of it,
+/// and for no more than so many tiles.
+const CATCHES_UP: i32 = 10;
+const FASTEST: f32 = 0.3;
 
 /// A battle that plays again. [`Replay::give`] comes before every tick and
 /// [`Replay::look`] after it.
@@ -269,8 +268,9 @@ pub struct Replay {
     open: HashMap<(u8, Kind), VecDeque<u32>>,
     /// Up to this number they were born when it was last looked.
     known: u32,
+    /// How everybody was then at the last look, and how they were at the next.
     then: BTreeMap<u32, Stand>,
-    nudges: Vec<Nudge>,
+    soon: BTreeMap<u32, Stand>,
     looked: u64,
     /// So many looks found the battle as it was, and so many did not.
     pub agreed: u32,
@@ -285,7 +285,7 @@ impl Replay {
             number += 1;
             open.entry(*who).or_default().push_back(number);
         }
-        Self {
+        let mut replay = Self {
             record,
             orders: 0,
             frames: 0,
@@ -294,10 +294,26 @@ impl Replay {
             open,
             known: 0,
             then: BTreeMap::new(),
-            nudges: Vec::new(),
+            soon: BTreeMap::new(),
             looked: 0,
             agreed: 0,
             off: 0,
+        };
+        replay.read_on();
+        replay
+    }
+
+    /// What the next frame says.
+    fn read_on(&mut self) {
+        let Some(frame) = self.record.frames.get(self.frames) else { return };
+        let mut who = 0;
+        for change in frame.moved.chunks_exact(4) {
+            who += change[0] as u32;
+            let stand = self.soon.entry(who).or_default();
+            (0..3).for_each(|i| stand[i] += change[i + 1]);
+        }
+        for who in &frame.gone {
+            self.soon.remove(who);
         }
     }
 
@@ -343,17 +359,11 @@ impl Replay {
             return; // The battle stands still.
         }
         self.meet(world);
-        for nudge in &mut self.nudges {
-            nudge.left -= 1;
-            if let Some(mut at) = world.get_mut::<Position>(nudge.who) {
-                at.world = WorldPos::new(at.world.x + nudge.step.0, at.world.y + nudge.step.1);
-            }
-        }
-        self.nudges.retain(|n| n.left > 0);
         if let Some(frame) = self.record.frames.get(self.frames).filter(|f| f.tick <= tick).cloned() {
             self.frames += 1;
             self.known += frame.born.len() as u32;
-            self.turn_page(&frame);
+            self.then.clone_from(&self.soon);
+            self.read_on();
             if look(world).1 == frame.sum {
                 self.agreed += 1;
             } else {
@@ -362,28 +372,42 @@ impl Replay {
             }
         }
         if self.off > 0 {
+            self.lead(world, tick);
             self.hold_the_end(world, tick);
         }
     }
 
-    fn turn_page(&mut self, frame: &Frame) {
-        let mut who = 0;
-        for change in frame.moved.chunks_exact(4) {
-            who += change[0] as u32;
-            let stand = self.then.entry(who).or_default();
-            (0..3).for_each(|i| stand[i] += change[i + 1]);
-        }
-        for who in &frame.gone {
-            self.then.remove(who);
+    /// The battle goes another way than it did. Nobody falls before their time,
+    /// and who is elsewhere comes over, a little every tick.
+    fn lead(&self, world: &mut World, tick: u64) {
+        let at = |i: usize| self.record.frames.get(i).map(|f| f.tick);
+        let (Some(last), Some(next)) = (self.frames.checked_sub(1).and_then(at), at(self.frames)) else { return };
+        let done = Fixed::from_num(tick - last) / Fixed::from_num((next - last).max(1));
+        for (number, soon) in &self.soon {
+            let (Some(then), Some(who)) = (self.then.get(number), self.who(u64::from(*number))) else { continue };
+            let Ok(mut who) = world.get_entity_mut(who) else { continue };
+            if who.contains::<Dead>() {
+                continue;
+            }
+            if let Some(mut health) = who.get_mut::<Health>() {
+                health.current = health.current.max(part_of(&health, then[2].min(soon[2])));
+            }
+            let Some(mut place) = who.get_mut::<Position>() else { continue };
+            let way = |i: usize| (Fixed::from_num(then[i]) + Fixed::from_num(soon[i] - then[i]) * done) / PARTS;
+            let (dx, dy) = (way(0) - place.world.x, way(1) - place.world.y);
+            if dx.abs().max(dy.abs()) > NEAR {
+                let fastest = Fixed::from_num(FASTEST);
+                let step = |d: Fixed| (d / CATCHES_UP).clamp(-fastest, fastest);
+                place.world = WorldPos::new(place.world.x + step(dx), place.world.y + step(dy));
+            }
         }
     }
 
-    /// The battle went another way than it did. Whoever fell gets up or falls as
-    /// then, the wounds are as then, and who is elsewhere comes over.
+    /// At a look that found it otherwise: who is missing comes, who should have
+    /// fallen falls, and wounds and purses are as they were.
     fn follow(&mut self, world: &mut World, frame: &Frame) {
         let kinds: Vec<(u8, Kind)> = self.record.frames.iter().flat_map(|f| &f.born).copied().collect();
         let lives = |world: &World, who: Entity| world.get_entity(who).is_ok_and(|e| !e.contains::<Dead>());
-        self.nudges.clear();
         for (number, [x, y, share]) in self.then.clone() {
             let part = |v: i32| Fixed::from_num(v) / PARTS;
             let there = WorldPos::new(part(x), part(y));
@@ -401,16 +425,8 @@ impl Replay {
                     who
                 }
             };
-            let Some(now) = world.get::<Position>(who).copied() else { continue };
             if let Some(mut health) = world.get_mut::<Health>(who) {
-                health.current = health.max * (Fixed::from_num(share) / 100);
-            }
-            let (dx, dy) = (there.x - now.world.x, there.y - now.world.y);
-            let apart = (dx.abs().max(dy.abs()) * PARTS).to_num::<i32>();
-            if apart > FAR {
-                world.entity_mut(who).insert(Position { world: there });
-            } else if apart > NEAR {
-                self.nudges.push(Nudge { who, step: (dx / NUDGES, dy / NUDGES), left: NUDGES });
+                health.current = part_of(&health, share);
             }
         }
         // Who should have fallen, and who never was there. Somebody trained a

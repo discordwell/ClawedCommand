@@ -1,6 +1,16 @@
 use bevy::prelude::*;
 
+use cc_core::commands::EntityId;
 use cc_core::coords::GridPos;
+
+/// How loud something was said. Typed in capitals is yelled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Volume {
+    Whispered,
+    #[default]
+    Said,
+    Yelled,
+}
 
 /// One sentence for the game: transcribed speech ("all attack", "hisser
 /// stop", "move north") or a line somebody typed. Write one yourself to
@@ -8,6 +18,11 @@ use cc_core::coords::GridPos;
 #[derive(Message, Debug, Clone)]
 pub struct VoiceCommandEvent {
     pub text: String,
+    /// What else it may have been, the likeliest first.
+    pub or: Vec<String>,
+    pub volume: Volume,
+    /// The ear was simply open: what is no order may not have been for us.
+    pub overheard: bool,
     /// Typed words say what they say; heard ones may be misheard names, so
     /// they are read with care ([`crate::words::careful`]).
     pub typed: bool,
@@ -15,12 +30,39 @@ pub struct VoiceCommandEvent {
 
 impl VoiceCommandEvent {
     pub fn heard(text: impl Into<String>) -> Self {
-        Self { text: text.into(), typed: false }
+        Self { text: text.into(), or: Vec::new(), volume: Volume::Said, overheard: false, typed: false }
     }
 
     pub fn typed(text: impl Into<String>) -> Self {
-        Self { text: text.into(), typed: true }
+        let text: String = text.into();
+        let yelled = text.chars().filter(|c| c.is_alphabetic()).count() > 2 && !text.chars().any(char::is_lowercase);
+        let volume = if yelled { Volume::Yelled } else { Volume::Said };
+        Self { text, or: Vec::new(), volume, overheard: false, typed: true }
     }
+}
+
+/// What they do for fun when they are told to, or spoken to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Antic {
+    Jump,
+    Dance,
+    Purr,
+    PlayDead,
+    Meow,
+    /// Nobody understood a word of it.
+    Puzzled,
+}
+
+/// What can be seen and heard of a sentence, besides its answer.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Echo {
+    /// What it was taken for, where a microphone had written other words.
+    pub meant: Option<String>,
+    pub volume: Volume,
+    pub typed: bool,
+    /// Who does something now.
+    pub who: Vec<EntityId>,
+    pub antic: Option<Antic>,
 }
 
 /// What a voice command became, for the HUD. Every consumer of
@@ -34,6 +76,7 @@ pub struct VoiceOutcome {
     pub result: Result<String, String>,
     /// What kind of speech it was, which decides where the words go next.
     pub heard: Heard,
+    pub echo: Echo,
     /// The Claude that commands has these words ([`crate::words::world::ClaudeListens`]).
     pub told: bool,
 }
@@ -61,6 +104,7 @@ impl VoiceOutcome {
             text: text.to_string(),
             result: Ok(summary.into()),
             heard: Heard::Order,
+            echo: Echo::default(),
             told: false,
         }
     }
@@ -80,6 +124,7 @@ impl VoiceOutcome {
             text: text.to_string(),
             result: Err(reason.into()),
             heard,
+            echo: Echo::default(),
             told: false,
         }
     }

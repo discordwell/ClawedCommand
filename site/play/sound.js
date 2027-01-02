@@ -5,6 +5,7 @@
 //   ccSound.load(files)                          fetch these effects
 //   ccSound.play(file, gain, rate, pan)          one sound
 //   ccSound.music(file, level, lead, seconds)    a looping piece; level < 0 stops it
+//   ccSound.hush(on)                             quieter while somebody speaks into the microphone
 //
 // For trying things out: ccSound.log holds the last sounds, ccSound.tap() gives
 // a MediaStream of everything that is heard.
@@ -16,6 +17,7 @@ let context = null;
 let out = null; // where sounds go in
 let heard = null; // and where they come out
 let allowed = false;
+const LOUD = 0.8;
 let beat = 0; // When the pieces that sound together began.
 
 async function fetchFile(name) {
@@ -72,7 +74,7 @@ function unlock() {
   limiter.release.value = 0.12;
   // Browsers turn a compressor up by what it could take away; take that back.
   const trim = context.createGain();
-  trim.gain.value = 0.8;
+  trim.gain.value = LOUD;
   limiter.connect(trim).connect(context.destination);
   out = limiter;
   heard = trim;
@@ -143,6 +145,11 @@ function music(name, level, lead, seconds) {
   piece.gain?.gain.setTargetAtTime(level, context.currentTime, 0.03);
 }
 
+/** The microphone hears the game, too. */
+function hush(on) {
+  heard?.gain.setTargetAtTime(on ? LOUD * 0.3 : LOUD, context.currentTime, on ? 0.04 : 0.25);
+}
+
 function tap() {
   const node = context.createMediaStreamDestination();
   heard.connect(node);
@@ -150,7 +157,7 @@ function tap() {
 }
 
 globalThis.ccSound = {
-  load, play, music, tap, log,
+  load, play, music, hush, tap, log,
   get state() {
     return { context: context?.state ?? 'none', files: files.size, ready: [...files.values()].filter((f) => f.buffer).length, music: [...pieces].map(([n, p]) => [n, p.level, Boolean(p.source)]) };
   },

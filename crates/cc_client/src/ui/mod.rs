@@ -18,6 +18,7 @@ pub mod pause_menu;
 pub mod portraits;
 pub mod questions;
 pub mod resource_bar;
+pub mod shout;
 pub mod stage;
 pub mod talk_log;
 pub mod under_attack;
@@ -64,6 +65,7 @@ impl Plugin for UiPlugin {
             .init_resource::<dialogue::DialogueState>()
             .init_resource::<portraits::PortraitHandles>()
             .init_resource::<goals::GoalLine>()
+            .init_resource::<goals::Commanded>()
             .init_resource::<stage::InScene>()
             .init_resource::<stage::Stage>()
             .init_resource::<talk_log::LogPage>()
@@ -191,7 +193,7 @@ impl Plugin for UiPlugin {
         );
         chatter::register(app);
         pause_menu::register_pause_systems(app);
-        app.add_systems(Update, (talk_log::open_log, talk_log::show_log).chain().after(pause_menu::update_pause_menu));
+        app.add_systems(Update, (talk_log::keep_talk, talk_log::open_log, talk_log::show_log).chain().after(pause_menu::update_pause_menu));
         add_hud_input_systems(app);
 
         // Agent-dependent UI systems

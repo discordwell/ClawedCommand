@@ -9,6 +9,7 @@ use cc_sim::campaign::state::{CampaignPhase, CampaignState};
 use cc_voice::VoiceScene;
 
 use crate::dream_strait::keys_to_buttons;
+use super::pause_menu::PauseMenuOpen;
 use super::portraits::PortraitHandles;
 use super::stage::InScene;
 use super::{kit, portraits, voices};
@@ -42,6 +43,7 @@ pub fn spawn_air_line(mut commands: Commands) {
                 AirFace,
                 ImageNode::default(),
                 Node { width: Val::Px(FACE), height: Val::Px(FACE), flex_shrink: 0.0, ..default() },
+                portraits::PLACE,
             ),
             (
                 AirName,
@@ -61,7 +63,7 @@ pub fn spawn_air_line(mut commands: Commands) {
 pub fn draw_air_line(
     air: Res<Air>,
     campaign: Res<CampaignState>,
-    (bar, scene, fit): (Res<VoiceScene>, Res<InScene>, Res<kit::Fit>),
+    (bar, scene, fit, paused): (Res<VoiceScene>, Res<InScene>, Res<kit::Fit>, Res<PauseMenuOpen>),
     server: Res<AssetServer>,
     mut faces: ResMut<PortraitHandles>,
     strip: Single<(&mut Visibility, &mut Node), With<AirStrip>>,
@@ -70,7 +72,7 @@ pub fn draw_air_line(
     mut text: Single<&mut TextSpan, With<AirText>>,
 ) {
     let (mut vis, mut place) = strip.into_inner();
-    let playing = campaign.phase == CampaignPhase::InMission && !scene.0;
+    let playing = campaign.phase == CampaignPhase::InMission && !scene.0 && !paused.0;
     let line = air.line().filter(|_| playing && *bar != VoiceScene::Rts);
     kit::show(&mut vis, line.is_some());
     let Some(line) = line else { return };

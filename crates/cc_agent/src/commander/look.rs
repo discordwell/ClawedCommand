@@ -17,6 +17,7 @@ use cc_core::terrain::TerrainType;
 use cc_core::unit_stats::base_stats;
 use cc_core::upgrade_stats::upgrade_stats;
 use cc_sim::campaign::state::CampaignState;
+use cc_sim::systems::parcel_system::{PARCEL_FOOD, Parcel};
 use cc_sim::resources::{GameState, Holds, MapResource, SpawnPositions};
 
 use super::ToolOutput;
@@ -229,6 +230,16 @@ fn see(world: &mut World, with_map: bool, with_costs: bool) -> Value {
     let homes = world.get_resource::<SpawnPositions>().map(|s| s.positions.clone()).unwrap_or_default();
     if let Some((_, at)) = homes.iter().find(|(p, _)| *p != player) {
         out["enemy_base"] = json!([at.x, at.y]);
+    }
+    // The player's small map shows it too.
+    let parcels: Vec<Value> = world
+        .query_filtered::<&Position, With<Parcel>>()
+        .iter(world)
+        .map(|at| at.world.to_grid())
+        .map(|at| json!([at.x, at.y, format!("{PARCEL_FOOD} food for whoever steps on it")]))
+        .collect();
+    if !parcels.is_empty() {
+        out["parcels"] = json!(parcels);
     }
     if let Some(GameState::Victory { winner }) = world.get_resource::<GameState>() {
         out["over"] = json!(if *winner == player { "victory" } else { "defeat" });

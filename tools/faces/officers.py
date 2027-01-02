@@ -33,7 +33,7 @@ class Person:
 
 
 CAST = (
-    Person("kell", "#285448", Skin("#eda469", "#b65c3f", "#71352d", "#ffda97"),
+    Person("kell", "#e6dcc0", Skin("#eda469", "#b65c3f", "#71352d", "#ffda97"),
            "crew", "square", "broken", "", "service", "#7997a0", -1, 92, ALL),
     Person("rex", "#efc477", Skin("#ffb978", "#d6774a", "#8d402b", "#ffe2a3"),
            "brown", "oval", "short", "garrison", "khaki", "#92512c", 2, 99, ALL),

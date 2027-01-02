@@ -3,6 +3,7 @@
 
 use serde::Serialize;
 
+use cc_voice::events::Volume;
 use cc_voice::words::lexicon::{self, Word};
 use cc_voice::words::talk::{self, Talk};
 
@@ -15,6 +16,8 @@ pub struct Words {
     pub won: bool,
     /// The large sentence, and who said it; nobody when it is a plain fact.
     pub said: String,
+    /// "yelled", "whispered", or nothing.
+    pub how: &'static str,
     pub by: String,
     pub answer: String,
     pub answered_by: String,
@@ -46,6 +49,12 @@ fn words_of(said: &str) -> Vec<String> {
         .collect()
 }
 
+/// What one says to them for fun, and they do something about it.
+fn to_him(talk: Talk) -> bool {
+    use Talk::*;
+    matches!(talk, Swear | Insult | Love | Pet | Treat | Dance | Jump | GoodKitty | PlayDead | Meow)
+}
+
 /// How funny the words themselves are, with what Le Chat made of them.
 fn wit(said: &str, answer: &str, understood: bool) -> f32 {
     let letters: Vec<char> = said.chars().filter(|c| c.is_alphabetic()).collect();
@@ -62,7 +71,7 @@ fn wit(said: &str, answer: &str, understood: bool) -> f32 {
     }
     // Swearing, pet names and nonsense; to these he has answers of their own.
     fun += match talk::anywhere(&words) {
-        Some(Talk::Swear | Talk::Insult | Talk::Love | Talk::Pet | Talk::Treat | Talk::Dance) => 2.5,
+        Some(talk) if to_him(talk) => 2.5,
         Some(_) => 1.0,
         None => 0.0,
     };
@@ -83,7 +92,10 @@ fn wit(said: &str, answer: &str, understood: bool) -> f32 {
 fn fun(order: &Order) -> f32 {
     let lost = order.ours.many.min(12) as f32 * 0.3 + order.theirs.many.min(12) as f32 * 0.12;
     let end = if order.nobody_left || order.house_fell.is_some() { 1.5 } else { 0.0 };
-    wit(&order.said, &order.answer, order.understood) + lost + end
+    // A yell is short, and has its point all the same.
+    let yelled = if order.volume == Volume::Yelled && words_of(&order.said).len() < 3 { 2.0 } else { 0.0 };
+    let misheard = if order.misheard && order.understood { 1.5 } else { 0.0 };
+    wit(&order.said, &order.answer, order.understood) + lost + end + yelled + misheard
 }
 
 /// Whether it is worth showing: it was carried out, all of it, or what he said
@@ -91,10 +103,7 @@ fn fun(order: &Order) -> f32 {
 /// An order he only failed to understand is none.
 fn a_story(order: &Order) -> bool {
     let words = words_of(&order.said);
-    let to_him = matches!(
-        talk::anywhere(&words),
-        Some(Talk::Swear | Talk::Insult | Talk::Love | Talk::Pet | Talk::Treat | Talk::Dance)
-    );
+    let to_him = talk::anywhere(&words).is_some_and(to_him);
     !order.said.is_empty() && (to_him || order.understood && !order.answer.contains("I skipped"))
 }
 
@@ -170,7 +179,10 @@ fn best_line(spoken: &[Spoken]) -> Option<&Spoken> {
         (18..=110).contains(&long)
             .then(|| sentences.min(3) as f32 + if asks { 0.5 } else { 0.0 } - (long as f32 - 60.0).abs() / 40.0)
     };
-    spoken.iter().filter_map(|l| Some((good(l)?, l))).max_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, l)| l)
+    // A Claude that commanded has the word.
+    let by_claude = |line: &&Spoken| line.speaker == "Claude";
+    let commanded = spoken.iter().any(|l| by_claude(&l));
+    spoken.iter().filter(|l| !commanded || by_claude(l)).filter_map(|l| Some((good(l)?, l))).max_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, l)| l)
 }
 
 /// Said when the battle ended the other way than this order looks.
@@ -193,9 +205,14 @@ pub fn choose(battle: &Battle, stills: &[Still], won: bool) -> Words {
         let unhurt = ours.many == 0 && !battle.knocked_down;
         return Words {
             said: order.said.clone(),
+            how: match order.volume {
+                Volume::Yelled => "yelled",
+                Volume::Whispered => "whispered",
+                Volume::Said => "",
+            },
             by: "You".into(),
             answer: without_hint(&order.answer),
-            answered_by: "Le Chat".into(),
+            answered_by: if order.to_claude { "Claude" } else { "Le Chat" }.into(),
             after: what_came_of(order, unhurt, &score) + all_the_same(order, won),
             ..Words::default()
         };

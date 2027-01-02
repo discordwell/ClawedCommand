@@ -7,6 +7,7 @@
 
 mod eye;
 mod list;
+mod pace;
 mod screen;
 
 pub use eye::{Follows, follows};
@@ -22,6 +23,8 @@ use cc_sim::resources::GameState;
 use crate::content;
 use crate::mission_loader::{MissionRequest, PendingMissionRequest, process_mission_requests};
 use crate::skirmish::SkirmishSetup;
+
+use pace::Pace;
 
 /// What somebody wants to watch.
 #[derive(Resource, Default)]
@@ -47,7 +50,9 @@ impl Watch {
 #[derive(Resource)]
 pub struct Watching {
     paused: bool,
-    speed: f32,
+    pace: Pace,
+    /// How long it has been going, in seconds of whoever watches.
+    pub took: f32,
     /// Only the head of the panel is there.
     folded: bool,
     /// What the player had picked for a game of their own.
@@ -110,6 +115,7 @@ impl Plugin for WatchPlugin {
             .add_systems(FixedPreUpdate, give_orders.run_if(resource_exists::<Replay>))
             .add_systems(FixedPostUpdate, look_at_everybody.run_if(resource_exists::<Replay>));
         eye::register(app);
+        pace::register(app);
         list::register(app);
         screen::register(app);
     }
@@ -157,7 +163,7 @@ fn begin(world: &mut World, record: Record) {
     let map = content::ron_names("skirmish").iter().position(|name| *name == map).unwrap_or(0);
     world.insert_resource(SkirmishSetup { mine, enemy, difficulty: level, map });
     world.insert_resource(Replay::new(record));
-    world.insert_resource(Watching { paused: false, speed: 1.0, folded: false, before });
+    world.insert_resource(Watching { paused: false, pace: Pace::Auto, took: 0.0, folded: false, before });
     world.resource_mut::<PendingMissionRequest>().set(MissionRequest::Skirmish);
     process_mission_requests(world);
 }
