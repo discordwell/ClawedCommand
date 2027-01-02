@@ -14,6 +14,7 @@ use wasm_bindgen::prelude::*;
 use cc_voice::events::{VoiceCommandEvent, Volume};
 use cc_voice::pipeline::{TalkButton, VoiceKeysBlocked};
 use cc_voice::status::{Activity, Availability, MicMode};
+use cc_voice::yell_key::TAP_SECS;
 use cc_voice::{VoiceConfig, VoiceScene, VoiceSet, VoiceStatus};
 
 use crate::ui::command_line::TalkNotice;
@@ -111,8 +112,6 @@ fn wake(mut status: ResMut<VoiceStatus>, mut notice: ResMut<TalkNotice>) {
     }
 }
 
-/// A press shorter than this is a tap.
-const TAP_SECS: f32 = 0.35;
 /// So long nobody says a word to an open ear, and it shuts.
 const FORGOTTEN_SECS: f32 = 90.0;
 
@@ -165,10 +164,12 @@ fn hold_to_talk(
         }
         (false, Some(since)) => {
             *held_since = None;
-            let tap = now - since <= TAP_SECS && *stays;
+            let short = now - since <= TAP_SECS;
+            let tap = short && *stays;
             // Among people one says one thing and waits for the answer.
             let once = *scene != VoiceScene::Rts;
             if since.is_finite() {
+                notice.tapped = short;
                 let _ = if tap { js_keep(once) } else { js_stop() };
                 if tap && !once {
                     status.mode = MicMode::OpenMic;

@@ -62,7 +62,8 @@
 //!   which buttons the build menu shows) and fetches from the `deposits`; one
 //!   who has worked once goes back to it by itself. `salvage: 25`: who falls of
 //!   the enemies is scrap worth a quarter of its price. `sturdy: 250` makes
-//!   houses stand longer, and Grease Monkeys mend those near them. Ask with `Built`, `Has`
+//!   houses stand longer, and Grease Monkeys mend those near them. `heroes_stand: 300`
+//!   does it for the player's heroes, where a mission has to be kind. Ask with `Built`, `Has`
 //!   and `Working`. `RememberBase("yards")` at the end of one mission and
 //!   `base: Some("yards")` in the next: the same houses stand there again.
 //!   `raises_for_me: Some(KingRingtail)`: enemies who fall near him get up as
@@ -232,6 +233,10 @@ pub struct MissionDefinition {
     /// skirmish. 0: as there.
     #[serde(default)]
     pub sturdy: u32,
+    /// How much health the player's heroes have here, in percent of what they
+    /// have elsewhere. 0: as there. The first mission is kind.
+    #[serde(default)]
+    pub heroes_stand: u32,
     /// The base that `RememberBase` kept under this name stands here too.
     /// `player_setup.buildings` are there in any case; of two on the same spot
     /// only one stands.
@@ -485,6 +490,7 @@ impl Default for MissionDefinition {
             builds: Vec::new(),
             salvage: 0,
             sturdy: 0,
+            heroes_stand: 0,
             base: None,
             raises_for_me: None,
             raises_at_most: 0,

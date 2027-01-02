@@ -147,6 +147,7 @@ and says how each one ended; `skirmish_walk` does the same for every skirmish.
 | B | Build (finds a worker by itself) |
 | WASD, arrows, screen edge | Move the map |
 | Wheel, + and - | Zoom |
+| F | Go to what the note at the edge tells of |
 | N | Mute |
 | Esc | Deselect, pause |
 

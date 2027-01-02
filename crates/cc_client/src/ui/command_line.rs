@@ -29,6 +29,7 @@ use cc_voice::scene::VoiceOnlyMission;
 use cc_voice::status::{Activity, Availability, MicMode};
 use cc_voice::words::suggest::suggest;
 use cc_voice::words::world::{Eyes, LeChat, Sight, TrickLines};
+use cc_voice::yell_key::YellKey;
 use cc_voice::{VoiceScene, VoiceSet, VoiceStatus};
 
 use crate::audio::{PlaySound, Sound};
@@ -847,11 +848,12 @@ fn press_buttons(
     mut buttons: Query<(&BarButton, Ref<Interaction>, &mut BackgroundColor)>,
     status: Res<VoiceStatus>,
     (keys, scene, curtain): (Res<ButtonInput<KeyCode>>, Res<VoiceScene>, Res<super::stage::InScene>),
-    mut space: Local<bool>,
+    time: Res<Time<Real>>,
+    mut space: Local<YellKey>,
 ) {
     // In a scene Space goes on to the next line, and in the line it is a blank.
     let may = *scene == VoiceScene::Rts && !curtain.0 && !line.open;
-    *space = may && (keys.just_pressed(YELL_KEY) || *space && keys.pressed(YELL_KEY));
+    let space = space.yells(keys.pressed(YELL_KEY), may, time.elapsed_secs());
     let mut held = false;
     for (button, interaction, mut color) in &mut buttons {
         let pressed = *interaction == Interaction::Pressed;
@@ -897,7 +899,7 @@ fn press_buttons(
             }
         }
     }
-    let now = TalkButton { held: held || *space, stays: held };
+    let now = TalkButton { held: held || space, stays: held };
     if *talk != now {
         *talk = now;
     }
@@ -1113,6 +1115,8 @@ pub struct TalkNotice {
     pub failed: Option<&'static str>,
     /// Nobody will be heard here: then it is typed.
     pub deaf: bool,
+    /// It was only a tap, often on the way past a talk: silence after it is no news.
+    pub tapped: bool,
     /// Counts the failures, so that no two in a row read alike.
     turn: usize,
 }
@@ -1134,7 +1138,7 @@ impl TalkNotice {
     /// The ear is shut: `why` as the browser says it, or nothing when all went well.
     pub fn over(&mut self, why: &str) {
         self.failed = None;
-        if why.is_empty() {
+        if why.is_empty() || self.tapped && why == "no-speech" {
             self.deaf = false;
             return;
         }
@@ -1153,6 +1157,19 @@ impl TalkNotice {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Regression: who tapped Space to pass over the first talk read "I heard nothing. Hold, yell, let go."
+    #[test]
+    fn silence_after_a_tap_is_no_news_and_after_a_hold_it_is() {
+        let mut notice = TalkNotice { tapped: true, ..Default::default() };
+        notice.over("no-speech");
+        assert_eq!(notice.failed, None);
+        notice.over("not-allowed");
+        assert!(notice.failed.is_some(), "a blocked microphone is told in any case");
+        notice.tapped = false;
+        notice.over("no-speech");
+        assert_eq!(notice.failed, Some(SILENCE[1]));
+    }
 
     fn press(line: &mut CommandLine, key: Key) {
         let text = match &key {

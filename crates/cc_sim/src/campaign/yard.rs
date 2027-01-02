@@ -8,6 +8,7 @@ use bevy::prelude::*;
 use cc_core::building_stats::building_stats;
 use cc_core::commands::{EntityId, GameCommand};
 use cc_core::components::{
+    HeroIdentity,
     AttackMoveTarget, AttackTarget, BuildOrder, Building, BuildingKind, Dead, Downed, Gathering,
     GridCell, Health, HoldPosition, MoveTarget, Owner, Position, ProductionQueue, ResourceDeposit, ResourceType,
     UnderConstruction, UnitKind, UnitType, Velocity,
@@ -354,17 +355,22 @@ pub fn back_to_work_system(
     }
 }
 
-/// Houses of the player's stand as long as the mission says.
+/// Houses and heroes of the player's stand as long as the mission says.
+#[allow(clippy::type_complexity)]
 pub fn sturdy_system(
     campaign: Res<CampaignState>,
-    mut new: Query<(&Owner, &mut Health), Added<Building>>,
+    mut new: Query<
+        (&Owner, &mut Health, Has<HeroIdentity>),
+        Or<(Added<Building>, (Added<HeroIdentity>, With<UnitType>))>,
+    >,
 ) {
-    let percent = campaign.current_mission.as_ref().map_or(0, |m| m.sturdy);
-    if percent == 0 {
-        return;
-    }
-    let more = Fixed::from_num(percent) / Fixed::from_num(100);
-    for (_, mut health) in new.iter_mut().filter(|(o, _)| o.player_id == 0) {
+    let Some(mission) = campaign.current_mission.as_ref() else { return };
+    for (owner, mut health, hero) in &mut new {
+        let percent = if hero { mission.heroes_stand } else { mission.sturdy };
+        if percent == 0 || owner.player_id != 0 {
+            continue;
+        }
+        let more = Fixed::from_num(percent) / Fixed::from_num(100);
         health.max *= more;
         health.current *= more;
     }

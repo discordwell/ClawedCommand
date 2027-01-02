@@ -672,8 +672,9 @@ impl Wit {
         let fits = |when: If| match when {
             If::Any => !did.blind,
             If::Blind => did.blind,
-            If::More => !did.blind && did.foes > 0 && many > did.foes,
-            If::Fewer => !did.blind && many > 1 && did.foes > many,
+            // He names a number only when he sees them all: the goal line knows how many are left.
+            If::More => !did.blind && !did.more_foes && did.foes > 0 && many > did.foes,
+            If::Fewer => !did.blind && !did.more_foes && many > 1 && did.foes > many,
             If::Alone => !did.blind && many == 1,
             If::Wet => did.place.as_ref().is_some_and(|p| p.wet),
             If::Again => !did.blind && self.again > 0,

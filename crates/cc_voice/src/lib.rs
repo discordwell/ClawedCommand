@@ -23,6 +23,7 @@ pub mod scene;
 pub mod status;
 pub mod transcriber;
 pub mod words;
+pub mod yell_key;
 
 use bevy::prelude::*;
 

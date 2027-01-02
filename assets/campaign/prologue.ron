@@ -99,7 +99,8 @@
             text: "Pick all the cats",
             hint: "Drag a box around them",
             when: AfterTrigger(id: "tell", ticks: 15),
-            done: Any([Selected(5), UnitsAt(player: 0, position: (x: 32, y: 15), radius: 4, at_least: 4), EnemyKillCount(8)]),
+            // Nor does it wait for more of them than are left.
+            done: Any([Selected(5), UnitsAlive(player: 0, op: Lt, value: 5), UnitsAt(player: 0, position: (x: 32, y: 15), radius: 4, at_least: 4), EnemyKillCount(8)]),
             mark: Some(Nowhere),
         ),
         (
@@ -423,6 +424,8 @@
         (speaker: "Kelpie", text: "Taser-rod.", voice_style: Normal),
         (speaker: "Le Chat", text: "Come downriver, to catGPT. And the cats were never here.", voice_style: AiVoice),
     ],
+    // Who gives one order in words and watches shall see Kelpie come out of it on her own feet.
+    heroes_stand: 300,
     briefing_text: "",
     debrief_text: "The Monkeys scatter. Six voices go on talking in your head, all at once.",
     failure_text: "Stay close to the cats, and fight in the ruins: hits hurt less there.",

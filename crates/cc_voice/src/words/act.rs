@@ -135,6 +135,8 @@ pub struct Did {
     pub blind: bool,
     /// How many foes are known where this goes.
     pub foes: usize,
+    /// There are more of them than that, out of sight.
+    pub more_foes: bool,
     /// "three", when fewer than asked could be made: asked and done.
     pub short: Option<(usize, usize, Lack)>,
     /// The rest of them follow as soon as they can be paid.
@@ -1479,7 +1481,9 @@ impl<'a> Hand<'a, '_> {
                 let alike = self.field.known_foes().iter().filter(|u| u.kind == foe.kind).count();
                 let every = target.all || clause.always;
                 let picked = target.prey != Prey::Any || !target.quals.is_empty() || target.side.is_some();
-                let mut did = Did { blind: !foe.seen, foes: self.field.known_foes().len(), ..done(Deed::Attack) };
+                let foes = self.field.known_foes().len();
+                let more_foes = self.field.foes.len() > foes;
+                let mut did = Did { blind: !foe.seen, foes, more_foes, ..done(Deed::Attack) };
                 if foe.seen && picked && !every {
                     self.order(&ids, GameCommand::Attack { unit_ids: ids.clone(), target: foe.id });
                     did.deed = Deed::Focus;
@@ -2573,6 +2577,7 @@ impl Did {
             place: None,
             blind: false,
             foes: 0,
+            more_foes: false,
             short: None,
             rest_later: false,
             until: None,

@@ -68,11 +68,10 @@ pub fn temper(faction: Faction, level: AiDifficulty) -> AiPersonalityProfile {
         Faction::SeekersOfTheDeep if level != AiDifficulty::Hard => raid * 2 / 3,
         _ => raid,
     };
-    // Time for a first army, whoever one plays against. Ten ticks a second.
-    temper.quiet_until = match level {
-        AiDifficulty::Easy | AiDifficulty::Medium => 2700,
-        AiDifficulty::Hard => 1500,
-    };
+    // Time for a first army, whoever one plays against, on every level. Ten ticks a
+    // second. On hard it was 1500: the crows in the woods stood in everybody's yard
+    // at 2:49, and of 90 battles of all armies 13 were lost before the fourth minute.
+    temper.quiet_until = 2700;
     temper
 }
 
